@@ -31099,3 +31099,22 @@ full-frame GPU/replay comparisons. Broader loaded storage deadlines and the
 opening attempt's missing OCR remain failures. Actual held-dialog FPS, full
 normal-Quit/campaign acceptance and original-output equivalence remain open.
 Original media and the user's save remain unchanged; owned Wine stopped.
+
+### 2026-11-20 — Settled overhead campaign map presentation cadence
+
+`NP.campaign-ui-cadence` adds intentional native 60Hz map presentation while
+retaining the original50ms movement/AI tick. Three pinned substitutions guard the
+period load/draw call/draw continuation; extra draws restore travel, flag/wizard
+ANI, border and tooltip state, preserve cursor-frame cadence, and skip script
+callbacks. Route changes/arrival snap; visuals intentionally trail logic50ms.
+Unsupported owners, transitions, tutorials, active script overlays and retired
+native sessions retain original cadence. See [scope and evidence](campaign-ui-60fps-20261120.md).
+
+Fresh copied `Ben.sav` observations improve20.388→58.498 eligible displayed FPS,
+with matching authoritative player trajectory,206 interpolated walking draws and
+777 state-restoration checks/zero failures. The target20Hz logical cadence measures
+19.304Hz under this run's hitches.16,512 PE32 splice controls and the existing
+observer forwarding regression pass. Both broader storage collectors remain
+failed because this save opens Realm rather than an in-mission World. Held-dialog
+FPS, arbitrary saves/real-input journeys, complete progression, normal Quit and
+original-output equivalence remain gaps; no historical recovered status promotion.
