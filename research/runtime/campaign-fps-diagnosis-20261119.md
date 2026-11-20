@@ -95,3 +95,12 @@ deadline-probe sources used for delivery localization are unchanged. The viewpor
 overlay source and menu adapter have changed; the retained run remains bound to
 its original source hashes. Reviewing these additions does not supply a fresh
 combined-game run or renew historical performance/engine acceptance.
+
+## Targeted follow-up
+
+The [2026-11-20 fix](campaign-ui-fps-fix-20261120.md) profiles the game thread
+and identifies the rendering adapter's constant-fill loop within the upstream
+UI-production boundary. Bulk initialization improves the observed loaded-map
+rate from 8.385 to 18.839 FPS. The earlier trace and failed collector retain their
+original meanings; actual held-dialog timing and full campaign acceptance remain
+unverified.

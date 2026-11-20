@@ -195,7 +195,9 @@ unsigned synthetic(GlViewport& viewport){
             for(int y=0;y<64;++y)for(int x=0;x<64;++x){
                 const auto expected=small && !x && !y?qRgb(0,255,0):qRgb(255,0,0);
                 check(image.pixel(int(rect.left()+(x+.5)*rect.width()/64),int(rect.top()+(y+.5)*rect.height()/64))==expected,"partition budget pixels");
-            }++shown;};
+            }
+            ++shown;
+        };
         check(live.poll(65536),"partition budget first poll");
         check(live.result()->commands==(small?249u:32u) && !shown && !live.ended(),"partition finite weighted work");
         check(mnm_ring_load(writer.map+9)==unsigned(data.size()),"partition bounded owned-copy ACK");
