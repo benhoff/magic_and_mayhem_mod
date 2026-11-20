@@ -115,6 +115,8 @@ def main(argv=None, root=ROOT):
         if independent and '--independent-world' not in extra:
             extra = [*extra, '--independent-world']
         environment = configure(os.environ, extra)
+        # The player enters the game immediately; direct shell use stays manual.
+        environment.setdefault('MNM_AUTO_LAUNCH', '1')
         # Default only the two selection conveniences. The wider RTS shortcut
         # pack remains explicit (1); 0 preserves the original selection policy.
         environment.setdefault('MNM_RTS_CONTROLS', 'selection')

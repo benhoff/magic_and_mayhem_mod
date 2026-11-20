@@ -392,6 +392,7 @@ public:
     }
     WindowHost& host(){return host_;}
     LiveMenuSession* liveMenuSession(){return liveMenus_.get();}
+    void launchGame(){launch_->click();}
 protected:
     void closeEvent(QCloseEvent* event) override {
         if(restarting_){event->ignore();return;}
@@ -1117,5 +1118,7 @@ int main(int argc,char** argv){
         });
         timer.start(100);return app.exec();
     }
+    if(qEnvironmentVariable("MNM_AUTO_LAUNCH")=="1" && !parser.isSet("live-menu-test") && !parser.isSet("smoke-test"))
+        QTimer::singleShot(0,&shell,[&shell]{shell.launchGame();});
     return app.exec();
 }
