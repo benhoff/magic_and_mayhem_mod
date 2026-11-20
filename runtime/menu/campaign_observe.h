@@ -30,16 +30,22 @@ static void campaign_record(void* object,u32 phase,u32 result){
 }
 static u32 THIS campaign_tick(void* object){
     u32 error=GetLastError();int input=0;
+    if(campaign_ui_skip_tick(object))return campaign_ui_result;
     if(menu_version>=19){menu_poll(object,1);input=realm_input_begin(object);if(input<0){menu_status=MNM_MENU_UNAVAILABLE;realm_activation_diagnostic(object,menu_screen,menu_generation,realm_input_diagnostic_region);}}
     campaign_record(object,1,0);SetLastError(error);
     u32 result=((TickFn)0x5517a0)(object);error=GetLastError();
     if(input>0)realm_input_end();
     if(menu_version>=19)menu_poll(object,0);
+    campaign_ui_result=result;
+    if(!campaign_ui_settled(object))campaign_ui_active=0;
+    if(campaign_ui_trace&&!campaign_ui_active)campaign_ui_record(3,0);
+    SetLastError(error);
     campaign_record(object,2,result);SetLastError(error);return result;
 }
 static int install_campaign_observe(void){
     char path[1024];u32 length=GetEnvironmentVariableA("MNM_MENU_CAMPAIGN_OBSERVE",path,sizeof(path));
-    if(!length&&menu_version<19)return 1;
+    if(!length&&menu_version<19&&!campaign_ui_requested()&&
+       !GetEnvironmentVariableA("MNM_CAMPAIGN_UI_TRACE",path,sizeof(path)))return 1;
     const u8 bytes[]={0x81,0xec,0x08,0x01,0,0,0x33,0xc0};u32 old,restore;
     if(length>=sizeof(path)||!readable((void*)0x5c6a70,4)||get((void*)0x5c6a70)!=0x5517a0||
        !readable((void*)0x5517a0,8)||!equal((void*)0x5517a0,bytes,8)||
