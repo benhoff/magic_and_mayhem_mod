@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""PE32 restart admission/forwarding/serialization policy, with synthetic engine bodies."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from coverage_evidence import write_report
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def module(name,path):
+    spec=importlib.util.spec_from_file_location(name,ROOT/path)
+    value=importlib.util.module_from_spec(spec);spec.loader.exec_module(value);return value
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--prefix',required=True,type=Path)
+    p.add_argument('--report',required=True)
+    a=p.parse_args()
+    env={k:v for k,v in os.environ.items() if not k.startswith('MNM_')}
+    env.update(WINEPREFIX=str(a.prefix.resolve()),WINEDEBUG='-all')
+    subprocess.run(['wineserver','-w'],env=env,check=True,timeout=5)
+    parent=ROOT/'working/tests/campaign-restart-adapter';parent.mkdir(parents=True,exist_ok=True)
+    out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));print(out,flush=True)
+    report=dict(schema=1,success=False,scope=__doc__,output=str(out))
+    subprocess.run([ROOT/'tools/original-manifest.sh','verify'],check=True)
+    try:
+        exporter=module('restart_export','tools/export-menu-support.py')
+        data=exporter.pinned_image(ROOT/'original/Arcane_Nocd/Chaos.exe')
+        header='/* Hash-pinned original admission bytes; engine bodies are synthetic. */\n'
+        for name,start,size in [('reader',0x4ea4d2,5),('entry',0x5512a4,5),('fresh',0x470950,9),('clear',0x5458b0,9),('release',0x477060,7),('save',0x4ea5a0,7),('teardown',0x46ab30,8),('rollback',0x56d0a0,8),('activate',0x46a460,10),('rollback_body',0x56d0a0,0x160)]:
+            at=exporter.image_offset(data,start,size)
+            header+='static const unsigned char '+(name if name=='rollback_body' else name+'_bytes')+'[]={'+','.join(hex(v) for v in data[at:at+size])+'};\n'
+        (out/'restart_fixture_bytes.h').write_text(header)
+        module('restart_build','tools/build-menu-observer.py').build(out)
+        flags=['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror','-I',str(out)]
+        with (out/'build.log').open('w') as log:
+            subprocess.run(flags+['-MD','-MF',str(out/'reference.d'),'-c',str(ROOT/'tests/campaign-restart-reference.c'),'-o',str(out/'reference.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(['lld-link','/machine:x86','/entry:start','/subsystem:console','/base:0x400000','/dynamicbase:no','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'reference.exe'),str(out/'reference.obj'),str(out/'campaign_ui_entry.obj'),str(out/'kernel32.lib'),str(out/'user32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
+        report['sources']=json.loads((out/'manifest.json').read_bytes())['compiled_sources']
+        for path in ['tools/test-campaign-restart-adapter.py','tools/build-menu-observer.py','tools/export-menu-support.py','tests/campaign-restart-reference.c']:
+            report['sources'][path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
+        with (out/'wine.log').open('w') as log:
+            result=subprocess.run(['wine',str(out/'reference.exe')],env=env,cwd=out,stdout=log,stderr=subprocess.STDOUT,timeout=45)
+        report.update(exit_code=result.returncode,original_sha256=exporter.HASH,
+                      checks='disabled no-op; all61 mutated anchors refuse before either write; repeated installation refusal; both relative call targets; ordinary Load forwarding; rebuild once-only/receiver/campaign guards; original seed retention; original teardown/activation receivers and activation after initialization; actual original script rollback bytecode resets active mission records and retains completed records/campaign flag bytes; fresh and loaded capture distinction; duplicate/failure/battle capture guards; failed Load intent retirement; thiscall/fastcall stack boundaries')
+        if result.returncode:raise ValueError('PE32 fixture failed: '+str(result.returncode))
+        report['sources_stable']=all(hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest for path,digest in report['sources'].items())
+        if not report['sources_stable']:raise ValueError('Sources changed')
+        report['success']=True
+    except (OSError,ValueError,subprocess.SubprocessError) as error:
+        report['error']=str(error)
+    finally:
+        subprocess.run([ROOT/'tools/original-manifest.sh','verify'],check=True)
+    digest=write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode())
+    print(json.dumps(dict(success=report['success'],sha256=digest,error=report.get('error'))))
+    return 0 if report['success'] else 1
+
+
+if __name__=='__main__':raise SystemExit(main())

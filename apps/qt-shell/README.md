@@ -826,8 +826,8 @@ This mode ends after sixteen World queues and keeps original rendering active.
 
 
 During a campaign, open the menu and choose **Restart Level** to return to its
-level-start checkpoint. The confirmation defaults to No. Restart becomes
-available after entering a level through native Region Entry in the current
-session; loading a different save disables it. Older saves have no level-start
-checkpoint. Named saves remain independent. See
+level-start checkpoint. The confirmation defaults to No. Loaded mid-mission saves
+also support Restart: the original engine rebuilds the mission from the save's
+campaign data and generation seed, then captures its new start. Named saves
+remain independent. See
 [campaign restart details](../../research/runtime/campaign-restart-20261119.md).

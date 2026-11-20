@@ -189687,12 +189687,13 @@
       "id": "NP.campaign-level-restart",
       "subsystem": "campaign",
       "kind": "native_policy",
-      "title": "Confirmed campaign level-start checkpoint restart",
-      "scope": "Session-local checkpoint after native Region Enter; optional campaign Mini Restart, No-default confirmation, once-only V23 request around explicitly selected V13..V22 base, original private Save/Load and World return. Named saves remain independent. Older saved games and original-controlled unsupported Region entries have no fabricated start. Original full save-state equivalence, other maps, save failures and normal Quit remain separate.",
+      "title": "Campaign mission restart after entry or loading a saved game",
+      "scope": "Fresh mission start checkpoint or original initialization from a loaded mid-mission save: retain serialized campaign/wizard data and generation seed, replace the saved battlefield with an original fresh mission, then capture its exact start. Native and original Region-controlled campaign entry arm capture. Existing V23 Mini confirmation, request guards and original Load/render lifecycle remain authoritative. Named saves are preserved. All maps, complete world/RNG/AI/script equivalence, save failure recovery and normal Quit remain separate.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/campaign-restart-20261119.md"
+        "research/runtime/campaign-restart-20261119.md",
+        "research/runtime/campaign-restart-loaded-20261120.md"
       ],
       "implementation": [
         "protocols/include/mnm/menu_v23.h",
@@ -189714,17 +189715,28 @@
         "apps/qt-shell/CMakeLists.txt",
         "tools/build-menu-observer.py",
         "tools/run-menu-observer.py",
-        "tools/menu-game-runner.py"
+        "tools/menu-game-runner.py",
+        "runtime/menu/campaign_restart_fault.h"
       ],
       "tests": [
         "tests/menu-campaign-restart-test.cpp",
         "apps/qt-shell/campaign_restart_test.cpp",
-        "tools/test-campaign-restart.py"
+        "tools/test-campaign-restart.py",
+        "tests/campaign-restart-reference.c",
+        "tools/test-campaign-restart-adapter.py",
+        "tests/campaign-restart-save-compare.cpp",
+        "tools/compare-campaign-restart-saves.py"
       ],
       "evidence": [
         "RESTART19.qt",
         "RESTART19.qt-current",
-        "RESTART19.live"
+        "RESTART19.live",
+        "RESTART20.calls",
+        "RESTART20.adapter",
+        "RESTART20.qt",
+        "RESTART20.loaded",
+        "RESTART20.progress",
+        "RESTART20.failed-script-reference"
       ],
       "status": {
         "understanding": "scoped",
@@ -189734,8 +189746,23 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Two fresh Celtic Adept restarts restore original clock0 and the one initially active wizard's selected pool fields, with fresh resident returns. Complete world/RNG/AI/script equivalence, other maps, original-controlled Region entry, save failures and normal Quit remain pending.",
-        "Session-local checkpoint only: loading another save invalidates it; older saves do not supply a fabricated level start. Historical shared-file proofs retain their pinned sources and stale limitations."
+        "Original fresh initialization from saved campaign state is a new native policy. It cannot recover historical wizard/campaign values already committed before the save. Full world/RNG/AI/script equivalence, all campaign maps, malformed saves, disk failure recovery and normal Quit remain pending.",
+        "Historical RESTART19 results retain original source fingerprints and staleness; shared runtime source changes do not refresh unrelated engine contracts or promote recovered statuses. Loaded mission and fresh checkpoint paths require their own current witnesses.",
+        "Build/address invocation links are documented in the pinned native call-contract report; delegated original bodies are not promoted to recovered semantics. The unchanged historical whole-binary inventory is unavailable locally, so no whole-corpus inventory audit or new recovered mapping is claimed."
+      ],
+      "validation_dependencies": [
+        "tools/menu-storage-input.py",
+        "tools/campaign_storage.py",
+        "tools/input_wire.py",
+        "assets/packed_container.cpp",
+        "assets/save_loader.cpp",
+        "assets/asset_file.cpp",
+        "assets/path_resolver.cpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp",
+        "runtime/drawing-api-census/exception_i386.h"
       ]
     },
     {
@@ -441037,6 +441064,128 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "RESTART20.calls",
+      "kind": "static",
+      "scope": "Pinned native original call/ABI contracts; no recovered body semantic promotion.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/static-02.json",
+      "sha256": "457fec8351b83adcf4f93938541e2d133ccf74a8776cd028a7ed3277b7fab615",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "RESTART20.adapter",
+      "kind": "native_integration",
+      "scope": "Synthetic PE32 forwarding/admission,61 mutated anchors, original abandon-script bytecode and paired teardown/activation controls.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/adapter-09.json",
+      "sha256": "01ac4f678e917e89cd7b24123c806c3b5b9ce1f427f3c1f015beb7dfab9c9c03",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "RESTART20.qt",
+      "kind": "native_integration",
+      "scope": "Four focused Qt controls: Restart No/Yes/stale/duplicate/version and ownership; Mini; campaign Quit; storage. No original-game equivalence or fresh whole campaign claim.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/qt-01.json",
+      "sha256": "ad3632be3df8bcbe12592f9acda935063313ae95b31f1cf2058a9f36237ef922",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "RESTART20.loaded",
+      "kind": "live_observation",
+      "scope": "Fresh process loads a retained original Celtic Adept mid-mission save, No/Yes twice, one regeneration and one exact checkpoint Load; both clock0, initial active wizard fields restored, fresh resident presentation, named save unchanged. Bounded termination; other maps/full world/normal Quit remain pending.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/live-fresh-06.json",
+      "sha256": "cebc969474865d62b3c13ee8ecee51b94cc7d60540e98b34b2e3334c012090bb",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/flow/restarts",
+          "equals": 2
+        },
+        {
+          "pointer": "/flow/loaded_from_main",
+          "equals": true
+        },
+        {
+          "pointer": "/named_save_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/retained_inputs_stable",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7"
+    },
+    {
+      "id": "RESTART20.progress",
+      "kind": "native_integration",
+      "scope": "Retained actual original saves decoded with existing native parser:80 wizard records, raw realm, path/config, six generation DWORDs and world map path identical across loaded-mission regeneration. Script and entire World/RNG equivalence excluded.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/progress-01.json",
+      "sha256": "29b0dbf1e814ee48822d365817f369eae7f2044e7cc5a4bc11b0b9bd9bfd39b3",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/wizard_records",
+          "equals": 80
+        },
+        {
+          "pointer": "/comparison/changed_wizard_records",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/realm_preserved",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/generation_inputs_preserved",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "RESTART20.failed-script-reference",
+      "kind": "live_observation",
+      "scope": "Negative original-game attempt before post-Load script rollback: inactive creature slot1 referenced from original script deployment return5692df; captured AV5075f7. Historical failed source phase; no validation credit.",
+      "record": "research/runtime/campaign-restart-loaded-20261120/live-fault-01.json",
+      "sha256": "f4371f9ce75f9cdb751093f0ae0d6f7316b1e3566aa81719fe0521b3faf4c809",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "build": "nocd-40209ca7"
     }
   ],
   "classifications": [],
@@ -477366,6 +477515,41 @@
         "NP.campaign-ui-cadence.observer-20261120",
         "NP.campaign-ui-cadence.bound-20261120"
       ]
+    },
+    {
+      "id": "native.campaign-restart-loaded-20261120",
+      "level": "live_observation",
+      "scope": "Bounded fresh-process original Celtic Adept in-mission Load and two native confirmed restarts; original clock and selected actor restoration, fresh native resident frames and unchanged named save.",
+      "behaviors": [
+        "NP.campaign-level-restart"
+      ],
+      "tests": [
+        "tools/test-campaign-restart.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "evidence": [
+        "RESTART20.loaded"
+      ]
+    },
+    {
+      "id": "native.campaign-restart-controls-20261120",
+      "level": "headless",
+      "scope": "PE32 admission/forwarding/rollback, Qt confirmation/storage controls and retained-save campaign/generation comparison. Not full original World equivalence.",
+      "behaviors": [
+        "NP.campaign-level-restart"
+      ],
+      "tests": [
+        "tools/test-campaign-restart-adapter.py",
+        "tests/campaign-restart-reference.c",
+        "tests/menu-campaign-restart-test.cpp",
+        "tools/compare-campaign-restart-saves.py",
+        "tests/campaign-restart-save-compare.cpp"
+      ],
+      "evidence": [
+        "RESTART20.adapter",
+        "RESTART20.qt",
+        "RESTART20.progress"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -479193,8 +479377,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8b3cc76896931f4c985cebe00195dea41dc0e77fc1f73a78b52fd745f621350d.json",
-    "sha256": "8b3cc76896931f4c985cebe00195dea41dc0e77fc1f73a78b52fd745f621350d"
+    "path": "research/runtime/coverage/source-index-48c6a0715519bf648656d9d79f05ecf0f61a690bb48027ced7a457f00f9888e1.json",
+    "sha256": "48c6a0715519bf648656d9d79f05ecf0f61a690bb48027ced7a457f00f9888e1"
   },
   "evidence_applicability": [
     {
@@ -479239,7 +479423,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f21fa51f02842be45b23be8d3362d3cd30fe56fce4374ccb12068bab7408d225.json",
-    "sha256": "f21fa51f02842be45b23be8d3362d3cd30fe56fce4374ccb12068bab7408d225"
+    "path": "research/runtime/coverage/evidence-dependencies-f7858fb1dbc8aeef7f3ccd801ec7f6af695f3271ec7ae98241fc7fba7bf322e8.json",
+    "sha256": "f7858fb1dbc8aeef7f3ccd801ec7f6af695f3271ec7ae98241fc7fba7bf322e8"
   }
 }

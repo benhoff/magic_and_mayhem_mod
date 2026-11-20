@@ -96,6 +96,8 @@ static u32 THIS result_tick(void* object){
            get(p+8)==1&&!p[0xc]&&!get(p+0x33)&&!get(p+0x43)){
             u8* edit=(u8*)get(p+0x4f);
             if(readable((void*)get(edit+0x45),256)&&campaign_restart_file()){
+                campaign_restart_rebuild=campaign_restart_loading==2;
+                if(campaign_restart_rebuild)campaign_restart_prepare_world();
                 ((ActionFn)0x4cd0e0)(edit,(u32)campaign_restart_stem);
                 ((ActionFn)0x4aa800)(object,0);campaign_restart_loading=0;
                 record(33,object,0,1);
@@ -103,8 +105,14 @@ static u32 THIS result_tick(void* object){
         }
     }
     u32 result=((TickFn)0x5595d0)(object);error=GetLastError();
+    /* A failed named loader may never reach the World reader. Its regeneration
+     * intent must end when that original pending Load has been consumed. */
+    if(storage&&screen==MNM_MENU_LOAD_SCREEN&&readable(object,0x65)&&!((u8*)object)[0x64])campaign_restart_rebuild=0;
     if(storage&&!completedBefore&&readable(object,0x47)&&get((u8*)object+0x43)==1)
-        {checkpoint_storage_sample(screen,1);if(screen==MNM_MENU_LOAD_SCREEN)record(35,object,get((void*)0x6c4830),campaign_restart_ready); }
+        {checkpoint_storage_sample(screen,1);if(screen==MNM_MENU_LOAD_SCREEN){
+            if(campaign_restart_enabled&&!campaign_restart_ready&&!campaign_restart_armed)campaign_restart_loaded=1;
+            record(35,object,get((void*)0x6c4830),campaign_restart_ready);
+        } }
     menu_poll(object,0);if(storage)record(4,object,0,result);SetLastError(error);return result;
 }
 #include "preferences_display.h"
@@ -157,6 +165,7 @@ static int install(void){
         original_tick=(TickFn)0x5595d0;
         if(!drawing_action_init())return 0;
         menu_init();
+        if(!install_campaign_restart())menu_retired=1;
         if(!install_grimoire_observe())menu_retired=1;
         if(!install_campaign_observe())menu_retired=1;
         if(!menu_retired)install_campaign_ui_clock();
@@ -274,5 +283,5 @@ int WIN DllMain(void* dll,u32 reason,void* reserved){
 #ifndef MNM_MENU_SELFTEST
     if(reason==1){u32 error=GetLastError();install();SetLastError(error);}
 #endif
-    if(reason==0){map_resource_close();ui_acceptance_close();if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
+    if(reason==0){map_resource_close();ui_acceptance_close();if(campaign_restart_fault_file)CloseHandle(campaign_restart_fault_file);if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
 }
