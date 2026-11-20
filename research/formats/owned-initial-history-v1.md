@@ -9,6 +9,10 @@ are1..2048. Rows witness freshly owned RGB565 zero allocations. The matching V3
 source operation is an existing FILL with zero value, full extent and word22
 marker0x4e495a31; it is not an observed original FILL call. Only fully written
 rows enter the published count, and the file is written at producer shutdown.
+The diagnostic retains the first512 eligible allocations only. Reaching this
+limit never suppresses the matching source FILL: every later allocation still
+requires the same facade proof and emits its own marked initialization record.
+The diagnostic is a bounded prefix, not a complete session allocation census.
 
 Public resident native-owned COPY observations may use word23 marker0x4e435231
 only with exact word21 HRESULT0x88760096 (native rectangle refusal). The native

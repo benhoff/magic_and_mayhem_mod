@@ -2,7 +2,7 @@
 static u32 owned_initial_rows[512][4],owned_initial_count,owned_initial_closed;
 static volatile u32 owned_initial_busy;
 static void producer_initial_history(struct Surface* s){
- if(!continuous_public_bind||!continuous_resident||__atomic_load_n(&owned_initial_count,__ATOMIC_ACQUIRE)>=512||
+ if(!continuous_public_bind||!continuous_resident||
     !s->object||!readable(s->object,12))return;
  HANDLE module=GetModuleHandleA("MnmRender.dll");
  u32 (WIN *query)(void*,u32,u32)=module?(u32 (WIN *)(void*,u32,u32))GetProcAddress(module,"RenderOwnedInitialZeroV1"):0;
@@ -17,10 +17,13 @@ static void producer_initial_history(struct Surface* s){
  r[12]=s->width;r[13]=s->height;r[22]=0x4e495a31; /* NIZ1 policy marker. */
  while(__sync_lock_test_and_set(&owned_initial_busy,1))Sleep(0);
  u32 index=__atomic_load_n(&owned_initial_count,__ATOMIC_RELAXED);
- if(index>=512){__sync_lock_release(&owned_initial_busy);return;}
- u32* row=owned_initial_rows[index];
- row[0]=s->id;row[1]=s->width;row[2]=s->height;row[3]=r[22];
- __atomic_store_n(&owned_initial_count,index+1,__ATOMIC_RELEASE);
+ /* Only the shutdown diagnostic is capped. Every proven fresh allocation
+  * needs its source FILL, including allocations after the first 512. */
+ if(index<512){
+  u32* row=owned_initial_rows[index];
+  row[0]=s->id;row[1]=s->width;row[2]=s->height;row[3]=r[22];
+  __atomic_store_n(&owned_initial_count,index+1,__ATOMIC_RELEASE);
+ }
  __sync_lock_release(&owned_initial_busy);emit(r,0,0);
 }
 static void producer_initial_history_close(void){
