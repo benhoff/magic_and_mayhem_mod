@@ -31082,3 +31082,20 @@ map and loaded storage harness failures remain failures: the loaded harness
 expected an in-mission World and timed out on the overhead map. No production
 code, engine milestone, original equivalence or 60 FPS claim changed. The next
 causal work belongs to legacy map/UI update, animation, drawing and publication.
+
+### Campaign UI bulk constant fills (2026-11-20)
+
+A bounded original-main-thread profile refines the prior UI delivery boundary:
+360/400 samples are in MnmRender.dll, with 335 in its nested constant-fill loop.
+Bulk packed-pixel initialization replaces that loop and the first-row fill loop,
+retaining complete payload bytes, allocation, clipping, ordering and clocks.
+The private loaded-map comparison improves from 8.385 to 18.839 displayed FPS
+(165/372 eligible swaps over the final 20-second windows). In-mission World
+generations remain zero; no independent World or 60 FPS claim follows.
+
+[Fix, evidence and limits](campaign-ui-fps-fix-20261120.md) records 3696 actual
+PE32 byte/guard controls and eight current-adapter sessions with 17 independent
+full-frame GPU/replay comparisons. Broader loaded storage deadlines and the
+opening attempt's missing OCR remain failures. Actual held-dialog FPS, full
+normal-Quit/campaign acceptance and original-output equivalence remain open.
+Original media and the user's save remain unchanged; owned Wine stopped.

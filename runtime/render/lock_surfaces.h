@@ -1,5 +1,6 @@
 #include "../../protocols/include/mnm/frame_v1.h"
 #include "../../protocols/include/mnm/native_gpu_copy_plan_v1.h"
+#include "constant_fill.h"
 static i32 (WIN *game_native_cpu_plan)(void*,const i32*,void*,const i32*,u32,struct MnmGpuCopyPlan*,u32);
 /* Owned native checkpoints; only application calls establish pixels and properties.
  * All access is under game_locks_busy. No observer COM calls or references. */
@@ -332,7 +333,7 @@ static void game_blit_apply(const struct GameBlit* p,const struct Snapshot* src,
     const u32* f=p->fields;u32 bytes=dst->bits/8,width=f[4]-f[2],height=f[5]-f[3];
     u8* first=dst->data+(f[7]*dst->width+f[6])*bytes;
     if(p->fill){
-        for(u32 x=0;x<width;++x)for(u32 j=0;j<bytes;++j)first[x*bytes+j]=(u8)(p->fill_value>>(8*j));
+        game_constant_fill(first,width*bytes,bytes,p->fill_value);
         for(u32 y=1;y<height;++y)copy(first+y*dst->width*bytes,first,width*bytes);
         return;
     }
@@ -393,7 +394,7 @@ static void game_blit_after(struct GameBlit* p,i32 result){
     if(p->fill){
         if(!game_surface_blank(&p->src,&dst->pixels))goto memory;
         u32 bytes=p->src.bits/8;
-        for(u32 at=0;at<p->src.length;at+=bytes)for(u32 j=0;j<bytes;++j)p->src.data[at+j]=(u8)(p->fill_value>>(8*j));
+        game_constant_fill(p->src.data,p->src.length,bytes,p->fill_value);
     }else{
         copy(&p->src,&src->pixels,sizeof(p->src));p->src_borrowed=1;
     }
