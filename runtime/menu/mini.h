@@ -46,6 +46,6 @@ static u32 mini_dispatch(void* object,u32 action,int campaign){
        !mini_prepare_native_panel(action==MNM_MENU_MINI_PREFERENCES?2:index))return MNM_MENU_UNAVAILABLE;
     // Quit opens the original confirmation. Never call its Yes callback here.
     record(2,object,index,0);u32 result=((ActionFn)0x4b23f0)(object,index);record(3,object,index,result);
-    if(restart)campaign_restart_loading=1;
+    if(restart)campaign_restart_loading=campaign_restart_ready;
     return MNM_MENU_OK;
 }

@@ -220,7 +220,7 @@ static void menu_state(void* object){
         }
     }
     if(campaign_restart_loading&&screen==MNM_MENU_LOAD_SCREEN)ready=0;
-    if(campaign_restart_enabled&&screen==3&&ready){campaign_restart_ready=0;campaign_restart_armed=0;}
+    if(campaign_restart_enabled&&screen==3&&ready){campaign_restart_ready=0;campaign_restart_armed=0;campaign_restart_loaded=0;campaign_restart_rebuild=0;}
     if(menu_version>=11&&screen==3&&ready)defeat_quit_pending=0;
     if(owner!=menu_owner||screen!=menu_screen||ready!=menu_ready){
         ++menu_generation;menu_owner=owner;menu_screen=screen;menu_ready=ready;

@@ -31141,3 +31141,65 @@ pass or new validation credit.
 ### Owned source initialization after diagnostic saturation — 2026-11-20
 
 The retained menu-session failure reads undefined48×48canvas513 at caller0x4d4704 after37,098 completed Worlds. Its allocation diagnostic contains exactly512rows ending at canvas512. The producer incorrectly used that diagnostic capacity to stop source FILL initialization. It now continues the same owned-facade proof and marked source FILL for every eligible allocation while retaining only the first512diagnostic rows. Optimized and ASan/UBSan production-header fixtures pass4096initializations and post-capacity proof refusals; the PE32 scene DLL rebuilds. [Controls and retained failure inputs](owned-initial-capacity-20261120/controls-final.json) preserve the pre-fix assertion failure and exact source hashes. No original-game recollection was needed for this bounded correction. Live repetition beyond512fresh canvases and broader rendering equivalence remain pending; no historical validation is refreshed or promoted.
+
+
+
+
+## 2026-11-20 — Restart after loading a campaign mission
+
+`NP.campaign-level-restart` now accepts an initialized loaded mission without a
+session-local starting checkpoint. A private original Save records its restart
+input. Confirmed Restart uses original full World teardown before named Load,
+original abandon-script rollback after campaign data restoration, then original
+fresh initialization and World activation with the saved generation seed. The
+next initialized tick captures an exact start for subsequent restarts. Original
+campaign-entry calls also arm capture, including original Region controls.
+Named saves remain independent; V23 layout/action52 and its existing admission
+guards are unchanged. This is native orchestration, not new recovered body
+semantics or a balance change.
+
+RESTART20.loaded freshly passes a fresh-process Celtic Adept mission Load at
+World clock3 followed by two No/Yes restarts. Both original Load boundaries
+restore clock0 and the initial wizard's checked slot/type/owner/health/position/
+mana fields; fresh native resident presentation resumes after each. The named
+save remains byte-identical. RESTART20.progress independently decodes the retained
+original saves and finds identical all80 wizard records, realm state, map/config
+paths and six generation DWORDs. RESTART20.adapter passes61 mutated installation
+anchors, forwarding/capture/failure guards, paired lifecycle calls and actual
+original rollback bytecode preserving completed records and campaign flags.
+RESTART20.qt passes four focused Qt Restart/Mini/Quit/storage controls.
+
+[Call contracts, reports and limitations](campaign-restart-loaded-20261120.md)
+retain failures rather than treating initialization alone as success. Earlier
+source phases faulted at maximum-health5075f7 when script deployment5692df still
+referenced inactive creature1. Teardown alone and deque-only cleanup did not
+resolve that saved script transaction. Post-Load rollback resolves the observed
+reference; World activation restores initialized ownership for checkpoint capture.
+The optional bounded fault witness continues the original exception chain.
+
+Initial reference/saved input hashes are retained from a partial acquisition
+whose encompassing journey failed; the fresh passing journey does not promote
+that failed run. Historical RESTART19 sources/results remain unchanged and stale.
+All maps, arbitrary progressed saves, original-controlled Region-entry live
+proof, complete world/RNG/AI/script/pixel equivalence, serializer failure recovery
+and normal Quit remain pending; no recovered milestone is promoted. The old
+whole-binary inventory and an unrelated applicability payload are unavailable
+locally, so no full inventory/applicability audit or new original mapping is
+claimed. Fresh scoped call/ABI evidence supports this native policy.
+
+Concurrent master advanced after the initial read-only base ff4b28883. The
+committed-history review actually inspected incoming autostart246bfc728/e8611c51e
+and retained exact retrospective hash-pair receipts; its supplied initial reason
+incorrectly described the range as empty. That wording grants no past gate or
+execution credit. Combined-tree reconciliation and fresh acceptance remain
+required against the observed master before admission.
+
+Combined candidate for the loaded-mission restart fix against master
+`026aaaaa` includes the automatic native startup and diagnostic-capacity fixes.
+`RESTART20.combined-loaded` repeats the fresh-process mid-mission Load and two
+restarts with the optional fault diagnostic disabled; clocks `[3,0,0]`, unchanged
+named save and fresh resident presentation pass. `RESTART20.combined-progress`
+again preserves all 80 wizard records, realm and generation inputs, and
+`RESTART20.combined-qt` passes all four focused Qt controls. Scope and milestone
+limits above remain unchanged; combined history and metadata reports retain
+exact receipts without inferring past gate passes.

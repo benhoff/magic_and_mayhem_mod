@@ -1,17 +1,27 @@
 # Campaign Restart Level
 
-The native campaign Mini menu offers **Restart Level** after entering a level
-through native Region Entry in the current session. Confirmation defaults to No;
-Escape cancels it. Yes restores the engine-written level-start checkpoint.
-Previous campaign progress and the original generated map are part of that save.
+The native campaign Mini menu offers **Restart Level** inside a mission, including
+after loading a mid-mission save. Confirmation defaults to No; Escape cancels it.
+Freshly entered missions use an engine-written level-start checkpoint. Loaded
+missions without one reload their saved campaign data and generation inputs,
+then run the original fresh-mission initializer instead of restoring the saved
+battlefield. Subsequent restarts restore that new level-start checkpoint.
 This is an intentional native policy, not a recovered original Restart command.
 
 The checkpoint lives at `Save/__mnm_restart/level.sav` inside the disposable
 installation. It is separate from named saves and is not copied into the user's
-persistent save store. A new level replaces it. Loading another save, returning
-to Main or exiting the World disables it. Older saves and levels entered through
-unsupported original Region controls have no checkpoint; Restart stays disabled.
-There is no attempt to reconstruct missing starting state from a midlevel save.
+persistent save store. A new level replaces it. Loading another save invalidates
+the old checkpoint; the first initialized campaign World tick records a private
+restart input for the loaded mission. Returning to Main or exiting the World
+disables it. Named save files remain unchanged. A campaign-map save has no active
+mission to restart; entering a mission from it captures a fresh start, including
+when the original Region controls perform the entry.
+
+The loaded-save path is an intentional new policy: it reconstructs the mission
+using the campaign/wizard data and map-generation seed in that save. It does not
+claim to recover an unavailable historical snapshot or undo changes already
+committed to the save's persistent campaign data. See the
+[loaded-mission change and validation](campaign-restart-loaded-20261120.md).
 
 The original No-CD build remains pinned to SHA-256
 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
@@ -21,7 +31,7 @@ checks the writer instruction anchor, result and private file extent. Restart
 uses original Mini Load callback `0x004b23f0`, original edit setter `0x004cd0e0`
 and original Load callback `0x004aa800`; the original loader, teardown, resource
 restoration and rendering transitions remain authoritative. No simulation pool
-is patched and the checkpoint is not recaptured on a restart or user Load.
+is patched. Exact checkpoint restarts do not recapture their checkpoint.
 
 `menu_v23.h` defines a versioned wrapper around an explicitly selected V13–V22
 base. Its immutable base word preserves the existing feature gates; choosing V23
