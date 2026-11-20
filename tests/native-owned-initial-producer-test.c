@@ -43,7 +43,15 @@ int main(void){
   for(unsigned k=0;k<24;++k)if(k!=2&&k!=3&&k!=5&&k!=6&&k!=12&&k!=13&&k!=22)assert(!last_record[k]);
   assert(owned_initial_rows[i][0]==s.id&&owned_initial_rows[i][1]==3&&owned_initial_rows[i][2]==2&&owned_initial_rows[i][3]==0x4e495a31);
  }
- producer_initial_history(&s);assert(emissions==512&&query_calls==512);
+ // Diagnostic saturation must never suppress verified initialization on the
+ // source stream. Repeated menu/display rebuilds create new canvas identities.
+ for(u32 i=512;i<4096;++i){s.id=i+1;producer_initial_history(&s);
+  assert(emissions==i+1&&query_calls==i+1&&owned_initial_count==512);
+  assert(last_record[2]==5&&last_record[3]==s.id&&last_record[12]==3&&last_record[13]==2&&last_record[22]==0x4e495a31);
+ }
+ assert(owned_initial_rows[511][0]==512);
+ // Capacity grants no admission: both facade identities still need proof.
+ query_result=0;producer_initial_history(&s);assert(emissions==4096&&query_calls==4098&&owned_initial_count==512);
  producer_initial_history_close();producer_initial_history_close();assert(writes==2&&closed_bytes==16+512*16);
- puts("{\"success\":true,\"preflight_refusals\":7,\"exact_capacity\":512,\"one_over_refused\":true,\"idempotent_close\":true}");
+ puts("{\"success\":true,\"preflight_refusals\":7,\"diagnostic_capacity\":512,\"verified_initializations\":4096,\"unproven_after_capacity_refused\":true,\"idempotent_close\":true}");
 }

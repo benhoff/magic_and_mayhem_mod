@@ -31118,3 +31118,7 @@ observer forwarding regression pass. Both broader storage collectors remain
 failed because this save opens Realm rather than an in-mission World. Held-dialog
 FPS, arbitrary saves/real-input journeys, complete progression, normal Quit and
 original-output equivalence remain gaps; no historical recovered status promotion.
+
+### Owned source initialization after diagnostic saturation — 2026-11-20
+
+The retained menu-session failure reads undefined48×48canvas513 at caller0x4d4704 after37,098 completed Worlds. Its allocation diagnostic contains exactly512rows ending at canvas512. The producer incorrectly used that diagnostic capacity to stop source FILL initialization. It now continues the same owned-facade proof and marked source FILL for every eligible allocation while retaining only the first512diagnostic rows. Optimized and ASan/UBSan production-header fixtures pass4096initializations and post-capacity proof refusals; the PE32 scene DLL rebuilds. [Controls and retained failure inputs](owned-initial-capacity-20261120/controls-final.json) preserve the pre-fix assertion failure and exact source hashes. No original-game recollection was needed for this bounded correction. Live repetition beyond512fresh canvases and broader rendering equivalence remain pending; no historical validation is refreshed or promoted.
