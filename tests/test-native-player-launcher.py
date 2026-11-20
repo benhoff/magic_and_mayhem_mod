@@ -46,6 +46,7 @@ class PlayerLaunch(unittest.TestCase):
             command = run.call_args.args[0]
             self.assertEqual(command[-4:], ['--native-only', '--prefix', str(ROOT / 'working/native-player/wineprefix'), '--'])
             environment = run.call_args.kwargs['env']
+            self.assertEqual(environment['MNM_AUTO_LAUNCH'], '1')
             self.assertEqual(environment['MNM_NATIVE_ONLY'], '1')
             self.assertEqual(environment['MNM_NATIVE_PIXEL_NO_FORWARD'], '1')
             self.assertEqual(environment['MNM_PUBLIC_RESIDENT_WORLD'], '1')
@@ -57,6 +58,11 @@ class PlayerLaunch(unittest.TestCase):
             self.assertNotIn('MNM_TERRAIN_LIGHTING', os.environ)
             prepare.assert_called_once()
             self.assertEqual(run.call_count, 1)  # No wineserver wait before fresh initialization.
+
+    def test_manual_shell_override_is_preserved(self):
+        with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.kwargs['env']['MNM_AUTO_LAUNCH'], '0')
 
     def test_selection_defaults_preserve_explicit_controls_modes(self):
         for mode in ('0','1','selection'):

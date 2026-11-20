@@ -31118,3 +31118,20 @@ observer forwarding regression pass. Both broader storage collectors remain
 failed because this save opens Realm rather than an in-mission World. Held-dialog
 FPS, arbitrary saves/real-input journeys, complete progression, normal Quit and
 original-output equivalence remain gaps; no historical recovered status promotion.
+
+### 2026-11-20 — Automatic native player startup
+
+`NP.native-player-autostart` makes the public player queue the existing enabled
+**Launch game** action once after Qt window/options setup. `MNM_AUTO_LAUNCH=0`
+retains manual launch; direct shell use stays manual and smoke/scripted menu
+tests retain their own startup. This changes host policy only.
+
+[Bounded controls](native-player-autostart-results-20261120/controls03.json)
+pass 41 mocked player checks and four actual Qt/X11 fake-launcher cases:
+automatic exactly once, explicit manual, direct-shell manual and inert smoke.
+The native Clang build passes. Earlier sandboxed Qt attempts abort before game
+startup and remain recorded as failures. No original game executes, and no
+fresh whole-player, rendering equivalence or live replacement claim follows.
+An additional overlap suite has 26 passing controls and one historical evidence
+database hash-mismatch error; that unrelated retained-provider check is not a
+pass or new validation credit.

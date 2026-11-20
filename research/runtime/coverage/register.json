@@ -191816,6 +191816,45 @@
         "tools/test-save-capture.py",
         "tools/test-shadow-linear.py"
       ]
+    },
+    {
+      "id": "NP.native-player-autostart",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Start the native player automatically when the shell is ready",
+      "scope": "Public native player defaults MNM_AUTO_LAUNCH to1, preserving an explicit override. Ordinary Qt shell startup queues the existing enabled Launch game action once after window/options setup; direct shell startup remains manual. Smoke tests and scripted menu tests retain their own startup. This is host launch policy, with no simulation, rendering or prefix ownership contract change.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/run-native-game.py",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tools/test-native-player-autostart.py"
+      ],
+      "validation_dependencies": [
+        "tools/native_only_contract.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py"
+      ],
+      "evidence": [
+        "LAUNCH20.autostart-controls03"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Real Qt/X11 startup uses a disposable fake launcher; player prefix and owner execution are mocked in launcher controls. No fresh Wine/original-game journey, pixel equivalence or engine replacement is asserted. Scripted live-menu startup exclusion is reviewed in source; full scripted journeys are not rerun."
+      ]
     }
   ],
   "evidence": [
@@ -441037,6 +441076,29 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "LAUNCH20.autostart-controls03",
+      "kind": "native_integration",
+      "scope": "Mocked public player defaults and override; actual Qt/X11 event-loop launch count and smoke/manual controls with a fake launcher. No original game execution.",
+      "record": "research/runtime/native-player-autostart-results-20261120/controls03.json",
+      "sha256": "d18e974ba901cdfac09969474cd2a4735ef8c84a7a1adc1f3f45286cb8e395a5",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -477366,6 +477428,21 @@
         "NP.campaign-ui-cadence.observer-20261120",
         "NP.campaign-ui-cadence.bound-20261120"
       ]
+    },
+    {
+      "id": "player.autostart-controls",
+      "scope": "Mocked public launcher defaults/override plus real Qt/X11 automatic, manual, direct-shell and inert smoke startup with a disposable fake game launcher.",
+      "level": "headless",
+      "behaviors": [
+        "NP.native-player-autostart"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tools/test-native-player-autostart.py"
+      ],
+      "evidence": [
+        "LAUNCH20.autostart-controls03"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -479193,8 +479270,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8b3cc76896931f4c985cebe00195dea41dc0e77fc1f73a78b52fd745f621350d.json",
-    "sha256": "8b3cc76896931f4c985cebe00195dea41dc0e77fc1f73a78b52fd745f621350d"
+    "path": "research/runtime/coverage/source-index-89137ae30794b7dddde9176f6e29cb870c980662e12dc421ad7be3dea886b9df.json",
+    "sha256": "89137ae30794b7dddde9176f6e29cb870c980662e12dc421ad7be3dea886b9df"
   },
   "evidence_applicability": [
     {
@@ -479239,7 +479316,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f21fa51f02842be45b23be8d3362d3cd30fe56fce4374ccb12068bab7408d225.json",
-    "sha256": "f21fa51f02842be45b23be8d3362d3cd30fe56fce4374ccb12068bab7408d225"
+    "path": "research/runtime/coverage/evidence-dependencies-51b84e0879c4d4ccff5f0b316647378e020e91f5aabfaecf740cd7f7fb5617e6.json",
+    "sha256": "51b84e0879c4d4ccff5f0b316647378e020e91f5aabfaecf740cd7f7fb5617e6"
   }
 }

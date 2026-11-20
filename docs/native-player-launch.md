@@ -20,7 +20,10 @@ original selection, or `1` to opt into the wider [RTS shortcut pack](../research
 These selection defaults have bounded policy/original-callback checks; a complete
 live playtest and Quick Battle/multiplayer validation remain pending.
 
-Click **Launch game** in the Qt shell. Both entry points require the existing
+The game starts automatically when the Qt shell opens. Set
+`MNM_AUTO_LAUNCH=0` to wait for **Launch game** instead. Direct shell launches
+remain manual, and smoke tests and scripted menu tests retain their own startup.
+Both entry points require the existing
 `native-only-rendering-v1` profile: our resident World renderer and native pixel
 producers supply the viewport, with original presentation/menu fallback disabled.
 Wine still runs the original No-CD executable for simulation and preparation.
