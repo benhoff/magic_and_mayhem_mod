@@ -81,10 +81,11 @@ static const struct Site{u32 at,length,tail;u8 bytes[8],tail_bytes[8];void(*entr
 };
 static int same(const u8* a,const u8* b,u32 n){for(u32 i=0;i<n;++i)if(a[i]!=b[i])return 0;return 1;}
 static void jump(u8* at,void* target,u32 n){at[0]=0xe9;*(u32*)(at+1)=(u32)target-(u32)at-5;for(u32 i=5;i<n;++i)at[i]=0x90;}
+#include "minimap_scalar_stores.h"
 static int install(void){
  if(installed)return 1;char flag[4];const u32 n=GetEnvironmentVariableA("MNM_MINIMAP_TAKEOVER",flag,sizeof(flag));if(!n)return 1;
  if(n!=1 || flag[0]!='1' || (u32)GetModuleHandleA(0)!=0x400000)return 0;
- if(!cpu_history_install())return 0;
+ if(!cpu_history_install()||!scalar_install())return 0;
  if(!producer_start(3,7))return 0;
  for(u32 i=0;i<MNM_MAP_SITES;++i)if(!span(sites[i].at,sites[i].length,0) || !same((u8*)sites[i].at,sites[i].bytes,sites[i].length) ||
   !span(sites[i].tail,8,0) || !same((u8*)sites[i].tail,sites[i].tail_bytes,8))return 0;

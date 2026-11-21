@@ -51,7 +51,7 @@ def stage(root, original, patched, enabled):
     shutil.copy2(dll.parent/'manifest.json', root/'minimap-bridge-build.json')
     return updated, dict(native_minimap_takeover=True,
         minimap_dll_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
-        minimap_takeover_scope='Admitted terrain/cell/creature/camera pixel passes; original preparation/lifecycle retained')
+        minimap_takeover_scope='Admitted terrain/cell/creature/camera pixel passes and guarded556380 scalar stores; original preparation/lifecycle retained')
 
 
 def authorize(root, metadata, environment):

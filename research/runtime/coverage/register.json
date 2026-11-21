@@ -191888,6 +191888,55 @@
       "remaining_gaps": [
         "Real Qt/X11 startup uses a disposable fake launcher; player prefix and owner execution are mocked in launcher controls. No fresh Wine/original-game journey, pixel equivalence or engine replacement is asserted. Scripted live-menu startup exclusion is reviewed in source; full scripted journeys are not rerun."
       ]
+    },
+    {
+      "id": "NP.minimap-marker-native-stores",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Native scalar stores for the retained 556380 minimap leaf",
+      "scope": "No-CD40209ca7 normal-return1159-byte leaf556380..556807. Guard the complete copied body and remap its27 relative branches into a private RX clone; replace only12 pure WORD stores with FX/GPR/flags/LastError-preserving thunks to the existing value-only NativeDrawCpuStoreV1. Retain original projection, wrap, clipping, loop order and RET16; ordinary storage keeps its WORD write and protected current native leases use the private provider. Default enabled only with the native store provider; explicit0 disables, malformed settings or source drift refuse. Comparison covers mapped original/clone output, ordinary and protected-public/private mock storage, views0..3, signed/wrapped positions, radius0..13, odd/even rows, all12 stores and original machine state with x87 TOP variation; pending unmasked x87 state keeps the original WORD instruction without a provider call. No recovered geometry model, arbitrary fault-PC equivalence, DLL unloading, original driver lifecycle or whole renderer replacement.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/timed-save-fps-20261120.md"
+      ],
+      "implementation": [
+        "runtime/canvas-writers/minimap_scalar_stores.h",
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_entry.S",
+        "tools/build-minimap-writers.py"
+      ],
+      "tests": [
+        "tests/minimap-scalar-store-reference.c",
+        "tests/minimap-scalar-store-probe.S",
+        "tools/test-minimap-scalar-stores.py"
+      ],
+      "validation_dependencies": [
+        "runtime/canvas-writers/history.h",
+        "runtime/canvas-writers/producer_status.h",
+        "runtime/canvas-writers/minimap_route.h",
+        "runtime/canvas-writers/minimap_route.c",
+        "runtime/shadow/win32_min.h",
+        "tools/build-shadow-bridge.py",
+        "reconstruction/rendering/minimap_pixels.c",
+        "reconstruction/rendering/pixel_kernel.c"
+      ],
+      "evidence": [
+        "NP.minimap-marker-native-stores.controls-20261120"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Complete retained original geometry and clipping remain original executable code, not a recovered native model. Unknown inputs/faults and call sites beyond mapped controls and timed.sav are not promoted.",
+        "Earlier short store-site detours failed because incoming branches entered their overwritten continuation bytes. Those failed experiment sources and run remain retained; the accepted candidate copies the full leaf and remaps internal branches.",
+        "Engine FPS and native repeated presentation are distinct. Full campaign completion, normal Quit from a loaded campaign map, physical scanout and universal20/60FPS remain outside the bounded performance observation.",
+        "Formal original-inventory mapping at 0x556380 is pending: the pinned nocd-40209ca7 whole-binary inventory payload is unavailable locally. Exact executable/body hashes, original addresses, byte guards and mapped original controls are retained in the diagnostic report; no recovered inventory mapping or comparison milestone is promoted."
+      ]
     }
   ],
   "evidence": [
@@ -441352,6 +441401,33 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NP.minimap-marker-native-stores.controls-20261120",
+      "kind": "native_integration",
+      "record": "research/runtime/timed-fps-20261120/scalar-controls-09.json",
+      "sha256": "73780db8f1015df9e389cdb175bb536c2afd4d40e6bada681b8371dae3e7fa91",
+      "scope": "Actual PE32 copied original leaf versus production relocation/store thunks on owned mapped state. Full output including padding, protected-public/private provider, ordinary storage, GPRs, defined flags/DF,512-byte FX with empty/nonempty x87 stacks, TOP variation and pending-exception ordinary-store fallback and LastError. Full1159 single-byte mutation guards, option/provider guards. No original game lifecycle, unknown callers or whole renderer equivalence.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/result/cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/result/guard_controls",
+          "equals": 1164
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -477734,6 +477810,23 @@
         "RESTART20.combined-qt",
         "RESTART20.combined-progress"
       ]
+    },
+    {
+      "id": "NP.minimap-marker-native-stores.original-controls",
+      "title": "Original minimap leaf versus native scalar-store clone",
+      "level": "headless",
+      "behaviors": [
+        "NP.minimap-marker-native-stores"
+      ],
+      "tests": [
+        "tests/minimap-scalar-store-reference.c",
+        "tests/minimap-scalar-store-probe.S",
+        "tools/test-minimap-scalar-stores.py"
+      ],
+      "evidence": [
+        "NP.minimap-marker-native-stores.controls-20261120"
+      ],
+      "scope": "Actual PE32 mapped original leaf and production clone/provider thunks:384 view/position/radius/row/provider cases, full destination and padding, protected-public/private and ordinary storage, GPR/defined flags/DF/full512-byte FX across x87 TOP states, LastError, pending-x87 ordinary fallback, all12 writers,1159 byte-drift,4 option/provider guards and idempotence. No original game entrypoint or whole lifecycle."
     }
   ],
   "recovered_ranges": [
@@ -479561,8 +479654,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-baf6c9fc230d8c8e79a524388c370300edf3037b97e92e1f7755d67f715d0be2.json",
-    "sha256": "baf6c9fc230d8c8e79a524388c370300edf3037b97e92e1f7755d67f715d0be2"
+    "path": "research/runtime/coverage/source-index-03820d21a6561d617e366d14c2590a3e57ca4a754cd45d9cf83fea6fcd6dfa77.json",
+    "sha256": "03820d21a6561d617e366d14c2590a3e57ca4a754cd45d9cf83fea6fcd6dfa77"
   },
   "evidence_applicability": [
     {
@@ -479607,7 +479700,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1a974dd9efec8225f0b426528e02166e63a6fd5981a17f674f38a74631d95529.json",
-    "sha256": "1a974dd9efec8225f0b426528e02166e63a6fd5981a17f674f38a74631d95529"
+    "path": "research/runtime/coverage/evidence-dependencies-525cf69807e58310600f4204c50c5aa650c9f809dc92a09c3fdc72ed859b0c69.json",
+    "sha256": "525cf69807e58310600f4204c50c5aa650c9f809dc92a09c3fdc72ed859b0c69"
   }
 }
