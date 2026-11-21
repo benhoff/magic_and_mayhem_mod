@@ -12,8 +12,8 @@ SOURCES = ['runtime/canvas-writers/minimap_bridge.c','runtime/canvas-writers/min
            'reconstruction/rendering/pixel_kernel.c']
 
 
-def build():
-    out = ROOT/'working/build/minimap-writers'
+def build(output=None, selftest=False):
+    out = Path(output).resolve() if output else ROOT/'working/build/minimap-writers'
     out.mkdir(parents=True,exist_ok=True)
     spec = importlib.util.spec_from_file_location('map_imports',ROOT/'tools/build-shadow-bridge.py')
     imports = importlib.util.module_from_spec(spec)
@@ -27,7 +27,7 @@ def build():
         obj = out/(Path(name).name+'.obj')
         dep = obj.with_suffix('.d')
         subprocess.run(['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector',
-            '-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror','-MD','-MF',dep,'-c',ROOT/name,'-o',obj],check=True)
+            *(['-DMNM_MINIMAP_WRITER_SELFTEST'] if selftest else []),'-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror','-MD','-MF',dep,'-c',ROOT/name,'-o',obj],check=True)
         for token in dep.read_text().replace('\\\n',' ').split():
             p = Path(token).resolve()
             if p.is_file() and p.is_relative_to(ROOT) and not p.is_relative_to(ROOT/'working'):
@@ -36,7 +36,7 @@ def build():
     dll = out/'MnmMinimapWriters.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no','/timestamp:0',
                     '/out:'+str(dll),*objects,out/'kernel32.lib'],check=True)
-    (out/'manifest.json').write_text(json.dumps(dict(architecture='PE32 i386',sha256=hashlib.sha256(dll.read_bytes()).hexdigest(),
+    (out/'manifest.json').write_text(json.dumps(dict(architecture='PE32 i386',selftest=selftest,sha256=hashlib.sha256(dll.read_bytes()).hexdigest(),
         sources={p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sorted(closure)}),indent=2)+'\n')
     return dll
 

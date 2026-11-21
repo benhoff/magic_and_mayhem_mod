@@ -31203,3 +31203,25 @@ again preserves all 80 wizard records, realm and generation inputs, and
 `RESTART20.combined-qt` passes all four focused Qt controls. Scope and milestone
 limits above remain unchanged; combined history and metadata reports retain
 exact receipts without inferring past gate passes.
+
+### Native minimap scalar stores, timed save (2026-11-20)
+
+`NP.minimap-marker-native-stores` adds a guarded copy of the original 1,159-byte
+`0x556380` leaf with 27 relocated branches and twelve WORD-store service calls.
+The native provider owns private-alias writes; geometry and iteration remain
+original. Isolated original comparison passes 384 cases and 1,164 guard controls,
+including protected-public/private storage and CPU/FP state. Implementation is
+scoped; comparison/integration/replacement milestones stay none. Formal original
+inventory mapping remains pending because the pinned inventory is unavailable;
+exact body/hash/address links and mapped-control results remain in the report.
+
+The saved `timed.sav` native-only diagnostic improves from 9.75 engine / 19.74
+native presentation FPS to 19.96 / 57.11 with final production PE32 sources and
+default settings. The instrumented pair separately shows 28,504 guarded scalar
+stores becoming service writes with zero guarded faults. No simulation pacing,
+balance or save changes. Unknown callers, exception fault PCs, full renderer
+equivalence and full campaign/normal-Quit acceptance remain pending. The campaign
+collector fails when leaving the saved mission for the map; temporary dwell/OCR
+diagnostic source differs from the final Qt source. Existing minimap evidence
+keeps its original scope and source-drift limitations. See
+[the diagnosis](timed-save-fps-20261120.md) for exact reports and negative results.

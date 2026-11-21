@@ -53,6 +53,57 @@ map C(mnm_map_camera0_enter),3
 map C(mnm_map_camera1_enter),4
 map C(mnm_map_camera2_enter),5
 map C(mnm_map_camera3_enter),6
+
+/* Preserve integer, SSE and x87 state, including nonempty x87 stacks. The
+ * supplementary legacy x87 image avoids dependency on a provider's TOP state. */
+.macro scalar name,index,b0,b1,b2,b3
+.globl \name
+\name:
+ pushfl
+ pushal
+ movl %esp,%ebx
+ subl $639,%esp
+ andl $-16,%esp
+ fxsave (%esp)
+ /* A pending unmasked x87 exception must remain pending. Keep the original
+  * WORD instruction without any waiting x87 operation or provider call. */
+ movzwl (%esp),%eax
+ notl %eax
+ andw 2(%esp),%ax
+ testl $63,%eax
+ jnz 1f
+ fnsave 512(%esp)
+ cld
+ subl $8,%esp
+ pushl $\index
+ pushl %ebx
+ call C(mnm_map_scalar_store)
+ addl $16,%esp
+ fxrstor (%esp)
+ frstor 512(%esp)
+ movl %ebx,%esp
+ popal
+ popfl
+ ret
+1:
+ movl %ebx,%esp
+ popal
+ popfl
+ .byte \b0,\b1,\b2,\b3
+ ret
+.endm
+scalar C(mnm_scalar_0),0,0x66,0x89,0x14,0x68
+scalar C(mnm_scalar_1),1,0x66,0x89,0x14,0x68
+scalar C(mnm_scalar_2),2,0x66,0x89,0x14,0x58
+scalar C(mnm_scalar_3),3,0x66,0x89,0x1c,0x42
+scalar C(mnm_scalar_4),4,0x66,0x89,0x04,0x2a
+scalar C(mnm_scalar_5),5,0x66,0x89,0x04,0x1a
+scalar C(mnm_scalar_6),6,0x66,0x89,0x2c,0x1a
+scalar C(mnm_scalar_7),7,0x66,0x89,0x1c,0x02
+scalar C(mnm_scalar_8),8,0x66,0x89,0x14,0x28
+scalar C(mnm_scalar_9),9,0x66,0x89,0x1c,0x10
+scalar C(mnm_scalar_10),10,0x66,0x89,0x2c,0x1a
+scalar C(mnm_scalar_11),11,0x66,0x89,0x04,0x1a
 #ifndef _WIN32
 .section .note.GNU-stack,"",@progbits
 #endif
