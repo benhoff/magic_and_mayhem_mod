@@ -7,8 +7,9 @@ V23 native launcher. The separate Qt Realm prototype remains independent.
 Hover a map to see its recorded best earned XP and completed difficulty, and
 whether its ingredients were collected. Missing ingredients are named. Hover a
 completed, recorded map and press **R** to replay it. Held-key repeats are ignored.
-Older saves without a matching companion show unrecorded history; a mission
-without a retained start cannot be replayed through this feature.
+Older saves without a matching companion show unrecorded XP history and a
+[current-inventory ingredient checklist](legacy-ingredient-checklists.md); a
+mission without a retained start cannot be replayed through this feature.
 
 ## Reward and return policy
 
@@ -56,7 +57,7 @@ return retains valid Realm resources, depth3, context5 and no world/transition.
 Replay does not apply the generic initialized-menu `+8 == 1` assumption there.
 
 Ingredient availability combines deployed artefact records observed during the
-mission and valid script `ItemGained` entries. Collection is read after the
+mission and valid script `ItemGained` and ingredient artefact references. Collection is read after the
 original victory inventory transfer. The catalog uses installed realm scripts
 and ingredient names in `CFG/mitt.cfg`. Missing script/catalog history is explicit.
 This is an observed per-mission catalog, not an offline reconstruction of every

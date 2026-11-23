@@ -192046,7 +192046,8 @@
       ],
       "evidence": [
         "HISTORY23.acceptance",
-        "HISTORY23.native-storage-admission"
+        "HISTORY23.native-storage-admission",
+        "INGREDIENTS23.replay-regression"
       ],
       "status": {
         "understanding": "scoped",
@@ -192060,6 +192061,57 @@
         "Older saves cannot recover historical per-map XP or mission starts. Mid-mission regeneration and abandoned Main return have synthetic controls; a full live replay matrix remains pending.",
         "Ingredient availability is an observed deployed/script-award catalog; arbitrary custom scripts or never-instantiated conditional deployments are not proven exhaustive.",
         "The historical complete binary census is unavailable locally. Guarded No-CD address/ABI invocations remain documented and hash-pinned by the static/PE32 fixture, consistent with NP.campaign-level-restart; no new recovered-function mapping or range classification is asserted."
+      ]
+    },
+    {
+      "id": "NP.legacy-ingredient-checklist",
+      "kind": "native_policy",
+      "subsystem": "campaign",
+      "title": "Current-inventory campaign ingredient checklist for legacy saves",
+      "scope": "When no recorded campaign result exists, ordinary original Realm hover lists installed script ingredients against current primary-wizard inventory. Read-only No-CD save inspector exports all three realms, independently cross-checking script references with selected MPS placements. Ben original named Load and physical Thessaly hover verify XP8/mask703, unknown historical XP and unchanged save. No historical pickup/completion inference, reward backfill, replay-start reconstruction or cross-realm travel.",
+      "original": [],
+      "confidence": "provisional",
+      "implementation": [
+        "runtime/menu/campaign_history.h",
+        "tools/campaign_ingredients.py",
+        "tools/inspect-campaign-ingredients.cpp",
+        "tools/inspect-campaign-ingredients.py"
+      ],
+      "tests": [
+        "tests/test-campaign-ingredients.py",
+        "tests/campaign-history-reference.c",
+        "tests/campaign-history-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tools/review-campaign-ingredients.py"
+      ],
+      "validation_dependencies": [
+        "assets/packed_container.cpp",
+        "assets/save_loader.cpp",
+        "assets/asset_file.cpp",
+        "assets/path_resolver.cpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp"
+      ],
+      "documents": [
+        "research/runtime/legacy-ingredient-checklists.md"
+      ],
+      "evidence": [
+        "INGREDIENTS23.legacy-checklist"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Current ownership is not historical pickup or map completion; XP and starts absent from older saves stay unknown. No cross-realm travel is implemented.",
+        "Installed canonical scripts and selected MPS placements are checked; arbitrary custom/dynamically modified script semantics remain outside scope. Physical original mouse hover is captured; native renderer pixel equivalence and all-map gameplay remain unvalidated.",
+        "The historical full binary census is unavailable locally. Existing No-CD invocation boundaries and native save readers are reused without a new recovered-function or range claim."
       ]
     }
   ],
@@ -441756,6 +441808,52 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "INGREDIENTS23.legacy-checklist",
+      "kind": "native_integration",
+      "scope": "Read-only Ben inventory and all37 installed script/MPS checklists, physical original Thessaly hover, five offline controls and exact-source PE32/replay/reload regression. No historical pickup/XP/start inference or cross-realm travel.",
+      "record": "research/runtime/legacy-ingredients-ben-20261123/acceptance-01.json",
+      "sha256": "45556c7cb9521a6c6a4925750d95738312b111e35c902a301b59f4397d565f06",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "INGREDIENTS23.replay-regression",
+      "kind": "native_integration",
+      "scope": "Fresh exact-source PE32 reward/hash/filesystem/renderer-refusal/restart controls and authored original-engine replay plus fresh-process Load after legacy-checklist changes. No natural victory or native pixel claim.",
+      "record": "research/runtime/legacy-ingredients-ben-20261123/replay-acceptance-01.json",
+      "sha256": "867ed70e1601b3da6a98781b093bd203ee2bf8c2351cb2378884fa6d95c228cf",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478221,7 +478319,27 @@
         "tests/campaign-history-renderer-fixture.c"
       ],
       "evidence": [
-        "HISTORY23.native-storage-admission"
+        "HISTORY23.native-storage-admission",
+        "INGREDIENTS23.replay-regression"
+      ]
+    },
+    {
+      "id": "native.legacy-ingredient-checklist",
+      "scope": "Read-only Ben original named Load matches native offline XP8/mask703; native checklists match all37 installed script/MPS catalogs; physical mouse hover captures Thessaly Belladonna missing with XP unknown and no fabricated history. Five offline controls and PE32 unknown-history/script/ABI controls; no natural victory or native pixel claim.",
+      "level": "headless",
+      "behaviors": [
+        "NP.legacy-ingredient-checklist"
+      ],
+      "tests": [
+        "tests/test-campaign-ingredients.py",
+        "tests/campaign-history-reference.c",
+        "tests/campaign-history-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tools/review-campaign-ingredients.py"
+      ],
+      "evidence": [
+        "INGREDIENTS23.legacy-checklist"
       ]
     }
   ],
@@ -480050,8 +480168,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f4ae25b03360f4f33c0170fe5807f63c9327d335895ec0a8ea9133a1214c7055.json",
-    "sha256": "f4ae25b03360f4f33c0170fe5807f63c9327d335895ec0a8ea9133a1214c7055"
+    "path": "research/runtime/coverage/source-index-bd4b72211fed87064e8e6cff7be673f177c035e9584342fb76cd3c30057e5ed9.json",
+    "sha256": "bd4b72211fed87064e8e6cff7be673f177c035e9584342fb76cd3c30057e5ed9"
   },
   "evidence_applicability": [
     {
@@ -480096,7 +480214,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0f94a4f1d0aff59a85536143ad999abbc20555ee9772009035a90bf13258261c.json",
-    "sha256": "0f94a4f1d0aff59a85536143ad999abbc20555ee9772009035a90bf13258261c"
+    "path": "research/runtime/coverage/evidence-dependencies-e87ee103d65fc30cd7d1ca9b28079454dfc1c47c9ca5ce1773ac4b967085fbc6.json",
+    "sha256": "e87ee103d65fc30cd7d1ca9b28079454dfc1c47c9ca5ce1773ac4b967085fbc6"
   }
 }
