@@ -192121,7 +192121,7 @@
       "kind": "native_policy",
       "subsystem": "campaign",
       "title": "Travel between reached campaign realms with current character and realm snapshots",
-      "scope": "V23 ordinary Realm Page Up/Page Down visits reached realms. Original full campaign snapshots preserve each realm while original wizard/controller serializers carry the complete current primary0 character, loadout, globals/counters and primary identity metadata. Ben first returns to a deliberately reopened Celtic starting map state; later trips and configured forward exits restore existing snapshots, retaining global result history. Hash-bound192-byte companions and immutable original-save snapshots persist. A guarded encounter-read hook defers automatic starting encounters while browsing; original map selection remains playable. Physical Greek/Celtic cycles, full serialized comparisons, authored progress/exit inputs, original World1 through clock20 and fresh-process reload; no natural conquest/victory, all-map/Medieval, full crash matrix, native pixel or original-function equivalence.",
+      "scope": "V23 ordinary Realm Page Up/Page Down visits reached realms. Original full campaign snapshots preserve each realm while original wizard/controller serializers carry the complete current primary0 character, loadout, globals/counters and primary identity metadata. Ben first returns to a deliberately reopened Celtic starting map state; later trips and configured forward exits restore existing snapshots, retaining global result history. Hash-bound192-byte companions and immutable original-save snapshots persist. A guarded encounter-read hook defers automatic starting encounters while browsing; original map selection remains playable. Physical Greek/Celtic cycles, full serialized comparisons, authored progress/exit inputs, original World1 through clock20 and fresh-process reload; no natural conquest/victory, all-map/Medieval, full crash matrix, native pixel or original-function equivalence. Reopened Celtic region1 with no owned visible territory gets only starting-flag/hover/click access through three admitted mode-read gates, without changing actual mode or ownership. Fresh campaigns, replay, other realms, owned starts and remote regions keep original eligibility. Starting access has bounded original and native-only physical mission-entry checks; earlier playable proof followed an authored owner2 grant.",
       "original": [],
       "confidence": "provisional",
       "implementation": [
@@ -192138,7 +192138,10 @@
         "tools/test-campaign-history.py",
         "tools/test-campaign-history-live.py",
         "tools/inspect-campaign-travel.cpp",
-        "tools/review-campaign-travel.py"
+        "tools/review-campaign-travel.py",
+        "tests/campaign-travel-start-probe.S",
+        "tools/test-campaign-travel-native.py",
+        "tools/review-campaign-start.py"
       ],
       "validation_dependencies": [
         "runtime/menu/observer.c",
@@ -192160,7 +192163,8 @@
         "research/runtime/campaign-realm-travel.md"
       ],
       "evidence": [
-        "TRAVEL23.acceptance"
+        "TRAVEL23.acceptance",
+        "TRAVEL23.reopened-start"
       ],
       "status": {
         "understanding": "scoped",
@@ -441985,6 +441989,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "TRAVEL23.reopened-start",
+      "kind": "native_integration",
+      "record": "research/runtime/blank-celtic-20261123/acceptance-02.json",
+      "sha256": "5949bab26a5f22988c13394be94833c3b1725214358aeb167a2d4cf98413236a",
+      "scope": "Unowned reopened Celtic first-region access only:95 mutation refusals,29184 complete internal-frame cases, unchanged-Ben original flag/click/World20 and default native-only physical mission entry with completed64 and retained visible World image. Complete primary/controller/globals/XP8/inventory703 and original/native starting realm bytes remain exact. No historical conquest, remote unlock, natural victory, normal Quit or pixel equivalence.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/no_authored_ownership_or_rewards",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478495,6 +478522,27 @@
       "evidence": [
         "TRAVEL23.acceptance"
       ]
+    },
+    {
+      "id": "native.campaign-reopened-start",
+      "scope": "Unchanged Ben Greek Load, physical return to Celtic with no owned visible region, visible starting flag/hover and physical first-mission entry through original and native-only rendering. PE32 complete GPR/EFLAGS/ESP controls for all three starting-access gates and refusal/persistence regressions. No territory/reward grant, remote unlock, natural victory, normal Quit or native pixel equivalence.",
+      "level": "headless",
+      "behaviors": [
+        "NP.campaign-realm-travel"
+      ],
+      "tests": [
+        "tests/campaign-travel-start-probe.S",
+        "tests/campaign-history-reference.c",
+        "tests/campaign-travel-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tools/test-campaign-travel-native.py",
+        "tools/inspect-campaign-travel.cpp",
+        "tools/review-campaign-start.py"
+      ],
+      "evidence": [
+        "TRAVEL23.reopened-start"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -480322,8 +480370,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b4161925486e6de32c03c97948562382613bb569840c467b057da95210e8d50a.json",
-    "sha256": "b4161925486e6de32c03c97948562382613bb569840c467b057da95210e8d50a"
+    "path": "research/runtime/coverage/source-index-05e2a3c416506280db822914f45f24a5157c3b30b6810c3be1d7f15f435cede1.json",
+    "sha256": "05e2a3c416506280db822914f45f24a5157c3b30b6810c3be1d7f15f435cede1"
   },
   "evidence_applicability": [
     {
@@ -480368,7 +480416,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-80c7628a358872ffc1fac6991add810712cef209f609f3c4b9357f57b3fe81e8.json",
-    "sha256": "80c7628a358872ffc1fac6991add810712cef209f609f3c4b9357f57b3fe81e8"
+    "path": "research/runtime/coverage/evidence-dependencies-5352890891880a11dec03dd6a37cf44ddbf024998bed7a42230c5237ff49bff2.json",
+    "sha256": "5352890891880a11dec03dd6a37cf44ddbf024998bed7a42230c5237ff49bff2"
   }
 }

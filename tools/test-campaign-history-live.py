@@ -37,10 +37,12 @@ def main():
     p.add_argument('--restore-store',type=Path,help='Read-only prior fixture store for a fresh-process Load check')
     p.add_argument('--legacy-save',type=Path,help='Read-only legacy-save inventory/checklist check, without authored mission input')
     p.add_argument('--travel',action='store_true',help='Physical realm round trips, explicit test-only character/map progress inputs')
+    p.add_argument('--travel-start',action='store_true',help='Return unchanged Ben to Celtic and physically enter its first region without granting ownership')
     p.add_argument('--report',required=True)
     a=p.parse_args()
     if not a.fresh_prefix and not a.prefix_template:p.error('--prefix-template or --fresh-prefix required')
     if a.legacy_save and a.restore_store:p.error('Choose legacy-save or restore-store')
+    if a.travel_start and not (a.travel and a.legacy_save):p.error('--travel-start requires --travel --legacy-save')
     parent=ROOT/'working/tests/campaign-history-live';parent.mkdir(parents=True,exist_ok=True)
     out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));print(out,flush=True)
     report=dict(schema=1,success=False,scope=__doc__,output=str(out),fixture_simulation_inputs=True,natural_victory=False)
@@ -51,6 +53,9 @@ def main():
     if a.travel:
         env['MNM_TRAVEL_LIVE_TEST']='1'
         report['scope']='Physical Page Up/Page Down realm travel and fresh-process restoration. Explicit test-only +1 XP, Belladonna, Celtic region2 ownership and opponent XP321 inputs; no natural conquest/victory or historical Celtic state recovery.'
+    if a.travel_start:
+        env['MNM_TRAVEL_START_TEST']='1'
+        report.update(scope='Physical return from unchanged Ben to Celtic, starting flag presentation and first mission entry without authored ownership, XP or inventory inputs; original rendering, no natural victory or native-pixel equivalence.',fixture_simulation_inputs=False)
     subprocess.run([a.original_root/'tools/original-manifest.sh','verify'],check=True)
     try:
         if a.legacy_save:
@@ -144,6 +149,11 @@ def main():
                         world_point=prepared/'game/travel-world-point.bin'
                         if a.travel and not travel_world_clicked and world_point.exists() and world_point.stat().st_size==8:
                             point=struct.unpack('<2I',world_point.read_bytes());xt.XTestFakeMotionEvent(display_handle,-1,*point,0)
+                            if a.travel_start:
+                                x.XFlush(display_handle);time.sleep(1)
+                                screenshot=out/'travel-start-map.png'
+                                subprocess.run(['import','-window','root',str(screenshot)],env=env,check=True,timeout=10)
+                                report['travel_start_screenshot']=dict(path=str(screenshot),sha256=sha(screenshot))
                             for down in (1,0):
                                 xt.XTestFakeButtonEvent(display_handle,1,down,0);x.XFlush(display_handle);time.sleep(.05)
                             travel_world_clicked=True;report['physical_world_click']=list(point)
@@ -188,8 +198,9 @@ def main():
         if a.travel:
             proof=prepared/'game/travel-proof.bin'
             report['travel_proof']=list(struct.unpack('<8I',proof.read_bytes()))
-            if report['travel_proof']!=[9,959,0,1,1,0,0,0]:raise ValueError('Travel did not retain bounded character/realm state')
-            if len(report['physical_travel_keys'])!=(4 if a.legacy_save else 2):raise ValueError('Missing physical travel keys')
+            expected=[8,703,0,1,1,0,0,0] if a.travel_start else [9,959,0,1,1,0,0,0]
+            if report['travel_proof']!=expected:raise ValueError('Travel did not retain bounded character/realm state')
+            if len(report['physical_travel_keys'])!=(1 if a.travel_start else 4 if a.legacy_save else 2):raise ValueError('Missing physical travel keys')
             if a.legacy_save:
                 report['playable_world_clock']=struct.unpack('<I',(prepared/'game/travel-world-playable').read_bytes())[0]
                 if report['playable_world_clock']<20 or not travel_world_clicked:raise ValueError('Returned Celtic map did not start a playable World')

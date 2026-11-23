@@ -44,7 +44,7 @@ def main():
             report['original_anchors'].append(dict(address=start,size=size,hex=data[at:at+size].hex()))
             header+='{'+hex(start)+','+str(size)+',{'+','.join(hex(v) for v in data[at:at+size])+'}},\n'
         header+='};\n'
-        travel_anchors=[(address,8) for address in [0x592e90,0x593560,0x577580,0x577610,0x59cae2,0x59c4c3,0x56cf00,0x552105,0x552167]]+[(0x55181f,7)]
+        travel_anchors=[(address,8) for address in [0x592e90,0x593560,0x577580,0x577610,0x59cae2,0x59c4c3,0x56cf00,0x552105,0x552167]]+[(0x55181f,7),(0x55072d,6),(0x5512ed,5),(0x551ace,5)]
         header+='static const struct { unsigned address,size; unsigned char bytes[8]; } travel_anchors[]={\n'
         report['travel_anchors']=[]
         for start,size in travel_anchors:
@@ -59,11 +59,12 @@ def main():
         flags=['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror','-I',str(out)]
         with (out/'build.log').open('w') as log:
             subprocess.run(flags+['-MD','-MF',str(out/'reference.d'),'-c',str(ROOT/'tests/campaign-history-reference.c'),'-o',str(out/'reference.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
-            subprocess.run(['lld-link','/machine:x86','/entry:start','/subsystem:console','/base:0x400000','/dynamicbase:no','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'reference.exe'),str(out/'reference.obj'),str(out/'campaign_ui_entry.obj'),str(out/'kernel32.lib'),str(out/'user32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(flags+['-c',str(ROOT/'tests/campaign-travel-start-probe.S'),'-o',str(out/'start-probe.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(['lld-link','/machine:x86','/entry:start','/subsystem:console','/base:0x400000','/dynamicbase:no','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'reference.exe'),str(out/'reference.obj'),str(out/'start-probe.obj'),str(out/'campaign_ui_entry.obj'),str(out/'kernel32.lib'),str(out/'user32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
             subprocess.run(flags+['-c',str(ROOT/'tests/campaign-history-renderer-fixture.c'),'-o',str(out/'renderer.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
             subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'MnmRender.dll'),'/export:RenderPrepareStorageV1=_RenderPrepareStorageV1@4','/export:HistoryPanelControl=_HistoryPanelControl@4',str(out/'renderer.obj'),str(out/'kernel32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
         report['sources']=json.loads((out/'manifest.json').read_bytes())['compiled_sources']
-        for path in ['tools/test-campaign-history.py','tools/build-menu-observer.py','tools/export-menu-support.py','tests/campaign-history-reference.c','tests/campaign-history-renderer-fixture.c','tools/menu_save_store.py','tests/test-menu-save-store.py']:
+        for path in ['tools/test-campaign-history.py','tools/build-menu-observer.py','tools/export-menu-support.py','tests/campaign-history-reference.c','tests/campaign-travel-start-probe.S','tests/campaign-history-renderer-fixture.c','tools/menu_save_store.py','tests/test-menu-save-store.py']:
             report['sources'][path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
         with (out/'wine.log').open('w') as log:
             result=subprocess.run(['wine',str(out/'reference.exe')],env=env,cwd=out,stdout=log,stderr=subprocess.STDOUT,timeout=45)
@@ -75,7 +76,9 @@ def main():
         if controls.returncode:raise ValueError('Save-store controls failed')
         report['wine_version']=subprocess.check_output(['wine','--version'],text=True).strip()
         report['renderer_controls']='Absent owner permits legacy path; present owner must export/admit consumer1 before Load. Refused replay preserves campaign and forwards original key once; refused return remains pending and retries once. LastError is preserved.'
-        report['travel_controls']='Bound metadata encode/decode, original-save hash mismatch, missing legacy companion, reserved/profile/future-snapshot refusal; unvisited/repeated/busy/roster/renderer refusal; all79 original serializer/transition/encounter admission bytes refuse before writes; successful hook and repeated installation refusal. Actual mid-function encounter entry and original serializer bodies are covered only by separate live travel proof. Fixture mutable state is isolated above its original-address arena, with explicit layout guards.'
+        report['travel_admission_bytes']=sum(size for _,size in travel_anchors)
+        report['starting_access_gate_cases']=3*2*2*19*128
+        report['travel_controls']='Bound metadata encode/decode, original-save hash mismatch, missing legacy companion, reserved/profile/future-snapshot refusal; unvisited/repeated/busy/roster/renderer refusal; every admitted serializer/transition/encounter/start-access byte mutation refuses before writes; repeated installation refusal. Starting-access policy checks and modeled internal flag/hover/click frames verify all GPRs, EFLAGS and exact ESP. Actual encounter entry and original serializers are covered only by separate live travel proof. Fixture mutable state is isolated above its original-address arena.'
         report['artifacts']={str(out/name):hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['reference.exe','MnmRender.dll','history_fixture_bytes.h','wine.log','build.log']}
         report['sources_stable']=all(hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest for path,digest in report['sources'].items())
         if not report['sources_stable']:raise ValueError('Sources changed')

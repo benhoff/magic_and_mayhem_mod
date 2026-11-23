@@ -5,6 +5,8 @@
 #define MNM_MENU_SELFTEST
 #include "../runtime/menu/observer.c"
 #include "history_fixture_bytes.h"
+extern void travel_start_probe(void),travel_start_probe_return(void);
+u32 start_probe_entry,start_probe_region,start_probe_flags,start_probe_stack,start_probe_observed[9];
 #pragma section(".fixture", read, write, execute)
 __declspec(allocate(".fixture")) volatile u8 fixture_space[0x300000];
 static void require(int ok,u32 code){if(!ok)ExitProcess(code);}
@@ -167,11 +169,39 @@ void start(void){
     for(u32 i=0;i<sizeof(travel_anchors)/sizeof(travel_anchors[0]);++i)for(u32 n=0;n<travel_anchors[i].size;++n){
         u8* p=(u8*)travel_anchors[i].address;p[n]^=1;
         require(!campaign_travel_install()&&!travel_enabled,61);
-        for(u32 j=0;j<7;++j)require(((u8*)0x55181f)[j]==(u8)(travel_anchors[9].bytes[j]^((i==9&&n==j)?1:0)),62);
+        for(u32 gate=9;gate<13;++gate)for(u32 j=0;j<travel_anchors[gate].size;++j)
+            require(((u8*)travel_anchors[gate].address)[j]==(u8)(travel_anchors[gate].bytes[j]^((i==gate&&n==j)?1:0)),62);
         p[n]^=1;
     }
     require(campaign_travel_install()&&travel_enabled&&*(u8*)0x55181f==0xe9&&get((void*)0x551820)+0x551824==(u32)&travel_encounter_gate,63);
     require(!campaign_travel_install(),64);
+    /* Returning to a legacy Celtic start has no owned territory. Grant only
+     * access to the current first mission, never ownership or remote access. */
+    campaign_travel_new();map_state();travel_reopened=1;travel_reached=1;
+    put((void*)0x65ae1d,1);put((void*)0x659f51,0);
+    for(u32 id=1;id<=19;++id)put((void*)(0x65b1d9+id*4),1);
+    require(travel_start_available(realm),68);
+    put((void*)0x65b1e1,0);require(!travel_start_available(realm),69);put((void*)0x65b1e1,1);
+    travel_reopened=0;require(!travel_start_available(realm),70);travel_reopened=1;
+    campaign_replay_active=1;require(!travel_start_available(realm),71);campaign_replay_active=0;
+    campaign_travel_phase=1;require(!travel_start_available(realm),72);campaign_travel_phase=0;
+    put((void*)0x65ae1d,2);require(!travel_start_available(realm),73);put((void*)0x65ae1d,1);
+    copy(realm+0xa49,"Greek",6);require(!travel_start_available(realm),74);copy(realm+0xa49,"Celtic",7);
+    put(realm+0xa44,1);require(!travel_start_available(realm),75);put(realm+0xa44,0);
+    /* Enter the installed mid-function gates with modeled original frames.
+     * Continuations check every GPR, EFLAGS and exact ESP, across all modes. */
+    const u32 entries[]={0x55072d,0x5512ed,0x551ace},returns[]={0x550733,0x5512f2,0x551ad3};
+    for(u32 gate=0;gate<3;++gate)stub(returns[gate],(void*)&travel_start_probe_return);
+    for(u32 gate=0;gate<3;++gate)for(u32 enabled=0;enabled<2;++enabled)for(u32 mode=0;mode<2;++mode)for(u32 region=1;region<=19;++region)for(u32 f=0;f<128;++f){
+        const u32 bits[]={0,2,4,6,7,10,11};start_probe_flags=0x202;
+        for(u32 i=0;i<7;++i)if(f&(1u<<i))start_probe_flags|=1u<<bits[i];
+        travel_start_region=enabled;put((void*)0x6e0080,mode);start_probe_entry=entries[gate];start_probe_region=region;
+        travel_start_probe();u32 value=mode||(enabled&&region==1);
+        require(start_probe_observed[0]==(gate?value:0x10203040)&&start_probe_observed[1]==(gate?0x20304050:value),76);
+        require(start_probe_observed[2]==0x30405060&&start_probe_observed[3]==0x40506070&&start_probe_observed[4]==0x50607080&&
+                start_probe_observed[5]==0x60708090&&start_probe_observed[6]==region&&start_probe_observed[7]==start_probe_stack,77);
+        require((start_probe_observed[8]&0xcd5)==(start_probe_flags&0xcd5)&&get((void*)0x6e0080)==mode,78);
+    }
     /* The mid-function gate is entered only by original Realm code, covered
      * in the live fixture; it is not a callable C function/ABI. */
     ExitProcess(0);

@@ -38,6 +38,7 @@ int main(int argc,char** argv)try{
     auto nameHex=[](const Bytes& b,std::size_t at){return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(b.data()+at),16).toHex());};
     std::cout<<QJsonDocument(QJsonObject{{"realm",QString::fromStdString(save.realm.name)},
         {"realm_sha256",hash(save.realm.raw)},{"realm_progress_sha256",hash(progress)},
+        {"player_location",save.realm.locations[0]},{"player_destination",save.realm.requestedLocations[0]},
         {"primary_portrait",save.realm.icons[0]},{"primary_name_hex",nameHex(save.realm.raw,0x84c)},{"serialized_name_hex",nameHex(save.wizards[0].prefix,0xc)},
         {"script_sha256",hash(save.scriptState)},{"paths_sha256",hash(save.paths)},
         {"controller_sha256",hash(save.controller)},{"globals_sha256",hash(save.globals)},{"counters",counters},

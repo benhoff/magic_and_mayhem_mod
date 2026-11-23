@@ -31381,3 +31381,24 @@ pass on final sources. Full binary census/parent applicability archive limitatio
 remain explicit; original statuses and historical identities are unchanged.
 All-map/Medieval gameplay, natural final conquest, complete failure/crash matrices
 and native pixel equivalence remain pending. [Contract](campaign-realm-travel.md).
+
+### Reopened Celtic starting access (2026-11-23)
+
+NP.campaign-realm-travel now exposes the current first-region flag, hover and
+original click admission when deliberately reopened Celtic has no owned visible
+territory. Three admitted mode-read gates preserve actual mode/ownership, GPRs,
+EFLAGS and ESP; acquiring all four affected page protections precedes any hook
+write. Original battle entry and later movement reads remain unchanged. The
+exception stops for owned territory, other locations/realms, replay, transitions
+or fresh New Game. This corrects a validation gap: the earlier playable fixture
+first authored region2 ownership and did not prove untouched starter access.
+
+[Bounded acceptance](blank-celtic-20261123/acceptance-02.json) joins 95 byte-mutation
+refusals (all hook sites stay untouched), 29,184 internal-frame cases, unchanged
+Ben's original first mission through World20 and production native-only physical
+flag selection/mission entry. Complete current primary/controller/globals,
+XP8/ingredient703 and the unowned Celtic starting state remain exact. Historical
+proof identities/statuses remain unchanged; broader travel/replay/crash, natural
+conquest, normal Quit and native pixel equivalence are pending. Earlier harness
+failures supply diagnostics only. This grants starter access, not historical
+conquest reconstruction or access to every Celtic region.
