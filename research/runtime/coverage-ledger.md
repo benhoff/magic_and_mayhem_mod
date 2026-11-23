@@ -31344,3 +31344,40 @@ completion, missing start, natural-victory or native pixel equivalence is inferr
 Returning from Greece to Celtic with current progress remains unimplemented.
 The historical applicability archive mismatch remains explicit; no parent proof
 identity is rewritten. [Contract and boundaries](legacy-ingredient-checklists.md).
+
+### Travel between reached campaign realms, 2026-11-23
+
+NP.campaign-realm-travel adds Page Up/Page Down on the original campaign map.
+The current original-serialized character, loadout, globals/counters and primary
+identity travel between immutable realm snapshots. Territory, scripts and opponent
+records restore per realm; the global result ledger remains active. Hash-bound
+192-byte travel companions and original saves persist through the bounded save
+store. Ordinary forward exits into an existing realm restore that realm rather
+than reinitialize it. A guarded seven-byte encounter-read hook defers automatic
+starting encounters while browsing a reopened realm; original map entry remains
+playable. No serialized movement/ownership fields are changed to defer entry.
+
+Per explicit user choice, Ben first reopens Celtic's starting map state with its
+current character, preserving Greece. Historical Celtic map state/XP/pickups are
+not reconstructed. This separate policy supersedes the earlier limitation that
+returning to Celtic was unimplemented; the ingredient checklist stays read-only.
+
+[Acceptance](campaign-realm-travel-20261123/acceptance-01.json) verifies physical
+Greek/Celtic cycles and fresh-process original Load. Complete serialized primary,
+controller/global state, all realm bytes except20 carried identity bytes (checked
+separately), script/path bytes and79 opponents agree with exact captured inputs.
+Explicit inputs add one XP, Belladonna, region2 ownership and opponent XP321;
+configured exit-state ingress is authored rather than a natural final conquest.
+A physical map click and original Enter start Celtic World1 through clock20 with
+the current character. All79 admission-byte mutations refuse before writes;
+metadata/refusal/layout and14 save-store controls pass. Synthetic harness state
+now resides above the original-address arena, with layout guards; a mid-function
+hook is exercised through original code rather than an invalid C-call fixture.
+Earlier failures remain independent SQLite records.
+
+[Replay/reload regression](campaign-realm-travel-20261123/replay-acceptance-01.json)
+and [legacy ingredient hover](campaign-realm-travel-20261123/legacy-acceptance-01.json)
+pass on final sources. Full binary census/parent applicability archive limitations
+remain explicit; original statuses and historical identities are unchanged.
+All-map/Medieval gameplay, natural final conquest, complete failure/crash matrices
+and native pixel equivalence remain pending. [Contract](campaign-realm-travel.md).

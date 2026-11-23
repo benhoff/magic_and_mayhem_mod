@@ -27,13 +27,13 @@ def _name(name):
     return name
 
 def _member(name):
-    """Only original saves, bound companions and the private replay cache."""
+    """Only original saves, bound history/travel companions and private snapshots."""
     if '/' not in name:
-        if name.lower().endswith('.sav.mnm'):
+        if name.lower().endswith(('.sav.mnm','.sav.mnt')):
             _name(name[:-4])
             return name
         return _name(name)
-    if not re.fullmatch(r'__mnm_campaign/[0-9a-f]{64}/[ABC]-(?:[1-9]|1[0-9])\.sav', name):
+    if not re.fullmatch(r'__mnm_campaign/[0-9a-f]{64}/(?:[ABC]-(?:[1-9]|1[0-9])|T-[0-9a-f]{64})\.sav', name):
         raise ValueError('Unsupported replay cache path: '+repr(name))
     return name
 
@@ -41,7 +41,7 @@ def _member(name):
 def _limits(files, size):
     if sum('/' not in n and n.lower().endswith('.sav') for n in files)>MAX_FILES:
         raise ValueError('Too many saves for original menu enumeration')
-    auxiliary=[n for n in files if '/' in n or n.lower().endswith('.sav.mnm')]
+    auxiliary=[n for n in files if '/' in n or n.lower().endswith(('.sav.mnm','.sav.mnt'))]
     if len(auxiliary)>MAX_AUX_FILES or sum(size(n) for n in auxiliary)>MAX_CACHE_BYTES:
         raise ValueError('Campaign history/cache exceeds bounded storage policy')
     if len({n.casefold() for n in files})!=len(files):
@@ -55,7 +55,7 @@ def _files(directory):
     candidates=[]
     for p in directory.iterdir():
         if p.suffix.lower()=='.sav': candidates.append(p)
-        elif p.name.lower().endswith('.sav.mnm'):
+        elif p.name.lower().endswith(('.sav.mnm','.sav.mnt')):
             # Original Delete removes the save. Its orphan companion is no
             # longer part of the timeline and must disappear from the store.
             if (directory/p.name[:-4]).exists(): candidates.append(p)

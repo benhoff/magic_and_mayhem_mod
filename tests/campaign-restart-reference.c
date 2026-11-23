@@ -1,3 +1,5 @@
+#pragma data_seg(".fixture_high")
+#pragma bss_seg(".fixture_high")
 #define MNM_MENU_SELFTEST
 #include "../runtime/menu/observer.c"
 #include "restart_fixture_bytes.h"
@@ -25,7 +27,8 @@ static u32 __attribute__((fastcall)) write_save(const char* name,u32 overwrite){
     require(WriteFile(file,data,sizeof(data),&wrote,0)&&wrote==sizeof(data),106);CloseHandle(file);return write_result;
 }
 void start(void){
-    fixture_space[0]=1;u32 old;require(VirtualProtect((void*)0x470000,0x290000,0x40,&old),1);
+    fixture_space[0]=1;u32 old;require((u32)fixture_space<=0x460000&&(u32)fixture_space+sizeof(fixture_space)>=0x700000&&(u32)&history_results>=0x700000,1);
+    require(VirtualProtect((void*)0x470000,0x290000,0x40,&old),1);
     require(VirtualProtect((void*)0x46a000,0x1000,0x40,&old),110);
     copy((void*)0x4ea4d2,reader_bytes,sizeof(reader_bytes));
     copy((void*)0x5512a4,entry_bytes,sizeof(entry_bytes));

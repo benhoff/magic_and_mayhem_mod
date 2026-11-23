@@ -36,9 +36,11 @@ ingredient. Belladonna (Thessaly) and Phosphorus (Parnassus) are not yet owned.
 Neither observation establishes a missed historical pickup.
 
 The installed RealmView configurations lead Celtic → Greek → Medieval, with
-no previous-realm target. Returning from Greece to Celtic while retaining the
-current campaign is not implemented. Loading an older Celtic save restores that
-older campaign. The HTML checklist includes Celtic without changing Ben's realm.
+no previous-realm target. The separate [native realm-travel policy](campaign-realm-travel.md)
+now adds travel between reached realms, preserving the current character and
+captured realm progress. Ben's first Celtic visit deliberately reopens its starting
+map state because historical Celtic map state is absent. The HTML checklist
+itself remains read-only and does not change Ben's realm.
 
 [Acceptance](legacy-ingredients-ben-20261123/acceptance-01.json) joins five
 offline controls, PE32 checklist/reward/ABI/refusal controls, unchanged Ben's

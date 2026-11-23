@@ -4,6 +4,9 @@ Native policy for No-CD `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed0
 This extends the original campaign region-selection screen used by the normal
 V23 native launcher. The separate Qt Realm prototype remains independent.
 
+[Realm travel](campaign-realm-travel.md) adds Page Up/Page Down navigation between
+reached realms while carrying the current character and preserving realm snapshots.
+
 Hover a map to see its recorded best earned XP and completed difficulty, and
 whether its ingredients were collected. Missing ingredients are named. Hover a
 completed, recorded map and press **R** to replay it. Held-key repeats are ignored.

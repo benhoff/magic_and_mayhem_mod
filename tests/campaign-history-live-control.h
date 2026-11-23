@@ -19,7 +19,12 @@ static void history_live_write(u32 kind,void* object){
     if(!WriteFile(history_live_log,words,sizeof(words),&done,0)||done!=sizeof(words))ExitProcess(202);
 }
 static void history_live_require(int ok,u32 code,void* object){if(!ok){history_live_write(code,object);ExitProcess(code);}}
+#include "campaign-travel-live-control.h"
 static void history_live_control(void* object){
+    if(history_live_travel&&get((u8*)object+4)==18&&((history_live_ticks%100)==0)){
+        u8* p=object;u32 raw[20]={campaign_travel_phase,(u32)travel_error,travel_reached,travel_target,history_realm(),get(p),get(p+8),p[0xc],get(p+0x33),get(p+0x43),get(p+0x7c),get(p+0x6f),get((void*)0x6f34ac),get((void*)0x6f34b0),get((void*)0x6c54dc),get((void*)0x659f51),(u32)history_player(),get(p+0x77),get((void*)(0x659408+0xa2b)),get((void*)(0x659408+0xa37))},wrote=0;
+        HANDLE f=CreateFileA("travel-debug.bin",0x40000000,1,0,2,0x80,0);if(f!=(HANDLE)-1){WriteFile(f,raw,sizeof(raw),&wrote,0);CloseHandle(f);}
+    }
     if(get((u8*)object+4)==4&&((++history_live_ticks%100)==1)){
         if(!history_live_log)history_live_write(1,object);
         u8* p=object;u32 raw[16]={8,history_live_stage,GetTickCount(),get(p+8),p[0xc],get(p+0xa2b),get(p+0xa37),get(p+0xa44),p[0xa48],get((void*)0x6c54dc),get((void*)0x6e0080),get((void*)0x68991c),get((void*)0x689920),get(p+0x12),get(p+0x823),menu_retired},done=0;
@@ -29,9 +34,11 @@ static void history_live_control(void* object){
     if((++history_live_ticks%100)==1)history_live_write(1,object);
     if(history_live_ticks>4000){history_live_write(203,object);ExitProcess(203);}
     u32 screen=get((u8*)object+4);u8* player=history_player();HistoryResult* row=&history_results[0][0];
+    if(travel_live_world(object,screen))return;
     if(!history_live_stage&&screen==3){char value[8];history_live_restore=GetEnvironmentVariableA("MNM_HISTORY_LIVE_RESTORE",value,sizeof(value))==1&&value[0]=='1';
         history_live_legacy=GetEnvironmentVariableA("MNM_HISTORY_LEGACY_TEST",value,sizeof(value))==1&&value[0]=='1';
-        history_live_restore|=history_live_legacy;history_live_stage=history_live_restore?8:1;history_live_write(2,object);main_action(object,history_live_restore?1:0);return;}
+        history_live_travel=GetEnvironmentVariableA("MNM_TRAVEL_LIVE_TEST",value,sizeof(value))==1&&value[0]=='1';
+        history_live_restore|=history_live_legacy|history_live_travel;history_live_stage=history_live_restore?8:1;history_live_write(2,object);main_action(object,history_live_restore?1:0);return;}
     if(history_live_stage==8&&screen==12){
         u8* p=object;u8* edit=(u8*)get(p+0x4f);if(get(p+0x33)||get(p+0x43)||get(p+0x3b)||p[0x64]||!readable(edit,0x64))return;
         history_live_stage=9;((ActionFn)0x4cd0e0)(edit,(u32)"live-result");((ActionFn)0x4aa800)(object,0);return;
@@ -59,6 +66,7 @@ static void history_live_control(void* object){
     if(screen!=4)return;
     if(get((u8*)object+0xa44))return;
     if(!history_map_ready(object,0))return;
+    if(history_live_travel){travel_live_control(object);return;}
     if(history_live_stage==4){
         history_live_require(player&&row->known&&row->best==100&&get(player+0x58)==history_live_before+100,210,object);
         history_live_require(history_tooltip(object,1)!=0xffffffffu&&readable((void*)get((u8*)object+0xa40),32),211,object);

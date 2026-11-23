@@ -36,6 +36,7 @@ def main():
     p.add_argument('--inputs-checkout',required=True,type=Path)
     p.add_argument('--restore-store',type=Path,help='Read-only prior fixture store for a fresh-process Load check')
     p.add_argument('--legacy-save',type=Path,help='Read-only legacy-save inventory/checklist check, without authored mission input')
+    p.add_argument('--travel',action='store_true',help='Physical realm round trips, explicit test-only character/map progress inputs')
     p.add_argument('--report',required=True)
     a=p.parse_args()
     if not a.fresh_prefix and not a.prefix_template:p.error('--prefix-template or --fresh-prefix required')
@@ -47,6 +48,9 @@ def main():
     env.update(WINEDEBUG='-all',MNM_VERIFY_ORIGINALS='0',MNM_REUSE_ENVIRONMENTS='0',MNM_RTS_CONTROLS='0',
                MNM_MENU_SAVE_STORE=str(out/'save-store'),MNM_WORKING_STORAGE_POLICY=str(a.original_root/'working/storage-policy-local.json'))
     server=child=None
+    if a.travel:
+        env['MNM_TRAVEL_LIVE_TEST']='1'
+        report['scope']='Physical Page Up/Page Down realm travel and fresh-process restoration. Explicit test-only +1 XP, Belladonna, Celtic region2 ownership and opponent XP321 inputs; no natural conquest/victory or historical Celtic state recovery.'
     subprocess.run([a.original_root/'tools/original-manifest.sh','verify'],check=True)
     try:
         if a.legacy_save:
@@ -58,8 +62,9 @@ def main():
             from menu_save_store import BUILD
             (store/'store.json').write_text(json.dumps(dict(schema=1,build=BUILD,initial_files={}))+'\n')
             env.update(MNM_HISTORY_LEGACY_TEST='1',MNM_HISTORY_EXPECTED_XP=str(legacy['experience_balance']),MNM_HISTORY_EXPECTED_MASK=str(legacy['ingredient_mask']))
-            report['fixture_simulation_inputs']=False
-            report['scope']='Original named Load of unchanged Ben.sav; current inventory and all installed script checklists compared with the offline reader; physical mouse hover of Thessaly captured. No authored gameplay/outcome inputs, save modification, historical XP reconstruction or native pixel equivalence.'
+            if not a.travel:
+                report['fixture_simulation_inputs']=False
+                report['scope']='Original named Load of unchanged Ben.sav; current inventory and all installed script checklists compared with the offline reader; physical mouse hover of Thessaly captured. No authored gameplay/outcome inputs, save modification, historical XP reconstruction or native pixel equivalence.'
         if a.restore_store:
             shutil.copytree(a.restore_store,out/'save-store',symlinks=False)
             env['MNM_HISTORY_LIVE_RESTORE']='1'
@@ -81,7 +86,7 @@ def main():
         metadata=json.loads((prepared/'manifest.json').read_bytes());metadata['dll_sha256']=sha(prepared/'game/MnmMenu.dll')
         script=prepared/'game/Realms/Celtic/CelticScript1.CFG'
         report['script_before_sha256']=sha(script)
-        if not a.legacy_save:script.write_text('[EVENT_1]\nValid=True\nEventType=EXPERIENCE\nTimeElapsed=20\nExperienceText=Fixture first award\nExperiencePoints=100\nExperienceType=CHARACTER\nExperienceCharacter=Cornelius\nItemGained=2\n\n[EVENT_2]\nValid=True\nEventType=EXPERIENCE\nTimeElapsed=2000\nExperienceText=Fixture later ingredient\nExperiencePoints=0\nExperienceType=CHARACTER\nExperienceCharacter=Cornelius\nItemGained=3\n')
+        if not a.legacy_save and not a.travel:script.write_text('[EVENT_1]\nValid=True\nEventType=EXPERIENCE\nTimeElapsed=20\nExperienceText=Fixture first award\nExperiencePoints=100\nExperienceType=CHARACTER\nExperienceCharacter=Cornelius\nItemGained=2\n\n[EVENT_2]\nValid=True\nEventType=EXPERIENCE\nTimeElapsed=2000\nExperienceText=Fixture later ingredient\nExperiencePoints=0\nExperienceType=CHARACTER\nExperienceCharacter=Cornelius\nItemGained=3\n')
         report['script_fixture_sha256']=sha(script)
         (prepared/'manifest.json').write_text(json.dumps(metadata,indent=2)+'\n')
         raw=bytearray(589824);raw[:16]=b'MNMMCM23'+struct.pack('<II',23,len(raw));struct.pack_into('<3I',raw,16,2,1,1);struct.pack_into('<I',raw,524288,13)
@@ -122,8 +127,12 @@ def main():
                 x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6')
                 x.XOpenDisplay.argtypes=[c.c_char_p];x.XOpenDisplay.restype=c.c_void_p;x.XFlush.argtypes=x.XCloseDisplay.argtypes=[c.c_void_p]
                 xt.XTestFakeMotionEvent.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_int,c.c_ulong];xt.XTestFakeButtonEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong]
+                xt.XTestFakeKeyEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong]
+                x.XKeysymToKeycode.argtypes=[c.c_void_p,c.c_ulong];x.XKeysymToKeycode.restype=c.c_uint
                 display_handle=x.XOpenDisplay(env['DISPLAY'].encode());dismissed=0;last_click=0
                 legacy_motion=None
+                last_travel_request=0;report['physical_travel_keys']=[]
+                travel_world_clicked=False
                 if not display_handle:raise ValueError('Private input display unavailable')
                 with (prepared/'channel.bin').open('r+b') as channel,mmap.mmap(channel.fileno(),0) as wire:
                     deadline=time.monotonic()+160;heartbeat=1
@@ -131,7 +140,26 @@ def main():
                         heartbeat+=1;struct.pack_into('<I',wire,16,heartbeat*2+1)
                         struct.pack_into('<I',wire,24,heartbeat);struct.pack_into('<I',wire,16,heartbeat*2+2)
                         legacy_path=prepared/'game/legacy-ingredients.bin'
-                        if a.legacy_save and legacy_path.exists() and legacy_path.stat().st_size==122*4:
+                        request=prepared/'game/travel-request.bin'
+                        world_point=prepared/'game/travel-world-point.bin'
+                        if a.travel and not travel_world_clicked and world_point.exists() and world_point.stat().st_size==8:
+                            point=struct.unpack('<2I',world_point.read_bytes());xt.XTestFakeMotionEvent(display_handle,-1,*point,0)
+                            for down in (1,0):
+                                xt.XTestFakeButtonEvent(display_handle,1,down,0);x.XFlush(display_handle);time.sleep(.05)
+                            travel_world_clicked=True;report['physical_world_click']=list(point)
+                        if a.travel and request.exists() and request.stat().st_size==8:
+                            sequence,keysym=struct.unpack('<2I',request.read_bytes())
+                            if sequence!=last_travel_request:
+                                if sequence==2:
+                                    screenshot=out/'travel-map.png'
+                                    subprocess.run(['import','-window','root',str(screenshot)],env=env,check=True,timeout=10)
+                                    report['travel_screenshot']=dict(path=str(screenshot),sha256=sha(screenshot))
+                                code=x.XKeysymToKeycode(display_handle,keysym)
+                                if not code:raise ValueError('Travel key is absent from the private keymap')
+                                for down in (1,0):
+                                    xt.XTestFakeKeyEvent(display_handle,code,down,0);x.XFlush(display_handle);time.sleep(.05)
+                                last_travel_request=sequence;report['physical_travel_keys'].append(dict(sequence=sequence,keysym=keysym,keycode=code))
+                        if a.legacy_save and not a.travel and legacy_path.exists() and legacy_path.stat().st_size==122*4:
                             if legacy_motion is None:
                                 point=struct.unpack('<122I',legacy_path.read_bytes())[118:122]
                                 xt.XTestFakeMotionEvent(display_handle,-1,point[0],point[1],0);x.XFlush(display_handle);legacy_motion=time.monotonic()
@@ -145,7 +173,7 @@ def main():
                             data=trace.read_bytes();stage=struct.unpack_from('<I',data,len(data)-60)[0] if len(data)>=64 else 0
                             # Same bounded physical first-Realm tutorial dismissal
                             # used by the existing outcome acceptance driver.
-                            if stage in (4,7,9) and struct.unpack_from('<I',wire,136)[0]==0 and dismissed<12:
+                            if stage in ((4,7,9,10,11,12,13,14,15,16) if a.travel else (4,7,9)) and struct.unpack_from('<I',wire,136)[0]==0 and dismissed<12:
                                 xt.XTestFakeMotionEvent(display_handle,-1,400,300,0)
                                 for down in (1,0):
                                     xt.XTestFakeButtonEvent(display_handle,1,down,0);x.XFlush(display_handle);time.sleep(.1)
@@ -157,7 +185,17 @@ def main():
         report['trace']=[list(row) for row in struct.iter_unpack('<16I',trace.read_bytes())] if trace.exists() else []
         report['artifacts']={str(v):sha(v) for v in [trace,prepared/'events.bin',prepared/'campaign.bin',prepared/'game/tooltip-first.txt',out/'game.log'] if v.is_file()}
         if report['exit_code'] or not report['trace'] or report['trace'][-1][0]!=7:raise ValueError('Original-engine fixture failed; inspect trace and game.log')
-        if a.legacy_save:
+        if a.travel:
+            proof=prepared/'game/travel-proof.bin'
+            report['travel_proof']=list(struct.unpack('<8I',proof.read_bytes()))
+            if report['travel_proof']!=[9,959,0,1,1,0,0,0]:raise ValueError('Travel did not retain bounded character/realm state')
+            if len(report['physical_travel_keys'])!=(4 if a.legacy_save else 2):raise ValueError('Missing physical travel keys')
+            if a.legacy_save:
+                report['playable_world_clock']=struct.unpack('<I',(prepared/'game/travel-world-playable').read_bytes())[0]
+                if report['playable_world_clock']<20 or not travel_world_clicked:raise ValueError('Returned Celtic map did not start a playable World')
+            report['legacy_input_unchanged']=not a.legacy_save or sha(a.legacy_save)==report['legacy_input']['sha256']
+            if not report['legacy_input_unchanged']:raise ValueError('Legacy input changed')
+        elif a.legacy_save:
             words=struct.unpack('<122I',(prepared/'game/legacy-ingredients.bin').read_bytes())
             if words[:2]!=(legacy['experience_balance'],legacy['ingredient_mask']):raise ValueError('Native Load and offline inventory differ')
             for row in report['ingredient_catalog']['maps']:

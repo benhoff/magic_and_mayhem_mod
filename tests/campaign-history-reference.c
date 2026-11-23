@@ -1,5 +1,7 @@
 /* Synthetic lifecycle controls plus original score/add-inventory bytecode.
  * This fixture does not establish original serializer or live menu equivalence. */
+#pragma data_seg(".fixture_high")
+#pragma bss_seg(".fixture_high")
 #define MNM_MENU_SELFTEST
 #include "../runtime/menu/observer.c"
 #include "history_fixture_bytes.h"
@@ -70,7 +72,9 @@ static void win(u32 score,u32 difficulty,u32 items){
     u32 slot=0;for(u32 i=0;i<21;++i)if(items&(1u<<i))put(wizard+0x8c+slot++*4,i);
 }
 void start(void){
-    fixture_space[0]=1;u32 old;require(VirtualProtect((void*)0x460000,0x2a0000,0x40,&old),1);
+    fixture_space[0]=1;u32 old;
+    require((u32)fixture_space<=0x460000&&(u32)fixture_space+sizeof(fixture_space)>=0x700000&&(u32)&history_results>=0x700000,1);
+    require(VirtualProtect((void*)0x460000,0x2a0000,0x40,&old),1);
     for(u32 i=0;i<sizeof(anchors)/sizeof(anchors[0]);++i)copy((void*)anchors[i].address,anchors[i].bytes,anchors[i].size);
     require(install_campaign_history()&&!history_enabled,2);campaign_restart_enabled=1;
     for(u32 i=0;i<sizeof(anchors)/sizeof(anchors[0]);++i)for(u32 j=0;j<anchors[i].size;++j){
@@ -136,5 +140,39 @@ void start(void){
     history_improvement(row,7,2,4);history_encode(encoded,hash);require(history_decode(encoded,hash),35);
     put(encoded+96+16,1);require(!history_decode(encoded,hash)&&row->best==7,36);put(encoded+96+16,0);
     put(encoded+96+8,4);require(!history_decode(encoded,hash)&&row->difficulty==2,37);
+    /* Realm-travel policy only: real original serializers are exercised by
+     * the separate original-engine physical-key round-trip fixture. */
+    require(!travel_enabled,46);travel_enabled=1;campaign_travel_new();map_state();copy(history_profile,hash,32);
+    travel_reached=1;travel_reopened=1;copy(travel_snapshots[0],hash,32);u8 metadata[TRAVEL_BYTES];travel_encode(metadata,hash);
+    require(travel_decode(metadata,hash)&&travel_reached==1&&travel_reopened==1&&equal(travel_snapshots[0],hash,32),47);
+    metadata[16]^=1;require(!travel_decode(metadata,hash)&&travel_reached==1,48);metadata[16]^=1;
+    metadata[48]^=1;require(!travel_decode(metadata,hash),49);metadata[48]^=1;
+    metadata[88]=1;require(!travel_decode(metadata,hash),50);metadata[88]=0;
+    metadata[160]=1;require(!travel_decode(metadata,hash),51);metadata[160]=0;
+    put(metadata+84,4);require(!travel_decode(metadata,hash),67);put(metadata+84,1);
+    put(metadata+80,3);require(!travel_decode(metadata,hash)&&travel_reached==1,52);put(metadata+80,1);
+    write_text("Save\\timeline.sav.mnt.tmp","interrupted temporary metadata");
+    require(campaign_travel_store("timeline"),53);campaign_travel_restore("timeline");require(!travel_error&&travel_reached==1,54);
+    write_text("Save\\timeline.sav","changed original input after travel metadata");campaign_travel_restore("timeline");require(travel_error,55);
+    write_text("Save\\legacy-travel.sav","legacy original input without a companion");copy(realm+0xa49,"Greek",6);campaign_travel_restore("legacy-travel");
+    require(!travel_error&&travel_reached==1&&!travel_nonzero(travel_snapshots[0]),56);
+    map_state();travel_reached=1;previous_pushes=pushes;
+    require(!travel_request(realm,2)&&!campaign_travel_key(realm,0x100,0x22,0x40000000u)&&pushes==previous_pushes,57);
+    campaign_travel_phase=1;require(!travel_request(realm,1)&&!history_replay_request(realm,1)&&!history_save("blocked",1)&&!history_load("blocked",0),58);campaign_travel_phase=0;
+    put(realm+0xb49,1);require(!travel_request(realm,1),59);put(realm+0xb49,0);
+    panel(0);require(!travel_request(realm,1)&&!campaign_travel_phase&&pushes==previous_pushes,60);panel(1);
+    travel_enabled=0;
+    for(u32 i=0;i<sizeof(travel_anchors)/sizeof(travel_anchors[0]);++i)
+        copy((void*)travel_anchors[i].address,travel_anchors[i].bytes,travel_anchors[i].size);
+    for(u32 i=0;i<sizeof(travel_anchors)/sizeof(travel_anchors[0]);++i)for(u32 n=0;n<travel_anchors[i].size;++n){
+        u8* p=(u8*)travel_anchors[i].address;p[n]^=1;
+        require(!campaign_travel_install()&&!travel_enabled,61);
+        for(u32 j=0;j<7;++j)require(((u8*)0x55181f)[j]==(u8)(travel_anchors[9].bytes[j]^((i==9&&n==j)?1:0)),62);
+        p[n]^=1;
+    }
+    require(campaign_travel_install()&&travel_enabled&&*(u8*)0x55181f==0xe9&&get((void*)0x551820)+0x551824==(u32)&travel_encounter_gate,63);
+    require(!campaign_travel_install(),64);
+    /* The mid-function gate is entered only by original Realm code, covered
+     * in the live fixture; it is not a callable C function/ABI. */
     ExitProcess(0);
 }
