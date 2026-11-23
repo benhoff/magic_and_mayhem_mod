@@ -11,8 +11,10 @@ IMPORTS={'GetProcAddress':8,'GetModuleHandleA':4,'VirtualAlloc':16,'VirtualProte
          'FlushInstructionCache':12,'GetCurrentProcess':0,'CreateFileA':28,'WriteFile':20,
          'CloseHandle':4,'GetLastError':0,'SetLastError':4,'GetEnvironmentVariableA':12,
          'GetCurrentThreadId':0,'ExitProcess':4,'CreateFileMappingA':24,'MapViewOfFile':20,
-         'UnmapViewOfFile':4,'GetFileSize':8,'GetTickCount':0,'Sleep':4,'CreateDirectoryA':8}
-def build(root=None,selftest=False,experimental_mini=False,fixture=True):
+         'UnmapViewOfFile':4,'GetFileSize':8,'GetTickCount':0,'Sleep':4,'CreateDirectoryA':8,
+         'ReadFile':20,'CopyFileA':12,'DeleteFileA':4,'MoveFileExA':12,'LoadLibraryA':4,
+         'GetPrivateProfileIntA':16,'GetPrivateProfileStringA':24}
+def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_live_test=False):
     root=root or REPO/'working/build/menu-observer';root.mkdir(parents=True,exist_ok=True)
     source=REPO/'runtime/menu'
     definition=root/'kernel32.def'
@@ -21,6 +23,7 @@ def build(root=None,selftest=False,experimental_mini=False,fixture=True):
     flags=['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector',
            '-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror','-I',str(root)]
     if experimental_mini:flags.append('-DMNM_MENU_MINI_EXPERIMENTAL=1')
+    if history_live_test:flags.append('-DMNM_HISTORY_LIVE_TEST=1')
     dependencies=root/'observer.d'
     subprocess.run(flags+(['-DMNM_MENU_SELFTEST'] if selftest else [])+['-MD','-MF',str(dependencies),'-c',str(source/'observer.c'),'-o',str(root/'observer.obj')],check=True)
     assembly=source/'campaign_ui_entry.S'

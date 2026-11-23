@@ -95,5 +95,10 @@ void start(void){
     stub(0x5595d0,(void*)&failed_load_tick);menu_version=13;
     u8* load=(u8*)0x6de4e8;put(load+4,MNM_MENU_LOAD_SCREEN);load[0x64]=1;campaign_restart_rebuild=1;
     require(result_tick(load)==345&&!campaign_restart_rebuild&&starts==2,97);
+    // Regenerating a replay from Realm has no suspended World parent. Original
+    // Load will push/activate it, so our reader must not activate it twice.
+    put((void*)0x68991c,0);campaign_restart_rebuild=1;campaign_replay_new_parent=1;
+    put(world+8,0);put((void*)0x6c54dc,1);
+    require(!campaign_restart_read_world(world,123)&&starts==3&&activations==1&&!campaign_replay_new_parent,115);
     ExitProcess(0);
 }

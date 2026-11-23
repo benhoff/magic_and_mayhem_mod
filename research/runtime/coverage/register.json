@@ -60719,7 +60719,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Save restart repair 2026-11-14: generated-byte filesystem and Qt process fixtures exercise persistence policy; original-game Save/hard-restart/Load acceptance, interrupted-write validity and power-loss durability remain pending. Historical execution fingerprints and independent validation statuses are unchanged."
+        "Save restart repair 2026-11-14: generated-byte filesystem and Qt process fixtures exercise persistence policy; original-game Save/hard-restart/Load acceptance, interrupted-write validity and power-loss durability remain pending. Historical execution fingerprints and independent validation statuses are unchanged.",
+        "2026-11-23: campaign companions and strict profile/realm/region cache paths now share opaque-file staging/conflict/size controls. Twelve current file-layer checks are joined in HISTORY23.acceptance; no multi-file crash-transaction or interrupted-original-writer validity claim."
       ]
     },
     {
@@ -189757,7 +189758,8 @@
       "remaining_gaps": [
         "Original fresh initialization from saved campaign state is a new native policy. It cannot recover historical wizard/campaign values already committed before the save. Full world/RNG/AI/script equivalence, all campaign maps, malformed saves, disk failure recovery and normal Quit remain pending.",
         "Historical RESTART19 results retain original source fingerprints and staleness; shared runtime source changes do not refresh unrelated engine contracts or promote recovered statuses. Loaded mission and fresh checkpoint paths require their own current witnesses.",
-        "Build/address invocation links are documented in the pinned native call-contract report; delegated original bodies are not promoted to recovered semantics. The unchanged historical whole-binary inventory is unavailable locally, so no whole-corpus inventory audit or new recovered mapping is claimed."
+        "Build/address invocation links are documented in the pinned native call-contract report; delegated original bodies are not promoted to recovered semantics. The unchanged historical whole-binary inventory is unavailable locally, so no whole-corpus inventory audit or new recovered mapping is claimed.",
+        "2026-11-23: verified installed history Save detour is admitted for capture; replay regeneration skips activation only when original Load will push a new World parent. Fresh PE32 regression covers this branch; historical loaded-restart rendering results are not refreshed."
       ],
       "validation_dependencies": [
         "tools/menu-storage-input.py",
@@ -191999,6 +192001,62 @@
         "Actual-game overhead, long live recording, live renderer/GUI correlation and trace-disabled improvement confirmation remain pending; the authored hour is synthetic.",
         "Input categories and known Qt screen markers do not establish accepted orders, camera movement, spell semantics or root cause. Timing windows do not contain replay workloads.",
         "Clipped episodes and omitted summaries remain explicit; comparisons from unmatched or user-declared workloads cannot prove causal speedups."
+      ]
+    },
+    {
+      "id": "NP.campaign-history-replay",
+      "kind": "native_policy",
+      "subsystem": "campaign",
+      "title": "Live campaign result and ingredient history with isolated playable replay",
+      "scope": "V23 normal original Realm hover displays per-completed-map earned XP best/difficulty and observed ingredient completion. Hash-bound save companions and profile-scoped original start saves persist through the owned save store. R replays a completed recorded map through original Load; on return restore the later campaign and grant only positive XP improvement plus newly collected ingredients. Unknown legacy history stays explicit. Synthetic policy/ABI/filesystem controls and authored Celtic original-engine outcome/score fixture plus fresh-process reload; no natural-victory, all-map/difficulty, native pixel, full saved-world or normal Quit equivalence.",
+      "original": [],
+      "confidence": "provisional",
+      "implementation": [
+        "runtime/menu/campaign_history_policy.h",
+        "runtime/menu/campaign_history_io.h",
+        "runtime/menu/campaign_history.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/campaign_restart.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/mini.h",
+        "tools/menu_save_store.py",
+        "tools/build-menu-observer.py"
+      ],
+      "tests": [
+        "tests/campaign-history-reference.c",
+        "tests/campaign-history-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tests/test-menu-save-store.py",
+        "tests/campaign-restart-reference.c",
+        "tools/test-campaign-restart-adapter.py",
+        "tools/review-campaign-history.py"
+      ],
+      "validation_dependencies": [
+        "runtime/menu/channel.h",
+        "runtime/menu/storage.h",
+        "protocols/include/mnm/menu_v23.h"
+      ],
+      "documents": [
+        "research/runtime/campaign-history-live.md",
+        "research/runtime/realm-viewer-qt.md"
+      ],
+      "evidence": [
+        "HISTORY23.acceptance"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "All realms/maps/difficulties, normal combat/victory, physical input/render equivalence, complete world/RNG/AI/script equivalence, power-loss recovery and normal Quit remain outside the accepted fixture.",
+        "Older saves cannot recover historical per-map XP or mission starts. Mid-mission regeneration and abandoned Main return have synthetic controls; a full live replay matrix remains pending.",
+        "Ingredient availability is an observed deployed/script-award catalog; arbitrary custom scripts or never-instantiated conditional deployments are not proven exhaustive.",
+        "The historical complete binary census is unavailable locally. Guarded No-CD address/ABI invocations remain documented and hash-pinned by the static/PE32 fixture, consistent with NP.campaign-level-restart; no new recovered-function mapping or range classification is asserted."
       ]
     }
   ],
@@ -441649,6 +441707,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HISTORY23.acceptance",
+      "kind": "native_integration",
+      "scope": "Joined exact-source bounded original-engine replay and fresh-process Load with synthetic PE32/SaveStore/restart controls; author-supplied outcome/score inputs, not natural victory or whole-world equivalence.",
+      "record": "research/runtime/campaign-history-live-20261123/acceptance-02.json",
+      "sha256": "bfa63dae5c10b9e6c894978c0dcb1d264af516a24997aa6e55f93cd8e6c4d4cb",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478073,6 +478154,27 @@
         "PERF23.recorder-ui-controls04",
         "PERF23.recorder-ui-controls05"
       ]
+    },
+    {
+      "id": "native.campaign-history-replay",
+      "scope": "PE32 replay reward/hash/ABI/failure controls and twelve filesystem checks; isolated original Celtic mission with authored XP100/outcome inputs, replay score150, later campaign XP400 restored to450 with a newly collected ingredient; fresh-process original Load retains best150 and all collected. No natural combat or native pixel claim.",
+      "level": "headless",
+      "behaviors": [
+        "NP.campaign-history-replay"
+      ],
+      "tests": [
+        "tests/campaign-history-reference.c",
+        "tests/campaign-history-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tests/test-menu-save-store.py",
+        "tests/campaign-restart-reference.c",
+        "tools/test-campaign-restart-adapter.py",
+        "tools/review-campaign-history.py"
+      ],
+      "evidence": [
+        "HISTORY23.acceptance"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -479900,8 +480002,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e6306659264ba87d96ad2ff12b16c10bd1f70abcf39e553d1def346ca8bc76e6.json",
-    "sha256": "e6306659264ba87d96ad2ff12b16c10bd1f70abcf39e553d1def346ca8bc76e6"
+    "path": "research/runtime/coverage/source-index-4e613393668e84b9df835eb4289090b60043dd8ae167f6eb42b7f6c75a50ad90.json",
+    "sha256": "4e613393668e84b9df835eb4289090b60043dd8ae167f6eb42b7f6c75a50ad90"
   },
   "evidence_applicability": [
     {
@@ -479946,7 +480048,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-57c714ab29317d4e933fb47938965232d5c6371d920e65f6b3d08c5422ed7584.json",
-    "sha256": "57c714ab29317d4e933fb47938965232d5c6371d920e65f6b3d08c5422ed7584"
+    "path": "research/runtime/coverage/evidence-dependencies-8cecd435aea49408e64917044210552455f47a374c9dd5074bfc7ee2a4731dc6.json",
+    "sha256": "8cecd435aea49408e64917044210552455f47a374c9dd5074bfc7ee2a4731dc6"
   }
 }

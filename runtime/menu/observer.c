@@ -1,5 +1,11 @@
 /* Pinned PE32 forwarding observation, with an independently opt-in menu adapter. */
 #include "../shadow/win32_min.h"
+#ifdef MNM_HISTORY_LIVE_TEST
+static void history_live_control(void*);
+#define HISTORY_LIVE_CONTROL(p) history_live_control(p)
+#else
+#define HISTORY_LIVE_CONTROL(p) ((void)0)
+#endif
 API u32 WIN GetCurrentThreadId(void);
 #define THIS __attribute__((thiscall))
 typedef u32 (THIS *ActionFn)(void*,u32);
@@ -9,6 +15,13 @@ static TickFn original_tick;
 static HANDLE log_file;
 static volatile u32 log_busy;
 static u32 sequence;
+static int campaign_replay_active,campaign_replay_new_parent;
+static void campaign_history_new(void);
+static void campaign_history_capture(void*,int);
+static void campaign_history_load_tick(void*);
+static void campaign_history_map(void*);
+static int campaign_history_save_ready(void);
+static void campaign_history_scan(void*);
 static u32 last_state[4][9];
 static int have_state[4];
 static u32 get(const void* p){const u8* b=p;return b[0]|((u32)b[1]<<8)|((u32)b[2]<<16)|((u32)b[3]<<24);}
@@ -45,7 +58,7 @@ static void record(u32 event,void* object,u32 argument,u32 result){
     __sync_lock_release(&log_busy);SetLastError(error);
 }
 static u32 THIS main_action(void* object,u32 action){
-    record(2,object,action,0);u32 result=original_main(object,action);record(3,object,action,result);return result;
+    record(2,object,action,0);u32 result=original_main(object,action);if(!action&&get((void*)0x689920)==5)campaign_history_new();record(3,object,action,result);return result;
 }
 static u32 THIS quick_action(void* object,u32 action){
     record(2,object,action,0);u32 result=original_quick(object,action);record(3,object,action,result);return result;
@@ -58,6 +71,10 @@ static u32 THIS spell_tick(void* object){
     record(1,object,0,0);menu_poll(object,1);u32 result=((TickFn)0x576830)(object);menu_poll(object,0);record(4,object,0,result);return result;
 }
 static u32 THIS tick(void* object){
+    u32 error=GetLastError();
+    HISTORY_LIVE_CONTROL(object);
+    campaign_history_map(object);
+    SetLastError(error);
     record(1,object,0,0);menu_poll(object,1);u32 result=original_tick(object);menu_poll(object,0);record(4,object,0,result);return result;
 }
 static void* trampoline(u32 site,u32 length,int relative_call){
@@ -86,10 +103,12 @@ static int install_battle(void){
 }
 static void checkpoint_storage_sample(u32 screen,u32 result);
 static u32 THIS result_tick(void* object){
+    HISTORY_LIVE_CONTROL(object);
     u32 error=GetLastError();int storage=menu_version>=13&&readable(object,8)&&(get((u8*)object+4)==MNM_MENU_LOAD_SCREEN||get((u8*)object+4)==13);
     if(storage)record(1,object,0,0);menu_poll(object,1);SetLastError(error);
     u32 screen=storage?get((u8*)object+4):0;
     u32 completedBefore=storage&&readable(object,0x47)?get((u8*)object+0x43):2;
+    if(storage&&screen==MNM_MENU_LOAD_SCREEN)campaign_history_load_tick(object);
     if(storage&&campaign_restart_loading&&screen==MNM_MENU_LOAD_SCREEN){
         static u8 current[MNM_MENU_V13_STORAGE_SIZE];u8* p=object;
         if(storage_snapshot(object,current)&&!get(current+16)&&!get(current+20)&&
@@ -104,7 +123,7 @@ static u32 THIS result_tick(void* object){
             }else{campaign_restart_loading=0;campaign_restart_ready=0;}
         }
     }
-    u32 result=((TickFn)0x5595d0)(object);error=GetLastError();
+    SetLastError(error);u32 result=((TickFn)0x5595d0)(object);error=GetLastError();
     /* A failed named loader may never reach the World reader. Its regeneration
      * intent must end when that original pending Load has been consumed. */
     if(storage&&screen==MNM_MENU_LOAD_SCREEN&&readable(object,0x65)&&!((u8*)object)[0x64])campaign_restart_rebuild=0;
@@ -117,6 +136,7 @@ static u32 THIS result_tick(void* object){
 }
 #include "preferences_display.h"
 #include "campaign_ui_clock.h"
+#include "campaign_history.h"
 #include "campaign_observe.h"
 #include "campaign_gameplay_observe.h"
 #include "campaign_checkpoint_observe.h"
@@ -133,6 +153,9 @@ static void frame_input_sample(u32,u32,void*,u32,const u32*,u32,u32);
 #define MNM_REGION_LATCH_OBSERVATION 1
 #include "drawing_region_input.h"
 #include "hud_acceptance.h"
+#ifdef MNM_HISTORY_LIVE_TEST
+#include "../../tests/campaign-history-live-control.h"
+#endif
 static int install(void){
     const u8 main_bytes[7]={0x51,0x53,0x55,0x56,0x57,0x8b,0xf9};
     const u8 quick_bytes[8]={0x56,0x8b,0xf1,0xe8,0x68,0xf1,0x0a,0x00};
@@ -166,6 +189,7 @@ static int install(void){
         if(!drawing_action_init())return 0;
         menu_init();
         if(!install_campaign_restart())menu_retired=1;
+        if(!install_campaign_history())menu_retired=1;
         if(!install_grimoire_observe())menu_retired=1;
         if(!install_campaign_observe())menu_retired=1;
         if(!menu_retired)install_campaign_ui_clock();

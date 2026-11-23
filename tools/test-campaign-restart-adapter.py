@@ -22,6 +22,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--prefix',required=True,type=Path)
     p.add_argument('--report',required=True)
+    p.add_argument('--original-root',type=Path,default=ROOT)
     a=p.parse_args()
     env={k:v for k,v in os.environ.items() if not k.startswith('MNM_')}
     env.update(WINEPREFIX=str(a.prefix.resolve()),WINEDEBUG='-all')
@@ -29,10 +30,10 @@ def main():
     parent=ROOT/'working/tests/campaign-restart-adapter';parent.mkdir(parents=True,exist_ok=True)
     out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));print(out,flush=True)
     report=dict(schema=1,success=False,scope=__doc__,output=str(out))
-    subprocess.run([ROOT/'tools/original-manifest.sh','verify'],check=True)
+    subprocess.run([a.original_root/'tools/original-manifest.sh','verify'],check=True)
     try:
         exporter=module('restart_export','tools/export-menu-support.py')
-        data=exporter.pinned_image(ROOT/'original/Arcane_Nocd/Chaos.exe')
+        data=exporter.pinned_image(a.original_root/'original/Arcane_Nocd/Chaos.exe')
         header='/* Hash-pinned original admission bytes; engine bodies are synthetic. */\n'
         for name,start,size in [('reader',0x4ea4d2,5),('entry',0x5512a4,5),('fresh',0x470950,9),('clear',0x5458b0,9),('release',0x477060,7),('save',0x4ea5a0,7),('teardown',0x46ab30,8),('rollback',0x56d0a0,8),('activate',0x46a460,10),('rollback_body',0x56d0a0,0x160)]:
             at=exporter.image_offset(data,start,size)
@@ -57,7 +58,7 @@ def main():
     except (OSError,ValueError,subprocess.SubprocessError) as error:
         report['error']=str(error)
     finally:
-        subprocess.run([ROOT/'tools/original-manifest.sh','verify'],check=True)
+        subprocess.run([a.original_root/'tools/original-manifest.sh','verify'],check=True)
     digest=write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode())
     print(json.dumps(dict(success=report['success'],sha256=digest,error=report.get('error'))))
     return 0 if report['success'] else 1

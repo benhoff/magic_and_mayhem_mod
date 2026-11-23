@@ -11,34 +11,75 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
 BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 MAX_FILES = 100
 MAX_BYTES = 256 * 1024 * 1024
+MAX_CACHE_BYTES = 512 * 1024 * 1024
+MAX_AUX_FILES = 6000
 
 def _name(name):
     if not name.lower().endswith('.sav') or len(name) > 255 or any(ord(c)<32 or c in '/\\:"<>|?*' for c in name):
         raise ValueError('Unsupported save filename: '+repr(name))
     return name
 
+def _member(name):
+    """Only original saves, bound companions and the private replay cache."""
+    if '/' not in name:
+        if name.lower().endswith('.sav.mnm'):
+            _name(name[:-4])
+            return name
+        return _name(name)
+    if not re.fullmatch(r'__mnm_campaign/[0-9a-f]{64}/[ABC]-(?:[1-9]|1[0-9])\.sav', name):
+        raise ValueError('Unsupported replay cache path: '+repr(name))
+    return name
+
+
+def _limits(files, size):
+    if sum('/' not in n and n.lower().endswith('.sav') for n in files)>MAX_FILES:
+        raise ValueError('Too many saves for original menu enumeration')
+    auxiliary=[n for n in files if '/' in n or n.lower().endswith('.sav.mnm')]
+    if len(auxiliary)>MAX_AUX_FILES or sum(size(n) for n in auxiliary)>MAX_CACHE_BYTES:
+        raise ValueError('Campaign history/cache exceeds bounded storage policy')
+    if len({n.casefold() for n in files})!=len(files):
+        raise ValueError('Case-conflicting save names')
+
+
 def _files(directory):
     if directory.is_symlink(): raise ValueError('Save directory is a symlink')
     files = {}
     if not directory.exists(): return files
+    candidates=[]
     for p in directory.iterdir():
-        if p.suffix.lower() != '.sav': continue
-        _name(p.name)
+        if p.suffix.lower()=='.sav': candidates.append(p)
+        elif p.name.lower().endswith('.sav.mnm'):
+            # Original Delete removes the save. Its orphan companion is no
+            # longer part of the timeline and must disappear from the store.
+            if (directory/p.name[:-4]).exists(): candidates.append(p)
+        elif p.name=='__mnm_campaign':
+            if p.is_symlink() or not p.is_dir(): raise ValueError('Replay cache is redirected')
+            for profile in p.iterdir():
+                if profile.is_symlink() or not profile.is_dir() or not re.fullmatch('[0-9a-f]{64}',profile.name):
+                    raise ValueError('Invalid replay profile directory')
+                candidates.extend(profile.iterdir())
+    sizes={}
+    for p in candidates:
+        name=_member(p.relative_to(directory).as_posix())
         if p.is_symlink() or not p.is_file(): raise ValueError('Save is not a regular owned file: '+str(p))
         size = p.stat().st_size
-        if not 0 < size <= MAX_BYTES: raise ValueError('Save file size is outside the bounded store policy: '+p.name)
-        if p.name.casefold() in {n.casefold() for n in files}: raise ValueError('Case-conflicting save names')
-        files[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
-    if len(files) > MAX_FILES: raise ValueError('Too many saves for original menu enumeration')
+        if not 0 < size <= MAX_BYTES: raise ValueError('Save file size is outside the bounded store policy: '+name)
+        sizes[name]=size
+        files[name] = hashlib.sha256(p.read_bytes()).hexdigest()
+        _limits(files,sizes.__getitem__)
     return files
 
 def _atomic(path, data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    for parent in path.parents:
+        if parent.is_symlink(): raise ValueError('Save parent is a symlink')
     fd, temporary = tempfile.mkstemp(prefix='.save-store-', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as out:
@@ -85,6 +126,7 @@ def commit(state, *, preserve_missing=False):
     """Merge a completed session without replacing concurrent store changes."""
     if state.get('schema')!=1 or state.get('build')!=BUILD: raise ValueError('Invalid save session baseline')
     store=Path(state['store']);target=Path(state['game'])/'Save';baseline=state['baseline']
+    for name in baseline:_member(name)
     final=_files(target)
     changed={n for n in set(baseline)|set(final) if baseline.get(n)!=final.get(n)}
     if preserve_missing:
@@ -99,7 +141,7 @@ def commit(state, *, preserve_missing=False):
         merged={**current,**{n:final[n] for n in changed if n in final}}
         for n in changed:
             if n not in final: merged.pop(n,None)
-        if len(merged)>MAX_FILES or len({n.casefold() for n in merged})!=len(merged): raise ValueError('Merged save namespace exceeds original menu limits')
+        _limits(merged,lambda n:((target if n in final else store)/n).stat().st_size)
         for name in sorted(changed):
             if name in final: _atomic(store/name,(target/name).read_bytes())
             elif (store/name).exists(): (store/name).unlink()
