@@ -139,7 +139,8 @@ The requested gameplay policy is XP earned per completed map, retaining the best
 result and granting only `max(0, replay XP - previous best XP)` on replay. The
 hover must also identify missed ingredients. These are accepted requirements for
 the unfinished live service, not behavior supplied by the presentation widget.
-The current changes deliberately leave the normal launch and original campaign
-untouched. This task remains open until live acquisition, persistence and replay
-orchestration are implemented and tested; a synthetic replay signal is not a
-replayed mission. The UI-only source batch can be reviewed independently.
+The UI-only source batch remains independent. The subsequent
+[live campaign service](campaign-history-live.md) implements acquisition,
+hash-bound persistence and playable replay in the original Realm presentation
+used by the normal V23 launch. Its R-key replay path and original-engine fixture
+evidence are separate from this widget's synthetic replay signal.

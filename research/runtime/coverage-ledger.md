@@ -31291,3 +31291,34 @@ This is widget support only: live score acquisition, historical backfill, missio
 replay orchestration, reward policy, save persistence and ordinary-launch map
 presentation remain unimplemented. Existing statuses and historical evidence
 fingerprints are unchanged; no original comparison or live milestone is claimed.
+
+### Live campaign history and playable replay, 2026-11-23
+
+NP.campaign-history-replay extends the original Realm used by normal V23
+launches. Hover shows recorded best earned XP/difficulty and missing/all
+ingredients; R loads a retained original mission start. It checkpoints and later
+restores the current campaign, grants only positive XP improvement and merges
+newly collected ingredients. Versioned SHA256-bound companions and bounded
+profile caches survive disposable sessions through the existing save store.
+Unrecorded legacy results and missing starts remain explicit. The separate Qt
+Realm widget/wire remains independent.
+
+[Exact-source acceptance](campaign-history-live-20261123/acceptance-02.json)
+joins PE32 ABI/admission/hash/reward/failure controls, twelve filesystem checks,
+original restart regression including the new-parent activation guard, an
+authored Celtic original-engine fixture and fresh-process original Load. The
+original mission runs at clock80, score100 improves to150, current campaign
+XP400 restores to450, and a newly collected ingredient carries back; reload
+retains best150 and all collected. These are explicit fixture score/outcome
+inputs, not natural combat/victory or a pixel/whole-world equivalence claim.
+All-map/difficulty, full saved-world/RNG/AI/script, power-loss, normal Quit and
+full live mid-mission replay coverage remain pending. Historical evidence and
+other status fingerprints are unchanged. [Contract and limits](campaign-history-live.md).
+
+Campaign history integration follow-up: replay and return now require the
+existing native renderer storage-history admission before original Load entry.
+Fixture service controls prove refused starts, once-only original-key forwarding,
+preserved pending return/retry and LastError. Current original-engine replay and
+fresh-process reload are re-executed with these final source bytes; see
+[candidate acceptance](campaign-history-live-20261123/acceptance-03.json). Earlier
+acceptance identities remain historical; no native pixel or whole-state claim.

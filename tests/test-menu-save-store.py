@@ -25,6 +25,38 @@ class SaveStoreTest(unittest.TestCase):
         self.write('first.sav',b'legacy source still has deleted save');again=store.stage(self.game,self.owner);self.assertNotIn('first.sav',again['baseline']);self.assertFalse((self.game/'Save/first.sav').exists());self.assertEqual((self.game/'Save/second.sav').read_bytes(),b'new')
     def test_cancel_has_no_changes(self):
         self.write('first.sav',b'initial');state=store.stage(self.game,self.owner);self.assertEqual(store.commit(state)['changed'],[]);self.assertEqual((self.owner/'first.sav').read_bytes(),b'initial')
+    def test_history_and_replay_cache_survive_fresh_session(self):
+        self.write('first.sav',b'original');self.write('first.sav.mnm',b'hash-bound companion')
+        cache='__mnm_campaign/'+'a'*64+'/A-19.sav'
+        path=self.game/'Save'/cache;path.parent.mkdir(parents=True);path.write_bytes(b'original mission start')
+        state=store.stage(self.game,self.owner)
+        self.assertEqual(set(state['baseline']),{'first.sav','first.sav.mnm',cache})
+        fresh=self.root/'fresh';store.stage(fresh,self.owner)
+        self.assertEqual((fresh/'Save'/cache).read_bytes(),b'original mission start')
+        self.assertEqual((fresh/'Save/first.sav.mnm').read_bytes(),b'hash-bound companion')
+        (self.game/'Save/first.sav').unlink();store.commit(state)
+        self.assertFalse((self.owner/'first.sav.mnm').exists())
+        self.assertTrue((self.owner/cache).exists())
+    def test_history_conflict_preserves_both_timelines_before_copy(self):
+        self.write('first.sav',b'original');self.write('first.sav.mnm',b'old history');state=store.stage(self.game,self.owner)
+        self.write('first.sav',b'new original');self.write('first.sav.mnm',b'new history')
+        (self.owner/'first.sav.mnm').write_bytes(b'concurrent history')
+        with self.assertRaisesRegex(ValueError,'Concurrent'):store.commit(state)
+        self.assertEqual((self.owner/'first.sav').read_bytes(),b'original')
+        self.assertEqual((self.owner/'first.sav.mnm').read_bytes(),b'concurrent history')
+    def test_private_cache_rejects_redirects_and_unsafe_members(self):
+        cache=self.game/'Save/__mnm_campaign';cache.mkdir();profile=cache/('b'*64);profile.mkdir()
+        outside=self.root/'outside';outside.write_bytes(b'keep');(profile/'A-1.sav').symlink_to(outside)
+        with self.assertRaisesRegex(ValueError,'regular'):store.stage(self.game,self.owner)
+        (profile/'A-1.sav').unlink();profile.rmdir();profile.symlink_to(self.root,target_is_directory=True)
+        with self.assertRaisesRegex(ValueError,'profile'):store.stage(self.game,self.owner)
+        for name in ['../escape.sav','__mnm_campaign/abc/A-1.sav','__mnm_campaign/'+'b'*64+'/A-20.sav','__mnm_campaign/'+'b'*64+'/A-1.sav.mnm']:
+            with self.subTest(name=name),self.assertRaises(ValueError):store._member(name)
+        self.assertEqual(outside.read_bytes(),b'keep')
+    def test_auxiliary_budget_precedes_any_copy(self):
+        self.write('first.sav',b'original');state=store.stage(self.game,self.owner);self.write('first.sav.mnm',b'too large')
+        with patch.object(store,'MAX_CACHE_BYTES',3),self.assertRaisesRegex(ValueError,'bounded'):store.commit(state)
+        self.assertFalse((self.owner/'first.sav.mnm').exists())
     def test_stopped_session_recovers_into_fresh_launch_without_deleting_missing(self):
         session=self.root/'working/session';session.mkdir(parents=True)
         self.game.rename(session/'game');self.game=session/'game'

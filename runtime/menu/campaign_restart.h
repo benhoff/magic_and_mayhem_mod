@@ -44,7 +44,8 @@ static u32 THIS campaign_restart_read_world(void* object,u32 file){
     ((TickFn)0x470950)(object);
     /* The existing stack resumes World after Load, so explicitly complete the
      * original activation paired with our earlier full teardown. */
-    ((TickFn)0x46a460)(object);
+    if(!campaign_replay_new_parent)((TickFn)0x46a460)(object);
+    campaign_replay_new_parent=0;
     if(get((void*)0x6c4830)||!get((void*)0x6c54dc))return 0xffffffffu;
     campaign_restart_arm();
     record(36,object,get((void*)0x656624),1);
@@ -97,10 +98,12 @@ static void campaign_restart_capture(void* object){
     campaign_restart_armed=0;campaign_restart_loaded=0;
     if(!CreateDirectoryA("Save\\__mnm_restart",0)&&GetLastError()!=183)return;
     const u8 save_bytes[]={0x6a,0xff,0x68,0x5b,0x22,0x5c,0};
-    if(!readable((void*)0x4ea5a0,sizeof(save_bytes))||!equal((void*)0x4ea5a0,save_bytes,sizeof(save_bytes)))return;
+    if(!readable((void*)0x4ea5a0,sizeof(save_bytes))||
+       (!equal((void*)0x4ea5a0,save_bytes,sizeof(save_bytes))&&!campaign_history_save_ready()))return;
     typedef u32 (__attribute__((fastcall)) *SaveFn)(const char*,u32);
     u32 result=((SaveFn)0x4ea5a0)(campaign_restart_stem,1);
     campaign_restart_ready=result==1&&campaign_restart_file()?(rebuild?2:1):0;
     if(campaign_restart_ready)checkpoint_storage_sample(MNM_MENU_SAVE_SCREEN,1);
+    if(campaign_restart_ready)campaign_history_capture(object,campaign_restart_ready);
     record(32,object,get((void*)0x6c4830),campaign_restart_ready);
 }

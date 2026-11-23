@@ -19,6 +19,8 @@ static u32 THIS campaign_world_tick(void* object){
     if(exit_sample)campaign_exit_record(object,26);
     if(sample)record(11,object,campaign_world_ticks,0);
     campaign_restart_capture(object);
+    campaign_history_scan(object);
+    HISTORY_LIVE_CONTROL(object);
     gameplay_fps_open();
     const int measure=gameplay_fps_words&&object==(void*)0x6cbb78;
     const u32 before=measure?get((void*)0x6c4830):0;
