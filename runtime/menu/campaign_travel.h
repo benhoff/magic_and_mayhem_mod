@@ -10,6 +10,27 @@ static u32 travel_character_icon;
 static u8 travel_character_name[16];
 static char travel_pending[190],travel_recovery[190];
 static volatile u32 __attribute__((used)) travel_hold_encounter;
+static volatile u32 __attribute__((used)) travel_start_region;
+/* These three read gates affect only the first region's flag, hover and click
+ * eligibility. The real campaign mode and ownership never change. */
+static void __attribute__((naked)) travel_start_flag_gate(void){
+    __asm__ volatile("pushfl\nmovl 0x6e0080, %ecx\n"
+                     "cmpl $0, _travel_start_region\nje 1f\n"
+                     "cmpl $0, 0x1c(%esp)\njne 1f\nmovl $1, %ecx\n"
+                     "1: popfl\npushl $0x550733\nret\n");
+}
+static void __attribute__((naked)) travel_start_hover_gate(void){
+    __asm__ volatile("pushfl\nmovl 0x6e0080, %eax\n"
+                     "cmpl $0, _travel_start_region\nje 1f\n"
+                     "cmpl $1, %edi\njne 1f\nmovl $1, %eax\n"
+                     "1: popfl\npushl $0x5512f2\nret\n");
+}
+static void __attribute__((naked)) travel_start_click_gate(void){
+    __asm__ volatile("pushfl\nmovl 0x6e0080, %eax\n"
+                     "cmpl $0, _travel_start_region\nje 1f\n"
+                     "cmpl $1, %edi\njne 1f\nmovl $1, %eax\n"
+                     "1: popfl\npushl $0x551ad3\nret\n");
+}
 /* Seven admitted bytes replace only the movement-state read immediately
  * before the original automatic-encounter predicate. The original test/branch
  * still runs. No serialized movement/ownership field is changed. */
@@ -50,7 +71,7 @@ static int travel_decode(const u8* data,const u8* hash){
 }
 static void campaign_travel_new(void){
     campaign_travel_phase=0;travel_error=travel_rollback=travel_seen_load=0;travel_reached=travel_reopened=travel_natural=0;
-    travel_hold_encounter=0;travel_yield_tick=0;
+    travel_hold_encounter=0;travel_start_region=0;travel_yield_tick=0;
     for(u32 i=0;i<sizeof(travel_snapshots);++i)((volatile u8*)travel_snapshots)[i]=0;
 }
 static int campaign_travel_store(const char* stem){
@@ -173,11 +194,19 @@ static void campaign_travel_load_result(u32 result){
         campaign_travel_phase=4;
     }else travel_undo();
 }
+static int travel_start_available(void* object){
+    if(!travel_enabled||campaign_replay_active||campaign_travel_phase||history_realm()!=0||!(travel_reopened&1)||
+       !history_map_ready(object,0)||history_player()!=(u8*)0x65b250||get((void*)0x659f51)||get((void*)0x65ae1d)!=1)return 0;
+    u32 count=get((u8*)object+0x823);
+    for(u32 region=1;region<=count;++region)if(get((void*)(0x65b1d9+region*4))==0)return 0;
+    return 1;
+}
 static void campaign_travel_map(void* object){
     if(!travel_enabled||object!=(void*)0x659408)return;u8* p=object;u32 realm=history_realm();
     if(campaign_travel_phase==1&&realm==travel_target){put((void*)(0x659e51+0xe8c),travel_character_icon);copy((void*)(0x659e51+0x84c),travel_character_name,16);}
     travel_hold_encounter=!campaign_replay_active&&!get((void*)0x6c54dc)&&realm<3&&get(p+0xb49)==0&&get((void*)0x65ae1d)==1&&
         ((campaign_travel_phase==1&&realm==travel_target)||(travel_reopened&(1u<<realm)));
+    travel_start_region=travel_start_available(object);
     if(campaign_replay_active)return;
     if(!campaign_travel_phase){
         if(travel_error||realm>=3)return;
@@ -223,8 +252,17 @@ static int campaign_travel_install(void){
     };
     for(u32 i=0;i<sizeof(dependencies)/sizeof(dependencies[0]);++i)
         if(!readable((void*)dependencies[i].address,8)||!equal((void*)dependencies[i].address,dependencies[i].bytes,8))return 0;
-    const u8 gate[]={0x8b,0x14,0x8d,0x65,0xa0,0x65,0};u32 old,unused;
-    if(!readable((void*)0x55181f,sizeof(gate))||!equal((void*)0x55181f,gate,sizeof(gate))||!VirtualProtect((void*)0x55181f,7,0x40,&old))return 0;
-    jump(0x55181f,(u32)&travel_encounter_gate,7);FlushInstructionCache(GetCurrentProcess(),(void*)0x55181f,7);VirtualProtect((void*)0x55181f,7,old,&unused);
+    const struct {u32 address,size,target;u8 bytes[7];} gates[]={
+        {0x55181f,7,(u32)&travel_encounter_gate,{0x8b,0x14,0x8d,0x65,0xa0,0x65,0}},
+        {0x55072d,6,(u32)&travel_start_flag_gate,{0x8b,0x0d,0x80,0,0x6e,0}},
+        {0x5512ed,5,(u32)&travel_start_hover_gate,{0xa1,0x80,0,0x6e,0}},
+        {0x551ace,5,(u32)&travel_start_click_gate,{0xa1,0x80,0,0x6e,0}}
+    };u32 old[4],acquired=0,unused;
+    for(u32 i=0;i<4;++i)if(!readable((void*)gates[i].address,gates[i].size)||!equal((void*)gates[i].address,gates[i].bytes,gates[i].size))return 0;
+    for(;acquired<4;++acquired)if(!VirtualProtect((void*)gates[acquired].address,gates[acquired].size,0x40,old+acquired))break;
+    int ok=acquired==4;
+    if(ok)for(u32 i=0;i<4;++i){jump(gates[i].address,gates[i].target,gates[i].size);FlushInstructionCache(GetCurrentProcess(),(void*)gates[i].address,gates[i].size);}
+    while(acquired){--acquired;VirtualProtect((void*)gates[acquired].address,gates[acquired].size,old[acquired],&unused);}
+    if(!ok)return 0;
     travel_enabled=1;return 1;
 }

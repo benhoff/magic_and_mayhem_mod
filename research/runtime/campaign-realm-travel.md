@@ -24,7 +24,13 @@ the current character, rather than reinitializing its map.
 
 The first region in a reopened realm can put the player beside an opponent.
 A guarded native predicate defers that automatic encounter while browsing its
-starting region; clicking the map still opens the original mission entry.
+starting region. The original availability filter otherwise hides every flag
+when the player owns no territory. For a deliberately reopened Celtic realm at
+region1 with no owned visible regions, three guarded read gates expose only the
+current first region's flag, hover and click. The original click branch still
+opens its normal enemy mission entry. The exception ends after gaining territory
+or leaving that starting location; fresh campaigns, replay, other realms and
+remote regions retain original eligibility.
 Movement/ownership fields are not modified to bypass the encounter. Fresh New
 Game and ordinary movement outside that reopened starting region keep the
 original automatic entry. A redirected forward exit retires its old Realm tick
@@ -37,6 +43,9 @@ Build SHA256: `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`
 | Address | Bounded use |
 | --- | --- |
 | `0055181f` (seven bytes) → `00551826` | Admitted movement-state read before automatic-encounter test; native gate preserves registers/stack and supplies nonzero only for the browsing policy |
+| `0055072d` (six bytes) → `00550733` | Flag loop's mode read; only loop index0 may see starting-region access |
+| `005512ed` (five bytes) → `005512f2` | Hover eligibility mode read; only hovered region1 may see starting-region access |
+| `00551ace` (five bytes) → `00551ad3` | Click eligibility mode read; only selected region1 may see starting-region access; later battle/movement mode reads stay unchanged |
 | `00592e90`, `00593560` | Original single-wizard writer/reader using the original CRT stream |
 | `00577580`, `00577610` | Original controller writer/reader |
 | `0059cae2`, `0059c4c3` | Original CRT open/close; never mix these pointers with Win32 file handles |
@@ -44,8 +53,8 @@ Build SHA256: `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`
 | `0056cf00` | Original script reset for the deliberately reopened realm only |
 | `00659e51 + e8c/84c` | Current primary portrait/name metadata; complete realm state remains original-serialized |
 
-The seven-byte hook and all delegated dependencies are checked before the
-travel hook is written. Unsupported bytes disable travel independently of the
+All four read gates and delegated dependencies are checked, and every affected
+page protection is acquired, before any travel hook is written. Unsupported bytes disable travel independently of the
 existing history feature. These are scoped invocation/admission contracts, not
 complete recovered-function or binary-range claims. The historical full binary
 census is unavailable locally; existing mapping statuses are not promoted.
@@ -83,8 +92,9 @@ primary records/controller/global fields are compared, as are captured realm
 bytes except the20 current-primary name/portrait bytes (checked separately),
 all script/path bytes and all79 opponent records. Explicit test inputs add
 one XP, Belladonna, Celtic region2 ownership and opponent XP321. A physical map
-click and original Enter callback start Celtic World1 through clock20 with the
-same current character. This is not natural conquest/victory.
+click and original Enter callback start Celtic World1 through clock20 after the
+fixture grants region2 ownership. That earlier fixture did not establish access
+from the untouched reopened starting state. This is not natural conquest/victory.
 
 PE32 controls cover metadata/hash/profile/bounds/temporary-file recovery,
 unreached/repeated/busy/roster/renderer refusals, all79 admission-byte mutations,
@@ -98,3 +108,27 @@ applicability planner fails an archive-hash check; fresh scoped runs supply curr
 proof without rewriting parent evidence. All-map/Medieval gameplay, natural
 final-region conquest, complete crash/failure matrices and native pixel equivalence
 remain unvalidated.
+
+## Reopened starting region correction
+
+The blank Celtic map reported with `run-native.sh` exposed a gap in the previous
+fixture: it granted region2 ownership before testing map entry. Unchanged Ben's
+reopened Celtic state owns none of its nine visible regions, so the original
+flag/hover/click predicates reject every region while the encounter gate keeps
+the player on the map. Missing historical conquest flags and missing starter
+access are separate issues.
+
+[Starting-access acceptance](blank-celtic-20261123/acceptance-02.json) binds the
+newly admitted flag/hover/click read sites to 29,184 PE32 internal-frame cases
+(all GPRs, EFLAGS and ESP), every one of 95 travel admission-byte mutations,
+unchanged-Ben original-engine flag/click/World20 execution, and a separate
+native-only public-input journey using the production menu adapter. Original
+and native arrival saves retain the complete current primary/controller/global
+state, XP8 and ingredient mask703 without granting territory. The native journey
+uses the unchanged main-checkout Qt executable with this checkout's runtime
+sources, a stopped admitted prefix clone and isolated host/legacy displays.
+The DirectPlay archive path is redirected to its immutable owner through a
+retained test-only Python bootstrap. Normal Quit, all-map unlock, historical
+ownership reconstruction, natural victory and native pixel equivalence remain
+outside this check. Harness preparation/target-discovery failures remain separate
+records rather than successful game validation.
