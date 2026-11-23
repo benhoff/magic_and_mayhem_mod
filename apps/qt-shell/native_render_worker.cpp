@@ -10,7 +10,21 @@
 #include <algorithm>
 #include <chrono>
 #include <vector>
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QSysInfo>
 NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const QString& game,const QString& reportPath):viewport_(v),reportPath_(reportPath){
+    if(qEnvironmentVariableIsSet("MNM_PERFORMANCE_RECORDING")){
+        QFile binary(QCoreApplication::applicationFilePath());QString binaryHash;
+        if(binary.open(QIODevice::ReadOnly)){QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(&binary);binaryHash=QString::fromLatin1(hash.result().toHex());}
+        QJsonObject settings;for(const auto* key:{"MNM_ASYNC_WORLD_GPU","MNM_WORLD_IMAGE_REUSE","MNM_WORLD_FIRST_SEAL_BASELINE","MNM_TERRAIN_LIGHTING","MNM_WORLD_UI_CLOCK_BASELINE","MNM_NATIVE_FRAME_TRACE","MNM_NATIVE_HITCH_CAPTURE","MNM_RESIDENT_STAGE_PROFILE","QT_QPA_PLATFORM","LIBGL_ALWAYS_SOFTWARE","GALLIUM_DRIVER","MNM_RENDER_DRIVER_MODE"})settings[QString::fromLatin1(key)]=qEnvironmentVariable(key);
+        settings["initial_viewport_size"]=QString("%1x%2").arg(viewport_.width()).arg(viewport_.height());settings["initial_pixel_ratio"]=viewport_.devicePixelRatioF();
+        const QJsonObject metadata{{"recording_enabled",qEnvironmentVariable("MNM_PERFORMANCE_RECORDING")=="1"},{"launch_revision",qEnvironmentVariable("MNM_PERFORMANCE_LAUNCH_REVISION")},{"launch_dirty",qEnvironmentVariable("MNM_PERFORMANCE_LAUNCH_DIRTY")},{"host_binary_sha256",binaryHash},
+            {"machine",QSysInfo::machineUniqueId().toHex().constData()},{"architecture",QSysInfo::currentCpuArchitecture()},{"kernel",QSysInfo::kernelVersion()},{"renderer",QString("Pending first renderer status")},
+            {"settings",settings},{"capture_policy","performance-incidents-v1"},{"session_directory",QFileInfo(reportPath).absolutePath()},{"scenario",qEnvironmentVariable("MNM_PERFORMANCE_SCENARIO")}};
+        performance_=std::make_unique<PerformanceRecorder>(qEnvironmentVariable("MNM_PERFORMANCE_DATABASE"),metadata);
+    }
     baselineUiClock_=qEnvironmentVariableIntValue("MNM_WORLD_UI_CLOCK_BASELINE")==1;
     if(durableGraphics_)viewport_.recoverGraphics=[this]{return requestGraphicsRecovery();};
     NativeRenderTarget target{[this]{return started_ && (share_!=nullptr || mnm::render::GlBlitter::isolatedRecoveryEnabled());},[this]{return share_;},
@@ -27,10 +41,13 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
         std::lock_guard<std::mutex> lock(mutex_);
         frameTrace_.recordGui({paintedSerial_,paintedGeneration_,NativeFrameTrace::now(),1,drawAllowed_,paused_});
     });
-    if(frameTrace_.enabled())viewport_.framePaintTiming=[this](bool complete){
+    if(frameTrace_.enabled()||(performance_&&performance_->enabled()))viewport_.framePaintTiming=[this](bool complete){
         std::lock_guard<std::mutex> lock(mutex_);
         if(complete){paintedSerial_=guiSerial_;paintedGeneration_=guiGeneration_;}
         frameTrace_.recordGui({guiSerial_,guiGeneration_,NativeFrameTrace::now(),complete?3:2,drawAllowed_,paused_});
+        if(complete&&performance_&&performance_->enabled()){const auto time=PerformanceRecorder::now();const bool active=drawAllowed_&&!paused_&&guiGeneration_>=64;
+            if(active&&performancePreviousPaint_){PerformanceSample s;s.kind=PerformanceSample::Paint;s.begin=performancePreviousPaint_;s.end=time;s.generation=guiGeneration_;s.active=true;performance_->record(std::move(s));}
+            performancePreviousPaint_=active?time:0;}
     };
     if(frameTrace_.enabled()){
         viewport_.activityTiming=[this](GlViewport::Activity activity,bool complete){
@@ -49,7 +66,7 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
         });heartbeat->start();
     }
 }
-NativeRenderWorker::~NativeRenderWorker(){if(durableGraphics_)viewport_.recoverGraphics={};if(frameTrace_.enabled()){viewport_.framePaintTiming={};viewport_.activityTiming={};}join(false);}
+NativeRenderWorker::~NativeRenderWorker(){if(durableGraphics_)viewport_.recoverGraphics={};if(frameTrace_.enabled()||(performance_&&performance_->enabled())){viewport_.framePaintTiming={};viewport_.activityTiming={};}join(false);}
 bool NativeRenderWorker::create(const QString& path,quint32 session,quint32 version,int timeout){
     if(version!=2 && version!=3){status_.error="Render worker requires streaming owned World commands";return false;}
     if(!commands_->create(path,session,version,timeout)){status_.error=commands_->error();return false;}
@@ -67,7 +84,7 @@ bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
     {GlViewport::ActivityScope pickup(&viewport_,GlViewport::Activity::RenderStatusPickup);
      {
         std::lock_guard<std::mutex> lock(mutex_);
-        normalQuit_=normalQuit;drawAllowed_=drawAllowed;paused_=paused;
+        normalQuit_=normalQuit;drawAllowed_=drawAllowed;paused_=paused;if(!drawAllowed||paused)performancePreviousPaint_=0;
         status_=published_;frame=std::move(readyFrame_);
         serial=readySerial_;generation=readyGeneration_;
         recovering=graphicsRecoveryPending_;
@@ -89,7 +106,7 @@ bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
     if(!status_.error.isEmpty())return false;
     if(frame.valid() && !paused && !recovering){
         viewport_.setGpuFrame(std::move(frame),serial,generation);
-        if(frameTrace_.enabled()){
+        if(frameTrace_.enabled()||(performance_&&performance_->enabled())){
             std::lock_guard<std::mutex> lock(mutex_);guiSerial_=serial;guiGeneration_=generation;
             frameTrace_.recordGui({serial,generation,NativeFrameTrace::now(),0,drawAllowed_,paused_});
         }
@@ -195,6 +212,7 @@ void NativeRenderWorker::run(){
         const auto timing=[](const RenderStageTiming& t){QJsonArray bins;for(auto n:t.bins)bins.append(double(n));return QJsonObject{{"samples",double(t.samples)},{"mean_ms",t.samples?t.totalMs/t.samples:0},{"max_ms",t.maxMs},{"bins",bins}};};
         QJsonObject compilation;
         if(next.hasResult){
+            if(performance_&&performance_->enabled()&&!next.result.driver.renderer.empty())performance_->renderer(QString::fromStdString(next.result.driver.vendor+" / "+next.result.driver.renderer+" / "+next.result.driver.version));
             const auto cpu=[](const mnm::render::CommandCpuTiming& t){return QJsonObject{{"samples",double(t.samples)},{"total_ms",t.totalMs},{"mean_ms",t.samples?t.totalMs/t.samples:0},{"max_ms",t.maxMs}};};
             static const char* phases[]={"record","reset","seal","import"};
             for(unsigned i=0;i<4;++i)compilation[phases[i]]=cpu(next.result.preparationTiming[i]);
@@ -331,6 +349,8 @@ void NativeRenderWorker::run(){
                 updateStatus();reportedState=commands_->state();reportedRecoveries=commands_->recoveries();reportedPaused=pause;reportedQuit=quit;reportedHasResult=bool(commands_->result());
             }else ++statusSkipped_;
             trace.statusEnd=frameTrace_.stamp();
+            if(performance_&&performance_->enabled()){PerformanceSample s;s.delivery=world_->traceDeliveryState();s.reason=reason;s.exportBlocked=trace.exportBlocked;s.end=PerformanceRecorder::now();s.begin=s.end-qint64(turnClock.nsecsElapsed()/1000);s.generation=trace.sourceAfter;s.active=draw&&!pause&&trace.sourceAfter>=64;s.progressed=trace.sourceAfter!=trace.sourceBefore;
+                s.stages={worldMs,commandMs,extraMs,exportMs,std::max(0.,turnClock.nsecsElapsed()/1000000.-totalMs),0.};performance_->record(std::move(s));}
             std::unique_lock<std::mutex> lock(mutex_);wake_.wait_for(lock,std::chrono::milliseconds(1),[this]{return stop_||requestStop_;});
             trace.waitEnd=frameTrace_.stamp();frameTrace_.record(trace);
         }

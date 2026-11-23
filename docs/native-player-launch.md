@@ -23,6 +23,13 @@ live playtest and Quick Battle/multiplayer validation remain pending.
 The game starts automatically when the Qt shell opens. Set
 `MNM_AUTO_LAUNCH=0` to wait for **Launch game** instead. Direct shell launches
 remain manual, and smoke tests and scripted menu tests retain their own startup.
+
+The player also records bounded [performance incidents](performance-incidents.md).
+Open **Performance** or press **Ctrl+Shift+P** to inspect grouped episodes;
+**Ctrl+Shift+M** marks an incident. Recording settings apply to the next session.
+Set `MNM_PERFORMANCE_RECORDING=0` to disable it. Timing samples are separate from
+full frame traces and renderer replay captures; live overhead remains unvalidated.
+
 Both entry points require the existing
 `native-only-rendering-v1` profile: our resident World renderer and native pixel
 producers supply the viewport, with original presentation/menu fallback disabled.

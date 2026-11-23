@@ -31225,3 +31225,55 @@ collector fails when leaving the saved mission for the map; temporary dwell/OCR
 diagnostic source differs from the final Qt source. Existing minimap evidence
 keeps its original scope and source-drift limitations. See
 [the diagnosis](timed-save-fps-20261120.md) for exact reports and negative results.
+
+### Bounded performance incidents and launcher UI — 2026-11-23
+
+`HOST.performance-incidents` adds native-player default scalar timing capture,
+with a background SQLite writer, five-second bounded history, merged slowdown
+and manual episodes, three detailed first/worst/recent examples per symptom and
+session, complete accepted-sample histograms and explicit disabled, clipping,
+overflow, omission, storage-error and incomplete-recovery states. Host steady
+clock observations and generic input/known Qt screen markers remain separate
+from original clocks, accepted orders, GPU busy, scanout and causal attribution.
+
+The launcher Performance button / Ctrl+Shift+P opens Problems, Sessions and
+Compare. Stable IDs connect notes/labels/splits/merges, incident timing lanes and
+source/machine/settings metadata to saved baseline/candidate snapshots. Healthy
+sessions remain comparable without triggering incidents. Operator scenario labels
+and matched conditions do not by themselves prove repeated identical workloads
+or an optimization. Review UI activity is excluded from recording.
+
+`performance-incidents-controls-20261123-01.json` retains the first source-bound
+synthetic authored-hour/recorder/Qt control pass, existing hitch/trace analyzers
+and 42 mocked player-launch checks. Subsequent runner/worker-regression expansion
+has a separate source identity. No original asset/game execution, fresh inherited
+engine validation, live overhead measurement, actual hour-long session, semantic
+spell/camera markers or captured replay workload is claimed. Details and limits
+are in [the performance guide](../../docs/performance-incidents.md). Exact
+committed-history review through observed master retains two missing integration
+metadata receipt transitions retrospectively, without asserting a past gate pass.
+
+The expanded `performance-incidents-controls-20261123-02.json` retains an
+OpenGL fixture abort under the sandbox (exit134, no child diagnostic), with six
+other checks passing. The unchanged fixture passes outside the sandbox; the
+complete source-bound `performance-incidents-controls-20261123-03.json` then
+passes all seven checks outside it, including172 native presentations, pixel
+hashes, bounded leases, movie-pause draining, malformed-input refusal and joined
+teardown with the new recorder enabled. The new behavior's integration claim is
+headless synthetic application integration, not original-game integration.
+
+Final source-bound `performance-incidents-controls-20261123-04.json` passes the
+seven checks after requiring observed recovery rather than elapsed time alone,
+recording driver version/backend/initial viewport settings and enforcing the
+detail selection bound after manual group merges. A stalled-paint fixture waits
+past the post-window without another observation and remains explicitly
+incomplete. Earlier execution records retain their original identities and do
+not assert validation of these later bytes.
+
+`performance-incidents-controls-20261123-05.json` is the final exact-source
+seven-check pass with source/GPU delivery counters, deadline states and export
+refusals retained in the incident detail and summarized by the Delivery state UI.
+Disabled mode skips capture callbacks and worker delivery sampling. Queue fields
+round-trip through compressed/hash-verified detail in the authored fixture;
+actual original-game queue correlations remain unvalidated. Prior successful
+records preserve their earlier bytes, not current-source validation credit.

@@ -19,6 +19,13 @@ from terrain_light_session import selection as lighting_selection
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def launch_source_identity(root):
+    """Checkout identity at launch; the host executable has its own exact hash."""
+    revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    dirty = subprocess.run(['git', '-C', str(root), 'diff', '--quiet', 'HEAD'], check=False).returncode != 0
+    return revision, str(dirty).lower()
+
+
 def player_settings(root):
     """Read optional checkout-local defaults without moving player data."""
     path = root / 'working/native-player/launch.json'
@@ -115,6 +122,11 @@ def main(argv=None, root=ROOT):
         if independent and '--independent-world' not in extra:
             extra = [*extra, '--independent-world']
         environment = configure(os.environ, extra)
+        environment.setdefault('MNM_PERFORMANCE_RECORDING', '1')
+        environment.setdefault('MNM_PERFORMANCE_DATABASE', str(root / 'working/performance/incidents.sqlite3'))
+        revision, dirty = launch_source_identity(root)
+        environment['MNM_PERFORMANCE_LAUNCH_REVISION'] = revision
+        environment['MNM_PERFORMANCE_LAUNCH_DIRTY'] = dirty
         # The player enters the game immediately; direct shell use stays manual.
         environment.setdefault('MNM_AUTO_LAUNCH', '1')
         # Default only the two selection conveniences. The wider RTS shortcut

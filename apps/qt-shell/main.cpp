@@ -87,6 +87,12 @@
 #include "campaign_smoke_test.hpp"
 #include "resident_world_session.hpp"
 #include "native_render_worker.hpp"
+#include "performance_store.hpp"
+#include "performance_widget.hpp"
+#include <QCheckBox>
+#include <QAction>
+#include <QInputDialog>
+#include <QKeyEvent>
 #include "resident_restart_test.hpp"
 
 class Shell final:public QMainWindow {
@@ -119,6 +125,9 @@ public:
     }
     void showPresentation(){if(presentation_)presentation_->show();else show();}
     explicit Shell(QString repository,bool opengl=false,bool captureDraws=false,bool captureHistory=false,bool skipMovies=false,bool noReadback=false,bool captureLocks=false,bool nativeMedia=false,bool nativeVoices=false,bool liveMenus=false,bool nativeCommands=false,PresentationOptions presentation={},bool nativeMusic=false):repo_(std::move(repository)),opengl_(opengl),captureDraws_(captureDraws),captureHistory_(captureHistory),skipMovies_(skipMovies),noReadback_(noReadback),captureLocks_(captureLocks),nativeMedia_(nativeMedia),nativeVoices_(nativeVoices),nativeCommands_(nativeCommands) {
+        if(!qEnvironmentVariableIsSet("MNM_PERFORMANCE_DATABASE"))qputenv("MNM_PERFORMANCE_DATABASE",PerformanceStore::defaultPath(repo_).toUtf8());
+        if(!qEnvironmentVariableIsSet("MNM_PERFORMANCE_RECORDING"))qputenv("MNM_PERFORMANCE_RECORDING",nativeOnly_?"1":"0");
+        qApp->installEventFilter(this);
         setWindowTitle("Magic & Mayhem Workshop");resize(1100,850);
         viewport_=new QWidget(this);layout_=new QVBoxLayout(viewport_);
         layout_->setContentsMargins(0,0,0,0);viewport_->setMinimumSize(800,600);
@@ -219,6 +228,8 @@ public:
                 if(!menuAssetsLoaded_){liveMenus_->fallback("Native menu assets were not prepared before launch.");return;}
                 QString error;if(!realmMenus_->present(state,&error)||!characterMenus_->present(state,&error)||!hostLobby_->present(state,&error)||!sessionMenus_->present(state,&error)||!multiplayerMenus_->present(state,&error)||!grimoireMenus_->present(state,&error)||!storageMenus_->present(state,&error)||!defeatMenus_->present(state,&error)||!regionMenus_->present(state,&error)||!preferencesMenus_->present(state,&error)||!resultMenus_->present(state,&error)||!battleMenus_->present(state,&error)||!spellMenus_->present(state,&error)||(miniMenus_&&!miniMenus_->present(state,&error))){liveMenus_->fallback(error);return;}
                 QWidget* screen=state.screen==4?static_cast<QWidget*>(liveRealm_):state.screen==20?static_cast<QWidget*>(liveCharacter_):state.screen==24?static_cast<QWidget*>(liveHostLobby_):state.screen==21?static_cast<QWidget*>(liveSessions_):state.screen==15?static_cast<QWidget*>(liveCreate_):state.screen==16?static_cast<QWidget*>(liveJoin_):state.screen==MNM_MENU_GRIMOIRE_SCREEN?static_cast<QWidget*>(liveGrimoire_):state.screen==MNM_MENU_LOAD_SCREEN?static_cast<QWidget*>(liveLoad_):state.screen==13?static_cast<QWidget*>(liveSave_):state.screen==MNM_MENU_DEFEAT_SCREEN?static_cast<QWidget*>(liveDefeat_):state.screen==18?static_cast<QWidget*>(liveRegion_):state.screen==10?static_cast<QWidget*>(livePreferences_):state.screen==MNM_MENU_RESULT_SCREEN?static_cast<QWidget*>(liveResults_):liveMini_&&state.screen==MNM_MENU_MINI_SCREEN?static_cast<QWidget*>(liveMini_):state.screen==7?static_cast<QWidget*>(liveSpells_):state.screen==14?static_cast<QWidget*>(liveSetup_):state.screen==25?static_cast<QWidget*>(liveMap_):state.screen==3?static_cast<QWidget*>(liveMain_):state.screen==22?static_cast<QWidget*>(liveQuick_):viewport_;
+                performanceScene_=screen==viewport_?"Game viewport":state.screen==4?"Campaign map":state.screen==3?"Main menu":state.screen==10?"Preferences":state.screen==7?"Spell selection":QString::fromLatin1(screen->metaObject()->className());
+                if(renderWorker_&&renderWorker_->performance())renderWorker_->performance()->context(performanceScene_);
                 if(input_)input_->suspend(residentTerminal_ || screen!=viewport_);
                 fallback_->setEnabled(!nativeOnly_);const bool changed=menuStack_->currentWidget()!=screen;const bool gainedReady=state.ready&&(changed||!screen->isEnabled());menuStack_->setCurrentWidget(screen);
                 liveSpells_->setEnabled(state.ready&&state.screen==7);liveMain_->setEnabled(state.ready&&state.screen==3);liveQuick_->setEnabled(state.ready&&state.screen==22);liveSetup_->setEnabled(state.ready&&state.screen==14);liveMap_->setEnabled(state.ready&&state.screen==25);
@@ -253,6 +264,22 @@ public:
         log_->setReadOnly(true);log_->setMaximumBlockCount(2000);dock->setWidget(log_);addDockWidget(Qt::BottomDockWidgetArea,dock);
         dock->hide();
         auto* details=new QPushButton("Details",this);details->setObjectName("launchDetails");details->setCheckable(true);toolbar->addWidget(details);
+        auto* performance=new QPushButton("Performance",this);performance->setObjectName("openPerformance");toolbar->addWidget(performance);
+        connect(performance,&QPushButton::clicked,this,[this]{auto* window=new PerformanceWindow(PerformanceStore::defaultPath(repo_),this);
+            const auto recordingSession=renderWorker_&&renderWorker_->performance()?renderWorker_->performance()->sessionId():QString{};
+            if(!recordingSession.isEmpty())renderWorker_->performance()->reviewing(true);
+            connect(window,&QObject::destroyed,this,[this,recordingSession]{if(renderWorker_&&renderWorker_->performance()&&renderWorker_->performance()->sessionId()==recordingSession)renderWorker_->performance()->reviewing(false);});
+            window->setAttribute(Qt::WA_DeleteOnClose);window->show();});
+        auto* openPerformance=new QAction(this);openPerformance->setShortcut(QKeySequence("Ctrl+Shift+P"));openPerformance->setShortcutContext(Qt::ApplicationShortcut);addAction(openPerformance);connect(openPerformance,&QAction::triggered,performance,&QPushButton::click);
+        auto* markPerformance=new QAction(this);markPerformance->setShortcut(QKeySequence("Ctrl+Shift+M"));markPerformance->setShortcutContext(Qt::ApplicationShortcut);addAction(markPerformance);connect(markPerformance,&QAction::triggered,this,[this]{if(renderWorker_&&renderWorker_->performance()&&renderWorker_->performance()->enabled()){renderWorker_->performance()->mark();statusBar()->showMessage("Performance incident marked",3000);}else statusBar()->showMessage("Incident recording is off for this session",3000);});
+        auto* recording=new QCheckBox("Record incidents",this);recording->setObjectName("recordPerformanceIncidents");recording->setChecked(qEnvironmentVariable("MNM_PERFORMANCE_RECORDING")=="1");recording->setToolTip("Applies to the next session. Ctrl+Shift+M marks an incident; Ctrl+Shift+P opens Performance.");toolbar->addWidget(recording);
+        performanceCaptureState_=new QLabel("Not recording",this);toolbar->addWidget(performanceCaptureState_);
+        connect(recording,&QCheckBox::toggled,this,[](bool enabled){qputenv("MNM_PERFORMANCE_RECORDING",enabled?"1":"0");});
+        auto* scenario=new QPushButton("Scenario…",this);toolbar->addWidget(scenario);connect(scenario,&QPushButton::clicked,this,[this]{bool ok=false;const auto value=QInputDialog::getText(this,"Next performance session","Repeatable scenario / save and input identity",QLineEdit::Normal,qEnvironmentVariable("MNM_PERFORMANCE_SCENARIO"),&ok);if(ok)qputenv("MNM_PERFORMANCE_SCENARIO",value.left(256).toUtf8());});
+        auto* performanceHeartbeat=new QTimer(this);performanceHeartbeat->setInterval(16);performanceHeartbeat->setTimerType(Qt::PreciseTimer);
+        connect(performanceHeartbeat,&QTimer::timeout,this,[this,last=PerformanceRecorder::now()]() mutable {const auto time=PerformanceRecorder::now();const auto previous=last;last=time;if(renderWorker_&&renderWorker_->performance()){
+            if(time-performanceStatusAt_>1000000){performanceStatusAt_=time;const auto error=renderWorker_->performance()->error();performanceCaptureState_->setText(!error.isEmpty()?"Recording failed":renderWorker_->performance()->enabled()?"Recording":"Recording off");performanceCaptureState_->setToolTip(error);}
+            PerformanceSample s;s.kind=PerformanceSample::Heartbeat;s.begin=std::min(time,previous+16000);s.end=time;s.active=isVisible()&&!(media_&&media_->movieActive());renderWorker_->performance()->record(std::move(s));}});performanceHeartbeat->start();
         connect(details,&QPushButton::toggled,dock,&QWidget::setVisible);
         connect(dock,&QDockWidget::visibilityChanged,details,&QPushButton::setChecked);
         if(gl_){
@@ -394,6 +421,20 @@ public:
     LiveMenuSession* liveMenuSession(){return liveMenus_.get();}
     void launchGame(){launch_->click();}
 protected:
+    bool eventFilter(QObject* object,QEvent* event) override{
+        if(renderWorker_&&renderWorker_->performance()){
+            const auto* widget=qobject_cast<QWidget*>(object);
+            if(widget&&(widget->window()==this||(gl_&&widget->window()==gl_->window()))){
+                QString action;
+                if(event->type()==QEvent::MouseButtonPress)action="Pointer click";
+                else if(event->type()==QEvent::MouseMove)action="Pointer movement";
+                else if(event->type()==QEvent::Wheel)action="Wheel input";
+                else if(event->type()==QEvent::KeyPress){const auto key=static_cast<QKeyEvent*>(event)->key();action=(key==Qt::Key_Left||key==Qt::Key_Right||key==Qt::Key_Up||key==Qt::Key_Down)?"Directional input":"Key input";}
+                if(!action.isEmpty())renderWorker_->performance()->context(performanceScene_,action);
+            }
+        }
+        return QMainWindow::eventFilter(object,event);
+    }
     void closeEvent(QCloseEvent* event) override {
         if(restarting_){event->ignore();return;}
         if(process_.state()!=QProcess::NotRunning||(liveMenus_&&liveMenus_->running())){
@@ -726,6 +767,8 @@ private:
     QWidget* container_=nullptr;QWindow* foreign_=nullptr;xcb_window_t windowId_=0;
     QPushButton *launch_=nullptr,*restart_=nullptr,*check_=nullptr,*detach_=nullptr,*retry_=nullptr;
     QPlainTextEdit* log_=nullptr;
+    QString performanceScene_="Starting";
+    QLabel* performanceCaptureState_=nullptr;qint64 performanceStatusAt_=0;
     std::unique_ptr<ViewportPresentation> presentation_;
     std::unique_ptr<GameRestartAction> restartAction_;
 };
@@ -751,6 +794,7 @@ int main(int argc,char** argv){
                     "  --native-voices       Native DirectSound voices (default with native commands)\n"
                     "  --legacy-audio        Keep original DirectSound voices\n"
                     "  --main-menu           Preview the native main menu without launching a game\n"
+                    "  --performance         Browse performance incidents without launching a game\n"
                     "  --quick-battle-menu   Preview the native Quick Battle menu\n"
                     "  --mini-menu MODE      Preview the campaign or battle Mini Menu\n"
                     "  --quick-battle-results MODE Preview results: continue or spectate\n"
@@ -859,7 +903,9 @@ int main(int argc,char** argv){
     parser.addOption({"repo","Repository directory.","directory",QDir::currentPath()});
     parser.addOption({"smoke-test","Open the shell briefly without launching the game."});
     parser.addOption({"embedding-test","Test an external fixture window; does not run the game."});
+    parser.addOption({"performance","Browse captured performance incidents without starting the game."});
     parser.addOption({"fixture-window","Internal external-window fixture."});parser.process(app);
+    if(parser.isSet("performance")){PerformanceWindow window(PerformanceStore::defaultPath(QDir(parser.value("repo")).absolutePath()));window.show();return app.exec();}
     const bool nativeOnly=parser.isSet("native-only");
     if(nativeOnly || qEnvironmentVariableIsSet("MNM_NATIVE_ONLY")){
         if(!nativeOnly || qEnvironmentVariable("MNM_NATIVE_ONLY")!="1" || !qEnvironmentVariableIsSet("MNM_NATIVE_OUTPUT_OWNER") ||
