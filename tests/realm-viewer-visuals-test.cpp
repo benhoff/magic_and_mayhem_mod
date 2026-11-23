@@ -26,7 +26,14 @@ int main(int argc,char** argv){QApplication app(argc,argv);try{
     RealmViewerWidget widget;QString error;require(widget.loadAssets(fixture.path(),&error),qPrintable(error));auto model=campaign(fixture.path());require(widget.setCampaign(model,&error),qPrintable(error));
     require(widget.regionAt({125,300})=="0-1"&&widget.regionAt({133,308}).isEmpty()&&widget.regionAt({124,300}).isEmpty(),"actual silhouette selection");
     int changed=0,requests=0;QObject::connect(&widget,&RealmViewerWidget::selectionChanged,&widget,[&](const auto&){++changed;});QObject::connect(&widget,&RealmViewerWidget::regionRequested,&widget,[&](const auto&){++requests;});
-    QMouseEvent hover(QEvent::MouseMove,QPointF(150,300),QPointF(150,300),Qt::NoButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(&widget,&hover);require(widget.toolTip()=="Celtic region 2"&&widget.cursor().shape()==Qt::PointingHandCursor,"map hover name and cursor");
+    QMouseEvent hover(QEvent::MouseMove,QPointF(150,300),QPointF(150,300),Qt::NoButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(&widget,&hover);require(widget.toolTip().contains("Celtic region 2")&&widget.cursor().shape()==Qt::PointingHandCursor,"map hover name and cursor");
+    model.regions[0][1].completed=true;model.regions[0][1].replayAvailable=true;model.regions[0][1].result=RealmViewerWidget::Result{340,3};
+    model.regions[0][1].ingredients=QVector<RealmViewerWidget::Ingredient>{{"tincal","Tincal",false}};
+    require(widget.setCampaign(model,&error)&&widget.toolTip().isEmpty(),"new result invalidates stale map tooltip");
+    QApplication::sendEvent(&widget,&hover);
+    require(widget.toolTip().contains("340 XP")&&widget.toolTip().contains("Wizard")&&widget.toolTip().contains("Replay map")&&widget.toolTip().contains("Missing: Tincal"),"map silhouette hover exposes supplied result, missing ingredients and replay");
+    require(widget.toolTip()==widget.findChild<QPushButton*>("realmViewerRegion1")->toolTip(),"flag and silhouette use identical result details");
+    QEvent leave(QEvent::Leave);QApplication::sendEvent(&widget,&leave);require(widget.toolTip().isEmpty(),"leaving map clears earned XP tooltip");
     click(widget,{150,300});require(widget.campaign().selectedRegionIds[0]=="0-2"&&changed==1&&requests==0,"map click selects without opening");
     click(widget,{124,300});require(changed==1,"background click selected a rectangle");
     click(widget,{150,300},true);require(requests==1,"map double click opens selected region");
@@ -43,7 +50,7 @@ int main(int argc,char** argv){QApplication app(argc,argv);try{
         for(const auto& frame:installed.animations[0].frames)require(QRect(0,0,48,52).contains(QRect(QPoint(2,48)-frame.sprite.origin,frame.sprite.image.size())),"animated flag clipped outside accessible cell");
         RealmViewerWidget viewer;require(viewer.loadAssets(root,&error),qPrintable(error));require(viewer.setCampaign(campaign(root),&error),qPrintable(error));
         int count=0;for(int r=0;r<3;++r){require(viewer.selectRealm(RealmViewerWidget::Realm(r),&error),qPrintable(error));
-            for(const auto& region:viewer.campaign().regions[r]){const auto& visual=installed.regions[r][region.artworkNumber-1];QPoint inside(-1,-1);for(int y=visual.maskRect.top();y<=visual.maskRect.bottom()&&inside.x()<0;++y)for(int x=visual.maskRect.left();x<=visual.maskRect.right();++x)if(viewer.regionAt({x,y})==region.id){inside={x,y};break;}require(inside.x()>=0,"installed region has no selectable silhouette pixel");
+            const auto snapshot=viewer.campaign();for(const auto& region:snapshot.regions[r]){const auto& visual=installed.regions[r][region.artworkNumber-1];QPoint inside(-1,-1);for(int y=visual.maskRect.top();y<=visual.maskRect.bottom()&&inside.x()<0;++y)for(int x=visual.maskRect.left();x<=visual.maskRect.right();++x)if(viewer.regionAt({x,y})==region.id){inside={x,y};break;}require(inside.x()>=0,"installed region has no selectable silhouette pixel");
                 click(viewer,inside);require(viewer.campaign().selectedRegionIds[r]==region.id,"installed region shape selects correct ID");
                 for(const auto size:{QSize(1200,600),QSize(400,300)}){viewer.resize(size);viewer.show();app.processEvents();const auto canvas=viewer.contentRect();const QRect bounds=QRect(canvas.x()+visual.maskRect.x()*canvas.width()/800,canvas.y()+visual.maskRect.y()*canvas.height()/600,(visual.maskRect.width()+2)*canvas.width()/800+2,(visual.maskRect.height()+2)*canvas.height()/600+2).intersected(canvas);
                     // At half size, a one-pixel edge can disappear. Find a hit

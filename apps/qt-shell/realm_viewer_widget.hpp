@@ -4,6 +4,7 @@
 #include <QMetaType>
 #include <QWidget>
 #include <array>
+#include <optional>
 class QLabel;
 class QTimer;
 class RealmViewerWidget final : public QWidget {
@@ -13,9 +14,23 @@ public:
     Q_ENUM(Realm)
     enum class AuxiliaryAction { Spellbox, Grimoire, Character, Options, SpellResearch };
     Q_ENUM(AuxiliaryAction)
+    struct Result {
+        quint32 experience=0;
+        int difficulty=0; // Initiate, Apprentice, Adept, Wizard.
+    };
+    struct Ingredient {
+        QString id,name;
+        bool collected=false;
+    };
     struct Region {
         QString id,name;int artworkNumber=1;QPoint flagPosition;int flagArtworkIndex=0;
         bool available=true;std::array<bool,3> auxiliaryAvailable{true,true,true};
+        bool completed=false;
+        bool completionKnown=false;
+        bool replayAvailable=false; // Supplied by the campaign service independently of travel.
+        std::optional<Result> result=std::nullopt;
+        // Absence means unknown history; an empty list means no ingredients.
+        std::optional<QVector<Ingredient>> ingredients=std::nullopt;
     };
     struct Campaign {
         QString id,name;
@@ -40,6 +55,7 @@ public:
     void focusFirstControl();
 signals:
     void regionRequested(const RealmViewerWidget::Request&);
+    void replayRequested(const RealmViewerWidget::Request&);
     void selectionChanged(const QString& regionId);
     void realmChanged(RealmViewerWidget::Realm);
     void auxiliaryRequested(RealmViewerWidget::AuxiliaryAction);
@@ -57,8 +73,10 @@ protected:
     void hideEvent(QHideEvent*) override;
 private:
     static bool valid(const Campaign&);
+    static QString regionTooltip(const Region&);
     const Region* selected() const;
     void enter();void populate();void arrange();
+    void replay();
     void refreshFlags();
     Campaign campaign_;
     std::array<QImage,3> maps_{};
@@ -72,6 +90,7 @@ private:
     std::array<QPushButton*,5> auxiliary_{};
     mnm::ui::SpriteButton* enter_=nullptr;
     mnm::ui::SpriteButton* cancel_=nullptr;
+    mnm::ui::SpriteButton* replay_=nullptr;
     QLabel* heading_=nullptr;
 };
 Q_DECLARE_METATYPE(RealmViewerWidget::Request)

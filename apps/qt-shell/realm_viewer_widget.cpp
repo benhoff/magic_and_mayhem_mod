@@ -22,6 +22,8 @@ RealmViewerWidget::RealmViewerWidget(QWidget* parent):QWidget(parent) {
     const std::array<QString,3> names{"Celtic","Greek","Medieval"};for(int r=0;r<3;++r){realms_[r]=button(QString("realmViewerRealm%1").arg(r),names[r]);realms_[r]->setCheckable(true);connect(realms_[r],&QPushButton::clicked,this,[this,r]{selectRealm(Realm(r));});}
     const std::array<QString,5> labels{"Spellbox","Grimoire","Character","Options","Spell Research"};for(int a=0;a<5;++a){auxiliary_[a]=button(QString("realmViewerAuxiliary%1").arg(a),labels[a]);auxiliary_[a]->setAccessibleName(labels[a]);connect(auxiliary_[a],&QPushButton::clicked,this,[this,a]{emit auxiliaryRequested(AuxiliaryAction(a));});}
     enter_=button("realmViewerEnter","Open Region");cancel_=button("realmViewerCancel","Cancel");connect(enter_,&QPushButton::clicked,this,&RealmViewerWidget::enter);connect(cancel_,&QPushButton::clicked,this,&RealmViewerWidget::cancelled);
+    replay_=button("realmViewerReplay","Replay map");replay_->setAccessibleName("Replay selected map");
+    connect(replay_,&QPushButton::clicked,this,&RealmViewerWidget::replay);
     heading_=new QLabel(this);heading_->setObjectName("realmViewerHeading");heading_->setTextFormat(Qt::PlainText);heading_->setAlignment(Qt::AlignCenter);heading_->setStyleSheet("color:#fff5d6;background:rgba(20,20,20,175);");populate();
 }
 bool RealmViewerWidget::valid(const Campaign& c) {
@@ -30,6 +32,16 @@ bool RealmViewerWidget::valid(const Campaign& c) {
     for(int limit:maximum)if(limit<1||limit>19)return false;
     for(int r=0;r<3;++r){if(c.regions[r].size()>maximum[r])return false;QSet<int> art;bool selection=c.selectedRegionIds[r].isEmpty();for(const auto& region:c.regions[r]){
         if(!line(region.id,128)||!line(region.name,256)||ids.contains(region.id)||region.artworkNumber<1||region.artworkNumber>maximum[r]||art.contains(region.artworkNumber)||region.flagArtworkIndex< -1||region.flagArtworkIndex>88||region.flagPosition.x()<0||region.flagPosition.x()>752||region.flagPosition.y()<0||region.flagPosition.y()>548)return false;
+        if((region.replayAvailable||region.result.has_value())&&!region.completed)return false;
+        if(region.result&&(region.result->experience>1000000000u||region.result->difficulty<0||region.result->difficulty>3))return false;
+        if(region.ingredients){
+            if(region.ingredients->size()>21)return false;
+            QSet<QString> ingredients;
+            for(const auto& item:*region.ingredients){
+                if(!line(item.id,128)||!line(item.name,128)||ingredients.contains(item.id))return false;
+                ingredients.insert(item.id);
+            }
+        }
         ids.insert(region.id);art.insert(region.artworkNumber);if(region.id==c.selectedRegionIds[r])selection=true;
     }if(!selection)return false;}
     return true;
@@ -70,13 +82,37 @@ bool RealmViewerWidget::selectRealm(Realm realm,QString* error) {
     const bool changed=realm!=campaign_.realm;campaign_.realm=realm;hoveredRegion_.clear();setToolTip({});unsetCursor();populate();if(error)error->clear();if(changed)emit realmChanged(realm);return true;
 }
 void RealmViewerWidget::enter(){const auto* region=selected();if(region&&region->available)emit regionRequested(Request{campaign_.id,region->id,campaign_.realm,region->artworkNumber});}
+void RealmViewerWidget::replay(){const auto* region=selected();if(isEnabled()&&region&&region->completed&&region->replayAvailable)emit replayRequested(Request{campaign_.id,region->id,campaign_.realm,region->artworkNumber});}
+QString RealmViewerWidget::regionTooltip(const Region& region){
+    QString text=region.name;
+    if(region.result){
+        const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};
+        text+=QString("\nExperience earned: %1 XP\nCompleted on: %2").arg(region.result->experience).arg(levels[region.result->difficulty]);
+    }else if(region.completed)text+="\nCompleted\nExperience earned: not recorded";
+    else text+=region.completionKnown?"\nNot completed":"\nCompletion not recorded";
+    if(region.ingredients){
+        QStringList missing;int collected=0;
+        for(const auto& item:*region.ingredients){if(item.collected)++collected;else missing.append(item.name);}
+        const int total=region.ingredients->size();
+        if(!total)text+="\nNo ingredients on this map";
+        else if(missing.isEmpty())text+=QString("\nAll ingredients collected (%1/%1)").arg(total);
+        else text+=QString("\nIngredients collected: %1/%2\nMissing: %3").arg(collected).arg(total).arg(missing.join(", "));
+    }else text+="\nIngredients: not recorded";
+    if(region.replayAvailable)text+="\nSelect this region and choose Replay map.";
+    else if(region.completed)text+="\nReplay unavailable";
+    if(!region.available)text+="\nTravel unavailable";
+    // Campaign titles are data, including titles that resemble rich text.
+    return "<qt>"+text.toHtmlEscaped().replace('\n',"<br/>")+"</qt>";
+}
 void RealmViewerWidget::populate() {
     const auto& model=campaign_.regions[int(campaign_.realm)];while(regions_.size()>model.size())delete regions_.takeLast();while(regions_.size()<model.size()){
         const int i=regions_.size();auto* b=new mnm::ui::SpriteButton({},this);b->setObjectName(QString("realmViewerRegion%1").arg(i));b->installEventFilter(this);b->setCursor(Qt::PointingHandCursor);b->setStyleSheet(mnm::ui::menuButtonStyle());connect(b,&QPushButton::clicked,this,[this,i]{selectRegion(campaign_.regions[int(campaign_.realm)][i].id);});regions_.push_back(b);b->show();
     }
-    for(int i=0;i<regions_.size();++i){const auto& region=model[i];auto* b=regions_[i];b->setText(region.name);b->setAccessibleName(region.name+(region.available?"":" — unavailable"));b->setToolTip(b->accessibleName());}
+    for(int i=0;i<regions_.size();++i){const auto& region=model[i];auto* b=regions_[i];b->setText(region.name);b->setAccessibleName(region.name+(region.available?"":" — unavailable"));b->setToolTip(regionTooltip(region));}
     for(int r=0;r<3;++r){realms_[r]->setEnabled(campaign_.realmAvailable[r]);realms_[r]->setChecked(r==int(campaign_.realm));}
     const auto* region=selected();enter_->setEnabled(region&&region->available);heading_->setToolTip(region?region->name:campaign_.name);heading_->setAccessibleName(region?region->name:campaign_.name);
+    replay_->setVisible(region&&region->completed);replay_->setEnabled(region&&region->completed&&region->replayAvailable);
+    replay_->setToolTip(region&&region->replayAvailable?"Replay this completed map":"Replay is unavailable for this map");
     for(int a=0;a<5;++a){auxiliary_[a]->setEnabled(!campaign_.id.isEmpty()&&campaign_.auxiliaryAvailable[a]);}
     refreshFlags();arrange();update();
 }
@@ -87,7 +123,8 @@ void RealmViewerWidget::arrange() {
     place(heading_,{665,550,125,39});const auto* region=selected();heading_->setText(QFontMetrics(heading_->font()).elidedText(region?region->name:campaign_.name,Qt::ElideRight,qMax(1,heading_->width()-12)));
     const auto& model=campaign_.regions[int(campaign_.realm)];for(int i=0;i<regions_.size();++i)place(regions_[i],QRect(model[i].flagPosition,QSize(48,52)));
     place(cancel_,{10,550,94,39});place(enter_,{110,550,94,39});place(auxiliary_[0],{210,550,94,39});place(auxiliary_[4],{310,550,94,39});place(auxiliary_[1],{410,550,94,39});place(auxiliary_[2],{510,530,60,60});place(auxiliary_[3],{575,550,84,39});
-    QWidget* previous=nullptr;for(auto* b:realms_){if(previous)QWidget::setTabOrder(previous,b);previous=b;}for(auto* b:regions_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,enter_);previous=enter_;for(auto* b:auxiliary_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,cancel_);
+    place(replay_,{110,505,130,35});
+    QWidget* previous=nullptr;for(auto* b:realms_){if(previous)QWidget::setTabOrder(previous,b);previous=b;}for(auto* b:regions_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,enter_);QWidget::setTabOrder(enter_,replay_);previous=replay_;for(auto* b:auxiliary_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,cancel_);
 }
 void RealmViewerWidget::focusFirstControl(){const auto& model=campaign_.regions[int(campaign_.realm)];for(int i=0;i<model.size();++i)if(model[i].id==campaign_.selectedRegionIds[int(campaign_.realm)]){regions_[i]->setFocus(Qt::OtherFocusReason);return;}cancel_->setFocus(Qt::OtherFocusReason);}
 bool RealmViewerWidget::eventFilter(QObject* watched,QEvent* event) {
@@ -119,7 +156,7 @@ void RealmViewerWidget::refreshFlags(){
 }
 void RealmViewerWidget::advanceAnimation(){++animationTick_;refreshFlags();update();}
 void RealmViewerWidget::mouseMoveEvent(QMouseEvent* e){
-    const auto id=regionAt(e->position().toPoint());if(id!=hoveredRegion_){hoveredRegion_=id;QString tip;for(const auto& region:campaign_.regions[int(campaign_.realm)])if(region.id==id)tip=region.name+(region.available?"":" — unavailable");setToolTip(tip);setCursor(id.isEmpty()?Qt::ArrowCursor:Qt::PointingHandCursor);update();}QWidget::mouseMoveEvent(e);
+    const auto id=regionAt(e->position().toPoint());if(id!=hoveredRegion_){hoveredRegion_=id;QString tip;for(const auto& region:campaign_.regions[int(campaign_.realm)])if(region.id==id)tip=regionTooltip(region);setToolTip(tip);setCursor(id.isEmpty()?Qt::ArrowCursor:Qt::PointingHandCursor);update();}QWidget::mouseMoveEvent(e);
 }
 void RealmViewerWidget::mousePressEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);focusFirstControl();e->accept();return;}}QWidget::mousePressEvent(e);}
 void RealmViewerWidget::mouseDoubleClickEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);enter();e->accept();return;}}QWidget::mouseDoubleClickEvent(e);}

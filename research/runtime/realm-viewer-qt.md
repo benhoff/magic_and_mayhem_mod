@@ -97,3 +97,49 @@ do not establish original live menu equivalence.
 ./tools/run-qt-shell.sh --main-menu
 ctest --test-dir working/build/qt-shell -R '^qt-realm-viewer$' --output-on-failure
 ```
+
+## Result hover and replay controls (2026-11-23)
+
+The supplied region model accepts an optional earned-XP/difficulty result,
+completion state and independent replay availability. Both a flag hover and
+its map silhouette show the same escaped title, earned XP and one of Initiate,
+Apprentice, Adept or Wizard. A recorded zero is displayed as zero; absent history
+is labelled not recorded. The default model supplies no completion claim.
+
+Optional per-map ingredient lists carry stable item IDs, display names and collected
+flags. Hovers distinguish all collected, a collected/total count with missing
+names, known empty maps and unknown history. Lists are bounded to 21 unique
+items; names and IDs are validated and displayed literally.
+
+A completed selection exposes a separate Replay map button above the ordinary
+Open Region action. The campaign caller must explicitly enable replay. Mouse and
+keyboard activation emit a typed replay request with campaign, realm, region and
+artwork identity; ordinary travel/entry remains a separate request. Replaying can
+be available when travel is unavailable. Model replacement and leaving the map
+clear stale hover details; disabled widgets cannot emit replay requests.
+
+This is presentation support only. The current live Realm wire has no per-map
+result or replay command, and LiveRealmController supplies neither. The normal
+native-render launch still uses original Realm presentation. No campaign score
+history is inferred from ownership, no original save is changed, and no gameplay
+replay or reward/persistence policy is implemented by this widget. Original
+mission launch, script reset, reward handling and campaign-return validation
+remain required before this request is available during ordinary play.
+
+The synthetic [UI controls](campaign-map-results-20261123/qt-controls-02.json)
+cover exact result labels/bounds, absent history, literal titles, separate typed
+replay and travel intents, unavailable and disabled replay, keyboard repeat,
+transactional invalid models, silhouette/flag tooltip parity and stale-hover
+cleanup. The existing Realm bridge regression also passes. The visual fixture's
+installed-assets loop now retains its campaign snapshot for the range lifetime,
+fixing a Clang 22 dangling-reference diagnostic. No original/live validation
+status is promoted.
+
+The requested gameplay policy is XP earned per completed map, retaining the best
+result and granting only `max(0, replay XP - previous best XP)` on replay. The
+hover must also identify missed ingredients. These are accepted requirements for
+the unfinished live service, not behavior supplied by the presentation widget.
+The current changes deliberately leave the normal launch and original campaign
+untouched. This task remains open until live acquisition, persistence and replay
+orchestration are implemented and tested; a synthetic replay signal is not a
+replayed mission. The UI-only source batch can be reviewed independently.
