@@ -33,6 +33,7 @@ class PlayerLaunch(unittest.TestCase):
             stack.enter_context(patch.object(player.shutil, 'which', return_value='/bin/fixture'))
             stack.enter_context(patch.object(player, 'owned_prefix'))
             stack.enter_context(patch.object(player, 'player_settings', return_value={}))
+            stack.enter_context(patch.object(player, 'launch_source_identity', return_value=('fixture-revision', 'false')))
             prepare = stack.enter_context(patch.object(player, 'prepare_prefix'))
             flock = stack.enter_context(patch.object(player.fcntl, 'flock'))
             run = stack.enter_context(patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)))
@@ -53,6 +54,9 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_MENU_DIRECTPLAY_DX6'], '1')
             self.assertEqual(environment['MNM_TERRAIN_LIGHTING'], 'native')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
+            self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
+            self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
+            self.assertEqual(environment['MNM_PERFORMANCE_DATABASE'], str(ROOT / 'working/performance/incidents.sqlite3'))
             self.assertEqual(player.lighting_selection(environment), ('native', 'none'))
             self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHTING'], 'native')
             self.assertNotIn('MNM_TERRAIN_LIGHTING', os.environ)
@@ -63,6 +67,11 @@ class PlayerLaunch(unittest.TestCase):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
             self.assertEqual(player.main([]), 0)
             self.assertEqual(run.call_args.kwargs['env']['MNM_AUTO_LAUNCH'], '0')
+
+    def test_performance_recording_override_is_preserved(self):
+        with self.launch(environment={'MNM_PERFORMANCE_RECORDING':'0'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.kwargs['env']['MNM_PERFORMANCE_RECORDING'], '0')
 
     def test_selection_defaults_preserve_explicit_controls_modes(self):
         for mode in ('0','1','selection'):

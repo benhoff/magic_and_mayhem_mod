@@ -191937,6 +191937,66 @@
         "Engine FPS and native repeated presentation are distinct. Full campaign completion, normal Quit from a loaded campaign map, physical scanout and universal20/60FPS remain outside the bounded performance observation.",
         "Formal original-inventory mapping at 0x556380 is pending: the pinned nocd-40209ca7 whole-binary inventory payload is unavailable locally. Exact executable/body hashes, original addresses, byte guards and mapped original controls are retained in the diagnostic report; no recovered inventory mapping or comparison milestone is promoted."
       ]
+    },
+    {
+      "id": "HOST.performance-incidents",
+      "subsystem": "runtime_and_hosting",
+      "kind": "native_policy",
+      "title": "Bounded performance incident recording and launcher investigation UI",
+      "scope": "Intentional host diagnostics: default native-player scalar timing recorder with bounded producer/history/detail buffers and background SQLite/compression. Warm active owner turns, completed-paint gaps, GUI lateness, authored manual markers and completed-World sustained threshold become merged symptom episodes with stable session/incident/problem/comparison identities. Full accepted-sample histograms include healthy runs; representative detail, overflow/clipping/disabled/error/incomplete states are explicit. Qt Problems/Sessions/Compare browsing, labels/notes/splits/merges, integrity-checked timing lanes and immutable comparison snapshots. Scene and input categories are observations; no accepted-order/camera causality, CPU stacks, GPU busy, scanout, exact replay, fresh original equivalence, live overhead or hour-long actual-game proof.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "docs/performance-incidents.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/performance_recorder.hpp",
+        "apps/qt-shell/performance_recorder.cpp",
+        "apps/qt-shell/performance_store.hpp",
+        "apps/qt-shell/performance_store.cpp",
+        "apps/qt-shell/performance_widget.hpp",
+        "apps/qt-shell/performance_widget.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/main.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "tools/run-native-game.py"
+      ],
+      "tests": [
+        "tests/performance-incidents-test.cpp",
+        "tools/test-performance-incidents.py",
+        "tests/test-native-player-launcher.py",
+        "tests/native-hitch-capture-test.cpp",
+        "tests/test-native-frame-latency.py",
+        "tests/test-native-frame-trace.py",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/render_deadline_probe.hpp",
+        "tools/native_only_contract.py"
+      ],
+      "evidence": [
+        "PERF23.recorder-ui-controls01",
+        "PERF23.recorder-ui-controls02",
+        "PERF23.recorder-ui-controls03",
+        "PERF23.recorder-ui-controls04",
+        "PERF23.recorder-ui-controls05"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Actual-game overhead, long live recording, live renderer/GUI correlation and trace-disabled improvement confirmation remain pending; the authored hour is synthetic.",
+        "Input categories and known Qt screen markers do not establish accepted orders, camera movement, spell semantics or root cause. Timing windows do not contain replay workloads.",
+        "Clipped episodes and omitted summaries remain explicit; comparisons from unmatched or user-declared workloads cannot prove causal speedups."
+      ]
     }
   ],
   "evidence": [
@@ -441428,6 +441488,120 @@
           "equals": 1164
         }
       ]
+    },
+    {
+      "id": "PERF23.recorder-ui-controls01",
+      "kind": "native_integration",
+      "record": "research/runtime/performance-incidents-controls-20261123-01.json",
+      "sha256": "08d60fb3928ccb1035076bdb55a9f8d9975b402c773be66b91218b39935cbe78",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Synthetic authored-hour recorder, SQLite and actual Qt UI controls, unchanged hitch/trace analysis and mocked player-launch policy; successful host build. No original/gameplay, live overhead or causal speedup validation.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PERF23.recorder-ui-controls02",
+      "kind": "static",
+      "record": "research/runtime/performance-incidents-controls-20261123-02.json",
+      "sha256": "87fb5241610a5d2c1462a9c1efc7602c51c23449ba24def7a3cf1e12c4e9825c",
+      "sources_pointer": "/sources",
+      "scope": "Preserved sandbox-aborted OpenGL worker attempt, exit134 without child diagnostics; six other checks passed. This negative result supplies no execution-validation credit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PERF23.recorder-ui-controls03",
+      "kind": "native_integration",
+      "record": "research/runtime/performance-incidents-controls-20261123-03.json",
+      "sha256": "ba0dfbcc3826d91eedbff9ed405feae401157d6c95f35cbc84c88abcf0717085",
+      "sources_pointer": "/sources",
+      "scope": "Complete synthetic recorder/UI/launcher/trace suite plus existing actual OpenGL worker pixel/lease/pause/refusal/teardown regression with recording enabled outside the sandbox; no original game or live overhead measurement.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "PERF23.recorder-ui-controls04",
+      "kind": "native_integration",
+      "record": "research/runtime/performance-incidents-controls-20261123-04.json",
+      "sha256": "da166b1c5189eb1754e65d9b775447b041f203453d34c76e3d0781d812610e96",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Final seven-check source-bound suite after stalled-stream recovery and driver/backend metadata fixes: authored-hour record/UI, missing recovery/overflow/disabled/storage controls, mocked launch/trace analyzers and actual OpenGL worker pixel/lease/pause/refusal/teardown regression. No original game, live overhead or causal improvement proof.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PERF23.recorder-ui-controls05",
+      "kind": "native_integration",
+      "record": "research/runtime/performance-incidents-controls-20261123-05.json",
+      "sha256": "d9aa8b53a9d71d8a83091a8026c4177289e96357805e269787ffd27769400212",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Final source-bound seven-check suite with delivery-state serialization/UI, queue/refusal/deadline observations, stalled-stream recovery, disabled instrumentation guards, authored-hour UI/recorder controls, player launch/trace analyzers and actual OpenGL worker pixel/lease/pause/refusal/teardown. No original gameplay, live overhead or causal gain claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -477827,6 +478001,31 @@
         "NP.minimap-marker-native-stores.controls-20261120"
       ],
       "scope": "Actual PE32 mapped original leaf and production clone/provider thunks:384 view/position/radius/row/provider cases, full destination and padding, protected-public/private and ordinary storage, GPR/defined flags/DF/full512-byte FX across x87 TOP states, LastError, pending-x87 ordinary fallback, all12 writers,1159 byte-drift,4 option/provider guards and idempotence. No original game entrypoint or whole lifecycle."
+    },
+    {
+      "id": "HOST.performance-incidents.controls",
+      "title": "Performance recorder and UI synthetic controls",
+      "level": "headless",
+      "scope": "Authored hour with healthy denominator, merged recurrences, bounded/clipped detail, disabled/error/overflow/manual/review cases, detail integrity and actual Qt list/timeline/comparison interactions; no original assets or game.",
+      "behaviors": [
+        "HOST.performance-incidents"
+      ],
+      "tests": [
+        "tests/performance-incidents-test.cpp",
+        "tools/test-performance-incidents.py",
+        "tests/test-native-player-launcher.py",
+        "tests/native-hitch-capture-test.cpp",
+        "tests/test-native-frame-latency.py",
+        "tests/test-native-frame-trace.py",
+        "tests/native-render-worker-test.cpp"
+      ],
+      "evidence": [
+        "PERF23.recorder-ui-controls01",
+        "PERF23.recorder-ui-controls02",
+        "PERF23.recorder-ui-controls03",
+        "PERF23.recorder-ui-controls04",
+        "PERF23.recorder-ui-controls05"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -479654,8 +479853,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-03820d21a6561d617e366d14c2590a3e57ca4a754cd45d9cf83fea6fcd6dfa77.json",
-    "sha256": "03820d21a6561d617e366d14c2590a3e57ca4a754cd45d9cf83fea6fcd6dfa77"
+    "path": "research/runtime/coverage/source-index-a879319b047528e66aae65b9dec2b792841b563b129b2ae50a60e08a8d032313.json",
+    "sha256": "a879319b047528e66aae65b9dec2b792841b563b129b2ae50a60e08a8d032313"
   },
   "evidence_applicability": [
     {
@@ -479700,7 +479899,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-525cf69807e58310600f4204c50c5aa650c9f809dc92a09c3fdc72ed859b0c69.json",
-    "sha256": "525cf69807e58310600f4204c50c5aa650c9f809dc92a09c3fdc72ed859b0c69"
+    "path": "research/runtime/coverage/evidence-dependencies-da58e454da0e254beda1ddb2b4c3c45b671b526b3c9503b3a7660e7c8de16824.json",
+    "sha256": "da58e454da0e254beda1ddb2b4c3c45b671b526b3c9503b3a7660e7c8de16824"
   }
 }
