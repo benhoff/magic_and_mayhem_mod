@@ -4,6 +4,12 @@
 static HANDLE history_live_log;
 static u32 history_live_stage,history_live_ticks,history_live_region,history_live_before;
 static int history_live_restore;
+static int history_live_legacy;
+static u32 history_live_env_number(const char* name){
+    char text[16];u32 count=GetEnvironmentVariableA(name,text,sizeof(text)),value=0;
+    if(!count||count>=sizeof(text))ExitProcess(217);
+    for(u32 i=0;i<count;++i){if(text[i]<'0'||text[i]>'9'||value>100000000u)ExitProcess(218);value=value*10+(u32)(text[i]-'0');}return value;
+}
 static void history_live_write(u32 kind,void* object){
     if(!history_live_log){history_live_log=CreateFileA("history-live.bin",0x40000000,1,0,1,0x80,0);if(history_live_log==(HANDLE)-1)ExitProcess(201);}
     u8* player=history_player();HistoryResult* row=&history_results[0][0];
@@ -23,7 +29,9 @@ static void history_live_control(void* object){
     if((++history_live_ticks%100)==1)history_live_write(1,object);
     if(history_live_ticks>4000){history_live_write(203,object);ExitProcess(203);}
     u32 screen=get((u8*)object+4);u8* player=history_player();HistoryResult* row=&history_results[0][0];
-    if(!history_live_stage&&screen==3){char value[8];history_live_restore=GetEnvironmentVariableA("MNM_HISTORY_LIVE_RESTORE",value,sizeof(value))==1&&value[0]=='1';history_live_stage=history_live_restore?8:1;history_live_write(2,object);main_action(object,history_live_restore?1:0);return;}
+    if(!history_live_stage&&screen==3){char value[8];history_live_restore=GetEnvironmentVariableA("MNM_HISTORY_LIVE_RESTORE",value,sizeof(value))==1&&value[0]=='1';
+        history_live_legacy=GetEnvironmentVariableA("MNM_HISTORY_LEGACY_TEST",value,sizeof(value))==1&&value[0]=='1';
+        history_live_restore|=history_live_legacy;history_live_stage=history_live_restore?8:1;history_live_write(2,object);main_action(object,history_live_restore?1:0);return;}
     if(history_live_stage==8&&screen==12){
         u8* p=object;u8* edit=(u8*)get(p+0x4f);if(get(p+0x33)||get(p+0x43)||get(p+0x3b)||p[0x64]||!readable(edit,0x64))return;
         history_live_stage=9;((ActionFn)0x4cd0e0)(edit,(u32)"live-result");((ActionFn)0x4aa800)(object,0);return;
@@ -65,7 +73,29 @@ static void history_live_control(void* object){
         history_live_require(history_save("live-result",1)==1&&!history_io_error,215,object);
         history_live_write(7,object);CloseHandle(history_live_log);ExitProcess(0);
     }
+    if(history_live_stage==10&&history_live_legacy){
+        if(get((void*)0x6f2d38)!=2)return;
+        HANDLE flag=CreateFileA("legacy-hover-observed",0x80000000,1,0,3,0x80,0);if(flag==(HANDLE)-1)return;CloseHandle(flag);
+        char* text=(char*)get((u8*)object+0xa40);history_live_require(readable(text,32),221,object);
+        HANDLE file=CreateFileA("tooltip-legacy.txt",0x40000000,1,0,1,0x80,0);u32 wrote=0;
+        history_live_require(file!=(HANDLE)-1&&WriteFile(file,text,history_length(text,2048),&wrote,0),221,object);CloseHandle(file);
+        history_live_require(!history_results[1][1].known&&!history_results[1][1].ingredients&&!campaign_replay_active,222,object);
+        history_live_write(7,object);CloseHandle(history_live_log);ExitProcess(0);
+    }
     if(history_live_stage==9){
+        if(history_live_legacy){
+            history_live_require(player&&get(player+0x58)==history_live_env_number("MNM_HISTORY_EXPECTED_XP")&&history_inventory()==history_live_env_number("MNM_HISTORY_EXPECTED_MASK")&&!history_io_error,219,object);
+            u32 words[4+3*19*2+4];words[0]=get(player+0x58);words[1]=history_inventory();words[2]=history_realm();words[3]=get((void*)0x6f349c);
+            for(u32 r=0;r<3;++r)for(u32 n=1;n<=19;++n){u32 at=4+(r*19+n-1)*2;words[at]=history_ingredients(r,n);words[at+1]=history_catalog_ready[r][n-1];}
+            history_live_require(realm_map(object,2,get((u8*)object+0x823)),223,object);
+            u32 cx=realm_map_points[1][0],cy=realm_map_points[1][1],best=0xffffffffu,bx=0,by=0;u8* map=(u8*)get((u8*)object+0x59);
+            for(u32 y=0;y<600;++y)for(u32 x=0;x<800;++x)if(map[y*800+x]==2){i32 dx=(i32)x-(i32)cx,dy=(i32)y-(i32)cy;u32 distance=(u32)(dx*dx+dy*dy);if(distance<best){best=distance;bx=x;by=y;}}
+            u32 width=*(u8*)0x6de6d5?800:640,height=*(u8*)0x6de6d5?600:480;
+            words[118]=bx*width/800;words[119]=by*height/600;words[120]=width;words[121]=height;
+            HANDLE file=CreateFileA("legacy-ingredients.bin",0x40000000,1,0,1,0x80,0);u32 wrote=0;
+            history_live_require(file!=(HANDLE)-1&&WriteFile(file,words,sizeof(words),&wrote,0)&&wrote==sizeof(words),220,object);CloseHandle(file);
+            history_live_stage=10;history_live_write(6,object);return;
+        }
         history_live_require(player&&get(player+0x58)==450&&row->known&&row->best==150&&row->ingredients==12&&row->catalog_known&&row->available==12&&row->cache_kind==1&&!history_io_error,216,object);
         history_tooltip(object,1);char* text=(char*)get((u8*)object+0xa40);HANDLE f=CreateFileA("tooltip-restored.txt",0x40000000,1,0,1,0x80,0);u32 done=0;
         if(f!=(HANDLE)-1){WriteFile(f,text,history_length(text,2048),&done,0);CloseHandle(f);}

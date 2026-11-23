@@ -31322,3 +31322,25 @@ preserved pending return/retry and LastError. Current original-engine replay and
 fresh-process reload are re-executed with these final source bytes; see
 [candidate acceptance](campaign-history-live-20261123/acceptance-03.json). Earlier
 acceptance identities remain historical; no native pixel or whole-state claim.
+
+### Legacy-save ingredient checklists, 2026-11-23
+
+NP.legacy-ingredient-checklist adds a current-inventory fallback to the ordinary
+campaign-map hover when a map has no recorded result. It names already-owned
+and not-yet-owned script ingredients, distinguishes absent scripts from empty
+checklists, and leaves historical XP and mission starts unknown. A read-only
+save inspector exports all three realms without changing the original save.
+Script artefact references supplement ItemGained; selected canonical MPS
+placements independently fit within all37 installed battle-map checklists.
+
+[Scoped acceptance](legacy-ingredients-ben-20261123/acceptance-01.json) checks
+unchanged Ben through original named Load: Greek realm, XP balance8, eight
+ingredients/mask703. A physical Thessaly hover names Belladonna as not yet owned;
+Ben owns every listed Celtic ingredient. Five offline controls, PE32 policy/ABI/
+filesystem/renderer-refusal controls and fresh original replay/reload regression
+pass. [Replay regression](legacy-ingredients-ben-20261123/replay-acceptance-01.json)
+keeps the existing authored score/outcome limits. No old XP, historical pickup,
+completion, missing start, natural-victory or native pixel equivalence is inferred.
+Returning from Greece to Celtic with current progress remains unimplemented.
+The historical applicability archive mismatch remains explicit; no parent proof
+identity is rewritten. [Contract and boundaries](legacy-ingredient-checklists.md).

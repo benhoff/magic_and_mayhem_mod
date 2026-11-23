@@ -87,10 +87,12 @@ void start(void){
     require(CreateDirectoryA("Realms",0)&&CreateDirectoryA("Realms\\Celtic",0)&&CreateDirectoryA("CFG",0),9);
     write_text("Realms\\Celtic\\CelticScript1.CFG","[EVENT_1]\r\nValid=True\r\nItemGained=2\r\n[EVENT_2]\r\nValid=True\r\nItemGained=3\r\n[EVENT_3]\r\nValid=False\r\nItemGained=4\r\n");
     write_text("CFG\\mitt.cfg","[STRINGS]\r\nSTR_02=Tincal\r\nSTR_03=Mandrake\r\n");
+    write_text("Realms\\Celtic\\CelticScript2.CFG","[EVENT_1]\r\nValid=True\r\nArtefact1=105\r\n[EVENT_2]\r\nValid=True\r\nDependentArtefact=103\r\n[EVENT_3]\r\nValid=False\r\nDeployedArtefact=117\r\n[EVENT_4]\r\nValid=True\r\nSpeechArtefact=121\r\n");
+    require(history_ingredients(0,2)==((1u<<8)|(1u<<6))&&history_catalog_ready[0][1],45);
     map_state();put(wizard,1);put(wizard+8,0);put((void*)0x656620,1);win(0,1,3);put(wizard+0x58,0);
     require(history_save("__mnm_restart\\level",1)==1&&GetLastError()==333,10);
     campaign_history_capture((void*)0x6cbb78,1);HistoryResult* row=&history_results[0][0];require(row->cache_kind==1&&!row->known&&history_profile_set(),11);
-    require(history_tooltip(realm,1)==17&&GetLastError()==555&&contains((char*)get(realm+0xa40),"history not recorded"),12);
+    require(history_tooltip(realm,1)==17&&GetLastError()==555&&contains((char*)get(realm+0xa40),"Experience earned: not recorded")&&contains((char*)get(realm+0xa40),"Not yet owned: Tincal, Mandrake")&&!row->known&&!row->ingredients,12);
     win(100,1,7);require(history_award((void*)0x6e1000)==100&&GetLastError()==222,13);
     require(!history_award((void*)0x6e1000)&&row->best==100&&row->ingredients==4,14);
     require(history_tooltip(realm,1)==17&&contains((char*)get(realm+0xa40),"100 XP")&&contains((char*)get(realm+0xa40),"Mandrake")&&contains((char*)get(realm+0xa40),"Press R"),15);

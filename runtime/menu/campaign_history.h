@@ -37,10 +37,19 @@ static u32 history_ingredients(u32 realm,u32 region){
     history_append(file,sizeof(file),history_realms[realm]);history_append(file,sizeof(file),"Script");history_append(file,sizeof(file),number);history_append(file,sizeof(file),".CFG");
     HANDLE test=CreateFileA(file,0x80000000,1,0,3,0x80,0);if(test==(HANDLE)-1)return 0;CloseHandle(test);
     u32 mask=0;
+    static const char* artefact_keys[]={"DeployedArtefact","CharactersArtefact","DependentArtefact","SpeechArtefact",
+        "Artefact1","Artefact2","Artefact3","Artefact4","Artefact5","Artefact6","Artefact7","Artefact8","Artefact9","Artefact10"};
     for(u32 i=1;i<=512;++i){copy(section,"EVENT_",7);history_number(number,i);history_append(section,sizeof(section),number);
         GetPrivateProfileStringA(section,"Valid","False",valid,sizeof(valid),file);
         if(valid[0]!='T'&&valid[0]!='t'&&valid[0]!='1')continue;
         u32 item=GetPrivateProfileIntA(section,"ItemGained",-1,file);if(item<21)mask|=1u<<item;
+        /* The installed scripts also identify ingredients carried by NPCs or
+         * referenced by pickup/dialogue conditions. Artefact97 maps to item0.
+         * These are checklist locations, not proof of a historical pickup. */
+        for(u32 k=0;k<sizeof(artefact_keys)/sizeof(artefact_keys[0]);++k){
+            u32 type=GetPrivateProfileIntA(section,artefact_keys[k],-1,file);
+            if(type>=97&&type<118)mask|=1u<<(type-97);
+        }
     }
     history_catalog_ready[realm][region-1]=1;history_catalog[realm][region-1]=mask;return mask;
 }
@@ -186,6 +195,12 @@ static u32 THIS history_key(void* object,u32 window,u32 message,u32 key,u32 flag
     SetLastError(error);if(accepted)return 0;
     return ((HistoryKeyFn)0x552310)(object,window,message,key,flags);
 }
+static void history_item_list(char* text,u32 size,u32 mask){
+    history_names();int first=1;
+    for(u32 i=0;i<21;++i)if(mask&(1u<<i)){
+        if(!first)history_append(text,size,", ");history_append(text,size,history_item_names[i]);first=0;
+    }
+}
 static u32 THIS history_tooltip(void* object,u32 region){
     u32 result=((ActionFn)0x550130)(object,region),error=GetLastError();u32 realm=history_realm();u8* p=object;
     if(!history_enabled||realm>=3||!region||region>19||object!=(void*)0x659408){SetLastError(error);return result;}
@@ -197,11 +212,21 @@ static u32 THIS history_tooltip(void* object,u32 region){
         static const char* levels[4]={"Initiate","Apprentice","Adept","Wizard"};history_append(text,sizeof(text),"\nCompleted on: ");history_append(text,sizeof(text),levels[row->difficulty]);}
     else history_append(text,sizeof(text),"\nExperience earned: not recorded");
     u32 mask=row->available;
-    if(!row->catalog_known)history_append(text,sizeof(text),"\nIngredients: history not recorded");
+    if(!row->known){
+        u32 listed=history_ingredients(realm,region),owned=history_inventory();
+        if(!history_catalog_ready[realm][region-1])history_append(text,sizeof(text),"\nIngredient checklist unavailable");
+        else if(!listed)history_append(text,sizeof(text),"\nNo ingredients listed for this map");
+        else{
+            history_append(text,sizeof(text),"\nIngredient checklist (current inventory)");
+            if(listed&owned){history_append(text,sizeof(text),"\nAlready owned: ");history_item_list(text,sizeof(text),listed&owned);}
+            if(listed&~owned){history_append(text,sizeof(text),"\nNot yet owned: ");history_item_list(text,sizeof(text),listed&~owned);}
+            else history_append(text,sizeof(text),"\nAll listed ingredients already owned");
+        }
+    }
+    else if(!row->catalog_known)history_append(text,sizeof(text),"\nIngredients: history not recorded");
     else if(!mask)history_append(text,sizeof(text),"\nNo ingredients on this map");
-    else if(!row->known)history_append(text,sizeof(text),"\nIngredients: history not recorded");
     else if(!(mask&~row->ingredients))history_append(text,sizeof(text),"\nAll ingredients collected");
-    else{history_names();history_append(text,sizeof(text),"\nMissing ingredients: ");int first=1;for(u32 i=0;i<21;++i)if((mask&~row->ingredients)&(1u<<i)){if(!first)history_append(text,sizeof(text),", ");history_append(text,sizeof(text),history_item_names[i]);first=0;}}
+    else{history_append(text,sizeof(text),"\nMissing ingredients: ");history_item_list(text,sizeof(text),mask&~row->ingredients);}
     if(row->known&&row->cache_kind)history_append(text,sizeof(text),"\nPress R to replay. Only XP improvements are awarded.");
     else history_append(text,sizeof(text),"\nReplay unavailable: no recorded mission start");
     if(history_io_error)history_append(text,sizeof(text),"\nCampaign history could not be saved or restored.");
