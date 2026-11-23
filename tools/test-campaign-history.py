@@ -52,8 +52,10 @@ def main():
         with (out/'build.log').open('w') as log:
             subprocess.run(flags+['-MD','-MF',str(out/'reference.d'),'-c',str(ROOT/'tests/campaign-history-reference.c'),'-o',str(out/'reference.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
             subprocess.run(['lld-link','/machine:x86','/entry:start','/subsystem:console','/base:0x400000','/dynamicbase:no','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'reference.exe'),str(out/'reference.obj'),str(out/'campaign_ui_entry.obj'),str(out/'kernel32.lib'),str(out/'user32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(flags+['-c',str(ROOT/'tests/campaign-history-renderer-fixture.c'),'-o',str(out/'renderer.obj')],stdout=log,stderr=subprocess.STDOUT,check=True)
+            subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no','/timestamp:0','/out:'+str(out/'MnmRender.dll'),'/export:RenderPrepareStorageV1=_RenderPrepareStorageV1@4','/export:HistoryPanelControl=_HistoryPanelControl@4',str(out/'renderer.obj'),str(out/'kernel32.lib')],stdout=log,stderr=subprocess.STDOUT,check=True)
         report['sources']=json.loads((out/'manifest.json').read_bytes())['compiled_sources']
-        for path in ['tools/test-campaign-history.py','tools/build-menu-observer.py','tools/export-menu-support.py','tests/campaign-history-reference.c','tools/menu_save_store.py','tests/test-menu-save-store.py']:
+        for path in ['tools/test-campaign-history.py','tools/build-menu-observer.py','tools/export-menu-support.py','tests/campaign-history-reference.c','tests/campaign-history-renderer-fixture.c','tools/menu_save_store.py','tests/test-menu-save-store.py']:
             report['sources'][path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
         with (out/'wine.log').open('w') as log:
             result=subprocess.run(['wine',str(out/'reference.exe')],env=env,cwd=out,stdout=log,stderr=subprocess.STDOUT,timeout=45)
@@ -64,7 +66,8 @@ def main():
         report['save_store_tests']=dict(exit_code=controls.returncode,output=controls.stdout+controls.stderr)
         if controls.returncode:raise ValueError('Save-store controls failed')
         report['wine_version']=subprocess.check_output(['wine','--version'],text=True).strip()
-        report['artifacts']={str(out/name):hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['reference.exe','history_fixture_bytes.h','wine.log','build.log']}
+        report['renderer_controls']='Absent owner permits legacy path; present owner must export/admit consumer1 before Load. Refused replay preserves campaign and forwards original key once; refused return remains pending and retries once. LastError is preserved.'
+        report['artifacts']={str(out/name):hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['reference.exe','MnmRender.dll','history_fixture_bytes.h','wine.log','build.log']}
         report['sources_stable']=all(hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest for path,digest in report['sources'].items())
         if not report['sources_stable']:raise ValueError('Sources changed')
         report['success']=True

@@ -8,7 +8,7 @@ from coverage_claims import behavior_contract,required_sources,scenario_contract
 from coverage_evidence import Reader,write_report
 ROOT=Path(__file__).resolve().parents[1]
 BID='NP.campaign-history-replay'
-SID='native.campaign-history-replay'
+SID='native.campaign-history-replay-storage'
 def require(ok,message):
     if not ok:raise ValueError(message)
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()

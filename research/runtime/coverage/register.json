@@ -192008,7 +192008,7 @@
       "kind": "native_policy",
       "subsystem": "campaign",
       "title": "Live campaign result and ingredient history with isolated playable replay",
-      "scope": "V23 normal original Realm hover displays per-completed-map earned XP best/difficulty and observed ingredient completion. Hash-bound save companions and profile-scoped original start saves persist through the owned save store. R replays a completed recorded map through original Load; on return restore the later campaign and grant only positive XP improvement plus newly collected ingredients. Unknown legacy history stays explicit. Synthetic policy/ABI/filesystem controls and authored Celtic original-engine outcome/score fixture plus fresh-process reload; no natural-victory, all-map/difficulty, native pixel, full saved-world or normal Quit equivalence.",
+      "scope": "V23 normal original Realm hover displays per-completed-map earned XP best/difficulty and observed ingredient completion. Hash-bound save companions and profile-scoped original start saves persist through the owned save store. R replays a completed recorded map through original Load; on return restore the later campaign and grant only positive XP improvement plus newly collected ingredients. Unknown legacy history stays explicit. Synthetic policy/ABI/filesystem controls and authored Celtic original-engine outcome/score fixture plus fresh-process reload; no natural-victory, all-map/difficulty, native pixel, full saved-world or normal Quit equivalence. Before opening original Load, a present native renderer must admit CPU image history. A refused replay does not start; a refused return keeps intent and retries on a later normal tick. Renderer service ABI/refusal controls do not establish pixel equivalence.",
       "original": [],
       "confidence": "provisional",
       "implementation": [
@@ -192031,19 +192031,22 @@
         "tests/test-menu-save-store.py",
         "tests/campaign-restart-reference.c",
         "tools/test-campaign-restart-adapter.py",
-        "tools/review-campaign-history.py"
+        "tools/review-campaign-history.py",
+        "tests/campaign-history-renderer-fixture.c"
       ],
       "validation_dependencies": [
         "runtime/menu/channel.h",
         "runtime/menu/storage.h",
-        "protocols/include/mnm/menu_v23.h"
+        "protocols/include/mnm/menu_v23.h",
+        "runtime/menu/native_panel_boundary.h"
       ],
       "documents": [
         "research/runtime/campaign-history-live.md",
         "research/runtime/realm-viewer-qt.md"
       ],
       "evidence": [
-        "HISTORY23.acceptance"
+        "HISTORY23.acceptance",
+        "HISTORY23.native-storage-admission"
       ],
       "status": {
         "understanding": "scoped",
@@ -441730,6 +441733,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HISTORY23.native-storage-admission",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-history-live-20261123/acceptance-03.json",
+      "sha256": "6c619a214d646f2862251ebdbd0e62cf8e807fb9bbfaf8ea1aed57d8169353c5",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Exact-source history/reward/hash/filesystem/original-engine replay/reload regression plus a fixture renderer service proving admission, refusal, no early replay and pending-return retry. Authored outcome/score inputs, not natural victory or native rendering equivalence.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478175,6 +478201,28 @@
       "evidence": [
         "HISTORY23.acceptance"
       ]
+    },
+    {
+      "id": "native.campaign-history-replay-storage",
+      "scope": "PE32 replay reward/hash/ABI/failure controls and twelve filesystem checks; isolated original Celtic mission with authored XP100/outcome inputs, replay score150, later campaign XP400 restored to450 with a newly collected ingredient; fresh-process original Load retains best150 and all collected. No natural combat or native pixel claim. Present/absent renderer admission and refusal/retry/LastError controls; no native pixel claim.",
+      "level": "headless",
+      "behaviors": [
+        "NP.campaign-history-replay"
+      ],
+      "tests": [
+        "tests/campaign-history-reference.c",
+        "tests/campaign-history-live-control.h",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tests/test-menu-save-store.py",
+        "tests/campaign-restart-reference.c",
+        "tools/test-campaign-restart-adapter.py",
+        "tools/review-campaign-history.py",
+        "tests/campaign-history-renderer-fixture.c"
+      ],
+      "evidence": [
+        "HISTORY23.native-storage-admission"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -480002,8 +480050,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4e613393668e84b9df835eb4289090b60043dd8ae167f6eb42b7f6c75a50ad90.json",
-    "sha256": "4e613393668e84b9df835eb4289090b60043dd8ae167f6eb42b7f6c75a50ad90"
+    "path": "research/runtime/coverage/source-index-f4ae25b03360f4f33c0170fe5807f63c9327d335895ec0a8ea9133a1214c7055.json",
+    "sha256": "f4ae25b03360f4f33c0170fe5807f63c9327d335895ec0a8ea9133a1214c7055"
   },
   "evidence_applicability": [
     {
@@ -480048,7 +480096,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8cecd435aea49408e64917044210552455f47a374c9dd5074bfc7ee2a4731dc6.json",
-    "sha256": "8cecd435aea49408e64917044210552455f47a374c9dd5074bfc7ee2a4731dc6"
+    "path": "research/runtime/coverage/evidence-dependencies-0f94a4f1d0aff59a85536143ad999abbc20555ee9772009035a90bf13258261c.json",
+    "sha256": "0f94a4f1d0aff59a85536143ad999abbc20555ee9772009035a90bf13258261c"
   }
 }

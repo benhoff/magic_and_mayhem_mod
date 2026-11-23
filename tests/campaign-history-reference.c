@@ -117,6 +117,16 @@ void start(void){
     /* Failed original Load retires intent but preserves the return save. */
     map_state();require(history_replay_request(realm,1),31);load_result=0;run_load();require(!campaign_replay_active&&history_io_error,32);load_result=1;
     require(history_load(history_recovery,0)==1&&get(wizard+0x58)==450&&row->best==150,33);
+    /* Native resident history admission: refuse before dispatch; a return may
+     * retry on the next ordinary tick without losing its captured reward. */
+    typedef u32 (WIN *PanelControl)(u32);
+    void* renderer=LoadLibraryA("MnmRender.dll");require(renderer!=0,38);
+    PanelControl panel=(PanelControl)GetProcAddress(renderer,"HistoryPanelControl");require(panel!=0,39);
+    panel(0);map_state();u32 previous_pushes=pushes;SetLastError(888);
+    require(history_key(realm,123,0x100,'R',0)==42&&GetLastError()==888&&!campaign_replay_active&&pushes==previous_pushes,40);
+    require(panel(1)==1,41);require(history_replay_request(realm,1),42);run_load();
+    map_state();panel(0);campaign_history_map(realm);require(history_replay_stage==2&&campaign_replay_active&&pushes==previous_pushes+1,43);
+    panel(1);campaign_history_map(realm);run_load();require(get(wizard+0x58)==450&&!campaign_replay_active&&panel(1)==4,44);
     /* A sidecar is never accepted for changed original save bytes. */
     write_text("Save\\timeline.sav","different original save bytes");history_restore("timeline");require(!row->known&&history_io_error,34);
     /* Invalid wire records do not partially mutate an accepted ledger. */

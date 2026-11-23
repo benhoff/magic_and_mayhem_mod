@@ -113,3 +113,14 @@ The historical complete binary census is unavailable locally. Accordingly these
 addresses are documented and hash-guarded native invocation contracts, matching
 the existing restart policy, rather than newly asserted recovered-function/range
 mappings. [Accepted controls and original-engine fixture join](campaign-history-live-20261123/acceptance-02.json) preserves that boundary.
+
+Both replay and return Load entry also use the existing renderer-owned storage
+admission service (`RenderPrepareStorageV1`, consumer1). Legacy rendering has no
+owner and permits entry. A present owner must export and admit the boundary; a
+refused start stays in the current campaign, while a refused return preserves
+its pending reward and retries on a later ordinary tick. A fixture DLL exercises
+this ABI, refusal, original-key forwarding, retry and LastError preservation.
+It supplies no real renderer/driver/pixel equivalence evidence. The later
+[acceptance](campaign-history-live-20261123/acceptance-03.json) supersedes the
+earlier source snapshot for current implementation credit; its identity remains
+retained.

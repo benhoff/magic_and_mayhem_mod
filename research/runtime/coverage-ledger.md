@@ -31314,3 +31314,11 @@ inputs, not natural combat/victory or a pixel/whole-world equivalence claim.
 All-map/difficulty, full saved-world/RNG/AI/script, power-loss, normal Quit and
 full live mid-mission replay coverage remain pending. Historical evidence and
 other status fingerprints are unchanged. [Contract and limits](campaign-history-live.md).
+
+Campaign history integration follow-up: replay and return now require the
+existing native renderer storage-history admission before original Load entry.
+Fixture service controls prove refused starts, once-only original-key forwarding,
+preserved pending return/retry and LastError. Current original-engine replay and
+fresh-process reload are re-executed with these final source bytes; see
+[candidate acceptance](campaign-history-live-20261123/acceptance-03.json). Earlier
+acceptance identities remain historical; no native pixel or whole-state claim.

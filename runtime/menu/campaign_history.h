@@ -135,6 +135,7 @@ static int history_replay_request(void* object,u32 region){
        !history_hash_file(path,hash,0)||!equal(hash,row->cache_hash,32)||!history_recovery_name())return 0;
     history_internal=1;history_recovery_save=1;u32 saved=history_save(history_recovery,1);history_recovery_save=0;history_internal=0;
     if(saved!=1||history_io_error||!history_path(path,history_recovery,".sav")||!history_hash_file(path,history_recovery_hash,0))return 0;
+    if(!mini_prepare_native_panel(1))return 0;
     history_replay_reward=history_replay_items=0;history_replay_kind=row->cache_kind;
     copy(history_pending_hash,row->cache_hash,32);
     campaign_replay_active=1;history_replay_stage=1;
@@ -146,6 +147,7 @@ static void campaign_history_map(void* object){
     int main=p==(u8*)0x657ce0&&readable(p,0x47)&&get(p)==0x5c63e4&&get(p+4)==3&&get(p+8)==1&&!p[0xc]&&!get(p+0x33)&&!get(p+0x43)&&!get(p+0x3b)&&
         get((void*)0x6f34e0)==(u32)p&&get((void*)0x6f349c)==2&&get((void*)0x6f34a8)==(u32)p&&!get((void*)0x6c54dc)&&!get((void*)0x68991c);
     if(!main&&!history_map_ready(object,1))return;
+    if(!mini_prepare_native_panel(1))return;
     char path[256];u8 hash[32];if(!history_path(path,history_recovery,".sav")||!history_hash_file(path,hash,0)||!equal(hash,history_recovery_hash,32)){campaign_history_load_result(0);history_io_error=1;campaign_replay_active=0;history_replay_stage=0;return;}
     copy(history_pending_stem,history_recovery,history_length(history_recovery,190)+1);history_replay_stage=3;
     copy(history_pending_hash,history_recovery_hash,32);
