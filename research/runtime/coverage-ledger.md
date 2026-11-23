@@ -31277,3 +31277,17 @@ Disabled mode skips capture callbacks and worker delivery sampling. Queue fields
 round-trip through compressed/hash-verified detail in the authored fixture;
 actual original-game queue correlations remain unvalidated. Prior successful
 records preserve their earlier bytes, not current-source validation credit.
+
+
+### Campaign-map result and replay presentation, 2026-11-23
+
+UI.realm_viewer now accepts caller-supplied earned XP, completed difficulty and
+separate replay availability. Flags and silhouettes share escaped result hovers;
+a completed selected map has an explicitly authorized typed replay action.
+Optional ingredient lists show all collected or counts and missing names,
+distinguishing known empty maps from unknown history. Recorded zero and unavailable historical results remain distinct. Three synthetic
+Qt tests pass ([controls](campaign-map-results-20261123/qt-controls-02.json)).
+This is widget support only: live score acquisition, historical backfill, mission
+replay orchestration, reward policy, save persistence and ordinary-launch map
+presentation remain unimplemented. Existing statuses and historical evidence
+fingerprints are unchanged; no original comparison or live milestone is claimed.

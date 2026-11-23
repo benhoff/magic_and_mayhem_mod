@@ -6300,7 +6300,7 @@
       "subsystem": "qt_menus",
       "kind": "native_policy",
       "title": "Realm Viewer widget",
-      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Caller-supplied optional earned XP/completed difficulty and independently authorized typed replay intent; absent history never implies zero XP. Presentation support only; no live acquisition, reward policy, save persistence or gameplay replay. Optional per-map ingredient collection/missing-name hover, with explicit unknown and empty histories.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -6311,10 +6311,13 @@
         "apps/qt-shell/realm_viewer_widget.hpp"
       ],
       "tests": [
-        "tests/realm-viewer-test.cpp"
+        "tests/realm-viewer-test.cpp",
+        "tests/realm-viewer-visuals-test.cpp"
       ],
       "evidence": [
-        "REVIEW.UI.realm_viewer"
+        "REVIEW.UI.realm_viewer",
+        "UI.campaign-map-results-20261123",
+        "UI.campaign-map-ingredients-20261123"
       ],
       "status": {
         "understanding": "partial",
@@ -441602,6 +441605,50 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "UI.campaign-map-results-20261123",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-map-results-20261123/qt-controls-01.json",
+      "scope": "Synthetic widget result hover and separate replay-intent controls plus Realm bridge regression; no live campaign result acquisition, mission replay, reward/persistence or original equivalence.",
+      "sha256": "53b8615e69f57ee950ea20e879a25989f6ecec8c8990408f40423ca0e3bb7b79",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "UI.campaign-map-ingredients-20261123",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-map-results-20261123/qt-controls-02.json",
+      "sha256": "d2aa3bbdce6a5c33e388e8a568c9e6405d672e24411ff046e6bfe20964253681",
+      "sources_pointer": "/sources",
+      "scope": "Caller-supplied XP/difficulty/unknown history; per-map ingredient counts/missing names/all-collected/known-empty/unknown history; validated unique bounded items and literal labels; matching flag/silhouette hovers; separate authorized replay/travel intents, keyboard/disabled/invalid-model and stale-hover controls; existing synthetic Realm bridge regression. No engine history acquisition, mission replay, reward policy, save persistence or ordinary-launch integration.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -479853,8 +479900,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a879319b047528e66aae65b9dec2b792841b563b129b2ae50a60e08a8d032313.json",
-    "sha256": "a879319b047528e66aae65b9dec2b792841b563b129b2ae50a60e08a8d032313"
+    "path": "research/runtime/coverage/source-index-e6306659264ba87d96ad2ff12b16c10bd1f70abcf39e553d1def346ca8bc76e6.json",
+    "sha256": "e6306659264ba87d96ad2ff12b16c10bd1f70abcf39e553d1def346ca8bc76e6"
   },
   "evidence_applicability": [
     {
@@ -479899,7 +479946,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-da58e454da0e254beda1ddb2b4c3c45b671b526b3c9503b3a7660e7c8de16824.json",
-    "sha256": "da58e454da0e254beda1ddb2b4c3c45b671b526b3c9503b3a7660e7c8de16824"
+    "path": "research/runtime/coverage/evidence-dependencies-57c714ab29317d4e933fb47938965232d5c6371d920e65f6b3d08c5422ed7584.json",
+    "sha256": "57c714ab29317d4e933fb47938965232d5c6371d920e65f6b3d08c5422ed7584"
   }
 }

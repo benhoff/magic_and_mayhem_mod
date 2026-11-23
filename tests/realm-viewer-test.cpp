@@ -32,6 +32,42 @@ int main(int argc,char**argv){QApplication app(argc,argv);try{
  for(int a=0;a<4;++a){button(QString("realmViewerAuxiliary%1").arg(a))->click();}require(aux==4,"auxiliary semantic actions");QApplication::sendEvent(button("realmViewerRegion0"),&escape);require(cancels==1,"Escape closes from region");
  require(!widget.selectRealm(RealmViewerWidget::Realm(3),&error)&&!widget.selectRegion("id-2-0",&error)&&widget.campaign().realm==RealmViewerWidget::Realm::Celtic,"invalid selection transactional");
  for(int kind=0;kind<9;++kind){auto bad=campaign;switch(kind){case 0:bad.id.clear();break;case 1:bad.realm=RealmViewerWidget::Realm(3);break;case 2:bad.regions[1][0].id=bad.regions[0][0].id;break;case 3:bad.regions[0][0].flagPosition={753,150};break;case 4:bad.regions[0][0].flagArtworkIndex=89;break;case 5:bad.regions[0][0].artworkNumber=9;break;case 6:bad.selectedRegionIds[0]="missing";break;case 7:bad.regions[0][0].name="line\nbreak";break;case 8:bad.realmAvailable[0]=false;break;}require(!widget.setCampaign(bad,&error)&&widget.campaign().selectedRegionIds[0]=="id-0-1","invalid model preserves selection");}
+ // Recorded results and replay authority are independent of travel availability.
+ auto history=campaign;auto& completed=history.regions[0][0];
+ completed.completed=true;completed.replayAvailable=true;completed.available=false;
+ completed.result=RealmViewerWidget::Result{120,2};
+ history.regions[0][1].completed=true;
+ require(widget.setCampaign(history,&error)&&widget.selectRegion(completed.id,&error),"completed model accepted");
+ auto* replay=button("realmViewerReplay");
+ require(!replay->isHidden()&&replay->isEnabled()&&!button("realmViewerEnter")->isEnabled(),"replay independent of travel");
+ const auto tip=button("realmViewerRegion0")->toolTip();
+ require(tip.contains("120 XP")&&tip.contains("Adept")&&tip.contains("&lt;b&gt;Region 0&lt;/b&gt;")&&!tip.contains("<b>Region"),"earned XP, difficulty and literal title in hover");
+ require(button("realmViewerRegion1")->toolTip().contains("not recorded")&&!button("realmViewerRegion1")->toolTip().contains("0 XP"),"unknown historical XP never displayed as zero");
+ int replays=0;RealmViewerWidget::Request replayRequest;
+ QObject::connect(&widget,&RealmViewerWidget::replayRequested,&widget,[&](const auto& value){++replays;replayRequest=value;});
+ const int travelRequests=requests;replay->click();
+ require(replays==1&&requests==travelRequests&&replayRequest.campaignId==history.id&&replayRequest.regionId==completed.id&&replayRequest.artworkNumber==completed.artworkNumber&&replayRequest.realm==RealmViewerWidget::Realm::Celtic,"typed replay separate from ordinary entry");
+ QApplication::sendEvent(replay,&enter);QApplication::sendEvent(replay,&repeat);
+ require(replays==2&&requests==travelRequests,"keyboard replay and repeat suppression");
+ widget.setEnabled(false);replay->click();QApplication::sendEvent(replay,&enter);
+ require(replays==2,"disabled campaign cannot replay");widget.setEnabled(true);
+ require(widget.selectRegion(history.regions[0][1].id,&error)&&!replay->isHidden()&&!replay->isEnabled(),"completed region without backend authority cannot replay");
+ replay->click();require(replays==2,"unavailable replay emits nothing");
+ require(widget.selectRealm(RealmViewerWidget::Realm::Greek,&error)&&replay->isHidden(),"replay hidden for uncompleted selection");
+ for(int kind=0;kind<5;++kind){auto bad=history;auto& r=bad.regions[0][0];switch(kind){case 0:r.completed=false;break;case 1:r.result->difficulty=-1;break;case 2:r.result->difficulty=4;break;case 3:r.result->experience=1000000001u;break;case 4:r.completed=false;r.result.reset();break;}require(!widget.setCampaign(bad,&error)&&widget.campaign().realm==RealmViewerWidget::Realm::Greek,"invalid history rejected transactionally");}
+ for(int level=0;level<4;++level){history.regions[0][0].result=RealmViewerWidget::Result{level?1000000000u:0u,level};require(widget.setCampaign(history,&error),"all result levels and XP bounds accepted");const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};require(button("realmViewerRegion0")->toolTip().contains(levels[level])&&button("realmViewerRegion0")->toolTip().contains(level?"1000000000 XP":"0 XP"),"exact difficulty and recorded zero XP");}
+ history.regions[0][0].ingredients=QVector<RealmViewerWidget::Ingredient>{{"tincal","Tincal",true},{"mandrake","<b>Mandrake</b>",false}};
+ require(widget.setCampaign(history,&error),"ingredient history accepted");
+ auto ingredientsTip=button("realmViewerRegion0")->toolTip();
+ require(ingredientsTip.contains("1/2")&&ingredientsTip.contains("Missing: &lt;b&gt;Mandrake&lt;/b&gt;")&&!ingredientsTip.contains("All ingredients collected"),"missing ingredient names and escaped text in hover");
+ (*history.regions[0][0].ingredients)[1].collected=true;require(widget.setCampaign(history,&error),"complete ingredient history accepted");
+ require(button("realmViewerRegion0")->toolTip().contains("All ingredients collected (2/2)")&&!button("realmViewerRegion0")->toolTip().contains("Missing:"),"all ingredients reported without stale missing list");
+ history.regions[0][0].ingredients->clear();require(widget.setCampaign(history,&error),"zero ingredient map accepted");
+ require(button("realmViewerRegion0")->toolTip().contains("No ingredients on this map"),"zero ingredients distinct from unknown");
+ history.regions[0][0].ingredients.reset();require(widget.setCampaign(history,&error),"unknown ingredient history accepted");
+ require(button("realmViewerRegion0")->toolTip().contains("Ingredients: not recorded")&&!button("realmViewerRegion0")->toolTip().contains("All ingredients"),"unknown ingredients never count as complete");
+ for(int kind=0;kind<4;++kind){auto bad=history;auto& items=bad.regions[0][0].ingredients;items=QVector<RealmViewerWidget::Ingredient>{{"tincal","Tincal",false}};switch(kind){case 0:items->push_back(items->first());break;case 1:items->first().name="line\nbreak";break;case 2:items->first().id.clear();break;case 3:for(int i=0;i<21;++i)items->push_back({QString::number(i),"Ingredient",false});break;}require(!widget.setCampaign(bad,&error),"duplicate, invalid or oversized ingredient history rejected");}
+ require(widget.setCampaign(campaign,&error),"restore ordinary campaign after history tests");
  auto restricted=campaign;restricted.realmAvailable[1]=false;restricted.auxiliaryAvailable[0]=false;require(widget.setCampaign(restricted,&error)&&!button("realmViewerRealm1")->isEnabled()&&!button("realmViewerAuxiliary0")->isEnabled()&&!widget.selectRealm(RealmViewerWidget::Realm::Greek,&error),"caller availability enforced");
  const auto map=root+"/Interface/RealmViewer/800x600/Greek_Map.bmp";realm_viewer_fixture::write(map,"bad BMP");require(!widget.loadAssets(root,&error)&&widget.campaign().id==restricted.id,"asset rejection transactional");realm_viewer_fixture::create(root);menu_sprite_fixture::write(root,"Interface/RealmViewer/Generic/flags.spr",88);require(!widget.loadAssets(root,&error),"sprite count rejection");realm_viewer_fixture::create(root);
  const auto name=root+"/Interface/RealmViewer/Generic/Celtic_Region_01.txt";realm_viewer_fixture::write(name,QByteArray(1025,'x'));bool rejected=false;try{mnm::ui::loadRealmCatalog(root);}catch(const std::exception&){rejected=true;}require(rejected,"bounded region title read");realm_viewer_fixture::create(root);
