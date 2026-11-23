@@ -192047,7 +192047,8 @@
       "evidence": [
         "HISTORY23.acceptance",
         "HISTORY23.native-storage-admission",
-        "INGREDIENTS23.replay-regression"
+        "INGREDIENTS23.replay-regression",
+        "TRAVEL23.replay-regression"
       ],
       "status": {
         "understanding": "scoped",
@@ -192099,7 +192100,8 @@
         "research/runtime/legacy-ingredient-checklists.md"
       ],
       "evidence": [
-        "INGREDIENTS23.legacy-checklist"
+        "INGREDIENTS23.legacy-checklist",
+        "TRAVEL23.legacy-checklist"
       ],
       "status": {
         "understanding": "scoped",
@@ -192112,6 +192114,66 @@
         "Current ownership is not historical pickup or map completion; XP and starts absent from older saves stay unknown. No cross-realm travel is implemented.",
         "Installed canonical scripts and selected MPS placements are checked; arbitrary custom/dynamically modified script semantics remain outside scope. Physical original mouse hover is captured; native renderer pixel equivalence and all-map gameplay remain unvalidated.",
         "The historical full binary census is unavailable locally. Existing No-CD invocation boundaries and native save readers are reused without a new recovered-function or range claim."
+      ]
+    },
+    {
+      "id": "NP.campaign-realm-travel",
+      "kind": "native_policy",
+      "subsystem": "campaign",
+      "title": "Travel between reached campaign realms with current character and realm snapshots",
+      "scope": "V23 ordinary Realm Page Up/Page Down visits reached realms. Original full campaign snapshots preserve each realm while original wizard/controller serializers carry the complete current primary0 character, loadout, globals/counters and primary identity metadata. Ben first returns to a deliberately reopened Celtic starting map state; later trips and configured forward exits restore existing snapshots, retaining global result history. Hash-bound192-byte companions and immutable original-save snapshots persist. A guarded encounter-read hook defers automatic starting encounters while browsing; original map selection remains playable. Physical Greek/Celtic cycles, full serialized comparisons, authored progress/exit inputs, original World1 through clock20 and fresh-process reload; no natural conquest/victory, all-map/Medieval, full crash matrix, native pixel or original-function equivalence.",
+      "original": [],
+      "confidence": "provisional",
+      "implementation": [
+        "runtime/menu/campaign_travel.h",
+        "runtime/menu/campaign_history.h",
+        "runtime/menu/campaign_observe.h",
+        "tools/menu_save_store.py"
+      ],
+      "tests": [
+        "tests/campaign-travel-live-control.h",
+        "tests/campaign-history-live-control.h",
+        "tests/campaign-history-reference.c",
+        "tests/test-menu-save-store.py",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tools/inspect-campaign-travel.cpp",
+        "tools/review-campaign-travel.py"
+      ],
+      "validation_dependencies": [
+        "runtime/menu/observer.c",
+        "runtime/menu/campaign_history_io.h",
+        "runtime/menu/campaign_history_policy.h",
+        "runtime/menu/native_panel_boundary.h",
+        "runtime/menu/mini.h",
+        "protocols/include/mnm/menu_v23.h",
+        "assets/packed_container.cpp",
+        "assets/save_loader.cpp",
+        "assets/asset_file.cpp",
+        "assets/path_resolver.cpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.hpp"
+      ],
+      "documents": [
+        "research/runtime/campaign-realm-travel.md"
+      ],
+      "evidence": [
+        "TRAVEL23.acceptance"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Existing saves do not contain older realm map state; first return deliberately initializes the older realm, per user choice. Historical XP/pickup/completion is not reconstructed.",
+        "Live proof is bounded to standard primary0 Greek/Celtic campaign-only transitions with explicit progress and exit-state inputs. All-map/Medieval, natural final-region victory, full failure/crash/concurrency and native pixel equivalence remain pending.",
+        "The original source recovery checkpoint remains available if a flight is interrupted; multi-file power-loss atomicity and automatic process-crash continuation are not established. Unreferenced immutable snapshot collection is not implemented.",
+        "Historical full binary census and parent applicability archive are unavailable/mismatched locally. Exact No-CD admission bytes and original invocation contracts are documented; no new complete recovered-function/range mapping or existing status promotion is asserted."
       ]
     }
   ],
@@ -441854,6 +441916,75 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "TRAVEL23.acceptance",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-realm-travel-20261123/acceptance-01.json",
+      "sha256": "9ef9521334943811d9e9ee8423b9ae5d9e156c3f68f3b4ec22b79c3aabcdbf48",
+      "scope": "Physical Greek/Celtic travel, complete serialized character/current identity, captured realm progress excluding20 carried primary identity bytes, scripts/path/79 opponents, configured forward-exit redirect, original playable World20 and fresh-process reload. Explicit progress/exit inputs; no natural conquest/victory or native pixels.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "TRAVEL23.replay-regression",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-realm-travel-20261123/replay-acceptance-01.json",
+      "sha256": "c4874fc102a34992a42c78e24638425522ecbfc0b5d10f951cef7e3911661f1f",
+      "scope": "Fresh exact-source PE32 reward/hash/filesystem/renderer/refusal/restart plus authored original replay and fresh-process Load after realm-travel integration.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "TRAVEL23.legacy-checklist",
+      "kind": "native_integration",
+      "record": "research/runtime/campaign-realm-travel-20261123/legacy-acceptance-01.json",
+      "sha256": "e6c12978b3496ef7b8a8dd31526eec0271b200290b1adec20ceff3755e6c9323",
+      "scope": "Fresh unchanged Ben original Load and physical ingredient hover, installed script/MPS comparisons, five offline controls and current replay regression after travel integration; no historical results invented.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/natural_victory",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478320,7 +478451,8 @@
       ],
       "evidence": [
         "HISTORY23.native-storage-admission",
-        "INGREDIENTS23.replay-regression"
+        "INGREDIENTS23.replay-regression",
+        "TRAVEL23.replay-regression"
       ]
     },
     {
@@ -478339,7 +478471,29 @@
         "tools/review-campaign-ingredients.py"
       ],
       "evidence": [
-        "INGREDIENTS23.legacy-checklist"
+        "INGREDIENTS23.legacy-checklist",
+        "TRAVEL23.legacy-checklist"
+      ]
+    },
+    {
+      "id": "native.campaign-realm-travel",
+      "scope": "Physical Page Up/Page Down Greek/Celtic cycles from unchanged Ben, explicit XP8 to9/Belladonna/owner2/opponentXP321 inputs, original configured forward exit into an existing Greek snapshot, fresh-process Load and cycles. Exact complete character/controller/global and captured realm bytes except20 current-primary identity bytes (checked separately), all script/path bytes and79-opponent comparisons. Physical map click and original Enter run Celtic World1 through clock20. PE32 all79 byte mutations, metadata/hash/refusal/gate controls and14 filesystem controls. No natural victory or native pixel claim.",
+      "level": "headless",
+      "behaviors": [
+        "NP.campaign-realm-travel"
+      ],
+      "tests": [
+        "tests/campaign-travel-live-control.h",
+        "tests/campaign-history-live-control.h",
+        "tests/campaign-history-reference.c",
+        "tests/test-menu-save-store.py",
+        "tools/test-campaign-history.py",
+        "tools/test-campaign-history-live.py",
+        "tools/inspect-campaign-travel.cpp",
+        "tools/review-campaign-travel.py"
+      ],
+      "evidence": [
+        "TRAVEL23.acceptance"
       ]
     }
   ],
@@ -480168,8 +480322,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bd4b72211fed87064e8e6cff7be673f177c035e9584342fb76cd3c30057e5ed9.json",
-    "sha256": "bd4b72211fed87064e8e6cff7be673f177c035e9584342fb76cd3c30057e5ed9"
+    "path": "research/runtime/coverage/source-index-aac2d24a71d3441f911fe6f650e823674c39ae37a971a12e0c78a5c413f04728.json",
+    "sha256": "aac2d24a71d3441f911fe6f650e823674c39ae37a971a12e0c78a5c413f04728"
   },
   "evidence_applicability": [
     {
@@ -480214,7 +480368,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e87ee103d65fc30cd7d1ca9b28079454dfc1c47c9ca5ce1773ac4b967085fbc6.json",
-    "sha256": "e87ee103d65fc30cd7d1ca9b28079454dfc1c47c9ca5ce1773ac4b967085fbc6"
+    "path": "research/runtime/coverage/evidence-dependencies-80c7628a358872ffc1fac6991add810712cef209f609f3c4b9357f57b3fe81e8.json",
+    "sha256": "80c7628a358872ffc1fac6991add810712cef209f609f3c4b9357f57b3fe81e8"
   }
 }

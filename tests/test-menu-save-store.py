@@ -15,6 +15,24 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 s=importlib.util.spec_from_file_location('menu_save_store',ROOT/'tools/menu_save_store.py');store=importlib.util.module_from_spec(s);s.loader.exec_module(store)
 class SaveStoreTest(unittest.TestCase):
+    def test_travel_companion_and_immutable_realm_snapshots_survive_sessions(self):
+        self.write('Ben.sav',b'current original-format save')
+        self.write('Ben.sav.mnt',b'bound travel metadata')
+        snapshot='__mnm_campaign/'+'a'*64+'/T-'+'b'*64+'.sav'
+        source=self.game/'Save'/snapshot;source.parent.mkdir(parents=True);source.write_bytes(b'earlier realm original-format snapshot')
+        state=store.stage(self.game,self.owner)
+        self.assertIn('Ben.sav.mnt',state['baseline']);self.assertIn(snapshot,state['baseline'])
+        self.write('Ben.sav.mnt',b'updated bound travel metadata');store.commit(state)
+        self.assertEqual((self.owner/'Ben.sav.mnt').read_bytes(),b'updated bound travel metadata')
+        self.assertEqual((self.owner/snapshot).read_bytes(),b'earlier realm original-format snapshot')
+        # Explicit deletion retires both companions through the normal baseline.
+        state=store.stage(self.game,self.owner);(self.game/'Save/Ben.sav').unlink();store.commit(state)
+        self.assertFalse((self.owner/'Ben.sav.mnt').exists())
+    def test_travel_snapshot_namespace_remains_bounded(self):
+        for name in ['__mnm_campaign/'+'a'*64+'/T-'+'b'*63+'.sav','__mnm_campaign/'+'a'*64+'/T-other.sav','__mnm_campaign/'+'a'*64+'/../Ben.sav','Ben.mnt']:
+            with self.subTest(name=name),self.assertRaises(ValueError):store._member(name)
+        self.write('Ben.sav');self.write('Ben.sav.mnt',b'1234')
+        with patch.object(store,'MAX_CACHE_BYTES',3),self.assertRaisesRegex(ValueError,'bounded storage'):store.stage(self.game,self.owner)
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.game=self.root/'game';(self.game/'Save').mkdir(parents=True);self.owner=self.root/'owned'
     def tearDown(self):self.tmp.cleanup()

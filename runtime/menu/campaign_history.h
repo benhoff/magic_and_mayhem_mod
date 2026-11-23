@@ -14,6 +14,17 @@ static char history_recovery[190],history_pending_stem[190];
 static u8 history_recovery_hash[32],history_pending_hash[32];
 static u32 history_replay_stage,history_replay_reward,history_replay_items,history_replay_kind;
 static void campaign_history_load_result(u32);
+static int campaign_travel_install(void);
+static int campaign_travel_store(const char*);
+static void campaign_travel_restore(const char*);
+static void campaign_travel_new(void);
+static void campaign_travel_map(void*);
+static void campaign_travel_load_tick(void*);
+static void campaign_travel_load_result(u32);
+static int campaign_travel_load_admit(const char*);
+static int campaign_travel_key(void*,u32,u32,u32);
+static void campaign_travel_tooltip(char*,u32);
+static u32 campaign_travel_phase;
 static const char* history_realms[3]={"Celtic","Greek","Medieval"};
 static u32 history_realm(void){
     u8* realm=(u8*)0x659408;
@@ -68,25 +79,30 @@ static int history_map_ready(void* object,int overlays){
         (overlays||!get(p+0xa44))&&get(p+0x12)==(u32)(p+0xa49)&&get(p+0x823)&&get(p+0x823)<=19&&history_realm()<3;
 }
 static u32 __attribute__((fastcall)) history_save(const char* stem,u32 overwrite){
+    if(campaign_travel_phase&&!history_internal)return 0;
     if(campaign_replay_active&&!history_internal&&!history_same(stem,"__mnm_restart\\level"))return 0;
     u32 result=history_save_original(stem,overwrite),error=GetLastError();
-    if(result==1&&history_enabled)history_io_error=!history_store(stem);
+    if(result==1&&history_enabled)history_io_error=!history_store(stem)||!campaign_travel_store(stem);
     SetLastError(error);return result;
 }
 static int campaign_history_save_ready(void){
     return history_enabled&&*(u8*)0x4ea5a0==0xe9&&get((void*)0x4ea5a1)+0x4ea5a5==(u32)&history_save;
 }
 static u32 __attribute__((fastcall)) history_load(const char* stem,u32 unused){
+    int travel=campaign_travel_phase==3;
+    if(campaign_travel_phase&&!travel)return 0;
+    if(travel&&!campaign_travel_load_admit(stem)){campaign_travel_load_result(0);return 0;}
     int pending=campaign_replay_active&&(history_replay_stage==4||history_replay_stage==6)&&history_same(stem,history_pending_stem);
     if(campaign_replay_active&&!history_internal&&!pending&&!history_same(stem,"__mnm_restart\\level"))return 0;
     if(pending){char path[256];u8 hash[32];if(!history_path(path,stem,".sav")||!history_hash_file(path,hash,0)||!equal(hash,history_pending_hash,32)){campaign_history_load_result(0);return 0;}}
     u32 result=history_load_original(stem,unused),error=GetLastError();
-    if(result==1&&history_enabled&&!campaign_replay_active)history_restore(stem);
+    if(result==1&&history_enabled&&!campaign_replay_active&&!travel){history_restore(stem);campaign_travel_restore(stem);}
     if(pending)campaign_history_load_result(result);
+    if(travel)campaign_travel_load_result(result);
     if(result==1)history_attempt_awarded=0;
     SetLastError(error);return result;
 }
-static void campaign_history_new(void){if(history_enabled){history_reset();history_attempt_region=0;history_attempt_awarded=0;}}
+static void campaign_history_new(void){if(history_enabled){history_reset();campaign_travel_new();history_attempt_region=0;history_attempt_awarded=0;}}
 static void campaign_history_scan(void* object){
     if(!history_enabled||object!=(void*)0x6cbb78||history_attempt_realm>=3||!history_attempt_region||history_attempt_region>19||
        get((void*)0x68991c)||get((void*)0x689920)!=5||!readable((void*)0x6e9218,42*24))return;
@@ -138,7 +154,7 @@ static int history_recovery_name(void){
     }return 0;
 }
 static int history_replay_request(void* object,u32 region){
-    if(campaign_replay_active||!history_map_ready(object,0)||!region||region>get((u8*)object+0x823))return 0;
+    if(campaign_replay_active||campaign_travel_phase||!history_map_ready(object,0)||!region||region>get((u8*)object+0x823))return 0;
     u32 realm=history_realm();HistoryResult* row=&history_results[realm][region-1];u8 hash[32];char path[256];
     if(!row->known||!row->cache_kind||!history_cache_stem(history_pending_stem,realm,region)||!history_path(path,history_pending_stem,".sav")||
        !history_hash_file(path,hash,0)||!equal(hash,row->cache_hash,32)||!history_recovery_name())return 0;
@@ -151,6 +167,7 @@ static int history_replay_request(void* object,u32 region){
     ((TickFn)0x557040)((void*)0x6de4e8);record(37,object,region,1);return 1;
 }
 static void campaign_history_map(void* object){
+    campaign_travel_map(object);
     if(!campaign_replay_active||history_replay_stage!=2)return;
     u8* p=object;
     int main=p==(u8*)0x657ce0&&readable(p,0x47)&&get(p)==0x5c63e4&&get(p+4)==3&&get(p+8)==1&&!p[0xc]&&!get(p+0x33)&&!get(p+0x43)&&!get(p+0x3b)&&
@@ -163,6 +180,7 @@ static void campaign_history_map(void* object){
     ((TickFn)0x557040)((void*)0x6de4e8);record(38,object,history_replay_reward,history_replay_items);
 }
 static void campaign_history_load_tick(void* object){
+    campaign_travel_load_tick(object);
     if(!campaign_replay_active||(history_replay_stage!=1&&history_replay_stage!=3))return;
     u8* p=object;
     u32 depth=get((void*)0x6f349c);
@@ -191,7 +209,8 @@ static void campaign_history_load_result(u32 result){
     record(39,(void*)0x659408,get(p+0x58),1);
 }
 static u32 THIS history_key(void* object,u32 window,u32 message,u32 key,u32 flags){
-    u32 error=GetLastError();int accepted=message==0x100&&key=='R'&&!(flags&0x40000000u)&&history_replay_request(object,get((void*)0x6f2d38));
+    u32 error=GetLastError();int accepted=campaign_travel_key(object,message,key,flags)||
+        (message==0x100&&key=='R'&&!(flags&0x40000000u)&&history_replay_request(object,get((void*)0x6f2d38)));
     SetLastError(error);if(accepted)return 0;
     return ((HistoryKeyFn)0x552310)(object,window,message,key,flags);
 }
@@ -229,6 +248,7 @@ static u32 THIS history_tooltip(void* object,u32 region){
     else{history_append(text,sizeof(text),"\nMissing ingredients: ");history_item_list(text,sizeof(text),mask&~row->ingredients);}
     if(row->known&&row->cache_kind)history_append(text,sizeof(text),"\nPress R to replay. Only XP improvements are awarded.");
     else history_append(text,sizeof(text),"\nReplay unavailable: no recorded mission start");
+    campaign_travel_tooltip(text,sizeof(text));
     if(history_io_error)history_append(text,sizeof(text),"\nCampaign history could not be saved or restored.");
     length=history_length(text,sizeof(text));typedef void* (*Allocate)(u32);typedef void (*Release)(void*);
     char* replacement=((Allocate)0x597850)(length+1);if(replacement){copy(replacement,text,length+1);put(p+0xa40,(u32)replacement);((Release)0x597870)(original);}
@@ -257,5 +277,7 @@ static int install_campaign_history(void){
     if(!history_save_original||!history_load_original)return 0;
     for(;acquired<5;++acquired)if(!VirtualProtect((void*)sites[acquired],sizes[acquired],0x40,old+acquired))break;
     if(acquired==5){jump(sites[0],(u32)&history_save,7);jump(sites[1],(u32)&history_load,7);put((void*)(sites[2]+1),(u32)&history_tooltip-sites[2]-5);put((void*)(sites[3]+1),(u32)&history_award-sites[3]-5);put((void*)sites[4],(u32)&history_key);history_enabled=1;FlushInstructionCache(GetCurrentProcess(),0,0);}
-    while(acquired){--acquired;VirtualProtect((void*)sites[acquired],sizes[acquired],old[acquired],&unused);}return history_enabled;
+    while(acquired){--acquired;VirtualProtect((void*)sites[acquired],sizes[acquired],old[acquired],&unused);}
+    if(history_enabled)campaign_travel_install();return history_enabled;
 }
+#include "campaign_travel.h"

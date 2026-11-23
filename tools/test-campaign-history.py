@@ -44,6 +44,14 @@ def main():
             report['original_anchors'].append(dict(address=start,size=size,hex=data[at:at+size].hex()))
             header+='{'+hex(start)+','+str(size)+',{'+','.join(hex(v) for v in data[at:at+size])+'}},\n'
         header+='};\n'
+        travel_anchors=[(address,8) for address in [0x592e90,0x593560,0x577580,0x577610,0x59cae2,0x59c4c3,0x56cf00,0x552105,0x552167]]+[(0x55181f,7)]
+        header+='static const struct { unsigned address,size; unsigned char bytes[8]; } travel_anchors[]={\n'
+        report['travel_anchors']=[]
+        for start,size in travel_anchors:
+            at=exporter.image_offset(data,start,size);raw=data[at:at+size]
+            header+='{'+hex(start)+','+str(size)+',{'+','.join(hex(v) for v in raw)+'}},\n'
+            report['travel_anchors'].append(dict(address=start,size=size,hex=raw.hex()))
+        header+='};\n'
         at=exporter.image_offset(data,0x590bd0,0x3e)
         header+='static const unsigned char add_body[]={'+','.join(hex(v) for v in data[at:at+0x3e])+'};\n'
         (out/'history_fixture_bytes.h').write_text(header)
@@ -67,6 +75,7 @@ def main():
         if controls.returncode:raise ValueError('Save-store controls failed')
         report['wine_version']=subprocess.check_output(['wine','--version'],text=True).strip()
         report['renderer_controls']='Absent owner permits legacy path; present owner must export/admit consumer1 before Load. Refused replay preserves campaign and forwards original key once; refused return remains pending and retries once. LastError is preserved.'
+        report['travel_controls']='Bound metadata encode/decode, original-save hash mismatch, missing legacy companion, reserved/profile/future-snapshot refusal; unvisited/repeated/busy/roster/renderer refusal; all79 original serializer/transition/encounter admission bytes refuse before writes; successful hook and repeated installation refusal. Actual mid-function encounter entry and original serializer bodies are covered only by separate live travel proof. Fixture mutable state is isolated above its original-address arena, with explicit layout guards.'
         report['artifacts']={str(out/name):hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['reference.exe','MnmRender.dll','history_fixture_bytes.h','wine.log','build.log']}
         report['sources_stable']=all(hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest for path,digest in report['sources'].items())
         if not report['sources_stable']:raise ValueError('Sources changed')
