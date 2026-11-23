@@ -135,11 +135,19 @@ void PerformanceWindow::selectIncident(){attempt([&]{
 void PerformanceWindow::selectSession(){attempt([&]{if(!store_||current(sessions_).isEmpty())return;const auto rows=store_->query("SELECT * FROM sessions WHERE id=?",{current(sessions_)});if(rows.isEmpty())return;auto r=QJsonObject::fromVariantMap(rows.front());r["metadata"]=object(rows.front()["metadata"]);sessionDetails_->setPlainText(QString::fromUtf8(QJsonDocument(r).toJson(QJsonDocument::Indented)));});}
 void PerformanceWindow::saveProblem(){attempt([&]{if(!store_||current(problems_).isEmpty()||label_->text().trimmed().isEmpty())return;store_->execute("UPDATE problems SET label=?,notes=?,status=?,provisional=0 WHERE id=?",{label_->text().trimmed().left(256),notes_->toPlainText().left(16384),status_->currentText(),current(problems_)});refresh();});}
 void PerformanceWindow::moveIncident(){attempt([&]{
-    if(!store_||current(incidents_).isEmpty())return;bool ok=false;const auto label=QInputDialog::getText(this,"Split incident","New problem label",QLineEdit::Normal,{},&ok).trimmed();if(!ok||label.isEmpty())return;
+    if(!store_||current(incidents_).isEmpty())return;
+    bool ok=false;
+    const auto label=QInputDialog::getText(this,"Split incident","New problem label",QLineEdit::Normal,{},&ok).trimmed();
+    if(!ok||label.isEmpty())return;
     const auto id="P-"+QUuid::createUuid().toString(QUuid::Id128);store_->begin();try{store_->execute("INSERT INTO problems(id,signature,label,provisional) VALUES(?,?,?,0)",{id,"manual:"+id,label.left(256)});store_->execute("UPDATE incidents SET problem_id=? WHERE id=?",{id,current(incidents_)});store_->commit();}catch(...){store_->rollback();throw;}refresh();
 });}
 void PerformanceWindow::mergeProblem(){attempt([&]{
-    if(!store_||current(problems_).isEmpty())return;const auto source=current(problems_);const auto targets=store_->query("SELECT id,label FROM problems WHERE id<>? AND status NOT LIKE 'Merged into %' ORDER BY label",{source});QStringList names;for(const auto& t:targets)names.append(t["label"].toString()+" · "+t["id"].toString());if(names.isEmpty())return;
+    if(!store_||current(problems_).isEmpty())return;
+    const auto source=current(problems_);
+    const auto targets=store_->query("SELECT id,label FROM problems WHERE id<>? AND status NOT LIKE 'Merged into %' ORDER BY label",{source});
+    QStringList names;
+    for(const auto& t:targets)names.append(t["label"].toString()+" · "+t["id"].toString());
+    if(names.isEmpty())return;
     bool ok=false;const auto selected=QInputDialog::getItem(this,"Merge problems","Move occurrences into",names,0,false,&ok);if(!ok)return;
     const auto target=targets[names.indexOf(selected)]["id"];store_->begin();try{
         store_->execute("UPDATE incidents SET problem_id=? WHERE problem_id=?",{target,source});

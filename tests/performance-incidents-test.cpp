@@ -68,7 +68,8 @@ int main(int argc,char** argv){
  {
   // A contended writer forces producer queue overflow without blocking callers.
   store.execute("BEGIN EXCLUSIVE");PerformanceRecorder recorder(path,{});const auto id=recorder.sessionId();auto t=PerformanceRecorder::now();
-  for(std::size_t i=0;i<PerformanceRecorder::QueueLimit+100;++i)recorder.record(sample(t+qint64(i)*1000));store.execute("COMMIT");recorder.finish();assert(recorder.error().isEmpty());
+  for(std::size_t i=0;i<PerformanceRecorder::QueueLimit+100;++i)recorder.record(sample(t+qint64(i)*1000));
+  store.execute("COMMIT");recorder.finish();assert(recorder.error().isEmpty());
   const auto session=store.query("SELECT * FROM sessions WHERE id=?",{id}).front();assert(session["dropped"].toLongLong()>0);
  }
  {
