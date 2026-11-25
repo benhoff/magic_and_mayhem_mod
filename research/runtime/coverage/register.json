@@ -192910,6 +192910,43 @@
         "CPU wall includes driver and scheduling waits. Initial asset preparation and original callback/transport costs remain; no universal FPS or60distinct animation claim.",
         "Historical shared renderer/hosting proofs retain their hashes and explicit source-drift boundaries."
       ]
+    },
+    {
+      "id": "NP.combat-position-allocation",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Stable footprint-aware stationary melee position allocation",
+      "scope": "Intentional offline policy for1..32 same-layer stationary-target ground snapshots on canonical4..256XY/1..32Z toroidal maps; widths1/2,heights1..5. Enumerate full attacker-sized perimeter, preserve admitted current contact and compatible prior assignments, greedily allocate non-overlapping fighting footprints or explicit waiting. Deterministic width/height/slot priority and nearest-anchor ties; bounded pure standing/reach/approach providers. Session/target/map/actor/order/profile invalidation and atomic budget/provider failure. No maximum-packing or route-crossing guarantee, clocks, movement commands, waiting-area movement, damage, live pursuit or crowd-travel changes.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "game/combat-positioning/README.md"
+      ],
+      "implementation": [
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "game/combat-positioning/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/combat-positioning-test.cpp",
+        "tools/test-combat-positioning.py"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py"
+      ],
+      "evidence": [
+        "CPOS.offline-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "evidence": [
@@ -443546,6 +443583,33 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CPOS.offline-20261125",
+      "kind": "native_integration",
+      "scope": "Native Clang normal and ASan/UBSan offline combat position fixtures and CTest, composing the existing recovered reach helper with authored flat terrain/approach providers. No original execution, live change, damage/timing or travel integration.",
+      "record": "research/runtime/combat-positioning-offline-accepted-20261125.json",
+      "sha256": "94f69d303acab04fe1d115ad5be40c1651a6fcb9467d14354973225e63ab1da2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480204,6 +480268,20 @@
         "NR.ordered-small-sprite-batches.hardware01-20261125",
         "NR.ordered-small-sprite-batches.combined01-20261125"
       ]
+    },
+    {
+      "id": "combat.stationary-position-allocation",
+      "level": "headless",
+      "scope": "Offline same-layer stationary-target footprint allocation with supplied terrain/approach checks and the unchanged recovered melee reach helper; independent voxel overlap and sole-allowed-goal perimeter oracle, mixed widths, constrained space/walls/seams, capacity, holding/retention/identity/order invalidation, departures and atomic provider/budget refusals. No actual route search, moving-target pursuit, live game or original equivalence.",
+      "behaviors": [
+        "NP.combat-position-allocation"
+      ],
+      "tests": [
+        "tools/test-combat-positioning.py"
+      ],
+      "evidence": [
+        "CPOS.offline-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -482031,8 +482109,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e941e6d0c6b313f5929d015d542152c1550abae214729c957eb8bbb714678401.json",
-    "sha256": "e941e6d0c6b313f5929d015d542152c1550abae214729c957eb8bbb714678401"
+    "path": "research/runtime/coverage/source-index-f0c0b52116bfb56e14ba4b47075927a7274bda40b98fbfbdeb3192605938c38b.json",
+    "sha256": "f0c0b52116bfb56e14ba4b47075927a7274bda40b98fbfbdeb3192605938c38b"
   },
   "evidence_applicability": [
     {
@@ -482077,7 +482155,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b06f86b294d665ed355376539beedff54a0f575be26bfd48764f388e51cf8101.json",
-    "sha256": "b06f86b294d665ed355376539beedff54a0f575be26bfd48764f388e51cf8101"
+    "path": "research/runtime/coverage/evidence-dependencies-c2ecbc52a2c5f36131b1a165249ece43566fbb3894d87fee293465f190c350e8.json",
+    "sha256": "c2ecbc52a2c5f36131b1a165249ece43566fbb3894d87fee293465f190c350e8"
   }
 }
