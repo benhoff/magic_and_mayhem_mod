@@ -55,7 +55,7 @@ def main():
         run('adapter-build',['clang','-m32','-O1','-g','-std=c11','-fdeclspec',
             '-Wno-ignored-attributes','-Wall','-Wextra','-Werror','-fno-pie','-no-pie',
             '-I',out/'pe32','-MMD','-MF',out/'adapter.d',ROOT/'tests/rts-controls-bridge-test.c',
-            ROOT/'game/input/rts_controls.c','-o',out/'adapter'])
+            ROOT/'game/input/rts_controls.c',ROOT/'game/navigation/crowd_navigation.c','-o',out/'adapter'])
         report['adapter'] = json.loads(run('adapter',[out/'adapter']))
         run('configuration',['python3','-B',ROOT/'tests/test-rts-controls-config.py'])
         # Guard/copy/import/config admission consumes one immutable executable,

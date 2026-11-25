@@ -20,7 +20,8 @@ def build(output=None, config=DEFAULT):
     imports = {'GetModuleHandleA':4, 'VirtualProtect':16, 'VirtualQuery':12,
                'GetLastError':0, 'SetLastError':4, 'GetEnvironmentVariableA':12,
                'GetCurrentThreadId':0, 'GetTickCount':0, 'VirtualAlloc':16,
-               'FlushInstructionCache':12, 'GetCurrentProcess':0}
+               'FlushInstructionCache':12, 'GetCurrentProcess':0,
+               'CreateFileA':28, 'WriteFile':20, 'CloseHandle':4}
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+
                           ''.join(f'{k}@{n}\n' for k,n in imports.items()))
@@ -29,7 +30,8 @@ def build(output=None, config=DEFAULT):
     flags = ['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin',
              '-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror',
              '-I',str(output)]
-    sources = ['runtime/rts-controls/bridge.c','game/input/rts_controls.c']
+    sources = ['runtime/rts-controls/bridge.c','game/input/rts_controls.c',
+               'game/navigation/crowd_navigation.c']
     objects = []
     for source in sources:
         obj = output/(Path(source).name+'.obj')
@@ -39,7 +41,8 @@ def build(output=None, config=DEFAULT):
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib',
                     '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
-    sources += ['game/input/rts_controls.h','runtime/shadow/win32_min.h',
+    sources += ['game/input/rts_controls.h','game/navigation/crowd_navigation.h',
+                'runtime/crowd-navigation/adapter.h','runtime/shadow/win32_min.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({
         'sha256':hashlib.sha256(dll.read_bytes()).hexdigest(), 'settings':settings,

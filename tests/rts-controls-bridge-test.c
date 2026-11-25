@@ -14,6 +14,9 @@ static unsigned fallback_count,mouse_count,focus_count,spell_count,command_count
 static unsigned last_key[4],last_mouse[11],last_focus;
 static unsigned char last_command[21];
 static const char* activation_mode="1";
+static const char* crowd_activation_mode="";
+static unsigned crowd_trace_requested,crowd_trace_size,crowd_trace_fail,crowd_trace_closed;
+static u8 crowd_trace_bytes[16384];
 #define CHECK(v) do {assert(v);++checks;} while(0)
 void* WIN GetModuleHandleA(const char* name){(void)name;return (void*)0x400000;}
 u32 WIN GetLastError(void){return error_value;}
@@ -21,9 +24,29 @@ void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
 u32 WIN GetTickCount(void){return clock_value;}
 u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
+    if(!strcmp(name,"MNM_CROWD_NAVIGATION_ACTIVE")) {
+        unsigned n=0;while(crowd_activation_mode[n])++n;
+        if(size<=n)return n+1;
+        memcpy(value,crowd_activation_mode,n+1);return n;
+    }
+    if(!strcmp(name,"MNM_CROWD_NAVIGATION_TRACE")) {
+        if(!crowd_trace_requested)return 0;
+        const char path[]="synthetic.trace";
+        if(size<sizeof(path))return sizeof(path);
+        memcpy(value,path,sizeof(path));return sizeof(path)-1;
+    }
     CHECK(!strcmp(name,"MNM_RTS_CONTROLS_ACTIVE")&&size>=10);
     unsigned n=0;do{value[n]=activation_mode[n];}while(activation_mode[n++]);return n-1;
 }
+HANDLE WIN CreateFileA(const char* p,u32 a,u32 s,void* security,u32 creation,u32 flags,HANDLE template){
+    (void)a;(void)s;(void)security;(void)creation;(void)flags;(void)template;
+    return crowd_trace_requested&&!strcmp(p,"synthetic.trace")?(HANDLE)1:(HANDLE)-1;
+}
+int WIN WriteFile(HANDLE h,const void* p,u32 n,u32* wrote,void* async){
+    (void)async;if(h!=(HANDLE)1||crowd_trace_fail||n>sizeof(crowd_trace_bytes)-crowd_trace_size)return 0;
+    memcpy(crowd_trace_bytes+crowd_trace_size,p,n);crowd_trace_size+=n;*wrote=n;return 1;
+}
+int WIN CloseHandle(HANDLE h){(void)h;++crowd_trace_closed;return 1;}
 u32 WIN VirtualQuery(const void* p,void* out,u32 size){
     struct Region {void* base;void* allocation;u32 protection,size,state,protect,type;};
     if((u32)p<0x400000||(u32)p>=0x800000||size!=sizeof(struct Region))return 0;
@@ -138,7 +161,10 @@ static void original_selection(void) {
     CHECK(team_calls==0&&get(actor(1)+0x8e9)==2&&get(actor(4)+0x8e9)==7);
 }
 #endif
-int main(void){
+#ifndef MNM_RTS_TEST_MAIN
+#define MNM_RTS_TEST_MAIN main
+#endif
+int MNM_RTS_TEST_MAIN(void){
     CHECK(mmap((void*)0x400000,0x400000,PROT_READ|PROT_WRITE|PROT_EXEC,
                MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)==(void*)0x400000);
     anchors();*(u8*)0x4d4d60=0xcc;CHECK(!install());CHECK(get((void*)0x5c5dec)==0x46c070);

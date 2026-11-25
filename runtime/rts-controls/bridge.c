@@ -154,6 +154,7 @@ static int viewport(u32 x,u32 y) {
     return (int)x>=(int)get(camera+0x11)&&(int)y>=(int)get(camera+0x15)&&
            (int)x<(int)get(camera+0x19)&&(int)y<(int)get(camera+0x1d);
 }
+#include "../crowd-navigation/adapter.h"
 static int clicked_actor(u32 x,u32 y,u32* slot) {
     u8* camera=(void*)0x689930;
     /* Picking globals are render-owned: require the callback's current point,
@@ -287,6 +288,7 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
 static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
                       u32 g,u32 h,u32 shift,u32 control,u32 alt) {
     u32 error=GetLastError();
+    crowd_sample();
     if(object==(void*)0x689930&&world()&&owned_thread()) {
         if(a&3u){policy.cycle_valid=0;policy.last_valid=0;}
         if(a&0x6cu || (click_valid&&!near_click(b,c)))click_valid=click_released=0;
@@ -318,8 +320,14 @@ static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
         }
         if(RTS_CTRL_ADDITIVE&&(a&3u)&&!(a&12u)&&control&&!alt&&get((void*)0x6903e8)<=1)shift=1;
     } else click_valid=click_released=0;
+    CrowdFrame crowd;
+    int spreading=object==(void*)0x689930&&crowd_begin(&crowd,a,b,c,shift,control,alt);
+    if(crowd_enabled&&(a&4u))crowd_tracking=0;
     SetLastError(error);
-    return ((MouseFn)0x4fdad0)(object,a,b,c,d,e,f,g,h,shift,control,alt);
+    u32 returned=((MouseFn)0x4fdad0)(object,a,b,c,d,e,f,g,h,shift,control,alt);
+    u32 original_error=GetLastError();
+    if(spreading)crowd_finish(&crowd);
+    SetLastError(original_error);return returned;
 }
 static u32 THIS reset_actor(void* actor,u32 slot) {
     u32 error=GetLastError();
@@ -332,7 +340,7 @@ static int install(void) {
     if(!n)return 1;
     const char mode[]="selection";selection_only=n==9;
     if(selection_only)for(u32 i=0;i<9;++i)if(activation[i]!=mode[i])return 0;
-    if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000)return 0;
+    if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure())return 0;
     const struct {u32 at;u8 bytes[8];u32 size;} guards[]={
         {0x46c070,{0x83,0xec,0x14,0x53,0x55,0x56,0x8b,0x74},8},
         {0x4fdad0,{0x81,0xec,0x30,1,0,0,0x53,0x55},8},
@@ -379,5 +387,6 @@ static int install(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
+    if(reason==0)crowd_close();
     int ok=reason!=1||install();SetLastError(error);return ok;
 }
