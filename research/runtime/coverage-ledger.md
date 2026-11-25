@@ -31402,3 +31402,14 @@ proof identities/statuses remain unchanged; broader travel/replay/crash, natural
 conquest, normal Quit and native pixel equivalence are pending. Earlier harness
 failures supply diagnostics only. This grants starter access, not historical
 conquest reconstruction or access to every Celtic region.
+
+## Delphi invisible relic theft fix, 2026-11-23
+
+`NP.delphi-invisible-relic-theft` adds the original `VisibleState = IS_VISIBLE`
+trigger condition for Cornelius to Delphi's eight relic accusation/retaliation
+events. Normal launch staging applies the exact script patch to private writable
+copies; passive observation preserves retail scripts. Six patch/staging controls
+and twenty unchanged-original visibility-window cases pass. Full mission event
+scheduling, both return orders and adoption by an existing save remain pending;
+already-saved hostility is not repaired. No whole-mission or live-replacement
+promotion is asserted. See [scope and evidence](delphi-relic-fix.md).
