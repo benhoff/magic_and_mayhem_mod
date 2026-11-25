@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import tarfile
 import shlex
 import subprocess
 
@@ -15,7 +16,7 @@ from original_x86 import PE32
 from rts_controls_launch import ROOT, HASH, stage, authorize, module
 
 RANGES = ((0x40e250,0x40ef00), (0x4132e0,0x413302), (0x414860,0x414890),
-          (0x4eac10,0x4eac9f), (0x4f3320,0x4f4f81), (0x5e178c,0x5e18c8))
+          (0x4eac10,0x4eac9f), (0x537bd0,0x537c69), (0x4f3320,0x4f4f81), (0x5e178c,0x5e18c8))
 
 
 def sha(path):
@@ -32,21 +33,23 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or (ROOT/args.report).exists():
         parser.error('Fresh owned working output and research report required')
     register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
-    ids = {'NP.crowd-destinations', 'HOST.crowd-navigation'}
+    ids = {'NP.crowd-destinations', 'HOST.crowd-navigation', 'NP.crowd-idle-yield', 'HOST.crowd-idle-yield'}
     behaviors = [b for b in register['behaviors'] if b['id'] in ids]
     if len(behaviors) != len(ids):
         raise ValueError('Register both crowd contracts before prospective execution')
-    scenario = next(s for s in register['scenarios'] if s['id'] == 'navigation.crowd-bounded')
+    scenarios = [s for s in register['scenarios'] if s['id'] in ('navigation.crowd-bounded','navigation.idle-yield-bounded')]
     paths = set().union(*(required_sources(b) for b in behaviors))
     sources = {name:sha(ROOT/name) for name in sorted(paths)}
     out.mkdir(parents=True)
+    with tarfile.open(out/'sources.tar.gz','w:gz')as archive:
+        for name in sorted(paths):archive.add(ROOT/name,arcname=name,recursive=False)
     report = dict(schema=1, success=False, sources=sources, commands=[], claims=[
         dict(behavior=b['id'], contract_sha256=behavior_contract(b,{v['id']:v for v in register['builds']}),
-             scenarios={scenario['id']:scenario_contract(scenario)}) for b in behaviors],
+             scenarios={s['id']:scenario_contract(s) for s in scenarios if b['id'] in s['behaviors']}) for b in behaviors],
         scope='Owned policy and progress observations; synthetic i386 adapter; unchanged original '
               'terrain/occupancy/line helpers in an authored private map; guarded PE32 import staging. '
               'Installed pre-update tick bridge preservation and bounded adjacent-route-point occupancy witnesses. '
-              'No live campaign, movement-completion, corridor deadlock or original gameplay-equivalence claim.',
+              'One-shot idle-yield stability/limits/cancellation, exact command-detour CPU/FX preservation, original producer append and diagnostics. No live campaign, movement-completion, corridor deadlock or original gameplay-equivalence claim.',
         live_playtest=False, original_sha256=HASH)
 
     def run(label, argv, guest=False, env=None):
@@ -77,9 +80,12 @@ def main():
         flags = ['clang','-O1','-g','-std=c11','-Wall','-Wextra','-Werror']
         for label, extra in [('native',[]),('sanitized',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
             run(label+'-build',[*flags,*extra,ROOT/'tests/crowd-navigation-test.c',
-                ROOT/'game/navigation/crowd_navigation.c','-o',out/label])
+                ROOT/'game/navigation/crowd_navigation.c',ROOT/'game/navigation/idle_yield.c','-o',out/label])
             environment = dict(os.environ,ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',UBSAN_OPTIONS='halt_on_error=1')
             report[label] = json.loads(run(label,[out/label],env=environment))
+            run(label+'-yield-build',[*flags,*extra,ROOT/'tests/idle-yield-test.c',
+                ROOT/'game/navigation/crowd_navigation.c',ROOT/'game/navigation/idle_yield.c','-o',out/(label+'-yield')])
+            report[label+'-yield'] = json.loads(run(label+'-yield',[out/(label+'-yield')],env=environment))
         run('cmake-configure',['cmake','-S',ROOT/'game/navigation','-B',out/'cmake','-DCMAKE_C_COMPILER=clang'])
         run('cmake-build',['cmake','--build',out/'cmake','--parallel','2'])
         run('ctest',['ctest','--test-dir',out/'cmake','--output-on-failure'])
@@ -91,8 +97,11 @@ def main():
                  '-fno-pie','-nostdlib','-static','-fuse-ld=lld','-Wl,-e,_start,--image-base=0x10000000',
                  '-I',out/'pe32']
         run('policy32-build',[*cross,ROOT/'tests/crowd-navigation-test.c',
-            ROOT/'game/navigation/crowd_navigation.c','-o',out/'policy32'])
+            ROOT/'game/navigation/crowd_navigation.c',ROOT/'game/navigation/idle_yield.c','-o',out/'policy32'])
         report['policy32'] = json.loads(run('policy32',[out/'policy32'],guest=True))
+        run('yield32-build',[*cross,ROOT/'tests/idle-yield-test.c',ROOT/'game/navigation/crowd_navigation.c',
+            ROOT/'game/navigation/idle_yield.c','-o',out/'yield32'])
+        report['yield32'] = json.loads(run('yield32',[out/'yield32'],guest=True))
         parts=[];report['original_fragments']=[]
         for i,(start,end) in enumerate(RANGES):
             data=image.read(start,end-start)
@@ -103,13 +112,15 @@ def main():
         (out/'pe32/original-crowd-helpers.h').write_text(''.join(parts))
         for label,extra in [('adapter',[]),('original-helpers',['-DMNM_CROWD_ORIGINAL_HELPERS'])]:
             run(label+'-build',[*cross,*extra,ROOT/'tests/crowd-navigation-adapter-test.c',ROOT/'tests/crowd-navigation-tick-test.S',
-                ROOT/'game/input/rts_controls.c',ROOT/'game/navigation/crowd_navigation.c','-o',out/label])
+                ROOT/'game/input/rts_controls.c',ROOT/'game/navigation/crowd_navigation.c',ROOT/'game/navigation/idle_yield.c','-o',out/label])
             lines=run(label,[out/label],guest=True).splitlines()
             report[label]=[json.loads(line) for line in lines if line.startswith('{')]
             if len(report[label])!=2 or not all(row['success'] for row in report[label]):
                 raise ValueError('Both existing controls and new adapter fixtures must execute')
         for label,test in [('configuration','test-rts-controls-config.py'),
                            ('trace-reader','test-crowd-navigation-trace.py'),
+                           ('yield-trace-reader','test-crowd-yield-trace.py'),
+                           ('admission-reader','test-crowd-admission-trace.py'),
                            ('launcher','test-native-player-launcher.py')]:
             run(label,['python3','-B',ROOT/'tests'/test])
         # Stage from shared immutable input; do not copy installations or prefixes.
