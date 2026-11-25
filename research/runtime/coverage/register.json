@@ -192288,6 +192288,48 @@
         "Live original-game movement, alternate server keymaps and complete shortcut compatibility remain pending.",
         "Existing shared-input evidence retains original fingerprints and source-drift limitations."
       ]
+    },
+    {
+      "id": "NP.delphi-invisible-relic-theft",
+      "kind": "native_policy",
+      "subsystem": "campaign",
+      "title": "Defer Delphi relic theft consequences while Cornelius is invisible",
+      "scope": "Exact installed Delphi script patch adds a Cornelius CHARACTER trigger with VisibleState IS_VISIBLE to events46,47,48,49,55,57,64,66. Apply to private action/runtime launch copies, preserve passive original observation, source installations and custom mission bytes. Holding a stolen relic after becoming visible remains subject to the original consequence. Full script parsing/scheduling, mission playthrough and current-save repair remain pending.",
+      "original": [],
+      "confidence": "provisional",
+      "implementation": [
+        "tools/delphi_relic_fix.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh"
+      ],
+      "tests": [
+        "tests/test-delphi-relic-fix.py",
+        "tools/test-delphi-visibility-gate.py",
+        "tests/delphi-visibility-gate.c",
+        "tests/delphi-visibility-gate.S"
+      ],
+      "validation_dependencies": [
+        "tools/original_x86.py"
+      ],
+      "documents": [
+        "research/runtime/delphi-relic-fix.md"
+      ],
+      "evidence": [
+        "DELPHI.patch-controls-20261123",
+        "DELPHI.original-visibility-20261123"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live Delphi event scheduling, both relics/return orders, visible/invisible pickups and grace-period transitions remain unvalidated.",
+        "Existing in-mission saves may retain serialized event definitions or hostility; no saved-state repair is implemented.",
+        "Original +0x278 visibility parsing/trigger paths are selected static links only; no whole original function mapping or binary census update is claimed."
+      ]
     }
   ],
   "evidence": [
@@ -442212,6 +442254,56 @@
           "equals": 5
         }
       ]
+    },
+    {
+      "id": "DELPHI.patch-controls-20261123",
+      "kind": "native_integration",
+      "record": "research/runtime/delphi-relic-fix-20261123/patch-tests-01.json",
+      "sha256": "1da99fb32607242f43d125b72a6c5445eb759f341bfc0f89e5318e04c12962d3",
+      "scope": "Six exact patch/private staging/launcher-selection controls only; no live mission.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/tests",
+          "equals": 6
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "DELPHI.original-visibility-20261123",
+      "kind": "isolated_original",
+      "record": "research/runtime/delphi-relic-fix-20261123/visibility-02.json",
+      "sha256": "6070b739e7c0d94ca314207352032297086657567a64a9872116c39776c4fd86",
+      "scope": "Twenty unchanged original64-byte visibility predicate cases in a supplied-register/stack freestanding fixture. No original caller or live mission.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/cases",
+          "equals": 20
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "classifications": [],
@@ -480586,8 +480678,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e.json",
-    "sha256": "e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e"
+    "path": "research/runtime/coverage/source-index-8468838b01c45296ab147e6021bfdf3a9cdde64f7e036960d27b1ad640106306.json",
+    "sha256": "8468838b01c45296ab147e6021bfdf3a9cdde64f7e036960d27b1ad640106306"
   },
   "evidence_applicability": [
     {
@@ -480632,7 +480724,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1.json",
-    "sha256": "943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1"
+    "path": "research/runtime/coverage/evidence-dependencies-55b6ad5504ee0ecab0947ac61da4c54b116e998c2df7027d3b0bc5760b7b2744.json",
+    "sha256": "55b6ad5504ee0ecab0947ac61da4c54b116e998c2df7027d3b0bc5760b7b2744"
   }
 }

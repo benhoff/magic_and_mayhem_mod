@@ -178,6 +178,7 @@ select_runtime_tree() {
         die 'Writable runtime must be a private directory, not an alias of its source'
     GAME_DIR=$runtime_dir
     GAME_EXE="$GAME_DIR/Chaos.exe"
+    python3 -B "$SCRIPT_DIR/delphi_relic_fix.py" "$GAME_DIR"
 }
 
 resolve_runtime() {

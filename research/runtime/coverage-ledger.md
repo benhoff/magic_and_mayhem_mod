@@ -31471,3 +31471,20 @@ the same controls after pinning the pre-fix negative baseline for post-merge
 reproducibility. All36declared inputs are verified on the combined tree; the
 earlier feature result keeps its original tool fingerprint and grants no
 retroactive current-source credit. No physical suspend/live status is promoted.
+
+
+
+
+
+
+
+## Delphi invisible relic theft fix, 2026-11-23
+
+`NP.delphi-invisible-relic-theft` adds the original `VisibleState = IS_VISIBLE`
+trigger condition for Cornelius to Delphi's eight relic accusation/retaliation
+events. Normal launch staging applies the exact script patch to private writable
+copies; passive observation preserves retail scripts. Six patch/staging controls
+and twenty unchanged-original visibility-window cases pass. Full mission event
+scheduling, both return orders and adoption by an existing save remain pending;
+already-saved hostility is not repaired. No whole-mission or live-replacement
+promotion is asserted. See [scope and evidence](delphi-relic-fix.md).
