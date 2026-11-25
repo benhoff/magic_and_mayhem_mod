@@ -11,7 +11,23 @@ Ambiguous named clients, incomplete trees, incompatible geometry, missing frames
 and destroyed targets disable forwarding. Desktop-mode extents are bounded to
 2048 pixels; no decoration size or client offset is guessed.
 
-Click the OpenGL image to focus it. Keyboard scan codes, mouse motion, three
+Click the OpenGL image to focus it. W/A/S/D pan up/left/down/right, alongside
+the arrow keys. Shift preserves panning; Ctrl, Alt and Meta combinations retain
+their original letter keys. This viewport policy replaces the unmodified letter
+shortcuts (including W's original wizard selection). Native menu text fields
+receive ordinary typing. Diagnostic callers can select the legacy letter policy
+with `InputForwarder::setWasdPanning(false)`.
+
+Panning translates both targeted X11 events and Windows polling state to arrows.
+Arrow scan codes come from the target X server's keymap. Each physical press keeps
+its mapping through release, even when modifiers change. An arrow and its WASD
+alias share a held direction until both are released; focus loss, suspension and
+unbinding release every forwarded direction. [Synthetic checks](wasd-map-pan-20261124/input-02.json)
+cover all four directions, modifier handling, overlap, diagonal/repeat input and
+cleanup at DPI scales 1 and 1.5. Actual gameplay movement remains pending; this
+adds a native control policy, not a recovered engine contract.
+
+Other keyboard scan codes, mouse motion, three
 buttons and vertical wheel notches are sent as targeted X11 events. Each event
 translates desktop-frame pixels to the current outer-window coordinates through
 X11, including after window movement. Desktop focus and the physical cursor are

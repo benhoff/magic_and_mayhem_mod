@@ -7,6 +7,7 @@
 #include <QWheelEvent>
 #include <QTemporaryDir>
 #include <QtEndian>
+#include <X11/keysym.h>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -54,6 +55,7 @@ int main(int argc,char** argv){
         require(!state.desktopCoordinates(),"Ordinary client input must retain client-relative coordinates");
         InputForwarder input(viewport,host);input.setTarget(target);input.setState(&state);
         auto stateKey=[&](unsigned key){QFile file(statePath);require(file.open(QIODevice::ReadOnly),"Read input state");file.seek(64+key*4);const auto bytes=file.read(4);return qFromLittleEndian<quint32>(bytes.constData());};
+        input.setWasdPanning(false); // Explicit legacy policy for the original input controls below.
         QPoint mapped;require(viewport.imagePoint({100,0},mapped) && mapped==QPoint(0,0),"Top-left mapping");
         require(viewport.imagePoint({899,599},mapped) && mapped==QPoint(799,599),"Bottom-right mapping");
         auto cursorState=[&]{QFile file(statePath);require(file.open(QIODevice::ReadOnly),"Read cursor state");const auto bytes=file.readAll();return QPoint(int(qFromLittleEndian<quint32>(bytes.constData()+24)),int(qFromLittleEndian<quint32>(bytes.constData()+28)));};
@@ -160,6 +162,51 @@ int main(int argc,char** argv){
         const auto desktopBytes=desktopFile.readAll();require(desktopBytes.left(8)=="MNMINK02" && qFromLittleEndian<quint32>(desktopBytes.constData()+8)==2 && qFromLittleEndian<quint32>(desktopBytes.constData()+40)==1,"Explicit desktop wire identity");
         viewport.resize(1001,601);const auto rect=viewport.imageRect();
         require(viewport.imagePoint(rect.center(),mapped) && mapped==QPoint(400,300),"Resized/high-DPI center");
+        const auto panTarget=create(desktop,800,600);sync();input.setTarget(panTarget);input.setWasdPanning(true);
+        auto panEvent=[&](QEvent::Type type,int qt,quint32 scan,Qt::KeyboardModifiers mods=Qt::NoModifier,bool repeat=false){
+            QKeyEvent event(type,qt,mods,scan,0,0,{},repeat);QApplication::sendEvent(&viewport,&event);
+        };
+        struct PanBinding {int qt;quint32 scan,vk;unsigned symbol;};
+        const PanBinding panBindings[]={{Qt::Key_W,25,38,XK_Up},{Qt::Key_A,38,37,XK_Left},{Qt::Key_S,39,40,XK_Down},{Qt::Key_D,40,39,XK_Right}};
+        for(const auto& binding:panBindings){
+            const auto arrow=host.keycode(binding.symbol);require(arrow!=0,"Arrow must exist in target keymap");
+            for(auto mods:{Qt::NoModifier,Qt::ShiftModifier}){
+                panEvent(QEvent::KeyPress,binding.qt,binding.scan,mods);
+                require(stateKey(binding.vk)&0x80000000u,"WASD must hold corresponding arrow polling state");
+                require(!(stateKey(unsigned(binding.qt))&0x80000000u),"WASD must not trigger original letter shortcut");
+                panEvent(QEvent::KeyRelease,binding.qt,binding.scan);
+                require(!(stateKey(binding.vk)&0x80000000u),"WASD release must clear arrow after modifier change");
+                const auto mappedEvents=events();require(mappedEvents.size()==2&&mappedEvents[0].detail==arrow&&mappedEvents[1].detail==arrow,
+                    "WASD must forward arrow edges to target X server");
+            }
+        }
+        for(auto mods:{Qt::ControlModifier,Qt::AltModifier,Qt::MetaModifier}){
+            panEvent(QEvent::KeyPress,Qt::Key_W,25,mods);
+            require(stateKey(87)&0x80000000u,"Modified letter shortcut must retain original key");
+            panEvent(QEvent::KeyRelease,Qt::Key_W,25);
+            const auto originalEvents=events();require(originalEvents.size()==2&&originalEvents[0].detail==25&&originalEvents[1].detail==25,"Modified letter X11 passthrough");
+        }
+        // Either release order must retain the arrow until both aliases are up.
+        const auto up=host.keycode(XK_Up);
+        for(bool letterFirst:{false,true}){
+            panEvent(QEvent::KeyPress,Qt::Key_W,25);panEvent(QEvent::KeyPress,Qt::Key_Up,up);
+            require(events().size()==1,"Overlapping aliases must emit only one initial press");
+            panEvent(QEvent::KeyRelease,letterFirst?Qt::Key_W:Qt::Key_Up,letterFirst?25:up);
+            require(events().empty()&&(stateKey(38)&0x80000000u),"First alias release must keep arrow held");
+            panEvent(QEvent::KeyRelease,letterFirst?Qt::Key_Up:Qt::Key_W,letterFirst?up:25);
+            const auto released=events();require(released.size()==1&&(released[0].response_type&0x7f)==XCB_KEY_RELEASE&&!(stateKey(38)&0x80000000u),"Last alias release must stop arrow");
+        }
+        panEvent(QEvent::KeyPress,Qt::Key_W,25);panEvent(QEvent::KeyPress,Qt::Key_D,40);
+        panEvent(QEvent::KeyRelease,Qt::Key_W,25,Qt::NoModifier,true);
+        panEvent(QEvent::KeyPress,Qt::Key_W,25,Qt::ControlModifier,true);
+        require((stateKey(38)&stateKey(39)&0x80000000u)!=0,"Diagonal/repeat must retain both arrows with press-time mapping");
+        events();QFocusEvent panLost(QEvent::FocusOut);QApplication::sendEvent(&viewport,&panLost);
+        const auto cleanup=events();require(cleanup.size()==2&&!(stateKey(38)&0x80000000u)&&!(stateKey(39)&0x80000000u),"Focus loss must release both panning directions");
+        panEvent(QEvent::KeyPress,Qt::Key_S,39);events();input.suspend(true);
+        require(events().size()==1&&!(stateKey(40)&0x80000000u),"Suspension must stop panning");input.suspend(false);
+        panEvent(QEvent::KeyPress,Qt::Key_A,38);events();input.setTarget(0);
+        require(events().size()==1&&!(stateKey(37)&0x80000000u),"Unbinding must stop panning");input.setTarget(panTarget);
+        input.setTarget(0);xcb_destroy_window(connection,panTarget);sync();
         input.setState(nullptr);
         if(argc==2){
             InputState fixture;const auto fixturePath=stateDirectory.filePath("fixture.bin");

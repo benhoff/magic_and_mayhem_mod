@@ -19,6 +19,7 @@ public:
     QVector<xcb_window_t> desktops(const QSet<xcb_window_t>& excluded) const;
     bool exists(xcb_window_t window) const;
     bool lowerDesktop(xcb_window_t window) const;
+    uint8_t keycode(xcb_keysym_t symbol) const;
     bool descendantOf(xcb_window_t window,xcb_window_t ancestor) const;
     xcb_window_t inputWindow(xcb_window_t desktop,QSize size) const;
     // A desktop-sized native frame may contain a smaller decorated game window.

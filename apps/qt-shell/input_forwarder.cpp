@@ -2,6 +2,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
+#include <X11/keysym.h>
 
 namespace {
 uint8_t button(Qt::MouseButton value){
@@ -23,6 +24,14 @@ unsigned virtualKey(const QKeyEvent& key){
     case Qt::Key_QuoteLeft:case Qt::Key_AsciiTilde:return 0xc0;case Qt::Key_BracketLeft:case Qt::Key_BraceLeft:return 0xdb;
     case Qt::Key_Backslash:case Qt::Key_Bar:return 0xdc;case Qt::Key_BracketRight:case Qt::Key_BraceRight:return 0xdd;
     case Qt::Key_Apostrophe:case Qt::Key_QuoteDbl:return 0xde;default:return 0;
+    }
+}
+unsigned panKey(const QKeyEvent& key){
+    if(key.modifiers()&(Qt::ControlModifier|Qt::AltModifier|Qt::MetaModifier))return 0;
+    switch(key.key()){
+    case Qt::Key_W:return 38;case Qt::Key_A:return 37;
+    case Qt::Key_S:return 40;case Qt::Key_D:return 39;
+    default:return 0;
     }
 }
 }
@@ -54,15 +63,16 @@ void InputForwarder::constrainPosition(){
 bool InputForwarder::send(uint8_t type,uint8_t detail,uint16_t mask){
     constrainPosition();
     if(host_.sendInput(target_,type,detail,mask,position_,coordinateWindow_))return true;
-    keys_.clear();buttons_.clear();virtualKeys_.clear();wheel_=0;target_=0;
+    keys_.clear();buttons_.clear();virtualKeys_.clear();forwardedKeys_.clear();wheel_=0;target_=0;
     if(state_)state_->clear();
     return false;
 }
 void InputForwarder::release(){
-    const auto keys=keys_,buttons=buttons_;
+    const QSet<uint8_t> keys(forwardedKeys_.cbegin(),forwardedKeys_.cend());
+    const auto buttons=buttons_;
     for(auto key:keys)send(XCB_KEY_RELEASE,key,state({}));
     for(auto b:buttons){send(XCB_BUTTON_RELEASE,b,state({}));buttons_.remove(b);}
-    keys_.clear();buttons_.clear();wheel_=0;
+    keys_.clear();forwardedKeys_.clear();buttons_.clear();wheel_=0;
     virtualKeys_.clear();if(state_){constrainPosition();state_->clear();state_->publish(false,position_,viewport_.frameSize());}
 }
 void InputForwarder::heartbeat(){if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}}
@@ -75,8 +85,27 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
         auto* key=static_cast<QKeyEvent*>(event);const auto code=key->nativeScanCode();
         if(code<8 || code>255)return false;
         if(key->isAutoRepeat() && event->type()==QEvent::KeyRelease)return true;
-        if(event->type()==QEvent::KeyPress){if(send(XCB_KEY_PRESS,uint8_t(code),state(key->modifiers()))){keys_.insert(uint8_t(code));virtualKeys_.insert(uint8_t(code),virtualKey(*key));if(state_ && virtualKey(*key))state_->key(virtualKey(*key),true);}}
-        else if(keys_.contains(uint8_t(code))){send(XCB_KEY_RELEASE,uint8_t(code),state(key->modifiers()));keys_.remove(uint8_t(code));const auto vk=virtualKeys_.take(uint8_t(code));if(state_ && vk)state_->key(vk,virtualKeys_.values().contains(vk));}
+        if(event->type()==QEvent::KeyPress){
+            // Keep the mapping chosen on press until physical release, even if
+            // modifiers change. Resolve arrow codes on the target X server.
+            const auto pan=wasdPanning_?panKey(*key):0;
+            const auto vk=keys_.contains(uint8_t(code))?virtualKeys_.value(uint8_t(code)):(pan?pan:virtualKey(*key));
+            const xcb_keysym_t arrows[]={XK_Left,XK_Up,XK_Right,XK_Down};
+            const auto mapped=keys_.contains(uint8_t(code))?forwardedKeys_.value(uint8_t(code)):
+                pan?host_.keycode(arrows[pan-37]):uint8_t(code);
+            if(!mapped)return true;
+            const bool alreadyHeld=forwardedKeys_.values().contains(mapped);
+            if((alreadyHeld && !keys_.contains(uint8_t(code))) || send(XCB_KEY_PRESS,mapped,state(key->modifiers()))){
+                keys_.insert(uint8_t(code));forwardedKeys_.insert(uint8_t(code),mapped);virtualKeys_.insert(uint8_t(code),vk);
+                if(state_ && vk)state_->key(vk,true);
+            }
+        }else if(keys_.contains(uint8_t(code))){
+            const auto mapped=forwardedKeys_.take(uint8_t(code));
+            const auto vk=virtualKeys_.take(uint8_t(code));keys_.remove(uint8_t(code));
+            // An arrow and its WASD alias may be held together.
+            if(!forwardedKeys_.values().contains(mapped))send(XCB_KEY_RELEASE,mapped,state(key->modifiers()));
+            if(state_ && vk)state_->key(vk,virtualKeys_.values().contains(vk));
+        }
         modifiers(key->modifiers(),key->key());heartbeat();
         event->accept();return true;
     }
