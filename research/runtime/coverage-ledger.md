@@ -32314,3 +32314,14 @@ preparation deadline remain separately retained with limitations. Do not count
 setup or input failure as a pathfinding defect. The existing historical
 applicability archive hash mismatch prevented parent-proof reuse; fresh scoped
 checks replace no old identities and grant no full-corpus audit credit.
+
+### Order-line scrolling synchronization (2026-11-25)
+
+User playtesting exposed independent post-tick camera observation /33ms overlay
+lag. `HOST.creature-order-lines` now observes at actual scene queue entry and
+selects a version2 ring snapshot by exact World generation/session nonce carried
+with the immutable displayed image. Lines paint in the same OpenGL/raster pass.
+Synthetic lag/overwrite/session/peer checks and current builds are separate from
+live captured-pixel, actor-anchor/elevation and full visibility equivalence.
+Historical timer-based proof and other shared renderer claims keep their hashes
+and pending source-drift limits. See [order-line scope](creature-order-lines.md).

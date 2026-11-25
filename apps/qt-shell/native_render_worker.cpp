@@ -81,13 +81,13 @@ bool NativeRenderWorker::create(const QString& path,quint32 session,quint32 vers
 }
 bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
     mnm::render::GpuFrame frame;
-    std::uint64_t serial=0,generation=0;bool recovering=false;
+    std::uint64_t serial=0,generation=0,nonce=0;bool recovering=false;
     {GlViewport::ActivityScope pickup(&viewport_,GlViewport::Activity::RenderStatusPickup);
      {
         std::lock_guard<std::mutex> lock(mutex_);
         normalQuit_=normalQuit;drawAllowed_=drawAllowed;paused_=paused;if(!drawAllowed||paused)performancePreviousPaint_=0;
         status_=published_;frame=std::move(readyFrame_);
-        serial=readySerial_;generation=readyGeneration_;
+        serial=readySerial_;generation=readyGeneration_;nonce=readyNonce_;
         recovering=graphicsRecoveryPending_;
      }
     }
@@ -106,7 +106,7 @@ bool NativeRenderWorker::poll(bool normalQuit,bool drawAllowed,bool paused){
     }
     if(!status_.error.isEmpty())return false;
     if(frame.valid() && !paused && !recovering){
-        viewport_.setGpuFrame(std::move(frame),serial,generation);
+        viewport_.setGpuFrame(std::move(frame),serial,generation,nonce);
         if(frameTrace_.enabled()||(performance_&&performance_->enabled())){
             std::lock_guard<std::mutex> lock(mutex_);guiSerial_=serial;guiGeneration_=generation;
             frameTrace_.recordGui({serial,generation,NativeFrameTrace::now(),0,drawAllowed_,paused_});
@@ -328,7 +328,7 @@ void NativeRenderWorker::run(){
                             {"commands",int(result?result->commands:0)},{"mode",int(result?result->displayMode:0)},
                             {"surface",int(result?result->displaySurface:0)},{"sealed_world",QString::number(result?result->displaySealedGeneration:0)},
                             {"width",frozen.size().width()},{"height",frozen.size().height()}});
-                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readySerial_=exports_;readyGeneration_=uiState.worldOutput?uiState.generation:0;
+                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readySerial_=exports_;readyGeneration_=uiState.worldOutput?uiState.generation:0;readyNonce_=world_->nonce();
                         frameChanged_=false;
                     }else{
                         // Keep the latest completed image pending. A GUI lease

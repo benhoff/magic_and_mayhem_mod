@@ -209,6 +209,6 @@ source order. Explicit asynchronous GPU delivery remains a separate V5 policy.
 See [the live buffer fix](../research/runtime/owned-source-drain-20261113.md).
 
 Selected creatures now show active order lines: cyan for movement, red for attack,
-and green dashes for follow. Lines are clipped to the World view and expire with
-stale observation. [Order-line scope and validation](../research/runtime/creature-order-lines.md)
+and green dashes for follow. Lines are clipped to the World view and paired with its exact displayed
+frame; unavailable/stale matching observation hides them. [Order-line scope and validation](../research/runtime/creature-order-lines.md)
 records the remaining live alignment and queued-order limits.

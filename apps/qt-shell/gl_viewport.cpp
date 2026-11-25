@@ -71,6 +71,7 @@ void GlViewport::paintRaster(QPainter& painter){
     if(frameSize().isEmpty())return;
     painter.setRenderHint(QPainter::SmoothPixmapTransform,scaling_==Scaling::Smooth);
     painter.drawImage(imageRect(),gpuFrame_.valid()?gpuFrame_.raster():frame_);
+    if(frameOverlay && acceptanceGeneration_ && frameNonce_)frameOverlay(painter);
 }
 void GlViewport::paintEvent(QPaintEvent* event){
     if(!raster_){QWidget::paintEvent(event);return;}
@@ -88,8 +89,8 @@ QImage GlViewport::grabFramebuffer(){
 }
 GlViewport::~GlViewport(){if(context()){disconnect(context(),nullptr,this,nullptr);makeCurrent();release();doneCurrent();}}
 void GlViewport::release(){if(texture_)glDeleteTextures(1,&texture_);texture_=0;textureSize_={};vertices_.destroy();vao_.destroy();shader_.removeAllShaders();gpuShader_.removeAllShaders();ready_=false;}
-void GlViewport::setFrame(QImage image){
-    acceptanceLease_=acceptanceGeneration_=0;if(ready_)error_.clear();gpuFrame_={};frame_=image.convertToFormat(QImage::Format_RGBA8888);dirty_=true;
+void GlViewport::setFrame(QImage image,std::uint64_t generation,std::uint64_t nonce){
+    acceptanceLease_=0;acceptanceGeneration_=generation;frameNonce_=nonce;if(ready_)error_.clear();gpuFrame_={};frame_=image.convertToFormat(QImage::Format_RGBA8888);dirty_=true;
     if(acceptance_.enabled() && acceptanceImages_){
         ++acceptanceImage_;
         acceptance_.append("image",{{"image",QString::number(acceptanceImage_)},{"width",frame_.width()},{"height",frame_.height()},
@@ -97,7 +98,7 @@ void GlViewport::setFrame(QImage image){
     }
     if(canvas_)canvas_->update();else update();
 }
-void GlViewport::setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial,std::uint64_t generation){acceptanceLease_=serial;acceptanceGeneration_=generation;if(frame.valid() && raster_!=frame.hasRaster())throw std::runtime_error("Frame transport does not match viewport");if(ready_)error_.clear();gpuFrame_=std::move(frame);frame_={};dirty_=false;if(canvas_)canvas_->update();else update();}
+void GlViewport::setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial,std::uint64_t generation,std::uint64_t nonce){frameNonce_=nonce;acceptanceLease_=serial;acceptanceGeneration_=generation;if(frame.valid() && raster_!=frame.hasRaster())throw std::runtime_error("Frame transport does not match viewport");if(ready_)error_.clear();gpuFrame_=std::move(frame);frame_={};dirty_=false;if(canvas_)canvas_->update();else update();}
 QRect GlViewport::physicalImageRect() const{
     if(frameSize().isEmpty())return {};
     const double ratio=devicePixelRatioF();
@@ -199,6 +200,7 @@ void GlViewport::paintGL(){
     vao_.bind();glDrawArrays(GL_TRIANGLE_STRIP,0,4);vao_.release();shader.release();
     if(gpuFrame_.valid())try {gpuFrame_.samplingComplete();}
     catch(const std::exception& e){acceptance_.fail("GPU paint failed");error_=QString::fromUtf8(e.what());if(recoverGraphics && recoverGraphics())error_.clear();return;}
+    if(frameOverlay && acceptanceGeneration_ && frameNonce_){QPainter painter(canvas_);frameOverlay(painter);}
     if(acceptance_.enabled() && (gpuFrame_.valid() || (acceptanceImages_ && !frame_.isNull()))){
         QImage observed(width,height,QImage::Format_RGBA8888);
         {HostTimingTrace readback("acceptance-readback");glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,observed.bits());}

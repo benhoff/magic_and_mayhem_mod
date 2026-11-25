@@ -2,7 +2,6 @@
 #include "gl_viewport.hpp"
 #include <QApplication>
 #include <QEventLoop>
-#include <QKeyEvent>
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -12,46 +11,58 @@ namespace {
 unsigned checks=0;
 void check(bool v,const char* message){if(!v)throw std::runtime_error(message);++checks;}
 void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
-bool coloured(QColor c,unsigned kind){return c.alpha()>80&&(kind==1?c.blue()>c.red()+60:kind==2?c.red()>c.green()+60:c.green()>c.red()+50);}
+bool coloured(QColor c,unsigned kind){return kind==1?c.blue()>c.red()+60:kind==2?c.red()>c.green()+60:c.green()>c.red()+50;}
 }
 int main(int argc,char** argv){
+ QSurfaceFormat format;format.setVersion(3,3);format.setProfile(QSurfaceFormat::CoreProfile);QSurfaceFormat::setDefaultFormat(format);
  QApplication app(argc,argv);
  try{
-  QTemporaryDir dir;OrderLinesChannel channel;check(channel.create(dir.filePath("orders")),"create channel");
+  QTemporaryDir dir;OrderLinesChannel channel;check(channel.create(dir.filePath("orders")),"create ring");
   QFile writer(dir.filePath("orders"));check(writer.open(QIODevice::ReadWrite),"open peer");
-  auto* p=reinterpret_cast<unsigned*>(writer.map(0,MNM_ORDER_LINES_BYTES));check(p,"map peer");
-  auto publish=[&](unsigned w=640,unsigned h=480){
-   p[4]+=1;for(unsigned i=5;i<MNM_ORDER_LINES_WORDS;++i)p[i]=0;
+  auto* root=reinterpret_cast<unsigned*>(writer.map(0,MNM_ORDER_FRAMES_BYTES));check(root,"map peer");
+  constexpr std::uint64_t nonce=0x123456780000004dull;
+  auto slot=[&](std::uint64_t generation){return root+MNM_ORDER_FRAMES_HEADER+(generation%MNM_ORDER_FRAMES_SLOTS)*MNM_ORDER_FRAME_WORDS;};
+  auto publish=[&](std::uint64_t generation,int offset=0,unsigned kind=1,unsigned w=640,unsigned h=480){
+   auto* p=slot(generation);p[4]+=1;for(unsigned i=5;i<MNM_ORDER_FRAME_WORDS;++i)p[i]=0;
    p[5]=1;p[6]=7;p[7]=1;p[8]=w;p[9]=h;p[12]=w;p[13]=h-80;p[16]=w;p[17]=h-80;p[25]=w;p[26]=h-80;
-   p[32]=1;p[33]=1;p[34]=100;p[35]=100;p[36]=300;p[37]=100;p[4]+=1;
+   p[29]=unsigned(generation);p[30]=unsigned(generation>>32);p[31]=unsigned(nonce);p[32]=unsigned(nonce>>32);
+   p[36]=1;p[37]=kind;p[38]=100+offset;p[39]=100;p[40]=300+offset;p[41]=100;p[4]+=1;
   };
-  check(!channel.read(),"unpublished unavailable");publish();check(channel.read()->lines.size()==1,"valid publication");
-  p[4]|=1;check(!channel.read(),"torn refuses");p[4]+=1;
-  p[29]=1;check(!channel.read(),"reserved refuses");p[29]=0;
-  p[32]=257;check(!channel.read(),"slot refuses");p[32]=1;
-  p[33]=4;check(!channel.read(),"kind refuses");p[33]=1;
-  p[7]=2;for(unsigned i=0;i<6;++i)p[38+i]=p[32+i];check(!channel.read(),"duplicate refuses");publish();
-  p[38]=1;check(!channel.read(),"unused rows refuse");publish();
-  check(channel.read().has_value(),"fresh interval begins");wait(280);check(!channel.read(),"stale expires");publish();
+  check(!channel.read(1,nonce),"unpublished unavailable");publish(1);check(channel.read(1,nonce)->lines.size()==1,"exact identity available");
+  check(!channel.read(2,nonce)&&!channel.read(1,nonce+1)&&!channel.read(0,nonce),"other generation/session/zero refused");
+  auto* p=slot(1);p[4]|=1;check(!channel.read(1,nonce),"torn refuses");p[4]+=1;
+  p[33]=1;check(!channel.read(1,nonce),"reserved refuses");p[33]=0;
+  p[36]=257;check(!channel.read(1,nonce),"slot refuses");p[36]=1;
+  p[37]=4;check(!channel.read(1,nonce),"kind refuses");p[37]=1;
+  p[7]=2;for(unsigned i=0;i<6;++i)p[42+i]=p[36+i];check(!channel.read(1,nonce),"duplicate refuses");publish(1);
+  p[42]=1;check(!channel.read(1,nonce),"unused rows refuse");publish(1);
+  check(channel.read(1,nonce).has_value(),"fresh interval begins");wait(280);check(!channel.read(1,nonce),"stale expires");publish(1);
   GlViewport viewport;viewport.resize(960,800);viewport.show();viewport.activateWindow();viewport.setFocus();wait(100);
-  QImage frame(640,480,QImage::Format_RGB32);frame.fill(Qt::black);viewport.setFrame(frame);wait(120);
-  OrderLinesOverlay overlay(viewport);overlay.state=[&]{return channel.read();};publish();overlay.refresh();
-  check(overlay.isVisible(),"selected active order visible");check(overlay.testAttribute(Qt::WA_TransparentForMouseEvents)&&overlay.focusPolicy()==Qt::NoFocus,"overlay passes input");
-  auto pixels=[&]{QImage image(overlay.size(),QImage::Format_ARGB32_Premultiplied);image.fill(Qt::transparent);overlay.render(&image);return image;};
-  auto point=[&](int x,int y){auto r=viewport.imageRect();return QPoint(qRound(r.left()+x*r.width()/640),qRound(r.top()+y*r.height()/480));};
-  for(unsigned kind=1;kind<=3;++kind){publish();p[33]=kind;overlay.refresh();auto image=pixels();auto middle=point(200,100);bool found=false;
-   for(int x=-4;x<=4;++x)for(int y=-3;y<=3;++y)found|=coloured(image.pixelColor(middle+QPoint(x,y)),kind);
-   check(found,"scaled line has order colour");
-   const auto end=point(300,100);unsigned marked=0;for(int x=-9;x<=9;++x)for(int y=-9;y<=9;++y)marked+=coloured(image.pixelColor(end+QPoint(x,y)),kind);check(marked>12,"endpoint marker painted");
-  }
-  publish();p[35]=450;p[37]=450;overlay.refresh();auto image=pixels();check(image.pixelColor(point(200,450)).alpha()==0,"HUD clipped");
-  publish();overlay.refresh();QKeyEvent key(QEvent::KeyPress,Qt::Key_Left,Qt::NoModifier);QApplication::sendEvent(&viewport,&key);overlay.refresh();check(!overlay.isVisible(),"camera input invalidates old sequence");publish();overlay.refresh();check(overlay.isVisible(),"new publication restores line");
-  publish(800,600);overlay.refresh();check(!overlay.isVisible(),"canvas mismatch hides");
-  frame=QImage(800,600,QImage::Format_RGB32);frame.fill(Qt::black);viewport.setFrame(frame);wait(80);publish(800,600);overlay.refresh();check(overlay.isVisible(),"800 canvas accepted");
-  viewport.resize(800,600);wait(50);publish(800,600);overlay.refresh();check(overlay.geometry()==viewport.rect(),"resize follows viewport");
-  publish(800,600);p[7]=0;for(unsigned i=32;i<MNM_ORDER_LINES_WORDS;++i)p[i]=0;overlay.refresh();check(!overlay.isVisible(),"deselection hides");
-  publish(800,600);overlay.refresh();wait(280);overlay.refresh();check(!overlay.isVisible(),"stale UI hides");
-  writer.unmap(reinterpret_cast<uchar*>(p));channel.close();check(!channel.read(),"closed unavailable");
-  std::printf("{\"success\":true,\"checks\":%u}\n",checks);return 0;
+  OrderLinesOverlay overlay(viewport);overlay.state=[&](auto generation,auto session){return channel.read(generation,session);};
+  auto frame=[&](std::uint64_t generation,int offset=0,unsigned w=640,unsigned h=480){
+   QImage image(int(w),int(h),QImage::Format_RGB32);image.fill(Qt::black);
+   {QPainter painter(&image);painter.fillRect(97+offset,97,7,7,Qt::white);}viewport.setFrame(image,generation,nonce);
+  };
+  auto pixels=[&]{viewport.repaint();auto image=viewport.grabFramebuffer();check(viewport.error().isEmpty()&&!image.isNull(),"paint succeeded");return image;};
+  auto point=[&](int x,int y){const auto r=viewport.imageRect();const auto ratio=viewport.devicePixelRatioF();return QPoint(qRound((r.left()+x*r.width()/viewport.frameSize().width())*ratio),qRound((r.top()+y*r.height()/viewport.frameSize().height())*ratio));};
+  auto lineAt=[&](const QImage& image,int x,int y,unsigned kind){bool found=false;auto middle=point(x,y);for(int dx=-4;dx<=4;++dx)for(int dy=-3;dy<=3;++dy)found|=coloured(image.pixelColor(middle+QPoint(dx,dy)),kind);return found;};
+  frame(1);wait(100);
+  for(unsigned kind=1;kind<=3;++kind){publish(1,0,kind);auto image=pixels();check(lineAt(image,200,100,kind),"same-paint scaled line colour");
+   const auto end=point(300,100);unsigned marked=0;for(int x=-9;x<=9;++x)for(int y=-9;y<=9;++y)marked+=coloured(image.pixelColor(end+QPoint(x,y)),kind);check(marked>12,"endpoint marker painted");}
+  publish(1);p=slot(1);p[39]=450;p[41]=450;check(!lineAt(pixels(),200,450,1),"HUD clipped");
+  // Reproduce camera motion: newer observations must never move an old image's
+  // arrow, and a newly picked-up image must not wait for a timer or swap.
+  publish(1);publish(2,180);frame(1);auto image=pixels();check(lineAt(image,150,100,1)&&!lineAt(image,430,100,1),"new observation cannot lead displayed character");
+  frame(2,180);image=pixels();check(lineAt(image,430,100,1)&&!lineAt(image,150,100,1),"new frame and arrow move together immediately");
+  frame(3,50);check(!lineAt(pixels(),200,100,1),"missing frame never reuses previous arrow");publish(3,50);check(lineAt(pixels(),200,100,1),"late matching observation paints on same image");
+  publish(1+MNM_ORDER_FRAMES_SLOTS,100);frame(1);check(!lineAt(pixels(),200,100,1),"ring overwrite hides old identity");
+  const std::uint64_t large=(1ull<<32)+5;publish(large);frame(large);check(lineAt(pixels(),200,100,1),"64-bit generation/session matching");
+  publish(large);{QImage unidentified(640,480,QImage::Format_RGB32);unidentified.fill(Qt::black);viewport.setFrame(unidentified);}check(!lineAt(pixels(),200,100,1),"unidentified image clears decoration");
+  publish(4,0,1,800,600);frame(4);check(!lineAt(pixels(),200,100,1),"canvas mismatch hides");frame(4,0,800,600);check(lineAt(pixels(),200,100,1),"800 canvas accepted");
+  viewport.resize(800,600);publish(4,0,1,800,600);check(lineAt(pixels(),200,100,1),"resize follows painted image");
+  auto* f=slot(4);f[4]+=1;f[7]=0;for(unsigned i=36;i<MNM_ORDER_FRAME_WORDS;++i)f[i]=0;f[4]+=1;check(!lineAt(pixels(),200,100,1),"deselection clears within its frame");
+  publish(4,0,1,800,600);check(lineAt(pixels(),200,100,1),"fresh frame visible");wait(280);check(!lineAt(pixels(),200,100,1),"stale packet hidden");
+  writer.unmap(reinterpret_cast<uchar*>(root));channel.close();check(!channel.read(4,nonce),"closed unavailable");
+  std::printf("{\"success\":true,\"checks\":%u,\"same_paint_frame_pairing\":true}\n",checks);return 0;
  }catch(const std::exception& e){std::fprintf(stderr,"%s\n",e.what());return 1;}
 }

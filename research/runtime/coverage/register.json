@@ -193226,7 +193226,8 @@
         "protocols/include/mnm/idle_creatures_v1.h",
         "runtime/menu/order_lines.h",
         "protocols/include/mnm/order_lines_v1.h",
-        "runtime/combat-observe/geometry.h"
+        "runtime/combat-observe/geometry.h",
+        "protocols/include/mnm/order_lines_v2.h"
       ],
       "evidence": [
         "COBS.synthetic-20261125",
@@ -193237,7 +193238,8 @@
         "HOST.combat-native-combined-controls-20261125",
         "COBS.order-lines-combined-20261125",
         "HOST.combat-geometry-controls-20261125",
-        "HOST.combat-geometry-combined-controls-20261125"
+        "HOST.combat-geometry-combined-controls-20261125",
+        "COBS.order-frame-sync-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -194395,7 +194397,7 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Selected creature active-order lines",
-      "scope": "Read-only pinned No-CD World observation of selected living owned actors: current move cell centre, visible-age-guarded attack/follow target, unchanged original camera projection entry, bounded camera/map/pool/order snapshots and numeric sidecar. Native transparent Qt overlay clips/scales distinct lines/end markers to World; clears unavailable, stale, inactive, mismatched canvas or input-invalidated publications. Active orders only, no queued chains, route/pathfinder or wrapped shortest-path claim. Synthetic projection peer and native UI/channel/PE32 builds only; no new original comparison, live campaign, full visibility or exact displayed-frame pairing proof.",
+      "scope": "Read-only pinned No-CD selected living owned actor current move/attack/follow observation at actual scene World queue entry. A version2 bounded ring binds projected endpoints to exact uint64 World generation and session nonce; Menu optional numeric peer preserves LastError and adds no tick/order. Native viewport carries that identity with its immutable image and paints lines in the same OpenGL/raster paint pass, selecting only matching ring data. No independent timer/latest-snapshot fallback. Synthetic camera-motion/frame-lag/overwrite/session and read-only/peer tests, worker/UI regressions and production native/Menu/Scene builds only; live visibility/pose/elevation transitions and original projection/body equivalence remain unvalidated. Queued chains/pathfinder routes omitted.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -194411,12 +194413,17 @@
         "apps/qt-shell/order_lines_overlay.cpp",
         "apps/qt-shell/live_menu_session.hpp",
         "apps/qt-shell/live_menu_session.cpp",
-        "apps/qt-shell/main.cpp"
+        "apps/qt-shell/main.cpp",
+        "protocols/include/mnm/order_lines_v2.h",
+        "runtime/scene/order_lines_frame.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/canvas_producers.c"
       ],
       "tests": [
         "tests/order-lines-observation-test.c",
         "tests/order-lines-test.cpp",
-        "tools/test-order-lines.py"
+        "tools/test-order-lines.py",
+        "tests/order-lines-frame-peer-test.c"
       ],
       "validation_dependencies": [
         "tests/rts-controls-freestanding32.h",
@@ -194428,10 +194435,18 @@
         "tools/coverage_claims.py",
         "tools/coverage_evidence.py",
         "tests/idle-creatures-test.cpp",
-        "tests/menu-startup-resources-test.cpp"
+        "tests/menu-startup-resources-test.cpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/qt-shell/native_render_target.hpp",
+        "tools/build-scene-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tests/native-render-worker-test.cpp"
       ],
       "evidence": [
-        "HOST.creature-order-lines.bounded-20261125"
+        "HOST.creature-order-lines.bounded-20261125",
+        "HOST.creature-order-lines.frame-sync-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194441,7 +194456,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Live camera/selection/elevation and fast-scroll alignment, exact presented-frame pairing, complete foreign-target visibility/occlusion and unusual noncanonical coordinates remain unvalidated. Queued chains and spell targets are not implemented. No new original function-body coverage or renewal of broader rendering/engine proof."
+        "Live complete foreign-target visibility/occlusion, actor sprite anchor/flight/elevation transitions and original projection equivalence remain unvalidated. Synthetic same-paint generation/session pairing does not claim physical scanout or live captured-pixel equivalence. Missing/overwritten/stale/unidentified frame data hides rather than using another frame. Queued chains and spell targets remain unimplemented. Historical timer-based evidence retains its original source/scope identity."
       ]
     },
     {
@@ -446397,6 +446412,52 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-order-lines.frame-sync-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic World queue-entry numeric peer, guarded actor observation and V2 generation/session ring; actual native viewport camera-shift tests keep old arrows on old images, move new arrows on new images without a timer, and hide unavailable/overwritten/mismatched identities. Normal/fractional-DPI OpenGL and raster paint paths, native worker/idle/startup regressions, native/Menu/Scene builds. No original game or live captured-pixel/visibility validation.",
+      "record": "research/runtime/order-lines-frame-sync-final-20261125.json",
+      "sha256": "9e79e50f990889a8425d3a102ab040162802f3902b960e6dad4ff3ef643c41d2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "COBS.order-frame-sync-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic byte-addressed engine memory: two large attackers targeting one enemy, coherent actor fields, hostile trigger, bounds, failures, source immutability, duplicate/reset/discontinuity handling and512-frame limit. Normal/sanitized bytes agree; strict parser damage/truncation/footer and passive-original/resident-native launch admission tests, original-profile regressions, actual PE32 observer compile. No original game or live capture.",
+      "record": "research/runtime/combat-observe-order-frame-sync-20261125.json",
+      "sha256": "204a77a7132a76d288db7fcd070cbb8d40b8dfbff6f80f76a540f8a4e726fdaa",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483097,7 +483158,8 @@
         "HOST.combat-native-combined-controls-20261125",
         "COBS.order-lines-combined-20261125",
         "HOST.combat-geometry-controls-20261125",
-        "HOST.combat-geometry-combined-controls-20261125"
+        "HOST.combat-geometry-combined-controls-20261125",
+        "COBS.order-frame-sync-20261125"
       ]
     },
     {
@@ -483201,17 +483263,19 @@
     {
       "id": "hosting.creature-order-lines",
       "level": "preview",
-      "scope": "Synthetic read-only current move/attack/follow observation with explicit projection peer, owner/visibility/context/snapshot guards and max256; native Qt numeric sidecar, coloured/end-marked clipped/scaled lines, stale/input/deselection clearing at normal/fractional DPI, full shell and PE32 builds. No original game or exact frame-pairing/live visibility validation.",
+      "scope": "Synthetic World queue-entry numeric peer, guarded actor observation and V2 generation/session ring; actual native viewport camera-shift tests keep old arrows on old images, move new arrows on new images without a timer, and hide unavailable/overwritten/mismatched identities. Normal/fractional-DPI OpenGL and raster paint paths, native worker/idle/startup regressions, native/Menu/Scene builds. No original game or live captured-pixel/visibility validation.",
       "behaviors": [
         "HOST.creature-order-lines"
       ],
       "tests": [
         "tests/order-lines-observation-test.c",
         "tests/order-lines-test.cpp",
-        "tools/test-order-lines.py"
+        "tools/test-order-lines.py",
+        "tests/order-lines-frame-peer-test.c"
       ],
       "evidence": [
-        "HOST.creature-order-lines.bounded-20261125"
+        "HOST.creature-order-lines.bounded-20261125",
+        "HOST.creature-order-lines.frame-sync-20261125"
       ]
     },
     {
@@ -485061,8 +485125,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-38a73246379a22eede6e32b9cc70faa27d9165351cb3384a70b247cf1741a871.json",
-    "sha256": "38a73246379a22eede6e32b9cc70faa27d9165351cb3384a70b247cf1741a871"
+    "path": "research/runtime/coverage/source-index-d4729be8e30238feea9921a9977f77325aae7a3567141e62baf5a349295b7894.json",
+    "sha256": "d4729be8e30238feea9921a9977f77325aae7a3567141e62baf5a349295b7894"
   },
   "evidence_applicability": [
     {
@@ -485107,7 +485171,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-22e62e2f10af77d3a9313e8029f8f0cf3715dd1e1135a5a99745cc5e7b50569d.json",
-    "sha256": "22e62e2f10af77d3a9313e8029f8f0cf3715dd1e1135a5a99745cc5e7b50569d"
+    "path": "research/runtime/coverage/evidence-dependencies-2cdaa75b187e2463c0f2c569b1684f408f0af072d0bd97dff614a221e00a734f.json",
+    "sha256": "2cdaa75b187e2463c0f2c569b1684f408f0af072d0bd97dff614a221e00a734f"
   }
 }
