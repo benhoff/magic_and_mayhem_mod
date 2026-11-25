@@ -32157,3 +32157,116 @@ from live camera/elevation/visibility transitions and exact displayed-frame
 pairing, which remain pending. Queued chains/pathfinding routes are omitted.
 See [scope](creature-order-lines.md). Existing claims retain their historical
 source identities; shared callback/session edits do not renew parent proof.
+
+
+
+### Frozen combat geometry and retained native replay (2026-11-25)
+
+`NP.combat-geometry-replay` adds optional passive geometry capture plus an offline
+legacy adapter to the unchanged combat-position allocator. Understanding remains
+partial, implementation scoped, integration headless, comparison/replacement none.
+It is intentional native replay policy composed with existing recovered contracts;
+no recovered engine function is modified and no crowd travel/order adapter changes.
+
+New `MNMCGM01` packets at sequences1,64,78,79,80,128,256,512 bind exact actor rows
+to the complete combat trace, canonical map offsets/cells, referenced terrain and
+actual owner/hostility at the settled engine-thread point.32MiB packet/64MiB file
+bounds, identity/table/actor rereads, byte checksums and strict completion/pairing
+guards reject unusable inputs. The separate geometry opt-in defaults off; inherited
+paths and stale files refuse admission. No game helper calls occur in capture.
+
+The adapter composes full footprint validity/support/occupancy/movement and the
+original50bd60 directional4f4ba0 diagonal probe. Source review of the existing
+`AI.native-diagonal-melee-reach` contract caught its dedicated1,1,1,3,0,0,0 parameters;
+substituting the attacker footprint was corrected before live acquisition and has
+a regression. Source-hash-matching uncommitted prototype source survives as SQLite
+artifacts alongside controls01..04; only final controls05 supports current claims.
+Same-layer8-neighbor BFS certifies each returned frozen step sequence with recovered
+movement admission and extra fixed peer-current/next footprint reservations. Budget
+refusal means unproven, not unreachable. Type17 ordinary nonmoving melee subsets
+only, widths1/2/heights1..5, stationary same-layer target and fitting ground geometry.
+All allocations use previous=nullptr and explicitly local evaluation tokens; no
+observed continuity is treated as an authoritative lifetime generation or order.
+
+`CGEOM.controls-20261125`: normal/ASan/UBSan collector and replay builds pass1577
+collector fixture assertions and11 Python cases, including actual allocator/new
+assignments, independent voxel/path checks, partial/corrupt/cross-snapshot refusal,
+trailing-footprint obstruction, dedicated diagonal probe, profile/motion/layer
+exclusions, zero route budget and fresh-output admission. Compiled source closure
+is checked; tested executables/fixtures/logs are retained through SQLite. Fresh
+`HOST.combat-geometry-controls-20261125` additionally passes the543 actor collector
+assertions in normal/sanitized builds,20 Python controls,11 Qt policy cases, four
+actual Qt staging cases plus movie, and current PE32 observer build. Full Qt shell
+and startup test build from the owned source.
+
+Fresh native acquisition/physical-input records `combat-geometry-live01-20261125.json`
+and `combat-geometry-case01-20261125.json` qualify the same five width2 type17 order
+over512 complete updates,489 stationary-target intervals, zero rejected combat
+frames and eight geometry packets with no rejection/budget refusal. Original
+manifests pass before/after. `HOST.combat-geometry-live-20261125` binds the current
+complete HOST runtime/input/control closure. Later offline-only analysis/control
+changes use retained-data checks rather than recollection; exact boundaries, source
+drift and paired artifact hashes are in `combat-geometry-native-replay-binding-ready-20261125.json`.
+No applicability waiver is claimed: the parent planning tool failed while opening
+an unrelated applicability archive (retained failure report); newly needed geometry
+was collected, and all consumed current capture/replay payloads are verified.
+
+`CGEOM.retained-native-20261125` and its sanitized counterpart replay those bytes
+with identical results. First-frame stationarity and target motion at64/512 refuse
+admission. Five stationary target cases remain; three have no eligible attackers,
+and two run the allocator: one holding position at128 and two at256. The latter
+units hold distinct valid footprints despite sharing original chosen goal80,22,6.
+There are16 positive candidate route certificates,13 with nontrivial step paths,
+under the frozen occupancy policy. No new approach assignment was needed in these
+live-input allocations. Synthetic tests establish the new-assignment branch only.
+This is not whole-pack, moving-target, route-optimality, simultaneous execution,
+original oracle equivalence, retention-across-orders, timing or live improvement proof.
+
+Slot5 again leaves explicit attack at79 with the same observed enemy reference.
+At78 it has completed route cursor7/count7, action15, phase1 and cooldown0; at79
+behavior1/action1 and cleared route state. The static review in `combat-geometry-state-exit-review-20261125.json` binds the
+reviewed source hashes. The recovered `continueCreatureRoute`
+case3 in `reconstruction/creature-ai/route_execution.cpp` can reset after a failed
+request; these prerequisites match the sample. The direct invalid/dead-target exit
+in `targetAttackBehavior` is not supported by an observed target death here. These
+are static candidate paths, not a captured causal branch: the request result and
+control flow were not observed, and slot continuity is not lifetime identity.
+Authoritative branch capture, live command integration and dense/moving cohorts
+remain separate milestones.
+
+### Combat geometry combined order-line source acceptance (2026-11-25)
+
+Combined master a56197df60f532da9f84c87fd3f5f1f516130a2e with feature
+c702a2aacd15fb757be5e36f34e61463d7ba9977. Source merged cleanly. Shared trace-only
+record dependencies/evidence were reviewed additively, feature gap clarification
+preserved, and exact parent identities recorded in the combined-record-review
+report; append-only ledger/journal union and committed-history review grant no
+execution credit. Combined source census/dependency accounting is regenerated.
+The complete HOST compiled closure now includes actual new Qt order-line files.
+
+Fresh combined normal/ASan/UBSan geometry controls pass1577 collector assertions
+and11 Python cases; native controls pass543 normal/sanitized actor assertions,20
+Python checks,11 Qt policy cases, four actual Qt startup cases plus movie and
+current PE32 build. Full Qt host/startup/order-line/idle targets build. All three
+focused CTests pass. Logs and actual tested executables survive in SQLite.
+
+New combined capture performs one hover-verified physical attack by the same five
+width2 type17 units:512 complete updates,358 stationary-target intervals, zero
+rejected frames and eight geometry packets without rejection/budget refusal.
+Original manifests pass before/after; all acquisition source hashes and component
+contracts remain current. `combat-geometry-combined-binding-20261125.json` verifies
+the exact trace/geometry artifact joins and normal/sanitized replay agreement.
+
+Five admitted stationary-target cases each run an independent holding allocation
+for slot9. Other members are excluded for movement/layer/state restrictions. There
+are45 positive candidate route certificates,40 nontrivial. Original chosen goal
+79,25,8 differs from the admitted current fighting position79,24,6. These are frozen
+geometry observations, not a whole-pack plan, new live approach assignment, stable
+plan retention or movement improvement. Counts differ from the feature capture;
+no deterministic scheduling, performance or counter-matching claim is made.
+
+Slot5 again changes3->1 at79 with the same target and the route-completion/phase1
+pattern; slot9 additionally changes3->1 at382 after phase2, retaining the same
+observed target. Their request returns/control-flow reasons were not captured.
+The narrower static candidate review remains a hypothesis. No crowd-travel code,
+orders, attack timing/damage, live allocation or recovered helper body is changed.

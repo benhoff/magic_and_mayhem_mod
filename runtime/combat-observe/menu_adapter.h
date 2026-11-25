@@ -1,5 +1,25 @@
 /* Included only by the existing menu observer. No additional hook sites. */
 #include "capture.h"
+#include "geometry.h"
+static int combat_trace_read(void*,u32,void*,u32);
+static HANDLE combat_geometry_file;
+static u8* combat_geometry_buffer;
+static u32 combat_geometry_records,combat_geometry_attempts,combat_geometry_rejected,combat_geometry_bytes,combat_geometry_budget;
+static int combat_discovery_write(HANDLE*,const u32*,u32);
+static void combat_geometry_close(u32 reason){
+    u32 end[16]={3,combat_geometry_records,combat_geometry_attempts,reason,combat_geometry_rejected,combat_geometry_budget,0,0,0,0,0,0,0,0,0,0};
+    combat_discovery_write(&combat_geometry_file,end,16);
+    if(combat_geometry_file){CloseHandle(combat_geometry_file);combat_geometry_file=0;}
+}
+static void combat_geometry_sample(const u32* frame){
+    if(!combat_geometry_file||!mnm_geometry_due(frame[1]))return;
+    ++combat_geometry_attempts;
+    unsigned bytes=mnm_geometry_capture(combat_trace_read,0,frame,combat_geometry_buffer,MNM_GEOMETRY_PACKET_LIMIT);
+    if(!bytes){++combat_geometry_rejected;return;}
+    if(bytes>MNM_GEOMETRY_FILE_LIMIT-128-combat_geometry_bytes){++combat_geometry_budget;return;}
+    if(!combat_discovery_write(&combat_geometry_file,(const u32*)combat_geometry_buffer,bytes/4)){combat_geometry_close(3);return;}
+    combat_geometry_bytes+=bytes;++combat_geometry_records;
+}
 static MnmCombatCapture combat_capture_state;
 static HANDLE combat_trace_file;
 static u32 combat_trace_thread,combat_trace_failed;
@@ -21,6 +41,7 @@ static int combat_trace_write(const u32* words,u32 count) {
     }return 1;
 }
 static void combat_trace_close(u32 reason) {
+    combat_geometry_close(reason);
     combat_discovery_close(reason==3?3:2);
     if(!combat_trace_file)return;
     u32 footer[16]={3,combat_capture_state.frames,combat_capture_state.epoch,reason,
@@ -50,6 +71,16 @@ static int combat_trace_open(void) {
     if(combat_context_file==(HANDLE)-1){combat_context_file=0;return 0;}
     u32 context_header[16]={0x434d4e4d,0x31305843,1,128,0x40209ca7,512,0,0,0,0,0,0,0,0,0,0};
     if(!WriteFile(combat_context_file,context_header,64,&wrote,0)||wrote!=64)return 0;
+    n=GetEnvironmentVariableA("MNM_COMBAT_GEOMETRY",path,sizeof(path));
+    if(n){
+        if(n>=sizeof(path))return 0;
+        combat_geometry_buffer=VirtualAlloc(0,MNM_GEOMETRY_PACKET_LIMIT,0x3000,4);
+        if(!combat_geometry_buffer)return 0;
+        combat_geometry_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+        if(combat_geometry_file==(HANDLE)-1){combat_geometry_file=0;return 0;}
+        u32 geometry_header[16]={0x434d4e4d,0x31304d47,1,16,8,12,0x164,0x40209ca7,64,32,0,0,0,0,0,0};
+        if(!combat_discovery_write(&combat_geometry_file,geometry_header,16))return 0;
+    }
     combat_discovery_state.started=1;return 1;
 }
 static int combat_discovery_write(HANDLE* file,const u32* words,u32 count) {
@@ -113,7 +144,7 @@ static void combat_trace_sample(void* object) {
         combat_capture_state.discontinuous=1;combat_discovery_state.discontinuous=1;return;
     }
     unsigned count=mnm_combat_capture(&combat_capture_state,combat_trace_read,0,thread,GetTickCount());
-    if(count)combat_trace_write(combat_capture_state.words,count);
+    if(count){combat_trace_write(combat_capture_state.words,count);combat_geometry_sample(combat_capture_state.words);}
     combat_discovery_sample(thread);
     if(combat_capture_state.frames==MNM_COMBAT_FRAMES)combat_trace_close(1);
 }
