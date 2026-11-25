@@ -5,6 +5,7 @@ static u32 campaign_world_ticks,campaign_exit_ticks;
 #include "creature_hover.h"
 #include "map_resource_boundaries.h"
 #include "dialogue_skip.h"
+#include "dialogue_card.h"
 static void campaign_exit_record(void* object,u32 event){
     if(campaign_exit_ticks>=16)return;
     u8* p=object;if(p!=(u8*)0x6cbb78||!readable(p,0x1031b))return;
@@ -26,11 +27,13 @@ static u32 THIS campaign_world_tick(void* object){
     HISTORY_LIVE_CONTROL(object);
     gameplay_fps_open();
     creature_hover_open();
+    dialogue_card_open();
     const int measure=gameplay_fps_words&&object==(void*)0x6cbb78;
     const u32 before=measure?get((void*)0x6c4830):0;
     SetLastError(error);u32 result=((TickFn)0x46afc0)(object);error=GetLastError();
     dialogue_skip_tick(object);SetLastError(error);
     creature_hover_sample(object);
+    dialogue_card_sample(object);
     if(measure)mnm_gameplay_fps_publish(gameplay_fps_words,before,get((void*)0x6c4830),&gameplay_fps_previous,&gameplay_fps_observed);
     if(exit_sample)map_resource_snapshot(3,result);
     if(menu_version>=8)menu_poll(object,0);

@@ -47,6 +47,7 @@
 #include "media_broker.hpp"
 #include "gl_viewport.hpp"
 #include "viewport_presentation.hpp"
+#include "dialogue_skip_overlay.hpp"
 #include "frame_stream.hpp"
 #include "input_forwarder.hpp"
 #include "blit.hpp"
@@ -206,6 +207,7 @@ public:
                     for(int i=0;i<6;++i)if(i!=0&&i!=1&&i!=2&&i!=3&&i!=4)liveMain_->findChild<QPushButton*>(QString("mainMenuAction%1").arg(i))->setEnabled(false);
                     liveMain_->findChild<QPushButton*>("mainMenuAction1")->setEnabled(liveMenus_->storageMenusEnabled&&liveMenus_->campaignPreferencesEnabled);
                     for(int i=0;i<2;++i)liveQuick_->findChild<QPushButton*>(QString("quickBattleAction%1").arg(i))->setEnabled(liveMenus_->multiplayerMenusEnabled&&liveMenus_->grimoireMenusEnabled);
+                    if(dialogueSkip_&&!dialogueSkip_->loadAssets(root,&error)){log_->appendPlainText(error);return false;}
                     menuAssetsLoaded_=true;
                     const QJsonObject proof{{"root",root},{"milliseconds",assetClock.elapsed()},{"before_producer",true}};
                     std::fprintf(stderr,"NATIVE_MENU_ASSETS %s\n",QJsonDocument(proof).toJson(QJsonDocument::Compact).constData());
@@ -265,16 +267,6 @@ public:
         dock->hide();
         auto* details=new QPushButton("Details",this);details->setObjectName("launchDetails");details->setCheckable(true);toolbar->addWidget(details);
         auto* performance=new QPushButton("Performance",this);performance->setObjectName("openPerformance");toolbar->addWidget(performance);
-        if(gl_&&liveMenus_){
-            auto* skip=new QPushButton("Skip dialogue",this);skip->setObjectName("skipCampaignDialogue");
-            skip->setToolTip("Skip the current conversation. You can also press F12 in the game.");
-            skip->setFocusPolicy(Qt::NoFocus);toolbar->addWidget(skip);
-            connect(skip,&QPushButton::clicked,this,[this]{
-                if(residentTerminal_||!liveMenus_->running()||menuStack_->currentWidget()!=viewport_||
-                   (media_&&media_->movieActive()))return;
-                gl_->setFocus(Qt::OtherFocusReason);input_->skipDialogue();
-            });
-        }
         connect(performance,&QPushButton::clicked,this,[this]{auto* window=new PerformanceWindow(PerformanceStore::defaultPath(repo_),this);
             const auto recordingSession=renderWorker_&&renderWorker_->performance()?renderWorker_->performance()->sessionId():QString{};
             if(!recordingSession.isEmpty())renderWorker_->performance()->reviewing(true);
@@ -296,6 +288,11 @@ public:
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
+            if(liveMenus_){
+                dialogueSkip_=std::make_unique<DialogueSkipOverlay>(*gl_);
+                dialogueSkip_->card=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->dialogueCard():std::nullopt;};
+                dialogueSkip_->skip=[this]{if(!residentTerminal_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive()))input_->skipDialogue();};
+            }
             presentation_->addControls(*toolbar);presentation_->hideInFullscreen(*toolbar);
             presentation_->hideInFullscreen(*dock);presentation_->hideInFullscreen(*statusBar());
         }
@@ -781,6 +778,7 @@ private:
     QString performanceScene_="Starting";
     QLabel* performanceCaptureState_=nullptr;qint64 performanceStatusAt_=0;
     std::unique_ptr<ViewportPresentation> presentation_;
+    std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;
 };
 

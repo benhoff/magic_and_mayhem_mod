@@ -31611,3 +31611,21 @@ combined Clang builds, original-dialogue/108RTS controls, normal/high-DPI input
 and hover/viewport controls pass. Exact history review records three otherwise
 unreceipted append-only journal transitions, without asserting past execution.
 The original live campaign/DLL load-order/tutorial/presentation limits remain.
+
+
+## 2026-11-25 — Dialogue artwork skip placement
+
+`NP.campaign-dialogue-skip` now exposes the skip action as a gold-edged button
+within supported parchment artwork (styles 1–6), beneath the portrait, on the
+first two ready cards. The toolbar option is removed; F12 remains available.
+A version-1 numeric sidecar provides read-only guarded original speech-widget
+geometry and transient ordinals. It records no seen-history. Native controls
+refuse stale/unknown/mismatched geometry and consume the click before issuing
+the existing semantic F12 action. See [implementation boundaries](campaign-dialogue-skip.md).
+
+Fresh synthetic i386 read-only collector (209 checks) and real Qt/X11 artwork
+placement/input checks (72 at each DPI) pass for this change; shell/PE32 builds
+and both F12 input tests also pass. Full live campaign/script sequencing, every
+artwork layout, DLL load order and hardware appearance remain pending. Statuses
+stay independent and unchanged; no original comparison/recovery/replacement
+credit and no renewal of historical whole-engine proof.
