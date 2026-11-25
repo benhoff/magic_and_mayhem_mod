@@ -12,6 +12,7 @@
 #include <QSettings>
 #include "creature_title_preference.hpp"
 #include "idle_creatures_overlay.hpp"
+#include "order_lines_overlay.hpp"
 #include "audio_cli.hpp"
 #include "voice_bridge.hpp"
 #include "music_bridge.hpp"
@@ -287,6 +288,8 @@ public:
         connect(details,&QPushButton::toggled,dock,&QWidget::setVisible);
         connect(dock,&QDockWidget::visibilityChanged,details,&QPushButton::setChecked);
         if(gl_){
+            orderLines_=std::make_unique<OrderLinesOverlay>(*gl_);
+            orderLines_->state=[this]{return liveMenus_&&!residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->orderLines():std::nullopt;};
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
@@ -794,6 +797,7 @@ private:
     QString performanceScene_="Starting";
     QLabel* performanceCaptureState_=nullptr;qint64 performanceStatusAt_=0;
     std::unique_ptr<ViewportPresentation> presentation_;
+    std::unique_ptr<OrderLinesOverlay> orderLines_;
     std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;

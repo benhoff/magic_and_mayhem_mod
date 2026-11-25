@@ -8,6 +8,7 @@
 #include "gameplay_fps_channel.hpp"
 #include "creature_hover_channel.hpp"
 #include "idle_creatures_channel.hpp"
+#include "order_lines_channel.hpp"
 #include "dialogue_card_channel.hpp"
 #include <QTimer>
 #include <QElapsedTimer>
@@ -71,6 +72,9 @@ public:
     std::optional<IdleCreatures> idleCreatures() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?idleCreatures_.read():std::nullopt;
     }
+    std::optional<OrderLines> orderLines() const {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?orderLines_.read():std::nullopt;
+    }
     bool findNextIdleCreature(){
         return active_&&inBattle_&&!mediaActive_&&!quitting_&&idleCreatures_.findNext();
     }
@@ -121,6 +125,7 @@ private:
     GameplayFpsChannel gameplayFps_;
     CreatureHoverChannel creatureHover_;
     IdleCreaturesChannel idleCreatures_;
+    OrderLinesChannel orderLines_;
     DialogueCardChannel dialogueCard_;
     EnginePreferencesPersistence preferencesStore_;
     bool preferencesToSave_=false;
