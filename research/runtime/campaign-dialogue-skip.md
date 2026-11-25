@@ -126,3 +126,42 @@ passes108checks after crowd-tick integration. The [preference regressions](dialo
 pass all five selected tests. These combine current master ebc8e719's title
 preference, sprite batching and crowd observations with this convenience UI.
 They retain the original/live-game and unsupported-artwork boundaries above.
+
+## Mission-start visibility repair
+
+The artwork UI was integrated into local master by `57d7c98d0`, but its observer
+copied only nine bytes when appending `.dialogue` to the channel filename. That
+suffix has nine characters and needs a tenth byte for its NUL terminator.
+Uninitialized stack contents could extend the filename and make `CreateFileA`
+fail. The observer attempts this mapping once, so the host then receives no
+cards and keeps Skip hidden. Prior synthetic collector checks supplied a mapped
+buffer directly; they did not exercise the production open path.
+
+The copy now uses `sizeof(".dialogue")`. The i386 fixture poisons the unused
+environment buffer and checks the exact terminated filename, mapping admission
+and repeat-open guard. The opt-in live-test trace uses the same sized-copy rule
+for its own filename. It records at most 128 changed, read-only speech-state
+rows; ordinary launches do not create it. It changes no speech or script state.
+
+The private [before-fix campaign probe](dialogue-skip-visible-before03-20261125.json)
+entered World with 236 native frames, but saw no published dialogue card and no
+Skip button. Its channel sequence remained zero while gameplay/hover channels
+advanced. Earlier setup refusals and later capture/deadline failures remain
+separate immutable observations; they grant no successful-session credit.
+The applicability planner also refused an unrelated historical database hash;
+this change does not repair or renew that historical evidence. These probes
+acquire the missing opening-dialogue observation rather than rerunning a player
+acceptance matrix.
+
+The [final current controls](dialogue-skip-visible-final-controls-20261125.json)
+pass 261 i386 checks, 76 styled widget checks at each DPI, both F12 input tests,
+and native/PE32 builds. The [final live probe](dialogue-skip-visible-final02-20261125.json)
+shows Skip below Hermes's portrait on the first 800×600 campaign card, clicks it,
+and observes original speech inactivity and continued native presentation.
+Its captures come from the Qt window itself. The automation waits for the
+asynchronous World image before capturing, and allows 40 seconds for opening
+and completion. It deliberately stops its private session afterward; the
+native-only wrapper correctly grants no complete-session/normal-Quit credit.
+This checks one campaign opening, not all mission scripts, live low resolution,
+original presentation equivalence or physical hardware appearance. Prior status
+dimensions and historical fingerprints remain unchanged.

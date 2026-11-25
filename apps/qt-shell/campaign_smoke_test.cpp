@@ -1,4 +1,5 @@
 #include "campaign_smoke_test.hpp"
+#include "dialogue_skip_live_test.hpp"
 #include "live_menu_session.hpp"
 #include "gl_viewport.hpp"
 #include "frame_stream.hpp"
@@ -29,6 +30,7 @@
 // protocol downgrade or fallback is enabled by this automation.
 void installCampaignSmokeTest(QApplication& app,QMainWindow& window,LiveMenuSession& session,
                              const QString& path,std::function<CampaignPresentationProbe()> probe){
+    if(qEnvironmentVariableIntValue("MNM_CAMPAIGN_DIALOGUE_SKIP_TEST")==1){installDialogueSkipLiveTest(app,window,session,path,probe);return;}
     if(qEnvironmentVariableIsSet("MNM_CAMPAIGN_PROGRESSION_CASE")){installCampaignProgressionTest(app,window,session,path,probe);return;}
     if(qEnvironmentVariableIntValue("MNM_CAMPAIGN_STORAGE")==1){installCampaignStorageTest(app,window,session,path,probe);return;}
     if(qEnvironmentVariableIntValue("MNM_NATIVE_HEALING")==1){installNativeHealingSmokeTest(app,window,session,path,probe);return;}
