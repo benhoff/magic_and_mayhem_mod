@@ -143169,7 +143169,8 @@
         "reconstruction/rendering/palette_shading.cpp",
         "reconstruction/rendering/palette_shading.hpp",
         "reconstruction/rendering/terrain_selection.cpp",
-        "reconstruction/rendering/terrain_selection.hpp"
+        "reconstruction/rendering/terrain_selection.hpp",
+        "runtime/menu/palette_cache.h"
       ],
       "tests": [
         "tests/actor-profile-palette-reference.cpp",
@@ -143178,7 +143179,9 @@
         "tests/actor-services-call.S",
         "tests/actor-provider-seeds.inc",
         "tests/actor-composition-seeds.inc",
-        "tools/test-actor-profile-palette.py"
+        "tools/test-actor-profile-palette.py",
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py"
       ],
       "validation_dependencies": [
         "tests/original-linux-seh.hpp",
@@ -143230,7 +143233,8 @@
       },
       "remaining_gaps": [
         "Bounded normal-return original comparison and owned caller composition only. Named file/directory/profile/heap/diagnostic endpoints, arbitrary malformed or nonfinite inputs, original odd-count allocation overruns, divide faults, SEH/throwing cleanup, actual owner/planner cadence, installed sessions and live replacement remain separate.",
-        "PC08.G.floating-input: retained actual palette RGB/globals expose original precision sensitivity; authored CW027f reproduces71original nodes/952576WORDs, but v1 does not observe that state. Mode0 dark-wing factors now share the recovered positive x87 sequence with effect builders. Preserve old source hashes/statuses; fresh exact-context numerical and relevant integration validation remain separate."
+        "PC08.G.floating-input: retained actual palette RGB/globals expose original precision sensitivity; authored CW027f reproduces71original nodes/952576WORDs, but v1 does not observe that state. Mode0 dark-wing factors now share the recovered positive x87 sequence with effect builders. Preserve old source hashes/statuses; fresh exact-context numerical and relevant integration validation remain separate.",
+        "Native-only NP.palette-build-cache reuses four existing constructor anchors without changing this original ten-builder mapping or historical whole-provider claims. Its new fixture compares only normal/tinted WORD/DWORD initialized outputs; cached C-call semantics exclude floating status flags and arbitrary malformed/exceptional inputs. The historical full inventory remains locally unavailable; no new mapping/discovery or full-audit credit follows."
       ]
     },
     {
@@ -194723,6 +194727,46 @@
       },
       "remaining_gaps": [
         "No live original-game retreat/escape/return playtest or sprite-head/occlusion validation. Cause history is not observed: no Afraid label and no claim every retreat is fear. State-entry pulse uses observed slot/type/state and session, not an allocation-generation hook; same-type slot reuse between observations can omit a new pulse. Status absence on a new unidentified/missing frame hides rather than borrowing prior pixels. Existing projection/fine-domain/visibility limits retained."
+      ]
+    },
+    {
+      "id": "NP.palette-build-cache",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Bounded exact-byte original palette constructor cache",
+      "scope": "Native-only memoization of four unchanged original palette constructors 582440/582a80/588730/588bf0 on disjoint safe power-of-two inputs. Full source RGB, profile inputs, count, format and masked x87 CW form the key; original fresh allocation and initialized node bytes/power outputs are retained. No numerical replacement, other modes, arbitrary malformed/exceptional inputs, original allocator internals or whole-engine equivalence. This is a native policy over the existing RS.actor-palette-builder-providers anchors, not discovery or reconstruction of an original cache.",
+      "original": [],
+      "documents": [
+        "research/runtime/map-load-performance-20261125.md"
+      ],
+      "implementation": [
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/observer.c"
+      ],
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "NP.palette-build-cache.feature-integration-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope",
+      "remaining_gaps": [
+        "Original allocator internals and exceptional/nonfinite/aliasing domains are forwarded, not reconstructed. Floating status/condition flags outside the C caller ABI are not a cache contract.",
+        "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run."
       ]
     }
   ],
@@ -447203,6 +447247,25 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NP.palette-build-cache.feature-integration-20261125",
+      "kind": "native_integration",
+      "scope": "256 four-constructor complete allocation comparisons plus bounded actual native-only fresh-map, save/load and two original restarts; normal Quit/final-frame/hardware and whole-engine equivalence excluded.",
+      "record": "research/runtime/map-load-performance-20261125/feature-acceptance02.json",
+      "sha256": "4b470e34ce2655c973d4bfc28b0ef204f76a96ac2e8f0acea5371b8b79e612c3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -484085,6 +484148,23 @@
         "CROWD.fixture-analysis-20261125",
         "INPUT.rts-pan-shortcuts-20261125"
       ]
+    },
+    {
+      "id": "NP.palette-build-cache.fixture",
+      "scope": "256 complete guarded original constructor allocation controls across four modes, safe counts, RGB555/565, finite profiles and cold/warm/failure/eviction; fresh source/frame baseline for actual original Save/Load and two level restarts. Diagnostic timing excludes final native pixels, normal Quit, scanout and whole-player equivalence.",
+      "level": "headless",
+      "behaviors": [
+        "NP.palette-build-cache"
+      ],
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "evidence": [
+        "NP.palette-build-cache.feature-integration-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -485912,8 +485992,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9f7fc35f56c775b856ac7920a84d6c601bcda2c02c45ca30767328a25a987e67.json",
-    "sha256": "9f7fc35f56c775b856ac7920a84d6c601bcda2c02c45ca30767328a25a987e67"
+    "path": "research/runtime/coverage/source-index-0a8657ebdd627a14ffc47077398593ea8d2ca1f861a361c84a2168ee02e9923e.json",
+    "sha256": "0a8657ebdd627a14ffc47077398593ea8d2ca1f861a361c84a2168ee02e9923e"
   },
   "evidence_applicability": [
     {
@@ -485958,7 +486038,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1ebdaff5a1f9f02c814e09e2a54bf23c8d418e9a678149025417d7146bbaf43e.json",
-    "sha256": "1ebdaff5a1f9f02c814e09e2a54bf23c8d418e9a678149025417d7146bbaf43e"
+    "path": "research/runtime/coverage/evidence-dependencies-9b55579e941790772f79d7d1aa2b399b722dfa71f4c3e8c6a4429d123fd7a226.json",
+    "sha256": "9b55579e941790772f79d7d1aa2b399b722dfa71f4c3e8c6a4429d123fd7a226"
   }
 }

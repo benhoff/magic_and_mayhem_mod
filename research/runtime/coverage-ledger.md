@@ -32427,3 +32427,22 @@ Stop/checkpoint behavior and complete metadata records. The
 [combined bounded result](creature-retreat-feedback-combined-final-20261125.json) includes
 normal/fractional-DPI Qt forwarding controls, tiny-World omission and fresh
 order/status source fingerprints; it grants no new crowd/live-game equivalence.
+
+
+### 2026-11-25 — bounded exact-byte map-load palette cache
+
+`NP.palette-build-cache` memoizes four existing original palette constructor
+outputs in native-only sessions, retaining fresh original allocations and
+complete input-byte/CW/profile keys. It adds no original function mapping or
+new numerical reconstruction. The independent PE32 comparison checks 256
+cases/16,588,800 allocation bytes, source/profile state, failure and eviction.
+A freshly built native-only route passes fresh entry, Save/Load and two restarts
+with actual post-load source/frame baselines. Uncached/cached original reload
+stages observed 4.368/0.316 s; corrected-driver cached reload 0.410 s. First-map
+entry improved modestly, 7.529/6.776 s. These are bounded Wine/llvmpipe wall
+boundaries, excluding final presentation/scanout, normal Quit and whole-player
+acceptance. A FISTTP-only experiment had no elapsed gain and was rejected.
+Existing ten-builder source fingerprints/statuses remain historical; the new
+fixture grants only its named four-constructor/cache scope. The original full
+inventory remains locally unavailable, with no new mapping/full-audit credit.
+See [implementation, timing and limits](map-load-performance-20261125.md).
