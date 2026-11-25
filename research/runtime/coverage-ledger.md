@@ -31841,3 +31841,56 @@ remain pending. The recovered route selector and original attack behavior are
 unchanged. The [history review](combat-positioning-history-20261125.json) inspects
 840 prior committed file transitions and adds the one missing journal-transition
 receipt; it asserts no historical execution or past gate pass.
+
+## 2026-11-25 — bounded combat movement diagnostics, live case pending
+
+`NP.combat-movement-observation` adds an opt-in read-only collector at the existing
+post-World observation point, immediately after the original tick returns. It
+calls no engine helper and adds no hook site. It records all active actor rows
+in one bounded checksummed frame, including target, chosen/movement destinations,
+footprint, fine position, route/progress and engagement/displacement state. Two
+living same-owner behavior-3 actors targeting one living hostile actor trigger
+up to512 distinct World-tick samples. Source reads, session discontinuities,
+partial frames, completion and output admission are bounded. Default launches
+remain untraced. The explicit passive-original and resident-native profiles are
+admitted separately; the latter may retain existing RTS controls for explicit
+group attack orders. Active native policies must accompany acquisition provenance.
+Neither the crowd tick bridge nor combat allocator is changed.
+
+[COBS.synthetic-20261125](combat-observe-synthetic-current-20261125.json) passes533
+native fixture assertions in normal and ASan/UBSan/LeakSanitizer runs, eight
+reader/admission tests, seven existing original-profile regressions and the
+actual PE32 observer build with101 pinned source dependencies. The fixture
+memory remains byte-identical under observation. Cases include two large
+attackers, all256 actors,512-frame exhaustion, unreadable/changed inputs,
+duplicate ticks and discontinuities, strict truncation/checksum/footer rejection,
+launch refusals and descriptive analysis. The analyzer CLI also produced a
+[SQLite-backed synthetic report](combat-observe-synthetic-cli-20261125.json).
+Initial fixture failures and the sandbox LeakSanitizer refusal are retained;
+only the final current-contract run supplies synthetic validation credit.
+
+Private live acquisition was attempted after the storage guard admitted a
+0.75GiB reservation. [Attempt1](combat-observe-live-attempt-20261125.json) failed
+to bind Xvfb sockets inside the sandbox. Outside that restriction,
+[attempt2](combat-observe-live-attempt2-20261125.json) reached the original Loading
+screen; [attempt3](combat-observe-live-attempt3-20261125.json) loaded a World, as
+shown by retained gameplay rows. The unchanged retained save has owner1 and a
+different population from the old first-mission driver's owner0/Camulos role
+assumptions. The driver's role/readiness checks therefore failed. No qualifying
+explicit-order cohort was captured. Each combat file contains only its64-byte
+header and lacks completion after bounded termination; the strict reader rejects
+it. Originals verified before/after; these negative attempts grant no current
+live integration, hook-equivalence, large-unit reproduction or shadow credit.
+The temporary acquisition/input drivers and relevant logs are retained in SQLite.
+
+The [scoped generated summary](coverage/summary-combat-observation-current-20261125.md)
+records this bounded result. Implementation is scoped and synthetic integration
+is headless; original comparison and
+replacement remain none. Observed slot/profile continuity is not a lifetime or
+order serial. Destination changes, cursor resets and occupied next footprints
+are descriptive, not proof of replanning, blocking or causation; health changes
+are unattributed. Every analysis refuses allocator execution until snapshot-bound
+standing, melee-reach and viable-approach providers exist. Next is a native RTS
+capture with several large units explicitly targeting the same stationary enemy,
+then those providers and shadow comparison. This change makes no gameplay,
+movement-quality, damage or timing claim.
