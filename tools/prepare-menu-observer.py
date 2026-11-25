@@ -71,6 +71,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     stage(REPO,game,source,kind='game',persistent=persistent)
     if game.is_symlink() or game.resolve()==source:
         raise ValueError('Disposable staging aliases its source')
+    from delphi_relic_fix import stage as stage_delphi_relic_fix
+    delphi_relic_fix=stage_delphi_relic_fix(REPO,game,enabled=actions and not original_gameplay)
     for name in ['Chaos.exe','MnmRender.dll','MnmMenu.dll','MnmScene.dll','MnmWord.dll','MnmAudio.dll','MnmDraw.dll','MnmPanelWriters.dll','MnmPixelWriters.dll','MnmJpegPixels.dll','MnmMinimapWriters.dll','MnmColourRect.dll','MnmRasterWriters.dll','MnmDcCopy.dll','MnmEngineCadence.dll','MnmSceneProduction.dll','MnmApiCensus.dll','MnmLight.dll','CFG/prefs.cfg','CFG/Encrypted/prefs.cfg']:
         if not (game/name).resolve().is_relative_to(game.resolve()):
             raise ValueError('Disposable write target escapes game copy: '+name)
@@ -168,6 +170,7 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
         at=exporter.image_offset(data,start,end-start)
         if patched[at:at+end-start]!=data[at:at+end-start]:raise ValueError('Callback code changed during staging')
     metadata={'origin':'menu_action_bridge' if actions else 'menu_observation_only','source_game':str(source),'source_sha256':HASH,'staged_sha256':hashlib.sha256(patched).hexdigest(),
+              'delphi_relic_fix':delphi_relic_fix,
               'dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),'game_copy':str(game),'events':str(root/'events.bin'),
               'original_gameplay':original_gameplay,'grimoire_observe':grimoire_observe,'campaign_observe':campaign_observe,'experimental_mini':experimental_mini,'preference_store':stored,'preferences':edits,'scope':('UNVALIDATED Mini Menu bridge; dedicated validation staging; original confirmation/drawing retained' if experimental_mini else 'Bounded Main/Quick/Single Player/Map/Spell/Quick results/Main Preferences engine-thread action bridge; original menu logic/drawing retained') if actions else 'Bounded callback/tick observation; original menu/drawing/actions retained',
               'native_pixel_no_forward':no_pixel_forwarding,'native_draw':native_draw,'native_draw_sha256':hashlib.sha256(draw_dll.read_bytes()).hexdigest() if draw_dll else None,'native_draw_status':str(root/'native-draw-status.bin') if native_draw else None,'native_draw_startup_retirement':native_draw,

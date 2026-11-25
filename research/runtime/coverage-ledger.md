@@ -31450,3 +31450,18 @@ Native menu text entry uses its own widgets. This is authored input policy;
 original map behavior, full gameplay validation, live replacement and older
 shared-input evidence remain independently pending. No existing milestone or
 historical evidence fingerprint is promoted or refreshed.
+
+
+
+
+
+## Delphi invisible relic theft fix, 2026-11-23
+
+`NP.delphi-invisible-relic-theft` adds the original `VisibleState = IS_VISIBLE`
+trigger condition for Cornelius to Delphi's eight relic accusation/retaliation
+events. Normal launch staging applies the exact script patch to private writable
+copies; passive observation preserves retail scripts. Six patch/staging controls
+and twenty unchanged-original visibility-window cases pass. Full mission event
+scheduling, both return orders and adoption by an existing save remain pending;
+already-saved hostility is not repaired. No whole-mission or live-replacement
+promotion is asserted. See [scope and evidence](delphi-relic-fix.md).
