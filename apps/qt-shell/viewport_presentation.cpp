@@ -46,10 +46,14 @@ ViewportPresentation::~ViewportPresentation(){qApp->removeEventFilter(this);dele
 void ViewportPresentation::resetHover(){
     hover_.reset();hoverClock_.invalidate();hoverPublication_.invalidate();creatureLabel_->hide();
 }
+void ViewportPresentation::setCreatureTitlesVisible(bool enabled){
+    creatureTitlesVisible_=enabled;resetHover();
+    if(enabled)hoverTimer_.start();else hoverTimer_.stop();
+}
 void ViewportPresentation::updateHover(){
     const QPoint cursor=viewport_.mapFromGlobal(QCursor::pos());QPoint imagePoint;
     const auto hit=creatureHover?creatureHover():std::nullopt;
-    if(!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
+    if(!creatureTitlesVisible_||!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
        !viewport_.imagePoint(cursor,imagePoint)||!hit||imagePoint!=hit->point){resetHover();return;}
     if(!hover_||!hover_->sameCreature(*hit)||(cursor-hoverOrigin_).manhattanLength()>6){
         hover_=hit;hoverOrigin_=cursor;hoverClock_.start();hoverPublication_.start();creatureLabel_->hide();

@@ -277,6 +277,10 @@ void creatureHoverTitle(){
     wait(650);require(label->isHidden(),"Creature title appeared before dwell");
     wait(550);require(label->isVisible()&&label->text()=="Zombie","Dwelled creature title missing");
     require(label->height()<32&&label->testAttribute(Qt::WA_TransparentForMouseEvents)&&viewport->rect().contains(label->geometry()),"Creature title size, input transparency or bounds");
+    controls.setCreatureTitlesVisible(false);require(label->isHidden(),"Disabling titles did not dismiss visible label");
+    wait(1100);require(label->isHidden(),"Disabled titles appeared after dwell");
+    controls.setCreatureTitlesVisible(true);wait(600);require(label->isHidden(),"Re-enabling titles reused old dwell");
+    wait(600);require(label->isVisible(),"Re-enabled titles never appeared");
     words[7]=3;wait(100);require(label->isHidden(),"New same-type actor inherited hover dwell");
     wait(1100);require(label->isVisible(),"New actor never acquired hover title");
     publication.stop();wait(350);require(label->isHidden(),"Stalled producer left stale title");

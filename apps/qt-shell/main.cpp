@@ -10,6 +10,7 @@
 #include "menu_music_controller.hpp"
 #include <QMediaDevices>
 #include <QSettings>
+#include "creature_title_preference.hpp"
 #include "audio_cli.hpp"
 #include "voice_bridge.hpp"
 #include "music_bridge.hpp"
@@ -286,6 +287,17 @@ public:
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
+            QSettings titleSettings(QSettings::IniFormat,QSettings::UserScope,"MagicAndMayhemMod","QtShell");
+            const bool showTitles=mnm::host::creatureTitlesEnabled(titleSettings);
+            presentation_->setCreatureTitlesVisible(showTitles);
+            if(livePreferences_){
+                livePreferences_->setCreatureTitlesVisible(showTitles);
+                connect(livePreferences_,&PreferencesWidget::creatureTitlesApplied,this,[this](bool enabled){
+                    presentation_->setCreatureTitlesVisible(enabled);
+                    QSettings settings(QSettings::IniFormat,QSettings::UserScope,"MagicAndMayhemMod","QtShell");
+                    if(!mnm::host::saveCreatureTitles(settings,enabled))statusBar()->showMessage("Could not save creature title setting.",5000);
+                });
+            }
             presentation_->addControls(*toolbar);presentation_->hideInFullscreen(*toolbar);
             presentation_->hideInFullscreen(*dock);presentation_->hideInFullscreen(*statusBar());
         }

@@ -31581,3 +31581,15 @@ Synthetic private-i386 read-only hit, PE32 build and normal/fractional-DPI Qt
 controls are separate from live campaign/Quick Battle/multiplayer, original
 visibility/picking/allocation lifetimes and physical hardware appearance. Those
 boundaries remain pending; historical engine/rendering proof is not renewed.
+
+
+## Creature title visibility preference — 2026-11-25
+
+`HOST.creature-title-setting` adds **Show creature titles** to Preferences. It
+defaults On, accepts/saves on OK and rolls back on Cancel/Escape. Host INI
+persistence is separate from the unchanged original seven-value preference
+wire. Off hides the title and stops its timer; On starts a fresh dwell.
+[Contract and focused controls](creature-title-setting.md). Synthetic host checks
+are separate from live gameplay/appearance and original engine validation.
+Historical hover and shared-source evidence retain their identities and drift
+limitations; no engine milestone is promoted.

@@ -1,6 +1,7 @@
 #include "preferences_widget.hpp"
 #include "menu_assets.hpp"
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
@@ -46,12 +47,17 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     }
     ok_=new QPushButton("OK",this); ok_->setObjectName("preferencesOk");
     cancel_=new QPushButton("Cancel",this); cancel_->setObjectName("preferencesCancel");
+    creatureTitles_=new QCheckBox("Show creature titles",this);
+    creatureTitles_->setObjectName("showCreatureTitles");
+    creatureTitles_->setToolTip("Show a small creature-type label after hovering for one second.");
+    creatureTitles_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    creatureTitles_->installEventFilter(this);
     for (auto* button:{ok_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); button->installEventFilter(this); }
     connect(ok_,&QPushButton::clicked,this,&PreferencesWidget::apply);
     connect(cancel_,&QPushButton::clicked,this,&PreferencesWidget::cancel);
     QWidget::setTabOrder(sliders_[0],sliders_[1]); QWidget::setTabOrder(sliders_[1],radios_[0]);
     for (int i=0;i<11;++i) QWidget::setTabOrder(radios_[i],radios_[i+1]);
-    QWidget::setTabOrder(radios_[11],ok_); QWidget::setTabOrder(ok_,cancel_);
+    QWidget::setTabOrder(radios_[11],creatureTitles_); QWidget::setTabOrder(creatureTitles_,ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
 }
 bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
@@ -82,7 +88,7 @@ bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
         const auto okText=mnm::ui::textLabel(assets.strings,ok.value("Text")),cancelText=mnm::ui::textLabel(assets.strings,cancel.value("Text"));
         if (ok.value("Font")!="LARGE" || cancel.value("Font")!="LARGE") throw std::runtime_error("Invalid Preferences button font");
         if(engineMode_){minimum=minimum_;maximum=maximum_;}
-        const auto draft=draftSettings();
+        const auto draft=draftSettings();const bool titlesDraft=creatureTitles_->isChecked();
         if (!validSettings(accepted_,minimum,maximum) || !validSettings(draft,minimum,maximum)) throw std::runtime_error("Preferences state outside configured slider range");
         mnm::ui::installMenuFonts(this,assets.fonts);
         background_=assets.background; labelRectangles_=labels; radioRectangles_=radios; sliderRectangles_=sliders; minimum_=minimum; maximum_=maximum;
@@ -90,7 +96,7 @@ bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
         for (int i=0;i<11;++i) { labels_[i]->setText(texts[i]); labels_[i]->setAlignment(Qt::Alignment(alignments[i])); labels_[i]->setVisible(!texts[i].isEmpty()); }
         for (int i=0;i<12;++i) radios_[i]->setText(choices[i]);
         populating_=true;for (int i=0;i<2;++i) sliders_[i]->setRange(minimum[i],maximum[i]);populating_=false;
-        populate(draft); arrange(); update(); return true;
+        populate(draft);creatureTitles_->setChecked(titlesDraft); arrange(); update(); return true;
     } catch (const std::exception& failure) { if (error) *error=QString::fromUtf8(failure.what()); return false; }
 }
 bool PreferencesWidget::validSettings(const Settings& settings, const std::array<int,2>& minimum, const std::array<int,2>& maximum) const {
@@ -114,6 +120,10 @@ void PreferencesWidget::setControlAvailability(const ControlPolicy& policy){
     for(int i=0;i<12;++i)radios_[i]->setEnabled(policy.radios[i]);
     for(int i=0;i<2;++i)sliders_[i]->setEnabled(policy.sliders[i]);
     ok_->setEnabled(policy.canApply);cancel_->setEnabled(policy.canCancel);
+    creatureTitles_->setEnabled(policy.canApply);
+}
+void PreferencesWidget::setCreatureTitlesVisible(bool enabled){
+    acceptedCreatureTitles_=enabled;creatureTitles_->setChecked(enabled);
 }
 void PreferencesWidget::populate(const Settings& settings) {
     populating_=true;
@@ -121,6 +131,7 @@ void PreferencesWidget::populate(const Settings& settings) {
     groups_[0]->button(int(settings.resolution))->setChecked(true); groups_[1]->button(int(settings.animation))->setChecked(true);
     groups_[2]->button(int(settings.dialogueSpeed))->setChecked(true); groups_[3]->button(int(settings.gameSpeed))->setChecked(true);
     groups_[4]->button(settings.borderPicture?0:1)->setChecked(true);
+    creatureTitles_->setChecked(acceptedCreatureTitles_);
     populating_=false;
 }
 PreferencesWidget::Settings PreferencesWidget::draftSettings() const {
@@ -129,7 +140,11 @@ PreferencesWidget::Settings PreferencesWidget::draftSettings() const {
     settings.dialogueSpeed=Speed(groups_[2]->checkedId()); settings.gameSpeed=Speed(groups_[3]->checkedId()); settings.borderPicture=groups_[4]->checkedId()==0;
     return settings;
 }
-void PreferencesWidget::apply() { if(!ok_->isEnabled())return;accepted_=draftSettings(); emit settingsApplied(accepted_); }
+void PreferencesWidget::apply() {
+    if(!ok_->isEnabled())return;
+    accepted_=draftSettings();acceptedCreatureTitles_=creatureTitles_->isChecked();
+    emit creatureTitlesApplied(acceptedCreatureTitles_);emit settingsApplied(accepted_);
+}
 void PreferencesWidget::cancel() { if(!cancel_->isEnabled())return;populate(accepted_); emit cancelled(); }
 void PreferencesWidget::focusFirstControl() {
     for(auto* slider:sliders_)if(slider->isEnabled()){slider->setFocus(Qt::OtherFocusReason);return;}
@@ -143,6 +158,7 @@ void PreferencesWidget::arrange() {
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale);
     for (int i=0;i<11;++i) { labels_[i]->setGeometry(map(labelRectangles_[i])); labels_[i]->setFont(font); }
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
+    creatureTitles_->setGeometry(map(QRect(100,475,360,30)));creatureTitles_->setFont(font);
     for (int i=0;i<2;++i) sliders_[i]->setGeometry(map(sliderRectangles_[i]));
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); labels_[0]->setFont(font); ok_->setFont(font); cancel_->setFont(font);
     ok_->setGeometry(map(okRectangle_)); cancel_->setGeometry(map(cancelRectangle_));

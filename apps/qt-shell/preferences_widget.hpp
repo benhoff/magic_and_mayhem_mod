@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <array>
 class QButtonGroup;
+class QCheckBox;
 class QLabel;
 class QPushButton;
 class QRadioButton;
@@ -44,10 +45,13 @@ public:
     Settings draftSettings() const;
     QRect contentRect() const;
     void focusFirstControl();
+    void setCreatureTitlesVisible(bool enabled);
+    bool creatureTitlesVisible() const { return acceptedCreatureTitles_; }
 signals:
     void settingsApplied(const PreferencesWidget::Settings& settings);
     void cancelled();
     void audioLevelChanged(int channel,int value);
+    void creatureTitlesApplied(bool enabled);
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
@@ -60,6 +64,8 @@ private:
     void cancel();
     void arrange();
     Settings accepted_;
+    QCheckBox* creatureTitles_=nullptr;
+    bool acceptedCreatureTitles_=true;
     bool populating_=false,engineMode_=false;
     QImage background_;
     std::array<QLabel*,11> labels_{};

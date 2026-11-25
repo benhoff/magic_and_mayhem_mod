@@ -26,6 +26,7 @@ public:
     void hideInFullscreen(QWidget& widget);
     void setFullscreen(bool enabled);
     void setFpsVisible(bool enabled);
+    void setCreatureTitlesVisible(bool enabled);
     // Session supplies semantic progress; widgets never read engine storage.
     std::function<std::optional<GameplayFpsProgress>()> gameplayProgress;
     std::function<std::optional<CreatureHover>()> creatureHover;
@@ -48,6 +49,7 @@ private:
     void updateFps();
     QPointer<QLabel> creatureLabel_;
     QTimer hoverTimer_;
+    bool creatureTitlesVisible_=true;
     QElapsedTimer hoverClock_,hoverPublication_;
     std::optional<CreatureHover> hover_;
     QPoint hoverOrigin_;

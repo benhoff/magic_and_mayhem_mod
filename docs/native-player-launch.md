@@ -25,7 +25,9 @@ The game starts automatically when the Qt shell opens. Set
 remain manual, and smoke tests and scripted menu tests retain their own startup.
 
 Hold the cursor over an enemy creature for about one second to show a small
-creature-type label beside it. Moving away or clicking dismisses it. Other
+creature-type label beside it. **Preferences → Show creature titles** turns this
+on or off; press **OK** to save the choice for later launches. Cancel discards
+changes. Moving away or clicking dismisses a visible title. Other
 non-player creatures can also show their type. This host presentation feature
 has synthetic hover/wire checks; live gameplay validation remains pending.
 
