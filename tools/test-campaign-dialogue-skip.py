@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 from coverage_evidence import write_report
@@ -13,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ['runtime/menu/dialogue_skip_policy.h', 'runtime/menu/dialogue_skip.h',
            'tests/dialogue-skip-policy-test.c', 'tests/dialogue-skip-reference.c', 'tests/dialogue-skip-linux-os.h',
            'tools/test-campaign-dialogue-skip.py', 'runtime/shadow/win32_min.h',
-           'tools/export-menu-support.py']
+           'tools/export-menu-support.py', 'runtime/rts-controls/bridge.c',
+           'tests/rts-controls-bridge-test.c', 'tests/rts-controls-freestanding32.h',
+           'game/input/rts_controls.c', 'game/input/rts_controls.h',
+           'tools/build-rts-controls.py', 'patches/rts-controls.json']
 
 
 def main():
@@ -76,9 +80,40 @@ def main():
             report['execution_backend'] = 'x86 Linux, supplied OS, original thiscall bodies'
             if result.returncode:
                 raise ValueError('x86 original reference exited '+str(result.returncode))
+            rts_spec = importlib.util.spec_from_file_location('dialogue_rts_build', ROOT/'tools/build-rts-controls.py')
+            rts_builder = importlib.util.module_from_spec(rts_spec)
+            rts_spec.loader.exec_module(rts_builder)
+            rts_builder.build(out/'rts')
+            dependency = out/'rts-reference.d'
+            extra_sources = [str(ROOT/'game/navigation/crowd_navigation.c')] if (ROOT/'game/navigation/crowd_navigation.c').exists() else []
+            subprocess.run(['clang', '--target=i686-linux-gnu', '-O2', '-ffreestanding', '-fno-builtin',
+                            '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static', '-fuse-ld=lld',
+                            '-Wl,--image-base=0x1000000', '-Wl,-e,_start', '-DMNM_RTS_FREESTANDING32',
+                            '-fdeclspec', '-Wno-ignored-attributes', '-Wall', '-Wextra', '-Werror',
+                            '-I', str(out/'rts'), '-MD', '-MF', str(dependency),
+                            str(ROOT/'tests/rts-controls-bridge-test.c'), str(ROOT/'game/input/rts_controls.c'),
+                            *extra_sources,
+                            '-o', str(out/'rts-reference')], stdout=log, stderr=subprocess.STDOUT, check=True)
+            for name in shlex.split(dependency.read_text().replace('\\\n', '').split(':', 1)[1]):
+                path = Path(name).resolve()
+                if path.is_relative_to(ROOT) and not path.is_relative_to(ROOT/'working'):
+                    report['sources'][path.relative_to(ROOT).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+            report['sources'].update(json.loads((out/'rts/manifest.json').read_text())['sources'])
+            execute = [str(out/'rts-reference')]
+            if args.muvm:
+                execute = ['muvm', '-i', '--', '/bin/sh', '-c',
+                           shlex.join(['FEXInterpreter', str(out/'rts-reference')])+' > '+shlex.quote(str(out/'rts.log'))+' 2>&1']
+            with (out/'rts.log' if not args.muvm else out/'muvm.log').open('w') as trace:
+                result = subprocess.run(execute, stdout=trace, stderr=subprocess.STDOUT, timeout=30)
+            if result.returncode:
+                raise ValueError('RTS compatibility reference exited '+str(result.returncode))
+            report['rts_controls'] = json.loads((out/'rts.log').read_text())
+            if not report['rts_controls']['success']:
+                raise ValueError('RTS controls did not pass')
+            report['rts_binary_sha256'] = hashlib.sha256((out/'rts-reference').read_bytes()).hexdigest()
         report['tested_binary_sha256'] = hashlib.sha256((out/'reference').read_bytes()).hexdigest()
         report['pe32_build_sha256'] = hashlib.sha256((out/'fixture.exe').read_bytes()).hexdigest()
-        report['sources_unchanged'] = all(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() == h for p, h in sources.items())
+        report['sources_unchanged'] = all(hashlib.sha256((ROOT/p).read_bytes()).hexdigest() == h for p, h in report['sources'].items())
         report['input_unchanged'] = exporter.pinned_image(args.executable) == data
         report['success'] = report['sources_unchanged'] and report['input_unchanged']
     except (OSError, ValueError, subprocess.SubprocessError) as error:

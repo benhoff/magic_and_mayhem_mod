@@ -17,7 +17,7 @@ def build(output=None, config=DEFAULT):
         f'#define RTS_DOUBLE_TAP_MS {settings["double_tap_ms"]}u\n'
         'static const unsigned int bindings[][4] = {\n'+
         ''.join(' {'+','.join(str(n)+'u' for n in row)+'},\n' for row in entries)+'};\n')
-    imports = {'GetModuleHandleA':4, 'VirtualProtect':16, 'VirtualQuery':12,
+    imports = {'GetModuleHandleA':4, 'GetProcAddress':8, 'VirtualProtect':16, 'VirtualQuery':12,
                'GetLastError':0, 'SetLastError':4, 'GetEnvironmentVariableA':12,
                'GetCurrentThreadId':0, 'GetTickCount':0, 'VirtualAlloc':16,
                'FlushInstructionCache':12, 'GetCurrentProcess':0}
@@ -37,7 +37,7 @@ def build(output=None, config=DEFAULT):
         objects.append(obj)
     dll = output/'MnmRtsControls.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib',
-                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor',
+                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
     sources += ['game/input/rts_controls.h','runtime/shadow/win32_min.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']

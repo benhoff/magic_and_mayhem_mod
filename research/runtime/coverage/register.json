@@ -192512,7 +192512,7 @@
       "subsystem": "campaign",
       "kind": "native_policy",
       "title": "Skip the current campaign conversation without seen-history",
-      "scope": "Native toolbar Skip dialogue and F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending.",
+      "scope": "Native toolbar Skip dialogue and F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending. Menu and RTS retain each other through named versioned in-process key callbacks in either initialization order; unknown hooks and repeated installation refuse to prevent cycles.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192524,19 +192524,26 @@
         "runtime/menu/campaign_world_observe.h",
         "apps/qt-shell/input_forwarder.hpp",
         "apps/qt-shell/input_forwarder.cpp",
-        "apps/qt-shell/main.cpp"
+        "apps/qt-shell/main.cpp",
+        "runtime/rts-controls/bridge.c"
       ],
       "tests": [
         "tests/dialogue-skip-policy-test.c",
         "tests/dialogue-skip-reference.c",
         "tests/dialogue-skip-linux-os.h",
         "tools/test-campaign-dialogue-skip.py",
-        "tests/qt-input-test.cpp"
+        "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h"
       ],
       "validation_dependencies": [
         "tools/export-menu-support.py",
         "runtime/shadow/win32_min.h",
-        "tools/build-menu-observer.py"
+        "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "patches/rts-controls.json"
       ],
       "evidence": [
         "NP.campaign-dialogue-skip.reference-attempt01-20261125",
@@ -192544,7 +192551,11 @@
         "NP.campaign-dialogue-skip.reference-attempt03-20261125",
         "NP.campaign-dialogue-skip.reference-attempt04-20261125",
         "NP.campaign-dialogue-skip.reference-final-20261125",
-        "NP.campaign-dialogue-skip.native-controls-20261125"
+        "NP.campaign-dialogue-skip.native-controls-20261125",
+        "NP.campaign-dialogue-skip.reference-cooperative-20261125",
+        "NP.campaign-dialogue-skip.reference-cooperative-final-20261125",
+        "NP.campaign-dialogue-skip.reference-compatible-20261125",
+        "NP.campaign-dialogue-skip.cooperative-builds-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -442668,6 +442679,68 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-cooperative-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private x86 fixture using the original thiscall ABI. OS, script callback and allocation dependencies supplied. PE32 cross-build is separate. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-cooperative.json",
+      "sha256": "8a29fdd507bce88415dab73aafa46563497dd24dd63a7258efadfac22d398b9e",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-cooperative-final-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private x86 fixture using the original thiscall ABI. OS, script callback and allocation dependencies supplied. PE32 cross-build is separate. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-cooperative-final.json",
+      "sha256": "bb44dfd6770842eea056c6e7c9bf4b468df772a9ec6a0c691641c250c85cc91b",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-compatible-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private x86 fixture using the original thiscall ABI. OS, script callback and allocation dependencies supplied. PE32 cross-build is separate. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-compatible.json",
+      "sha256": "d9146e836266490db039ab25894435fa44763a7cb1f806daccfa22a2ff1c4cfd",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.cooperative-builds-20261125",
+      "kind": "native_integration",
+      "scope": "Current Clang PE32 menu and RTS builds expose their exact named thiscall callback ABI. Isolated execution and callback chaining are reported separately; no live game claim.",
+      "record": "research/runtime/campaign-dialogue-skip-cooperative-builds-20261125.json",
+      "sha256": "dbeddd4dee6d835234ad3ccc0d11203a759ba4e5c3774e96d036342338d5512c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -481062,8 +481135,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-540f810bcf322d7ab32624ba52014b18117367ecf4862473830b9d8ca971d353.json",
-    "sha256": "540f810bcf322d7ab32624ba52014b18117367ecf4862473830b9d8ca971d353"
+    "path": "research/runtime/coverage/source-index-c5e42755f100b2114d26da9ca56b21d16d218adfa9c40761bf9c916f186bfaf4.json",
+    "sha256": "c5e42755f100b2114d26da9ca56b21d16d218adfa9c40761bf9c916f186bfaf4"
   },
   "evidence_applicability": [
     {
@@ -481108,7 +481181,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ffcc3ee92b475dacd479815ec8a3d47e13d26fb71079f943a3415fc45daabfd2.json",
-    "sha256": "ffcc3ee92b475dacd479815ec8a3d47e13d26fb71079f943a3415fc45daabfd2"
+    "path": "research/runtime/coverage/evidence-dependencies-54dd2429b03237dbd36fbb9f0128be7059caa04abf076119743c7259e0c2d200.json",
+    "sha256": "54dd2429b03237dbd36fbb9f0128be7059caa04abf076119743c7259e0c2d200"
   }
 }

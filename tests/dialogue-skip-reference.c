@@ -10,6 +10,11 @@ API u32 WIN GetTickCount(void);
 #define THIS __attribute__((thiscall))
 typedef u32 (THIS *TickFn)(void*);
 static int menu_retired;
+static void* peer_key;
+static void* WIN fixture_module(const char* name){(void)name;return peer_key?(void*)1:0;}
+static void* WIN fixture_export(void* module,const char* name){(void)module;(void)name;return peer_key;}
+#define GetModuleHandleA fixture_module
+#define GetProcAddress fixture_export
 #ifndef MNM_LINUX_REFERENCE
 #pragma section(".fixture", read, write, execute)
 __declspec(allocate(".fixture")) volatile u8 fixture_space[0x310000];
@@ -22,7 +27,7 @@ static int readable(const void* p,u32 n){u32 v=(u32)p;return v>=0x400000&&v+n>=v
 #include "../runtime/menu/dialogue_skip.h"
 static void require(int ok,u32 code){if(!ok)ExitProcess(code);}
 static void jump(u32 at,void* target){*(u8*)at=0xe9;put((void*)(at+1),(u32)target-at-5);}
-static u32 completions,freed,destroyed,forwarded;
+static u32 completions,freed,destroyed,forwarded,peer_forwarded;
 static void THIS destroy(void* object){require(object==(void*)0x6f0000,71);++destroyed;}
 static void free_object(void* object){require(object==(void*)0x6f0000,72);++freed;}
 static void THIS complete(void* object,u32 event){
@@ -33,6 +38,9 @@ static void THIS complete(void* object,u32 event){
 static u32 THIS original_key(void* object,u32 window,u32 message,u32 key,u32 flags){
     require(object==(void*)0x6cbb78&&window==42&&message==0x100&&key==65&&flags==9,74);
     ++forwarded;SetLastError(0x1234);return 0x5678;
+}
+static u32 THIS peer_callback(void* object,u32 window,u32 message,u32 key,u32 flags){
+    ++peer_forwarded;return ((DialogueKeyFn)0x46c070)(object,window,message,key,flags);
 }
 void start(void){
     u32 old;
@@ -75,5 +83,16 @@ void start(void){
     dialogue_skip_tick((void*)0x6cbb78);require(!dialogue_skip.active&&completions==3,32);
     put((void*)0x6f34e0,0x6cbb78);
     require(key((void*)0x6cbb78,42,0x100,65,9)==0x5678&&forwarded==1&&GetLastError()==0x1234,33);
+    /* Reinitialize the synthetic image with a named RTS peer already installed. */
+    dialogue_key_installed=0;put((void*)0x5c5dec,(u32)&peer_callback);
+    require(!install_dialogue_skip(),34); /* Unknown hooks cannot be chained. */
+    copy((void*)0x46c070,key_original,sizeof(key_original));
+    peer_key=(void*)&peer_callback;require(install_dialogue_skip(),35);
+    jump(0x46c070,&original_key);
+    key=(void*)get((void*)0x5c5dec);
+    require(key((void*)0x6cbb78,42,0x100,65,9)==0x5678&&peer_forwarded==1&&forwarded==2,36);
+    key((void*)0x6cbb78,42,0x100,0x7b,0);require(peer_forwarded==1&&dialogue_skip.active,37);
+    put((void*)0x5c5dec,(u32)&peer_callback);
+    require(!install_dialogue_skip(),38); /* Re-entry cannot create a cycle. */
     ExitProcess(0);
 }

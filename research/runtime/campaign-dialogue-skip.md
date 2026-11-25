@@ -32,7 +32,7 @@ simulation ticks or mana/health values are invented.
 
 The native policy controls cover a linked sequence, repeated event IDs, delayed
 readiness, later-conversation isolation, ownership loss, bounds, and uptime wrap.
-The [final original reference](campaign-dialogue-skip-reference-20261125-final.json)
+The [final original reference](campaign-dialogue-skip-reference-20261125-compatible.json)
 executes the original x86 completion and close bodies with the original thiscall
 ABI under FEX. OS calls, allocation dependencies, and the script callback are
 supplied. It checks three speech completions, destruction/free, closing,
@@ -62,3 +62,14 @@ python3 -B tools/test-campaign-dialogue-skip.py \
 cmake --build working/build/qt-shell --target mnm-qt-shell qt-input-test --parallel 4
 ctest --test-dir working/build/qt-shell -R '^qt-shell-input' --output-on-failure
 ```
+
+The RTS controls and menu adapters both use the World key slot. Each now exports
+its exact versioned thiscall callback (`MenuWorldKeyV1` /
+`RtsControlsWorldKeyV1`), recognizes only the original entry or that named peer,
+and retains the previous callback for forwarding. This supports either load
+order and refuses unknown hooks. A one-time installation guard prevents a
+second initialization from creating a forwarding cycle. No function pointer
+crosses a process or wire channel. The compatibility reference checks both
+peer-admission directions, non-F12 forwarding, F12 interception, unknown-hook
+refusal and repeat-install refusal. The complete existing synthetic RTS fixture
+passes108checks; public load-order observation remains a live validation gap.

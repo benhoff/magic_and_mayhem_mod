@@ -14,8 +14,10 @@ static unsigned fallback_count,mouse_count,focus_count,spell_count,command_count
 static unsigned last_key[4],last_mouse[11],last_focus;
 static unsigned char last_command[21];
 static const char* activation_mode="1";
+static void* menu_key_peer;
 #define CHECK(v) do {assert(v);++checks;} while(0)
 void* WIN GetModuleHandleA(const char* name){(void)name;return (void*)0x400000;}
+void* WIN GetProcAddress(void* module,const char* name){(void)module;(void)name;return menu_key_peer;}
 u32 WIN GetLastError(void){return error_value;}
 void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
@@ -43,6 +45,10 @@ static short WIN polling(int vk){return vk==16||vk==17||vk==18?((short*)0x780000
 static u32 THIS fallback(void* p,u32 w,u32 m,u32 vk,u32 lp){
     CHECK(p==(void*)0x6cbb78);last_key[0]=w;last_key[1]=m;last_key[2]=vk;last_key[3]=lp;
     ++fallback_count;SetLastError(0x88);return 777;
+}
+static unsigned menu_key_calls;
+static u32 THIS menu_key_callback(void* p,u32 w,u32 m,u32 vk,u32 lp){
+    ++menu_key_calls;return fallback(p,w,m,vk,lp);
 }
 static u32 THIS mouse_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
                            u32 g,u32 h,u32 shift,u32 control,u32 alt){
@@ -145,7 +151,7 @@ int main(void){
     anchors();protect_calls=0;deny_protect=2;CHECK(!install());
     CHECK(get((void*)0x5c5dec)==0x46c070&&get((void*)0x5c6a54)==0x4fdad0);
     anchors();protect_calls=deny_protect=0;CHECK(install()&&enabled);
-    CHECK(get((void*)0x5c5dec)==(u32)&key&&get((void*)0x5c6a54)==(u32)&mouse);
+    CHECK(get((void*)0x5c5dec)==(u32)&RtsControlsWorldKeyV1&&get((void*)0x5c6a54)==(u32)&mouse);
     jump_peer(0x46c070,&fallback);jump_peer(0x4fdad0,&mouse_peer);
     jump_peer(0x5073d0,&select_peer);jump_peer(0x5074f0,&deselect_peer);
     jump_peer(0x4f7ae0,&focus_peer);jump_peer(0x4f7a20,&position_peer);
@@ -258,8 +264,14 @@ int main(void){
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     original_selection();
 #endif
-    activation_mode="selection";anchors();protect_calls=deny_protect=0;
+    key_installed=0;activation_mode="selection";anchors();protect_calls=deny_protect=0;
+    put((void*)0x5c5dec,(u32)&menu_key_callback);
+    CHECK(!install()); /* Unknown callback refuses. */
+    menu_key_peer=(void*)&menu_key_callback;
     CHECK(install()&&enabled&&selection_only);
+    unsigned peer_before=menu_key_calls;
+    CHECK(press(123,0,0)==777&&menu_key_calls==peer_before+1&&error_value==0x88);
+    CHECK(!install()); /* Reinitialization cannot create a callback cycle. */
     jump_peer(0x46c070,&fallback);CHECK(press(112,0,0)==777);
     activation_mode="bad";CHECK(!install());
 #ifdef MNM_RTS_ORIGINAL_SELECTION

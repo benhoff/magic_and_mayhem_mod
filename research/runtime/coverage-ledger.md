@@ -31525,3 +31525,10 @@ shell and PE32 observer builds pass. See [scope and evidence](campaign-dialogue-
 Full live campaign/script scheduling, tutorial commands, every dialogue type and
 original/native presentation equivalence remain pending. No original recovery
 mapping, historical freshness or scoped replacement milestone is promoted.
+
+The same task reconciles the existing RTS keyboard hook: exact named in-process
+callback exports preserve either initialization order, retain normal forwarding,
+and reject unknown/repeated installation. The pinned original dialogue reference
+and108synthetic RTS controls pass with this cooperation; both PE32 adapters
+export the intended ABI. Live DLL load order remains pending, without renewing
+any historical controls or whole-engine claim.
