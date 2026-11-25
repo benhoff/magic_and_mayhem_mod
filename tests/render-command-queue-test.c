@@ -42,6 +42,33 @@ static void deadline_recheck_cases(const u8* input){
         command_channel_close();
     }
 }
+static void scheduling_gap_cases(const u8* input){
+    for(u32 mode=0;mode<6;++mode){
+        ring_reset_version(mode==1?3:2);command_queue_timeout=5000;
+        if(mode==1)clock_ms=0xfffffe00u;
+        check(command_channel_append(input,64,0,0,0,0));command_channel_pump();
+        const u32 before=clock_ms;clock_ms+=60000;
+        if(mode==2)storage[8]=1;
+        if(mode==3)storage[9]=65;
+        if(mode==4)++storage[4];
+        if(mode==5)storage[6]=3,storage[7]=MNM_RENDER_COMMANDS_V2_REASON_OVERFLOW;
+        command_channel_pump();
+        if(mode>=2)check(command_queue_failure==(mode==2?3u:mode==5?1u:5u));
+        else{
+            check(!command_queue_failure && command_queue_since==before+60000);
+            /* No ACK after resume still fails after five seconds of regularly
+             * scheduled service; unsigned tick rollover preserves the budget. */
+            for(u32 i=0;i<49;++i){clock_ms+=100;command_channel_pump();check(!command_queue_failure);}
+            clock_ms+=100;command_channel_pump();check(command_queue_failure==4 && command_queue_timed_out);
+        }
+        command_channel_close();
+    }
+    ring_reset();command_queue_timeout=5000;
+    check(command_channel_append(input,64,0,0,0,0));command_channel_pump();
+    clock_ms+=60000;command_channel_pump();check(!command_queue_failure);
+    storage[9]=64;command_channel_end();command_channel_pump();check(storage[6]==2 && !command_queue_failure);
+    command_channel_close();
+}
 #ifndef QUEUE_TEST_MAIN
 #define QUEUE_TEST_MAIN main
 #endif
@@ -104,5 +131,6 @@ int QUEUE_TEST_MAIN(void){
     for(u32 i=0;i<7;++i){stall_env=settings[i];ring_reset();check(command_queue_timeout==expected[i]);command_channel_close();}
     continuous_env=stall_env=0;
     deadline_recheck_cases(input);
-    free(input);puts("{\"success\":true,\"queue_cases\":32,\"watchdog_cases\":7,\"bytes\":2097275,\"queue_wrap_bytes\":35653675}");return 0;
+    scheduling_gap_cases(input);
+    free(input);puts("{\"success\":true,\"queue_cases\":32,\"watchdog_cases\":7,\"scheduling_gap_cases\":7,\"bytes\":2097275,\"queue_wrap_bytes\":35653675}");return 0;
 }

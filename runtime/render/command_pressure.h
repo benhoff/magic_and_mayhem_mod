@@ -28,13 +28,24 @@ static int command_pressure_admit(u32 wait,u32 started){
     if(!wait)return pending<COMMAND_PRESSURE_HIGH;
     __atomic_add_fetch(&command_pressure_waits,1,__ATOMIC_RELAXED);
     u32 began=GetTickCount();
+    u32 since=began,polled=began,read=__atomic_load_n(&command_queue_read,__ATOMIC_ACQUIRE);
     lock_diagnostic("command_pressure_begin",0,0,pending,COMMAND_PRESSURE_HIGH,0,COMMAND_PRESSURE_LOW,0);
 #ifdef MNM_RENDER_SELFTEST
     command_pressure_mark_for_test(pending);
 #endif
     while(pending>COMMAND_PRESSURE_LOW){
         if(__atomic_load_n(&command_queue_failure,__ATOMIC_ACQUIRE) || __atomic_load_n(&command_queue_end,__ATOMIC_ACQUIRE))return 0;
-        if(GetTickCount()-started>=COMMAND_PRESSURE_WAIT_MS){
+        /* Pressure is a no-drain deadline, not a limit on a slow but advancing
+         * renderer. Publication is the only progress witness: producer writes
+         * must not renew it. Sample again at expiry before refusing admission.
+         * A long scheduling interruption grants a fresh bounded resume window,
+         * without dropping queued bytes or clearing a terminal peer failure. */
+        u32 now=GetTickCount(),current=__atomic_load_n(&command_queue_read,__ATOMIC_ACQUIRE);
+        if(current!=read || now-polled>=COMMAND_SCHEDULING_GAP_MS)since=now;
+        polled=now;read=current;
+        pending=command_pressure_pending();
+        if(pending<=COMMAND_PRESSURE_LOW)break;
+        if(now-since>=COMMAND_PRESSURE_WAIT_MS){
             command_queue_refuse(MNM_RENDER_COMMANDS_V2_REASON_INTERRUPTED);
             lock_diagnostic("command_pressure_timeout",0,0,pending,GetTickCount()-started,0,0,0);return 0;
         }

@@ -16154,7 +16154,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "title": "Bounded retry and continuous no-ACK stalled-reader refusal",
-      "scope": "v2 owned queue preserves complete ordered bytes through transient FULL with bounded adaptive retries, conservative peak/FULL diagnostics and sticky overload. Every pump validates idle cancellation/identity/ACK. Continuous-only10..5000ms no-ACK deadline defaults5000, resets on validated ACK and disarms when fully drained; open stalled stream refuses INTERRUPTED without game-side peer waits. Terminal publication is not GPU completion. Synthetic queue/PE32/healthy GPU validation recorded; original gameplay, pacing/coalescing, real-time OS guarantees and recovery excluded.",
+      "scope": "v2 owned queue preserves complete ordered bytes through transient FULL with bounded adaptive retries, conservative peak/FULL diagnostics and sticky overload. Every pump validates idle cancellation/identity/ACK. Continuous-only10..5000ms no-ACK deadline defaults5000, resets on validated ACK and disarms when fully drained; open stalled stream refuses INTERRUPTED without game-side peer waits. Terminal publication is not GPU completion. Synthetic queue/PE32/healthy GPU validation recorded; original gameplay, pacing/coalescing, real-time OS guarantees and recovery excluded. Scheduling gaps of at least1000ms rearm the no-ACK deadline after validating peer state, so suspended or descheduled publishers grant a fresh bounded window on resume. Regularly polled no-progress stalls still expire; producer traffic alone is not progress.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -16176,7 +16176,8 @@
         "tools/test-render-command-idle.py",
         "tools/test-render-continuous-producer.py",
         "tools/test-command-watchdog.py",
-        "tests/render-command-pressure-test.c"
+        "tests/render-command-pressure-test.c",
+        "tools/test-render-resume.py"
       ],
       "evidence": [
         "NR.command-backpressure.queue",
@@ -16187,7 +16188,9 @@
         "NPL27.watchdog-baseline01",
         "NPL27.watchdog-controls01",
         "NPL27.watchdog-controls04",
-        "NPL27.watchdog-pe32-controls01"
+        "NPL27.watchdog-pe32-controls01",
+        "NR.render-resume.controls-20261124",
+        "NR.render-resume.final-controls-20261124"
       ],
       "status": {
         "understanding": "scoped",
@@ -16197,7 +16200,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Expanded public-player Quick202 and Extended03 retain command_queue_stalled INTERRUPTED failures. An isolated old-code schedule proves stale ACK observation can falsely expire the deadline. Fresh deadline revalidation is tested independently; those live failures are not retroactively attributed or promoted, and real OS scheduling remains outside the bounded policy."
+        "Expanded public-player Quick202 and Extended03 retain command_queue_stalled INTERRUPTED failures. An isolated old-code schedule proves stale ACK observation can falsely expire the deadline. Fresh deadline revalidation is tested independently; those live failures are not retroactively attributed or promoted, and real OS scheduling remains outside the bounded policy.",
+        "20261124 resume policy has deterministic C scheduling-gap controls; physical host/VM suspend, asymmetric wake, GPU context loss and other subsystem watchdogs remain unvalidated. No current live acceptance or historical failure reattribution."
       ]
     },
     {
@@ -80329,7 +80333,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "title": "Resident drawing admission under command queue pressure",
-      "scope": "Intentional native resident ordered callback/bind admission pauses at a private backlog of8MiB and resumes at4MiB, before copy/tracker ownership, with a shared5000ms admission pressure budget. The independent worker retains all mapped publication, peer guards and no-ACK timeout. Preserve LastError, whole-record FIFO and original-once forwarding on refusal; no dropping, overwrite, queue resizing, wire change or retry of a failed session. Finite/nonordered paths bypass this policy; same-thread reentry never waits and a single/nested callback exceeding remaining32MiB capacity still fails closed. This scheduling policy is not recovered original-driver behavior or general performance/equivalence evidence.",
+      "scope": "Intentional native resident ordered callback/bind admission pauses at a private backlog of8MiB and resumes at4MiB, before copy/tracker ownership, with a5000ms no-publication-progress budget. The independent worker retains all mapped publication, peer guards and no-ACK timeout. Preserve LastError, whole-record FIFO and original-once forwarding on refusal; no dropping, overwrite, queue resizing, wire change or retry of a failed session. Finite/nonordered paths bypass this policy; same-thread reentry never waits and a single/nested callback exceeding remaining32MiB capacity still fails closed. This scheduling policy is not recovered original-driver behavior or general performance/equivalence evidence. Publication read-cursor progress renews pressure admission even while backlog remains above4MiB. Scheduling gaps of at least1000ms grant a fresh bounded resume budget; terminal peer failures are never cleared.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -80350,7 +80354,8 @@
         "tools/test-render-command-pressure.py",
         "tools/test-render-backpressure.py",
         "tests/test-native-render-storage.py",
-        "tools/test-rendering-next-ten.py"
+        "tools/test-rendering-next-ten.py",
+        "tools/test-render-resume.py"
       ],
       "validation_dependencies": [
         "protocols/include/mnm/render_command_ring.h",
@@ -80393,7 +80398,9 @@
         "CRIT20.bounded-snapshot-controls-20261019",
         "NXT1.ten-native-boundaries-20261020",
         "NXT7.ten-final-native-boundaries-20261020",
-        "COMMIT20261021.second-ten.native_integration"
+        "COMMIT20261021.second-ten.native_integration",
+        "NR.render-resume.controls-20261124",
+        "NR.render-resume.final-controls-20261124"
       ],
       "status": {
         "understanding": "scoped",
@@ -80403,7 +80410,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Exact high/low admission, low-plus-one, stop during wait, cancellation, expiry/wrap, reentry and bypass controls pass with83895920lossless authored bytes. Single/nested bursts beyond remaining32MiB and expired5000msbudgets remain deliberate terminal refusals. Arbitrary concurrent fairness, full recovery schedules and original driver timing/equivalence are unproven."
+        "Exact high/low admission, low-plus-one, stop during wait, cancellation, expiry/wrap, reentry and bypass controls pass with83895920lossless authored bytes. Single/nested bursts beyond remaining32MiB and expired5000msbudgets remain deliberate terminal refusals. Arbitrary concurrent fairness, full recovery schedules and original driver timing/equivalence are unproven.",
+        "20261124 C controls cover60s scheduling interruptions, slow advancing publication beyond5s, post-resume stalled expiry, cancellation/invalid identity/ACK and tick wrap. Physical system suspend, GPU restoration, in-flight CPU/World waits and arbitrary OS schedules remain pending; no new live or replacement milestone."
       ],
       "implementation_review": {
         "review": "SC25.pending-review-inputs-25802e38f9c87eaf",
@@ -442150,6 +442158,60 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NR.render-resume.controls-20261124",
+      "kind": "native_integration",
+      "scope": "Actual native and ASan/UBSan C queue/pressure controls, with original-header negative controls. Simulated60s gaps, slow publication beyond5s, bounded no-progress refusal, cancellation/identity/ACK/tick-wrap and83895920byte FIFO oracle. No physical suspend, original gameplay, GPU loss or wider subsystem deadline claim.",
+      "record": "research/runtime/render-resume-controls-03-20261124.json",
+      "sha256": "e9e4764e3c515dc10c2ea95af08b9c25069001e72b02a8c1aa55908f8ef1dfe7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/cases/native/results/8/scheduling_gap_cases",
+          "equals": 7
+        },
+        {
+          "pointer": "/cases/sanitized/results/9/scheduling_gap_cases",
+          "equals": 5
+        }
+      ]
+    },
+    {
+      "id": "NR.render-resume.final-controls-20261124",
+      "kind": "native_integration",
+      "scope": "Actual native and ASan/UBSan C queue/pressure controls, with original-header negative controls. Simulated60s gaps, slow publication beyond5s, bounded no-progress refusal, cancellation/identity/ACK/tick-wrap and83895920byte FIFO oracle. No physical suspend, original gameplay, GPU loss or wider subsystem deadline claim. Combined master plus feature repeat; the negative-control source commit is pinned so the test stays reproducible after integration.",
+      "record": "research/runtime/render-resume-controls-04-20261124.json",
+      "sha256": "5322d605c4954dad3e225c0e0ba62c9147258b34d6c4303879293d6ce550a07c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/cases/native/results/8/scheduling_gap_cases",
+          "equals": 7
+        },
+        {
+          "pointer": "/cases/sanitized/results/9/scheduling_gap_cases",
+          "equals": 5
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480524,8 +480586,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c6836d966d3ce867bfccbe1b8a9ccc2a34f3fa8fba7d320bc147346211531f7a.json",
-    "sha256": "c6836d966d3ce867bfccbe1b8a9ccc2a34f3fa8fba7d320bc147346211531f7a"
+    "path": "research/runtime/coverage/source-index-e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e.json",
+    "sha256": "e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e"
   },
   "evidence_applicability": [
     {
@@ -480570,7 +480632,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-72d807735af19b3beea73ca43c6bb1d959aa1f5f2bcb9d28ee616906635b3e2b.json",
-    "sha256": "72d807735af19b3beea73ca43c6bb1d959aa1f5f2bcb9d28ee616906635b3e2b"
+    "path": "research/runtime/coverage/evidence-dependencies-943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1.json",
+    "sha256": "943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1"
   }
 }

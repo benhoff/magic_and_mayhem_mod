@@ -17,6 +17,11 @@ static u32 command_queue_peak,command_queue_full,command_queue_blocked;
 static u32 command_queue_overflow[6];
 /* Only the drain guard owns deadline state. No clock or peer wait in append. */
 static u32 command_queue_timeout,command_queue_armed,command_queue_since,command_queue_ack,command_queue_timed_out;
+/* Suspend/VM pause can stop both peers. A watchdog that did not run cannot
+ * attribute that interval to a stalled reader. Give the resumed peer one full
+ * no-progress budget; regularly polled stalls still expire normally. */
+#define COMMAND_SCHEDULING_GAP_MS 1000u
+static u32 command_queue_polled;
 static u32 command_queue_rechecked_progress,command_queue_rechecked_idle,command_queue_deadline[8];
 static void command_queue_configure(void){
     char value[16];u32 n=GetEnvironmentVariableA("MNM_RENDER_CONTINUOUS",value,sizeof(value));
@@ -75,7 +80,10 @@ static int command_queue_watch(void){
     u32 now=GetTickCount(),ack=command_ring.acknowledged;
     int pending=command_queue_read!=__atomic_load_n(&command_queue_written,__ATOMIC_ACQUIRE) || command_ring.published!=ack;
     if(!pending){command_queue_armed=0;return 1;}
-    if(!command_queue_armed || ack!=command_queue_ack){command_queue_armed=1;command_queue_since=now;command_queue_ack=ack;return 1;}
+    u32 gap=now-command_queue_polled;command_queue_polled=now;
+    if(!command_queue_armed || ack!=command_queue_ack || gap>=COMMAND_SCHEDULING_GAP_MS){
+        command_queue_armed=1;command_queue_since=now;command_queue_ack=ack;return 1;
+    }
     if(now-command_queue_since>=command_queue_timeout){
         /* The worker may have been descheduled after writer_valid sampled the
          * peer. Revalidate at the deadline: an old ACK must not turn already
