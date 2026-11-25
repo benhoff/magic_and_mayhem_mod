@@ -1,4 +1,6 @@
 #include "preferences_widget.hpp"
+#include "creature_title_preference.hpp"
+#include <QCheckBox>
 #include "menu_preview.hpp"
 #include "main_menu_widget.hpp"
 #include <QApplication>
@@ -21,6 +23,27 @@ int main(int argc,char** argv){
  QApplication app(argc,argv);
  try{
   QTemporaryDir temporary;require(temporary.isValid(),"fixture directory");const auto root=temporary.path();
+  {
+   const auto path=root+"/host-preferences.ini";QSettings store(path,QSettings::IniFormat);
+   store.setValue("audio/v1/effectsLevel",-1500);
+   PreferencesWidget titles;auto* toggle=titles.findChild<QCheckBox*>("showCreatureTitles");
+   int changes=0;QObject::connect(&titles,&PreferencesWidget::creatureTitlesApplied,&titles,[&](bool enabled){++changes;require(mnm::host::saveCreatureTitles(store,enabled),"save creature title preference");});
+   const auto engine=titles.settings();
+   require(toggle&&toggle->isChecked()&&mnm::host::creatureTitlesEnabled(store),"creature titles default on");
+   toggle->click();titles.findChild<QPushButton*>("preferencesCancel")->click();
+   require(toggle->isChecked()&&titles.creatureTitlesVisible()&&changes==0,"Cancel discards creature title draft");
+   toggle->click();titles.findChild<QPushButton*>("preferencesOk")->click();
+   require(!titles.creatureTitlesVisible()&&changes==1&&titles.settings()==engine,"OK accepts host-only title preference without changing engine settings");
+   QSettings reopened(path,QSettings::IniFormat);require(!mnm::host::creatureTitlesEnabled(reopened)&&reopened.value("audio/v1/effectsLevel").toInt()==-1500,"off persists without overwriting audio");
+   PreferencesWidget next;next.setCreatureTitlesVisible(mnm::host::creatureTitlesEnabled(reopened));
+   require(!next.findChild<QCheckBox*>("showCreatureTitles")->isChecked(),"saved off state loads on reopen");
+   toggle->click();QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);QApplication::sendEvent(toggle,&escape);
+   require(!toggle->isChecked()&&changes==1,"Escape discards title draft");
+   toggle->click();titles.findChild<QPushButton*>("preferencesOk")->click();
+   QSettings restored(path,QSettings::IniFormat);require(mnm::host::creatureTitlesEnabled(restored)&&changes==2,"on persists again");
+   PreferencesWidget::ControlPolicy unavailable;unavailable.canCancel=true;titles.setControlAvailability(unavailable);
+   require(!toggle->isEnabled(),"title draft disabled when OK is unavailable");
+  }
   require(QDir().mkpath(root+"/CFG")&&QDir().mkpath(root+"/Interface/BattleOptionsScreen/800x600"),"directories");
   QByteArray strings("[STRINGS]\n");for(int i=0;i<40;++i)strings+=QString("STR_%1=Fixture %2\n").arg(i,2,10,QLatin1Char('0')).arg(i).toLatin1();write(root+"/CFG/interface screens text.cfg",strings);
   const auto dir=root+"/Interface/BattleOptionsScreen",config=dir+"/screen (Battle Options).cfg";
@@ -46,7 +69,7 @@ int main(int argc,char** argv){
   slider(1)->setFocus();QKeyEvent end(QEvent::KeyPress,Qt::Key_End,Qt::NoModifier);QApplication::sendEvent(slider(1),&end);require(slider(1)->value()==0,"keyboard slider bound");QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(slider(1),&enter);require(applied==2&&widget.settings().musicLevel==0,"Enter from slider applies once");
   QKeyEvent repeat(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier,QString(),true);QApplication::sendEvent(slider(1),&repeat);require(applied==2,"repeat ignored");
   const auto accepted=widget.settings();auto invalid=accepted;invalid.musicLevel=-5001;require(!widget.setSettings(invalid,&error)&&!error.isEmpty()&&widget.settings()==accepted&&widget.draftSettings()==accepted,"invalid slider snapshot transactional");invalid=accepted;invalid.gameSpeed=PreferencesWidget::Speed(99);require(!widget.setSettings(invalid,&error)&&widget.settings()==accepted,"invalid enum rejected");
-  radio(2)->click();const auto beforeReload=widget.draftSettings();require(widget.loadAssets(root,&error)&&widget.draftSettings()==beforeReload&&widget.settings()==accepted,"asset reload preserves draft and accepted");write(config,QByteArray(layout).replace("maxValue=0","maxValue=-6000"));require(!widget.loadAssets(root,&error)&&widget.draftSettings()==beforeReload&&slider(1)->maximum()==0,"bad bounds transactional");write(config,layout);
+  radio(2)->click();auto* titles=widget.findChild<QCheckBox*>("showCreatureTitles");titles->setChecked(false);const auto beforeReload=widget.draftSettings();require(widget.loadAssets(root,&error)&&widget.draftSettings()==beforeReload&&widget.settings()==accepted&&!titles->isChecked(),"asset reload preserves draft and accepted");write(config,QByteArray(layout).replace("maxValue=0","maxValue=-6000"));require(!widget.loadAssets(root,&error)&&widget.draftSettings()==beforeReload&&slider(1)->maximum()==0,"bad bounds transactional");write(config,layout);
   widget.resize(1200,600);app.processEvents();require(widget.contentRect()==QRect(200,0,800,600)&&slider(1)->geometry()==QRect(300,145,225,30),"wide layout");const auto capture=widget.grab().toImage();require(capture.pixelColor(10,10)==QColor(Qt::black)&&qAbs(capture.pixelColor(210,10).blue()-150)<4,"background and bars");widget.resize(400,600);app.processEvents();require(slider(1)->geometry()==QRect(50,223,113,15)&&radio(1)->font().pixelSize()==11,"scaled controls");
   for(const auto& entry:std::array<std::pair<QString,QString>,2>{{{"MainScreen","screen (MainMenu).cfg"},{"QuickBattleMainMenu","Screen (Quick Battle Main Menu).cfg"}}}){
    const auto folder=root+"/Interface/"+entry.first;require(QDir().mkpath(folder+"/800x600"),"navigation directory");require(image.save(folder+"/800x600/Fixture 800-600.JPG","JPG"),"navigation image");QByteArray cfg("[GLOBALS]\nBackgroundFile=Fixture\n[TEXT_1]\nRect2=150,50,650,100\nText=0\n");for(int i=0;i<6;++i){cfg+=QString("[TEXTBUTTON_%1]\nRect2=150,%2,650,%3\nText=%4\n").arg(i+1).arg(200+i*50).arg(240+i*50).arg(i).toLatin1();}write(folder+"/"+entry.second,cfg);

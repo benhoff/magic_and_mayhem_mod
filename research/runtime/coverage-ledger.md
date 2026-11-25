@@ -31611,3 +31611,17 @@ combined Clang builds, original-dialogue/108RTS controls, normal/high-DPI input
 and hover/viewport controls pass. Exact history review records three otherwise
 unreceipted append-only journal transitions, without asserting past execution.
 The original live campaign/DLL load-order/tutorial/presentation limits remain.
+
+
+
+
+## Creature title visibility preference — 2026-11-25
+
+`HOST.creature-title-setting` adds **Show creature titles** to Preferences. It
+defaults On, accepts/saves on OK and rolls back on Cancel/Escape. Host INI
+persistence is separate from the unchanged original seven-value preference
+wire. Off hides the title and stops its timer; On starts a fresh dwell.
+[Contract and focused controls](creature-title-setting.md). Synthetic host checks
+are separate from live gameplay/appearance and original engine validation.
+Historical hover and shared-source evidence retain their identities and drift
+limitations; no engine milestone is promoted.

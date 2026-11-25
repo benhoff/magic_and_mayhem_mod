@@ -192734,6 +192734,56 @@
       "remaining_gaps": [
         "Full live campaign and original script scheduling across dialogue types, tutorial command prompts and complete original/native presentation remain pending. Isolated reference supplies OS, script callback and allocation dependencies; PE32 is cross-built while x86 Linux/FEX executes the original thiscall bodies. No recovered census/range mapping or full engine equivalence credit."
       ]
+    },
+    {
+      "id": "HOST.creature-title-setting",
+      "kind": "native_policy",
+      "subsystem": "runtime_and_hosting",
+      "title": "Persistent creature title visibility preference",
+      "scope": "Host-only Show creature titles checkbox in live Preferences. Defaults On; OK applies and saves user-scoped presentation/v1/showCreatureTitles, Cancel/Escape discard the draft, asset reload preserves it, and unavailable OK disables it. Startup restores the saved choice. Off hides the label and stops its timer; On starts a fresh dwell. Engine Settings and seven-value preference wire remain unchanged. Synthetic widget/persistence/controller and normal/fractional-DPI viewport controls only; live gameplay and hardware appearance remain pending.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/creature_title_preference.hpp",
+        "apps/qt-shell/preferences_widget.cpp",
+        "apps/qt-shell/preferences_widget.hpp",
+        "apps/qt-shell/viewport_presentation.cpp",
+        "apps/qt-shell/viewport_presentation.hpp",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/preferences-test.cpp",
+        "tests/menu-preferences-controller-test.cpp",
+        "tests/menu-campaign-preferences-test.cpp",
+        "tests/viewport-presentation-test.cpp",
+        "tools/test-creature-title-setting.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/live_preferences_menu_controller.cpp",
+        "apps/qt-shell/live_preferences_menu_controller.hpp",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/creature_hover.hpp",
+        "apps/qt-shell/CMakeLists.txt"
+      ],
+      "documents": [
+        "research/runtime/creature-title-setting.md",
+        "docs/native-player-launch.md"
+      ],
+      "evidence": [
+        "HOST.creature-title-setting.synthetic-20261125",
+        "HOST.creature-title-setting.combined-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live player and physical hardware appearance remain pending. No new original Preferences, picking/visibility, diplomacy or simulation validation; parent hover and engine evidence remain historical where sources drift."
+      ]
     }
   ],
   "evidence": [
@@ -443060,6 +443110,52 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "HOST.creature-title-setting.synthetic-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic Preferences default/persisted On/Off, Cancel/Escape/OK, host-only engine-value independence, audio-key preservation, controller regressions and normal/fractional-DPI viewport visibility/fresh-dwell checks. No original game or live appearance validation.",
+      "record": "research/runtime/creature-title-setting-20261125/validation-01.json",
+      "sha256": "6b75dcd097e26676e8d5a6856d0a1ffe6e38ff57f6c95a39dc2eb65447be1f7e",
+      "sources_pointer": "/source_sha256",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/returncode",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "HOST.creature-title-setting.combined-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh combined-master build and five synthetic Qt Preferences/hover tests after dialogue-skip integration. Persistent On/Off, Cancel/Escape/OK, controller regressions and normal/fractional-DPI fresh-dwell checks; no original-game execution or live appearance claim.",
+      "record": "research/runtime/creature-title-setting-20261125/validation-02.json",
+      "sha256": "307a54e8abc6c593eb8aa645cdaf3f35b608f24596abce00a287fe63fbcc427a",
+      "sources_pointer": "/source_sha256",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/returncode",
+          "equals": 0
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -479660,6 +479756,25 @@
         "tests/viewport-presentation-test.cpp",
         "tools/test-creature-hover.py"
       ]
+    },
+    {
+      "id": "hosting.creature-title-setting",
+      "level": "preview",
+      "scope": "Synthetic default/persisted On/Off, Cancel/Escape/OK, unchanged engine settings, unrelated INI keys, draft reload, disabled OK, existing live/campaign Preferences controller and normal/fractional-DPI viewport visibility/fresh-dwell regressions. No original game execution or hardware appearance claim.",
+      "behaviors": [
+        "HOST.creature-title-setting"
+      ],
+      "evidence": [
+        "HOST.creature-title-setting.synthetic-20261125",
+        "HOST.creature-title-setting.combined-20261125"
+      ],
+      "tests": [
+        "tests/preferences-test.cpp",
+        "tests/menu-preferences-controller-test.cpp",
+        "tests/menu-campaign-preferences-test.cpp",
+        "tests/viewport-presentation-test.cpp",
+        "tools/test-creature-title-setting.py"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -481487,8 +481602,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b8bd14aa2e1e39e91dbb1d5558c116ccd24624279567d4a4a06da79fcf0383dd.json",
-    "sha256": "b8bd14aa2e1e39e91dbb1d5558c116ccd24624279567d4a4a06da79fcf0383dd"
+    "path": "research/runtime/coverage/source-index-c29e88473c594a8bce150031bbf06452db53105612a398bcc970f9f133eb2b94.json",
+    "sha256": "c29e88473c594a8bce150031bbf06452db53105612a398bcc970f9f133eb2b94"
   },
   "evidence_applicability": [
     {
@@ -481533,7 +481648,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ac48bab66f9e1d776ca67e4f5eb198f0bd177af1223c1124c968774eda9649fe.json",
-    "sha256": "ac48bab66f9e1d776ca67e4f5eb198f0bd177af1223c1124c968774eda9649fe"
+    "path": "research/runtime/coverage/evidence-dependencies-c0e7e81a5aa0ca65c9daf91dbc36c111181df4bd677848fa203cfd966763da3e.json",
+    "sha256": "c0e7e81a5aa0ca65c9daf91dbc36c111181df4bd677848fa203cfd966763da3e"
   }
 }
