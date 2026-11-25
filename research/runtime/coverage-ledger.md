@@ -31900,3 +31900,27 @@ all533 normal/sanitized collector checks, eight reader/admission tests, seven
 original-profile regressions and PE32 compilation in
 [COBS.combined-20261125](combat-observe-combined-20261125.json). Live/shadow
 limitations remain unchanged; committed-history review asserts custody only.
+
+
+
+
+## Idle creature finder — 2026-11-25
+
+`HOST.idle-creature-finder` adds a campaign-only count/button/F2 and acknowledged
+select/focus-next feedback over a versioned numeric sidecar. It reuses the
+selection-only/full controls adapter, excludes recognized assigned states and
+nonzero mana-production fieldfc, binds session/owner/lease and submits no orders.
+The bounded native Qt/synthetic i386/PE32 result is scoped to authored service
+peers and presentation controls. Live campaign guard/Power occupation, actual
+selection/camera side effects, save/load and long-session scheduling remain
+pending; no recovered-body mapping, engine equivalence, Quick Battle/multiplayer
+or parent evidence refresh is claimed. See `idle-creature-finder.md` and
+`idle-creature-finder-owner-final-20261125.json`.
+
+
+Combined idle-finder/combat observation candidate: incoming master9507b032 adds
+its passive post-World callback; the owned merge preserves both callbacks and
+LastError order. Separate fresh bounded results bind the combined source bytes
+for `HOST.idle-creature-finder` and `NP.combat-movement-observation`. No qualifying
+live game run, original equivalence, shadow allocation or full rendering claim
+is added. Historical feature/parent evidence retains its original fingerprints.

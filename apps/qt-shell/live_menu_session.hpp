@@ -7,6 +7,7 @@
 #include "game_process.hpp"
 #include "gameplay_fps_channel.hpp"
 #include "creature_hover_channel.hpp"
+#include "idle_creatures_channel.hpp"
 #include "dialogue_card_channel.hpp"
 #include <QTimer>
 #include <QElapsedTimer>
@@ -67,6 +68,12 @@ public:
     std::optional<DialogueCard> dialogueCard() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?dialogueCard_.read():std::nullopt;
     }
+    std::optional<IdleCreatures> idleCreatures() const {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?idleCreatures_.read():std::nullopt;
+    }
+    bool findNextIdleCreature(){
+        return active_&&inBattle_&&!mediaActive_&&!quitting_&&idleCreatures_.findNext();
+    }
     bool request(quint32 action,quint32 argument=0,const std::array<int,17>* rules=nullptr);
     bool finishSpells(const std::array<int,63>& assignments);
     bool miniMenusEnabled() const {return campaignMiniEnabled||MNM_MENU_MINI_EXPERIMENTAL!=0;}
@@ -113,6 +120,7 @@ private:
     QString repo_,root_,channel_;
     GameplayFpsChannel gameplayFps_;
     CreatureHoverChannel creatureHover_;
+    IdleCreaturesChannel idleCreatures_;
     DialogueCardChannel dialogueCard_;
     EnginePreferencesPersistence preferencesStore_;
     bool preferencesToSave_=false;

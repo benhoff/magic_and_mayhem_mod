@@ -39,9 +39,9 @@ def build(output=None, config=DEFAULT):
         objects.append(obj)
     dll = output/'MnmRtsControls.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib',
-                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1',
+                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1','/export:RtsIdleFeedbackV1=_RtsIdleFeedbackV1@8',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
-    sources += ['game/input/rts_controls.h','game/navigation/crowd_navigation.h',
+    sources += ['runtime/rts-controls/idle_creatures.h','protocols/include/mnm/idle_creatures_v1.h','game/input/rts_controls.h','game/navigation/crowd_navigation.h',
                 'runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({

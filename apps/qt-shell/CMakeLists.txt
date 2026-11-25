@@ -502,7 +502,7 @@ if(BUILD_TESTING)
 endif()
 
 # Incremental command replay service; independent of game/menu lifecycle.
-target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp)
+target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp idle_creatures_overlay.cpp)
 
 # Public campaign smoke automation; keeps ordinary menu feature selection.
 add_executable(menu-region-campaign-test EXCLUDE_FROM_ALL ../../tests/menu-region-campaign-test.cpp live_region_entry_controller.cpp menu_bridge.cpp engine_preferences_store.cpp live_menu_session.cpp)
@@ -619,4 +619,13 @@ if(BUILD_TESTING)
     target_include_directories(dialogue-skip-overlay-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(dialogue-skip-overlay-test PRIVATE Qt6::Widgets Qt6::OpenGLWidgets mnm-renderer mnm-main-menu)
     target_compile_options(dialogue-skip-overlay-test PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(idle-creatures-test ../../tests/idle-creatures-test.cpp idle_creatures_overlay.cpp gl_viewport.cpp)
+    target_include_directories(idle-creatures-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(idle-creatures-test PRIVATE Qt6::Widgets Qt6::OpenGLWidgets mnm-renderer)
+    target_compile_options(idle-creatures-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME idle-creatures COMMAND xvfb-run -a $<TARGET_FILE:idle-creatures-test>)
+    set_tests_properties(idle-creatures PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 30)
 endif()
