@@ -196615,6 +196615,48 @@
         "Exception/unwind and concurrent installation, authoritative actor/order generations and other profiles remain unvalidated.",
         "Search serials cover guarded World invocations, not arbitrary calls outside them; output matches do not establish complete process history."
       ]
+    },
+    {
+      "id": "NP.combat-approach-intent",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Persistent stationary combat approach intent with bounded route certificates",
+      "scope": "Owned headless controller over the existing1..32 same-layer stationary-target ground allocation domain: preserve enemy/order intent through blocked, fighting-space waiting and unfinished planning; destinations only for admitted contact or complete positive routes. Shared0..4096 charged route-work allowance and existing provider-call cap. Reuse private completed plans only for identical full session/map/target/cohort/lifetime/order/pose/profile/budget bindings and a caller-owned semantic environment revision; changes trigger fresh checks and compatible position retention. Pending work never proves blockage; invalid inputs/provider accounting, exceptions and allocator exhaustion commit no state. Clear cancels owned state. No clocks, engine writes, actual route provider, authoritative live identity, cross-layer pursuit, travel scheduling, live improvement or original equivalence.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "game/combat-approach/README.md"
+      ],
+      "implementation": [
+        "game/combat-approach/approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/combat-approach-test.cpp",
+        "tools/test-combat-approach.py"
+      ],
+      "validation_dependencies": [
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py"
+      ],
+      "evidence": [
+        "CAPP.offline-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Authoritative live identities/order serials, environment revision and intent-preserving engine-thread adapter are unavailable.",
+        "Same-layer stationary allocator domain excludes the captured original layer1-to-layer6 approach; no live improvement is claimed.",
+        "Actual providers and multi-actor travel progress/fairness remain unvalidated."
+      ]
     }
   ],
   "evidence": [
@@ -449747,6 +449789,37 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CAPP.offline-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh normal and ASan/UBSan standalone controller builds, actual compiler dependency closure, CTest and1045 direct checks in each mode. Authored full-footprint graph closed/open gates,100 unchanged blocked updates, identity/order/environment/budget invalidation, certified alternatives, shared work, contention/release and atomic refusal. No original execution, actual campaign route-provider validation or live improvement.",
+      "record": "research/runtime/combat-approach-controls01-20261125.json",
+      "sha256": "8976b46126fc55086ac58fd55d15c2ac3476564e00f89fa7519224ed5ad94222",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/normal/checks",
+          "equals": 1045
+        },
+        {
+          "pointer": "/sanitized/checks",
+          "equals": 1045
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -486744,6 +486817,21 @@
         "CSL.live-20261125",
         "CSL.combined-live-20261125"
       ]
+    },
+    {
+      "id": "combat.stationary-approach-intent",
+      "scope": "Owned native stationary same-layer approach controller: full-footprint toroidal graph refusal then gate opening/closing, stable intent, pending budgets, claim contention/release, identity/environment invalidation and atomic errors. Authored providers only; no original execution.",
+      "level": "headless",
+      "behaviors": [
+        "NP.combat-approach-intent"
+      ],
+      "tests": [
+        "tests/combat-approach-test.cpp",
+        "tools/test-combat-approach.py"
+      ],
+      "evidence": [
+        "CAPP.offline-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -488571,8 +488659,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1a6b058467d730218a9a7ca907a2071f6d61a02610b69310bcd94168bc135333.json",
-    "sha256": "1a6b058467d730218a9a7ca907a2071f6d61a02610b69310bcd94168bc135333"
+    "path": "research/runtime/coverage/source-index-5068401f9c174cac5a21e50a5a7f94bed6991a63e6982af19c7326ea1bc2b09b.json",
+    "sha256": "5068401f9c174cac5a21e50a5a7f94bed6991a63e6982af19c7326ea1bc2b09b"
   },
   "evidence_applicability": [
     {
@@ -488617,7 +488705,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f1c69b63d137d80df7f32d43c3cee71c2133da3ed078f5e10c4765f178924710.json",
-    "sha256": "f1c69b63d137d80df7f32d43c3cee71c2133da3ed078f5e10c4765f178924710"
+    "path": "research/runtime/coverage/evidence-dependencies-1fef9598b40789dc865753e3236ee4fc5b7d03fa154f931f38bb58c684cc393b.json",
+    "sha256": "1fef9598b40789dc865753e3236ee4fc5b7d03fa154f931f38bb58c684cc393b"
   }
 }
