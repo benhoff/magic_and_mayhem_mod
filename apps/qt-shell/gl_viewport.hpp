@@ -10,6 +10,7 @@
 #include <QOpenGLBuffer>
 #include <QOpenGLVertexArrayObject>
 class GlViewportCanvas;
+class QPainter;
 class GlViewport final:public QWidget,protected QOpenGLFunctions {
     Q_OBJECT
 public:
@@ -27,8 +28,11 @@ signals:
     void frameSwapped();
     void aboutToCompose();
 public:
-    void setFrame(QImage image);
-    void setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial=0,std::uint64_t generation=0);
+    void setFrame(QImage image,std::uint64_t generation=0,std::uint64_t nonce=0);
+    void setGpuFrame(mnm::render::GpuFrame frame,std::uint64_t serial=0,std::uint64_t generation=0,std::uint64_t nonce=0);
+    std::uint64_t frameGeneration() const{return acceptanceGeneration_;}
+    std::uint64_t frameNonce() const{return frameNonce_;}
+    std::function<void(QPainter&)> frameOverlay;
     std::uint64_t swappedWorldGeneration() const{return acceptanceWorldSwapped_;}
     std::uint64_t swappedPaint() const{return acceptanceLastSwappedPaint_;}
     std::uint64_t imageUploads() const{return imageUploads_;}
@@ -71,6 +75,7 @@ private:
     const bool acceptanceImages_=qEnvironmentVariableIntValue("MNM_ACCEPTANCE_IMAGES")==1;
     std::uint64_t acceptanceImage_=0;
     std::uint64_t acceptanceWorldPainted_=0,acceptanceWorldSwapped_=0,acceptanceLastSwappedPaint_=0;
+    std::uint64_t frameNonce_=0;
     std::uint64_t acceptanceLease_=0,acceptanceGeneration_=0,acceptancePaint_=0;
     void observePaint(const QImage&,bool frameDrawn=true);
     bool raster_=false,platformRecoveryQueued_=false,platformRecoveryCancelled_=false;

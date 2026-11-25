@@ -55,19 +55,33 @@ def main():
         spec = importlib.util.spec_from_file_location(name, ROOT / script)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        dll = module.build(out / name)
+        dll = module.build() if name == 'scene-pe32' else module.build(out / name)
         artifacts.extend([dll, dll.parent / 'manifest.json'])
         return dll
 
     try:
         build = args.build.resolve()
         run('native-build', ['cmake', '--build', build, '--target', 'mnm-qt-shell',
-                            'order-lines-test', 'idle-creatures-test', 'menu-startup-resources-test', '-j', '3'])
+                            'order-lines-test', 'native-render-worker-test', 'idle-creatures-test', 'menu-startup-resources-test', '-j', '3'])
         run('qt-tests', ['ctest', '--test-dir', build, '-R',
                         '^(order-lines|idle-creatures|qt-menu-startup-resources)$', '--output-on-failure'])
         env = dict(os.environ, QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1', QT_SCALE_FACTOR='1.5')
         run('qt-hidpi', ['xvfb-run', '-a', build / 'order-lines-test'], env)
-        builder('menu-pe32', 'tools/build-menu-observer.py')
+        env = dict(os.environ, QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1')
+        run('qt-raster', ['xvfb-run', '-a', build / 'order-lines-test'], dict(env, MNM_NATIVE_DEVICE_RECOVERY='1'))
+        run('qt-raster-hidpi', ['xvfb-run', '-a', build / 'order-lines-test'], dict(env, MNM_NATIVE_DEVICE_RECOVERY='1', QT_SCALE_FACTOR='1.5'))
+        run('worker-regression', ['xvfb-run', '-a', build / 'native-render-worker-test'], dict(env, MNM_NATIVE_FRAME_TRACE='1', MNM_WORKER_STATUS_CADENCE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='4'))
+        menu = builder('menu-pe32', 'tools/build-menu-observer.py')
+        builder('scene-pe32', 'tools/build-scene-observer.py')
+        exports = run('menu-exports', ['llvm-readobj', '--coff-exports', menu])
+        if 'Name: MenuOrderLinesFrameV2\n' not in exports:
+            raise ValueError('Missing undecorated frame-pairing peer export')
+        for label, flags in [('normal', ['-O2']), ('sanitized', ['-O1', '-g', '-fsanitize=address,undefined'])]:
+            peer = out / ('frame-peer-' + label)
+            run('peer-build-' + label, ['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', *flags,
+                                      ROOT / 'tests/order-lines-frame-peer-test.c', '-o', peer])
+            run('peer-' + label, [peer])
+            artifacts.append(peer)
         binary = out / 'adapter-test'
         run('adapter-build', ['clang', '--target=i386-linux-gnu', '-DMNM_RTS_FREESTANDING32',
             '-O1', '-std=c11', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fdeclspec',
@@ -93,7 +107,7 @@ def main():
         report['adapter'] = [json.loads(line) for line in text.splitlines() if line.startswith('{')]
         if len(report['adapter']) != 1 or not all(row['success'] for row in report['adapter']):
             raise ValueError('Missing order observer fixture result')
-        artifacts.extend(build / name for name in ['mnm-qt-shell', 'order-lines-test', 'idle-creatures-test', 'menu-startup-resources-test'])
+        artifacts.extend(build / name for name in ['mnm-qt-shell', 'order-lines-test', 'native-render-worker-test', 'idle-creatures-test', 'menu-startup-resources-test'])
         report['success'] = True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)

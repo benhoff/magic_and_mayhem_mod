@@ -1,18 +1,16 @@
 #pragma once
 #include "order_lines_channel.hpp"
-#include <QWidget>
-#include <QTimer>
+#include <QObject>
 #include <functional>
 class GlViewport;
-class OrderLinesOverlay final:public QWidget {
+class QPainter;
+// Same-paint decoration of an identified World image. No widget/timer/input.
+class OrderLinesOverlay final:public QObject {
 public:
  explicit OrderLinesOverlay(GlViewport& viewport);
- std::function<std::optional<OrderLines>()> state;
- void refresh();
-protected:
- void paintEvent(QPaintEvent*) override;
- bool eventFilter(QObject*,QEvent*) override;
+ ~OrderLinesOverlay() override;
+ std::function<std::optional<OrderLines>(std::uint64_t,std::uint64_t)> state;
 private:
- GlViewport& viewport_;QTimer timer_;std::optional<OrderLines> current_;
- std::uint32_t suppressedSequence_=0;
+ void paint(QPainter&);
+ GlViewport& viewport_;
 };

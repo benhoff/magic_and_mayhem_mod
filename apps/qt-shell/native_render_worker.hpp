@@ -77,7 +77,7 @@ private:
     NativeFrameTrace frameTrace_{qEnvironmentVariableIntValue("MNM_NATIVE_FRAME_TRACE")==1,qEnvironmentVariableIntValue("MNM_NATIVE_HITCH_CAPTURE")==1};
     std::unique_ptr<PerformanceRecorder> performance_;
     std::int64_t performancePreviousPaint_=0;
-    std::uint64_t readySerial_=0,readyGeneration_=0,guiSerial_=0,guiGeneration_=0,paintedSerial_=0,paintedGeneration_=0;
+    std::uint64_t readySerial_=0,readyNonce_=0,readyGeneration_=0,guiSerial_=0,guiGeneration_=0,paintedSerial_=0,paintedGeneration_=0;
     RenderStageTiming worldTiming_,commandTiming_,extraTiming_,exportTiming_,turnTiming_;
     RenderStageTiming activeWorldTiming_,activeCommandTiming_;
     QJsonArray slowTurns_;

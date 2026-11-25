@@ -30,6 +30,7 @@ public:
     mnm::render::GpuFrame import(std::uint64_t generation,std::uint64_t nonce);
     QJsonObject report() const;
     bool ready(std::uint64_t generation,std::uint64_t nonce) const;
+    std::uint64_t nonce() const{return channel_.nonce();}
     bool independent() const{return independent_;}
     mnm::render::GpuFrame drawIndependent(std::uint64_t generation);
     struct DisplayState {std::chrono::steady_clock::time_point deadline;std::uint64_t generation;bool active,pending;std::uint64_t replayGeneration;bool replayPending;};

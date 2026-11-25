@@ -289,7 +289,7 @@ public:
         connect(dock,&QDockWidget::visibilityChanged,details,&QPushButton::setChecked);
         if(gl_){
             orderLines_=std::make_unique<OrderLinesOverlay>(*gl_);
-            orderLines_->state=[this]{return liveMenus_&&!residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->orderLines():std::nullopt;};
+            orderLines_->state=[this](auto generation,auto nonce){return liveMenus_&&!residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->orderLines(generation,nonce):std::nullopt;};
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
