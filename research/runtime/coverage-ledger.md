@@ -31802,3 +31802,42 @@ viewport regressions also pass. Combined history review inspects 970 committed
 file/hash transitions and records only two missing journal-transition receipts,
 without asserting historical execution. Retrospective duplicate annotations retain
 the unchanged master receipt and preserve both source bodies in Git/SQLite.
+
+## Offline stationary combat positions (2026-11-25)
+
+`NP.combat-position-allocation` adds an independent C++17 endpoint policy under
+`game/combat-positioning`, with no runtime hooks or crowd-travel changes. It
+enumerates full attacker-sized target perimeters, holds admitted current melee
+positions, retains compatible prior assignments and greedily allocates remaining
+non-overlapping footprints. Excess attackers receive explicit waiting with no
+move destination. Session, target/map geometry, actor generation, order and
+profile bind retention. Standing, actual reach and approach are separate supplied
+checks; local legality never implies a complete route. See the
+[contract and limitations](../../game/combat-positioning/README.md).
+The generated [scoped summary](coverage/summary-combat-positioning-20261125.md)
+keeps this native-policy validation separate from original-engine milestones.
+
+[CPOS.offline-20261125](combat-positioning-offline-accepted-20261125.json)
+passes 5,326 fixture assertions on both normal Clang and ASan/UBSan/LeakSanitizer
+builds, plus CTest in each configuration. The unchanged recovered melee-reach
+helper is composed with authored flat geometry and approach providers. Independent
+voxel occupancy and sole-allowed-goal enumeration check footprint separation and
+perimeter completeness across all width pairs. Fixtures include 32 attackers,
+large attackers on a small target, wall constraints, toroidal seams, contact
+priority, stable prior assignments, departure/refill, lifetime/order changes and
+atomic provider/budget refusals. No original executable or media is consumed.
+
+The [initial sandbox run](combat-positioning-offline-20261125.json) retains its
+negative result: fixture assertions passed, but LeakSanitizer could not run under
+the sandbox tracer. A complete fresh run outside that restriction produced the
+accepted result; the negative result supplies no validation credit.
+
+Implementation and headless policy/provider integration are scoped. Original
+comparison and live replacement remain none. Greedy assignment does not establish
+maximum packing, route-crossing reduction, fair waiting or deadlock freedom.
+Moving targets, live provider bindings, actual approach execution, waiting-area
+movement, ranged/flight profiles, yielding, damage/timing and live improvement
+remain pending. The recovered route selector and original attack behavior are
+unchanged. The [history review](combat-positioning-history-20261125.json) inspects
+840 prior committed file transitions and adds the one missing journal-transition
+receipt; it asserts no historical execution or past gate pass.
