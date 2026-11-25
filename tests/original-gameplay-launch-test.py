@@ -3,12 +3,14 @@
 import ast
 import importlib.util
 import os
+import sys
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
 tree = ast.parse((ROOT / 'tools/menu-game-runner.py').read_text())
 start = next(i for i, n in enumerate(tree.body) if isinstance(n, ast.Assign)
              and any(isinstance(t, ast.Name) and t.id == 'original_gameplay' for t in n.targets))
