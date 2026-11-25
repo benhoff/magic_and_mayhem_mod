@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Execute original palette constructors and compare fresh cached allocations."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+from coverage_evidence import write_report
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
+IMPORTS = dict(GetStdHandle=4, GetFileSize=8, CreateFileA=28, ReadFile=20, WriteFile=20, CloseHandle=4,
+               VirtualAlloc=16, GetEnvironmentVariableA=12, GetLastError=0, SetLastError=4,
+               GetProcessHeap=0, HeapAlloc=12, HeapFree=12, VirtualQuery=12, VirtualProtect=16,
+               FlushInstructionCache=12, GetCurrentProcess=0, GetModuleHandleA=4, ExitProcess=4)
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--executable', type=Path, required=True)
+    parser.add_argument('--prefix', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--report', required=True)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    if out.exists() or not out.is_relative_to(ROOT/'working'):
+        parser.error('Use a new owned working output')
+    if not args.report.startswith('research/runtime/') or (ROOT/args.report).exists():
+        parser.error('Use a new immutable research report')
+    out.mkdir(parents=True)
+    names = ['tools/test-palette-cache.py', 'tests/palette-cache-reference.c',
+             'runtime/menu/palette_cache.h', 'runtime/shadow/win32_min.h']
+    sources = {name: sha(ROOT/name) for name in names}
+    report = dict(schema=1, success=False, sources=sources, original_sha256=PIN, commands=[],
+                  scope='Complete unchanged original 582440/582a80/588730/588bf0 allocations and profile/source state versus cold/warm exact-byte caching on safe power-of-two counts 2..256, RGB555/565 and authored finite profiles. Original malloc is an explicit guarded-buffer supplier. No original allocator internals, arbitrary palette modes, trap-handler or whole-engine equivalence claim.')
+    def run(label, command, env=None):
+        command = list(map(str, command));report['commands'].append(dict(label=label, argv=command))
+        result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=90)
+        for suffix, raw in [('stdout', result.stdout), ('stderr', result.stderr)]:
+            write_report(ROOT, args.report.removesuffix('.json')+'-'+label+'-'+suffix+'.bin', raw)
+        result.check_returncode()
+        return result.stdout
+    try:
+        run('original-before', [ROOT/'tools/original-manifest.sh', 'verify'])
+        if sha(args.executable) != PIN:
+            raise ValueError('Unsupported original executable')
+        (out/'kernel32.def').write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+''.join(f'{name}@{size}\n' for name, size in IMPORTS.items()))
+        run('imports', ['llvm-dlltool', '-m', 'i386', '--kill-at', '-d', out/'kernel32.def', '-l', out/'kernel32.lib'])
+        run('compile', ['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding', '-fno-builtin',
+                        '-fno-stack-protector', '-mno-sse', '-mno-mmx', '-Wall', '-Wextra', '-Werror',
+                        '-c', ROOT/'tests/palette-cache-reference.c', '-o', out/'reference.obj'])
+        binary = out/'reference.exe'
+        run('link', ['lld-link', '/machine:x86', '/base:0x400000', '/dynamicbase:no', '/entry:start', '/subsystem:console',
+                     '/nodefaultlib', '/safeseh:no', '/timestamp:0', '/out:'+str(binary), out/'reference.obj', out/'kernel32.lib'])
+        env = dict(os.environ, WINEPREFIX=str(args.prefix.resolve()), WINEDEBUG='-all', MNM_NATIVE_ONLY='1',
+                   MNM_PALETTE_TEST_IMAGE='Z:'+str(args.executable.resolve()).replace('/', '\\'))
+        env.pop('MNM_PALETTE_CACHE_BASELINE', None)
+        run('prefix-stopped', ['wineserver', '-w'], env)
+        raw = run('comparison', ['wine', binary], env)
+        cases, compared, hits, misses, evictions, cache_bytes = struct.unpack('<6I', raw)
+        report.update(cases=cases, bytes_compared=compared, hits=hits, misses=misses,
+                      evictions=evictions, cache_bytes=cache_bytes, binary_sha256=sha(binary))
+        if cases != 256 or hits != 256 or not evictions or cache_bytes > 128*131084:
+            raise ValueError('Incomplete palette cache matrix')
+        write_report(ROOT, args.report.removesuffix('.json')+'-binary.bin', binary.read_bytes())
+        report['success'] = True
+    except Exception as error:
+        report['error'] = str(error)
+    finally:
+        try:
+            run('original-after', [ROOT/'tools/original-manifest.sh', 'verify'])
+            report['original_manifest_verified_before_after'] = True
+        except Exception as error:
+            report.update(success=False, manifest_error=str(error))
+        report['sources_stable'] = all(sha(ROOT/name) == digest for name, digest in sources.items())
+        report['success'] &= report['sources_stable']
+        write_report(ROOT, args.report, (json.dumps(report, indent=2)+'\n').encode())
+    print(json.dumps(report))
+    return 0 if report['success'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

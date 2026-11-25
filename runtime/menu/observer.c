@@ -7,6 +7,7 @@ static void history_live_control(void*);
 #define HISTORY_LIVE_CONTROL(p) ((void)0)
 #endif
 API u32 WIN GetCurrentThreadId(void);
+API u32 WIN GetTickCount(void);
 #define THIS __attribute__((thiscall))
 typedef u32 (THIS *ActionFn)(void*,u32);
 typedef u32 (THIS *TickFn)(void*);
@@ -15,6 +16,8 @@ static TickFn original_tick;
 static HANDLE log_file;
 static volatile u32 log_busy;
 static u32 sequence;
+static HANDLE load_timing_file;
+static void palette_cache_timing(u32);
 static int campaign_replay_active,campaign_replay_new_parent;
 static void campaign_history_new(void);
 static void campaign_history_capture(void*,int);
@@ -53,6 +56,7 @@ static void record(u32 event,void* object,u32 argument,u32 result){
             copy(last_state[slot],key,sizeof(key));have_state[slot]=1;
         }
         for(u32 i=0;i<16;++i)put(data+4*i,values[i]);
+        if(load_timing_file){u32 timing[4]={sequence,event,GetTickCount(),get(p+4)},written=0;WriteFile(load_timing_file,timing,16,&written,0);palette_cache_timing(sequence);}
         u32 wrote=0;if(!WriteFile(log_file,data,64,&wrote,0)||wrote!=64){CloseHandle(log_file);log_file=0;}
     }
     __sync_lock_release(&log_busy);SetLastError(error);
@@ -303,10 +307,22 @@ __declspec(dllexport) int WIN MenuCampaignNavigationForTest(void){u32 error=GetL
 __declspec(dllexport) int WIN MenuCampaignInstallForTest(void){u32 error=GetLastError();int ok=install_campaign_observe();SetLastError(error);return ok;}
 __declspec(dllexport) int WIN MenuInstallForTest(void){u32 error=GetLastError();int ok=install();SetLastError(error);return ok;}
 #endif
+#include "palette_cache.h"
+static void palette_cache_timing(u32 seq){
+ if(!load_timing_file)return;u32 stats[8]={seq,0xfffffffe,palette_cache_hits,palette_cache_misses,seq,0xfffffffd,palette_cache_bytes,palette_cache_evictions},written=0;WriteFile(load_timing_file,stats,32,&written,0);
+}
 int WIN DllMain(void* dll,u32 reason,void* reserved){
     (void)dll;(void)reserved;
 #ifndef MNM_MENU_SELFTEST
-    if(reason==1){u32 error=GetLastError();install();SetLastError(error);}
+    if(reason==1){u32 error=GetLastError();install();u32 applied=palette_cache_install();
+      char flag[4],timing[1024];u32 requested=GetEnvironmentVariableA("MNM_MAP_LOAD_PROFILE",flag,sizeof(flag));
+      if(requested==1&&flag[0]=='1'){
+       u32 length=GetEnvironmentVariableA("MNM_MENU_OBSERVE",timing,sizeof(timing));
+       if(length&&length+8<sizeof(timing)){copy(timing+length,".timing",8);load_timing_file=CreateFileA(timing,0x40000000,1,0,1,0x80,0);
+        if(load_timing_file==(HANDLE)-1)load_timing_file=0;
+        if(load_timing_file){const u32 header[8]={0x4d4d4e4d,0x3130504c,1,16,0,0,GetTickCount(),applied};u32 written=0;WriteFile(load_timing_file,header,32,&written,0);}}
+      }SetLastError(error);}
+
 #endif
-    if(reason==0){combat_trace_close(2);map_resource_close();ui_acceptance_close();if(campaign_restart_fault_file)CloseHandle(campaign_restart_fault_file);if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
+    if(reason==0){if(load_timing_file){u32 stats[8]={0,0xfffffffe,palette_cache_hits,palette_cache_misses,0,0xfffffffd,palette_cache_bytes,palette_cache_evictions},written=0;WriteFile(load_timing_file,stats,32,&written,0);CloseHandle(load_timing_file);}palette_cache_close();combat_trace_close(2);map_resource_close();ui_acceptance_close();if(campaign_restart_fault_file)CloseHandle(campaign_restart_fault_file);if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
 }

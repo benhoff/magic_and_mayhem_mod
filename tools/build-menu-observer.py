@@ -13,7 +13,8 @@ IMPORTS={'GetProcAddress':8,'GetModuleHandleA':4,'VirtualAlloc':16,'VirtualProte
          'GetCurrentThreadId':0,'ExitProcess':4,'CreateFileMappingA':24,'MapViewOfFile':20,
          'UnmapViewOfFile':4,'GetFileSize':8,'GetTickCount':0,'Sleep':4,'CreateDirectoryA':8,
          'ReadFile':20,'CopyFileA':12,'DeleteFileA':4,'MoveFileExA':12,'LoadLibraryA':4,
-         'GetPrivateProfileIntA':16,'GetPrivateProfileStringA':24}
+         'GetPrivateProfileIntA':16,'GetPrivateProfileStringA':24,
+         'GetProcessHeap':0,'HeapAlloc':12,'HeapFree':12}
 def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_live_test=False):
     root=root or REPO/'working/build/menu-observer';root.mkdir(parents=True,exist_ok=True)
     source=REPO/'runtime/menu'
