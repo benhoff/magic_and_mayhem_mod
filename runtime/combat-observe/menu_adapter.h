@@ -1,4 +1,7 @@
-/* Included only by the existing menu observer. No additional hook sites. */
+/* Existing menu observer; optional decision tracing owns two separately guarded CALL sites. */
+static int combat_decisions_open(void);
+static void combat_decisions_close(unsigned);
+static void combat_decisions_end(unsigned);
 #include "capture.h"
 #include "geometry.h"
 static int combat_trace_read(void*,u32,void*,u32);
@@ -41,6 +44,7 @@ static int combat_trace_write(const u32* words,u32 count) {
     }return 1;
 }
 static void combat_trace_close(u32 reason) {
+    combat_decisions_close(reason);
     combat_geometry_close(reason);
     combat_discovery_close(reason==3?3:2);
     if(!combat_trace_file)return;
@@ -81,6 +85,7 @@ static int combat_trace_open(void) {
         u32 geometry_header[16]={0x434d4e4d,0x31304d47,1,16,8,12,0x164,0x40209ca7,64,32,0,0,0,0,0,0};
         if(!combat_discovery_write(&combat_geometry_file,geometry_header,16))return 0;
     }
+    if(!combat_decisions_open())return 0;
     combat_discovery_state.started=1;return 1;
 }
 static int combat_discovery_write(HANDLE* file,const u32* words,u32 count) {
@@ -145,6 +150,9 @@ static void combat_trace_sample(void* object) {
     }
     unsigned count=mnm_combat_capture(&combat_capture_state,combat_trace_read,0,thread,GetTickCount());
     if(count){combat_trace_write(combat_capture_state.words,count);combat_geometry_sample(combat_capture_state.words);}
+    combat_decisions_end(count?combat_capture_state.frames:0);
     combat_discovery_sample(thread);
     if(combat_capture_state.frames==MNM_COMBAT_FRAMES)combat_trace_close(1);
 }
+
+#include "decisions_adapter.h"

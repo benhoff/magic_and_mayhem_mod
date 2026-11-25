@@ -202,3 +202,12 @@ No new original-game execution budget is granted by this plan.
 Complete each package with an inspectable result before enlarging its scope.
 Reuse the renderer and current services throughout; a parallel engine rewrite
 would discard useful recovered contracts without resolving the missing behavior.
+
+## Supporting combat observation (2026-11-25)
+
+The bounded [combat request/reset diagnostic](../runtime/combat-observe/decisions-README.md)
+now records the original failure-to-idle path and replays its result dispatch
+with supplied lower services. This supports S1's behavior accounting; it closes
+no native ownership, complete provider, live replacement or campaign stage.
+Search rejection reasons and evidence for an intent-preserving retry remain
+open. Combat endpoint policy stays separate from cohort travel scheduling.

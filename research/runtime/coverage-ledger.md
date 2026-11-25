@@ -32357,3 +32357,43 @@ handoff cover this host lifetime boundary; no original engine or V2 wire bytes
 change. New images with missing/empty/invalid metadata and inactive sessions
 still clear/hide. Shared parent renderer/observer proof retains historical hashes
 and pending source drift; live visibility/pose/elevation remains unvalidated.
+
+### Combat request failure and reset path (2026-11-25)
+
+`NP.combat-route-decisions` adds explicitly opted-in guarded request/reset CALL
+and inline return probes for40209ca7. Actual i386 forwarding preserves original
+return PCs, stack cleanup, flags/GPR/x87/SSE state and calls each helper once;
+production installer guards/rollback and normal/sanitized collector/parser and
+supplied-service continuation controls pass (`CDR.native-controls-20261125`). Shared
+native-launch and frozen-geometry controls pass separately. No simulation,
+crowd-travel or recovered helper body changes.
+
+`CDR.retained-live-20261125` joins the fresh five-unit512-update ordinary-input case and
+its retained private producer to511 completed decision Worlds. Request returns
+are0:2,1:22,2:11. Slot5 at79 and slot9 at440 have actual return0, immediately linked
+original reset, behavior3/action15 ->1/1, and the same observed living enemy.
+Both captured goals/outcomes replay the recovered dispatch suffix with supplied
+visibility/proposal/reset services. This is bounded live observation, comparison
+and replacement remain none. Target stationarity qualifies477 intervals, not
+all512; synchronous pointer/profile continuity is not a lifetime/order serial.
+
+The first failure retains positive global/request budgets23/127; the second2/0.
+Neither diagnoses the lower search rejection or proves temporary contention.
+No retry gameplay policy is introduced. Lower request/search failure reasons,
+alternate live approach validation and larger/moving-target cohorts remain open.
+The initial private desktop attempt expired during preparation without admitting
+an original game; its negative report is retained. Parent applicability planning
+hit the existing historical archive hash mismatch; no parent proof was reused,
+no old identity refreshed, and no full-corpus audit claimed. See the
+[contract and observation](../../runtime/combat-observe/decisions-README.md).
+
+The first attempted new original-function mapping was refused because the pinned
+historical binary inventory438a39a2 is locally unavailable. The proposed record
+and failed gate are retained; no replacement inventory/hash or semantic mapping
+is invented. The diagnostic is accounted as native policy with no new original
+mapping, referencing existing AI route-continuation/request/reset contracts in
+its document. Fresh controls and retained-data analysis bind this classification;
+actual acquisition sources remain full-hash, and a changed-header negative input
+is refused. Intermediate pre-accounting reports retain their old fingerprints
+without current validation credit. This does not repair the historical archive
+or establish a full-corpus inventory audit.

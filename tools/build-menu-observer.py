@@ -28,7 +28,9 @@ def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_
     subprocess.run(flags+(['-DMNM_MENU_SELFTEST'] if selftest else [])+['-MD','-MF',str(dependencies),'-c',str(source/'observer.c'),'-o',str(root/'observer.obj')],check=True)
     assembly=source/'campaign_ui_entry.S'
     subprocess.run(flags+['-c',str(assembly),'-o',str(root/'campaign_ui_entry.obj')],check=True)
-    compiled={}
+    decision_assembly=REPO/'runtime/combat-observe/decision_entry.S'
+    subprocess.run(flags+['-c',str(decision_assembly),'-o',str(root/'decision_entry.obj')],check=True)
+    compiled={decision_assembly.relative_to(REPO).as_posix():hashlib.sha256(decision_assembly.read_bytes()).hexdigest()}
     compiled[assembly.relative_to(REPO).as_posix()]=hashlib.sha256(assembly.read_bytes()).hexdigest()
     for name in shlex.split(dependencies.read_text().replace('\\\n','').split(':',1)[1]):
         path=Path(name).resolve()
@@ -41,7 +43,7 @@ def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_
     if selftest:exports+=['/export:MenuInstallForTest=_MenuInstallForTest@0','/export:MenuCampaignInstallForTest=_MenuCampaignInstallForTest@0','/export:MenuCampaignNavigationForTest=_MenuCampaignNavigationForTest@0','/export:MenuCampaignWorldForTest=_MenuCampaignWorldForTest@0','/export:MenuCampaignMiniForTest=_MenuCampaignMiniForTest@0']
     dll=root/'MnmMenu.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/timestamp:0',
-                    '/safeseh:no',f'/out:{dll}',*exports,str(root/'observer.obj'),str(root/'campaign_ui_entry.obj'),str(root/'kernel32.lib'),str(root/'user32.lib')],check=True)
+                    '/safeseh:no',f'/out:{dll}',*exports,str(root/'observer.obj'),str(root/'campaign_ui_entry.obj'),str(root/'decision_entry.obj'),str(root/'kernel32.lib'),str(root/'user32.lib')],check=True)
     (root/'manifest.json').write_text(json.dumps({'sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'architecture':'PE32 i386','scope':'Menu callback/state observation; optional V1 Main/Quick, V2 Single Player/Map, V3 pre-battle spells V5 Quick Battle results or V6 Main Preferences / V7 fresh Region Entry / V8 original campaign Enter; V4 Mini separately gated','selftest':selftest,'experimental_mini':experimental_mini,
         'compiled_sources':compiled,

@@ -5,11 +5,14 @@ def authorize(root, metadata, environment):
     enabled = metadata.get('combat_trace', False)
     if type(enabled) is not bool:
         raise ValueError('Invalid combat trace policy')
-    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY')):
+    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS')):
         raise ValueError('Combat trace output must be assigned by the launcher')
     geometry = environment.get('MNM_COMBAT_GEOMETRY_ACTIVE')
     if geometry not in (None, '1') or (geometry is not None and not enabled):
         raise ValueError('Combat geometry requires an explicitly staged combat trace')
+    decisions = environment.get('MNM_COMBAT_DECISIONS_ACTIVE')
+    if decisions not in (None, '1') or (decisions is not None and not enabled):
+        raise ValueError('Combat decision tracing requires a staged combat trace')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')
@@ -27,6 +30,7 @@ def authorize(root, metadata, environment):
     outputs = {'MNM_COMBAT_TRACE':'combat-trace.bin','MNM_COMBAT_DISCOVERY':'combat-discovery.bin',
                'MNM_COMBAT_CONTEXT':'combat-context.bin'}
     if geometry == '1':outputs['MNM_COMBAT_GEOMETRY'] = 'combat-geometry.bin'
+    if decisions == '1':outputs['MNM_COMBAT_DECISIONS'] = 'combat-decisions.bin'
     for name in outputs.values():
         target = root / name
         if target.exists() or target.is_symlink():raise ValueError('Refusing stale combat observation')
