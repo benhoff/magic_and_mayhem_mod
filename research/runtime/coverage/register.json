@@ -193206,7 +193206,9 @@
         "tools/menu-game-runner.py",
         "tools/prepare-menu-observer.py",
         "runtime/menu/idle_creatures.h",
-        "protocols/include/mnm/idle_creatures_v1.h"
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "runtime/menu/order_lines.h",
+        "protocols/include/mnm/order_lines_v1.h"
       ],
       "evidence": [
         "COBS.synthetic-20261125",
@@ -193214,7 +193216,8 @@
         "COBS.idle-finder-combined-final-20261125",
         "HOST.combat-native-controls-20261125",
         "HOST.combat-native-ready-controls-20261125",
-        "HOST.combat-native-combined-controls-20261125"
+        "HOST.combat-native-combined-controls-20261125",
+        "COBS.order-lines-combined-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -194328,6 +194331,60 @@
       "remaining_gaps": [
         "One five-unit loaded-save case is observed; larger packed cohorts, alternate maps and moving-target domains remain unvalidated.",
         "Snapshot-bound terrain/reach/approach providers and authoritative actor/order lifetime bindings remain missing; contacts/cursor resets do not prove blocking or replanning causes."
+      ]
+    },
+    {
+      "id": "HOST.creature-order-lines",
+      "subsystem": "native_input",
+      "kind": "native_policy",
+      "title": "Selected creature active-order lines",
+      "scope": "Read-only pinned No-CD World observation of selected living owned actors: current move cell centre, visible-age-guarded attack/follow target, unchanged original camera projection entry, bounded camera/map/pool/order snapshots and numeric sidecar. Native transparent Qt overlay clips/scales distinct lines/end markers to World; clears unavailable, stale, inactive, mismatched canvas or input-invalidated publications. Active orders only, no queued chains, route/pathfinder or wrapped shortest-path claim. Synthetic projection peer and native UI/channel/PE32 builds only; no new original comparison, live campaign, full visibility or exact displayed-frame pairing proof.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/creature-order-lines.md",
+        "docs/native-player-launch.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/order_lines_v1.h",
+        "runtime/menu/order_lines.h",
+        "runtime/menu/campaign_world_observe.h",
+        "apps/qt-shell/order_lines_channel.hpp",
+        "apps/qt-shell/order_lines_overlay.hpp",
+        "apps/qt-shell/order_lines_overlay.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/order-lines-observation-test.c",
+        "tests/order-lines-test.cpp",
+        "tools/test-order-lines.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tests/idle-creatures-test.cpp",
+        "tests/menu-startup-resources-test.cpp"
+      ],
+      "evidence": [
+        "HOST.creature-order-lines.bounded-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live camera/selection/elevation and fast-scroll alignment, exact presented-frame pairing, complete foreign-target visibility/occlusion and unusual noncanonical coordinates remain unvalidated. Queued chains and spell targets are not implemented. No new original function-body coverage or renewal of broader rendering/engine proof."
       ]
     }
   ],
@@ -445645,6 +445702,52 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-order-lines.bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic read-only current move/attack/follow observation with explicit projection peer, owner/visibility/context/snapshot guards and max256; native Qt numeric sidecar, coloured/end-marked clipped/scaled lines, stale/input/deselection clearing at normal/fractional DPI, full shell and PE32 builds. No original game or exact frame-pairing/live visibility validation.",
+      "record": "research/runtime/order-lines-bounded-20261125.json",
+      "sha256": "3914eb383a86657492c4278ac8320f578a17ff2e284acdf4444fb917b6b62d95",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "COBS.order-lines-combined-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic byte-addressed engine memory: two large attackers targeting one enemy, coherent actor fields, hostile trigger, bounds, failures, source immutability, duplicate/reset/discontinuity handling and512-frame limit. Normal/sanitized bytes agree; strict parser damage/truncation/footer and passive-original/resident-native launch admission tests, original-profile regressions, actual PE32 observer compile. No original game or live capture.",
+      "record": "research/runtime/combat-observe-order-lines-20261125.json",
+      "sha256": "3766c9a46800da58e25624fbc61410e9108d8afd36f81f9346922a8fdfc6d402",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -482340,7 +482443,8 @@
         "COBS.idle-finder-combined-final-20261125",
         "HOST.combat-native-controls-20261125",
         "HOST.combat-native-ready-controls-20261125",
-        "HOST.combat-native-combined-controls-20261125"
+        "HOST.combat-native-combined-controls-20261125",
+        "COBS.order-lines-combined-20261125"
       ]
     },
     {
@@ -482434,6 +482538,22 @@
         "HOST.combat-native-qualified-20261125",
         "HOST.combat-native-fresh-input-20261125",
         "HOST.combat-native-combined-20261125"
+      ]
+    },
+    {
+      "id": "hosting.creature-order-lines",
+      "level": "preview",
+      "scope": "Synthetic read-only current move/attack/follow observation with explicit projection peer, owner/visibility/context/snapshot guards and max256; native Qt numeric sidecar, coloured/end-marked clipped/scaled lines, stale/input/deselection clearing at normal/fractional DPI, full shell and PE32 builds. No original game or exact frame-pairing/live visibility validation.",
+      "behaviors": [
+        "HOST.creature-order-lines"
+      ],
+      "tests": [
+        "tests/order-lines-observation-test.c",
+        "tests/order-lines-test.cpp",
+        "tools/test-order-lines.py"
+      ],
+      "evidence": [
+        "HOST.creature-order-lines.bounded-20261125"
       ]
     }
   ],
@@ -484262,8 +484382,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-473c996d5638ee1e05e811ec747857c2dc1de685e697bbe1b4b198066e417591.json",
-    "sha256": "473c996d5638ee1e05e811ec747857c2dc1de685e697bbe1b4b198066e417591"
+    "path": "research/runtime/coverage/source-index-ddeb6bd6570dd0236ff2c1cb6c6ca3e02b18054511c0b7ee059245ba63185039.json",
+    "sha256": "ddeb6bd6570dd0236ff2c1cb6c6ca3e02b18054511c0b7ee059245ba63185039"
   },
   "evidence_applicability": [
     {
@@ -484308,7 +484428,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-727ed68b5064c81a56931161a7c53acbace3544fec78b277d06e09fd1f616271.json",
-    "sha256": "727ed68b5064c81a56931161a7c53acbace3544fec78b277d06e09fd1f616271"
+    "path": "research/runtime/coverage/evidence-dependencies-babcbe9040afff1715ebf0e4eff56a047773a159fbf5f2252f9f84c2035eb057.json",
+    "sha256": "babcbe9040afff1715ebf0e4eff56a047773a159fbf5f2252f9f84c2035eb057"
   }
 }

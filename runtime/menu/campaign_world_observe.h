@@ -3,6 +3,7 @@
 static u32 campaign_world_ticks,campaign_exit_ticks;
 #include "gameplay_fps.h"
 #include "creature_hover.h"
+#include "order_lines.h"
 #include "idle_creatures.h"
 #include "map_resource_boundaries.h"
 #include "dialogue_skip.h"
@@ -28,6 +29,7 @@ static u32 THIS campaign_world_tick(void* object){
     HISTORY_LIVE_CONTROL(object);
     gameplay_fps_open();
     creature_hover_open();
+    order_lines_open();
     dialogue_card_open();
     const int measure=gameplay_fps_words&&object==(void*)0x6cbb78;
     const u32 before=measure?get((void*)0x6c4830):0;
@@ -35,6 +37,7 @@ static u32 THIS campaign_world_tick(void* object){
     combat_trace_sample(object);SetLastError(error);
     dialogue_skip_tick(object);SetLastError(error);
     creature_hover_sample(object);
+    order_lines_sample(object);
     if(object==(void*)0x6cbb78)idle_creatures_sample();
     dialogue_card_sample(object);
     if(measure)mnm_gameplay_fps_publish(gameplay_fps_words,before,get((void*)0x6c4830),&gameplay_fps_previous,&gameplay_fps_observed);

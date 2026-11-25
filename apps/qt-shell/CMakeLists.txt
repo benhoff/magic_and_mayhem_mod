@@ -502,7 +502,7 @@ if(BUILD_TESTING)
 endif()
 
 # Incremental command replay service; independent of game/menu lifecycle.
-target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp idle_creatures_overlay.cpp)
+target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp idle_creatures_overlay.cpp order_lines_overlay.cpp)
 
 # Public campaign smoke automation; keeps ordinary menu feature selection.
 add_executable(menu-region-campaign-test EXCLUDE_FROM_ALL ../../tests/menu-region-campaign-test.cpp live_region_entry_controller.cpp menu_bridge.cpp engine_preferences_store.cpp live_menu_session.cpp)
@@ -628,4 +628,13 @@ if(BUILD_TESTING)
     target_compile_options(idle-creatures-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME idle-creatures COMMAND xvfb-run -a $<TARGET_FILE:idle-creatures-test>)
     set_tests_properties(idle-creatures PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 30)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(order-lines-test ../../tests/order-lines-test.cpp order_lines_overlay.cpp gl_viewport.cpp)
+    target_include_directories(order-lines-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(order-lines-test PRIVATE Qt6::Widgets Qt6::OpenGLWidgets mnm-renderer)
+    target_compile_options(order-lines-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME order-lines COMMAND xvfb-run -a $<TARGET_FILE:order-lines-test>)
+    set_tests_properties(order-lines PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_SOFTWARE=1" TIMEOUT 30)
 endif()

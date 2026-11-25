@@ -32147,3 +32147,13 @@ Crowd navigation is explicitly disabled and the public shell wrapper is bypassed
 this grants no crowd-yield integration, route legality, timing, causal diagnosis,
 movement improvement, geometry-provider or shadow-allocation milestone. Earlier
 source-drifted reports retain historical identity and no new current-source credit.
+
+### Selected creature active-order feedback (2026-11-25)
+
+`HOST.creature-order-lines` adds a read-only numeric sidecar and transparent Qt
+overlay for current move/attack/follow bearings on owned primary selections.
+Bounded synthetic/Qt execution and production compilation are recorded separately
+from live camera/elevation/visibility transitions and exact displayed-frame
+pairing, which remain pending. Queued chains/pathfinding routes are omitted.
+See [scope](creature-order-lines.md). Existing claims retain their historical
+source identities; shared callback/session edits do not renew parent proof.
