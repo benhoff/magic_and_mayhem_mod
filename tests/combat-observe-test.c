@@ -60,6 +60,10 @@ static void tests(void) {
     setup();put32(0x700000+0x5ec,1);CHECK(sample()==0&&capture.untriggered==1);
     setup();put32(0x700000+0xe4,0);CHECK(sample()==0&&capture.untriggered==1);
     setup();put32(0x700000+0x977,16);CHECK(sample()!=0&&capture.words[16+29]==0);
+    setup();put32(0x700000+0xe4b+0x97b,0);CHECK(sample()!=0);
+    for(unsigned i=26;i<=29;++i)CHECK(capture.words[16+64+i]==0);
+    setup();put32(0x700000+0xe4b+0x977,16);CHECK(sample()!=0);
+    for(unsigned i=26;i<=29;++i)CHECK(capture.words[16+64+i]==0);
     setup();put32(0x6def5c,256);
     for(unsigned i=3;i<256;++i)actor(i,0,2,2);
     CHECK(sample()==MNM_COMBAT_FRAME_WORDS&&capture.words[9]==256);

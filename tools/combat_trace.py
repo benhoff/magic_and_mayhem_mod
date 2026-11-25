@@ -33,7 +33,7 @@ def read_trace(path):
     return decode(path.read_bytes())
 
 
-def decode(data):
+def decode(data, *, complete=True):
     if len(data) > MAX_BYTES or data[:64] != HEADER:
         raise ValueError('Invalid combat trace header/bound')
     offset = 64
@@ -48,7 +48,7 @@ def decode(data):
                 raise ValueError('Failed/exhaustion footer mismatch')
             if previous and h[2] != previous[2]:
                 raise ValueError('Footer epoch mismatch')
-            return dict(frames=frames, footer=dict(reason=h[3], rejected=h[4], duplicates=h[5],
+            return dict(complete=True, frames=frames, footer=dict(reason=h[3], rejected=h[4], duplicates=h[5],
                         untriggered=h[6]), sha256=hashlib.sha256(data).hexdigest())
         if (h[0] != 1 or h[1] != len(frames) + 1 or h[1] > 512 or not h[2]
                 or not h[5] or not h[6] or not h[7] or not 1 <= h[8] <= 256 or h[9] > h[8]
@@ -63,6 +63,7 @@ def decode(data):
                 raise ValueError('Unannounced map/pool/tick discontinuity')
         end = offset + 4 * h[15]
         if end > len(data):
+            if not complete:break
             raise ValueError('Truncated combat frame')
         body = data[offset:end - 64]
         digest = 2166136261
@@ -85,6 +86,8 @@ def decode(data):
                            dimensions=h[10:13], trigger=h[13], actors=actors))
         previous = h
         offset = end
+    if not complete:
+        return dict(complete=False,frames=frames,footer=None,sha256=hashlib.sha256(data).hexdigest())
     raise ValueError('Combat trace has no complete footer')
 
 
@@ -122,6 +125,8 @@ def overlap(a, position, b, dimensions):
 
 
 def analyze(trace):
+    if trace.get('complete') is False or trace.get('footer') is None:
+        raise ValueError('A completed combat trace is required for analysis')
     counts = dict(cohort_frames=0, large_attacker_frames=0, maximum_attackers=0,
                   observed_target_changes=0, chosen_destination_changes=0, movement_destination_changes=0,
                   stationary_target_destination_changes=0, route_cursor_resets=0, action_changes=0,

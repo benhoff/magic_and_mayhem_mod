@@ -5,7 +5,7 @@ def authorize(root, metadata, environment):
     enabled = metadata.get('combat_trace', False)
     if type(enabled) is not bool:
         raise ValueError('Invalid combat trace policy')
-    if environment.get('MNM_COMBAT_TRACE') is not None:
+    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT')):
         raise ValueError('Combat trace output must be assigned by the launcher')
     if not enabled:
         if requested is not None:
@@ -21,7 +21,9 @@ def authorize(root, metadata, environment):
               and metadata.get('resident_world') is True)
     if requested != '1' or metadata.get('campaign_observe') is not True or not (passive or native):
         raise ValueError('Combat trace requires a staged passive original or resident native profile')
-    target = root / 'combat-trace.bin'
-    if target.exists() or target.is_symlink():
-        raise ValueError('Refusing stale combat trace')
-    environment['MNM_COMBAT_TRACE'] = 'Z:' + str(target).replace('/', '\\')
+    outputs = {'MNM_COMBAT_TRACE':'combat-trace.bin','MNM_COMBAT_DISCOVERY':'combat-discovery.bin',
+               'MNM_COMBAT_CONTEXT':'combat-context.bin'}
+    for name in outputs.values():
+        target = root / name
+        if target.exists() or target.is_symlink():raise ValueError('Refusing stale combat observation')
+    for key,name in outputs.items():environment[key] = 'Z:' + str(root / name).replace('/', '\\')

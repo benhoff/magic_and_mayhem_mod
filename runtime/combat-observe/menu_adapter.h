@@ -3,6 +3,10 @@
 static MnmCombatCapture combat_capture_state;
 static HANDLE combat_trace_file;
 static u32 combat_trace_thread,combat_trace_failed;
+static MnmCombatCapture combat_discovery_state;
+static HANDLE combat_discovery_file,combat_context_file;
+static u32 combat_discovery_next;
+static void combat_discovery_close(u32 reason);
 static int combat_trace_read(void* unused,u32 address,void* output,u32 bytes) {
     (void)unused;
     if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
@@ -17,6 +21,7 @@ static int combat_trace_write(const u32* words,u32 count) {
     }return 1;
 }
 static void combat_trace_close(u32 reason) {
+    combat_discovery_close(reason==3?3:2);
     if(!combat_trace_file)return;
     u32 footer[16]={3,combat_capture_state.frames,combat_capture_state.epoch,reason,
         combat_capture_state.rejected,combat_capture_state.duplicates,combat_capture_state.untriggered,
@@ -32,7 +37,71 @@ static int combat_trace_open(void) {
     if(combat_trace_file==(HANDLE)-1){combat_trace_file=0;return 0;}
     /* Full executable SHA-256 is bound by the staged manifest, not this tag. */
     u32 header[16]={0x434d4e4d,0x31305442,1,16,64,512,0x40209ca7,0xe4b,256,0,0,0,0,0,0,0};
-    return combat_trace_write(header,16);
+    if(!combat_trace_write(header,16))return 0;
+    n=GetEnvironmentVariableA("MNM_COMBAT_DISCOVERY",path,sizeof(path));
+    if(!n||n>=sizeof(path))return 0;
+    combat_discovery_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if(combat_discovery_file==(HANDLE)-1){combat_discovery_file=0;return 0;}
+    u32 wrote=0;
+    if(!WriteFile(combat_discovery_file,header,64,&wrote,0)||wrote!=64)return 0;
+    n=GetEnvironmentVariableA("MNM_COMBAT_CONTEXT",path,sizeof(path));
+    if(!n||n>=sizeof(path))return 0;
+    combat_context_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if(combat_context_file==(HANDLE)-1){combat_context_file=0;return 0;}
+    u32 context_header[16]={0x434d4e4d,0x31305843,1,128,0x40209ca7,512,0,0,0,0,0,0,0,0,0,0};
+    if(!WriteFile(combat_context_file,context_header,64,&wrote,0)||wrote!=64)return 0;
+    combat_discovery_state.started=1;return 1;
+}
+static int combat_discovery_write(HANDLE* file,const u32* words,u32 count) {
+    u32 wrote=0;
+    if(!*file)return 0;
+    if(!WriteFile(*file,words,count*4,&wrote,0)||wrote!=count*4){CloseHandle(*file);*file=0;return 0;}
+    return 1;
+}
+static void combat_discovery_close(u32 reason) {
+    u32 end[32]={3,combat_discovery_state.frames,combat_discovery_state.epoch,reason,
+        combat_discovery_state.rejected,combat_discovery_state.duplicates,0,0,0,0,0,0,0,0,0,0};
+    combat_discovery_write(&combat_discovery_file,end,16);
+    if(combat_discovery_file){CloseHandle(combat_discovery_file);combat_discovery_file=0;}
+    end[0]=0xffffffff;for(u32 i=4;i<32;++i)end[i]=0;
+    combat_discovery_write(&combat_context_file,end,32);
+    if(combat_context_file){CloseHandle(combat_context_file);combat_context_file=0;}
+}
+static void combat_discovery_sample(u32 thread) {
+    u32 now=GetTickCount();
+    if(!combat_discovery_file||!combat_context_file||(int)(now-combat_discovery_next)<0)return;
+    combat_discovery_next=now+500;
+    u32 owner=0;
+    if(!mnm_combat_word(combat_trace_read,0,0x644520,&owner)||owner>=8){combat_discovery_close(3);return;}
+    unsigned count=mnm_combat_capture(&combat_discovery_state,combat_trace_read,0,thread,now);
+    if(!count)return;
+    u32* frame=combat_discovery_state.words;
+    u32 context[32]={frame[1],frame[2],frame[3],owner,0,0,0,0,0,0,0,0,thread,frame[9],0,1};
+    for(u32 i=0;i<frame[9];++i){
+        u32 slot=frame[16+i*64],selected=0;
+        if(!mnm_combat_word(combat_trace_read,0,combat_discovery_state.pool+slot*0xe4b+0x68,&selected)){combat_discovery_close(3);return;}
+        if(selected)context[4+slot/32]|=1u<<(slot%32);
+    }
+    for(u32 i=0;i<8;++i){
+        u8 relation=0;
+        if(!combat_trace_read(0,0x643a80+owner*340+0x18+i,&relation,1)){combat_discovery_close(3);return;}
+        if(!relation)context[14]|=1u<<i;
+    }
+    const u32 locations[]={0x6899c1,0x6899c5,0x6c5488,0x6c5484,0x6cbb64,
+        0x689941,0x689945,0x689949,0x68994d,0x689961,0x689969,0x68996d,0x689971,0x6a5134};
+    for(u32 i=0;i<sizeof(locations)/sizeof(*locations);++i)
+        if(!mnm_combat_word(combat_trace_read,0,locations[i],context+16+i)){combat_discovery_close(3);return;}
+    u32 globals[8],after_owner=0;
+    if(!mnm_combat_globals(combat_trace_read,0,globals)||globals[0]!=combat_discovery_state.pool||
+       globals[1]!=combat_discovery_state.capacity||globals[2]!=combat_discovery_state.cells||globals[3]!=frame[3]||
+       !mnm_combat_word(combat_trace_read,0,0x644520,&after_owner)||after_owner!=owner){combat_discovery_close(3);return;}
+    u32 hash=2166136261u;
+    for(u32 i=0;i<31;++i)for(u32 j=0;j<4;++j)hash=(hash^((context[i]>>(j*8))&255))*16777619u;
+    context[31]=hash;
+    if(!combat_discovery_write(&combat_discovery_file,frame,count)||!combat_discovery_write(&combat_context_file,context,32)){
+        combat_discovery_close(3);return;
+    }
+    if(combat_discovery_state.frames==512)combat_discovery_close(1);
 }
 static void combat_trace_sample(void* object) {
     if(!combat_trace_file)return;
@@ -41,9 +110,10 @@ static void combat_trace_sample(void* object) {
     combat_trace_thread=thread;
     if(object!=(void*)0x6cbb78||!readable(object,8)||get(object)!=0x5c5dd8||get((u8*)object+4)!=2||
        get((void*)0x6f34e0)!=(u32)object||get((void*)0x68991c)||get((void*)0x6c4634)||*(u8*)0x6c4859){
-        combat_capture_state.discontinuous=1;return;
+        combat_capture_state.discontinuous=1;combat_discovery_state.discontinuous=1;return;
     }
     unsigned count=mnm_combat_capture(&combat_capture_state,combat_trace_read,0,thread,GetTickCount());
     if(count)combat_trace_write(combat_capture_state.words,count);
+    combat_discovery_sample(thread);
     if(combat_capture_state.frames==MNM_COMBAT_FRAMES)combat_trace_close(1);
 }

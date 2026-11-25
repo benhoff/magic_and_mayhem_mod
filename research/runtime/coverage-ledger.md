@@ -32054,3 +32054,96 @@ on. Explicit zero overrides and conflicting diagnostic hook ownership are preser
 combinations, existing player orchestration and staging admission. This changes
 activation only: native/adapter implementation and historical engine proof are
 unchanged; live sidestep completion and corridor recovery remain pending.
+
+
+
+## 2026-11-25 — native RTS combat capture, scenario discovery and qualified observation
+
+`HOST.combat-native-capture` connects the opt-in trace to `LiveMenuSession` and
+adds a private input/session producer plus a scenario-aware consumer. Native
+staging forwards campaign/combat observation only for explicit activation in a
+resident native render/draw session. Default and malformed/inherited-path
+admission remain bounded. A separate500ms actor/context stream supplies actual
+owner0..7, selection, hostility and profiles before the main attack trigger;
+prefixes guide input but cannot qualify final analysis. Ground/cursor fields are
+heuristic observations, never route/reach/terrain certificates. Each run imports
+a fresh retained save/sidecars into its own store, verifies originals and uses
+only its private desktop/prefix. F1/F3/Ctrl+T selection and the original enemy
+hover are checked before one ordinary right-click attack. No RTS/crowd bridge,
+pathfinding, attack, damage or balance policy is changed; crowd navigation is
+explicitly disabled for the baseline capture.
+
+Live discovery exposed a serialization error in the earlier collector: absent
+next-route fields were initialized from offset0, leaving a nonzero slot in the
+validity field. Clearing those derived fields fixes idle/completed routes without
+changing actor memory. Regression cases cover nonzero-slot empty and exhausted
+routes. An initial native probe also exposed the older input diagnostic's mouse
+hook competing with RTS admission; the new capture avoids that hook. A subsequent
+prototype treated nonzero profile+44 as flight and refused every ordinary actor.
+Actual profiles and the recovered movement member show why that Boolean test is
+invalid; the scenario filter now leaves+44 opaque and retains its other bounded
+non-flight filters. These are capture/admission fixes, not movement behavior fixes.
+[Prototype1](combat-live-probe01.json), [prototype2](combat-live-probe02.json) and
+[prototype3](combat-live-probe03.json) remain negative. Unique old prototype
+sources were recovered and SHA-verified against their recorded fingerprints,
+then retained as SQLite payloads; no old results receive current validation credit.
+
+[HOST.combat-native-qualified-20261125](combat-native-qualified-current-20261125.json)
+records five owner1 width2/type17 creatures receiving one physical request to
+attack hostile owner4 slot2/type25. The completed512-update trace has a matching
+cohort throughout and406 stationary-target intervals. All five retained target
+reference2; four stayed in behavior3 throughout, while slot5 left behavior3 after
+78 updates and later entered behavior11 with the reference unchanged. There were
+14 chosen-destination changes (five in stationary-target intervals),23 cursor
+resets and277 next-footprint contact samples. Most contacts had the motion field
+unset; slot9's258 contacts all did. Thus contacts/cursor resets are not evidence
+of collision rejection or pathfinder calls. Two units began near the target while
+others approached from farther away; this is not a dense large-army stress case.
+
+[HOST.combat-native-fresh-input-20261125](combat-native-fresh-input-20261125.json)
+repeats the qualified512-update case with a fresh per-session save copy and748
+pinned capture sources:460 stationary intervals, no target-reference changes,
+seven chosen-destination changes (five with a stationary target),18 cursor resets
+and512 contact samples. Counters differ across live runs; no deterministic timing
+or exact-counter regression assertion is made. Both acquisition reports and
+retained-data per-unit analyses preserve their own identities. The target moved
+in parts of both captures; observation is not a stationary-target replacement test.
+
+[HOST.combat-native-ready-controls-20261125](combat-native-controls-ready-20261125.json)
+passes543 assertions in normal and ASan/UBSan/LeakSanitizer collector runs,
+eight existing trace/admission tests, five discovery/scenario/qualification tests,
+seven original-profile regressions,11 Qt launch-policy checks, four actual Qt
+startup asset-admission cases plus movie readiness, and the actual PE32 observer
+build. Synthetic controls execute no original game. Native capture integration
+is now scoped live observation; comparison and replacement remain none. Broader
+hook equivalence, lifetime/order identities, terrain/reach/approach providers,
+shadow allocation, packed larger cohorts and movement improvement remain pending.
+
+### Native combat combined-source acceptance (2026-11-25)
+
+Combined master `6027ca30b9327bb2ab95acf23ff3942adcb2bbec` with native capture feature
+`192bf29b5b452c1231731fc90d51ba338c98590d`. Source auto-merged; shared observation
+record dependencies/evidence and append-only journals were reviewed additively, with
+exact parent identities in `combat-live-combined-manual-records-20261125.json` and
+`combat-live-combined-append-only-20261125.json`. This accounting grants no execution.
+The launcher keeps current idle overlay shutdown and public crowd policy unchanged.
+
+Fresh `HOST.combat-native-combined-controls-20261125` passes 543 collector assertions
+in normal and ASan/UBSan builds, 20 Python controls, 11 Qt policy checks, four actual
+Qt staging cases and the movie case, and compiled PE32 source closure. The full Qt
+application and startup test rebuild on the combined source. The HOST contract includes
+reviewed actual C++ compiler dependencies and current menu/protocol headers.
+
+Fresh `HOST.combat-native-combined-20261125` binds a new private retained-save import
+and physical-input capture on that source: owner1, five width2/height2 type17 units,
+one hover-verified right-click against owner4 slot2, 512 complete records, zero rejected
+frames, 460 stationary-target intervals and maximum five explicit attackers. Target
+references never changed across the observed unit states. There were seven approach
+destination changes (five stationary-target), 18 cursor resets and 34 target-health
+decrease samples. Slot5 left behavior3 at frame79 for behavior1 with the same target
+reference. Footprint contacts remain observations, not blocking/legality/deadlock proof.
+Other units start at varying distances; this is not a dense large-army stress case.
+Crowd navigation is explicitly disabled and the public shell wrapper is bypassed;
+this grants no crowd-yield integration, route legality, timing, causal diagnosis,
+movement improvement, geometry-provider or shadow-allocation milestone. Earlier
+source-drifted reports retain historical identity and no new current-source credit.

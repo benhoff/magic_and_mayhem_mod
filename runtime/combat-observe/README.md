@@ -84,9 +84,107 @@ is required separately.
 
 Every analysis explicitly refuses shadow allocation: snapshot-bound terrain,
 melee reach and viable approach providers are missing. Legal endpoint geometry
-alone cannot establish a route. Next work is a fresh large-attacker/single-enemy
-capture, then independently bounded read-only provider capture/replay. The
+alone cannot establish a route. Next work is independently bounded read-only geometry-provider capture/replay
+and more representative packed cohorts, using the native observation below. The
 allocator in `game/combat-positioning` and the crowd movement bridge are unchanged.
+
+
+## Native RTS capture driver
+
+`LiveMenuSession` forwards `--campaign-observe --combat-trace` only when
+`MNM_COMBAT_TRACE_ACTIVE=1` and resident native rendering/drawing are enabled.
+Unset is the default. Invalid activation or an inherited trace output path
+refuses launch. The Python admission assigns all three fresh output paths and
+rejects stale files, dangling links and inherited path overrides.
+
+Build the owned checkout's native shell and startup control before acquisition:
+
+```sh
+cmake -S apps/qt-shell -B working/build/qt-shell -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++
+cmake --build working/build/qt-shell --target mnm-qt-shell menu-startup-resources-test --parallel 3
+```
+
+Run the bounded session producer under the machine's storage guard, using a
+fresh output/report name. It creates a private KWin/Xwayland desktop, a private
+legacy X server and a disposable admitted Wine prefix. It imports a fresh copy
+of the retained save and its two sidecars into that session's own save store.
+The template, shared inputs and user desktop remain outside the input queue.
+The default seed is an explicitly identified retained test fixture, not a
+promise that the old evidence corpus is permanently available.
+
+```sh
+python3 tools/test-combat-capture-session.py --main-root MAIN_CHECKOUT --output working/tests/combat-UNIQUE --report research/runtime/combat-UNIQUE-session.json --seconds 600
+```
+
+After the producer reports `desktop-start` and its input queue exists, run the
+consumer from a second terminal in the same owned checkout:
+
+```sh
+python3 tools/capture-native-combat.py --session-output working/tests/combat-UNIQUE --report research/runtime/combat-UNIQUE-case.json
+```
+
+The consumer opens the native Load menu through ordinary input and waits for
+three coherent discovery samples. It uses the actual player owner, observed
+hostility table and profiles, rather than assumed wizard/enemy roles. Selection
+is verified after F1, F3 and Ctrl+T. It focuses the selected large actor nearest
+the enemy, calibrates client coordinates against the native input wire and
+requires an exact original hover witness before one physical right-click attack.
+Its menu-click calibration currently targets the default1100x850 public window;
+this is a test UI heuristic, not a general accessibility/geometry contract.
+Gameplay projection is a search heuristic guarded by the observed enemy hit.
+
+The supported discovery owner domain is0..7. A large candidate has width2,
+height1..5, live ownership and the admitted non-flight state fields. Type+44 is
+recorded as an opaque movement parameter: observed ordinary profiles have values
+1 and3, so nonzero is not treated as a Boolean flight flag. This discovery
+filter is not a terrain, reach, route or full movement-eligibility certificate.
+The whole selected type must match the discovered group; it is never silently
+trimmed. Actor/order identity remains observational.
+
+`combat-discovery.bin` uses the same checked actor-frame layout as the main
+trace, sampled every500ms from the settled World point even before an attack.
+It is explicitly discovery, not evidence that a qualifying attack occurred.
+`combat-context.bin` is `MNMCCX01` version1: a64-byte header and up to512
+128-byte little-endian rows, plus a128-byte completion footer. Rows contain
+sequence/epoch/tick, player owner,256 selection bits, thread/count, hostile-owner
+bits, readable-state marker, original cursor/ground, viewport/camera fields,
+hit-classification mode, reserved zero and FNV-1a over the first124 bytes. They bind to actor
+frames by sequence/epoch/tick/thread/count. Ground/cursor data guides heuristic
+input only; it does not establish renderer synchronization or legal movement.
+
+Discovery streaming readers accept only verified complete frame/row prefixes
+and mark them incomplete until both footers arrive. Incomplete prefixes cannot
+enter final analysis. Main attack capture still starts at the existing two-actor
+hostile behavior-3 trigger and closes at512 updates. The final consumer separately
+requires the requested large-unit cohort and stationary target intervals;
+unrelated automatic triggers cannot qualify the requested case. Discovery is
+bounded to about256 seconds; all actor files together are bounded to about64MiB.
+
+Older input/order diagnostics are deliberately disabled in this harness: their
+mouse-callback hook competes with the RTS adapter. Combat discovery supplies the
+needed state without changing that adapter. Crowd navigation is explicitly off.
+No pathing or attack policy is replaced.
+
+## Observed case
+
+The first qualified native case sent five owner1 width2/type17 creatures against
+hostile owner4 slot2/type25, initially at79,23,6 on a100x100x25 map. All five
+retained that target reference. Four kept behavior3 throughout512 updates; slot5
+left behavior3 after78 updates and later entered behavior11, with the reference
+unchanged. The trace contains14 chosen-destination changes, five during stationary
+target intervals,23 cursor resets and277 next-footprint contact samples. These
+are descriptive counts, not proof of a pathfinder call or collision rejection.
+
+Most contacts occurred with the motion field unset; for example slot9's258
+contact samples all had motion unset. The raw action values are retained. The
+capture therefore does not justify calling every contact a blocked path.
+The target was initially stationary and had406 stationary consecutive-sample
+intervals, but also moved. Two attackers began near it while others approached
+from farther away; this is one five-unit case, not a dense large-army stress test.
+See `combat-native-qualified-current-20261125.json` and the coverage ledger for
+source-bound provenance and per-unit records. Additional fresh-save and combined
+candidate observations are recorded separately, without asserting identical
+counter values or deterministic live timing.
 
 ## Current validation
 
@@ -95,11 +193,11 @@ fixtures, strict decoder/admission and existing passive-profile regressions, plu
 the actual observer PE32 build with its dependency hashes. Fixtures exercise two
 large attackers, read-only source bytes, hostile triggering, malformed reads,
 mid-sample mutation, map/tick boundaries, route bounds, all 256 actors and the
-512-frame ceiling. They do not execute the DLL in an original game or establish
-live hook equivalence. Live large-unit reproduction and shadow evaluation remain
-pending. The retained save loaded in bounded original-display attempts, but its
+512-frame ceiling. The original synthetic report does not execute the DLL or establish hook
+equivalence. The native driver now has a scoped live observation; shadow
+evaluation and broader hook equivalence remain pending. The retained save loaded in bounded original-display attempts, but its
 owner/population differs from the old first-mission input driver assumptions.
-No qualifying explicit-order cohort or complete trace resulted; the reader
-rejects those header-only files. See the coverage ledger for negative evidence.
+Those earlier attempts produced no qualifying explicit-order cohort or complete
+trace; the reader rejects their header-only files. See the coverage ledger for negative evidence.
 Synthetic runs use a 0.125 GiB reservation; bounded private live attempts
 use 0.75 GiB after admission under the local 10 GiB free-space floor.
