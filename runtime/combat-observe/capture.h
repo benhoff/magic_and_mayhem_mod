@@ -39,6 +39,9 @@ static int mnm_combat_actor(MnmCombatRead read,void* context,MnmCombatWord base,
         0,0,0,0,0xb3f,0xb43,0xb67,0xb6b,0x618,0x698,0x664,0x668,0x66c,0x688,
         0x694,0x6ac,0xb6f,0x6ec,0x6f0,0x6f4,0x6f8,0x6fc,0x700,0x608};
     for(unsigned i=0;i<sizeof(offsets)/sizeof(*offsets);++i)row[i]=mnm_combat_get(actor+offsets[i]);
+    /* These are derived route fields, not offset-zero actor reads. Idle actors
+     * with nonzero slots must have an absent next-point flag and zero payload. */
+    for(unsigned i=26;i<=29;++i)row[i]=0;
     if(!row[5]||!read(context,row[5],profile,sizeof(profile)))return -1;
     row[6]=mnm_combat_get(profile+8);row[7]=mnm_combat_get(profile+12);
     row[50]=mnm_combat_get(profile+0x3c);row[51]=0xffffffff;

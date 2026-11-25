@@ -1,5 +1,6 @@
 #include "live_menu_session.hpp"
 #include "host_timing_trace.hpp"
+#include "combat_trace_launch.hpp"
 #include "../../protocols/include/mnm/menu_v23.h"
 #include "../../protocols/include/mnm/menu_v9.h"
 #include <QDir>
@@ -94,6 +95,10 @@ LiveMenuSession::~LiveMenuSession(){
 }
 bool LiveMenuSession::start(){
     if(running())return false;
+    const auto launchEnvironment=QProcessEnvironment::systemEnvironment();
+    QStringList diagnosticArguments;
+    const auto diagnosticError=combatTraceLaunchArguments(launchEnvironment,nativeCommandsEnabled,diagnosticArguments);
+    if(!diagnosticError.isEmpty()){if(output)output(diagnosticError);return false;}
     gameplayFps_.close();
     creatureHover_.close();dialogueCard_.close();
     preferencesStore_.wait();publishPreferences();
@@ -103,12 +108,13 @@ bool LiveMenuSession::start(){
     cpuRead_=0;cpuReadStarted_=cpuReadGrace_=0;
     resultsAction_=0;preferencesToSave_=false;preparation_.clear();root_.clear();sequence_=0;state_={};pending_=transition_=bypass_=exitRequested_=quitting_=inBattle_=normalQuitAccepted_=false;
     mediaActive_=false;mediaStartedAt_=0;deferredMenuRequest_={};
-    auto env=QProcessEnvironment::systemEnvironment();env.remove("MNM_MENU_CHANNEL");env.remove("MNM_RUNNER");env.remove("MNM_MENU_OBSERVE");env.remove("MNM_AUDIO_CHANNEL");env.remove("MNM_RENDER_MEDIA");
+    auto env=launchEnvironment;env.remove("MNM_MENU_CHANNEL");env.remove("MNM_RUNNER");env.remove("MNM_MENU_OBSERVE");env.remove("MNM_AUDIO_CHANNEL");env.remove("MNM_RENDER_MEDIA");
     if(!env.contains("MNM_MENU_DIRECTPLAY_DX6"))env.insert("MNM_MENU_DIRECTPLAY_DX6",hostLobbyEnabled?"1":"0");
     env.remove("MNM_MUSIC_CHANNEL");process_.setProcessEnvironment(env);process_.setWorkingDirectory(repo_);preparing_=true;
     QStringList arguments{"--actions"};if(env.value("MNM_GRIMOIRE_TEST_OBSERVE")=="1")arguments.append("--grimoire-observe");if(nativeCommandsEnabled)arguments.append("--native-render");if(preferencesMenusEnabled)arguments.append({"--preferences-store",preferencesStorePath});if(MNM_MENU_MINI_EXPERIMENTAL)arguments.append("--experimental-mini");
     if(nativeCommandsEnabled&&env.value("MNM_NATIVE_DRAW",QStringLiteral("1"))!=QStringLiteral("0"))arguments.append("--native-draw");
     if(nativeCommandsEnabled&&env.value("MNM_PUBLIC_RESIDENT_WORLD")=="1")arguments.append("--resident-world");
+    arguments.append(diagnosticArguments);
     if(nativeVoicesEnabled)arguments.append("--native-voices");
     if(nativeMediaEnabled)arguments.append("--native-media");
     if(skipMoviesEnabled)arguments.append("--skip-movies");
