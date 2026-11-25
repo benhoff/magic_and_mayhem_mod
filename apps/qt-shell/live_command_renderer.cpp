@@ -26,12 +26,13 @@ void LiveCommandRenderer::abort(){
     if(cpuReadPending)cpuReadPending(0);
     channel_.cancel();if(decoder_)decoder_->abort();pending_.clear();cursor_=0;
     if(consumer_ && consumer_->state()==mnm::render::CommandConsumerState::Active)consumer_->abort();
-    deferredPresentation_={};closed_=true;
+    deferredPresentation_={};presentationGeneration_=deferredGeneration_=0;closed_=true;
 }
 void LiveCommandRenderer::setPresentationSuspended(bool suspended){
     if(presentationSuspended_==suspended)return;
     presentationSuspended_=suspended;
     if(!suspended && deferredPresentation_.valid()){
+        presentationGeneration_=deferredGeneration_;
         ++acceptancePresentSerial_;target_.present(std::move(deferredPresentation_));deferredPresentation_={};
         if(framePresented)framePresented();
     }
@@ -55,7 +56,10 @@ bool LiveCommandRenderer::poll(quint32 budget){
                     distinct=="1"?mnm::render::CommandCopyDiagnostics::Selection::DistinctInputs:scope=="all"?mnm::render::CommandCopyDiagnostics::Selection::AllCopies:mnm::render::CommandCopyDiagnostics::Selection::WorldAncestry);
             }
             consumer_=std::make_unique<mnm::render::CommandConsumer>(*renderer_,[this](auto frame){
-                if(presentationSuspended_){deferredPresentation_=std::move(frame);return;}
+                const auto display=consumer_->displayState();
+                const auto generation=display.worldOutput?display.generation:0;
+                if(presentationSuspended_){deferredPresentation_=std::move(frame);deferredGeneration_=generation;return;}
+                presentationGeneration_=generation;
                 // setGpuFrame queues an update. Qt coalesces historical frames
                 // and composes the latest lease after this bounded poll yields.
                 ++acceptancePresentSerial_;target_.present(std::move(frame));

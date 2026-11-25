@@ -38,6 +38,8 @@ public:
     bool ended() const{return ended_;}
     bool hasPendingCommands() const{return !closed_ && (cursor_<pending_.size() || !channel_.drained());}
     QString error() const{return error_;}
+    // Identity of the completed image being delivered, including deferred movies.
+    std::uint64_t presentationGeneration() const{return presentationGeneration_;}
     unsigned presentations() const;
     const mnm::render::CommandResult* result() const;
 private:
@@ -53,5 +55,6 @@ private:
     void publishCpuRead(const mnm::render::SurfaceCommand&,const mnm::render::Image&);
     bool presentationSuspended_=false;
     mnm::render::GpuFrame deferredPresentation_;
+    std::uint64_t presentationGeneration_=0,deferredGeneration_=0;
     bool waitingWorld_=false;
 };

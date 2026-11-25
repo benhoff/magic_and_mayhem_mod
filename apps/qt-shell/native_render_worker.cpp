@@ -28,7 +28,13 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
     baselineUiClock_=qEnvironmentVariableIntValue("MNM_WORLD_UI_CLOCK_BASELINE")==1;
     if(durableGraphics_)viewport_.recoverGraphics=[this]{return requestGraphicsRecovery();};
     NativeRenderTarget target{[this]{return started_ && (share_!=nullptr || mnm::render::GlBlitter::isolatedRecoveryEnabled());},[this]{return share_;},
-        [this](auto frame){rendered_=std::move(frame);frameChanged_=rendered_.valid();},[]{return QString();},&surface_,&worldSurface_};
+        [this](auto frame){
+            // Capture identity with the completed image. The command owner can
+            // import another World while this image waits for a GUI lease.
+            renderedGeneration_=frame.valid()&&commands_?commands_->presentationGeneration():0;
+            renderedNonce_=renderedGeneration_&&world_?world_->nonce():0;
+            rendered_=std::move(frame);frameChanged_=rendered_.valid();
+        },[]{return QString();},&surface_,&worldSurface_};
     world_=std::make_unique<ResidentWorldSession>(target,path,game,true);
     world_->recordWorldProcessing(performance_&&performance_->enabled());
     commands_=std::make_unique<LiveCommandSession>(target);
@@ -324,11 +330,11 @@ void NativeRenderWorker::run(){
                         highWater_=std::max(highWater_,std::uint64_t(leases.size()));++exports_;
                         trace.exportSerial=exports_;
                         const auto* result=commands_->result();
-                        acceptance_.append("export",QJsonObject{{"lease",QString::number(exports_)},{"world",QString::number(uiState.worldOutput?uiState.generation:0)},
+                        acceptance_.append("export",QJsonObject{{"lease",QString::number(exports_)},{"world",QString::number(renderedGeneration_)},
                             {"commands",int(result?result->commands:0)},{"mode",int(result?result->displayMode:0)},
                             {"surface",int(result?result->displaySurface:0)},{"sealed_world",QString::number(result?result->displaySealedGeneration:0)},
                             {"width",frozen.size().width()},{"height",frozen.size().height()}});
-                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readySerial_=exports_;readyGeneration_=uiState.worldOutput?uiState.generation:0;readyNonce_=world_->nonce();
+                        std::lock_guard<std::mutex> lock(mutex_);trace.published=frameTrace_.stamp();readyFrame_=std::move(frozen);readySerial_=exports_;readyGeneration_=renderedGeneration_;readyNonce_=renderedNonce_;
                         frameChanged_=false;
                     }else{
                         // Keep the latest completed image pending. A GUI lease

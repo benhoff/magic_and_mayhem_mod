@@ -194397,7 +194397,7 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Selected creature active-order lines",
-      "scope": "Read-only pinned No-CD selected living owned actor current move/attack/follow observation at actual scene World queue entry. A version2 bounded ring binds projected endpoints to exact uint64 World generation and session nonce; Menu optional numeric peer preserves LastError and adds no tick/order. Native viewport carries that identity with its immutable image and paints lines in the same OpenGL/raster paint pass, selecting only matching ring data. No independent timer/latest-snapshot fallback. Synthetic camera-motion/frame-lag/overwrite/session and read-only/peer tests, worker/UI regressions and production native/Menu/Scene builds only; live visibility/pose/elevation transitions and original projection/body equivalence remain unvalidated. Queued chains/pathfinder routes omitted.",
+      "scope": "Read-only pinned No-CD selected living owned actor current move/attack/follow observation at actual scene World queue entry. A version2 bounded ring binds projected endpoints to exact uint64 World generation and session nonce; Menu optional numeric peer preserves LastError and adds no tick/order. Command PRESENT captures identity with the image before deferred movie presentation, export backpressure or later command imports; native viewport carries that identity with its immutable image and paints lines in the same OpenGL/raster paint pass, selecting only matching ring data. No independent timer/latest-snapshot fallback. Synthetic camera-motion/frame-lag/overwrite/session and read-only/peer tests, worker/UI regressions and production native/Menu/Scene builds only; live visibility/pose/elevation transitions and original projection/body equivalence remain unvalidated. Queued chains/pathfinder routes omitted.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -194442,11 +194442,16 @@
         "apps/qt-shell/native_render_target.hpp",
         "tools/build-scene-observer.py",
         "tools/build-shadow-bridge.py",
-        "tests/native-render-worker-test.cpp"
+        "tests/native-render-worker-test.cpp",
+        "tests/native-frame-export-retry-test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.hpp"
       ],
       "evidence": [
         "HOST.creature-order-lines.bounded-20261125",
-        "HOST.creature-order-lines.frame-sync-20261125"
+        "HOST.creature-order-lines.frame-sync-20261125",
+        "HOST.creature-order-lines.delivery-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -446458,6 +446463,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-order-lines.delivery-20261125",
+      "kind": "native_integration",
+      "scope": "Read-only pinned No-CD selected living owned actor current move/attack/follow observation at actual scene World queue entry. A version2 bounded ring binds projected endpoints to exact uint64 World generation and session nonce; Menu optional numeric peer preserves LastError and adds no tick/order. Command PRESENT captures identity with the image before deferred movie presentation, export backpressure or later command imports; native viewport carries that identity with its immutable image and paints lines in the same OpenGL/raster paint pass, selecting only matching ring data. No independent timer/latest-snapshot fallback. Synthetic camera-motion/frame-lag/overwrite/session and read-only/peer tests, worker/UI regressions and production native/Menu/Scene builds only; live visibility/pose/elevation transitions and original projection/body equivalence remain unvalidated. Queued chains/pathfinder routes omitted.",
+      "record": "research/runtime/order-lines-frame-sync-delivery-20261125.json",
+      "sha256": "a3bca5178f30d2f26d9f804f79249a9a4b442b169a295304acf3dcf1f95aeb02",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483275,7 +483303,8 @@
       ],
       "evidence": [
         "HOST.creature-order-lines.bounded-20261125",
-        "HOST.creature-order-lines.frame-sync-20261125"
+        "HOST.creature-order-lines.frame-sync-20261125",
+        "HOST.creature-order-lines.delivery-20261125"
       ]
     },
     {
@@ -485125,8 +485154,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d4729be8e30238feea9921a9977f77325aae7a3567141e62baf5a349295b7894.json",
-    "sha256": "d4729be8e30238feea9921a9977f77325aae7a3567141e62baf5a349295b7894"
+    "path": "research/runtime/coverage/source-index-6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311.json",
+    "sha256": "6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311"
   },
   "evidence_applicability": [
     {
@@ -485171,7 +485200,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2cdaa75b187e2463c0f2c569b1684f408f0af072d0bd97dff614a221e00a734f.json",
-    "sha256": "2cdaa75b187e2463c0f2c569b1684f408f0af072d0bd97dff614a221e00a734f"
+    "path": "research/runtime/coverage/evidence-dependencies-50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05.json",
+    "sha256": "50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05"
   }
 }

@@ -62,7 +62,7 @@ def main():
     try:
         build = args.build.resolve()
         run('native-build', ['cmake', '--build', build, '--target', 'mnm-qt-shell',
-                            'order-lines-test', 'native-render-worker-test', 'idle-creatures-test', 'menu-startup-resources-test', '-j', '3'])
+                            'order-lines-test', 'native-render-worker-test', 'native-frame-export-retry-test', 'idle-creatures-test', 'menu-startup-resources-test', '-j', '3'])
         run('qt-tests', ['ctest', '--test-dir', build, '-R',
                         '^(order-lines|idle-creatures|qt-menu-startup-resources)$', '--output-on-failure'])
         env = dict(os.environ, QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1', QT_SCALE_FACTOR='1.5')
@@ -71,6 +71,7 @@ def main():
         run('qt-raster', ['xvfb-run', '-a', build / 'order-lines-test'], dict(env, MNM_NATIVE_DEVICE_RECOVERY='1'))
         run('qt-raster-hidpi', ['xvfb-run', '-a', build / 'order-lines-test'], dict(env, MNM_NATIVE_DEVICE_RECOVERY='1', QT_SCALE_FACTOR='1.5'))
         run('worker-regression', ['xvfb-run', '-a', build / 'native-render-worker-test'], dict(env, MNM_NATIVE_FRAME_TRACE='1', MNM_WORKER_STATUS_CADENCE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='4'))
+        run('completed-export-retry', ['xvfb-run', '-a', build / 'native-frame-export-retry-test'], env)
         menu = builder('menu-pe32', 'tools/build-menu-observer.py')
         builder('scene-pe32', 'tools/build-scene-observer.py')
         exports = run('menu-exports', ['llvm-readobj', '--coff-exports', menu])
@@ -107,7 +108,7 @@ def main():
         report['adapter'] = [json.loads(line) for line in text.splitlines() if line.startswith('{')]
         if len(report['adapter']) != 1 or not all(row['success'] for row in report['adapter']):
             raise ValueError('Missing order observer fixture result')
-        artifacts.extend(build / name for name in ['mnm-qt-shell', 'order-lines-test', 'native-render-worker-test', 'idle-creatures-test', 'menu-startup-resources-test'])
+        artifacts.extend(build / name for name in ['mnm-qt-shell', 'order-lines-test', 'native-render-worker-test', 'native-frame-export-retry-test', 'idle-creatures-test', 'menu-startup-resources-test'])
         report['success'] = True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)

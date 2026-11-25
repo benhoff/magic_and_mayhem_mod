@@ -56,7 +56,10 @@ slot. Wrong headers, torn publications, duplicate/invalid slots, nonzero reserve
 or unused rows and incompatible camera/canvas values are refused. Matching
 publications retain250ms expiry. Version1 remains historical, with no fallback.
 
-The render worker copies the World session nonce alongside the exact generation
+The command renderer latches the World generation at its actual completed
+PRESENT callback and preserves it alongside any movie-deferred image. The worker
+captures that delivered generation and the World session nonce and retains them with the completed image across export
+backpressure and later command imports. It copies the nonce alongside the generation
 already attached to its immutable output lease. The GUI viewport receives all
 three together. Its generic same-paint decoration callback runs after the image
 in the OpenGL/raster paint pass, under the same scale/letterbox geometry. The
@@ -112,3 +115,15 @@ assertion failure because the producer omitted that fixture's documented
 MNM_NATIVE_FRAME_TRACE=1 environment; attempt02 supplies the documented worker
 settings. The failed attempt retains its own source fingerprints and supplies
 no passing acceptance credit. No original game was launched by these checks.
+
+A final queue review also pins identity at completed PRESENT, rather than
+re-reading the possibly advanced command recipe when a held image is exported.
+The completed-export retry regression exercises two-lease backpressure and a
+partial newer surface update without publishing that unfinished image.
+
+[Final delivery result](order-lines-frame-sync-delivery-20261125.json) repeats
+all four viewport/scale combinations,23617 i386 controls, peer sanitizers,
+worker movie-pause, completed-export retry, idle/startup regressions and builds
+on the final command-PRESENT/deferred-image/worker-lease identity bytes. The
+intermediate `order-lines-frame-sync-present-20261125.json` retains its own
+source hashes and is not substituted for this final delivery evidence.

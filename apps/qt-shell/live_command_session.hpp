@@ -27,6 +27,7 @@ public:
     QString error() const{return error_;}
     State state() const{return state_;}
     const mnm::render::CommandResult* result() const{return renderer_?renderer_->result():nullptr;}
+    std::uint64_t presentationGeneration() const{return renderer_?renderer_->presentationGeneration():0;}
     unsigned recoveries() const{return retries_;}
     std::function<void()> framePresented;
     std::function<void(std::uint64_t)> cpuReadPending;

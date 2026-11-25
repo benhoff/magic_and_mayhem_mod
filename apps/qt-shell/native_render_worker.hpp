@@ -61,6 +61,7 @@ private:
     std::unique_ptr<ResidentWorldSession> world_;
     std::unique_ptr<LiveCommandSession> commands_;
     mnm::render::GpuFrame rendered_,readyFrame_;
+    std::uint64_t renderedGeneration_=0,renderedNonce_=0;
     std::mutex mutex_;
     std::condition_variable wake_;
     bool frameChanged_=false,started_=false,stop_=false,producerExited_=false,requestStop_=false;
