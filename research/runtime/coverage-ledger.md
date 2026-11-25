@@ -31564,3 +31564,49 @@ DLL identity and policy/adapter outcomes, adds exact Wine-path authorization,
 and leaves both earlier source-bound reports historical. No live campaign
 claim is added. Candidate preparation was interrupted before admission to apply
 this control-only correction; the original ready feature tip remains preserved.
+
+
+## Crowd tick/contact observation — 2026-11-25
+
+`HOST.crowd-navigation` now samples at the pinned No-CD0046b496 world-counter
+store, before the remainder of an advancing update, without requiring input.
+Five-tick throttling, original cohort identities, owner/profile/map/pool/session
+retirement and a conservative adjacent-route-point occupancy witness prepare the
+next yielding increment. At most20 footprint cells per actor are inspected; no
+observer command, map/AI write, route search or random call occurs. Version2
+4096x192-byte rows stay in memory until normal detach; a footer distinguishes a
+complete flush. Version1 reader compatibility remains.
+
+Fresh [CROWD.tick-accepted-bounded-20261125](crowd-navigation-tick-accepted-bounded-20261125.json)
+passes17517 policy checks on native64, ASan/UBSan and freestanding i386,1433
+synthetic adapter checks and332 checks composed with unchanged original map
+helpers on an authored map. Each adapter run also passes104 existing controls
+checks. Independent store/thunk comparisons cover registers,flags,512-byte
+x87/SSE state,MXCSR and LastError. Five trace-reader and nine configuration
+checks, standalone CTest, launcher regressions, PE32/import staging and original
+manifest guards pass. Tested DLL7ba20e2adcf25bf24bf3af1644664fea9758abe91707fe64bd9bd700614bf15f.
+
+A bare FXSAVE/FXRSTOR probe fails state equality in both retained FEX fixtures;
+FNSAVE/FRSTOR with explicit XMM/MXCSR preservation passes and is the shipped
+bridge. The [earlier negative bound run](crowd-navigation-tick-bounded-20261125.json)
+records a fixture ordering failure: that diagnostic probe changed unused x87
+register contents between the baseline and hook comparison. The accepted test
+compares the hook first, then runs the diagnostic probe. The earlier run supplies
+no current execution/promotion credit.
+
+The two existing crowd behavior IDs retain scoped/headless milestones with fresh
+source-bound proof. Original/helper ABI pins are explicit, without widening recovered-body mappings; no new recovered
+original equivalence, live replacement or gameplay balance claim. Live campaign
+input, real motion/performance, save/load and longer sessions remain pending.
+Quiet plus occupancy is a snapshot conflict, not proven causal blocking.
+Friendly idle yielding, passage arbitration and circular-wait recovery remain
+separate future policy increments.
+
+Draft original-body associations for46b496/4f3550/512460 were rejected by the
+coverage gate because the accepted build inventory438a39a2… is unavailable
+after checking552 local SQLite stores. This task implements intentional native
+host policy, not those original function bodies; its preexisting empty body
+mapping scope is retained. Build/address ABI pins remain documented and guarded.
+The [draft-mapping execution](crowd-navigation-tick-final-bounded-20261125.json)
+passed the same tests but supplies no accepted-contract validation credit.
+No inventory was relabeled, rebuilt or silently substituted.

@@ -2,7 +2,7 @@
  * map helpers replace the three geometry peers; original World is not running. */
 #define MNM_RTS_TEST_MAIN controls_regression_main
 #include "rts-controls-bridge-test.c"
-static unsigned batch_mode,geometry_calls,entry_error,original_calls;
+static unsigned batch_mode,geometry_calls,entry_error,original_calls,fxsave_equal;
 static u8 produced[4*21];
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
 #include "original-crowd-helpers.h"
@@ -49,7 +49,7 @@ static u32 THIS batch_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     SetLastError(0x9090);return 0xabcdef;
 }
 static void setup(void) {
-    crowd_trace_started=1;crowd_tracking=0;crowd_enabled=1;selection_only=1;enabled=1;
+    crowd_trace_started=1;crowd_records=0;crowd_tracking=0;crowd_file=0;crowd_enabled=1;selection_only=1;enabled=1;
     thread_id=1;owner_thread=1;geometry_calls=original_calls=0;
     put((void*)0x689920,5);put((void*)0x6cbb7c,2);put((void*)0x6f34e0,0x6cbb78);
     put((void*)0x6903e8,1);put((void*)0x6a5134,1);put((void*)0x644520,0);
@@ -67,7 +67,8 @@ static void setup(void) {
     for(unsigned i=0;i<256;++i)put16((void*)(0x7a0000+(256+i)*12),1);
     for(unsigned i=0;i<4;++i) {
         u8* p=actor(i);put(p,i);put(p+4,1);put(p+0xe4,100);put(p+0x174,0);put(p+0x68,1);
-        put(p+0xa8,14);put(p+0xac,0x761000);put(p+0x104,0);p[0x723]=0;put(p+0x5ec,1);
+        put(p+0xa8,14);put(p+0xac,0x761000);put(p+0x104,0);p[0x723]=0;put(p+0x5ec,1);put(p+0x977,0);put(p+0x97b,0);
+        put(p+0x906,UINT32_MAX);p[0x901]=0;put(p+0x698,0);put(p+0x618,0);put(p+0x664,0);
         put(p+8,2+i);put(p+12,2);put(p+16,2);put(p+20,(2+i)*32);put(p+24,64);put(p+28,32);
         put(p+0x96b,2);put(p+0x96f,2);put(p+0x973,2);
     }
@@ -84,6 +85,7 @@ static void setup(void) {
 static u32 click(unsigned shift,unsigned control,unsigned alt) {
     SetLastError(0x1234);return mouse((void*)0x689930,4,100,100,0,0,0,0,0,shift,control,alt);
 }
+static void tick_tests(void);
 int main(void) {
     controls_regression_main();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
@@ -128,18 +130,128 @@ int main(void) {
     CHECK(crowd_progress[0].last_progress_tick==110);
     ++generations[0];put((void*)0x6c4830,115);crowd_sample();CHECK(crowd_progress[0].order==0);
     setup();batch_mode=0;crowd_trace_requested=1;crowd_trace_started=crowd_records=0;
-    CHECK(click(0,0,0)==0xabcdef&&crowd_trace_size==16+4*128);
-    CHECK(memcmp(crowd_trace_bytes,"MNMCRWD1",8)==0&&get(crowd_trace_bytes+8)==1&&get(crowd_trace_bytes+12)==128);
-    CHECK(get(crowd_trace_bytes+16)==1&&get(crowd_trace_bytes+20)==1&&get(crowd_trace_bytes+16+23*4)==MNM_CROWD_SPREAD);
-    crowd_records=4095;crowd_log(1,0,MNM_CROWD_SPREAD);
-    CHECK(crowd_records==4096&&!crowd_file&&crowd_trace_closed);
+    crowd_trace_size=crowd_trace_closed=crowd_trace_fail=0;
+    CHECK(click(0,0,0)==0xabcdef&&crowd_trace_size==16&&crowd_records==4);
+    CHECK(memcmp(crowd_trace_bytes,"MNMCRWD1",8)==0&&get(crowd_trace_bytes+8)==2&&get(crowd_trace_bytes+12)==192);
+    CHECK(crowd_rows[0][0]==1&&crowd_rows[0][1]==1&&crowd_rows[0][23]==MNM_CROWD_SPREAD);
+    crowd_close();CHECK(crowd_trace_size==16+4*192+16&&crowd_trace_closed);
+    CHECK(memcmp(crowd_trace_bytes+16+4*192,"MNMEND02",8)==0);
+    setup();crowd_file=(HANDLE)1;crowd_records=4095;crowd_log(1,0,MNM_CROWD_SPREAD);
+    CHECK(crowd_records==4096&&crowd_file); /* No file writes, even at the cap. */
     unsigned log_size=crowd_trace_size;crowd_log(1,0,MNM_CROWD_SPREAD);CHECK(crowd_trace_size==log_size);
-    crowd_records=crowd_trace_started=0;crowd_trace_fail=1;
+    crowd_file=0;setup();crowd_records=crowd_trace_started=0;crowd_trace_fail=1;
     CHECK(click(0,0,0)==0xabcdef&&crowd_last_plan.result==MNM_CROWD_SPREAD&&!crowd_file);
+    crowd_trace_fail=0;
+    tick_tests();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
         CHECK(memcmp((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size)==0);
 #endif
-    printf("{\"success\":true,\"checks\":%u,\"scope\":\"crowd adapter command preservation and refusal\"}\n",checks);
+    printf("{\"success\":true,\"checks\":%u,",checks);
+    printf("\"fxsave_roundtrip_equal\":%u,\"scope\":\"crowd adapter and tick/contact preservation and refusal\"}\n",fxsave_equal);
     return 0;
+}
+
+extern void crowd_fixture_invoke(void*,void*,u32),crowd_fixture_store(void),crowd_fixture_roundtrip(void),crowd_fixture_fxroundtrip(void);
+static u8 baseline[576] __attribute__((aligned(16)));
+static u8 observed[576] __attribute__((aligned(16)));
+static void tick(u32 n) {
+    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,n);
+    CHECK(get((void*)0x6c4830)==n&&GetLastError()==0x123456);
+}
+static void goals_delivered(void) {
+    for(u32 i=0;i<4;++i){MnmCrowdCell q=crowd_last_plan.goals[i];
+        put(actor(i)+0x96b,q.x);put(actor(i)+0x96f,q.y);put(actor(i)+0x973,q.z);}
+}
+static void fresh_tracking(void) {
+    setup();batch_mode=0;put((void*)0x6c4830,100);
+    crowd_trace_started=1;crowd_file=(HANDLE)1;crowd_records=0;
+    CHECK(click(0,0,0)==0xabcdef&&crowd_tracking);goals_delivered();
+}
+static void tick_tests(void) {
+    /* Pin and mutate every byte before publishing any extra hook. */
+    const u8 store[]={0xa3,0x30,0x48,0x6c,0};
+    const u8 guards[][8]={{0x53,0x56,0x57,0x8b,0x7c,0x24,0x1c,0x8b},
+        {0x83,0xec,0x2c,0x83,0xc8,0xff,0x53,0x8b},
+        {0x56,0x8b,0x74,0x24,0x18,0x57,0x8b,0x7c}};
+    const u32 at[]={0x4f4900,0x4f4ba0,0x4f47d0};
+    for(u32 i=0;i<3;++i)copy((void*)at[i],guards[i],8);
+    copy((void*)0x46b496,store,5);crowd_activation_mode="1";
+    for(u32 i=0;i<5;++i){*(u8*)(0x46b496+i)^=1;CHECK(!crowd_configure());
+        CHECK(get((void*)0x5c5dec)==(u32)&key);*(u8*)(0x46b496+i)^=1;}
+    anchors();activation_mode="selection";protect_calls=0;deny_protect=4;
+    CHECK(!install()&&memcmp((void*)0x46b496,store,5)==0&&get((void*)0x5c5dec)==0x46c070);
+    protect_calls=deny_protect=0;CHECK(install()&&enabled&&*(u8*)0x46b496==0xe9);
+    *(u8*)0x46b49b=0xc3;
+#ifndef MNM_CROWD_ORIGINAL_HELPERS
+    jump_peer(0x4f4900,&legal_peer);jump_peer(0x4f47d0,&occupancy_peer);jump_peer(0x4f4ba0,&line_peer);
+#else
+    for(u32 i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
+        copy((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size);
+#endif
+    fresh_tracking();
+    SetLastError(0x123456);crowd_fixture_invoke(&crowd_fixture_store,baseline,105);
+    crowd_fixture_invoke(&crowd_fixture_roundtrip,observed,105);
+    CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,105);
+    CHECK(GetLastError()==0x123456&&get((void*)0x6c4830)==105);
+    CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    crowd_fixture_invoke(&crowd_fixture_fxroundtrip,observed,105);
+    fxsave_equal=memcmp(baseline+48,observed+48,512)==0;
+    CHECK(crowd_progress[0].delivered&&crowd_records==8&&crowd_rows[4][31]==1);
+    CHECK(crowd_rows[4][23]==MNM_CROWD_QUIET&&crowd_rows[4][32]==1);
+    u8 commands[84];copy(commands,(void*)0x776020,84);
+    tick(105);tick(109);CHECK(crowd_records==8);
+    put(actor(0)+20,get(actor(0)+20)+1);tick(110);
+    CHECK(crowd_progress[0].last_progress_tick==110&&crowd_rows[8][23]==MNM_CROWD_MOVED);
+    CHECK(memcmp(commands,(void*)0x776020,84)==0); /* Observation publishes nothing. */
+    thread_id=2;tick(115);CHECK(crowd_records==12);thread_id=1;
+    ++generations[0];tick(115);CHECK(!crowd_progress[0].order&&crowd_rows[12][23]==MNM_CROWD_IDENTITY_CHANGED);
+    CHECK(crowd_rows[12][14]==0&&crowd_rows[12][17]==0); /* No reused lifetime attribution. */
+    fresh_tracking();tick(105);put(actor(0)+0x96b,15);tick(110);
+    CHECK(!crowd_progress[0].order&&crowd_rows[8][23]==MNM_CROWD_REPLACED);
+    fresh_tracking();tick(105);MnmCrowdCell q=crowd_last_plan.goals[0];
+    put(actor(0)+8,q.x);put(actor(0)+12,q.y);put(actor(0)+16,q.z);tick(110);
+    CHECK(!crowd_progress[0].order&&crowd_rows[8][23]==MNM_CROWD_ARRIVED);
+    for(u32 kind=0;kind<6;++kind) {
+        fresh_tracking();tick(105);
+        if(kind==0)put((void*)0x689920,4); /* Leave settled World. */
+        if(kind==1)put((void*)0x644520,1);
+        if(kind==2)put((void*)0x6c54dc,0x7c0000);
+        if(kind==3)put(actor(0)+0xac,0x761080);
+        if(kind==4)put(actor(0)+0x174,1);
+        tick(kind==5?90:110); /* Counter rollback/session change. */
+        CHECK(!crowd_progress[0].order);
+        if(kind<3||kind==5)CHECK(!crowd_tracking);
+    }
+    fresh_tracking();tick(105);new_session();CHECK(!crowd_tracking);
+    CHECK(crowd_rows[8][31]==2&&crowd_rows[8][3]==crowd_last_request.session);
+    /* Route-point occupancy at an adjacent cell, including toroidal seams.
+     * Invalid or ambiguous occupants never get a trusted numeric peer identity. */
+    for(u32 kind=0;kind<12;++kind) {
+        fresh_tracking();
+        u8* a=actor(0);put(a+0x977,0);put(a+0x97b,1);
+        put(a+0x97f,3);put(a+0x983,2);put(a+0x987,2);
+        u8* cell=(void*)(0x7a0000+12*(3+2*16+2*256));cell[10]=1;put16(cell+4,1);
+        if(kind==1)put16(cell+4,0xffff);
+        if(kind==2)put16(cell+4,0);
+        if(kind==3)put16(cell+4,250);
+        if(kind==4)put(a+0x97f,10);
+        if(kind==5)put(a+0x977,1);
+        if(kind==6)put(a+0x97b,17);
+        if(kind==7)put(actor(1)+0x174,1);
+        if(kind==8){put(a+8,15);put(a+0x97f,0);put(actor(1)+8,0);
+            cell=(void*)(0x7a0000+12*(2*16+2*256));cell[10]=1;put16(cell+4,1);}
+        if(kind==9)put(actor(1)+8,9); /* Token not covered by that peer. */
+        if(kind==10){put(actor(2)+8,3);put(actor(2)+12,2);put(actor(2)+16,3);
+            u8* other=cell+12*256;other[10]=1;put16(other+4,2);}
+        if(kind==11)cell[10]=0;
+        tick(105);u32* row=crowd_rows[4];
+        u32 expected=(kind==1||kind==2||kind==11)?4:(kind==3||kind==5||kind==6||kind==9)?3:
+            kind==4?2:kind==10?6:5;
+        CHECK(row[32]==expected);
+        if(expected==5)CHECK(row[37]==1&&row[38]==generations[1]&&row[39]==(kind==7)&&row[40]==1);
+        else CHECK(row[37]==UINT32_MAX&&row[38]==0);
+    }
+    crowd_file=0;crowd_tracking=0;crowd_activation_mode="";
 }

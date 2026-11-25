@@ -46,7 +46,9 @@ static int same(u32 at,const u8* bytes,u32 n) {
     for(u32 i=0;i<n;++i)if(*(u8*)(at+i)!=bytes[i])return 0;
     return 1;
 }
+static void crowd_forget(void);
 static void new_session(void) {
+    crowd_forget();
     if(!++session)session=1;
     mnm_rts_reset(&policy);
     click_valid=click_released=0;
@@ -288,7 +290,6 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
 static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
                       u32 g,u32 h,u32 shift,u32 control,u32 alt) {
     u32 error=GetLastError();
-    crowd_sample();
     if(object==(void*)0x689930&&world()&&owned_thread()) {
         if(a&3u){policy.cycle_valid=0;policy.last_valid=0;}
         if(a&0x6cu || (click_valid&&!near_click(b,c)))click_valid=click_released=0;
@@ -362,23 +363,27 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0},sizes[]={4,4,7};
-    u32 old[3],restore;
-    for(u32 i=0;i<3;++i)if(!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496},sizes[]={4,4,7,5};
+    u32 old[4],restore,total=crowd_enabled?4:3;
+    for(u32 i=0;i<total;++i)if(!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
         for(u32 j=0;j<i;++j)VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
         return 0;
     }
     put((void*)sites[0],(u32)&key);put((void*)sites[1],(u32)&mouse);
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
-    int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7);
+    if(crowd_enabled){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
+    int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
+        (!crowd_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5));
     if(!ok) {
         put((void*)sites[0],0x46c070);put((void*)sites[1],0x4fdad0);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
+        if(crowd_enabled){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);
+            FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5);}
         FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7);
     }
     int restored=1;
-    for(u32 i=0;i<3;++i)if(!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
+    for(u32 i=0;i<total;++i)if(!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     enabled=ok&&restored;
     /* Keep the DLL loaded if a protection restore fails after hook publication.
      * Disabled handlers forward the original path; no dangling hook addresses. */

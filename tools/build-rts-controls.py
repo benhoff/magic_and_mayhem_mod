@@ -42,7 +42,7 @@ def build(output=None, config=DEFAULT):
                     '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
     sources += ['game/input/rts_controls.h','game/navigation/crowd_navigation.h',
-                'runtime/crowd-navigation/adapter.h','runtime/shadow/win32_min.h',
+                'runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({
         'sha256':hashlib.sha256(dll.read_bytes()).hexdigest(), 'settings':settings,

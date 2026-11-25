@@ -41,10 +41,11 @@ def main():
     sources = {name:sha(ROOT/name) for name in sorted(paths)}
     out.mkdir(parents=True)
     report = dict(schema=1, success=False, sources=sources, commands=[], claims=[
-        dict(behavior=b['id'], contract_sha256=behavior_contract(b,{}),
+        dict(behavior=b['id'], contract_sha256=behavior_contract(b,{v['id']:v for v in register['builds']}),
              scenarios={scenario['id']:scenario_contract(scenario)}) for b in behaviors],
         scope='Owned policy and progress observations; synthetic i386 adapter; unchanged original '
               'terrain/occupancy/line helpers in an authored private map; guarded PE32 import staging. '
+              'Installed pre-update tick bridge preservation and bounded adjacent-route-point occupancy witnesses. '
               'No live campaign, movement-completion, corridor deadlock or original gameplay-equivalence claim.',
         live_playtest=False, original_sha256=HASH)
 
@@ -101,7 +102,7 @@ def main():
             ','.join('{'+str(start)+','+str(end-start)+',crowd_body_'+str(i)+'}' for i,(start,end) in enumerate(RANGES))+'};\n')
         (out/'pe32/original-crowd-helpers.h').write_text(''.join(parts))
         for label,extra in [('adapter',[]),('original-helpers',['-DMNM_CROWD_ORIGINAL_HELPERS'])]:
-            run(label+'-build',[*cross,*extra,ROOT/'tests/crowd-navigation-adapter-test.c',
+            run(label+'-build',[*cross,*extra,ROOT/'tests/crowd-navigation-adapter-test.c',ROOT/'tests/crowd-navigation-tick-test.S',
                 ROOT/'game/input/rts_controls.c',ROOT/'game/navigation/crowd_navigation.c','-o',out/label])
             lines=run(label,[out/label],guest=True).splitlines()
             report[label]=[json.loads(line) for line in lines if line.startswith('{')]
