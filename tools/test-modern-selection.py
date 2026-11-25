@@ -78,7 +78,8 @@ def main():
             report['original_fragments'].append(dict(name=name,start=start,end=end,sha256=hashlib.sha256(data).hexdigest()))
         (out/'pe32/original-selection.h').write_text(''.join(parts))
         for label,extra in [('adapter',[]),('original-adapter',['-DMNM_RTS_ORIGINAL_SELECTION'])]:
-            run(label+'-build',[*cross,*extra,ROOT/'tests/rts-controls-bridge-test.c',ROOT/'game/input/rts_controls.c','-o',out/label])
+            run(label+'-build',[*cross,*extra,ROOT/'tests/rts-controls-bridge-test.c',ROOT/'game/input/rts_controls.c',
+                               ROOT/'game/navigation/crowd_navigation.c','-o',out/label])
             report[label]=json.loads(run(label,[out/label],guest=True))
         run('config',['python3','-B',ROOT/'tests/test-rts-controls-config.py'])
         run('launcher',['python3','-B',ROOT/'tests/test-native-player-launcher.py'])

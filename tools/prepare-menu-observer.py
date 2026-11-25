@@ -18,8 +18,9 @@ HASH='40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 def module(name,path):
     spec=importlib.util.spec_from_file_location(name,REPO/path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 def prepare(actions=False,experimental_mini=False,preferences_store=None,campaign_observe=False,native_render=False,native_draw=False,resident_world=False,native_voices=False,source_game=None,native_media=False,native_music=False,music_assets=None,skip_movies=False,grimoire_observe=False,original_gameplay=False,persistent=False):
-    from rts_controls_launch import enabled_from_environment as rts_enabled,stage as stage_rts
+    from rts_controls_launch import enabled_from_environment as rts_enabled,stage as stage_rts,crowd_from_environment
     rts_controls=rts_enabled(os.environ)
+    crowd_from_environment(os.environ)
     if rts_controls and original_gameplay:
         raise ValueError('Controls enhancements cannot be combined with passive original-gameplay evidence')
     from borrowed_pixel_backend_launch import FEATURES,selection,enabled as borrowed_enabled,stage as stage_borrowed

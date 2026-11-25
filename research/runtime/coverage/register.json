@@ -192506,6 +192506,118 @@
         "Current-realm territory ownership is not historical mission completion. Earlier file timestamps already discarded by copies are unavailable.",
         "Historical shared-source evidence retains its original fingerprints and explicit source-drift limitations."
       ]
+    },
+    {
+      "id": "NP.crowd-destinations",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Footprint-aware group destination allocation and sampled progress",
+      "scope": "Intentional owned policy for2..32 numeric actor snapshots on canonical4..256XY/2..32layer toroidal maps; width1/2,height1..5 and same-layer original goals within6cells. Preserve non-overlapping original goals; reserve larger footprints and allocate conflicts with at most512 supplied legality/connection calls. Whole-plan refusal preserves original goals. Session/generation/order-bound fine-position observations are diagnostic only. No original pathfinder replacement, corridor arbitration or automatic yielding.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/crowd-navigation.md"
+      ],
+      "implementation": [
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "game/navigation/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/crowd-navigation-test.c",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "patches/rts-controls.json",
+        "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/launch_build_cache.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/export-menu-support.py",
+        "tools/rts_controls_source.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh",
+        "tools/coverage_claims.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h"
+      ],
+      "evidence": [
+        "CROWD.bounded-20261125",
+        "CROWD.final-bounded-20261125",
+        "CROWD.launch-path-bounded-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "HOST.crowd-navigation",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
+      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric input-triggered progress and capped4096x128byte diagnostic rows. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/crowd-navigation.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/crowd_navigation_trace.py"
+      ],
+      "tests": [
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-rts-controls-config.py",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "patches/rts-controls.json",
+        "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/launch_build_cache.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/export-menu-support.py",
+        "tools/rts_controls_source.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh",
+        "tools/coverage_claims.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "tests/crowd-navigation-test.c",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "CROWD.bounded-20261125",
+        "CROWD.final-bounded-20261125",
+        "CROWD.launch-path-bounded-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "evidence": [
@@ -442524,6 +442636,87 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CROWD.bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/freestanding32 crowd policy and actual synthetic adapter, unchanged original map helper composition, PE32/configuration/launch staging. No live game or original gameplay-equivalence claim.",
+      "record": "research/runtime/crowd-navigation-bounded-20261125.json",
+      "sha256": "b220d499641ed354154afe62f3e98eb66c6d701f04147dca39e912951698e5c6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.final-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/freestanding32 crowd policy and actual synthetic adapter, unchanged original map helper composition, PE32/configuration/launch staging. No live game or original gameplay-equivalence claim.",
+      "record": "research/runtime/crowd-navigation-final-bounded-20261125.json",
+      "sha256": "0a7ee6a774b2d205de524eb3b2f72b10a679338cf5e6105e14306514cd354d66",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.launch-path-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/freestanding32 crowd policy and actual synthetic adapter, unchanged original map helper composition, PE32/configuration/launch staging. No live game or original gameplay-equivalence claim.",
+      "record": "research/runtime/crowd-navigation-launch-path-bounded-20261125.json",
+      "sha256": "1c6024188bf115b668e3c5661921cad058acc5242d8d10d3bb160a773f312101",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -479091,6 +479284,23 @@
         "SAVEDETAIL24.controls05",
         "SAVEDETAIL24.controls06"
       ]
+    },
+    {
+      "id": "navigation.crowd-bounded",
+      "level": "headless",
+      "scope": "Bounded owned destination conflicts, narrow legal space/wall/seams and progress/lifetime observations; actual i386 adapter preservation/refusal with synthetic peers and unchanged original map helpers. No live campaign or opposing-traffic recovery.",
+      "behaviors": [
+        "NP.crowd-destinations",
+        "HOST.crowd-navigation"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation.py"
+      ],
+      "evidence": [
+        "CROWD.bounded-20261125",
+        "CROWD.final-bounded-20261125",
+        "CROWD.launch-path-bounded-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -480918,8 +481128,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184.json",
-    "sha256": "65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184"
+    "path": "research/runtime/coverage/source-index-a3bb82c972b1ad4d22e305d87f46bd15c6a6d8367c41c60b4083d2cba3536ce5.json",
+    "sha256": "a3bb82c972b1ad4d22e305d87f46bd15c6a6d8367c41c60b4083d2cba3536ce5"
   },
   "evidence_applicability": [
     {
@@ -480964,7 +481174,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191.json",
-    "sha256": "c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191"
+    "path": "research/runtime/coverage/evidence-dependencies-051261ee71aedd48a20dfca73884787a0282b41424e72114eccda5ca3356e2a5.json",
+    "sha256": "051261ee71aedd48a20dfca73884787a0282b41424e72114eccda5ca3356e2a5"
   }
 }
