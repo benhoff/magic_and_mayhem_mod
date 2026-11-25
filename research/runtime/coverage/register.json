@@ -192618,6 +192618,58 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "HOST.creature-hover-title",
+      "kind": "native_policy",
+      "subsystem": "runtime_and_hosting",
+      "title": "Delayed compact creature type title",
+      "scope": "Native Qt host presentation: one-second hover over an observed living non-local-owner creature shows its type in a small input-transparent label. Version-1 numeric seqlock sidecar from the guarded original World wrapper; exact pool-slot/class/health/type/owner/viewport checks, current scaled cursor matching, camera/target invalidation and 250ms publication expiry. Allies/neutral owners are also identified; no diplomacy classification or hidden-actor search. Synthetic i386 read-only hit controls, PE32 compilation and normal/fractional-DPI Qt tests only; live campaign, Quick Battle and physical appearance remain pending.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/creature_hover_v1.h",
+        "runtime/menu/creature_hover.h",
+        "runtime/menu/campaign_world_observe.h",
+        "apps/qt-shell/creature_hover.hpp",
+        "apps/qt-shell/creature_hover_channel.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/viewport_presentation.cpp",
+        "apps/qt-shell/viewport_presentation.hpp",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/creature-hover-observation-test.c",
+        "tests/viewport-presentation-test.cpp",
+        "tools/test-creature-hover.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "runtime/shadow/win32_min.h",
+        "runtime/menu/observer.c",
+        "tools/build-menu-observer.py",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/CMakeLists.txt"
+      ],
+      "documents": [
+        "research/runtime/creature-hover-title.md",
+        "docs/native-player-launch.md"
+      ],
+      "evidence": [
+        "HOST.creature-hover-title.synthetic-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live campaign/Quick Battle/multiplayer, diplomacy, original visibility/picking and allocation generations, whole original callback recovery and physical hardware appearance remain unvalidated. Historical parent engine/rendering evidence is not renewed."
+      ]
     }
   ],
   "evidence": [
@@ -442717,6 +442769,33 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-hover-title.synthetic-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic delayed creature type label at normal/fractional DPI, 278 private i386 hit/read-only controls and PE32 observer compilation. No original game or live appearance validation.",
+      "record": "research/runtime/creature-hover-title-20261125/validation-01.json",
+      "sha256": "d5d44e8b08c2ddb9c065e8aa22893dddd0115f347deff1b1459f0c4c4e3cd366",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/observation/success",
+          "equals": true
+        },
+        {
+          "pointer": "/observation/checks",
+          "equals": 278
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "classifications": [],
@@ -479301,6 +479380,22 @@
         "CROWD.final-bounded-20261125",
         "CROWD.launch-path-bounded-20261125"
       ]
+    },
+    {
+      "id": "hosting.creature-hover-title",
+      "level": "preview",
+      "scope": "Synthetic private i386 hit observations with no game-state writes; guarded observer PE32 build; normal/fractional-DPI Qt delayed type title, target changes, stale/resumed producer, no-hit/cursor mismatch, click, small/input-transparent overlay and viewport regressions. No original game execution, visibility/diplomacy or hardware appearance claim.",
+      "behaviors": [
+        "HOST.creature-hover-title"
+      ],
+      "evidence": [
+        "HOST.creature-hover-title.synthetic-20261125"
+      ],
+      "tests": [
+        "tests/creature-hover-observation-test.c",
+        "tests/viewport-presentation-test.cpp",
+        "tools/test-creature-hover.py"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -481128,8 +481223,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a3bb82c972b1ad4d22e305d87f46bd15c6a6d8367c41c60b4083d2cba3536ce5.json",
-    "sha256": "a3bb82c972b1ad4d22e305d87f46bd15c6a6d8367c41c60b4083d2cba3536ce5"
+    "path": "research/runtime/coverage/source-index-c8fba6283293262e1e1c733edda005435531a0d7526403399ab7aeaee30dd21c.json",
+    "sha256": "c8fba6283293262e1e1c733edda005435531a0d7526403399ab7aeaee30dd21c"
   },
   "evidence_applicability": [
     {
@@ -481174,7 +481269,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-051261ee71aedd48a20dfca73884787a0282b41424e72114eccda5ca3356e2a5.json",
-    "sha256": "051261ee71aedd48a20dfca73884787a0282b41424e72114eccda5ca3356e2a5"
+    "path": "research/runtime/coverage/evidence-dependencies-0a5279aaf5ebf78cbf46b24d5361022c0476c51825fd594bd2858f5b4b4cd7d4.json",
+    "sha256": "0a5279aaf5ebf78cbf46b24d5361022c0476c51825fd594bd2858f5b4b4cd7d4"
   }
 }

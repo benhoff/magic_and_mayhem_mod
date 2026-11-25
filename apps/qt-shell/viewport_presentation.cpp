@@ -1,6 +1,7 @@
 #include "viewport_presentation.hpp"
 #include <QApplication>
 #include <QComboBox>
+#include <QCursor>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
@@ -23,6 +24,14 @@ ViewportPresentation::ViewportPresentation(QWidget& window,GlViewport& viewport,
     fpsLabel_->move(12,12);fpsLabel_->hide();
     fpsTimer_.setInterval(1000);
     connect(&fpsTimer_,&QTimer::timeout,this,&ViewportPresentation::updateFps);
+    creatureLabel_=new QLabel(&viewport_);
+    creatureLabel_->setObjectName("creatureHoverTitle");
+    creatureLabel_->setTextFormat(Qt::PlainText);
+    creatureLabel_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    creatureLabel_->setFocusPolicy(Qt::NoFocus);
+    creatureLabel_->setStyleSheet("QLabel { color: #fff5d6; background: rgba(18, 14, 10, 220); border: 1px solid #8c7955; border-radius: 3px; padding: 3px 6px; font-size: 12px; }");
+    creatureLabel_->hide();hoverTimer_.setInterval(50);
+    connect(&hoverTimer_,&QTimer::timeout,this,&ViewportPresentation::updateHover);hoverTimer_.start();
     // Application filters run before InputForwarder, including its ShortcutOverride handling.
     qApp->installEventFilter(this);
     connect(&viewport_,&GlViewport::frameSwapped,this,[this]{
@@ -33,7 +42,28 @@ ViewportPresentation::ViewportPresentation(QWidget& window,GlViewport& viewport,
         if(fullscreenActive_)scheduleChromeUpdate();
     });
 }
-ViewportPresentation::~ViewportPresentation(){qApp->removeEventFilter(this);delete fpsLabel_;}
+ViewportPresentation::~ViewportPresentation(){qApp->removeEventFilter(this);delete fpsLabel_;delete creatureLabel_;}
+void ViewportPresentation::resetHover(){
+    hover_.reset();hoverClock_.invalidate();hoverPublication_.invalidate();creatureLabel_->hide();
+}
+void ViewportPresentation::updateHover(){
+    const QPoint cursor=viewport_.mapFromGlobal(QCursor::pos());QPoint imagePoint;
+    const auto hit=creatureHover?creatureHover():std::nullopt;
+    if(!hasFrame()||!window_.isActiveWindow()||QApplication::mouseButtons()!=Qt::NoButton||
+       !viewport_.imagePoint(cursor,imagePoint)||!hit||imagePoint!=hit->point){resetHover();return;}
+    if(!hover_||!hover_->sameCreature(*hit)||(cursor-hoverOrigin_).manhattanLength()>6){
+        hover_=hit;hoverOrigin_=cursor;hoverClock_.start();hoverPublication_.start();creatureLabel_->hide();
+    }else if(hit->sequence!=hover_->sequence){hover_=hit;hoverPublication_.restart();}
+    if(hoverPublication_.elapsed()>250){creatureLabel_->hide();hoverClock_.restart();return;}
+    if(hoverClock_.elapsed()<1000)return;
+    const QString title=creatureTypeTitle(hit->type);if(title.isEmpty()){resetHover();return;}
+    creatureLabel_->setText(title);creatureLabel_->adjustSize();
+    int x=cursor.x()+14,y=cursor.y()+20;
+    if(y+creatureLabel_->height()>viewport_.height())y=cursor.y()-creatureLabel_->height()-8;
+    x=qBound(0,x,qMax(0,viewport_.width()-creatureLabel_->width()));
+    y=qBound(0,y,qMax(0,viewport_.height()-creatureLabel_->height()));
+    creatureLabel_->move(x,y);creatureLabel_->show();creatureLabel_->raise();
+}
 void ViewportPresentation::addControls(QToolBar& toolbar){
     toolbar.addSeparator();
     fullscreenButton_=new QPushButton("Fullscreen",&toolbar);
@@ -137,6 +167,8 @@ void ViewportPresentation::setFullscreen(bool enabled){
         fullscreenButton_->setChecked(enabled);fullscreenButton_->setText(enabled?"Exit fullscreen":"Fullscreen");}
 }
 bool ViewportPresentation::eventFilter(QObject* object,QEvent* event){
+    if((object==&viewport_&&(event->type()==QEvent::Leave||event->type()==QEvent::Hide||event->type()==QEvent::Resize||event->type()==QEvent::MouseButtonPress||event->type()==QEvent::Wheel))||
+       (object==&window_&&event->type()==QEvent::WindowDeactivate))resetHover();
     if(object==&viewport_ && (event->type()==QEvent::Show || event->type()==QEvent::Hide)){
         scheduleChromeUpdate();
         if(fpsEnabled_){resetFps();fpsLabel_->hide();}

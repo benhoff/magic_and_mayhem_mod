@@ -31564,3 +31564,20 @@ DLL identity and policy/adapter outcomes, adds exact Wine-path authorization,
 and leaves both earlier source-bound reports historical. No live campaign
 claim is added. Candidate preparation was interrupted before admission to apply
 this control-only correction; the original ready feature tip remains preserved.
+
+
+
+
+## Delayed creature type title — 2026-11-25
+
+`HOST.creature-hover-title` adds a small cursor-adjacent type label after one
+second on a living non-player creature. A read-only, numeric version-1 sidecar
+connects the existing guarded World hit observation to session-owned host
+presentation. Same-type target changes, camera/cursor changes, clicks, menus and
+stale publications cancel the dwell. Non-player allies/neutral creatures can
+also be identified; diplomacy is not inferred. [Contract and controls](creature-hover-title.md).
+
+Synthetic private-i386 read-only hit, PE32 build and normal/fractional-DPI Qt
+controls are separate from live campaign/Quick Battle/multiplayer, original
+visibility/picking/allocation lifetimes and physical hardware appearance. Those
+boundaries remain pending; historical engine/rendering proof is not renewed.

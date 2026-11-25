@@ -1,5 +1,8 @@
 #include "viewport_presentation.hpp"
 #include "gameplay_fps_channel.hpp"
+#include "creature_hover_channel.hpp"
+#include <QCursor>
+#include <QMouseEvent>
 #include "blit.hpp"
 #include <QApplication>
 #include <QComboBox>
@@ -244,6 +247,47 @@ void sharpBoundaryCases(){
         renderer.destroy(surface);
     }
 }
+void creatureHoverTitle(){
+    QTemporaryDir directory;CreatureHoverChannel channel;const auto path=directory.filePath("hover");
+    require(channel.create(path)&&!channel.read(),"Unpublished creature hit admitted");
+    QFile producer(path);require(producer.open(QIODevice::ReadWrite),"Cannot open hover producer");
+    auto* words=reinterpret_cast<std::uint32_t*>(producer.map(0,64));require(words,"Cannot map hover producer");
+    auto publish=[&](unsigned type=14,unsigned slot=2){
+        const auto sequence=words[4];__atomic_store_n(words+4,sequence+1,__ATOMIC_SEQ_CST);
+        words[5]=1;words[6]=1;words[7]=slot;words[8]=type;words[9]=1;words[10]=400;words[11]=300;
+        __atomic_store_n(words+4,sequence+2,__ATOMIC_RELEASE);
+    };
+    publish();require(channel.read()&&channel.read()->type==14,"Valid observed creature missing");
+    words[4]|=1;require(!channel.read(),"Torn creature hit admitted");++words[4];
+    words[2]=2;require(!channel.read(),"Unknown hover protocol admitted");words[2]=1;
+    publish(27);require(!channel.read(),"Unknown creature type admitted");
+    publish(14,257);require(!channel.read(),"Out of bounds actor slot admitted");publish();
+    require(creatureTypeTitle(14)=="Zombie"&&creatureTypeTitle(10)=="Redcap"&&creatureTypeTitle(27).isEmpty(),"Creature title mapping");
+    QMainWindow window;auto* viewport=new GlViewport(&window);window.setCentralWidget(viewport);
+    ViewportPresentation controls(window,*viewport);controls.creatureHover=[&]{return channel.read();};
+    window.resize(800,600);controls.show();window.activateWindow();window.raise();settle();
+    QImage image(800,600,QImage::Format_RGBA8888);image.fill(Qt::darkGreen);viewport->setFrame(image);settle();
+    const auto rect=viewport->imageRect();
+    QCursor::setPos(viewport->mapToGlobal(QPoint(rect.x()+qRound(400.5*rect.width()/800),rect.y()+qRound(300.5*rect.height()/600))));
+    QPoint picked;require(viewport->imagePoint(viewport->mapFromGlobal(QCursor::pos()),picked),"Hover cursor outside viewport");
+    words[10]=unsigned(picked.x());words[11]=unsigned(picked.y());
+    QTimer publication;publication.setInterval(50);QObject::connect(&publication,&QTimer::timeout,&window,[&]{__atomic_fetch_add(words+4,2,__ATOMIC_RELEASE);});publication.start();
+    auto wait=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+    auto* label=viewport->findChild<QLabel*>("creatureHoverTitle");require(label,"Missing hover title");
+    wait(650);require(label->isHidden(),"Creature title appeared before dwell");
+    wait(550);require(label->isVisible()&&label->text()=="Zombie","Dwelled creature title missing");
+    require(label->height()<32&&label->testAttribute(Qt::WA_TransparentForMouseEvents)&&viewport->rect().contains(label->geometry()),"Creature title size, input transparency or bounds");
+    words[7]=3;wait(100);require(label->isHidden(),"New same-type actor inherited hover dwell");
+    wait(1100);require(label->isVisible(),"New actor never acquired hover title");
+    publication.stop();wait(350);require(label->isHidden(),"Stalled producer left stale title");
+    publication.start();wait(600);require(label->isHidden(),"Resumed producer inherited stale dwell");
+    wait(600);require(label->isVisible(),"Resumed producer never acquired title");
+    QMouseEvent press(QEvent::MouseButtonPress,QPointF(400,300),QPointF(QCursor::pos()),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(viewport,&press);require(label->isHidden(),"Click retained creature title");
+    words[5]=0;wait(1100);require(label->isHidden(),"No-hit retained creature title");
+    words[5]=1;words[10]+=20;wait(1100);require(label->isHidden(),"Stale cursor coordinates admitted");
+    channel.close();require(!channel.read(),"Closed hover channel readable");
+}
 }
 int main(int argc,char** argv){
     QSurfaceFormat format;format.setVersion(3,3);format.setProfile(QSurfaceFormat::CoreProfile);QSurfaceFormat::setDefaultFormat(format);
@@ -252,6 +296,7 @@ int main(int argc,char** argv){
         sharpBoundaryCases();
         startupAndStreaming();
         fpsOverlay();
+        creatureHoverTitle();
         QMainWindow window;auto* viewport=new GlViewport(&window);window.setCentralWidget(viewport);
         auto* toolbar=window.addToolBar("Presentation");toolbar->setMovable(false);
         auto* log=new QDockWidget("Log",&window);log->setWidget(new QPlainTextEdit(log));window.addDockWidget(Qt::BottomDockWidgetArea,log);
