@@ -8,7 +8,7 @@ static void yield_open(void){
     if(!n||n>=sizeof(path))return;
     yield_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
     if(yield_file==(HANDLE)-1){yield_file=0;return;}
-    const u32 header[]={0x594d4e4d,0x31444c45,1,128};u32 wrote=0; /* MNMYELD1 */
+    const u32 header[]={0x594d4e4d,0x31444c45,2,128};u32 wrote=0; /* MNMYELD1 */
     if(!WriteFile(yield_file,header,16,&wrote,0)||wrote!=16){CloseHandle(yield_file);yield_file=0;}
 }
 static void yield_close(void){
@@ -25,4 +25,5 @@ static void yield_log(u32 kind,const MnmIdleYieldRequest* r,const MnmIdleYieldPl
     row[5]=r->mover.slot;row[6]=r->blocker.slot;row[7]=r->blocker.generation;row[8]=r->intent;row[9]=attempts;
     copy(row+10,&r->blocker.position,12);copy(row+13,&p->goal,12);row[16]=p->probes;
     row[17]=snapshot.owner;row[18]=r->blocker.width;row[19]=r->blocker.height;copy(row+20,&r->blocker_fine,12);
+    row[23]=GetTickCount(); /* Same process clock as passive GP pose samples. */
 }

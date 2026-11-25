@@ -127,6 +127,8 @@ def main():
                            ('trace-reader','test-crowd-navigation-trace.py'),
                            ('yield-trace-reader','test-crowd-yield-trace.py'),
                            ('admission-reader','test-crowd-admission-trace.py'),
+                           ('live-arm-controls','test-crowd-navigation-live.py'),
+                           ('recovery-accounting','test-crowd-recovery.py'),
                            ('launcher','test-native-player-launcher.py')]:
             run(label,['python3','-B',ROOT/'tests'/test])
         # Stage from shared immutable input; do not copy installations or prefixes.

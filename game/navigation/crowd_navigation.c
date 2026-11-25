@@ -20,7 +20,7 @@ static int canonical(MnmCrowdCell p, MnmCrowdCell d) {
 static int nearby(MnmCrowdCell a, MnmCrowdCell b, MnmCrowdCell d) {
     int x = delta(a.x, b.x, d.x), y = delta(a.y, b.y, d.y);
     return x >= -MNM_CROWD_RADIUS && x <= MNM_CROWD_RADIUS &&
-           y >= -MNM_CROWD_RADIUS && y <= MNM_CROWD_RADIUS && a.z == b.z;
+           y >= -MNM_CROWD_RADIUS && y <= MNM_CROWD_RADIUS;
 }
 int mnm_crowd_overlap(MnmCrowdCell a, uint32_t aw, uint32_t ah,
                       MnmCrowdCell b, uint32_t bw, uint32_t bh, MnmCrowdCell d) {
@@ -87,7 +87,7 @@ uint32_t mnm_crowd_plan(const MnmCrowdRequest* r, MnmCrowdAdmit admit, void* use
                 for (int y=-radius; y<=radius; ++y) for (int x=-radius; x<=radius; ++x) {
                     if (x!=-radius && x!=radius && y!=-radius && y!=radius) continue;
                     MnmCrowdCell q={wrap(r->anchor.x+x,r->dimensions.x),
-                        wrap(r->anchor.y+y,r->dimensions.y),r->anchor.z};
+                        wrap(r->anchor.y+y,r->dimensions.y),r->actors[i].original_goal.z};
                     if (conflict(r,p,assigned,i,q)) continue;
                     int dx=delta(q.x,r->actors[i].position.x,r->dimensions.x);
                     int dy=delta(q.y,r->actors[i].position.y,r->dimensions.y);

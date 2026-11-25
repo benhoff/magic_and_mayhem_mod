@@ -189669,7 +189669,8 @@
       "evidence": [
         "INPUT.modern-selection-defaults.bounded-20261114",
         "MODERN.yield-shared-selection-20261125",
-        "CROWD.default-launcher-20261125"
+        "CROWD.default-launcher-20261125",
+        "CROWD.selection-regression-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192606,7 +192607,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Footprint-aware group destination allocation and sampled progress",
-      "scope": "Intentional owned policy for2..32 numeric actor snapshots on canonical4..256XY/2..32layer toroidal maps; width1/2,height1..5 and same-layer original goals within6cells. Preserve non-overlapping original goals; reserve larger footprints and allocate conflicts with at most512 supplied legality/connection calls. Whole-plan refusal preserves original goals. Session/generation/order-bound fine-position observations are diagnostic only. No original pathfinder replacement, corridor arbitration or automatic yielding.",
+      "scope": "Intentional owned policy for2..32 numeric actor snapshots on canonical4..256XY/2..32layer toroidal maps; width1/2,height1..5 and original goals within6XYcells. Preserve non-overlapping original goals; reserve larger footprints and allocate conflicts with at most512 supplied legality/connection calls. Whole-plan refusal preserves original goals. Session/generation/order-bound fine-position observations are diagnostic only. No original pathfinder replacement, corridor arbitration or automatic yielding. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -192673,7 +192674,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.slope-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192688,7 +192690,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans.",
+      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192701,7 +192703,8 @@
         "tools/build-rts-controls.py",
         "tools/crowd_navigation_trace.py",
         "runtime/crowd-navigation/tick.h",
-        "tools/run-qt-shell.sh"
+        "tools/run-qt-shell.sh",
+        "tools/crowd_recovery.py"
       ],
       "tests": [
         "tests/crowd-navigation-adapter-test.c",
@@ -192709,7 +192712,10 @@
         "tests/test-rts-controls-config.py",
         "tools/test-crowd-navigation.py",
         "tests/crowd-navigation-tick-test.S",
-        "tests/test-qt-launcher-startup.py"
+        "tests/test-qt-launcher-startup.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-recovery.py",
+        "tools/test-crowd-navigation-live.py"
       ],
       "validation_dependencies": [
         "runtime/shadow/win32_min.h",
@@ -192770,7 +192776,18 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.default-launcher-20261125"
+        "CROWD.default-launcher-20261125",
+        "CROWD.slope-bounded-20261125",
+        "CROWD.doorway-on01-20261125",
+        "CROWD.doorway-off01-20261125",
+        "CROWD.doorway-on02-20261125",
+        "CROWD.doorway-on03-20261125",
+        "CROWD.doorway-on04-20261125",
+        "CROWD.doorway-on05-20261125",
+        "CROWD.doorway-on06-20261125",
+        "CROWD.doorway-on07-20261125",
+        "CROWD.doorway-off02-20261125",
+        "CROWD.doorway-analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193377,7 +193394,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.slope-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193392,7 +193410,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded idle-creature yield through original campaign command producer",
-      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary.",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -193405,14 +193423,18 @@
         "runtime/crowd-navigation/adapter.h",
         "tools/rts_controls_launch.py",
         "tools/build-rts-controls.py",
-        "tools/run-qt-shell.sh"
+        "tools/run-qt-shell.sh",
+        "tools/crowd_recovery.py"
       ],
       "tests": [
         "tests/idle-yield-test.c",
         "tests/crowd-navigation-adapter-test.c",
         "tests/crowd-navigation-tick-test.S",
         "tools/test-crowd-navigation.py",
-        "tests/test-qt-launcher-startup.py"
+        "tests/test-qt-launcher-startup.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-recovery.py",
+        "tools/test-crowd-navigation-live.py"
       ],
       "validation_dependencies": [
         "runtime/crowd-navigation/adapter.h",
@@ -193469,7 +193491,18 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.default-launcher-20261125"
+        "CROWD.default-launcher-20261125",
+        "CROWD.slope-bounded-20261125",
+        "CROWD.doorway-on01-20261125",
+        "CROWD.doorway-off01-20261125",
+        "CROWD.doorway-on02-20261125",
+        "CROWD.doorway-on03-20261125",
+        "CROWD.doorway-on04-20261125",
+        "CROWD.doorway-on05-20261125",
+        "CROWD.doorway-on06-20261125",
+        "CROWD.doorway-on07-20261125",
+        "CROWD.doorway-off02-20261125",
+        "CROWD.doorway-analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -444689,6 +444722,224 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CROWD.slope-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh native/sanitizer/i386 mixed-Z original destination preservation; same-Z candidate providers, full volume overlap and atomic refusal; synthetic adapter, unchanged original map helpers and command producer on authored state, CPU/FX preservation, V1/V2 diagnostics, explicit live arm controls and recovery refusal witnesses. PE32 and source/byte-preserving staging. No original whole-route equivalence or live recovery.",
+      "record": "research/runtime/crowd-doorway-bounded03-20261125.json",
+      "sha256": "17398cfe01b196d8cba9b3ada4fbafa9c04a284491705efe391c05dafe35b533",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.selection-regression-20261125",
+      "kind": "native_integration",
+      "scope": "Shared RTS bridge regression after mixed-Z navigation change: native/sanitizer/i386 selection policy, configured adapter, actual unchanged original Region/projection instructions with explicit service peers, PE32 and source-byte-preserving staging. No full live selection equivalence.",
+      "record": "research/runtime/crowd-doorway-selection01-20261125.json",
+      "sha256": "6b5d2e8c9665927101b70ad857fdc3584a4208bccf0feff73aa982948f7e3e77",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.doorway-on01-20261125",
+      "kind": "static",
+      "scope": "Pre-fix plan-invalid campaign diagnostic; forced termination leaves incomplete traces; no recovery.",
+      "record": "research/runtime/crowd-doorway-on01-20261125.json",
+      "sha256": "12bdf62223fd5816df054edbdce736e03628cc263c21968b72a4ac17302f052b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-off01-20261125",
+      "kind": "static",
+      "scope": "Pre-fix mixed original goal-height diagnostic; partial admission V2 only. Not the causal off arm for repaired policy; no normal-detach or recovery credit.",
+      "record": "research/runtime/crowd-doorway-off01-20261125.json",
+      "sha256": "d30fddad2c93c2af8f4abb99cb81be48c5eb5720d5475838cd4b0b6592b6f970",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on02-20261125",
+      "kind": "static",
+      "scope": "Post-fix completed group progress, no-space/unchanged plans, no qualifying idle outsider. Caller terminal failure retained; capture facts do not establish full harness lifecycle or recovery.",
+      "record": "research/runtime/crowd-doorway-on02-20261125.json",
+      "sha256": "8af6e1714eb561c7b6a68416a61f5276ddcf4b4c7588bb918b3b42aa7143492c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on03-20261125",
+      "kind": "static",
+      "scope": "Private prefix pool setup refusal before original execution. Retained incomplete owned baseline; no movement credit.",
+      "record": "research/runtime/crowd-doorway-on03-20261125.json",
+      "sha256": "96f34b3b51c7271920665131e39ab66b32b60216e67688763bde403f14c8f31f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on04-20261125",
+      "kind": "static",
+      "scope": "Completed repaired-policy campaign observation, ordinary original input. No qualifying recovery. Attempted team/save preparation not established.",
+      "record": "research/runtime/crowd-doorway-on04-20261125.json",
+      "sha256": "9e310f348e912cf1d8688ea9328ec04f66ad5b898fa19fcb7535368ebba38bad",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on05-20261125",
+      "kind": "static",
+      "scope": "Private synchronous presentation setup refused before original execution; source drift explicit. No navigation or presentation credit; synchronous experiment option removed.",
+      "record": "research/runtime/crowd-doorway-on05-20261125.json",
+      "sha256": "fed34151c407ee69c153b8d185e12148442110ac59a616a61012d8b5f716e116",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on06-20261125",
+      "kind": "static",
+      "scope": "Script preparation deadline during enemy chase, not a qualifying obstruction or navigation failure. Retained unsuccessful capture; no recovery.",
+      "record": "research/runtime/crowd-doorway-on06-20261125.json",
+      "sha256": "56f07f0ac47e974591262f0b74b8641049bb2c5d9900cdc8ee37cd22f802c5ca",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-on07-20261125",
+      "kind": "live_observation",
+      "scope": "Explicit yielding-on bounded campaign, completed navigation/admission/yield V2 and GP traces, sampled spread/movement/arrival. Zero idle outside-group contact and zero sidestep appends. Combat prevents controlled doorway claim.",
+      "record": "research/runtime/crowd-doorway-on07-20261125.json",
+      "sha256": "6749f4e8238ff0d20b6dfb6889a42062a56f7a3d6e577943cc88f7820b4c9b53",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-off02-20261125",
+      "kind": "live_observation",
+      "scope": "Explicit yielding-off bounded campaign, same initial save/native sources/host/input script as on07, completed navigation/admission/GP traces. Zero idle outside-group contacts. No inference of causal benefit or deterministic later state.",
+      "record": "research/runtime/crowd-doorway-off02-20261125.json",
+      "sha256": "b7883e6276044f1c540ed40c710a2080af879822b78bb353b8ce45f934354e3e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.doorway-analysis-20261125",
+      "kind": "static",
+      "scope": "Current strict decoder/outcome analysis of retained on07/off02 completed captures. Exact save/native source/host/script bindings; zero qualifying idle outsider contacts and no verified recovery. Reproduction script retained. Static accounting, no fresh runtime or whole-game claim.",
+      "record": "research/runtime/crowd-doorway-analysis-20261125.json",
+      "sha256": "d1b9fbbab5fb71a4efbfc95d6dad552245100a1e639bff5a6c0fc10ae2898cb6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/movement_recovery_verified",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480960,7 +481211,8 @@
       ],
       "evidence": [
         "INPUT.modern-selection-defaults.bounded-20261114",
-        "MODERN.yield-shared-selection-20261125"
+        "MODERN.yield-shared-selection-20261125",
+        "CROWD.selection-regression-20261125"
       ]
     },
     {
@@ -481280,7 +481532,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.slope-bounded-20261125"
       ]
     },
     {
@@ -481419,7 +481672,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.slope-bounded-20261125"
       ]
     },
     {
@@ -483270,8 +483524,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-57cd0c9c57bcdfb55944050a7aca3a85c2b4fbc98e3ed45535a7744d11a3f143.json",
-    "sha256": "57cd0c9c57bcdfb55944050a7aca3a85c2b4fbc98e3ed45535a7744d11a3f143"
+    "path": "research/runtime/coverage/source-index-48926c2d44e88f68af0bc2da2ba2f8ef56f9c589a3c8e5c39186d5ff3b142ec0.json",
+    "sha256": "48926c2d44e88f68af0bc2da2ba2f8ef56f9c589a3c8e5c39186d5ff3b142ec0"
   },
   "evidence_applicability": [
     {
@@ -483316,7 +483570,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-193726ea704f123e927eef9d5f4471656e9b662a0b8c9942334d83a2dd724968.json",
-    "sha256": "193726ea704f123e927eef9d5f4471656e9b662a0b8c9942334d83a2dd724968"
+    "path": "research/runtime/coverage/evidence-dependencies-b7700e2b5523329b5d1855fce6fdd01ed406f50ccf65b7f99bf3a972f0d6e230.json",
+    "sha256": "b7700e2b5523329b5d1855fce6fdd01ed406f50ccf65b7f99bf3a972f0d6e230"
   }
 }

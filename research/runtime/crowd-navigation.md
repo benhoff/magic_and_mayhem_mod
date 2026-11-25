@@ -33,7 +33,9 @@ The original engine already adjusts group destinations through517a50. Its
 at13/15/17 and two mode bytes at19/20. The adapter lets this callback execute once,
 then inspects only its newly appended batch. Original non-overlapping goals remain
 unchanged. Conflicts reserve larger footprints first, then assign nearby goals
-within six XY cells on the same layer. Approach distance breaks candidate ties.
+within six XY cells. Each actor keeps its original destination Z, including
+when the original callback places a group on a slope. Approach distance breaks
+candidate ties.
 
 Every modified plan must pass original terrain legality4f4900, footprint
 occupancy4f47d0 and local terrain connection4f4ba0 from that actor's original goal.
@@ -225,3 +227,31 @@ crocodiles. Modes0..3 now pass unchanged into the recovered22byte parameter's
 `crowd-admission.bin` input records diagnose refusals even when no group plan is
 admitted; use `tools/crowd_admission_trace.py` to decode them. Completed baseline
 and yielding traces remain different from successful movement or crowd recovery.
+
+
+## Slope admission and bounded live follow-up (2026-11-25)
+
+The pre-fix [admission capture](crowd-doorway-off01-20261125.json) records a
+100x100x25 map with anchor75,21,6 and valid original actor destinations including
+74,22,5 and75,23,5. Requiring every goal to equal the anchor's Z rejected the
+whole group. The allocator now bounds the XY radius while retaining each actor's
+original Z for every candidate. Canonical bounds, vertical footprint overlap,
+provider admission, probe cap and atomic fallback remain enforced. This introduces
+no vertical route search. The Z65535 adapter fixture is an authored negative,
+not an observed campaign coordinate.
+
+The [retained on/off analysis](crowd-doorway-analysis-20261125.json) binds the
+same initial save bytes, native source fingerprints, copied host and ordinary
+input script. Completed traces record original-engine movement and arrivals;
+the on arm includes two spread destinations. Combat and differing later actor
+states prevent treating this as a controlled doorway obstruction. No idle-blocker
+recovery is established. Neither a no-space plan (which preserves original
+commands), an append, nor ordinary group movement establishes yielding benefit.
+
+[Final bounded checks](crowd-doorway-bounded03-20261125.json) cover mixed-height
+placement, disjoint vertical footprints, failed same-layer admission and original
+helper/producer fixtures. [Shared selection checks](crowd-doorway-selection01-20261125.json)
+exercise the unchanged Region/projection instructions and configured bridge.
+Historical applicability planning encountered an existing archive hash mismatch;
+no historical freshness or full-corpus audit credit is inferred. Broad live
+integration, corridor recovery and player-order interruption remain pending.

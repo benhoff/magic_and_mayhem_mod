@@ -284,7 +284,10 @@ static void crowd_finish(CrowdFrame* f) {
     f->request.anchor=f->request.actors[0].original_goal;
     if(!++crowd_order)++crowd_order;f->request.order=crowd_order;
     MnmCrowdPlan plan;u32 result=mnm_crowd_plan(&f->request,crowd_admit,f,&plan);
-    if(result==MNM_CROWD_INVALID){crowd_admission(12,f,4,UINT32_MAX);return;}
+    if(result==MNM_CROWD_INVALID){
+        for(u32 i=0;i<count;++i)crowd_admission(12,f,4,f->request.actors[i].slot);
+        return;
+    }
     /* Recheck the complete append and live identities before the first write. */
     CrowdBuffer current;MnmCrowdCell dimensions;
     if(!crowd_buffer(&current)||current.node!=after.node||current.header!=after.header||

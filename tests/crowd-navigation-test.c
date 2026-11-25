@@ -17,7 +17,7 @@ static MnmCrowdRequest request(unsigned count,unsigned width) {
 }
 static int admissible(void* context,uint32_t actor,MnmCrowdCell q) {
     const MnmCrowdRequest* r=context;++calls;CHECK(actor<r->count);
-    CHECK(q.x>=0&&q.x<r->dimensions.x&&q.y>=0&&q.y<r->dimensions.y&&q.z==r->anchor.z);
+    CHECK(q.x>=0&&q.x<r->dimensions.x&&q.y>=0&&q.y<r->dimensions.y&&q.z==r->actors[actor].original_goal.z);
     if(mode==1)return q.y==r->anchor.y; /* One-cell corridor, including a wall opening. */
     if(mode==2)return same_cell(q,r->actors[actor].original_goal); /* No spare legal space. */
     if(mode==3)return -1; /* World/identity provider invalidated during inspection. */
@@ -57,6 +57,20 @@ int main(void) {
     mode=5;calls=0;r=request(16,1);
     CHECK(mnm_crowd_plan(&r,admissible,&r,&p)==MNM_CROWD_PROBE_LIMIT);
     CHECK(p.probes==MNM_CROWD_MAX_PROBES&&p.changed==0);
+    mode=0;
+    /* Live slope regression: the original callback admitted Z5 and Z6 goals
+     * in one ground move. Keep each layer when separating overlapping bodies. */
+    r=request(4,2);r.actors[1].original_goal.z=3;r.actors[3].original_goal.z=3;
+    CHECK(mnm_crowd_plan(&r,admissible,&r,&p)==MNM_CROWD_SPREAD);verify(&r,&p);
+    for(unsigned i=0;i<r.count;++i)CHECK(p.goals[i].z==r.actors[i].original_goal.z);
+    /* Distinct vertical footprints need no rewrites or geometry calls. */
+    r=request(2,1);r.actors[1].original_goal.z=5;calls=0;
+    CHECK(mnm_crowd_plan(&r,admissible,&r,&p)==MNM_CROWD_UNCHANGED&&calls==0&&!p.changed);
+    CHECK(same_cell(p.goals[1],r.actors[1].original_goal));
+    /* A provider cannot certify a spare cell at another actor's height. */
+    r=request(4,2);r.actors[1].original_goal.z=3;mode=2;
+    CHECK(mnm_crowd_plan(&r,admissible,&r,&p)==MNM_CROWD_NO_SPACE&&!p.changed);
+    for(unsigned i=0;i<r.count;++i)CHECK(same_cell(p.goals[i],r.actors[i].original_goal));
     mode=0;
     for(unsigned x=0;x<4;++x)for(unsigned y=0;y<4;++y) {
         r=request(4,2);r.anchor=(MnmCrowdCell){x?31:0,y?31:0,2};

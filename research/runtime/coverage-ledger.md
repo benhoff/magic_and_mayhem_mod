@@ -32054,3 +32054,45 @@ on. Explicit zero overrides and conflicting diagnostic hook ownership are preser
 combinations, existing player orchestration and staging admission. This changes
 activation only: native/adapter implementation and historical engine proof are
 unchanged; live sidestep completion and corridor recovery remain pending.
+
+
+### 2026-11-25: mixed-height group admission and honest live recovery accounting
+
+`NP.crowd-destinations` now accepts original cohort destinations at different
+heights on slopes, retaining each actor's original goal Z for candidate placement.
+The pre-fix off01 admission records anchor75,21,6 but goals74,22,5 and75,23,5;
+the old anchor-Z requirement rejected the entire group. Canonical bounds,
+footprint volumes, original terrain/occupancy/line providers,512probe bound and
+atomic original-command fallback remain. No vertical path search is inferred.
+
+`CROWD.slope-bounded-20261125` passes17878 policy checks in each native,
+ASan/UBSan and freestanding i386 execution,11995 idle-yield checks per mode,
+2246 synthetic adapter and494 unchanged-original-helper/producer checks plus
+108 existing controls in each fixture. Shared selection regression passes103373
+checks per mode and137 actual original Region/projection checks. These are
+bounded authored inputs; no whole-pathfinder equivalence or new live milestone.
+
+`HOST.crowd-navigation` / `HOST.crowd-idle-yield` retain admission V2 rejected
+actor details and yield V2 original-process clocks, with strict V1 readers.
+The private harness pins on/off flags, uses private stopped prefix/save copies,
+records actual staged activation and copied host/EXE/DLL identities, and requests
+normal closure of the exact backend game window before cleanup. No simulation
+writes, user saves or user desktop changes. Normal trace detach is separate from
+full native application quit acknowledgement.
+
+`CROWD.doorway-on07-20261125`, `CROWD.doorway-off02-20261125` and
+`CROWD.doorway-analysis-20261125` bind the same retained initial save, native
+source fingerprints, host and ordinary-input script. On:1135 records, two spread
+and ten no-space plans,895 moved/six arrived samples. Off:80 records, two spread
+plans,44 moved/one arrived samples. Both have zero idle contacts outside the
+selected cohort; on has zero sidestep appends. Combat and different later states
+mean this is inconclusive for yielding benefit, not an A/B effectiveness result.
+Recovery, corridor arbitration and interruption of an active sidestep by player
+input remain pending. Statuses stay scoped/headless, comparison/replacement none.
+
+Earlier on01/off01 partial traces, on02 terminal failure, on03 prefix setup
+refusal, on04 incidental movement, on05 presentation refusal and on06 scripted
+preparation deadline remain separately retained with limitations. Do not count
+setup or input failure as a pathfinding defect. The existing historical
+applicability archive hash mismatch prevented parent-proof reuse; fresh scoped
+checks replace no old identities and grant no full-corpus audit credit.

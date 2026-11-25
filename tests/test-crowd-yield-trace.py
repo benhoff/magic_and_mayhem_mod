@@ -21,4 +21,10 @@ class Trace(unittest.TestCase):
     def test_bounds(self):
         for index,value in ((0,2),(1,4),(3,0),(5,256),(6,0),(7,0),(9,3),(16,25),(17,80),(18,3),(19,0),(23,1)):
             with self.subTest(index=index),self.assertRaises(ValueError):inspect(self.payload(**{str(index):value}))
+    def test_v2_clock_is_available_without_claiming_motion(self):
+        data=bytearray(self.payload(**{'23':0xfffffff0}));struct.pack_into('<I',data,8,2)
+        report=inspect(data);self.assertEqual(report['rows'][0]['clock_ms'],0xfffffff0)
+        self.assertFalse(report['movement_completion_claim'])
+        struct.pack_into('<I',data,16+24*4,1)
+        with self.assertRaises(ValueError):inspect(data)
 if __name__=='__main__':unittest.main()

@@ -28,7 +28,9 @@ typedef struct {
 } MnmCrowdPlan;
 /* A positive answer certifies both standing legality and a local connection
  * from this actor's original goal, including current occupancy. Negative aborts
- * the entire plan; zero rejects only this candidate. Must not mutate request. */
+ * the entire plan; zero rejects only this candidate. Original destinations may
+ * stand at different heights; each candidate keeps its actor's original Z.
+ * Must not mutate request. */
 typedef int (*MnmCrowdAdmit)(void*, uint32_t actor, MnmCrowdCell);
 uint32_t mnm_crowd_plan(const MnmCrowdRequest*, MnmCrowdAdmit, void*, MnmCrowdPlan*);
 int mnm_crowd_overlap(MnmCrowdCell, uint32_t width, uint32_t height,
