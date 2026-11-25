@@ -13,8 +13,15 @@ and destroyed targets disable forwarding. Desktop-mode extents are bounded to
 
 Click the OpenGL image to focus it. W/A/S/D pan up/left/down/right, alongside
 the arrow keys. Shift preserves panning; Ctrl, Alt and Meta combinations retain
-their original letter keys. This viewport policy replaces the unmodified letter
-shortcuts (including W's original wizard selection). Native menu text fields
+their original letter keys. With full RTS controls enabled, configured action
+and spell shortcuts take precedence over the exact WASD chord. The default
+plain **S** therefore reaches Stop; W/A/D and Shift+S still pan. Custom bindings
+reserve their own chords. Selection-only and disabled RTS controls keep all four
+camera aliases. Session preparation reads the staged configuration and checks
+its admitted SHA-256 before applying reservations; changed bytes refuse launch.
+Changing reservations releases held keys before the next mapping is applied.
+Other unmodified letter shortcuts (including W's original wizard selection)
+are replaced by this viewport policy. Native menu text fields
 receive ordinary typing. Diagnostic callers can select the legacy letter policy
 with `InputForwarder::setWasdPanning(false)`.
 

@@ -21,6 +21,7 @@ public:
     bool skipDialogue();
     void suspend(bool value){if(value)release();suspended_=value;heartbeat();}
     void setWasdPanning(bool value){if(value!=wasdPanning_){release();wasdPanning_=value;}}
+    void setReservedPanChords(const QSet<int>& value){if(value!=reservedPanChords_){release();reservedPanChords_=value;}}
 protected:
     bool eventFilter(QObject* object,QEvent* event) override;
 private:
@@ -32,4 +33,5 @@ private:
     QSet<uint8_t> keys_,buttons_;QPoint position_;int wheel_=0;
     bool suspended_=false,wasdPanning_=true;QHash<uint8_t,unsigned> virtualKeys_;InputState* state_=nullptr;
     QHash<uint8_t,uint8_t> forwardedKeys_;
+    QSet<int> reservedPanChords_;
 };

@@ -15,20 +15,24 @@ OBSERVATIONS = ('pending', 'moved', 'quiet', 'arrived', 'replaced', 'identity_ch
 CONTACTS = ('not_sampled', 'no_route', 'nonlocal_route', 'invalid', 'clear', 'occupied', 'ambiguous')
 
 
-def inspect(data):
+def inspect(data, complete=True):
     if len(data) < HEADER.size:
         raise ValueError('Invalid bounded crowd trace size')
     magic, version, size = HEADER.unpack_from(data)
     if magic != b'MNMCRWD1' or (version, size) not in ((1, ROW.size), (2, ROW2.size)):
         raise ValueError('Invalid crowd trace header')
     end = len(data)
-    if version == 2:
+    finished=False
+    if version == 2 and data[-16:-8]==b'MNMEND02':
         if end < HEADER.size + FOOTER.size:
             raise ValueError('Unfinished crowd trace')
         footer, count, reserved = FOOTER.unpack_from(data, end - FOOTER.size)
         end -= FOOTER.size
         if footer != b'MNMEND02' or reserved or count * size != end - HEADER.size:
             raise ValueError('Unfinished or mismatching crowd trace footer')
+        finished=True
+    elif version==2 and complete:
+        raise ValueError('Unfinished crowd trace')
     if end > HEADER.size + 4096 * size or (end - HEADER.size) % size:
         raise ValueError('Invalid bounded crowd trace size or partial row')
     plans, observations, contacts, cohorts, latest = Counter(), Counter(), Counter(), {}, {}
@@ -92,7 +96,7 @@ def inspect(data):
             if row[1] == 2:
                 contacts[CONTACTS[row[32]]] += 1
         rows.append(item)
-    return dict(schema=version, scope=(
+    return dict(schema=version, completed=finished, scope=(
         'World-counter-boundary snapshots, at most once per five ticks; local route-point occupancy '
         'is a conflict witness, not proof of causation, continuous blocking or deadlock. Normal detach footer required.'
         if version == 2 else 'Input-triggered samples only; quiet is not proof of blocking, deadlock or continuous observation.'),

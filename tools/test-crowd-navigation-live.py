@@ -36,6 +36,7 @@ def probe_environment(root, main_root, save, yielding):
     """Pin both arms independently of public defaults and inherited options."""
     return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
         MNM_CROWD_NAVIGATION='1',MNM_CROWD_YIELD='1' if yielding else '0',
+        MNM_CROWD_TRACE_INPUT='1',
         MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',
         MNM_WORLD_IMAGE_REUSE='1',MNM_WORLD_FIRST_SEAL_BASELINE='1',MNM_MENU_DIRECTPLAY_DX6='1',
         MNM_MENU_SAVE_STORE=str(save),MNM_CAMPAIGN_CASTING_COMBAT='1',
@@ -117,6 +118,7 @@ def main():
     p.add_argument('--seconds', type=int, default=600)
     p.add_argument('--yielding', action='store_true')
     p.add_argument('--seed-save',type=Path,help='Previously prepared private .sav with .mnm/.mnt companions under this checkout working/')
+    p.add_argument('--shell',type=Path,help='Exact owned host binary to copy and retain instead of the main checkout build')
     a = p.parse_args();out=a.output.resolve();main_root=a.main_root.resolve()
     if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
         p.error('Require fresh owned output/report and60..900 seconds')
@@ -124,7 +126,9 @@ def main():
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
     bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield')]
-    paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py'}
+    paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
+        'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
+        'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -195,7 +199,7 @@ def main():
             report['seed'][target.name]=dict(record=artifact['record'],sha256=artifact['sha256'])
         store=save/'store.json'
         if not store.exists():store.write_text(json.dumps(dict(schema=1,build=before_original,initial_files={})))
-        source_binary=main_root/'working/build/qt-shell/mnm-qt-shell'
+        source_binary=a.shell.resolve() if a.shell else main_root/'working/build/qt-shell/mnm-qt-shell'
         binary=out/'mnm-qt-shell';shutil.copy2(source_binary,binary)
         host_hash=sha(binary)
         host_record=a.report.as_posix().removesuffix('.json')+'-host.bin'
@@ -288,9 +292,9 @@ raise SystemExit(owned.main())
                 if window:
                     for ident,kind,body in db.execute('SELECT id,kind,payload FROM commands WHERE done=0 ORDER BY id').fetchall():
                         value=json.loads(body);x.XSetInputFocus(display,window,2,0);x.XFlush(display)
-                        if kind in('key','key_down','key_up','click'):
-                            keyboard=kind!='click'
-                            if kind=='click':
+                        if kind in('key','key_down','key_up','click','point'):
+                            keyboard=kind.startswith('key')
+                            if kind in('click','point'):
                                 rx=c.c_int();ry=c.c_int();child=c.c_ulong()
                                 x.XTranslateCoordinates(display,window,x.XDefaultRootWindow(display),int(value['x']),int(value['y']),c.byref(rx),c.byref(ry),c.byref(child))
                                 motion=Event(type=6,display=display,window=window,root=x.XDefaultRootWindow(display),x=int(value['x']),y=int(value['y']),x_root=rx.value,y_root=ry.value,state=int(value.get('modifiers',0)),same_screen=1)
@@ -298,7 +302,7 @@ raise SystemExit(owned.main())
                                 if type(settle)is not int or not 50<=settle<=800:raise ValueError('Private motion settle must be50..800ms')
                                 x.XSendEvent(display,window,1,64,c.byref(motion));x.XFlush(display);time.sleep(settle/1000)
                             code=x.XKeysymToKeycode(display,int(value['keysym']))if keyboard else int(value.get('button',1))
-                            edges=(1,) if kind=='key_down' else (0,) if kind=='key_up' else (1,0)
+                            edges=() if kind=='point' else (1,) if kind=='key_down' else (0,) if kind=='key_up' else (1,0)
                             for down in edges:
                                 event=Event(type=(2 if down else 3)if keyboard else(4 if down else 5),display=display,window=window,
                                     root=x.XDefaultRootWindow(display),x=int(value.get('x',0)),y=int(value.get('y',0)),
@@ -377,7 +381,11 @@ raise SystemExit(owned.main())
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json']
         if session:
-            inputs += [session/n for n in('crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls-build.json','native-only-session.json')if(session/n).is_file()]
+            inputs += [session/n for n in('crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json')if(session/n).is_file()]
+            # Normal original Save completes in the staged game before the host
+            # merges the private persistent store. Retain those exact bytes even
+            # when the probe subsequently closes the backend directly.
+            inputs += sorted((session/'game/Save').glob('*.sav*'))
             inputs += [session/'game/Chaos.exe',*sorted((session/'game').glob('Mnm*.dll'))]
         inputs += [owned_prefix/n for n in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg')]
         for index,path in enumerate(inputs):

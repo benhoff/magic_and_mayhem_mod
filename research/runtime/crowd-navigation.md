@@ -81,6 +81,14 @@ forced termination or failed/partial flush leaves an unfinished trace, which the
 reader rejects. No existing file is overwritten. Diagnostic failure does not
 alter commands. The cap is shared by all orders in the session.
 
+The private live harness opts into `MNM_CROWD_TRACE_INPUT=1`: each admitted input
+flushes the buffered prefix, without repeating rows. Tick callbacks still only
+append to memory. This allows checking the original command's ground layer
+before treating a click as a crossing. The reader accepts whole unfinished
+prefixes only with `inspect(data, complete=False)` and marks them incomplete;
+recovery analysis rejects them. Normal detach must still supply the verified
+footer. Public launches leave prefix streaming off.
+
 Version2 uses16-byte `<8sII` header `MNMCRWD1`, version2, row size192; rows contain
 48 little-endian DWORDs. A16-byte `<8sII` footer is `MNMEND02`, row count, zero.
 The maximum file is786464 bytes. The reader also supports historical version1

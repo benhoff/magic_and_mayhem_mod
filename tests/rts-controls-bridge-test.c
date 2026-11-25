@@ -29,6 +29,7 @@ void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
 u32 WIN GetTickCount(void){return clock_value;}
 u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
+    if(!strcmp(name,"MNM_CROWD_TRACE_INPUT"))return 0;
     if(!strcmp(name,"MNM_CROWD_ADMISSION_TRACE"))return 0;
     if(!strcmp(name,"MNM_CROWD_YIELD_ACTIVE")){u32 n=0;while(yield_activation_mode[n])++n;
         if(size<=n)return n+1;memcpy(value,yield_activation_mode,n+1);return n;}

@@ -53,6 +53,7 @@
 #include "dialogue_skip_overlay.hpp"
 #include "frame_stream.hpp"
 #include "input_forwarder.hpp"
+#include "rts_input_policy.hpp"
 #include "blit.hpp"
 #include "commands.hpp"
 #include "command_replay.hpp"
@@ -217,6 +218,9 @@ public:
                     return true;
             };
             liveMenus_->prepareNativePresentation=[this](const QString& directory){
+                QSet<int> reserved;QString error;
+                if(!loadRtsPanReservations(directory,reserved,&error)){log_->appendPlainText(error);return false;}
+                input_->setReservedPanChords(reserved);
                 if(nativeOnly_&&!nativeOnlySession_.begin(directory))return false;
                 QStringList arguments;
                 return createNativePresentation(directory+"/render-frame.bin",directory+"/render-input.bin",directory+"/render-commands.bin",true,arguments);

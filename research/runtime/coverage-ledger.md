@@ -32325,3 +32325,38 @@ Synthetic lag/overwrite/session/peer checks and current builds are separate from
 live captured-pixel, actor-anchor/elevation and full visibility equivalence.
 Historical timer-based proof and other shared renderer claims keep their hashes
 and pending source-drift limits. See [order-line scope](creature-order-lines.md).
+
+### Repeatable navigation input and Stop routing (2026-11-25)
+
+`HOST.input` gives hash-admitted full RTS action/spell WASD chords precedence
+over camera aliases. Default S now reaches Stop; unreserved W/A/D and exact
+Shift alternatives retain panning. Policy replacement releases held mappings;
+selection-only/disabled RTS modes preserve WASD. Focused native Qt/X11 normal
+and1.5 DPI checks pass. This fixes a real host conflict that prior direct
+WorldKey fixtures could not detect; earlier scripted S actions through the old
+host do not prove Stop delivery.
+
+`CROWD.fixture-analysis-20261125` verifies original-created checkpoint restoration,
+matched on07/off03 seed/native sources/host/input script/template configuration,
+and original floor goals21,46,4 /22,45,4 after two camera rotations. Both arms
+record26 moved/two arrived samples with zero eligible idle outside-group contact
+and no native sidestep append. The checkpoint is repeatable but not qualified
+for congestion. Wrong-roof goals, picking-class refusals and failed private X11
+preparation remain explicit negative evidence, not route failures. The withdrawn
+QCursor theory concerns hover-label positioning, not forwarded game input.
+
+On06 verifies S polling without Down. On08 records two moving-order replacement
+samples after Stop and later idle GP poses at replacement goals. This is bounded
+ordinary-order interruption, not active-yield interruption. Local fixture health
+and identities stay separate from combat elsewhere on the map. Recovery benefit,
+active sidestep override, narrow-passage and opposing-traffic behavior stay pending;
+no implementation/comparison/integration/replacement status is promoted.
+
+`CROWD.fixture-bounded-20261125` passes17878 policy and11995 yield checks in each
+native/sanitizer/i386 mode,2277 synthetic adapter and501 unchanged-original-helper
+checks plus108 existing controls in each fixture, and PE32/source-preserving
+staging. Optional input-only trace flushing preserves the4096-row cap, no tick IO,
+no duplicate rows and mandatory detach footer. Strict prefix/recovery refusal
+and explicit A/B activation controls pass. Supporting SQLite payloads, actual
+tested programs, original checkpoint companions and failed captures remain in
+finite custody. See [checkpoint details](crowd-checkpoint.md).

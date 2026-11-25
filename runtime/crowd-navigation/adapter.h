@@ -12,6 +12,7 @@ typedef struct {
 } CrowdFrame;
 static u32 yield_enabled;
 static u32 crowd_enabled,crowd_order,crowd_trace_started,crowd_records,crowd_last_sample;
+static u32 crowd_stream_input,crowd_flushed;
 static HANDLE crowd_file;
 static MnmCrowdRequest crowd_last_request;
 static MnmCrowdPlan crowd_last_plan;
@@ -86,7 +87,10 @@ static int crowd_configure(void) {
     crowd_enabled=1;
     n=GetEnvironmentVariableA("MNM_CROWD_YIELD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'))return 0;
-    yield_enabled=n==1;return 1;
+    yield_enabled=n==1;
+    n=GetEnvironmentVariableA("MNM_CROWD_TRACE_INPUT",active,sizeof(active));
+    if(n&&(n!=1||(active[0]!='0'&&active[0]!='1')))return 0;
+    crowd_stream_input=n&&active[0]=='1';return 1;
 }
 /* At most20 footprint cells per actor. These are observed route-point
  * occupancy conflicts, not inferred deadlock or permission to move a peer. */
@@ -136,17 +140,25 @@ static void crowd_contact(u32* row,u8* actor,u32 slot) {
 #include "yield.h"
 /* The file header is opened on the input path. Tick observations only append to
  * bounded DLL memory. Normal detach writes the buffered rows; crashes may lose
- * them and never establish a complete trace. */
+ * them and never establish a complete trace. Opt-in input streaming publishes
+ * prefixes only on the input path; the normal footer remains mandatory. */
+static int crowd_flush(void) {
+    if(!crowd_file)return 0;
+    u32 bytes=(crowd_records-crowd_flushed)*sizeof(*crowd_rows),wrote=0;
+    if(bytes&&(!WriteFile(crowd_file,crowd_rows+crowd_flushed,bytes,&wrote,0)||wrote!=bytes)){
+        CloseHandle(crowd_file);crowd_file=0;return 0;
+    }
+    crowd_flushed=crowd_records;return 1;
+}
 static void crowd_close(void) {
     yield_close();crowd_admission_close();
     if(!crowd_file)return;
     u32 wrote=0;
-    int written=WriteFile(crowd_file,crowd_rows,crowd_records*sizeof(*crowd_rows),&wrote,0);
-    if(written&&wrote==crowd_records*sizeof(*crowd_rows)){
+    if(crowd_flush()){
         const u32 end[4]={0x454d4e4d,0x3230444e,crowd_records,0}; /* MNMEND02 */
         WriteFile(crowd_file,end,sizeof(end),&wrote,0);
     }
-    CloseHandle(crowd_file);crowd_file=0;
+    if(crowd_file)CloseHandle(crowd_file);crowd_file=0;
 }
 static void crowd_log(u32 kind,u32 index,u32 outcome) {
     if(!crowd_enabled||crowd_records==4096)return;
@@ -158,6 +170,7 @@ static void crowd_log(u32 kind,u32 index,u32 outcome) {
         u32 header[4]={0x434d4e4d,0x31445752,2,CROWD_WORDS*4},wrote=0;
         if(!WriteFile(crowd_file,header,sizeof(header),&wrote,0)||wrote!=sizeof(header)){
             CloseHandle(crowd_file);crowd_file=0;return;}
+        crowd_flushed=0;
     }
     if(!crowd_file||index>=crowd_last_request.count)return;
     const MnmCrowdActor* a=crowd_last_request.actors+index;
@@ -319,4 +332,5 @@ static void crowd_finish(CrowdFrame* f) {
         mnm_crowd_track(crowd_progress+i,session,f->request.actors[i].generation,crowd_order,tick,
             crowd_cell(p+20),plan.goals[i]);crowd_log(1,i,result);
     }
+    if(crowd_stream_input)crowd_flush();
 }

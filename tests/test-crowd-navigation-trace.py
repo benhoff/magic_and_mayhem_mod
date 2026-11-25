@@ -71,6 +71,15 @@ class Trace(unittest.TestCase):
                      good[:-16]+trace.FOOTER.pack(b'MNMEND02',2,1)):
             with self.assertRaises(ValueError):trace.inspect(data)
 
+    def test_input_prefix_is_explicit_and_still_checks_complete_rows(self):
+        plan,sample=self.v2();data=self.encode2([plan,sample])
+        prefix=trace.inspect(data[:-16],complete=False)
+        self.assertFalse(prefix['completed'])
+        self.assertEqual(prefix['rows'][0]['original_goal'],[8,8,2])
+        self.assertTrue(trace.inspect(data,complete=False)['completed'])
+        for raw in (data[:-17],data[:-16]+trace.FOOTER.pack(b'MNMEND02',1,0)):
+            with self.assertRaises(ValueError):trace.inspect(raw,complete=False)
+
     def test_v2_rejects_unsupported_attribution(self):
         plan, sample = self.v2()
         for field, value in ((31,0),(31,2),(31,3),(32,7),(33,1),(37,256),(37,4),
