@@ -31841,3 +31841,17 @@ remain pending. The recovered route selector and original attack behavior are
 unchanged. The [history review](combat-positioning-history-20261125.json) inspects
 840 prior committed file transitions and adds the one missing journal-transition
 receipt; it asserts no historical execution or past gate pass.
+
+
+## Idle creature finder — 2026-11-25
+
+`HOST.idle-creature-finder` adds a campaign-only count/button/F2 and acknowledged
+select/focus-next feedback over a versioned numeric sidecar. It reuses the
+selection-only/full controls adapter, excludes recognized assigned states and
+nonzero mana-production fieldfc, binds session/owner/lease and submits no orders.
+The bounded native Qt/synthetic i386/PE32 result is scoped to authored service
+peers and presentation controls. Live campaign guard/Power occupation, actual
+selection/camera side effects, save/load and long-session scheduling remain
+pending; no recovered-body mapping, engine equivalence, Quick Battle/multiplayer
+or parent evidence refresh is claimed. See `idle-creature-finder.md` and
+`idle-creature-finder-owner-final-20261125.json`.

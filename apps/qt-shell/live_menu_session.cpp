@@ -50,6 +50,7 @@ LiveMenuSession::LiveMenuSession(QString repository,QObject* parent,EnginePrefer
             // Optional read-only gameplay diagnostic; absence is shown as unavailable.
             gameplayFps_.create(channel_+".gameplay");
             creatureHover_.create(channel_+".hover");
+            idleCreatures_.create(channel_+".idle");
             dialogueCard_.create(channel_+".dialogue");
             if(!bridge_->create(channel_,true,true,miniMenusEnabled(),resultMenusEnabled,preferencesMenusEnabled,regionMenusEnabled&&preferencesMenusEnabled,regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,grimoireMenusEnabled&&storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,multiplayerMenusEnabled&&grimoireMenusEnabled&&storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,sessionMenusEnabled&&multiplayerMenusEnabled&&grimoireMenusEnabled&&storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,hostLobbyEnabled&&sessionMenusEnabled&&multiplayerMenusEnabled&&grimoireMenusEnabled&&storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled,characterMenusEnabled,realmMenusEnabled,progressedMenusEnabled,campaignSpellboxEnabled,campaignBookEnabled,campaignRestartEnabled&&storageMenusEnabled&&campaignPreferencesEnabled&&campaignDefeatEnabled&&campaignQuitEnabled&&campaignMiniEnabled&&regionEnterEnabled&&regionMenusEnabled&&preferencesMenusEnabled)){fallback("Cannot create menu channel.");if(finished)finished();return;}
             active_=!bypass_;clock_.restart();lastState_=0;
@@ -61,7 +62,7 @@ LiveMenuSession::LiveMenuSession(QString repository,QObject* parent,EnginePrefer
             process_.start(QDir(repo_).filePath("tools/run-menu-observer.py"),arguments);
             if(launched)launched();
         }else{
-            timer_.stop();active_=false;if(bridge_)retireBridge();bridge_.reset();gameplayFps_.close();creatureHover_.close();dialogueCard_.close();
+            timer_.stop();active_=false;if(bridge_)retireBridge();bridge_.reset();gameplayFps_.close();creatureHover_.close();idleCreatures_.close();dialogueCard_.close();
             if(output)output(QString("Menu launcher exited with status %1. Evidence: %2\n").arg(code).arg(root_));
             if(finished)finished();
         }
@@ -95,7 +96,7 @@ LiveMenuSession::~LiveMenuSession(){
 bool LiveMenuSession::start(){
     if(running())return false;
     gameplayFps_.close();
-    creatureHover_.close();dialogueCard_.close();
+    creatureHover_.close();idleCreatures_.close();dialogueCard_.close();
     preferencesStore_.wait();publishPreferences();
     storageOpeningGeneration_=preferencesOpeningGeneration_=0;
     launcherExitCode=-1;
@@ -135,7 +136,7 @@ void LiveMenuSession::forceStop(std::function<void(bool,const QString&)> complet
     const bool staged=preparing_;
     timer_.stop();active_=false;preferencesToSave_=false;pending_=transition_=false;deferredMenuRequest_={};
     gameplayFps_.close();
-    creatureHover_.close();dialogueCard_.close();
+    creatureHover_.close();idleCreatures_.close();dialogueCard_.close();
     if(bridge_)retireBridge();
     process_.forceStop(staged?QString{}:winePrefix.isEmpty()?QDir(repo_).filePath(hostLobbyEnabled?"working/tests/menu-host-dx6-wine":"working/tests/menu-live-wine"):winePrefix,
         [this,staged,completed=std::move(completed)](bool ok,const QString& error){
@@ -330,6 +331,7 @@ void LiveMenuSession::renderingProgress(std::uint64_t ticket){
         cpuRead_=ticket;cpuReadStarted_=now;if(ticket)cpuReadGrace_=0;
     }
     bridge_->heartbeat();
+    idleCreatures_.heartbeat(active_&&inBattle_&&!mediaActive_&&!quitting_);
 }
 bool LiveMenuSession::restoreMiniStorage(const MenuBridge::State& next){
     // The ACK may already contain the destination's ready generation. Compare
@@ -362,6 +364,7 @@ void LiveMenuSession::poll(){
         fallback("Results action did not become ready within ten seconds; using original controls.");return;
     }
     bridge_->heartbeat();
+    idleCreatures_.heartbeat(active_&&inBattle_&&!mediaActive_&&!quitting_);
     // A movie owns presentation and input. Keep the lease alive while leaving
     // the latest engine state unread for delivery after playback completes.
     if(mediaActive_)return;

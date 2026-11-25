@@ -405,6 +405,7 @@ static int install(void) {
      * Disabled handlers forward the original path; no dangling hook addresses. */
     return ok;
 }
+#include "idle_creatures.h"
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();

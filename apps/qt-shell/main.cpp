@@ -11,6 +11,7 @@
 #include <QMediaDevices>
 #include <QSettings>
 #include "creature_title_preference.hpp"
+#include "idle_creatures_overlay.hpp"
 #include "audio_cli.hpp"
 #include "voice_bridge.hpp"
 #include "music_bridge.hpp"
@@ -301,6 +302,9 @@ public:
                 });
             }
             if(liveMenus_){
+                idleCreatures_=std::make_unique<IdleCreaturesOverlay>(*gl_);
+                idleCreatures_->state=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->idleCreatures():std::nullopt;};
+                idleCreatures_->findNext=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_&&liveMenus_->findNextIdleCreature();};
                 dialogueSkip_=std::make_unique<DialogueSkipOverlay>(*gl_);
                 dialogueSkip_->card=[this]{return !residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->dialogueCard():std::nullopt;};
                 dialogueSkip_->skip=[this]{return !residentTerminal_&&liveMenus_->running()&&menuStack_->currentWidget()==viewport_&&!(media_&&media_->movieActive())&&input_->skipDialogue();};
@@ -790,6 +794,7 @@ private:
     QString performanceScene_="Starting";
     QLabel* performanceCaptureState_=nullptr;qint64 performanceStatusAt_=0;
     std::unique_ptr<ViewportPresentation> presentation_;
+    std::unique_ptr<IdleCreaturesOverlay> idleCreatures_;
     std::unique_ptr<DialogueSkipOverlay> dialogueSkip_;
     std::unique_ptr<GameRestartAction> restartAction_;
 };

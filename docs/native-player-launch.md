@@ -20,6 +20,13 @@ original selection, or `1` to opt into the wider [RTS shortcut pack](../research
 These selection defaults have bounded policy/original-callback checks; a complete
 live playtest and Quick Battle/multiplayer validation remain pending.
 
+In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
+summons. Click it or press **F2** to select and center on the next one; feedback
+confirms the selection. Recognized guard/follow, queued/moving/fighting and mana
+producer states are excluded. The [finder's boundaries and checks](../research/runtime/idle-creature-finder.md)
+are synthetic; live guard/Power occupation remains unverified. It requires the
+ordinary selection or full controls adapter and hides outside eligible gameplay.
+
 The game starts automatically when the Qt shell opens. Set
 `MNM_AUTO_LAUNCH=0` to wait for **Launch game** instead. Direct shell launches
 remain manual, and smoke tests and scripted menu tests retain their own startup.

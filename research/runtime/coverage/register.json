@@ -192947,6 +192947,72 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "HOST.idle-creature-finder",
+      "subsystem": "native_input",
+      "kind": "native_policy",
+      "title": "Visible idle-summon count and select/focus feedback",
+      "scope": "Campaign-only optional native host overlay in ordinary selection/full controls modes: fresh numeric count and one select-and-focus-next idle-summon request per sequence, F2/button, confirmed selection feedback, empty/refused outcomes, session/owner binding and lease/publication expiry. Reuses original selection/focus helpers and owned RTS cycling policy. Excludes dead/inactive/foreign/wizard actors, non-idle behavior, follow, queued/command-mode/motion/engagement states and nonzero original mana-production field fc. Does not issue movement orders or change teams. Bounded synthetic memory/service peers, native Qt UI/channel tests and PE32 compilation; no live campaign, universal guard/Power classification, Quick Battle/multiplayer, original service equivalence or hidden-unit visibility claim.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/idle-creature-finder.md",
+        "docs/native-player-launch.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "runtime/menu/idle_creatures.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/rts-controls/idle_creatures.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "apps/qt-shell/idle_creatures_channel.hpp",
+        "apps/qt-shell/idle_creatures_overlay.hpp",
+        "apps/qt-shell/idle_creatures_overlay.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/idle-creatures-adapter-test.c",
+        "tests/idle-creatures-test.cpp",
+        "tools/test-idle-creatures.py"
+      ],
+      "validation_dependencies": [
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "runtime/shadow/win32_min.h",
+        "patches/rts-controls.json",
+        "tools/rts_controls_config.py",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/tick.h",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/creature_hover.hpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "runtime/menu/observer.c",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "HOST.idle-creature-finder.bounded-20261125",
+        "HOST.idle-creature-finder.wizard-forms-20261125",
+        "HOST.idle-creature-finder.owner-final-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live campaign and actual guard/Power occupation transitions, original selection/focus side effects, save/load/death/reuse scheduling, hidden-unit visibility, Quick Battle and multiplayer remain unvalidated. This native policy adds no recovered-body coverage or renewal of parent engine/rendering proof."
+      ]
     }
   ],
   "evidence": [
@@ -443610,6 +443676,75 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.idle-creature-finder.bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Bounded synthetic configured controls adapter, native Qt idle-finder channel/overlay at normal/fractional DPI and session startup regression; production PE32 controls/menu and native shell builds. Original immutable manifest and pinned mana-production field instruction inspection are supporting static checks only. No live game or complete original helper execution.",
+      "record": "research/runtime/idle-creature-finder-bounded-20261125.json",
+      "sha256": "8f0eb35a25b889c5385598b221bc6d10a587e5dc30c3f1ddea9b8a1447d01e80",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.idle-creature-finder.wizard-forms-20261125",
+      "kind": "native_integration",
+      "scope": "Bounded synthetic configured controls adapter, native Qt idle-finder channel/overlay at normal/fractional DPI and session startup regression; production PE32 controls/menu and native shell builds. Original immutable manifest and pinned mana-production field instruction inspection are supporting static checks only. No live game or complete original helper execution. Explicit alternate wizard types24/25/26 are excluded as well as ordinary wizard0.",
+      "record": "research/runtime/idle-creature-finder-final-bounded-20261125.json",
+      "sha256": "9e16ad5ab5329d859ebc3ae86c3565efc7728c8f7669921650aaf67501628d6f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.idle-creature-finder.owner-final-20261125",
+      "kind": "native_integration",
+      "scope": "Bounded synthetic configured controls adapter, native Qt idle-finder channel/overlay at normal/fractional DPI and session startup regression; production PE32 controls/menu and native shell builds. Original immutable manifest and pinned mana-production field instruction inspection are supporting static checks only. No live game or complete original helper execution. Explicit alternate wizard types24/25/26 are excluded as well as ordinary wizard0. Observation requires an established input owner and cannot seize that ownership.",
+      "record": "research/runtime/idle-creature-finder-owner-final-20261125.json",
+      "sha256": "9181facb33eae84153b30269d92280b70ea53715f2b4e9cb9d181c464a1bd669",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480282,6 +480417,24 @@
       "evidence": [
         "CPOS.offline-20261125"
       ]
+    },
+    {
+      "id": "hosting.idle-creature-finder",
+      "level": "preview",
+      "scope": "Synthetic idle finder count/cycling/selection-camera service peers with guarded request expiry, ownership/lifetime/context invalidation and assignment exclusions; native Qt scaled overlay, F2/button, pending/empty/refused/confirmed feedback and sidecar integrity/expiry, plus full shell and PE32 builds. No original game or live campaign execution.",
+      "behaviors": [
+        "HOST.idle-creature-finder"
+      ],
+      "tests": [
+        "tests/idle-creatures-adapter-test.c",
+        "tests/idle-creatures-test.cpp",
+        "tools/test-idle-creatures.py"
+      ],
+      "evidence": [
+        "HOST.idle-creature-finder.bounded-20261125",
+        "HOST.idle-creature-finder.wizard-forms-20261125",
+        "HOST.idle-creature-finder.owner-final-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -482109,8 +482262,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f0c0b52116bfb56e14ba4b47075927a7274bda40b98fbfbdeb3192605938c38b.json",
-    "sha256": "f0c0b52116bfb56e14ba4b47075927a7274bda40b98fbfbdeb3192605938c38b"
+    "path": "research/runtime/coverage/source-index-7efd1111d358670b1d5d899f00acb1fd5f096d0df92b928367bf93beb38a029f.json",
+    "sha256": "7efd1111d358670b1d5d899f00acb1fd5f096d0df92b928367bf93beb38a029f"
   },
   "evidence_applicability": [
     {
@@ -482155,7 +482308,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c2ecbc52a2c5f36131b1a165249ece43566fbb3894d87fee293465f190c350e8.json",
-    "sha256": "c2ecbc52a2c5f36131b1a165249ece43566fbb3894d87fee293465f190c350e8"
+    "path": "research/runtime/coverage/evidence-dependencies-e6fad5bdaede8d487d7f059b9e3fa6962705dd4f6aaaf820131f5d84f6245ea1.json",
+    "sha256": "e6fad5bdaede8d487d7f059b9e3fa6962705dd4f6aaaf820131f5d84f6245ea1"
   }
 }
