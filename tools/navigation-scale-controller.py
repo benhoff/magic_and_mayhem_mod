@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Ordinary private input and an explicit measured window for the saved fixture."""
+"""Drive a calibrated saved route with sustained ordinary movement input."""
 import argparse
 import json
 from pathlib import Path
 import sqlite3
 import struct
 import time
+import sys
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from navigation_fixture import load,verify_seed,legs
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');a=p.parse_args()
     database=a.output/'control.sqlite3'
     def state():
         with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
@@ -45,27 +49,27 @@ def main():
         raise ValueError('Unstable gameplay counter')
     status=1
     try:
+        fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180)
         send('click',x=550,y=540);send('wait',seconds=2);key(65293)
-        import hashlib
-        expected='01a376955ca32ead238c476d57bde2b608673eacac4a2debd4d7971028b27391'
-        if hashlib.sha256((a.output/'saves/navigation.sav').read_bytes()).hexdigest()!=expected:
-            raise ValueError('Use a dedicated ordinary-input controller for a different checkpoint')
         def world_ready(d):
             try:return tick()[1]>0
             except (OSError,ValueError):return False
-        wait(world_ready,60);mark('checkpoint_sha256',expected);send('click',x=550,y=400)
+        wait(world_ready,60);mark('fixture',fixture);send('click',x=550,y=400)
         before=tick();send('wait',seconds=1)
         if tick()!=before:key(32)
         before=tick();send('wait',seconds=1)
         if tick()!=before:raise ValueError('Cannot pause fixture preparation')
-        key(50);key(65473);key(44);send('wait',seconds=1);key(44);send('wait',seconds=1)
-        send('click',x=675,y=290,button=3);key(32)
-        send('wait',seconds=1);start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
-        # Fixed input count across arms; wall time remains an observed result.
-        for _ in range(max(1,a.seconds//3)):
-            send('click',x=675,y=290,button=3);send('wait',seconds=1);key(115);send('wait',seconds=1)
-            samples.append(dict(tick=tick(),host_ns=time.monotonic_ns()))
+        key(48+fixture['group'])
+        if fixture['focus_group']:key(65473)
+        for _ in range(fixture['camera_rotations']):key(44)
+        send('wait',seconds=1);key(32);send('wait',seconds=1)
+        start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
+        # Alternate calibrated endpoints; fixed even command count in every arm.
+        for point in route:
+            key(48+fixture['group']);send('click',x=point[0],y=point[1],button=3,settle_ms=100)
+            send('wait',seconds=fixture['leg_seconds'])
+            samples.append(dict(point=point,tick=tick(),host_ns=time.monotonic_ns()))
         send('wait',seconds=1);end=key(65480);final=tick();end_ns=time.monotonic_ns()
         if initial[0]!=final[0]or final[1]<=initial[1]:raise ValueError('Simulation epoch changed or counter did not advance')
         mark('measurement',dict(start_clock_ms=start.get('game_clock_ms'),end_clock_ms=end.get('game_clock_ms'),initial=initial,final=final,start_ns=start_ns,end_ns=end_ns,samples=samples,advancing_hz=(final[1]-initial[1])*1e9/(end_ns-start_ns)))

@@ -192709,7 +192709,9 @@
         "NAVPERF.controls02-20261125",
         "NAVPERF.controls03-20261125",
         "NAVPERF.controls04-20261125",
-        "NAVPERF.controls05-20261125"
+        "NAVPERF.controls05-20261125",
+        "NAVACTIVE.controls01-20261125",
+        "NAVACTIVE.controls02-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192729,7 +192731,8 @@
       "original": [],
       "documents": [
         "research/runtime/crowd-navigation.md",
-        "research/runtime/crowd-checkpoint.md"
+        "research/runtime/crowd-checkpoint.md",
+        "research/runtime/navigation-active-fixture.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/adapter.h",
@@ -192850,7 +192853,22 @@
         "NAVPERF.yield-retry01-20261125",
         "NAVPERF.analysis-20261125",
         "NAVPERF.controls05-20261125",
-        "NAVPERF.analysis02-20261125"
+        "NAVPERF.analysis02-20261125",
+        "NAVACTIVE.controls01-20261125",
+        "NAVACTIVE.controls02-20261125",
+        "NAVACTIVE.calibration01-20261125",
+        "NAVACTIVE.calibration02-20261125",
+        "NAVACTIVE.restore03-20261125",
+        "NAVACTIVE.restore04-20261125",
+        "NAVACTIVE.restore05-20261125",
+        "NAVACTIVE.restore06-20261125",
+        "NAVACTIVE.matrix01-00-observer-off-20261125",
+        "NAVACTIVE.matrix01-01-original-20261125",
+        "NAVACTIVE.matrix01-02-spread-20261125",
+        "NAVACTIVE.matrix01-03-yield-20261125",
+        "NAVACTIVE.matrix01-04-observer-off-20261125",
+        "NAVACTIVE.matrix01-20261125",
+        "NAVACTIVE.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193482,7 +193500,9 @@
         "NAVPERF.controls02-20261125",
         "NAVPERF.controls03-20261125",
         "NAVPERF.controls04-20261125",
-        "NAVPERF.controls05-20261125"
+        "NAVPERF.controls05-20261125",
+        "NAVACTIVE.controls01-20261125",
+        "NAVACTIVE.controls02-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193502,7 +193522,8 @@
       "original": [],
       "documents": [
         "research/runtime/idle-yield.md",
-        "research/runtime/crowd-checkpoint.md"
+        "research/runtime/crowd-checkpoint.md",
+        "research/runtime/navigation-active-fixture.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/yield.h",
@@ -193618,7 +193639,22 @@
         "NAVPERF.yield-retry01-20261125",
         "NAVPERF.analysis-20261125",
         "NAVPERF.controls05-20261125",
-        "NAVPERF.analysis02-20261125"
+        "NAVPERF.analysis02-20261125",
+        "NAVACTIVE.controls01-20261125",
+        "NAVACTIVE.controls02-20261125",
+        "NAVACTIVE.calibration01-20261125",
+        "NAVACTIVE.calibration02-20261125",
+        "NAVACTIVE.restore03-20261125",
+        "NAVACTIVE.restore04-20261125",
+        "NAVACTIVE.restore05-20261125",
+        "NAVACTIVE.restore06-20261125",
+        "NAVACTIVE.matrix01-00-observer-off-20261125",
+        "NAVACTIVE.matrix01-01-original-20261125",
+        "NAVACTIVE.matrix01-02-spread-20261125",
+        "NAVACTIVE.matrix01-03-yield-20261125",
+        "NAVACTIVE.matrix01-04-observer-off-20261125",
+        "NAVACTIVE.matrix01-20261125",
+        "NAVACTIVE.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -195621,12 +195657,13 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/navigation-performance.md",
-        "research/runtime/engine-cadence.md"
+        "research/runtime/engine-cadence.md",
+        "research/runtime/navigation-active-fixture.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/performance.h",
@@ -195634,14 +195671,16 @@
         "tools/rts_controls_launch.py",
         "tools/navigation-scale-controller.py",
         "tools/run-navigation-scale.py",
-        "tools/benchmark-navigation.py"
+        "tools/benchmark-navigation.py",
+        "tools/navigation_fixture.py"
       ],
       "tests": [
         "tests/test-navigation-performance.py",
         "tests/crowd-navigation-adapter-test.c",
         "tests/crowd-navigation-tick-test.S",
         "tests/navigation-scale-benchmark.c",
-        "tests/test-crowd-navigation-live.py"
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-navigation-fixture.py"
       ],
       "validation_dependencies": [
         "runtime/crowd-navigation/adapter.h",
@@ -195662,7 +195701,10 @@
         "tests/test-navigation-performance.py",
         "tools/navigation-scale-controller.py",
         "tools/run-navigation-scale.py",
-        "tools/benchmark-navigation.py"
+        "tools/benchmark-navigation.py",
+        "tools/navigation_fixture.py",
+        "tests/test-navigation-fixture.py",
+        "tests/fixtures/navigation-active-route.json"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -195682,7 +195724,22 @@
         "NAVPERF.yield-retry01-20261125",
         "NAVPERF.analysis-20261125",
         "NAVPERF.controls05-20261125",
-        "NAVPERF.analysis02-20261125"
+        "NAVPERF.analysis02-20261125",
+        "NAVACTIVE.controls01-20261125",
+        "NAVACTIVE.controls02-20261125",
+        "NAVACTIVE.calibration01-20261125",
+        "NAVACTIVE.calibration02-20261125",
+        "NAVACTIVE.restore03-20261125",
+        "NAVACTIVE.restore04-20261125",
+        "NAVACTIVE.restore05-20261125",
+        "NAVACTIVE.restore06-20261125",
+        "NAVACTIVE.matrix01-00-observer-off-20261125",
+        "NAVACTIVE.matrix01-01-original-20261125",
+        "NAVACTIVE.matrix01-02-spread-20261125",
+        "NAVACTIVE.matrix01-03-yield-20261125",
+        "NAVACTIVE.matrix01-04-observer-off-20261125",
+        "NAVACTIVE.matrix01-20261125",
+        "NAVACTIVE.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -448616,6 +448673,322 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NAVACTIVE.controls01-20261125",
+      "kind": "native_integration",
+      "scope": "Bounded native/sanitizer/i386 policy, adapter/original-helper CPU/FX/LastError, PE32/staging and fixture/controller/performance regressions. controls02 binds final control-drift rejection and current sources; controls01 retains historical analyzer/test drift. No live performance/scale promotion.",
+      "record": "research/runtime/navigation-active-controls01-20261125.json",
+      "sha256": "ea267a28512f0e6cfa85626a9d90c0ce2a697248a44827be965a036243e49a5a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.controls02-20261125",
+      "kind": "native_integration",
+      "scope": "Bounded native/sanitizer/i386 policy, adapter/original-helper CPU/FX/LastError, PE32/staging and fixture/controller/performance regressions. controls02 binds final control-drift rejection and current sources; controls01 retains historical analyzer/test drift. No live performance/scale promotion.",
+      "record": "research/runtime/navigation-active-controls02-20261125.json",
+      "sha256": "8d87c3530e06f16f8ba7c7df47b0e283e43ddfb23190821b6dd75d6d75c2e022",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.calibration01-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-calibration01-20261125.json",
+      "sha256": "7f927de7986a30d13b15aaba4911a088a2b09cf72b65b47c94eb70c8d0fb6f06",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.calibration02-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-calibration02-20261125.json",
+      "sha256": "7c73e812e510ae1c781e86e3017bfe7ce7e1193730a34f0842e1db8bce6cb4ab",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.restore03-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-restore03-20261125.json",
+      "sha256": "ea237d03ecc273ad5c4f1a78f6fbfe5cb8f9cf97271be57006bc66ae586e4911",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.restore04-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-restore04-20261125.json",
+      "sha256": "cd9baf0e957a5580ffd08ec80fd4ac816cf657150e6819c3d428d5e91138f6ac",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.restore05-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-restore05-20261125.json",
+      "sha256": "c11d483f213e5a8ef823471a6e0a93d3fff8ea794f33820cb7c1dad60ab22205",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.restore06-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-restore06-20261125.json",
+      "sha256": "1c99af89a492337598153988b0aab74c1aa914a882a96a33f6c0fbbec6b32aac",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-00-observer-off-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-matrix01-20261125-case-00-observer-off.json",
+      "sha256": "ba58bf1127c2594259269e83ecfe7b2eaae4b1b316f08660eab0050f64b0038a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-01-original-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-matrix01-20261125-case-01-original.json",
+      "sha256": "fca8f85abf9582841fff73cbdc25487417d67a0ba6bcb7697f5caf0d629274fe",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-02-spread-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-matrix01-20261125-case-02-spread.json",
+      "sha256": "c22d0793c70e9bae4cc7086e760ce9f7509fd7ba832ef351120cb2cd28a5279a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-03-yield-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-matrix01-20261125-case-03-yield.json",
+      "sha256": "f0f2c55c61af560b041475bef63453d48f9ca3fdf8be519875671e883f261687",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-04-observer-off-20261125",
+      "kind": "live_observation",
+      "scope": "Exact original-created checkpoint, calibrated ordinary input and retained success/failure only. Settled12-actor/two-mover route is qualified separately in current retained analysis. Upper-layer/refusal/camera/X11 failures stay explicit. Matched arms have no yield append; budget failures/control drift establish no causal navigation cost, army-scale or recovery benefit.",
+      "record": "research/runtime/navigation-active-matrix01-20261125-case-04-observer-off.json",
+      "sha256": "2474a6c0e19ab96fdb9546109993d0b7051a81562512b1b994a387345f3d952c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.matrix01-20261125",
+      "kind": "static",
+      "scope": "Strict matched retained-data analysis: active fixed-population12/two-mover fixture qualifies, but19Hz/CPU/cadence/observer limits fail. Controls drift16.96 to14.53Hz and54.26 to61.49ms/update, preventing causal cost attribution. Current analysis preserves named Python drift and every historical fingerprint; no new runtime execution or scale/gameplay promotion.",
+      "record": "research/runtime/navigation-active-matrix01-20261125.json",
+      "sha256": "b7f2d8eca29dc1a6b187b11951b0505b1c3891753862ec8d19083e0014e7341e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVACTIVE.analysis-20261125",
+      "kind": "static",
+      "scope": "Strict matched retained-data analysis: active fixed-population12/two-mover fixture qualifies, but19Hz/CPU/cadence/observer limits fail. Controls drift16.96 to14.53Hz and54.26 to61.49ms/update, preventing causal cost attribution. Current analysis preserves named Python drift and every historical fingerprint; no new runtime execution or scale/gameplay promotion.",
+      "record": "research/runtime/navigation-active-fixture-analysis-20261125.json",
+      "sha256": "319bd952fe377973228aa056c817e81dac47c74b391c69a850337f8ed232f474",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/fixture_qualified",
+          "equals": true
+        },
+        {
+          "pointer": "/observer_control_quality/consistent",
+          "equals": false
+        },
+        {
+          "pointer": "/unchanged_native_controller_and_fixture_inputs_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -485565,6 +485938,37 @@
         "NAVPERF.analysis-20261125",
         "NAVPERF.analysis02-20261125"
       ]
+    },
+    {
+      "id": "navigation.active-fixture-observation",
+      "level": "live_observation",
+      "scope": "Original Save creates a settled12-living-actor/two-mover checkpoint; independent loads and fixed alternating lower-floor commands keep population and movement qualified. One matched original/spread/yield block with bracketing controls fails performance budgets and control consistency. No causal overhead, army capacity, opposing traffic or yielding-recovery proof.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.crowd-navigation",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/navigation_fixture.py",
+        "tools/navigation-scale-controller.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/run-navigation-scale.py",
+        "tests/test-navigation-fixture.py"
+      ],
+      "evidence": [
+        "NAVACTIVE.calibration01-20261125",
+        "NAVACTIVE.calibration02-20261125",
+        "NAVACTIVE.restore03-20261125",
+        "NAVACTIVE.restore04-20261125",
+        "NAVACTIVE.restore05-20261125",
+        "NAVACTIVE.restore06-20261125",
+        "NAVACTIVE.matrix01-00-observer-off-20261125",
+        "NAVACTIVE.matrix01-01-original-20261125",
+        "NAVACTIVE.matrix01-02-spread-20261125",
+        "NAVACTIVE.matrix01-03-yield-20261125",
+        "NAVACTIVE.matrix01-04-observer-off-20261125",
+        "NAVACTIVE.analysis-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -487392,8 +487796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a8cd32e4abec0dbd4c45f3c8b3c479c33c550b191f4a9d8730e05b769f337a4f.json",
-    "sha256": "a8cd32e4abec0dbd4c45f3c8b3c479c33c550b191f4a9d8730e05b769f337a4f"
+    "path": "research/runtime/coverage/source-index-77e2511dd5d68b2c9d06e54656d092d5ea4ca50d614439faa6864cd58c30c269.json",
+    "sha256": "77e2511dd5d68b2c9d06e54656d092d5ea4ca50d614439faa6864cd58c30c269"
   },
   "evidence_applicability": [
     {
@@ -487438,7 +487842,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-801a93165d0f4d24f1ef9f95b383aef382c23e4deeaeffdcd00d1e66fb2e8664.json",
-    "sha256": "801a93165d0f4d24f1ef9f95b383aef382c23e4deeaeffdcd00d1e66fb2e8664"
+    "path": "research/runtime/coverage/evidence-dependencies-abb516b976a54aa37bb27545986327742fcb26c7d0aacdd088137a30d4342e2d.json",
+    "sha256": "abb516b976a54aa37bb27545986327742fcb26c7d0aacdd088137a30d4342e2d"
   }
 }

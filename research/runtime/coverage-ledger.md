@@ -32543,3 +32543,45 @@ constant-cost providers exclude Wine/original routing and complete engine work.
 Army-scale readiness, qualified blocked-off/recovery-on witnesses and sustained
 multi-group handling remain pending. Supporting evidence/configuration/saves and
 actual tested programs retain integration-plus14day custody.
+
+### Sustained navigation fixture and failed engine budgets (2026-11-25)
+
+The original Save UI now produces a settled checkpoint with twelve living actors
+and group2 movers19/20. Its three exact payload identities and calibrated
+lower-floor goals are bound by an authored route consumed by the controller.
+Repeated alternating ground orders replace the previous same-point/Stop smoke.
+Independent restoration keeps twelve actors across sixteen exploratory legs;
+the final floor calibration records242moved/16arrived samples with no allocation
+refusal. Upper-layer, missing-camera and private X11 setup failures remain
+retained. No save/position/health bytes are edited by the input controller.
+
+The [complete matched collection](navigation-active-matrix01-20261125.json)
+contains original/spread/yield and two input-only observer controls with equal
+save/source/host/DLL/configuration/template/controller/route/input bindings.
+[Current retained-data analysis](navigation-active-fixture-analysis-20261125.json)
+qualifies both navigation workloads within actual measurement markers: fixed
+sampled population12, four original commands per endpoint per actor, many fine
+positions, no plan refusal, and85.8% /91.4% active tracking. Native yielding
+appends remain zero; no recovery benefit is established.
+
+Performance fails on this ARM/FEX machine: original/spread/yield advance at
+16.85/14.16/14.08Hz with mean whole-thread CPU55.35/62.84/62.75ms per update in
+20-update blocks. Navigation C-body p99 and full mouse callback p99 remain
+within their1ms/2ms limits, but throughput, relative CPU/cadence and observer
+budgets fail. Controls themselves drift16.96→14.53Hz and54.26→61.49ms/update;
+the measured deltas cannot establish causal navigation cost. The analyzer now
+requires mutually consistent controls and a control throughput floor, using
+existing budgets without relaxation. Retained raw traces support this new
+analysis without another game run or historical fingerprint refresh.
+
+[Final bounded checks](navigation-active-controls02-20261125.json) pass native,
+sanitizer and i386 policy17878checks each, idle policy11995checks each,
+adapter2334plus108controls, original helpers534plus108, CPU/FX/LastError,
+PE32/staging and strict fixture/controller/control-drift regressions. Native
+runtime bytes remain pinned independently of the named historical Python
+analyzer/test drift. Existing engine comparison/replacement milestones are not
+promoted. [Reproduction and limits](navigation-active-fixture.md) distinguish
+fixture qualification from cost, capacity and gameplay success. Larger cohorts,
+simultaneous groups, controlled blockage, recovery and stable cost attribution
+remain pending. Supporting payloads keep observed-integration-plus14day custody;
+reviewed source-only caches/staged immutable copies are removed after consumers.

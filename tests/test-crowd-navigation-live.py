@@ -4,6 +4,8 @@ import importlib.util
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
@@ -11,6 +13,15 @@ spec=importlib.util.spec_from_file_location('crowd_live',ROOT/'tools/test-crowd-
 driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
 
 class Activation(unittest.TestCase):
+    def test_private_window_enumeration_retains_transient_failure(self):
+        with patch.object(driver.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout='',stderr='Bad Drawable')):
+            window,failure=driver.query_workshop_window({})
+        self.assertIsNone(window);self.assertEqual(failure['returncode'],1);self.assertIn('Bad Drawable',failure['stderr'])
+        with patch.object(driver.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='0x600007 "Magic & Mayhem Workshop"',stderr='')):
+            self.assertEqual(driver.query_workshop_window({}),(0x600007,None))
+        with patch.object(driver.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='0x1 "Magic & Mayhem Workshop"\n0x2 "Magic & Mayhem Workshop"',stderr='')):
+            with self.assertRaises(ValueError):driver.query_workshop_window({})
+
     def test_arms_pin_crowd_and_yield_independently_of_launcher_defaults(self):
         from rts_controls_launch import crowd_from_environment, yield_from_environment
         for yielding in (False,True):
