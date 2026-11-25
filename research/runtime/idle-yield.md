@@ -40,12 +40,14 @@ increments its header count. Preflight bounds/writability and exact append check
 surround the call. Unexpected append results disable further yielding.
 
 `crowd-yield.bin` is independently opened on the input path with no overwrite.
-Header `<8sII>` is `MNMYELD1`,1,128. Up to64 rows of32little-endian DWORDs are
+Header `<8sII>` is `MNMYELD1`,2,128 (legacy version1 remains readable). Up to64 rows of32little-endian DWORDs are
 buffered without tick IO. Normal detach writes rows and `<8sII>` footer
 `MNMEND01`,count,0. Row words0..9 are sequence,event(1verified append,2failed
 publication,3no space),tick,session,order,mover slot,blocker slot,generation,intent,
 attempts;10..15 are old cell and proposed goal;16..22 are provider calls,owner,
-width,height,old fine XYZ.23..31 remain zero. Trace failure does not change policy.
+width,height,old fine XYZ. Word23 is GetTickCount on the same original process
+clock as passive GP samples;24..31 remain zero. Version1 has23..31 zero. The
+command prefix remains zero; this clock exists only in the diagnostic row. Trace failure does not change policy.
 A command append establishes neither delivery nor successful movement.
 
 Live movement validation is pending. The private campaign harness uses a cloned stopped Wine
@@ -74,8 +76,8 @@ states still refuse. Existing original helper fixtures now exercise0..3. No
 new gameplay label for this field is inferred from the parameter layout.
 
 The independent `crowd-admission.bin` stream opens on a right-click and writes at
-most64input rows of64bytes; it never runs from the tick path. Header `<8sII>` is
-`MNMCADM1`,1,64; normal-detach footer is `MNMEND01`,count,0. Row words0..15 are
+most64input rows of128bytes; it never runs from the tick path. Header `<8sII>` is
+`MNMCADM1`,2,128 (legacy1,64 remains readable); normal-detach footer is `MNMEND01`,count,0. Row words0..15 are
 sequence,stage,tick,mask,XYZdimensions,layerlimit,planestride,pickingclass,inputmode,
 cohortcount,failedslot(or0xffffffff),profile3c,profile44,height. Stages1..9 refuse
 input modifiers,World/thread,picking,pointer/viewport,actor snapshot,map,command
@@ -97,3 +99,27 @@ remain present. Yield eligibility additionally excludes nonzero actor+0xfc mana
 production and types24..26, matching the finder boundary without changing its
 selection policy. All standalone adapter runners link the new native policy;
 combined tests execute the existing idle-finder and controls fixtures too.
+
+
+Admission version2 keeps words0..15 unchanged. At stage12, one bounded record
+per rejected actor adds anchor XYZ at16..18, position at19..21, raw original goal
+at22..24, width,height,generation,session,order at25..29;30..31 remain zero.
+Other stages have16..31 zero. Raw diagnostic coordinates need not be valid goals.
+The cap remains64 records across the entire stream.
+
+The [bounded live on/off comparison](crowd-doorway-analysis-20261125.json) did
+not establish idle-blocker recovery. `tools/crowd_recovery.py` requires an exact
+prior idle contact outside the cohort, a verified append, subsequent mover
+progress and sampled blocker arrival at its proposed goal within30seconds on
+the same process clock. Missing legacy clocks, death/owner changes or missing
+witnesses refuse recovery credit. The GP stream does not independently carry
+allocation generation; sampled identity continuity is a bounded witness only.
+The campaign's combat and incidental contacts are not a controlled doorway test.
+
+The private harness pins crowd navigation on and yielding explicitly on/off,
+uses fresh stopped prefix/save copies and retains actual host/EXE/DLL bytes.
+It closes the exact private backend game window with WM_DELETE_WINDOW to flush
+normal-detach trace footers before owned cleanup. This does not prove the native
+application's full Main/Quit acknowledgement lifecycle. Stop commands are retained
+as ordinary input; without an active sidestep they do not validate interruption
+of yielding. No additional original session is needed to reanalyze these inputs.

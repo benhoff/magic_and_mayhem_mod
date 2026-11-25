@@ -39,6 +39,7 @@ static u32 THIS batch_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
         if(batch_mode==3)command[19]=1; /* Explicit mode stays original. */
         if(batch_mode==4&&i==3)command[12]=3;
         if(batch_mode==9)put16(command+13,4+i*2); /* Existing distinct formation. */
+        if(batch_mode==17)put16(command+17,65535); /* Preserve refused raw input. */
         copy((void*)(write+i*21),command,21);copy(produced+i*21,command,21);
     }
     put(node+8,write+84);put(node+12,used+84);put((void*)0x776010,count+4);
@@ -100,6 +101,14 @@ int main(void) {
         batch_mode=0;CHECK(click(0,0,0)==0xabcdef&&crowd_tracking);
     }
     setup();put((void*)0x761044,4);u8 parameters[22];CHECK(!crowd_profile(actor(0),parameters));
+    setup();batch_mode=17;crowd_admission_started=1;crowd_admission_file=(HANDLE)1;
+    crowd_admission_count=0;crowd_trace_size=0;
+    CHECK(click(0,0,0)==0xabcdef&&!crowd_tracking&&geometry_calls==0);
+    CHECK(memcmp((void*)0x776020,produced,84)==0&&crowd_admission_count==5);
+    CHECK(crowd_admission_rows[1][1]==12&&crowd_admission_rows[1][12]==0);
+    CHECK(crowd_admission_rows[1][24]==65535&&crowd_admission_rows[1][25]==1);
+    crowd_admission_close();CHECK(crowd_trace_size==5*128+16);
+    CHECK(memcmp(crowd_trace_bytes+5*128,"MNMEND01",8)==0);
     /* Disabled runtime requires no geometry services; malformed activation and
      * mismatching original helper bytes refuse before hook publication. */
     crowd_activation_mode="bad";CHECK(!crowd_configure());crowd_activation_mode="";CHECK(crowd_configure()&&!crowd_enabled);
