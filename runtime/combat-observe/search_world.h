@@ -1,0 +1,37 @@
+/* MNMWLD01 inputs at the synchronous original search entry. Read-only. */
+#ifndef MNM_COMBAT_SEARCH_WORLD_H
+#define MNM_COMBAT_SEARCH_WORLD_H
+#define MNM_SEARCH_WORLD_LIMIT (32u*1024u*1024u)
+static unsigned mnm_search_world(MnmCombatRead read,void* context,unsigned object,
+                                const unsigned* args,unsigned budget,unsigned char* out,unsigned cap){
+    unsigned g[8],after[8],plane,boundary,terrain,scalar,slope;
+    if(!out||cap<8192||!mnm_combat_globals(read,context,g)||args[0]!=object||
+       !mnm_combat_word(read,context,0x6c54a0,&plane)||plane!=g[4]*g[5]||
+       !mnm_combat_word(read,context,0x6c5c80,&boundary)||boundary>g[6]||
+       !mnm_combat_word(read,context,0x65660c,&terrain)||!terrain||
+       !mnm_combat_word(read,context,0x6c007d,&scalar)||
+       !mnm_combat_word(read,context,0x5e15f0,&slope))return 0;
+    const unsigned rows=g[5]*4,layers=g[6]*4,cells=plane*g[6]*12;
+    unsigned at=92;if(cells>24u*1024u*1024u||at+rows+layers+cells+8192>cap)return 0;
+    if(!read(context,0x6cb942,out+at,rows))return 0;
+    for(unsigned i=0;i<g[5];++i)if(mnm_combat_get(out+at+i*4)!=i*g[4])return 0;at+=rows;
+    if(!read(context,0x6cb8c2,out+at,layers))return 0;
+    for(unsigned i=0;i<g[6];++i)if(mnm_combat_get(out+at+i*4)!=i*plane)return 0;at+=layers;
+    if(!read(context,g[2],out+at,cells))return 0;
+    unsigned count=1;for(unsigned i=0;i<cells;i+=12){unsigned id=out[at+i]|((unsigned)out[at+i+1]<<8);if(id>=count)count=id+1;}at+=cells;
+    if(count>4096||at+count*0x164+0xd07+0x198+0x5c9>cap)return 0;
+    if(!read(context,terrain,out+at,count*0x164))return 0;at+=count*0x164;
+    const unsigned obj_at=at;if(!read(context,object,out+at,0xd07))return 0;at+=0xd07;
+    unsigned type=mnm_combat_get(out+obj_at+0xa8),profile=mnm_combat_get(out+obj_at+0xac);
+    if(type>1024||!profile||!read(context,profile,out+at,0x198))return 0;at+=0x198;
+    if(!read(context,0x6a5f80+type*0x5c9,out+at,0x5c9))return 0;at+=0x5c9;
+    if(!mnm_combat_globals(read,context,after))return 0;
+    for(unsigned i=0;i<8;++i)if(g[i]!=after[i])return 0;
+    const unsigned addresses[]={0x6c54a0,0x6c5c80,0x65660c,0x6c007d,0x5e15f0,object+0xac};
+    const unsigned values[]={plane,boundary,terrain,scalar,slope,profile};
+    for(unsigned i=0;i<6;++i){unsigned value;if(!mnm_combat_word(read,context,addresses[i],&value)||value!=values[i])return 0;}
+    const unsigned header[]={0x574d4e4d,0x3130444c,object,g[4],g[5],g[6],plane,boundary,budget,args[1],args[2],args[3],args[4],scalar,slope,g[2],rows,layers,cells,count*0x164,0xd07,0x198,0x5c9};
+    for(unsigned i=0;i<23;++i)for(unsigned j=0;j<4;++j)out[i*4+j]=(unsigned char)(header[i]>>(j*8));
+    return at;
+}
+#endif

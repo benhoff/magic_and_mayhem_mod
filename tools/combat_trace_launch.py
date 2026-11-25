@@ -5,7 +5,7 @@ def authorize(root, metadata, environment):
     enabled = metadata.get('combat_trace', False)
     if type(enabled) is not bool:
         raise ValueError('Invalid combat trace policy')
-    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS')):
+    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS','MNM_COMBAT_SEARCH','MNM_COMBAT_SEARCH_WORLD')):
         raise ValueError('Combat trace output must be assigned by the launcher')
     geometry = environment.get('MNM_COMBAT_GEOMETRY_ACTIVE')
     if geometry not in (None, '1') or (geometry is not None and not enabled):
@@ -13,6 +13,9 @@ def authorize(root, metadata, environment):
     decisions = environment.get('MNM_COMBAT_DECISIONS_ACTIVE')
     if decisions not in (None, '1') or (decisions is not None and not enabled):
         raise ValueError('Combat decision tracing requires a staged combat trace')
+    search=environment.get('MNM_COMBAT_SEARCH_ACTIVE');slot=environment.get('MNM_COMBAT_SEARCH_SLOT')
+    if search not in(None,'1')or (search=='1'and(decisions!='1'or slot is None))or(search is None and slot is not None):raise ValueError('Search tracing requires decision tracing and one explicit slot')
+    if search=='1'and(not slot or any(c not in '0123456789'for c in slot)or not 0<=int(slot)<256):raise ValueError('Invalid search slot')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')
@@ -31,6 +34,7 @@ def authorize(root, metadata, environment):
                'MNM_COMBAT_CONTEXT':'combat-context.bin'}
     if geometry == '1':outputs['MNM_COMBAT_GEOMETRY'] = 'combat-geometry.bin'
     if decisions == '1':outputs['MNM_COMBAT_DECISIONS'] = 'combat-decisions.bin'
+    if search=='1':outputs.update(MNM_COMBAT_SEARCH='combat-search.bin',MNM_COMBAT_SEARCH_WORLD='combat-search-world.bin')
     for name in outputs.values():
         target = root / name
         if target.exists() or target.is_symlink():raise ValueError('Refusing stale combat observation')

@@ -32494,3 +32494,40 @@ behavior list and gap text is preserved under an explicit import ID, with its
 exact original object in the SQLite resolution report and feature history.
 No historical validation or execution credit is synthesized. Supporting evidence
 has finite custody after observed integration; full-corpus inventory unavailable.
+
+### Lower combat search and exact frozen replay (2026-11-25)
+
+NP.combat-search-diagnostics adds an explicit one-slot native diagnostic under
+existing AI.actor-route-request and MV.search contracts, with no new original
+function mapping/comparison/replacement. Nine guarded original sites preserve
+return PCs, branch/stack effects and cleanup. Read-only World-bound events and
+MNMWLD01 inputs flush after World; pre-main initialization is explicit. Native
+and ASan/UBSan collector/parser/full-world replay controls pass, actual i386
+nine-site/fourteen-callback effects and184 production installer checks pass.
+Shared decision, native launch/PE32 and geometry controls pass separately.
+
+The expanded ABI fixture exposed a nonempty-stack x87 preservation failure in
+the previous FX-only observer wrapper on this host. Corrected decision/search
+wrappers use FNSAVE plus SSE/MXCSR FXSAVE, then FXRSTOR and final FRSTOR. The
+failed fixture/source/executable/state bytes survive, and the old decision test
+now checks x87 immediately after its request pair. Earlier evidence retains its
+original source/limitations; fresh original observation uses the corrected code.
+
+The first qualified five-unit512-update capture has425 stationary-target
+intervals, zero rejected/duplicate frames and four selected search calls whose
+full131-word routes and budget/flag/best-node/heuristic/priority/stop match native
+replay. Sanitized replay is identical. Slot5's second search consumes53+30
+expansions, exhausts its open queue and returns no waypoint at post79; the
+original reset then makes it idle with the same living enemy. Global/request
+budgets remain23/127. Endpoint legality is true; regional route483->532 and
+coarse/direct attempt fail. This closes the lower stop observation, not every
+rejected movement predicate or whole-engine equivalence.
+
+Offline fresh210/4096-budget probes of the exact last snapshot still fail.
+Clearing observed friendly or all other occupancy and trying12 same-level attack
+perimeter goals also fails. Hypothetical width1 profiles make limited progress;
+height reduction alone does not. These retained controlled inputs indicate a
+profile/terrain/accessibility constraint for this instance, not a transient peer
+obstruction, proof of every attack-position domain, or a future departure/retry
+result. No gameplay policy or crowd travel body changes. See
+[diagnostic scope and results](../../runtime/combat-observe/search-README.md).

@@ -211,3 +211,9 @@ with supplied lower services. This supports S1's behavior accounting; it closes
 no native ownership, complete provider, live replacement or campaign stage.
 Search rejection reasons and evidence for an intent-preserving retry remain
 open. Combat endpoint policy stays separate from cohort travel scheduling.
+
+The lower-search extension now captures initialization/resumption and frozen world
+inputs. Its first four captured search results match native replay, including
+the queue-empty failure. This further supports S1 accounting; inaccessible attack
+approaches, stable blocked intent and reachability-aware position selection remain
+separate policy work. It promotes no native ownership or full simulation stage.

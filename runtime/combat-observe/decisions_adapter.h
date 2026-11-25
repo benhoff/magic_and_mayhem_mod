@@ -2,13 +2,15 @@
 static MnmDecisionState combat_decision_state;
 static HANDLE combat_decision_file;
 static unsigned combat_decision_failed;
+static void (*combat_decision_lower_observe)(unsigned,const unsigned*);
 unsigned combat_decision_request_target=0x5128a0,combat_decision_request_continue=0x51a042;
 unsigned combat_decision_reset_target=0x50ab30,combat_decision_reset_continue=0x51a571;
 extern void combat_decision_request_entry(void),combat_decision_request_leave(void),combat_decision_reset_entry(void),combat_decision_reset_leave(void);
 void combat_decision_observe(unsigned kind,const unsigned* registers){
-    if(!combat_decision_file||!combat_decision_state.phase)return;
+    if((!combat_decision_file||!combat_decision_state.phase)&&!combat_decision_lower_observe)return;
     u32 error=GetLastError();
-    mnm_decision_observe(&combat_decision_state,combat_trace_read,0,GetCurrentThreadId(),kind,registers);
+    if(combat_decision_lower_observe)combat_decision_lower_observe(kind,registers);
+    if(combat_decision_file&&combat_decision_state.phase)mnm_decision_observe(&combat_decision_state,combat_trace_read,0,GetCurrentThreadId(),kind,registers);
     SetLastError(error);
 }
 static void combat_decisions_close(unsigned reason){

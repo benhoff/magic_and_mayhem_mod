@@ -63,6 +63,7 @@ request_continuation:
     movl iteration,%edx
     cmpl expected_flags(,%edx,4),%eax
     jne failed
+    call verify_request_fp
     movl $1,%ebx
     movl $4,%eax
     movl $success_text,%ecx
@@ -119,6 +120,37 @@ compare_header:
     movl $1,%eax
     xorl %ebx,%ebx
     int $0x80
+verify_request_fp:
+    pushfl
+    pushal
+    cld
+    fxsave output_fp
+    movl $before_fp,%esi
+    movl $output_fp,%edi
+    movl $8,%ecx
+request_compare_header:
+    movb (%esi),%al
+    cmpb (%edi),%al
+    jne failed
+    incl %esi
+    incl %edi
+    loop request_compare_header
+    movl before_fp+24,%eax
+    cmpl output_fp+24,%eax
+    jne failed
+    movl $before_fp+32,%esi
+    movl $output_fp+32,%edi
+    movl $128,%ecx
+    repe cmpsb
+    jne failed
+    movl $before_fp+160,%esi
+    movl $output_fp+160,%edi
+    movl $128,%ecx
+    repe cmpsb
+    jne failed
+    popal
+    popfl
+    ret
 failed:
     movl $1,%eax
     movl $1,%ebx
