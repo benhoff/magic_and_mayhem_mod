@@ -31471,3 +31471,25 @@ the same controls after pinning the pre-fix negative baseline for post-merge
 reproducibility. All36declared inputs are verified on the combined tree; the
 earlier feature result keeps its original tool fingerprint and grants no
 retroactive current-source credit. No physical suspend/live status is promoted.
+
+
+### Save/Load screen details (2026-11-24)
+
+NP.save-screen-details adds a selected-save panel for realm/region, campaign-map
+or active-mission state, current-realm territories controlled and file date.
+Existing bounded readers decode the save envelope without restoring a World or
+changing save bytes. Region0 is excluded from configured progress totals, and
+dormant owner slots are ignored. Missing metadata stays explicitly unavailable;
+original filename matching, row IDs, requests and confirmations remain separate.
+The persistent save store now copies source modification times across seed,
+commit and new-session staging so these dates do not become launch times.
+
+[Controls](save-screen-details-20261124/controls05.json) cover actual Qt
+widgets/controller, independently encoded saves, normal/high DPI, malformed and
+unavailable metadata, selection/editing/layout, existing transaction/confirmation
+checks and 15 save-store tests including timestamp preservation. Original fields
+remain under the existing AS.persistence contract. This is authored presentation
+policy with synthetic proof, not an original-game Save/Load or full campaign
+completion result. Historical shared-source proof and existing milestones keep
+their original identities and explicit source-drift limits.
+[Contract and limits](save-screen-details.md).

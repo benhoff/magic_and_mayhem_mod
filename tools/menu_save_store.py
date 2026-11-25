@@ -76,17 +76,25 @@ def _files(directory):
         _limits(files,sizes.__getitem__)
     return files
 
-def _atomic(path, data):
+def _atomic(path, data, *, mtime_ns=None):
     path.parent.mkdir(parents=True,exist_ok=True)
     for parent in path.parents:
         if parent.is_symlink(): raise ValueError('Save parent is a symlink')
     fd, temporary = tempfile.mkstemp(prefix='.save-store-', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as out:
-            out.write(data); out.flush(); os.fsync(out.fileno())
+            out.write(data); out.flush()
+            if mtime_ns is not None:
+                os.utime(out.fileno(),ns=(os.fstat(out.fileno()).st_atime_ns,mtime_ns))
+            os.fsync(out.fileno())
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary): os.unlink(temporary)
+
+def _copy(source, destination):
+    # Staging is not a new save. Keep the original file's modification time so
+    # Save/Load details remain meaningful across disposable installations.
+    _atomic(destination,source.read_bytes(),mtime_ns=source.stat().st_mtime_ns)
 
 @contextmanager
 def _lock(store):
@@ -111,7 +119,7 @@ def stage(game, store):
         if not metadata.exists():
             initial=_files(target)
             if _files(store): raise ValueError('Uninitialized nonempty store; preserve files for explicit import')
-            for name in initial: _atomic(store/name,(target/name).read_bytes())
+            for name in initial: _copy(target/name,store/name)
             _atomic(metadata,(json.dumps({'schema':1,'build':BUILD,'initial_files':initial},indent=2)+'\n').encode())
             _atomic(store/'.retain',b'Native menu user saves; preserve until explicit user cleanup.\n')
         config=json.loads(metadata.read_text())
@@ -119,7 +127,7 @@ def stage(game, store):
         files=_files(store)
         for name in _files(target):
             if name not in files: (target/name).unlink()
-        for name in files: _atomic(target/name,(store/name).read_bytes())
+        for name in files: _copy(store/name,target/name)
         return {'schema':1,'build':BUILD,'store':str(store.resolve()),'game':str(game.resolve()),'baseline':files}
 
 def commit(state, *, preserve_missing=False):
@@ -143,7 +151,7 @@ def commit(state, *, preserve_missing=False):
             if n not in final: merged.pop(n,None)
         _limits(merged,lambda n:((target if n in final else store)/n).stat().st_size)
         for name in sorted(changed):
-            if name in final: _atomic(store/name,(target/name).read_bytes())
+            if name in final: _copy(target/name,store/name)
             elif (store/name).exists(): (store/name).unlink()
         fd=os.open(store,os.O_RDONLY|os.O_DIRECTORY)
         try: os.fsync(fd)

@@ -5923,11 +5923,12 @@
       "subsystem": "qt_menus",
       "kind": "native_policy",
       "title": "Load Game widget",
-      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. A selected-save details panel displays adapter-supplied plain text; unmatched/new names clear old metadata. Read-only metadata interpretation is separate under NP.save-screen-details.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/load-game-qt.md"
+        "research/runtime/load-game-qt.md",
+        "research/runtime/save-screen-details.md"
       ],
       "implementation": [
         "apps/qt-shell/load_game_widget.cpp",
@@ -5952,11 +5953,12 @@
       "subsystem": "qt_menus",
       "kind": "native_policy",
       "title": "Save Game widget",
-      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Native widget and semantic actions; preview support does not imply engine lifecycle or gameplay completion. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. A selected-save details panel displays adapter-supplied plain text; unmatched/new names clear old metadata. Read-only metadata interpretation is separate under NP.save-screen-details.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/save-game-qt.md"
+        "research/runtime/save-game-qt.md",
+        "research/runtime/save-screen-details.md"
       ],
       "implementation": [
         "apps/qt-shell/save_game_widget.cpp",
@@ -192287,6 +192289,179 @@
       "remaining_gaps": [
         "Live original-game movement, alternate server keymaps and complete shortcut compatibility remain pending.",
         "Existing shared-input evidence retains original fingerprints and source-drift limitations."
+      ]
+    },
+    {
+      "id": "NP.save-screen-details",
+      "subsystem": "runtime_and_hosting",
+      "kind": "native_policy",
+      "title": "Selected-save location and realm progress in Save/Load screens",
+      "scope": "Read-only, bounded version20 No-CD save summary of realm/player location, optional World marker, current-realm owner count and local file date. Native panel follows selected original row and clears on unmatched/new names. RegionCount includes reserved region0; dormant owner slots are excluded. Root-confined case-insensitive lookup, plaintext/packed config, title/numeric fallback and explicit unavailable metadata; original actions and confirmations remain independent. Store copies preserve mtime across seed/commit/staging without altering save serialization or conflict policy. Synthetic UI/reader/store proof only; no whole campaign completion, actual-user save compatibility or live game validation.",
+      "confidence": "provisional",
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/save_game_summary.cpp",
+        "apps/qt-shell/save_game_summary.hpp",
+        "apps/qt-shell/live_storage_menu_controller.cpp",
+        "apps/qt-shell/live_storage_menu_controller.hpp",
+        "apps/qt-shell/load_game_widget.cpp",
+        "apps/qt-shell/load_game_widget.hpp",
+        "apps/qt-shell/save_game_widget.cpp",
+        "apps/qt-shell/save_game_widget.hpp",
+        "tools/menu_save_store.py"
+      ],
+      "tests": [
+        "tests/save-game-summary-test.cpp",
+        "tests/test-save-game-summary.py",
+        "tests/load-game-test.cpp",
+        "tests/save-game-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/test-menu-save-store.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/battle_result_widget.cpp",
+        "apps/qt-shell/battle_result_widget.hpp",
+        "apps/qt-shell/character_screen_widget.cpp",
+        "apps/qt-shell/character_screen_widget.hpp",
+        "apps/qt-shell/engine_preferences_persistence.hpp",
+        "apps/qt-shell/engine_preferences_store.cpp",
+        "apps/qt-shell/engine_preferences_store.hpp",
+        "apps/qt-shell/font_lifetime_trace.hpp",
+        "apps/qt-shell/game_process.hpp",
+        "apps/qt-shell/gameplay_fps.hpp",
+        "apps/qt-shell/gameplay_fps_channel.hpp",
+        "apps/qt-shell/grimoire_assets.cpp",
+        "apps/qt-shell/grimoire_assets.hpp",
+        "apps/qt-shell/grimoire_widget.cpp",
+        "apps/qt-shell/grimoire_widget.hpp",
+        "apps/qt-shell/host_timing_trace.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/main_menu_widget.cpp",
+        "apps/qt-shell/main_menu_widget.hpp",
+        "apps/qt-shell/map_selection_widget.cpp",
+        "apps/qt-shell/map_selection_widget.hpp",
+        "apps/qt-shell/menu_assets.cpp",
+        "apps/qt-shell/menu_assets.hpp",
+        "apps/qt-shell/menu_bridge.cpp",
+        "apps/qt-shell/menu_bridge.hpp",
+        "apps/qt-shell/menu_fonts.cpp",
+        "apps/qt-shell/menu_fonts.hpp",
+        "apps/qt-shell/menu_preview.cpp",
+        "apps/qt-shell/menu_preview.hpp",
+        "apps/qt-shell/menu_sprites.cpp",
+        "apps/qt-shell/menu_sprites.hpp",
+        "apps/qt-shell/menu_transition_witness.hpp",
+        "apps/qt-shell/mini_menu_widget.cpp",
+        "apps/qt-shell/mini_menu_widget.hpp",
+        "apps/qt-shell/multiplayer_game_selection_widget.cpp",
+        "apps/qt-shell/multiplayer_game_selection_widget.hpp",
+        "apps/qt-shell/multiplayer_lobby_widget.cpp",
+        "apps/qt-shell/multiplayer_lobby_widget.hpp",
+        "apps/qt-shell/multiplayer_setup_widget.cpp",
+        "apps/qt-shell/multiplayer_setup_widget.hpp",
+        "apps/qt-shell/preferences_widget.cpp",
+        "apps/qt-shell/preferences_widget.hpp",
+        "apps/qt-shell/quick_battle_menu_widget.cpp",
+        "apps/qt-shell/quick_battle_menu_widget.hpp",
+        "apps/qt-shell/quick_battle_result_widget.cpp",
+        "apps/qt-shell/quick_battle_result_widget.hpp",
+        "apps/qt-shell/realm_viewer_assets.cpp",
+        "apps/qt-shell/realm_viewer_assets.hpp",
+        "apps/qt-shell/realm_viewer_visuals.cpp",
+        "apps/qt-shell/realm_viewer_visuals.hpp",
+        "apps/qt-shell/realm_viewer_widget.cpp",
+        "apps/qt-shell/realm_viewer_widget.hpp",
+        "apps/qt-shell/region_entry_widget.cpp",
+        "apps/qt-shell/region_entry_widget.hpp",
+        "apps/qt-shell/single_player_battle_widget.cpp",
+        "apps/qt-shell/single_player_battle_widget.hpp",
+        "apps/qt-shell/spell_research_widget.cpp",
+        "apps/qt-shell/spell_research_widget.hpp",
+        "apps/qt-shell/spellbox_widget.cpp",
+        "apps/qt-shell/spellbox_widget.hpp",
+        "assets/CMakeLists.txt",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/bmp.cpp",
+        "assets/bmp.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "assets/fp.cpp",
+        "assets/fp.hpp",
+        "assets/jpeg.cpp",
+        "assets/jpeg.hpp",
+        "assets/packed_container.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/palette_lighting.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/pcx.cpp",
+        "assets/pcx.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/save_loader.cpp",
+        "assets/save_world.cpp",
+        "assets/save_world.hpp",
+        "assets/sft.cpp",
+        "assets/sft.hpp",
+        "assets/sprite_frame_decoder.hpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "protocols/include/mnm/gameplay_fps_v1.h",
+        "protocols/include/mnm/menu_timeline_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v10.h",
+        "protocols/include/mnm/menu_v11.h",
+        "protocols/include/mnm/menu_v12.h",
+        "protocols/include/mnm/menu_v13.h",
+        "protocols/include/mnm/menu_v14.h",
+        "protocols/include/mnm/menu_v15.h",
+        "protocols/include/mnm/menu_v16.h",
+        "protocols/include/mnm/menu_v17.h",
+        "protocols/include/mnm/menu_v18.h",
+        "protocols/include/mnm/menu_v19.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v20.h",
+        "protocols/include/mnm/menu_v21.h",
+        "protocols/include/mnm/menu_v22.h",
+        "protocols/include/mnm/menu_v23.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/include/mnm/menu_v7.h",
+        "protocols/include/mnm/menu_v8.h",
+        "protocols/include/mnm/menu_v9.h",
+        "tools/decode-cfg.py",
+        "tools/native_windowed_copy.py",
+        "tools/run-menu-observer.py",
+        "tools/terrain_light_session.py"
+      ],
+      "documents": [
+        "research/runtime/save-screen-details.md",
+        "research/formats/save-game.md",
+        "research/runtime/persistence-progression.md"
+      ],
+      "evidence": [
+        "SAVEDETAIL24.controls05"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Actual-user save corpus and live original game menu validation remain pending.",
+        "Current-realm territory ownership is not historical mission completion. Earlier file timestamps already discarded by copies are unavailable.",
+        "Historical shared-source evidence retains its original fingerprints and explicit source-drift limitations."
       ]
     }
   ],
@@ -442212,6 +442387,28 @@
           "equals": 5
         }
       ]
+    },
+    {
+      "id": "SAVEDETAIL24.controls05",
+      "kind": "native_integration",
+      "scope": "Actual Qt Save/Load widgets and live storage controller with independent synthetic No-CD saves; normal/high DPI and plaintext/packed configuration; existing transactional controls plus15 save-store unit checks. No game launched or user saves consumed, no live engine equivalence or status promotion.",
+      "record": "research/runtime/save-screen-details-20261124/controls05.json",
+      "sha256": "01b2a9584a5895a34e7c3d3ac28a5f6867d397f52e4dfdbfecd6d1d96ab6b88e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/fixture_input_hashes_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_run",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478759,6 +478956,25 @@
       "evidence": [
         "WASD24.input02"
       ]
+    },
+    {
+      "id": "SAVEDETAIL24.selected-save",
+      "level": "headless",
+      "scope": "Actual Save/Load widgets/controller with independent encoded campaign/World fixtures, normal/high DPI, config/count/missing/corrupt fallback and literal details; existing request/confirmation checks plus exact save mtime propagation.",
+      "behaviors": [
+        "NP.save-screen-details"
+      ],
+      "tests": [
+        "tests/save-game-summary-test.cpp",
+        "tests/test-save-game-summary.py",
+        "tests/load-game-test.cpp",
+        "tests/save-game-test.cpp",
+        "tests/menu-storage-bridge-test.cpp",
+        "tests/test-menu-save-store.py"
+      ],
+      "evidence": [
+        "SAVEDETAIL24.controls05"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -480586,8 +480802,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e.json",
-    "sha256": "e87cc8cd8c0178b837c67febf1cfabfd3e69afe807c2b40406c2efbbab5e158e"
+    "path": "research/runtime/coverage/source-index-8c92a5f9907f69b0f773cfa7c364704979954ffb43620b464d1e8a4e9b9f556d.json",
+    "sha256": "8c92a5f9907f69b0f773cfa7c364704979954ffb43620b464d1e8a4e9b9f556d"
   },
   "evidence_applicability": [
     {
@@ -480632,7 +480848,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1.json",
-    "sha256": "943461f727ca04db2fa2d26e62b186b04b7ebd9df5f2eba61bea41dd82f44bb1"
+    "path": "research/runtime/coverage/evidence-dependencies-5517233d86d4c5c6385c441e7199bbc459f86c9b1a5113be0024aa7951de7afc.json",
+    "sha256": "5517233d86d4c5c6385c441e7199bbc459f86c9b1a5113be0024aa7951de7afc"
   }
 }
