@@ -10,6 +10,7 @@
 #include <QTreeWidget>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -29,7 +30,7 @@ int main(int argc,char** argv){
   // write full-session timing rows or lose the healthy denominator.
   for(int i=0;i<72000;++i){recorder.record(sample(t));t+=50000;if(i%128==0)yield();}
   // Four separated recurrences, followed by a long continuously bad episode.
-  for(int episode=0;episode<4;++episode){recorder.record(sample(t,60000+episode*10000));t+=100000;recorder.record(sample(t,70000));t+=3000000;recorder.record(sample(t));t+=100000;yield();}
+  for(int episode=0;episode<4;++episode){auto s=sample(t,60000+episode*10000);s.world.generation=100;s.world.milliseconds={50,10,15,20,5};s.world.work={42,30,12,123456789012345ULL,2,400};recorder.record(s);t+=100000;recorder.record(sample(t,70000));t+=3000000;recorder.record(sample(t));t+=100000;yield();}
   for(int i=0;i<10000;++i){recorder.record(sample(t,40000));t+=50000;if(i%128==0)yield();}
   t+=3000000;recorder.record(sample(t));yield();recorder.finish();assert(recorder.error().isEmpty());
  }
@@ -49,6 +50,14 @@ int main(int argc,char** argv){
   PerformanceWindow window(path);window.show();app.processEvents();const auto* list=window.findChild<QTreeWidget*>("performanceProblems");assert(list&&list->topLevelItemCount()==1);
   const auto* sessionList=window.findChild<QTreeWidget*>("performanceSessions");assert(sessionList&&sessionList->topLevelItemCount()==2);assert(window.findChild<QTabWidget*>()->count()==3);
   bool preview=false;for(auto* button:window.findChildren<QPushButton*>())if(button->text()=="Preview comparison"){button->click();preview=true;}assert(preview);assert(window.findChild<QTreeWidget*>("performanceComparison")->topLevelItemCount()==1);
+  auto* incidentList=window.findChild<QTreeWidget*>("performanceIncidents");assert(incidentList&&incidentList->topLevelItemCount()==5);
+  bool attributed=false,unavailable=false;
+  auto* worldText=window.findChild<QPlainTextEdit*>("performanceWorldProcessing");assert(worldText);
+  for(int i=0;i<incidentList->topLevelItemCount();++i){incidentList->setCurrentItem(incidentList->topLevelItem(i));app.processEvents();const auto text=worldText->toPlainText();
+   if(text.contains("World 100")){assert(text.contains("total 50.000 ms")&&text.contains("Scene submission 20.000")&&text.contains("Upload bytes 123456789012345"));attributed=true;}
+   if(text.contains("No retained World processing breakdown"))unavailable=true;
+  }
+  assert(attributed&&unavailable);
   const auto edits=window.findChildren<QLineEdit*>();for(auto* edit:edits)if(edit->placeholderText().startsWith("Repeatable scenario"))edit->setText("camera-pan-v1");
   for(auto* button:window.findChildren<QPushButton*>())if(button->text()=="Save comparison")button->click();
   assert(store.query("SELECT * FROM comparisons").size()==1);

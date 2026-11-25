@@ -184,6 +184,7 @@ bool ResidentWorldSession::ready(std::uint64_t generation,std::uint64_t nonce) c
     return pending_ && !pending_->imported && pending_->block.generation==generation;
 }
 void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
+    worldProcessingTiming_={};
     if(asynchronous_){pollAsynchronous(acceptedNormalQuit);return;}
     try{
         if(!error_.isEmpty())throw std::runtime_error(error_.toStdString());
@@ -224,8 +225,19 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         ensureWorld();
         if(source.generation!=completed_+1)throw std::runtime_error("Owned native source sequence gap");
         if(capture_)capture_->enqueue(source.generation,source.wireSource,source.wireRequest);
+        const auto renderBefore=recordWorldProcessing_?renderer_->stats():mnm::render::RenderStats{};
         QElapsedTimer timing;timing.start();ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
+        if(recordWorldProcessing_){
+            const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();
+            const auto producer=world_->producerWorkMs();
+            worldProcessingTiming_.generation=source.generation;
+            worldProcessingTiming_.milliseconds={native,producer,profile.prepareMs,profile.submitMs,
+                std::max(0.,native-producer-profile.prepareMs-profile.submitMs)};
+            worldProcessingTiming_.work={source.handoff.stream.operations.size(),profile.visibleDraws,
+                renderAfter.drawCalls-renderBefore.drawCalls,renderAfter.textureUploadBytes-renderBefore.textureUploadBytes,
+                profile.cacheEvictions,profile.snapshotPixels};
+        }
         if(frameTrace_){
             lastSourceTiming_={std::chrono::duration<double,std::milli>(sourceTakenAt-source.readyAt).count(),std::chrono::duration<double,std::milli>(source.readyAt-source.acquiredAt).count(),source.decodeMs,source.prepareMs,world_->producerWorkMs(),world_->profile().prepareMs,world_->profile().submitMs,source.ticks};
         }

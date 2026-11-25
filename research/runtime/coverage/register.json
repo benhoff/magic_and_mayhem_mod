@@ -191948,7 +191948,7 @@
       "subsystem": "runtime_and_hosting",
       "kind": "native_policy",
       "title": "Bounded performance incident recording and launcher investigation UI",
-      "scope": "Intentional host diagnostics: default native-player scalar timing recorder with bounded producer/history/detail buffers and background SQLite/compression. Warm active owner turns, completed-paint gaps, GUI lateness, authored manual markers and completed-World sustained threshold become merged symptom episodes with stable session/incident/problem/comparison identities. Full accepted-sample histograms include healthy runs; representative detail, overflow/clipping/disabled/error/incomplete states are explicit. Qt Problems/Sessions/Compare browsing, labels/notes/splits/merges, integrity-checked timing lanes and immutable comparison snapshots. Scene and input categories are observations; no accepted-order/camera causality, CPU stacks, GPU busy, scanout, exact replay, fresh original equivalence, live overhead or hour-long actual-game proof.",
+      "scope": "Intentional host diagnostics: default native-player scalar timing recorder with bounded producer/history/detail buffers and background SQLite/compression. Warm active owner turns, completed-paint gaps, GUI lateness, authored manual markers and completed-World sustained threshold become merged symptom episodes with stable session/incident/problem/comparison identities. Full accepted-sample histograms include healthy runs; representative detail, overflow/clipping/disabled/error/incomplete states are explicit. Qt Problems/Sessions/Compare browsing, labels/notes/splits/merges, integrity-checked timing lanes and immutable comparison snapshots. Scene and input categories are observations; no accepted-order/camera causality, CPU stacks, GPU busy, scanout, exact replay, fresh original equivalence, live overhead or hour-long actual-game proof. Optional per-update synchronous owned-World processing spans and workload counters distinguish producer application, resource binding, scene submission and remaining native consumption; historical recordings and asynchronous/source-only polls explicitly lack this breakdown.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -191965,7 +191965,10 @@
         "apps/qt-shell/native_render_worker.cpp",
         "apps/qt-shell/main.cpp",
         "apps/qt-shell/CMakeLists.txt",
-        "tools/run-native-game.py"
+        "tools/run-native-game.py",
+        "apps/qt-shell/world_processing_timing.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp"
       ],
       "tests": [
         "tests/performance-incidents-test.cpp",
@@ -191974,21 +191977,30 @@
         "tests/native-hitch-capture-test.cpp",
         "tests/test-native-frame-latency.py",
         "tests/test-native-frame-trace.py",
-        "tests/native-render-worker-test.cpp"
+        "tests/native-render-worker-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ],
       "validation_dependencies": [
         "apps/qt-shell/gl_viewport.cpp",
         "apps/qt-shell/gl_viewport.hpp",
         "apps/qt-shell/native_frame_trace.hpp",
         "apps/qt-shell/render_deadline_probe.hpp",
-        "tools/native_only_contract.py"
+        "tools/native_only_contract.py",
+        "tests/resource-fixtures.hpp",
+        "compat/legacy/world_rolling_session.hpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/canvas_world.hpp",
+        "compat/legacy/canvas_world.cpp",
+        "renderer/blit.hpp",
+        "renderer/blit.cpp"
       ],
       "evidence": [
         "PERF23.recorder-ui-controls01",
         "PERF23.recorder-ui-controls02",
         "PERF23.recorder-ui-controls03",
         "PERF23.recorder-ui-controls04",
-        "PERF23.recorder-ui-controls05"
+        "PERF23.recorder-ui-controls05",
+        "PERF23.world-processing-controls02"
       ],
       "status": {
         "understanding": "scoped",
@@ -192000,7 +192012,8 @@
       "remaining_gaps": [
         "Actual-game overhead, long live recording, live renderer/GUI correlation and trace-disabled improvement confirmation remain pending; the authored hour is synthetic.",
         "Input categories and known Qt screen markers do not establish accepted orders, camera movement, spell semantics or root cause. Timing windows do not contain replay workloads.",
-        "Clipped episodes and omitted summaries remain explicit; comparisons from unmatched or user-declared workloads cannot prove causal speedups."
+        "Clipped episodes and omitted summaries remain explicit; comparisons from unmatched or user-declared workloads cannot prove causal speedups.",
+        "Recorded 2026-11-23 native World stalls up to287ms lack phase detail or replay source. New phase/counter recording is diagnostic preparation, not a stall repair or proven live performance improvement; source-only and asynchronous phase attribution remain unavailable."
       ]
     },
     {
@@ -442012,6 +442025,29 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "PERF23.world-processing-controls02",
+      "kind": "native_integration",
+      "record": "research/runtime/world-stalls-20261123/controls02.json",
+      "sha256": "d15036479661beefef16750a82b58cc43623318ee2cb0880bd415c3e7600b969",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Eight-check source-bound synthetic recorder/UI and synchronous resident World phase/work attribution controls: partition and generation identity, idle reset, disabled diagnostics, exact64-bit counters, unavailable detail, ordered imports, zero ordinary readback, existing authored hour/worker/launch/trace tests. No original gameplay, stall repair or live performance/overhead claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -478416,7 +478452,7 @@
       "id": "HOST.performance-incidents.controls",
       "title": "Performance recorder and UI synthetic controls",
       "level": "headless",
-      "scope": "Authored hour with healthy denominator, merged recurrences, bounded/clipped detail, disabled/error/overflow/manual/review cases, detail integrity and actual Qt list/timeline/comparison interactions; no original assets or game.",
+      "scope": "Authored hour with healthy denominator, merged recurrences, bounded/clipped detail, disabled/error/overflow/manual/review cases, detail integrity and actual Qt list/timeline/comparison interactions; no original assets or game. Authored synchronous resident updates exercise phase partition, generation/work identity, idle reset and disabled capture; Qt browsing preserves exact 64-bit counters and unavailable historical detail.",
       "behaviors": [
         "HOST.performance-incidents"
       ],
@@ -478427,14 +478463,16 @@
         "tests/native-hitch-capture-test.cpp",
         "tests/test-native-frame-latency.py",
         "tests/test-native-frame-trace.py",
-        "tests/native-render-worker-test.cpp"
+        "tests/native-render-worker-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ],
       "evidence": [
         "PERF23.recorder-ui-controls01",
         "PERF23.recorder-ui-controls02",
         "PERF23.recorder-ui-controls03",
         "PERF23.recorder-ui-controls04",
-        "PERF23.recorder-ui-controls05"
+        "PERF23.recorder-ui-controls05",
+        "PERF23.world-processing-controls02"
       ]
     },
     {
@@ -480370,8 +480408,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-05e2a3c416506280db822914f45f24a5157c3b30b6810c3be1d7f15f435cede1.json",
-    "sha256": "05e2a3c416506280db822914f45f24a5157c3b30b6810c3be1d7f15f435cede1"
+    "path": "research/runtime/coverage/source-index-e23eb80d057135da0c6479a2999d1aa32ed0ac2b49073316523fa7354aafa018.json",
+    "sha256": "e23eb80d057135da0c6479a2999d1aa32ed0ac2b49073316523fa7354aafa018"
   },
   "evidence_applicability": [
     {
@@ -480416,7 +480454,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5352890891880a11dec03dd6a37cf44ddbf024998bed7a42230c5237ff49bff2.json",
-    "sha256": "5352890891880a11dec03dd6a37cf44ddbf024998bed7a42230c5237ff49bff2"
+    "path": "research/runtime/coverage/evidence-dependencies-14c3ef1dccaaa007875ce0734ffa29539de437ced03848643f296a504f98af59.json",
+    "sha256": "14c3ef1dccaaa007875ce0734ffa29539de437ced03848643f296a504f98af59"
   }
 }

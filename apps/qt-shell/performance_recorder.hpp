@@ -1,4 +1,5 @@
 #pragma once
+#include "world_processing_timing.hpp"
 #include <QJsonObject>
 #include <QString>
 #include <array>
@@ -16,6 +17,7 @@ struct PerformanceSample {
     // Disjoint host wall stages. They include waits, never imply GPU busy time.
     std::array<double,6> stages{}; // world, commands, extra UI, export, status, wait
     std::array<std::uint64_t,8> delivery{}; // source accepted/returned/outstanding/ready; GPU submitted/produced/taken/outstanding
+    WorldProcessingTiming world;
     int reason=-1;
     bool exportBlocked=false;
     bool active=false,progressed=false;

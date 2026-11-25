@@ -27,6 +27,20 @@ boundary. Select a problem to see occurrences across sessions, then select an
 incident for its timing lanes and metadata. The incident's **Delivery state** tab summarizes retained source/GPU queue
 occupancy, presentation-lease refusals and deadline blockage states. These are
 correlated observations, not independent frame counts or root-cause assertions.
+The **World processing** tab lists the twenty slowest retained synchronous owned
+World updates, with their generation, native consumption total, producer
+application, resource binding, scene submission and remaining native wall time.
+Work counters show source records, visible draws, GL draws, uploaded bytes,
+image-cache evictions and destination snapshot pixels for that update. Existing
+phase timers/counters supply these observations; recording adds no pixel readback,
+GPU completion wait or per-draw timer. Source decode/handoff occur upstream and
+are excluded. The remaining span includes validation, assembly and presentation;
+scene submission may include driver waits and does not establish GPU busy time.
+Older recordings, idle/source-only polls and asynchronous delivery have no such
+breakdown. Existing schema-1 windows remain readable; optional trailing columns
+carry the new data without rewriting retained incidents.
+The breakdown applies to newly launched player sessions. Reopening Performance
+cannot add phase detail to an older recording.
 Labels, status and notes are editable; split an occurrence into a new problem or merge groups when investigation warrants
 it. Grouping is provisional. Pointer movement, clicks, directional keys and other
 keys are input observations, not proof of camera movement or accepted game orders.
@@ -104,3 +118,8 @@ failure, stalled-stream recovery, manual markers/review exclusion, detail integr
 and saved comparisons. This is synthetic application validation. Actual-game
 overhead, hour-long live capture, causal diagnoses, broader semantic action
 markers and renderer replay acquisition remain separate validation/work.
+
+The November23 recordings include native World consumption peaks near287ms.
+Their timing windows lack this phase breakdown and source replay instructions;
+they establish a symptom, not a root cause or a repaired stall. The added
+diagnostics and authored resident/UI controls do not establish a performance gain.

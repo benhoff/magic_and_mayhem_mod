@@ -29,6 +29,7 @@ private:
     QTreeWidget *problems_=nullptr,*incidents_=nullptr,*sessions_=nullptr,*comparison_=nullptr,*comparisonHistory_=nullptr;
     QPlainTextEdit* comparisonDetails_=nullptr;
     QPlainTextEdit* deliveryDetails_=nullptr;
+    QPlainTextEdit* worldDetails_=nullptr;
     QPlainTextEdit *metadata_=nullptr,*notes_=nullptr,*sessionDetails_=nullptr,*comparisonNotes_=nullptr;
     QLineEdit *label_=nullptr,*scenario_=nullptr;
     QComboBox *status_=nullptr,*baseline_=nullptr,*candidate_=nullptr;

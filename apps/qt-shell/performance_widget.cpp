@@ -77,6 +77,7 @@ PerformanceWindow::PerformanceWindow(QString path,QWidget* parent):QDialog(paren
     incidents_=tree({"Incident","Session time","Context / action","Worst span","Capture"},problemPage);incidents_->setObjectName("performanceIncidents");problemLayout->addWidget(incidents_,2);
     auto* incidentActions=new QHBoxLayout;problemLayout->addLayout(incidentActions);incidentInfo_=new QLabel("Select an incident.");incidentInfo_->setWordWrap(true);incidentActions->addWidget(incidentInfo_,1);button("Split into new problem…",incidentActions,[this]{moveIncident();});
     auto* detailTabs=new QTabWidget;problemLayout->addWidget(detailTabs,2);timeline_=new PerformanceTimeline(detailTabs);detailTabs->addTab(timeline_,"Timing window");deliveryDetails_=new QPlainTextEdit;deliveryDetails_->setReadOnly(true);detailTabs->addTab(deliveryDetails_,"Delivery state");metadata_=new QPlainTextEdit;metadata_->setReadOnly(true);detailTabs->addTab(metadata_,"Metadata");
+    worldDetails_=new QPlainTextEdit;worldDetails_->setObjectName("performanceWorldProcessing");worldDetails_->setReadOnly(true);detailTabs->addTab(worldDetails_,"World processing");
     auto* sessionPage=new QWidget;auto* sessionLayout=new QVBoxLayout(sessionPage);tabs->addTab(sessionPage,"Sessions");
     sessions_=tree({"Session","Started (UTC)","Recording state","Active owner time","Dropped / omitted"},sessionPage);sessions_->setObjectName("performanceSessions");sessionLayout->addWidget(sessions_);
     sessionDetails_=new QPlainTextEdit;sessionDetails_->setReadOnly(true);sessionLayout->addWidget(sessionDetails_);
@@ -118,7 +119,7 @@ void PerformanceWindow::selectProblem(){attempt([&]{
     if(incidents_->topLevelItemCount())incidents_->setCurrentItem(incidents_->topLevelItem(0));
 });}
 void PerformanceWindow::selectIncident(){attempt([&]{
-    timeline_->rows={};timeline_->update();metadata_->clear();deliveryDetails_->setPlainText("No retained delivery state");if(!store_||current(incidents_).isEmpty())return;
+    timeline_->rows={};timeline_->update();metadata_->clear();deliveryDetails_->setPlainText("No retained delivery state");worldDetails_->setPlainText("No retained World processing breakdown. Older recordings and asynchronous/source-only polls have no per-World breakdown.");if(!store_||current(incidents_).isEmpty())return;
     const auto rows=store_->query("SELECT * FROM incidents WHERE id=?",{current(incidents_)});if(rows.isEmpty())return;auto r=rows.front();
     incidentInfo_->setText(r["id"].toString()+" · "+r["session_id"].toString()+" · "+quality(r)+" · "+r["bad_count"].toString()+" triggers");
     if(!r["details"].isNull()){const auto details=PerformanceStore::decodeDetails(r["details"].toByteArray(),r["details_sha256"].toString());timeline_->rows=details["rows"].toArray();timeline_->update();
@@ -128,6 +129,19 @@ void PerformanceWindow::selectIncident(){attempt([&]{
         QString text=QString("Retained owner polls: %1\nMaximum source outstanding: %2\nMaximum GPU outstanding: %3\nExport refused by presentation lease: %4 polls\n\nObserved deadline states (poll counts; not independent frames):\n").arg(ownerSamples).arg(sourceOutstanding).arg(gpuOutstanding).arg(blocked);
         for(auto i=reasons.cbegin();i!=reasons.cend();++i)text+=(i.key()<0||i.key()>=reasonNames.size()?QString("Not due / inactive"):reasonNames[i.key()])+": "+QString::number(i.value())+"\n";
         deliveryDetails_->setPlainText(text+"\nCounter/state correlation does not establish a cause. Clipped or selected windows do not cover the full session.");}
+    QVector<QJsonArray> worlds;
+    for(const auto& value:timeline_->rows){const auto row=value.toArray();if(row.size()>=12&&row[0].toInt()==0&&row[10].toArray().size()==6&&row[11].toArray().size()==6)worlds.append(row);}
+    if(!worlds.isEmpty()){
+        std::stable_sort(worlds.begin(),worlds.end(),[](const auto& a,const auto& b){return a[10].toArray()[1].toDouble()>b[10].toArray()[1].toDouble();});
+        QString text=QString("%1 retained World updates; showing up to 20 slowest. Host wall milliseconds include driver/OS waits. Scene submission is not GPU busy time. Other includes validation, assembly and presentation. Decode/handoff occur upstream and are excluded.\n").arg(worlds.size());
+        for(int i=0;i<std::min(20,int(worlds.size()));++i){const auto row=worlds[i];const auto ms=row[10].toArray(),work=row[11].toArray();
+            text+=QString("\nWorld %1 at %2 s: total %3 ms\n  Producer %4 · Resources %5 · Scene submission %6 · Other %7\n  Source records %8 · Visible draws %9 · GL draws %10 · Upload bytes %11 · Cache evictions %12 · Snapshot pixels %13\n")
+                .arg(ms[0].toString()).arg(row[2].toString().toDouble()/1000000.,0,'f',3)
+                .arg(ms[1].toDouble(),0,'f',3).arg(ms[2].toDouble(),0,'f',3).arg(ms[3].toDouble(),0,'f',3).arg(ms[4].toDouble(),0,'f',3).arg(ms[5].toDouble(),0,'f',3)
+                .arg(work[0].toString(),work[1].toString(),work[2].toString(),work[3].toString(),work[4].toString(),work[5].toString());
+        }
+        worldDetails_->setPlainText(text+"\nSelected/clipped timing windows cannot establish full-session frequencies or replay the scene.");
+    }
     r.remove("details");const auto session=store_->query("SELECT * FROM sessions WHERE id=?",{r["session_id"]});
     QJsonObject meta=QJsonObject::fromVariantMap(r);if(!session.isEmpty())meta["session"]=object(session.front()["metadata"]);
     metadata_->setPlainText(QString::fromUtf8(QJsonDocument(meta).toJson(QJsonDocument::Indented)));

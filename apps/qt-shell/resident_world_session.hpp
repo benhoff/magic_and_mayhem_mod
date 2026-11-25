@@ -2,6 +2,7 @@
 #include "../../renderer/gpu_production_queue.hpp"
 #include "native_render_target.hpp"
 #include "native_frame_trace.hpp"
+#include "world_processing_timing.hpp"
 #include "../../compat/legacy/world_continuous.hpp"
 #include "../../compat/legacy/world_snapshot_queue.hpp"
 #include <chrono>
@@ -38,6 +39,8 @@ public:
     std::uint64_t nativeFrames() const{return (displayWhilePending_?imports_:completed_)+extraFrames_;}
     bool displaysPendingWorld() const{return displayWhilePending_;}
     NativeFrameSourceTiming lastSourceTiming() const{return lastSourceTiming_;}
+    void recordWorldProcessing(bool enabled){recordWorldProcessing_=enabled;}
+    WorldProcessingTiming worldProcessingTiming() const{return worldProcessingTiming_;}
     std::array<std::uint64_t,8> traceDeliveryState() const {
         const auto s=snapshotQueue_?snapshotQueue_->stats():mnm::legacy::WorldSnapshotQueue::Stats{};
         const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};
@@ -102,6 +105,8 @@ private:
     bool stageProfile_=false;
     bool frameTrace_=false;
     NativeFrameSourceTiming lastSourceTiming_;
+    bool recordWorldProcessing_=false;
+    WorldProcessingTiming worldProcessingTiming_;
     QJsonArray stageSamples_;
     std::unique_ptr<ResidentProfileCapture> capture_;
     std::uint64_t gpuDropped_=0,samplesDropped_=0;

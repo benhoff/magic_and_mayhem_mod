@@ -31,18 +31,19 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     try:
         commands = [
-            ('build', ['cmake', '--build', str(build), '--target', 'mnm-qt-shell', 'performance-incidents-test', 'native-hitch-capture-test', 'native-render-worker-test', '--parallel', '3']),
+            ('build', ['cmake', '--build', str(build), '--target', 'mnm-qt-shell', 'performance-incidents-test', 'native-hitch-capture-test', 'native-render-worker-test', 'resident-source-admission-test', '--parallel', '3']),
             ('recorder-ui', [str(build/'performance-incidents-test'), str(output/'performance-ui.png')]),
             ('existing-hitch', [str(build/'native-hitch-capture-test')]),
             ('launcher', [sys.executable, '-B', str(ROOT/'tests/test-native-player-launcher.py')]),
             ('latency-analysis', [sys.executable, '-B', str(ROOT/'tests/test-native-frame-latency.py')]),
             ('existing-trace', [sys.executable, '-B', str(ROOT/'tests/test-native-frame-trace.py')]),
             ('renderer-worker', ['xvfb-run', '-a', str(build/'native-render-worker-test')]),
+            ('world-attribution', ['xvfb-run', '-a', str(build/'resident-source-admission-test')]),
         ]
         environment = dict(os.environ, QT_QPA_PLATFORM='offscreen')
         for name, command in commands:
             selected = dict(environment)
-            if name == 'renderer-worker':
+            if name in ('renderer-worker', 'world-attribution'):
                 selected.update(QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1', MNM_NATIVE_FRAME_TRACE='1',
                                 MNM_PERFORMANCE_RECORDING='1', MNM_PERFORMANCE_DATABASE=str(output/'worker-incidents.sqlite3'))
             result = subprocess.run(command, cwd=ROOT, env=selected, capture_output=True, text=True, timeout=600)
@@ -50,7 +51,7 @@ def main():
             if result.returncode:
                 raise ValueError(name+' failed')
         report['binaries'] = {name: hashlib.sha256((build/name).read_bytes()).hexdigest()
-                              for name in ('mnm-qt-shell','performance-incidents-test','native-hitch-capture-test')}
+                              for name in ('mnm-qt-shell','performance-incidents-test','native-hitch-capture-test','resident-source-admission-test')}
         report['screenshot_sha256'] = hashlib.sha256((output/'performance-ui.png').read_bytes()).hexdigest()
         report['success'] = True
     except Exception as error:
