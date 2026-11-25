@@ -13,7 +13,8 @@ class Controls(unittest.TestCase):
     def test_crowd_activation(self):
         self.assertFalse(crowd_from_environment({}))
         self.assertTrue(crowd_from_environment({'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'selection'}))
-        for environment in ({'MNM_CROWD_NAVIGATION':'yes'}, {'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'0'}):
+        for environment in ({'MNM_CROWD_NAVIGATION':'yes'}, {'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'0'},
+                            {'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'selection','MNM_ENGINE_CADENCE_TRACE':'1'}):
             with self.assertRaises(ValueError):crowd_from_environment(environment)
         env={'MNM_CROWD_NAVIGATION_ACTIVE':'inherited','MNM_CROWD_NAVIGATION_TRACE':'outside'}
         authorize(Path('/tmp'),{},env)

@@ -15,7 +15,11 @@ static HANDLE crowd_file;
 static MnmCrowdRequest crowd_last_request;
 static MnmCrowdPlan crowd_last_plan;
 static MnmCrowdProgress crowd_progress[MNM_CROWD_MAX_ACTORS];
-static u32 crowd_tracking;
+static u32 crowd_tracking,crowd_last_owner,crowd_in_tick,crowd_last_cells,crowd_last_terrain;
+static u32 crowd_last_profiles[MNM_CROWD_MAX_ACTORS];
+#define CROWD_WORDS 48u
+static u32 crowd_rows[4096][CROWD_WORDS];
+#include "tick.h"
 
 static MnmCrowdCell crowd_cell(const u8* p) {
     MnmCrowdCell q={(int)get(p),(int)get(p+4),(int)get(p+8)};return q;
@@ -73,9 +77,65 @@ static int crowd_configure(void) {
         {0x4f47d0,{0x56,0x8b,0x74,0x24,0x18,0x57,0x8b,0x7c}}
     };
     for(u32 i=0;i<sizeof(guards)/sizeof(*guards);++i)if(!same(guards[i].at,guards[i].bytes,8))return 0;
+    const u8 tick_bytes[]={0xa3,0x30,0x48,0x6c,0};
+    if(!same(0x46b496,tick_bytes,5))return 0;
+    u32 a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
+    if(!(d&(1u<<25)))return 0; /* SSE register/MXCSR preservation in the tick bridge. */
     crowd_enabled=1;return 1;
 }
-static void crowd_close(void) {if(crowd_file){CloseHandle(crowd_file);crowd_file=0;}}
+/* At most20 footprint cells per actor. These are observed route-point
+ * occupancy conflicts, not inferred deadlock or permission to move a peer. */
+static void crowd_contact(u32* row,u8* actor,u32 slot) {
+    row[32]=3;row[37]=UINT32_MAX;
+    u32 cursor=get(actor+0x977),count=get(actor+0x97b);row[33]=cursor;
+    if(!count){row[32]=1;return;}
+    if(count>16||cursor>=count)return;
+    MnmCrowdCell q=crowd_cell(actor+0x97f+cursor*28),d;
+    copy(row+34,&q,12);
+    if(!crowd_map(&d)||!crowd_equal(d,crowd_last_request.dimensions)||
+       q.x<0||q.x>=d.x||q.y<0||q.y>=d.y||q.z<0||q.z>=d.z)return;
+    MnmCrowdCell from=crowd_cell(actor+8);
+    if(from.x<0||from.x>=d.x||from.y<0||from.y>=d.y||from.z<0||from.z>=d.z)return;
+    int dx=q.x-from.x,dy=q.y-from.y;if(dx<0)dx=-dx;if(dy<0)dy=-dy;
+    if(dx>d.x-dx)dx=d.x-dx;if(dy>d.y-dy)dy=d.y-dy;
+    if(dx>1||dy>1||q.z!=from.z||(!dx&&!dy)){row[32]=2;return;}
+    u8 parameters[22];if(!crowd_profile(actor,parameters))return;
+    u32 width=get(parameters+4),height=get(parameters),cells=get((void*)0x6c54dc);
+    if(q.z+(int)height>d.z)return;
+    u32 found=UINT32_MAX;
+    for(u32 z=0;z<height;++z)for(u32 y=0;y<width;++y)for(u32 x=0;x<width;++x) {
+        int cx=(q.x+(int)x)%d.x,cy=(q.y+(int)y)%d.y,cz=q.z+(int)z;
+        u8* cell=(void*)(cells+12*(cx+cy*d.x+cz*d.x*d.y));
+        u32 token=cell[4]|(u32)cell[5]<<8;
+        if(!(cell[10]&3)||token==65535||token==slot)continue;
+        if(token>=snapshot.count||!snapshot.actors[token].active||snapshot.actors[token].health<=0)return;
+        if(found!=UINT32_MAX&&found!=token){row[32]=6;return;}
+        u8* peer=(void*)(get((void*)0x6def58)+token*0xe4b);u8 pp[22];
+        if(!crowd_profile(peer,pp)||!generations[token]||
+           !mnm_crowd_overlap((MnmCrowdCell){cx,cy,cz},1,1,crowd_cell(peer+8),get(pp+4),get(pp),d))return;
+        found=token;
+    }
+    if(found==UINT32_MAX){row[32]=4;return;}
+    const MnmRtsActor* a=snapshot.actors+found;
+    u8* peer=(void*)(get((void*)0x6def58)+found*0xe4b);u8 pp[22];
+    if(!crowd_profile(peer,pp))return;
+    row[32]=5;row[37]=found;row[38]=a->generation;row[39]=a->owner;
+    row[40]=a->idle;row[41]=get(peer+0x5ec);copy(row+42,peer+8,12);
+    row[45]=get(pp+4);row[46]=get(pp);
+}
+/* The file header is opened on the input path. Tick observations only append to
+ * bounded DLL memory. Normal detach writes the buffered rows; crashes may lose
+ * them and never establish a complete trace. */
+static void crowd_close(void) {
+    if(!crowd_file)return;
+    u32 wrote=0;
+    int written=WriteFile(crowd_file,crowd_rows,crowd_records*sizeof(*crowd_rows),&wrote,0);
+    if(written&&wrote==crowd_records*sizeof(*crowd_rows)){
+        const u32 end[4]={0x454d4e4d,0x3230444e,crowd_records,0}; /* MNMEND02 */
+        WriteFile(crowd_file,end,sizeof(end),&wrote,0);
+    }
+    CloseHandle(crowd_file);crowd_file=0;
+}
 static void crowd_log(u32 kind,u32 index,u32 outcome) {
     if(!crowd_enabled||crowd_records==4096)return;
     if(!crowd_trace_started) {
@@ -83,26 +143,41 @@ static void crowd_log(u32 kind,u32 index,u32 outcome) {
         if(!n||n>=sizeof(path))return;
         crowd_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if(crowd_file==(HANDLE)-1){crowd_file=0;return;}
-        u32 header[4]={0x434d4e4d,0x31445752,1,128},wrote=0; /* MNMC RWD1 */
-        if(!WriteFile(crowd_file,header,sizeof(header),&wrote,0)||wrote!=sizeof(header)){crowd_close();return;}
+        u32 header[4]={0x434d4e4d,0x31445752,2,CROWD_WORDS*4},wrote=0;
+        if(!WriteFile(crowd_file,header,sizeof(header),&wrote,0)||wrote!=sizeof(header)){
+            CloseHandle(crowd_file);crowd_file=0;return;}
     }
     if(!crowd_file||index>=crowd_last_request.count)return;
     const MnmCrowdActor* a=crowd_last_request.actors+index;
-    u32 row[32]={0},wrote=0;row[0]=++crowd_records;row[1]=kind;row[2]=get((void*)0x6c4830);
-    row[3]=session;row[4]=crowd_last_request.order;row[5]=a->slot;row[6]=a->generation;
-    row[7]=get((void*)0x644520);copy(row+8,&a->original_goal,12);copy(row+11,&crowd_last_plan.goals[index],12);
+    u32* row=crowd_rows[crowd_records];for(u32 i=0;i<CROWD_WORDS;++i)row[i]=0;
+    row[0]=++crowd_records;row[1]=kind;row[2]=get((void*)0x6c4830);
+    row[3]=crowd_last_request.session;row[4]=crowd_last_request.order;row[5]=a->slot;row[6]=a->generation;
+    row[7]=crowd_last_owner;copy(row+8,&a->original_goal,12);copy(row+11,&crowd_last_plan.goals[index],12);
     row[23]=outcome;row[24]=crowd_last_plan.probes;row[25]=crowd_last_plan.changed;
-    row[26]=a->width;row[27]=a->height;
-    u32 pool=get((void*)0x6def58),count=get((void*)0x6df180);
-    if(a->slot<count&&count<=256&&readable((void*)(pool+a->slot*0xe4b),0xe4b)) {
-        u8* p=(void*)(pool+a->slot*0xe4b);copy(row+14,p+8,12);copy(row+17,p+20,12);
-        copy(row+20,p+0x96b,12);row[28]=get(p+0x97b);row[29]=get(p+0x5ec);
+    row[26]=a->width;row[27]=a->height;row[31]=kind==2?(crowd_in_tick?1:2):0;row[37]=UINT32_MAX;
+    if(kind==1||outcome!=MNM_CROWD_IDENTITY_CHANGED) {
+        u32 pool=get((void*)0x6def58),count=get((void*)0x6df180);
+        if(a->slot<count&&count<=256&&readable((void*)(pool+a->slot*0xe4b),0xe4b)) {
+            u8* p=(void*)(pool+a->slot*0xe4b);copy(row+14,p+8,12);copy(row+17,p+20,12);
+            copy(row+20,p+0x96b,12);row[28]=get(p+0x97b);row[29]=get(p+0x5ec);
+            if(kind==2&&outcome==MNM_CROWD_QUIET)crowd_contact(row,p,a->slot);
+        }
     }
     row[30]=crowd_progress[index].last_progress_tick;
-    if(!WriteFile(crowd_file,row,sizeof(row),&wrote,0)||wrote!=sizeof(row)||crowd_records==4096)crowd_close();
+}
+static void crowd_forget(void) {
+    if(!crowd_tracking)return;
+    for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_progress[i].order) {
+        crowd_log(2,i,MNM_CROWD_IDENTITY_CHANGED);crowd_progress[i].order=0;
+    }
+    crowd_tracking=0;
 }
 static void crowd_sample(void) {
-    if(!crowd_enabled||!crowd_tracking||!world()||!owned_thread()||!capture())return;
+    if(!crowd_enabled||!crowd_tracking||!owner_thread||owner_thread!=GetCurrentThreadId())return;
+    if(!world()||!capture()||session!=crowd_last_request.session||snapshot.owner!=crowd_last_owner||
+       get((void*)0x6c54dc)!=crowd_last_cells||get((void*)0x65660c)!=crowd_last_terrain){
+        crowd_forget();return;
+    }
     u32 tick=get((void*)0x6c4830);
     if(tick>=crowd_last_sample&&tick-crowd_last_sample<5)return;
     crowd_last_sample=tick;
@@ -112,6 +187,12 @@ static void crowd_sample(void) {
         if(slot<snapshot.count&&snapshot.actors[slot].active&&snapshot.actors[slot].health>0&&
            snapshot.actors[slot].owner==snapshot.owner) {
             u8* p=(void*)(pool+slot*0xe4b);
+            u8 parameters[22];
+            if(get(p+0xac)!=crowd_last_profiles[i]||!crowd_profile(p,parameters)||
+               get(parameters)!=crowd_last_request.actors[i].height||
+               get(parameters+4)!=crowd_last_request.actors[i].width){
+                crowd_log(2,i,result);crowd_progress[i].order=0;continue;
+            }
             result=mnm_crowd_observe(crowd_progress+i,session,generations[slot],tick,
                 crowd_cell(p+20),crowd_cell(p+8),crowd_cell(p+0x96b));
         }
@@ -119,6 +200,9 @@ static void crowd_sample(void) {
         if(result==MNM_CROWD_REPLACED||result==MNM_CROWD_IDENTITY_CHANGED||result==MNM_CROWD_ARRIVED)
             crowd_progress[i].order=0;
     }
+}
+static void crowd_tick_observe(void) {
+    u32 error=GetLastError();crowd_in_tick=1;crowd_sample();crowd_in_tick=0;SetLastError(error);
 }
 static int crowd_begin(CrowdFrame* f,u32 mask,u32 x,u32 y,u32 shift,u32 control,u32 alt) {
     if(!crowd_enabled||mask!=4||shift||control||alt||!world()||!owned_thread()||
@@ -197,7 +281,9 @@ static void crowd_finish(CrowdFrame* f) {
         command[16]=(u8)(p.y>>8);command[17]=(u8)p.z;command[18]=(u8)(p.z>>8);
     }
     copy(&crowd_last_request,&f->request,sizeof(f->request));copy(&crowd_last_plan,&plan,sizeof(plan));
-    crowd_tracking=1;u32 tick=get((void*)0x6c4830);
+    crowd_tracking=1;crowd_last_owner=f->owner;crowd_last_cells=f->cells;crowd_last_terrain=f->terrain;
+    copy(crowd_last_profiles,f->profiles,sizeof(f->profiles));u32 tick=get((void*)0x6c4830);
+    crowd_last_sample=tick;
     for(u32 i=0;i<count;++i) {
         u8* p=(void*)(f->pool+f->request.actors[i].slot*0xe4b);
         mnm_crowd_track(crowd_progress+i,session,f->request.actors[i].generation,crowd_order,tick,

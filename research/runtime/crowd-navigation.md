@@ -47,7 +47,9 @@ append, command lengths/counts, buffer identity and actor generation/ownership/
 profile are rechecked. Only the six destination bytes in each admitted record
 can change; timestamps, command order, count, modes and all other bytes survive.
 Live map contents remain original-owned inputs, not a separately reconstructed
-World. The adapter does not retain game pointers across callbacks.
+World. Actor pointers are read afresh on each callback. Retained numeric pool/map/profile
+address identities are compared before current storage is read; no stale pointer
+is dereferenced across callbacks.
 
 ## Reusable policy and diagnostics
 
@@ -66,25 +68,63 @@ the existing controls DLL and staged launch authorization. The build cache also
 pins both native input and navigation policy sources. Future native simulation
 can consume the same policy with its own standing/connection provider.
 
-An activated session writes at most524304 bytes to `crowd-navigation.bin` beside
-its staged session metadata. The file uses16-byte `<8sII` header
-`MNMCRWD1`, version1, row size128, followed by at most4096 little-endian32-DWORD
-rows. No existing file is overwritten. Diagnostic failure does not alter commands.
+An activated session opens `crowd-navigation.bin` beside its staged session
+metadata at the first admitted order. The header is written on that input path;
+at most4096 rows (768KiB) accumulate in DLL-owned memory. Normal process detach
+writes rows and a completion footer. There are no tick-path file writes. A crash,
+forced termination or failed/partial flush leaves an unfinished trace, which the
+reader rejects. No existing file is overwritten. Diagnostic failure does not
+alter commands. The cap is shared by all orders in the session.
+
+Version2 uses16-byte `<8sII` header `MNMCRWD1`, version2, row size192; rows contain
+48 little-endian DWORDs. A16-byte `<8sII` footer is `MNMEND02`, row count, zero.
+The maximum file is786464 bytes. The reader also supports historical version1
+input-triggered128-byte rows without a footer.
 
 | DWORDs | Meaning |
 | --- | --- |
-| 0..7 | Sequence, kind1 plan/2 sample, game tick, session, order ordinal, actor slot, generation, owner |
+| 0..7 | Sequence, kind1 plan/2 sample, game tick, original session/order/slot/generation/owner |
 | 8..13 | Original goal XYZ, assigned goal XYZ |
 | 14..22 | Observed cell XYZ, fine XYZ, current engine destination XYZ |
-| 23..27 | Policy/observation result, provider calls, changed-goal count, width, height |
-| 28..31 | Route count, behavior, last observed progress tick, reserved zero |
+| 23..30 | Policy/observation result, provider calls, changed-goal count, width, height, route count, behavior, last progress tick |
+| 31 | Source:0 input plan,1 world-counter boundary,2 lifecycle invalidation |
+| 32..36 | Contact status, route cursor, selected route point XYZ |
+| 37..46 | Unique occupant slot/generation/owner/idle/behavior/XYZ/width/height; slot=`0xffffffff` and remaining fields zero when unresolved |
+| 47 | Reserved zero |
 
-Progress samples run only on input callbacks, at most once per five game ticks.
+The opt-in tick bridge verifies and replays the five original bytes at0046b496
+(`mov [006c4830],eax`), then observes at most once per five counter ticks on the
+already-established input owner thread. This is the counter store before the
+rest of that advancing update, not an end-of-update or wall-clock sample. It
+preserves all registers/flags, x87, XMM0..7, MXCSR and LastError. The x87 path uses
+FNSAVE/FRSTOR plus explicit SSE preservation: a bare FXSAVE/FXRSTOR round trip
+showed x87 stack drift in the local FEX fixture. The accepted thunk must pass the
+same512-byte state comparison against an independent unhooked counter store.
+Engine-cadence diagnostics own the same marker and cannot be staged concurrently.
+
 The current group retains numeric order/lifetime identities; a new right click
-retires the previous diagnostic cohort. Pending, moved, quiet, arrived, replaced
-and identity-changed outcomes are separate. An identity-changed row's raw actor
-fields cannot be attributed to the former lifetime. Quiet samples establish
-neither blocking nor deadlock; absence of input supplies no continuous observation.
+retires the previous cohort. Pending, moved, quiet, arrived, replaced and
+identity-changed outcomes remain separate. World/owner/map/pool/session changes,
+rollback, slot reuse, death and unsupported or changed profiles retire affected
+tracking. Retirement rows retain the original cohort identity and omit raw fields
+from a different lifetime. No input callbacks are needed to continue observations.
+
+For quiet samples only, the adapter inspects the route point selected by actor
+`+0x977` from `+0x97f+28*cursor`, with count `+0x97b` bounded to16. Only an adjacent,
+different, same-Z point on the canonical toroidal map is admitted. It scans at
+most20 footprint cells per actor, using cell flags `+0x0a & 3` and unsigned token
+`+4`; self and `0xffff` are exempt. A unique foreign token must resolve to a live
+actor whose supported footprint actually covers the observed cell. Its numeric
+lifetime, owner and conservative idle predicate are recorded. Multiple distinct
+occupants are ambiguous; missing/nonlocal routes, invalid maps/tokens and stale
+footprints remain unresolved. The samples distinguish friendly idle occupancy
+from enemy or active occupancy without changing either creature.
+
+A route-point conflict is an observed occupancy witness, not proof of why motion
+stopped, a complete next-step decision, sustained blocking or deadlock. Tokens
+may also reserve movement cells; unresolved/nonlocal segments must stay explicit.
+No commands, map writes, AI state changes, route searches or random calls occur
+in the observer. It supplies evidence for a later bounded yielding policy.
 
 ```sh
 python3 tools/crowd_navigation_trace.py /path/to/session/crowd-navigation.bin --summary
@@ -107,16 +147,25 @@ and duplicate records, ownership/profile changes, producer rotation/count drift,
 modifier preservation, one original callback, original result/LastError and
 bounded diagnostic failure. Existing distinct formations are unchanged.
 
-The [final bound result](crowd-navigation-launch-path-bounded-20261125.json) passes17517
+The previous destination-only [bound result](crowd-navigation-launch-path-bounded-20261125.json) passed17517
 policy checks on native64, ASan/UBSan and freestanding32;760 synthetic adapter
 checks and187 checks with unchanged original map helpers. Each adapter run also
 passes104 existing controls checks. The standalone CTest, nine configuration
 checks, two trace-reader checks, public-launch regressions and PE32/import staging
-pass. Final tested DLL SHA-256 is
+pass. That historical DLL SHA-256 is
 `886d32c44463f42220d2d7ec0b17cf05db75e5c7597c513ba244d52a93f1e340`.
 The earlier bound results retain their original hashes before the final publication
 rechecks and explicit Wine trace-path authorization; they supply no final-source
-validation credit. The current launcher maps the trace explicitly through Wine Z:.
+validation credit. The launcher maps the trace explicitly through Wine Z:.
+
+The [tick/contact bound result](crowd-navigation-tick-accepted-bounded-20261125.json) binds
+the current sources prospectively. It adds execution through the actual installed
+tick bridge with no subsequent input callbacks, independent counter-store and
+x87/SSE/flags/register/LastError comparisons, every tick guard byte, protection
+refusal, duplicate/near ticks, rollback, lifecycle/identity/order/profile/map
+changes, local/seam occupancy, self/empty/stale/enemy/ambiguous contacts and strict
+version2 footer/identity decoding. Original-helper fixtures still use an authored
+map: the new blocker observations are not compared with live original movement.
 
 These are bounded offline checks. Live campaign input, completed group movement,
 performance, save/load lifecycle and longer sessions remain pending. No broad
@@ -126,7 +175,26 @@ traffic and opposing traffic; this increment improves only destination conflicts
 The remaining scenarios expose the next work rather than promise automatic
 recovery. A running user's other session is not stopped for this validation.
 
-Next add verified tick-bound progress/blocker observations, bounded friendly idle
-yielding that preserves prior intent, then stable passage priority and circular-wait
-recovery. Reuse the numeric identities, admission provider and bounded publication;
+Next validate real campaign traces for this observation increment, then add bounded
+friendly idle yielding that preserves prior intent, followed by stable passage
+priority and circular-wait recovery. Reuse the numeric identities, admission provider and bounded publication;
 keep each intervention separate from recovered baseline rules.
+
+
+Binary coverage boundary: this native host policy does not implement the original
+World-update, route-consumption or occupancy function bodies. The No-CD ABI and
+instruction pins above identify adapter inputs, not additional recovered-body
+coverage. A draft attempt to add those original-body associations could not be
+accepted because the historical build inventory payload438a39a2… is unavailable
+in locally retained stores. The existing native-policy mapping scope remains
+empty; no inventory coverage or full audit is claimed. Exact source PE, marker
+bytes, host policy execution and adapter acceptance remain independently tested.
+
+
+The [combined-tree result](crowd-navigation-tick-combined-bounded-20261125.json)
+rebinds the same native-policy contracts after retaining the independently landed
+cooperative Menu/RTS keyboard callback and delayed hover title. The tick fixture
+resets installation state only in its authored test setup; production retains the
+callback cycle guard and known-peer admission. The combined code reruns the full
+bounded crowd suite, including the incoming keyboard-composition controls. Live
+DLL initialization order and campaign play remain pending.

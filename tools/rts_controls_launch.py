@@ -16,7 +16,7 @@ GUARDS = {0x46c070:'83ec145355568b74', 0x4fdad0:'81ec300100005355',
           0x4d4d60:'83ec1455568bf157', 0x5060a0:'6aff681b245c00',
           0x537bd0:'8b413485c0750433', 0x4f80f0:'518b415153995556',
           0x5c5dec:'70c04600', 0x5c6a54:'d0da4f00'}
-CROWD_GUARDS = {0x4f4900:'5356578b7c241c8b',
+CROWD_GUARDS = {0x46b496:'a330486c00', 0x4f4900:'5356578b7c241c8b',
                 0x4f4ba0:'83ec2c83c8ff538b', 0x4f47d0:'568b742418578b7c'}
 POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
                   'game/navigation/crowd_navigation.c', 'game/navigation/crowd_navigation.h')
@@ -26,6 +26,8 @@ def crowd_from_environment(environment):
     value = environment.get('MNM_CROWD_NAVIGATION', '0')
     if value not in ('0', '1'):
         raise ValueError('MNM_CROWD_NAVIGATION must be 0 or 1')
+    if value == '1' and environment.get('MNM_ENGINE_CADENCE_TRACE') is not None:
+        raise ValueError('Crowd navigation and engine cadence diagnostics own the same tick marker')
     if value == '1' and not enabled_from_environment(environment):
         raise ValueError('Crowd navigation requires the controls adapter (selection or 1)')
     return value == '1'
