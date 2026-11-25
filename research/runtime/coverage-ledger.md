@@ -31512,3 +31512,32 @@ policy with synthetic proof, not an original-game Save/Load or full campaign
 completion result. Historical shared-source proof and existing milestones keep
 their original identities and explicit source-drift limits.
 [Contract and limits](save-screen-details.md).
+
+
+## Opt-in crowd destination separation (2026-11-25)
+
+The reusable native policy and pinned campaign adapter now separate overlapping
+ordinary group-move destination footprints while preserving existing distinct
+formations. The original input callback runs once; only destination bytes in its
+validated newly appended move records can change. Original standing, occupancy
+and local-line helpers certify alternatives; unsupported batches, insufficient
+space or the512-provider-call limit keep the whole original batch. No route search,
+collision rule, automatic yielding or opposing-corridor policy is replaced.
+
+`MNM_CROWD_NAVIGATION=1 ./run-native.sh` activates the first bounded increment.
+Numeric session/generation/order observations and a capped input-triggered trace
+support future blocker/yielding work without introducing Qt or executable offsets
+into `game/navigation`. See [contract and reproduction](crowd-navigation.md).
+
+`CROWD.final-bounded-20261125` records17517 checks on each native/sanitized/i386
+policy build,760 synthetic adapter checks,187 unchanged-original-map-helper
+adapter checks,104 existing controls checks in each adapter process, standalone
+CTest, configuration/trace/public-launch regressions and guarded PE32 staging.
+All source fingerprints and immutable originals verify unchanged. The first
+bound result retains its own earlier source identities and is historical.
+
+The two new policy contracts have scoped headless integration only. Live campaign
+input, completed group movement, runtime performance, save/load/long sessions and
+full original gameplay equivalence remain pending. Existing shared controls/menu
+proofs retain their exact hashes and independent current-code limitations; these
+focused results do not renew their broader original/live statuses.

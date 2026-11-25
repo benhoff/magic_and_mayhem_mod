@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 import shutil
@@ -15,6 +16,19 @@ GUARDS = {0x46c070:'83ec145355568b74', 0x4fdad0:'81ec300100005355',
           0x4d4d60:'83ec1455568bf157', 0x5060a0:'6aff681b245c00',
           0x537bd0:'8b413485c0750433', 0x4f80f0:'518b415153995556',
           0x5c5dec:'70c04600', 0x5c6a54:'d0da4f00'}
+CROWD_GUARDS = {0x4f4900:'5356578b7c241c8b',
+                0x4f4ba0:'83ec2c83c8ff538b', 0x4f47d0:'568b742418578b7c'}
+POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
+                  'game/navigation/crowd_navigation.c', 'game/navigation/crowd_navigation.h')
+
+
+def crowd_from_environment(environment):
+    value = environment.get('MNM_CROWD_NAVIGATION', '0')
+    if value not in ('0', '1'):
+        raise ValueError('MNM_CROWD_NAVIGATION must be 0 or 1')
+    if value == '1' and not enabled_from_environment(environment):
+        raise ValueError('Crowd navigation requires the controls adapter (selection or 1)')
+    return value == '1'
 
 
 def module(name, path):
@@ -76,6 +90,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
         raise ValueError('Invalid controls activation policy')
     if not enabled:
         return patched, {}
+    crowd = crowd_from_environment(os.environ)
     if mode not in ('1','selection'):
         raise ValueError('Invalid controls mode')
     if hashlib.sha256(original).hexdigest() != HASH:
@@ -85,7 +100,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     if game.is_symlink() or not game.resolve().is_relative_to(root):
         raise ValueError('Controls game directory escapes disposable staging')
     offsets = module('rts_offsets','tools/export-menu-support.py')
-    for va, hexbytes in GUARDS.items():
+    for va, hexbytes in (GUARDS | (CROWD_GUARDS if crowd else {})).items():
         expected = bytes.fromhex(hexbytes)
         at = offsets.image_offset(original,va,len(expected))
         if original[at:at+len(expected)] != expected or patched[at:at+len(expected)] != expected:
@@ -98,7 +113,9 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
             raise ValueError('Controls staging target escapes game copy')
     dll = build_adapter('tools/build-rts-controls.py',
                         lambda: module('rts_build','tools/build-rts-controls.py').build(config=config),
-                        options={'settings':settings})
+                        options={'settings':settings, 'policy_sources':{
+                            path:hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
+                            for path in POLICY_SOURCES}})
     manifest = json.loads((dll.parent/'manifest.json').read_text())
     if manifest['settings'] != settings:
         raise ValueError('Controls build configuration mismatch')
@@ -110,6 +127,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     edits = scroll_preferences(root/'game',settings['mouse_scroll_speed']) if mode=='1' else []
     (root/'rts-controls.json').write_text(json.dumps(settings,indent=2)+'\n')
     return updated, {'rts_controls':True,'rts_controls_mode':mode,
+        'crowd_navigation':crowd,
         'rts_controls_dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'rts_controls_config_sha256':hashlib.sha256((root/'rts-controls.json').read_bytes()).hexdigest(),
         'rts_controls_preferences':edits,
@@ -118,11 +136,16 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
 
 def authorize(root, metadata, environment):
     environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
+    environment.pop('MNM_CROWD_NAVIGATION_ACTIVE',None)
+    environment.pop('MNM_CROWD_NAVIGATION_TRACE',None)
     enabled = metadata.get('rts_controls',False)
     if type(enabled) is not bool:
         raise ValueError('Invalid staged controls policy')
     if not enabled:
         return
+    crowd = metadata.get('crowd_navigation', False)
+    if type(crowd) is not bool:
+        raise ValueError('Invalid staged crowd navigation policy')
     mode=metadata.get('rts_controls_mode','1')
     if mode not in ('1','selection'):
         raise ValueError('Invalid staged controls mode')
@@ -138,3 +161,10 @@ def authorize(root, metadata, environment):
         hashlib.sha256(config.read_bytes()).hexdigest() != metadata.get('rts_controls_config_sha256')):
         raise ValueError('Controls DLL/configuration changed or redirected')
     environment['MNM_RTS_CONTROLS_ACTIVE'] = mode
+    if crowd:
+        trace = root/'crowd-navigation.bin'
+        if trace.is_symlink() or trace.exists():
+            environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
+            raise ValueError('Crowd navigation trace must be a fresh owned path')
+        environment['MNM_CROWD_NAVIGATION_ACTIVE'] = '1'
+        environment['MNM_CROWD_NAVIGATION_TRACE'] = str(trace)

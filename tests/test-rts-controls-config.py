@@ -7,9 +7,19 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from rts_controls_config import load, chord, DEFAULT
-from rts_controls_launch import enabled_from_environment, authorize, stage
+from rts_controls_launch import enabled_from_environment, authorize, stage, crowd_from_environment
 
 class Controls(unittest.TestCase):
+    def test_crowd_activation(self):
+        self.assertFalse(crowd_from_environment({}))
+        self.assertTrue(crowd_from_environment({'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'selection'}))
+        for environment in ({'MNM_CROWD_NAVIGATION':'yes'}, {'MNM_CROWD_NAVIGATION':'1','MNM_RTS_CONTROLS':'0'}):
+            with self.assertRaises(ValueError):crowd_from_environment(environment)
+        env={'MNM_CROWD_NAVIGATION_ACTIVE':'inherited','MNM_CROWD_NAVIGATION_TRACE':'outside'}
+        authorize(Path('/tmp'),{},env)
+        self.assertNotIn('MNM_CROWD_NAVIGATION_ACTIVE',env)
+        self.assertNotIn('MNM_CROWD_NAVIGATION_TRACE',env)
+
     def test_defaults(self):
         settings, entries = load()
         self.assertEqual(settings['bindings']['wizard'],'F1')
@@ -59,6 +69,15 @@ class Controls(unittest.TestCase):
             m={'rts_controls':True,'rts_controls_dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
                'rts_controls_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest()}
             env={};authorize(root,m,env);self.assertEqual(env['MNM_RTS_CONTROLS_ACTIVE'],'1')
+            m['crowd_navigation']=True
+            authorize(root,m,env)
+            self.assertEqual(env['MNM_CROWD_NAVIGATION_ACTIVE'],'1')
+            self.assertEqual(env['MNM_CROWD_NAVIGATION_TRACE'],str(root/'crowd-navigation.bin'))
+            (root/'crowd-navigation.bin').write_bytes(b'existing trace')
+            with self.assertRaises(ValueError):authorize(root,m,env)
+            self.assertNotIn('MNM_CROWD_NAVIGATION_ACTIVE',env)
+            self.assertNotIn('MNM_CROWD_NAVIGATION_TRACE',env)
+            m['crowd_navigation']=False
             m['rts_controls_mode']='selection'
             authorize(root,m,env);self.assertEqual(env['MNM_RTS_CONTROLS_ACTIVE'],'selection')
             m['rts_controls_mode']='unexpected'
