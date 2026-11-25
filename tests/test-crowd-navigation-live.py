@@ -24,4 +24,16 @@ class Activation(unittest.TestCase):
                 self.assertEqual(environment['MNM_RENDER_SESSION_ARCHIVE'],'0')
                 self.assertEqual(environment['MNM_CAMPAIGN_ORDER_ADMISSION'],'0')
 
+    def test_three_arms_and_lightweight_profiling(self):
+        from rts_controls_launch import performance_from_environment
+        for navigation,yielding,profiling in [(False,False,False),(False,False,'control'),(False,False,True),(True,False,True),(True,True,True)]:
+            e=driver.probe_environment(ROOT,ROOT,ROOT/'working/save',yielding,navigation,profiling)
+            self.assertEqual(e['MNM_CROWD_NAVIGATION'],'1'if navigation else'0')
+            self.assertEqual(performance_from_environment(e),bool(profiling))
+            self.assertEqual(e['MNM_CAMPAIGN_CASTING_COMBAT'],'0'if profiling else'1')
+        for value in ['bad','2']:
+            with self.assertRaises(ValueError):performance_from_environment({'MNM_RTS_CONTROLS':'1','MNM_NAV_PERFORMANCE':value})
+        with self.assertRaises(ValueError):performance_from_environment({'MNM_RTS_CONTROLS':'selection','MNM_NAV_PERFORMANCE':'1'})
+        with self.assertRaises(ValueError):performance_from_environment({'MNM_RTS_CONTROLS':'1','MNM_NAV_PERFORMANCE':'1','MNM_ENGINE_CADENCE_TRACE':'x'})
+
 if __name__=='__main__':unittest.main()

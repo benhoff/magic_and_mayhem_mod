@@ -33,7 +33,7 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or (ROOT/args.report).exists():
         parser.error('Fresh owned working output and research report required')
     register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
-    ids = {'NP.crowd-destinations', 'HOST.crowd-navigation', 'NP.crowd-idle-yield', 'HOST.crowd-idle-yield'}
+    ids = {'NP.crowd-destinations', 'HOST.crowd-navigation', 'NP.crowd-idle-yield', 'HOST.crowd-idle-yield','HOST.navigation-performance'}
     behaviors = [b for b in register['behaviors'] if b['id'] in ids]
     if len(behaviors) != len(ids):
         raise ValueError('Register both crowd contracts before prospective execution')
@@ -129,6 +129,7 @@ def main():
                            ('admission-reader','test-crowd-admission-trace.py'),
                            ('live-arm-controls','test-crowd-navigation-live.py'),
                            ('recovery-accounting','test-crowd-recovery.py'),
+                           ('navigation-performance-reader','test-navigation-performance.py'),
                            ('launcher','test-native-player-launcher.py')]:
             run(label,['python3','-B',ROOT/'tests'/test])
         # Stage from shared immutable input; do not copy installations or prefixes.

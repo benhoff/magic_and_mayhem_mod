@@ -32,14 +32,15 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def probe_environment(root, main_root, save, yielding):
+def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False):
     """Pin both arms independently of public defaults and inherited options."""
     return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
-        MNM_CROWD_NAVIGATION='1',MNM_CROWD_YIELD='1' if yielding else '0',
-        MNM_CROWD_TRACE_INPUT='1',
+        MNM_NAV_PERFORMANCE='control' if profiling=='control' else '1' if profiling else '0',
+        MNM_CROWD_NAVIGATION='1' if navigation else '0',MNM_CROWD_YIELD='1' if yielding else '0',
+        MNM_CROWD_TRACE_INPUT='0' if profiling else '1',
         MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',
         MNM_WORLD_IMAGE_REUSE='1',MNM_WORLD_FIRST_SEAL_BASELINE='1',MNM_MENU_DIRECTPLAY_DX6='1',
-        MNM_MENU_SAVE_STORE=str(save),MNM_CAMPAIGN_CASTING_COMBAT='1',
+        MNM_MENU_SAVE_STORE=str(save),MNM_CAMPAIGN_CASTING_COMBAT='0' if profiling else '1',
         MNM_CAMPAIGN_INPUT_ADMISSION='0',MNM_CAMPAIGN_ORDER_ADMISSION='0',
         MNM_PERFORMANCE_RECORDING='0',MNM_RENDER_SESSION_ARCHIVE='0',MNM_REUSE_ENVIRONMENTS='0',MNM_VERIFY_ORIGINALS='1',
         MNM_WORKING_STORAGE_POLICY=str(main_root/'working/storage-policy-local.json'))
@@ -119,13 +120,28 @@ def main():
     p.add_argument('--yielding', action='store_true')
     p.add_argument('--seed-save',type=Path,help='Previously prepared private .sav with .mnm/.mnt companions under this checkout working/')
     p.add_argument('--shell',type=Path,help='Exact owned host binary to copy and retain instead of the main checkout build')
-    a = p.parse_args();out=a.output.resolve();main_root=a.main_root.resolve()
+    p.add_argument('--arm',choices=['original','spread','yield'])
+    p.add_argument('--profile',action='store_true')
+    p.add_argument('--profile-control',action='store_true')
+    p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
+    p.add_argument('--measure-seconds',type=int,default=40)
+    a = p.parse_args()
+    if a.arm is not None:
+        if a.yielding:p.error('Choose explicit arm or --yielding')
+        a.yielding=a.arm=='yield'
+    if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
+    if a.profile_control:
+        if a.profile or a.arm!='original':p.error('Control profiling requires original arm alone')
+        a.profile=True
+    profiling='control' if a.profile_control else a.profile
+    navigation=a.arm!='original'
+    out=a.output.resolve();main_root=a.main_root.resolve()
     if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
         p.error('Require fresh owned output/report and60..900 seconds')
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
-    bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield')]
+    bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield','HOST.navigation-performance')]
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
@@ -140,7 +156,7 @@ def main():
         scope='Private live loaded campaign input/progress probe. No simulation writes by the driver. '
               'Only actual recorded scenarios count; no host-source, whole-game graphics, timing, '
               'causal blocker, original-equivalence or broad live integration claim.',
-        simulation_writes=False,original_game_executed=False,yielding=a.yielding,
+        simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,
         movement_recovery_verified=False,presentation='independent',actions=[])
     db=sqlite3.connect(out/'control.sqlite3',timeout=10)
     db.executescript('CREATE TABLE commands(id INTEGER PRIMARY KEY,kind TEXT,payload TEXT,done INTEGER DEFAULT 0,result TEXT);'
@@ -158,7 +174,7 @@ def main():
     def interrupted(signum, unused):
         raise InterruptedError('Private probe interrupted by signal '+str(signum))
     signal.signal(signal.SIGTERM,interrupted)
-    desktop=None;display=None;x=None;session=None;owned_prefix=out/'prefix'
+    desktop=None;controller=None;display=None;x=None;session=None;owned_prefix=out/'prefix'
     before_original=None
     try:
         result=subprocess.run([str(main_root/'tools/original-manifest.sh'),'verify'],capture_output=True,check=True)
@@ -178,6 +194,12 @@ def main():
         from native_prefix_template import clone
         if not owned_prefix.exists():
             report['prefix_clone']=clone(main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix',owned_prefix,env)
+        report['template_configurations']={}
+        for index,(name,expected) in enumerate(report['prefix_clone']['source_fingerprints'].items()):
+            raw=(Path(report['prefix_clone']['path'])/name).read_bytes()
+            if hashlib.sha256(raw).hexdigest()!=expected:raise ValueError('Template changed before configuration custody')
+            record=a.report.as_posix().removesuffix('.json')+'-template-'+str(index)+'.bin'
+            report['template_configurations'][name]=dict(record=record,sha256=write_report(ROOT,record,raw))
         from directplay_dx6_launch import check_prefix
         check_prefix(owned_prefix)
         save=out/'saves';save.mkdir()
@@ -205,7 +227,7 @@ def main():
         host_record=a.report.as_posix().removesuffix('.json')+'-host.bin'
         if write_report(ROOT,host_record,binary.read_bytes())!=host_hash:raise ValueError('Host binary copy changed')
         report['host_binary']=dict(path=str(source_binary),launched_path=str(binary),sha256=host_hash,record=host_record,source_build_equivalence_claim=False)
-        activation=probe_environment(ROOT,main_root,save,a.yielding)
+        activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling)
         report['requested_activation']=activation
         launch=out/'launch.py'
         launch.write_text('''from pathlib import Path
@@ -237,6 +259,11 @@ raise SystemExit(owned.main())
                 '--xwayland','--socket','mnm-navigation','--no-lockscreen','--no-global-shortcuts','--no-kactivities',
                 '--exit-with-session',str(script)],env=denv,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
         state('desktop_pid',desktop.pid);state('output',str(out));log(phase='desktop-start',pid=desktop.pid)
+        if a.controller:
+            controller_path=a.controller.resolve()
+            if not controller_path.is_relative_to(ROOT):raise ValueError('Controller must belong to the owned checkout')
+            shutil.copy2(controller_path,out/'controller.py')
+            controller=subprocess.Popen([sys.executable,'-B',str(controller_path),'--output',str(out),'--seconds',str(a.measure_seconds)],stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
         start=time.monotonic();last_session=None
         x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6')
         x.XOpenDisplay.argtypes=[c.c_char_p];x.XOpenDisplay.restype=c.c_void_p
@@ -271,8 +298,8 @@ raise SystemExit(owned.main())
                 metadata=session/'manifest.json'
                 if metadata.exists() and 'staged_activation' not in report:
                     staged=json.loads(metadata.read_text())
-                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield')}
-                    if staged.get('crowd_navigation') is not True or staged.get('crowd_yield') is not a.yielding:
+                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','navigation_performance')}
+                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('navigation_performance',False) is not a.profile:
                         raise ValueError('Staged navigation activation differs from the requested arm')
                     state('activation',report['staged_activation'])
                 ch=session/'channel.bin'
@@ -340,11 +367,21 @@ raise SystemExit(owned.main())
                 report['normal_close_request']=request_game_close(out)
                 deadline=time.monotonic()+5
                 while time.monotonic()<deadline:
-                    trace=session/'crowd-navigation.bin'
-                    if trace.exists() and trace.stat().st_size>=32 and trace.read_bytes()[-16:-8]==b'MNMEND02':break
+                    expected=[]
+                    if navigation:expected.append(('crowd-navigation.bin',16,b'MNMEND02'))
+                    if a.yielding:expected.append(('crowd-yield.bin',16,b'MNMEND01'))
+                    if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
+                    if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
                     if not report['normal_close_request']['requested']:break
                     time.sleep(.1)
             except (OSError,ValueError,subprocess.SubprocessError) as e:report['normal_close_error']=str(e)
+        if controller:
+            try:controller.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                controller.terminate()
+                try:controller.wait(timeout=5)
+                except subprocess.TimeoutExpired:controller.kill();controller.wait(timeout=5)
+            report['controller_exit']=controller.returncode
         if display:x.XCloseDisplay(display)
         if desktop and desktop.poll()is None:
             os.killpg(desktop.pid,signal.SIGTERM)
@@ -376,12 +413,23 @@ raise SystemExit(owned.main())
                 from crowd_yield_trace import inspect as inspect_yield
                 report['yield_summary']=inspect_yield((session/'crowd-yield.bin').read_bytes())
             except ValueError as e:report['yield_trace_error']=str(e)
+        if a.profile and session and (session/'navigation-performance.bin').exists():
+            from navigation_performance import decode,summarize,markers
+            try:
+                decoded=decode((session/'navigation-performance.bin').read_bytes());measurement=markers(decoded)
+                report['measurement']=measurement
+                report['original_game_executed']=True
+                report['navigation_performance']=dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
+                report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
+            except ValueError as e:report['performance_error']=str(e);report['success']=False
+        if not a.profile and a.controller and not navigation:
+            report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json']
         if session:
-            inputs += [session/n for n in('crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json')if(session/n).is_file()]
+            inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.

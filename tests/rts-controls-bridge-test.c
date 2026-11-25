@@ -9,6 +9,10 @@
 #include <sys/mman.h>
 #endif
 #include "../runtime/rts-controls/bridge.c"
+static unsigned perf_requested,perf_clock,perf_control_requested;
+static u8 perf_trace_bytes[64+32768*96+32];
+static unsigned perf_trace_size,perf_trace_closed;
+static u32 perf_memory[32768][24];
 static unsigned checks,error_value,thread_id=1,clock_value,protect_calls,deny_protect;
 static unsigned fallback_count,mouse_count,focus_count,spell_count,command_count,project_count;
 static unsigned last_key[4],last_mouse[11],last_focus;
@@ -28,7 +32,20 @@ u32 WIN GetLastError(void){return error_value;}
 void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
 u32 WIN GetTickCount(void){return clock_value;}
+HANDLE WIN GetCurrentThread(void){return (HANDLE)-2;}
+int WIN QueryPerformanceFrequency(void* p){u32* out=p;out[0]=1000000;out[1]=0;return 1;}
+int WIN QueryPerformanceCounter(void* p){u32* out=p;out[0]=++perf_clock;out[1]=0;return 1;}
+int WIN GetThreadTimes(HANDLE h,void* c,void* e,void* k,void* u){
+    (void)h;memset(c,0,8);memset(e,0,8);memset(k,0,8);memset(u,0,8);*(u32*)u=perf_clock*10;return 1;
+}
 u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
+    if(!strcmp(name,"MNM_NAV_PERFORMANCE_CONTROL_ACTIVE")){
+        if(!perf_control_requested)return 0;if(size<2)return 2;value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_NAV_PERFORMANCE_TRACE")){
+        if(!perf_requested)return 0;const char path[]="synthetic.perf";
+        if(size<sizeof(path))return sizeof(path);memcpy(value,path,sizeof(path));return sizeof(path)-1;
+    }
     if(!strcmp(name,"MNM_CROWD_TRACE_INPUT"))return 0;
     if(!strcmp(name,"MNM_CROWD_ADMISSION_TRACE"))return 0;
     if(!strcmp(name,"MNM_CROWD_YIELD_ACTIVE")){u32 n=0;while(yield_activation_mode[n])++n;
@@ -51,13 +68,15 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
 }
 HANDLE WIN CreateFileA(const char* p,u32 a,u32 s,void* security,u32 creation,u32 flags,HANDLE template){
     (void)a;(void)s;(void)security;(void)creation;(void)flags;(void)template;
+    if(perf_requested&&!strcmp(p,"synthetic.perf"))return (HANDLE)2;
     return crowd_trace_requested&&!strcmp(p,"synthetic.trace")?(HANDLE)1:(HANDLE)-1;
 }
 int WIN WriteFile(HANDLE h,const void* p,u32 n,u32* wrote,void* async){
-    (void)async;if(h!=(HANDLE)1||crowd_trace_fail||n>sizeof(crowd_trace_bytes)-crowd_trace_size)return 0;
+    (void)async;if(h==(HANDLE)2){if(n>sizeof(perf_trace_bytes)-perf_trace_size)return 0;memcpy(perf_trace_bytes+perf_trace_size,p,n);perf_trace_size+=n;*wrote=n;return 1;}
+    if(h!=(HANDLE)1||crowd_trace_fail||n>sizeof(crowd_trace_bytes)-crowd_trace_size)return 0;
     memcpy(crowd_trace_bytes+crowd_trace_size,p,n);crowd_trace_size+=n;*wrote=n;return 1;
 }
-int WIN CloseHandle(HANDLE h){(void)h;++crowd_trace_closed;return 1;}
+int WIN CloseHandle(HANDLE h){if(h==(HANDLE)2){++perf_trace_closed;return 1;}++crowd_trace_closed;return 1;}
 u32 WIN VirtualQuery(const void* p,void* out,u32 size){
     struct Region {void* base;void* allocation;u32 protection,size,state,protect,type;};
     if(p==command_readable){struct Region value={(void*)p,(void*)p,0x40,21,0x1000,0x40,0};memcpy(out,&value,sizeof(value));return sizeof(value);}
@@ -70,7 +89,7 @@ int WIN VirtualProtect(void* p,u32 size,u32 protection,u32* old){
     return ++protect_calls!=deny_protect;
 }
 void* WIN VirtualAlloc(void* address,u32 size,u32 allocation,u32 protection){
-    (void)address;(void)allocation;(void)protection;CHECK(size==12);return (void*)0x790000;
+    (void)address;(void)allocation;(void)protection;if(size==sizeof(perf_memory))return perf_memory;CHECK(size==12);return (void*)0x790000;
 }
 HANDLE WIN GetCurrentProcess(void){return (void*)1;}
 int WIN FlushInstructionCache(HANDLE p,const void* at,u32 size){(void)p;(void)at;(void)size;return 1;}

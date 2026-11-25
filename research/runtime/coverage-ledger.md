@@ -32494,3 +32494,52 @@ behavior list and gap text is preserved under an explicit import ID, with its
 exact original object in the SQLite resolution report and feature history.
 No historical validation or execution credit is synthesized. Supporting evidence
 has finite custody after observed integration; full-corpus inventory unavailable.
+
+
+
+### Navigation cost harness and refused scale qualification (2026-11-25)
+
+`HOST.navigation-performance` adds opt-in bounded QPC body/input timings and
+accepted-sequence/World counters, with whole engine-thread CPU measured in
+20-update blocks. Exact No-CD stores0046b45f/0046b496 replay with CPU/FX and
+LastError preservation. Default play allocates no timing buffer and calls no
+timers. An input-only control installs neither sequence nor tick hook. F11 is
+reserved only in explicit measurement sessions. No simulation pacing or routing
+policy is changed; full engine-thread work remains distinct from navigation
+C-body cost and individual-update simulation p99.
+
+Fresh [bounded checks](navigation-scale-controls05-20261125.json) pass native,
+ASan/UBSan and i386 policy17878checks each, idle policy11995checks each,
+adapter2334 plus108 existing controls, original helpers534 plus108, full CPU/FX
+roundtrips, PE32/staging and strict reader/policy gates. Earlier negative fixture
+and compile/launcher iterations are preserved. New native policy comparison,
+gameplay integration and live replacement milestones are not promoted.
+
+The reusable runner pins original/spread/yield activation, save/source/host/DLL/
+config/template/controller/input identities and preset performance budgets.
+Unknown/falling populations, insufficient sustained tracking, unsupported
+concurrent groups, overflow/foreign threads, incomplete traces and failed
+startup cannot earn a pass. Complete budget/coverage failure exits2; collection
+failure exits1. [Policy and reproduction](navigation-performance.md) separate
+kernel throughput, original-engine impact and gameplay recovery requirements.
+
+The [first live matrix](navigation-matrix01-20261125.json) stopped at a yielding
+load failure: initial menu admission succeeded, then the adapter retired, with
+no World markers or completed trace. Cause remains unresolved. The shorter
+[yield retry](navigation-yield-retry01-20261125.json) completed near20Hz but had
+only5tracked ticks (~1%), no provider calls and no yield append. It cannot replace
+the matched input sequence. Original/spread arms observed ~19.70/19.13Hz with
+~48ms whole engine-thread CPU/update, population falling to13, and only two
+unchanged spread plans. The [current retained-data analysis](navigation-scale-analysis02-20261125.json)
+therefore refuses performance/scale/gameplay credit and preserves native source
+drift after atomic owner-binding hardening. Historical applicability inspection
+still encounters an archive-hash mismatch; no unchanged parent proof or full
+corpus audit is claimed.
+
+The [optimized kernel matrix](navigation-kernel04-20261125.json) completes60cases
+per architecture with matching native/i386 checksum. Worst synthetic all-group
+batches1.19/4.07ms exceed the hypothetical1ms budget in some cases. Synthetic
+constant-cost providers exclude Wine/original routing and complete engine work.
+Army-scale readiness, qualified blocked-off/recovery-on witnesses and sustained
+multi-group handling remain pending. Supporting evidence/configuration/saves and
+actual tested programs retain integration-plus14day custody.

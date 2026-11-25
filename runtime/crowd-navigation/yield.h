@@ -59,9 +59,12 @@ static int yield_admit(void* context,uint32_t index,MnmCrowdCell q) {
     typedef u32 (THIS *Legal)(void*,int,int,int,const void*);
     typedef u32 (THIS *Occupancy)(void*,int,int,int,u32,const void*);
     typedef u32 (THIS *Line)(void*,int,int,int,int,int,int,const void*);
-    return ((Legal)0x4f4900)((void*)0x6c5490,q.x,q.y,q.z,y->parameters)&&
-        ((Occupancy)0x4f47d0)((void*)0x6c5490,q.x,q.y,q.z,y->slot,y->parameters)&&
-        ((Line)0x4f4ba0)((void*)0x6c5490,y->from.x,y->from.y,y->from.z,q.x,q.y,q.z,y->parameters);
+    if(nav_perf_file)++nav_perf_calls[0];
+    if(!((Legal)0x4f4900)((void*)0x6c5490,q.x,q.y,q.z,y->parameters))return 0;
+    if(nav_perf_file)++nav_perf_calls[1];
+    if(!((Occupancy)0x4f47d0)((void*)0x6c5490,q.x,q.y,q.z,y->slot,y->parameters))return 0;
+    if(nav_perf_file)++nav_perf_calls[2];
+    return ((Line)0x4f4ba0)((void*)0x6c5490,y->from.x,y->from.y,y->from.z,q.x,q.y,q.z,y->parameters);
 }
 /* No direct actor writes. Publication either appends one normal move record or
  * disables further yielding after any unexpected producer result. */
@@ -79,6 +82,7 @@ static int yield_submit(u32 slot,MnmCrowdCell q) {
         after.write==before.write+21&&after.used==before.used+21&&after.commands==before.commands+1;
     if(ok)for(u32 i=0;i<21;++i)if(*(u8*)(before.write+i)!=c[i]){ok=0;break;}
     if(!ok)yield_enabled=0;
+    else if(nav_perf_file)++nav_perf_calls[3];
     return ok;
 }
 static int yield_consider(u32 index,u8* mover,const u32* contact) {

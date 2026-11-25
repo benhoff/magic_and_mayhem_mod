@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Run matched private original/spread/yield trials with an observer control."""
+import argparse
+import hashlib
+import json
+import os
+import math
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+from coverage_evidence import Reader,write_report
+from navigation_performance import decode,summarize,compare,markers
+ROOT=Path(__file__).resolve().parents[1]
+
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def validate_policy(policy):
+    if policy.get('schema')!=1:raise ValueError('Unsupported budget policy')
+    for name in ('navigation_body_p99_ms','mouse_callback_p99_ms','added_mean_engine_thread_cpu_ms','mean_interval_ratio','observer_interval_ratio','observer_cpu_ms','minimum_advancing_hz'):
+        if type(policy.get(name))not in (int,float)or not math.isfinite(policy[name])or policy[name]<=0:raise ValueError('Invalid positive finite budget: '+name)
+    for name,minimum in [('minimum_updates',1),('warmup_updates',0),('cpu_window_updates',1),('minimum_tracked_samples',1)]:
+        if type(policy.get(name))is not int or not minimum<=policy[name]<=32768:raise ValueError('Invalid bounded sample count: '+name)
+    fraction=policy.get('minimum_tracked_fraction')
+    if type(fraction)not in (int,float)or not 0<fraction<=1:raise ValueError('Invalid tracked fraction')
+    for name,lo,hi in [('populations',1,256),('group_sizes',2,32),('simultaneous_groups',1,128)]:
+        values=policy.get(name)
+        if not isinstance(values,list)or not values or any(type(v)is not int or not lo<=v<=hi for v in values)or len(set(values))!=len(values):raise ValueError('Invalid scale matrix: '+name)
+    if not isinstance(policy.get('required_scenarios'),list)or not policy['required_scenarios']or any(not isinstance(v,str)or not v for v in policy['required_scenarios']):raise ValueError('Invalid scenario matrix')
+
+def prune_prefix(out,report,db):
+    """Remove only this stopped private clone after exact configuration custody."""
+    prefix=out/'prefix'
+    if not prefix.exists():return
+    if prefix.is_symlink()or Path(report['prefix_clone']['target'])!=prefix:raise ValueError('Prefix ownership mismatch')
+    from experiment_environment import _idle
+    _idle(prefix,'wineprefix')
+    with sqlite3.connect(out/'control.sqlite3')as c:
+        row=c.execute("SELECT value FROM state WHERE key='complete'").fetchone()
+        if not row or not json.loads(row[0]):raise ValueError('Probe still active')
+    known={v['sha256']:v for v in report['artifacts'].values()};configuration={}
+    with Reader(ROOT)as reader:
+        for name in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg'):
+            path=prefix/name
+            if not path.is_file():continue
+            digest=sha(path)
+            if digest not in known or hashlib.sha256(reader.read_bytes(known[digest]['record'])).hexdigest()!=digest:raise ValueError('Unretained final prefix configuration')
+            configuration[name]=known[digest]
+        for name,a in report['template_configurations'].items():
+            if hashlib.sha256(reader.read_bytes(a['record'])).hexdigest()!=report['prefix_clone']['source_fingerprints'][name]:raise ValueError('Template custody mismatch')
+    inventory=[];allocated=0
+    for parent,dirs,files in os.walk(prefix,followlinks=False):
+        for name in dirs+files:
+            p=Path(parent)/name;s=p.lstat();allocated+=s.st_blocks*512
+            inventory.append(dict(path=str(p.relative_to(prefix)),size=s.st_size,allocated=s.st_blocks*512,mode=s.st_mode,symlink=os.readlink(p)if p.is_symlink()else None))
+    plan=dict(owner='navigation-scale-20261125',prefix=str(prefix),configuration=configuration,source_configuration=report['template_configurations'],inventory=inventory,allocated_bytes=allocated,decision='Remove the stopped owned copy only. Unique final/source configurations, saves, actual host/PE/DLLs, timings, control/GP traces and failures remain in verified SQLite custody. Shared template and original media remain untouched; no evidence expiry or recovery migration.')
+    def record(kind,value):
+        raw=(json.dumps(value,sort_keys=True)+'\n').encode();digest=hashlib.sha256(raw).hexdigest();db.execute('INSERT INTO cleanup VALUES(?,?,?)',(kind,digest,raw));db.commit();return digest
+    digest=record('plan',plan);_idle(prefix,'wineprefix');shutil.rmtree(prefix);record('result',dict(plan_sha256=digest,removed=not prefix.exists(),reclaimed_allocated_bytes=allocated))
+
+def artifact(report,suffix,reader):
+    matches=[a for path,a in report['artifacts'].items()if path.endswith('/'+suffix)]
+    if len(matches)!=1:raise ValueError('Missing or ambiguous artifact '+suffix)
+    a=matches[0];raw=reader.read_bytes(a['record'])
+    if hashlib.sha256(raw).hexdigest()!=a['sha256']:raise ValueError('Artifact hash mismatch')
+    return raw,a
+
+def analyze(records,policy,population,group_size,groups):
+    trials=[];controls=[];bindings=[]
+    with Reader(ROOT)as reader:
+        for case in records:
+            r=reader.json(case['record']);raw,_=artifact(r,'control-retained.sqlite3',reader);db=sqlite3.connect(':memory:');db.deserialize(raw)
+            scenario={k:json.loads(v)for k,v in db.execute('SELECT key,value FROM scenario')};inputs=[(kind,json.loads(body))for kind,body in db.execute('SELECT kind,payload FROM commands ORDER BY id')];db.close()
+            if not scenario.get('complete')or 'measurement'not in scenario or not r['success']:raise ValueError('Incomplete live case '+case['record'])
+            window=scenario['measurement']
+            key=dict(seed={k:a['sha256']for k,a in r['seed'].items()},sources=r['sources'],host=r['host_binary']['sha256'],config=artifact(r,'rts-controls.json',reader)[1]['sha256'],dll=artifact(r,'MnmRtsControls.dll',reader)[1]['sha256'],controller=artifact(r,'controller.py',reader)[1]['sha256'],inputs=inputs,template=r['prefix_clone']['source_fingerprints'])
+            bindings.append(key)
+            data,_=artifact(r,'navigation-performance.bin',reader);trace=decode(data);measurement=markers(trace)
+            if case['arm']=='observer-off':
+                if trace['flags']!=4:raise ValueError('Observer control installed update hooks')
+                controls.append(measurement);continue
+            flags={'original':0,'spread':1,'yield':3}[case['arm']]
+            if trace['flags']!=flags:raise ValueError('Actual profile activation differs')
+            s=summarize(trace,min_updates=policy['minimum_updates'],warmup=policy['warmup_updates'],cpu_window=policy['cpu_window_updates'],clock_window=measurement['clock_window'])
+            trials.append(dict(arm=case['arm'],summary=s,advancing_hz=measurement['advancing_hz'],record=case['record']))
+    if not bindings or any(k!=bindings[0]for k in bindings[1:]):raise ValueError('Save/source/host/config/DLL/controller/template A/B identities differ')
+    evaluations=[]
+    for i in range(0,len(trials),3):
+        block=trials[i:i+3]
+        if len(block)!=3:raise ValueError('Incomplete three-arm repeat')
+        arms={r['arm']:r['summary']for r in block}
+        e=compare(arms,population,group_size,groups,policy['navigation_body_p99_ms'],policy['added_mean_engine_thread_cpu_ms'],policy['mean_interval_ratio'],policy['mouse_callback_p99_ms'],policy['minimum_tracked_samples'],policy['minimum_tracked_fraction'])
+        for t in block:
+            if t['advancing_hz']<policy['minimum_advancing_hz']:e['failures'].append(t['arm']+': minimum simulation throughput')
+        profiled=[r['advancing_hz']for r in block if r['arm']=='original']
+        if not controls:e['coverage_gaps'].append('Missing unprofiled observer control')
+        elif max(c['advancing_hz']for c in controls)/min(profiled)>policy['observer_interval_ratio']:e['failures'].append('Profiler cadence overhead control')
+        if controls:
+            baseline_cpu=min(c['engine_thread_cpu_ms_per_update']for c in controls)
+            profiled_cpu=[r['summary']['engine_thread_cpu_ms_per_update_in_blocks']for r in block if r['arm']=='original']
+            if profiled_cpu[0] and profiled_cpu[0]['mean']-baseline_cpu>policy['observer_cpu_ms']:e['failures'].append('Profiler engine-thread CPU overhead control')
+        e['performance_pass']=not e['failures']and not e['coverage_gaps'];evaluations.append(e)
+    return dict(trials=trials,evaluations=evaluations,observer_control_hz=controls,matched_bindings=True,
+        performance_pass=bool(evaluations)and all(v['performance_pass']for v in evaluations),
+        large_scale_verified=False,gameplay_success_verified=False,
+        pending_scale_matrix=dict(populations=policy['populations'],group_sizes=policy['group_sizes'],simultaneous_groups=policy['simultaneous_groups']),
+        statistical_confidence_established=False,pending_scenarios=policy['required_scenarios'],scope='Bounded matched fixture performance only. Passing this requested workload does not qualify unobserved larger populations/groups, simultaneous-group coverage, opposing traffic or actual recovery. Input-only controls estimate aggregate observer cadence/CPU overhead; they retain two diagnostic input markers and do not establish completely uninstrumented cost. CPU blocks include all engine-thread work and observer overhead; no isolated simulation p99 claim.')
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--main-root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--seed-save',type=Path,required=True);p.add_argument('--shell',type=Path,required=True);p.add_argument('--controller',type=Path,default=ROOT/'tools/navigation-scale-controller.py');p.add_argument('--policy',type=Path,default=ROOT/'tests/fixtures/navigation-performance-policy.json');p.add_argument('--seconds',type=int,default=40);p.add_argument('--repeats',type=int,default=2);p.add_argument('--population',type=int,default=16);p.add_argument('--group-size',type=int,default=2);p.add_argument('--groups',type=int,default=1)
+    a=p.parse_args();out=a.output.resolve()
+    if out.exists()or not out.is_relative_to(ROOT/'working')or(ROOT/a.report).exists()or not 1<=a.repeats<=4 or not 10<=a.seconds<=300:p.error('Fresh owned output/report and bounded duration/repeats required')
+    policy=json.loads(a.policy.read_bytes())
+    try:validate_policy(policy)
+    except ValueError as e:p.error(str(e))
+    if not 1<=a.population<=256 or not 2<=a.group_size<=32 or not 1<=a.groups<=128:p.error('Invalid requested workload')
+    out.mkdir(parents=True);db=sqlite3.connect(out/'cleanup.sqlite3');db.execute('CREATE TABLE cleanup(kind TEXT,sha256 TEXT,payload BLOB)')
+    paths=['tools/run-navigation-scale.py','tools/navigation-scale-controller.py','tools/navigation_performance.py','tools/test-crowd-navigation-live.py','tests/fixtures/navigation-performance-policy.json'];sources={n:sha(ROOT/n)for n in paths};records=[];success=False;result={}
+    arms=['observer-off']
+    for i in range(a.repeats):arms.extend(['original','spread','yield']if i%2==0 else ['yield','spread','original'])
+    arms.append('observer-off')
+    try:
+        for index,arm in enumerate(arms):
+            case_out=out/f'case-{index:02}-{arm}';case_report=Path(a.report.as_posix().removesuffix('.json')+f'-case-{index:02}-{arm}.json')
+            command=[sys.executable,'-B',str(ROOT/'tools/test-crowd-navigation-live.py'),'--main-root',str(a.main_root.resolve()),'--output',str(case_out),'--report',str(case_report),'--seconds','600','--measure-seconds',str(a.seconds),'--seed-save',str(a.seed_save.resolve()),'--shell',str(a.shell.resolve()),'--controller',str(a.controller.resolve()),'--arm','original'if arm=='observer-off'else arm]
+            command.append('--profile-control'if arm=='observer-off'else'--profile')
+            print('Starting',index,arm,flush=True)
+            with(out/f'case-{index:02}.log').open('wb')as f:done=subprocess.run(command,stdout=f,stderr=subprocess.STDOUT,timeout=660)
+            with Reader(ROOT)as reader:r=reader.json(case_report)
+            records.append(dict(arm=arm,record=case_report.as_posix(),sha256=hashlib.sha256(__import__('coverage_evidence').read_bytes(case_report,root=ROOT)).hexdigest()))
+            print('Completed',index,arm,'observation_success',r['success'],r.get('performance_error'),flush=True)
+            prune_prefix(case_out,r,db)
+            if done.returncode or not r['success']:raise ValueError('Case refused; raw failure retained: '+str(case_report))
+        result=analyze(records,policy,a.population,a.group_size,a.groups);success=True
+    except (ValueError,KeyError,OSError,subprocess.SubprocessError,sqlite3.Error)as e:result['error']=str(e)
+    finally:
+        stable=all(sha(ROOT/n)==h for n,h in sources.items())
+        result.update(schema=1,success=success,sources=sources,sources_stable=stable,performance_pass=success and stable and result.get('performance_pass',False),claims=[],records=records,policy=policy,large_scale_verified=False,gameplay_success_verified=False)
+        cleanup=db.serialize();record=a.report.as_posix().removesuffix('.json')+'-cleanup.bin';result['cleanup']=dict(record=record,sha256=write_report(ROOT,record,cleanup));db.close()
+        write_report(ROOT,a.report,(json.dumps(result,indent=2)+'\n').encode());print(json.dumps({k:result.get(k)for k in ['success','error','performance_pass','large_scale_verified']}),flush=True)
+    return 1 if not success else 0 if result.get('performance_pass')and result['sources_stable']else 2
+
+if __name__=='__main__':raise SystemExit(main())

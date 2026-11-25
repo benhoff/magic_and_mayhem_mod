@@ -21,6 +21,7 @@ static u32 crowd_tracking,crowd_last_owner,crowd_in_tick,crowd_last_cells,crowd_
 static u32 crowd_last_profiles[MNM_CROWD_MAX_ACTORS];
 #define CROWD_WORDS 48u
 static u32 crowd_rows[4096][CROWD_WORDS];
+#include "performance.h"
 #include "tick.h"
 #include "admission.h"
 
@@ -233,7 +234,9 @@ static void crowd_sample(void) {
     if(!yield_seen)yield_state.watching=0;
 }
 static void crowd_tick_observe(void) {
-    u32 error=GetLastError();crowd_in_tick=1;crowd_sample();crowd_in_tick=0;SetLastError(error);
+    u32 error=GetLastError(),start[2];int measuring=nav_perf_start(start);
+    crowd_in_tick=1;crowd_sample();crowd_in_tick=0;
+    if(measuring)nav_perf_record(1,start);SetLastError(error);
 }
 static int crowd_begin(CrowdFrame* f,u32 mask,u32 x,u32 y,u32 shift,u32 control,u32 alt) {
     if(!crowd_enabled||!(mask&4))return 0;
@@ -270,10 +273,14 @@ static int crowd_admit(void* context,uint32_t index,MnmCrowdCell q) {
     typedef u32 (THIS *Legal)(void*,int,int,int,const void*);
     typedef u32 (THIS *Occupancy)(void*,int,int,int,u32,const void*);
     typedef u32 (THIS *Line)(void*,int,int,int,int,int,int,const void*);
-    if(!((Legal)0x4f4900)((void*)0x6c5490,q.x,q.y,q.z,params)||
-       !((Occupancy)0x4f47d0)((void*)0x6c5490,q.x,q.y,q.z,f->request.actors[index].slot,params))return 0;
+    if(nav_perf_file)++nav_perf_calls[0];
+    if(!((Legal)0x4f4900)((void*)0x6c5490,q.x,q.y,q.z,params))return 0;
+    if(nav_perf_file)++nav_perf_calls[1];
+    if(!((Occupancy)0x4f47d0)((void*)0x6c5490,q.x,q.y,q.z,f->request.actors[index].slot,params))return 0;
     MnmCrowdCell from=f->request.actors[index].original_goal;
-    return crowd_equal(from,q)||((Line)0x4f4ba0)((void*)0x6c5490,from.x,from.y,from.z,q.x,q.y,q.z,params);
+    if(crowd_equal(from,q))return 1;
+    if(nav_perf_file)++nav_perf_calls[2];
+    return ((Line)0x4f4ba0)((void*)0x6c5490,from.x,from.y,from.z,q.x,q.y,q.z,params);
 }
 static void crowd_finish(CrowdFrame* f) {
     CrowdBuffer after;u32 count=f->request.count,bytes=count*21;
