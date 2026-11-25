@@ -63,7 +63,10 @@ void installCampaignRestartTest(QApplication& app,QMainWindow& window,LiveMenuSe
         else if(r->stage==14&&s.screen==MNM_MENU_LOAD_SCREEN){
             const auto row=s.storage.names.indexOf("restart-load-fixture");
             if(row<0){finish(false,"Named save absent from original Load menu");return;}
-            r->stage=15;QTimer::singleShot(0,&window,[&session,finish,row]{if(!session.requestStorage(MNM_MENU_STORAGE_ACCEPT,row+1))finish(false,"Named Load refused");});
+            r->stage=15;QTimer::singleShot(0,&window,[r,probe,&session,finish,row]{
+                const auto p=probe();r->frames=p.frames;r->source=p.sourceGeneration;
+                if(!session.requestStorage(MNM_MENU_STORAGE_ACCEPT,row+1))finish(false,"Named Load refused");
+            });
         }
         else if(r->stage==5&&s.screen==17){
             if(!(s.mini.actions&32)){finish(false,"Level-start checkpoint unavailable");return;}

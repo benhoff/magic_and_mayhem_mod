@@ -143170,7 +143170,8 @@
         "reconstruction/rendering/palette_shading.cpp",
         "reconstruction/rendering/palette_shading.hpp",
         "reconstruction/rendering/terrain_selection.cpp",
-        "reconstruction/rendering/terrain_selection.hpp"
+        "reconstruction/rendering/terrain_selection.hpp",
+        "runtime/menu/palette_cache.h"
       ],
       "tests": [
         "tests/actor-profile-palette-reference.cpp",
@@ -143179,7 +143180,9 @@
         "tests/actor-services-call.S",
         "tests/actor-provider-seeds.inc",
         "tests/actor-composition-seeds.inc",
-        "tools/test-actor-profile-palette.py"
+        "tools/test-actor-profile-palette.py",
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py"
       ],
       "validation_dependencies": [
         "tests/original-linux-seh.hpp",
@@ -143231,7 +143234,8 @@
       },
       "remaining_gaps": [
         "Bounded normal-return original comparison and owned caller composition only. Named file/directory/profile/heap/diagnostic endpoints, arbitrary malformed or nonfinite inputs, original odd-count allocation overruns, divide faults, SEH/throwing cleanup, actual owner/planner cadence, installed sessions and live replacement remain separate.",
-        "PC08.G.floating-input: retained actual palette RGB/globals expose original precision sensitivity; authored CW027f reproduces71original nodes/952576WORDs, but v1 does not observe that state. Mode0 dark-wing factors now share the recovered positive x87 sequence with effect builders. Preserve old source hashes/statuses; fresh exact-context numerical and relevant integration validation remain separate."
+        "PC08.G.floating-input: retained actual palette RGB/globals expose original precision sensitivity; authored CW027f reproduces71original nodes/952576WORDs, but v1 does not observe that state. Mode0 dark-wing factors now share the recovered positive x87 sequence with effect builders. Preserve old source hashes/statuses; fresh exact-context numerical and relevant integration validation remain separate.",
+        "Native-only NP.palette-build-cache reuses four existing constructor anchors without changing this original ten-builder mapping or historical whole-provider claims. Its new fixture compares only normal/tinted WORD/DWORD initialized outputs; cached C-call semantics exclude floating status flags and arbitrary malformed/exceptional inputs. The historical full inventory remains locally unavailable; no new mapping/discovery or full-audit credit follows."
       ]
     },
     {
@@ -196672,6 +196676,47 @@
         "Authoritative live identities/order serials, environment revision and intent-preserving engine-thread adapter are unavailable.",
         "Same-layer stationary allocator domain excludes the captured original layer1-to-layer6 approach; no live improvement is claimed.",
         "Actual providers and multi-actor travel progress/fairness remain unvalidated."
+      ]
+    },
+    {
+      "id": "NP.palette-build-cache",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Bounded exact-byte original palette constructor cache",
+      "scope": "Native-only memoization of four unchanged original palette constructors 582440/582a80/588730/588bf0 on disjoint safe power-of-two inputs. Full source RGB, profile inputs, count, format and masked x87 CW form the key; original fresh allocation and initialized node bytes/power outputs are retained. No numerical replacement, other modes, arbitrary malformed/exceptional inputs, original allocator internals or whole-engine equivalence. This is a native policy over the existing RS.actor-palette-builder-providers anchors, not discovery or reconstruction of an original cache.",
+      "original": [],
+      "documents": [
+        "research/runtime/map-load-performance-20261125.md"
+      ],
+      "implementation": [
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/observer.c"
+      ],
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "NP.palette-build-cache.feature-integration-20261125",
+        "NP.palette-build-cache.combined-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope",
+      "remaining_gaps": [
+        "Original allocator internals and arbitrary exceptional/nonfinite profiles remain outside the cache acceptance claim; aliasing and unmasked exceptions take the original path. No floating-status/condition-flag identity outside the C caller ABI is claimed.",
+        "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run."
       ]
     }
   ],
@@ -450101,6 +450146,44 @@
           "equals": 1045
         }
       ]
+    },
+    {
+      "id": "NP.palette-build-cache.feature-integration-20261125",
+      "kind": "native_integration",
+      "scope": "256 four-constructor complete allocation comparisons plus bounded actual native-only fresh-map, save/load and two original restarts; normal Quit/final-frame/hardware and whole-engine equivalence excluded.",
+      "record": "research/runtime/map-load-performance-20261125/feature-acceptance02.json",
+      "sha256": "4b470e34ce2655c973d4bfc28b0ef204f76a96ac2e8f0acea5371b8b79e612c3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.palette-build-cache.combined-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh combined-tree bounded four-constructor cache controls and actual native-only fresh entry, Save/Load, three fresh post-load sources and two original restarts. No normal Quit, final pixels/scanout, hardware or whole-player equivalence.",
+      "record": "research/runtime/map-load-performance-20261125/combined-acceptance01.json",
+      "sha256": "1b81eac43cf6edc68c24d2b8286930e5542e52f6df53127878634e20f4a8b3b1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -487114,6 +487197,24 @@
         "CAPP.offline-20261125",
         "CAPP.combined-offline-20261125"
       ]
+    },
+    {
+      "id": "NP.palette-build-cache.fixture",
+      "scope": "256 complete guarded original constructor allocation controls across four modes, safe counts, RGB555/565, finite profiles and cold/warm/failure/eviction; fresh source/frame baseline for actual original Save/Load and two level restarts. Diagnostic timing excludes final native pixels, normal Quit, scanout and whole-player equivalence.",
+      "level": "headless",
+      "behaviors": [
+        "NP.palette-build-cache"
+      ],
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "evidence": [
+        "NP.palette-build-cache.feature-integration-20261125",
+        "NP.palette-build-cache.combined-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -488941,8 +489042,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-72370e0362ecbfa1ad15b950beca95524bbdca9d8c501099196d7c4d227addf5.json",
-    "sha256": "72370e0362ecbfa1ad15b950beca95524bbdca9d8c501099196d7c4d227addf5"
+    "path": "research/runtime/coverage/source-index-54edb46cf99272a970816ceca9992c7ec431965c2e58456d8c0ed846746ae5bb.json",
+    "sha256": "54edb46cf99272a970816ceca9992c7ec431965c2e58456d8c0ed846746ae5bb"
   },
   "evidence_applicability": [
     {
@@ -488987,7 +489088,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-31dcd2688a10d7b708de62ad823624da4d16d879afc06a151df468ad2c349554.json",
-    "sha256": "31dcd2688a10d7b708de62ad823624da4d16d879afc06a151df468ad2c349554"
+    "path": "research/runtime/coverage/evidence-dependencies-034eb8def70f6f0f2d5fe9e38c83851cde3fe9817c9be9f337b48d65cd820035.json",
+    "sha256": "034eb8def70f6f0f2d5fe9e38c83851cde3fe9817c9be9f337b48d65cd820035"
   }
 }
