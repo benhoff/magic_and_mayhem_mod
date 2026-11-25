@@ -31402,3 +31402,16 @@ proof identities/statuses remain unchanged; broader travel/replay/crash, natural
 conquest, normal Quit and native pixel equivalence are pending. Earlier harness
 failures supply diagnostics only. This grants starter access, not historical
 conquest reconstruction or access to every Celtic region.
+
+### WASD map panning (2026-11-24)
+
+NP.wasd-map-pan adds viewport W/A/S/D aliases for Up/Left/Down/Right in both
+targeted X11 events and the existing Windows polling channel. Target-server
+keymap lookup, press-time mapping, overlapping arrow/letter holds, diagonals,
+repeat and focus/suspension/unbind cleanup pass the [bounded synthetic checks](wasd-map-pan-20261124/input-02.json)
+at DPI1 and DPI1.5. Ctrl/Alt/Meta letter combinations and explicit legacy-policy
+callers retain letter input. Unmodified W now pans instead of selecting the wizard.
+Native menu text entry uses its own widgets. This is authored input policy;
+original map behavior, full gameplay validation, live replacement and older
+shared-input evidence remain independently pending. No existing milestone or
+historical evidence fingerprint is promoted or refreshed.

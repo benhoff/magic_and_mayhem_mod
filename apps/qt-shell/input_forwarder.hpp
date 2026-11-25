@@ -19,6 +19,7 @@ public:
     void setState(InputState* state){release();state_=state;}
     void heartbeat();
     void suspend(bool value){if(value)release();suspended_=value;heartbeat();}
+    void setWasdPanning(bool value){if(value!=wasdPanning_){release();wasdPanning_=value;}}
 protected:
     bool eventFilter(QObject* object,QEvent* event) override;
 private:
@@ -28,5 +29,6 @@ private:
     void modifiers(Qt::KeyboardModifiers modifiers,int key=0);
     GlViewport& viewport_;WindowHost& host_;xcb_window_t target_=0,coordinateWindow_=0;
     QSet<uint8_t> keys_,buttons_;QPoint position_;int wheel_=0;
-    bool suspended_=false;QHash<uint8_t,unsigned> virtualKeys_;InputState* state_=nullptr;
+    bool suspended_=false,wasdPanning_=true;QHash<uint8_t,unsigned> virtualKeys_;InputState* state_=nullptr;
+    QHash<uint8_t,uint8_t> forwardedKeys_;
 };

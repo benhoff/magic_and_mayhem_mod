@@ -27,6 +27,21 @@ WindowHost::WindowHost() {
 }
 WindowHost::~WindowHost(){if(connection_)xcb_disconnect(connection_);}
 bool WindowHost::available() const{return root_ && !xcb_connection_has_error(connection_);}
+uint8_t WindowHost::keycode(xcb_keysym_t symbol) const {
+    if(!available())return 0;
+    const auto* setup=xcb_get_setup(connection_);
+    const auto first=setup->min_keycode;
+    const auto count=unsigned(setup->max_keycode)-first+1;
+    auto* mapping=xcb_get_keyboard_mapping_reply(connection_,xcb_get_keyboard_mapping(connection_,first,uint8_t(count)),nullptr);
+    if(!mapping)return 0;
+    const auto* symbols=xcb_get_keyboard_mapping_keysyms(mapping);
+    uint8_t result=0;
+    for(unsigned i=0;i<count && !result;++i)
+        for(unsigned j=0;j<mapping->keysyms_per_keycode;++j)
+            if(symbols[i*mapping->keysyms_per_keycode+j]==symbol){result=uint8_t(first+i);break;}
+    std::free(mapping);
+    return result;
+}
 QSet<xcb_window_t> WindowHost::windows() const {
     QSet<xcb_window_t> result;
     if(!available())return result;
