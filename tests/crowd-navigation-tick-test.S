@@ -67,6 +67,58 @@ crowd_fixture_invoke:
     ret
 .section .note.GNU-stack,"",@progbits
 .text
+.globl nav_perf_fixture_original
+nav_perf_fixture_original:
+    movl %edi,0xfd62(%esi)
+    ret
+.globl nav_perf_fixture_invoke
+nav_perf_fixture_invoke:
+    pushl %ebp
+    pushl %ebx
+    pushl %esi
+    pushl %edi
+    movl 20(%esp),%eax
+    movl 24(%esp),%edx
+    pushl %edx
+    pushl %eax
+    fninit
+    fld1
+    pcmpeqd %xmm0,%xmm0
+    pxor %xmm1,%xmm1
+    movaps %xmm0,%xmm2
+    movaps %xmm1,%xmm3
+    movaps %xmm0,%xmm4
+    movaps %xmm1,%xmm5
+    movaps %xmm0,%xmm6
+    movaps %xmm1,%xmm7
+    movl $0x6cbb78,%esi
+    movl $0x3456789a,%edi
+    movl $0x11223344,%ecx
+    movl $0x55667788,%edx
+    movl $0x12345678,%ebx
+    movl $0x456789ab,%ebp
+    movl $15,%eax
+    addb $1,%al
+    std
+    stc
+    call *(%esp)
+    pushfl
+    pushal
+    movl 40(%esp),%eax
+    fxsave 48(%eax)
+    movl %esp,%esi
+    movl %eax,%edi
+    movl $9,%ecx
+    cld
+    rep movsl
+    addl $36,%esp
+    addl $8,%esp
+    popl %edi
+    popl %esi
+    popl %ebx
+    popl %ebp
+    ret
+.text
 .globl yield_fixture_original
 yield_fixture_original:
     movl 0x34(%ecx),%eax

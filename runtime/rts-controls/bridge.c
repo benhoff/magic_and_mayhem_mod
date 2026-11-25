@@ -248,6 +248,18 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
     u32 error=GetLastError();
     click_valid=click_released=0;
     if(selection_only){SetLastError(error);return original_key(object,window,message,vk,lp);}
+    /* F11 is reserved only in explicit measurement sessions, including key-up.
+     * Input-only control sessions use these two CPU/counter boundary samples. */
+    if(nav_perf_file&&vk==122&&object==(void*)0x6cbb78&&world()&&owned_thread()&&
+       (message==0x100||message==0x101||message==0x104||message==0x105)){
+        KeyStateFn polling=(KeyStateFn)get((void*)0x5c5290);
+        if(polling(16)>=0&&polling(17)>=0&&polling(18)>=0){
+            if((message==0x100||message==0x104)&&!(lp&0x40000000u)){
+                u32 start[2];if(nav_perf_clock(start))nav_perf_record(5,start);
+            }
+            SetLastError(error);return 1;
+        }
+    }
     if(object!=(void*)0x6cbb78||!world()||!owned_thread()||
        (message!=0x100&&message!=0x104)) {
         if(!world())new_session();
@@ -294,7 +306,7 @@ u32 THIS RtsControlsWorldKeyV1(void* object,u32 window,u32 message,u32 vk,u32 lp
 }
 /* Preserve all eleven original mouse arguments, including modifier words.
  * The first word carries button edge flags; only left selection is extended. */
-static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
+static u32 THIS mouse_impl(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
                       u32 g,u32 h,u32 shift,u32 control,u32 alt) {
     u32 error=GetLastError();
     if(object==(void*)0x689930&&world()&&owned_thread()) {
@@ -337,6 +349,11 @@ static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     if(spreading)crowd_finish(&crowd);
     SetLastError(original_error);return returned;
 }
+static u32 THIS mouse(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,u32 g,u32 h,u32 shift,u32 control,u32 alt) {
+    u32 error=GetLastError(),start[2];int measuring=nav_perf_start(start);SetLastError(error);
+    u32 returned=mouse_impl(object,a,b,c,d,e,f,g,h,shift,control,alt);error=GetLastError();
+    if(measuring)nav_perf_record(2,start);SetLastError(error);return returned;
+}
 static u32 THIS reset_actor(void* actor,u32 slot) {
     u32 error=GetLastError();
     click_valid=click_released=0;
@@ -349,7 +366,7 @@ static int install(void) {
     if(!n)return 1;
     const char mode[]="selection";selection_only=n==9;
     if(selection_only)for(u32 i=0;i<9;++i)if(activation[i]!=mode[i])return 0;
-    if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure())return 0;
+    if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure()||!nav_perf_configure())return 0;
     const struct {u32 at;u8 bytes[8];u32 size;} guards[]={
         {0x46c070,{0x83,0xec,0x14,0x53,0x55,0x56,0x8b,0x74},8},
         {0x4fdad0,{0x81,0xec,0x30,1,0,0,0x53,0x55},8},
@@ -378,32 +395,35 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0},sizes[]={4,4,7,5,5};
-    u32 old[5],restore,total=yield_enabled?5:crowd_enabled?4:3;
-    for(u32 i=0;i<total;++i)if(!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
-        for(u32 j=0;j<i;++j)VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f},sizes[]={4,4,7,5,5,6};
+    u32 old[6],restore,total=6,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled,nav_perf_file&&!nav_perf_control};
+    for(u32 i=0;i<total;++i)if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
+        for(u32 j=0;j<i;++j)if(active[j])VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
         return 0;
     }
     original_key=(KeyFn)previous_key;
     put((void*)sites[0],(u32)&RtsControlsWorldKeyV1);put((void*)sites[1],(u32)&mouse);
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
-    if(crowd_enabled){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
+    if(active[3]){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
     if(yield_enabled){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
+    if(active[5]){*(u8*)sites[5]=0xe9;put((void*)(sites[5]+1),(u32)&nav_perf_sequence_entry-sites[5]-5);*(u8*)(sites[5]+5)=0x90;}
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
-        (!crowd_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
-        (!yield_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5));
+        (!active[3]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
+        (!yield_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
+        (!active[5]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6));
     if(!ok) {
         if(yield_enabled){const u8 bytes[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)sites[4],bytes,5);
             FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5);}
+        if(active[5]){const u8 bytes[]={0x89,0xbe,0x62,0xfd,0,0};copy((void*)sites[5],bytes,6);FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6);}
         put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
-        if(crowd_enabled){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);
+        if(active[3]){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);
             FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5);}
         FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7);
     }
     int restored=1;
-    for(u32 i=0;i<total;++i)if(!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
+    for(u32 i=0;i<total;++i)if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     enabled=ok&&restored;
     key_installed=ok;
     /* Keep the DLL loaded if a protection restore fails after hook publication.
@@ -414,6 +434,6 @@ static int install(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0)crowd_close();
+    if(reason==0){crowd_close();nav_perf_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

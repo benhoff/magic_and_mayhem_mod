@@ -1,0 +1,148 @@
+# Navigation performance and scale validation
+
+This harness measures cost and refuses missing workload coverage. It does not
+establish that navigation succeeds at army scale. The retained checkpoint has
+two selected movers, initially fourteen living actors, and combat elsewhere;
+it is a plumbing smoke fixture, not a stable congestion or scale fixture.
+
+## Reproduce
+
+Use an owned task worktree and its built Qt host. Restore the original-created
+checkpoint and companions as described in [crowd-checkpoint.md](crowd-checkpoint.md).
+Run producers under the local storage policy and reserve 2 GiB for private live
+sessions, or 1 GiB for bounded checks. Use fresh output/report names.
+
+```sh
+python3 tools/test-crowd-navigation.py --original-root /path/to/main \
+  --output working/tests/navigation-controls \
+  --report research/runtime/navigation-controls.json
+python3 tools/benchmark-navigation.py --output working/tests/navigation-kernels \
+  --report research/runtime/navigation-kernels.json
+python3 tools/run-navigation-scale.py --main-root /path/to/main \
+  --shell working/build/qt-shell/mnm-qt-shell \
+  --seed-save working/checkpoint/crowdfixture.sav \
+  --output working/tests/navigation-matrix \
+  --report research/runtime/navigation-matrix.json \
+  --seconds 40 --repeats 2 --population 16 --group-size 2 --groups 1
+```
+
+The last command is expected to refuse this checkpoint's requested population
+and sustained-workload coverage. Exit 0 means the requested performance budget
+passed, 1 means collection/analysis failed, and 2 means complete measurements
+failed a budget or coverage requirement. Reports separately expose collection
+`success`, `performance_pass`, and always-false `large_scale_verified` /
+`gameplay_success_verified`. Preserve failed runs. A successful retry does not
+erase a startup failure or establish reliability.
+
+The runner orders input-only control, original/spread/yield, then reverse-order
+repeats, then input-only control. All arms explicitly pin both navigation options,
+save bytes, executable/DLL, host binary, configuration, controller, template
+configuration, source hashes and exact input sequence. Timing follows actual F11
+markers in settled World state, not launch or load time. The controller drives
+ordinary private X11 input only. Different checkpoints require a reviewed
+controller with calibrated ground destinations. The supplied repeated-click/Stop
+script often exhausts its moving group; it must not qualify sustained activity.
+
+## Instrumentation boundary
+
+`MNM_NAV_PERFORMANCE=1` is opt-in and requires full RTS controls. It composes with
+the existing tick hook; the independent engine-cadence profiler is incompatible.
+The No-CD hash is `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
+Verified stores at `0046b45f` (accepted sequence) and `0046b496` (conditional World
+counter) replay once. Synthetic independent-original thunks compare GPR, flags,
+all 512 FX image bytes, x87, SSE/MXCSR and LastError. FNSAVE/FRSTOR plus explicit
+SSE preservation follows the existing tick contract; local FEX's FXSAVE roundtrip
+does not substitute for the independent-original comparison.
+
+These two recovered store mappings remain owned by the existing
+`NR.engine-cadence-observation` contract. This host diagnostic policy adds no
+new original-function classification or recovered simulation behavior. A draft
+duplicate mapping was removed when scoped accounting correctly required the
+unavailable historical binary inventory; its absence grants no new original
+mapping, original equivalence or whole-corpus validation.
+
+Profiling allocates one 32768 x 96-byte buffer. It performs no per-tick allocation
+or file write. Overflow, foreign thread, failed clocks, missing footer, malformed
+records or invalid measurement markers fail closed. QPC measures navigation
+C-body duration and the entire original-plus-owned mouse callback. These body
+durations exclude the outer CPU-preservation thunk. GetThreadTimes over contiguous
+20-update blocks includes that thunk, all original thread work, rendering/input
+and observer cost. CPU clock quantization is reported; block p99 is not individual
+simulation-update CPU p99. Wall intervals include original pacing. Timer-pair
+calibration measures only two clock calls, not total observer cost.
+
+`MNM_NAV_PERFORMANCE=control` requires navigation/yield off and installs neither
+sequence nor tick hook. Two F11 input markers capture whole-thread CPU, elapsed
+time and counter advancement. This estimates aggregate observer overhead but
+retains the normal RTS bridge and two markers. F11 is consumed only in explicit
+profiling sessions and configured F11 bindings refuse profiling. Public defaults
+do not enable profiling or reserve F11.
+
+## Budgets and coverage
+
+[The authored policy](../../tests/fixtures/navigation-performance-policy.json)
+sets navigation-body p99 <= 1 ms, mouse-callback p99 <= 2 ms, added mean engine
+thread CPU <= 1 ms/update and mean accepted interval <= baseline x 1.02. Observer
+controls have separate 2% cadence / 0.5 ms CPU limits. Require >= 19 advancing
+updates/sec, >= 500 accepted adjacent updates after 20 warmup updates, >= 10 mouse
+callbacks, >= 100 ticks with the requested tracked cohort and >= 25% ticks with
+active tracking. These are initial engineering limits, not demonstrated product
+capacity or statistical significance.
+
+Living population is sampled from bounded readable original actor slots every
+20 accepted boundaries and at markers; unknown samples refuse coverage. Require
+the minimum sampled population, not pool capacity or peak population. Tracking
+counts are observations of pending orders, not evidence that actors are blocked
+or successfully recovering. The current adapter tracks only the latest group;
+requests for multiple simultaneously tracked groups refuse. A timing pass cannot
+certify multi-group gameplay.
+
+The optimized native and actual i386/FEX benchmark exercises 60 authored kernel
+cases across populations 16/64/128/256, cohorts 2/8/16/32, open/overlapping/sparse/
+rejected destinations and synthetic constant-cost providers. It checks provider
+bounds and cross-architecture checksums, with 8 warmup plus 56 measured rounds.
+Batches model all groups, unlike the current adapter. This is useful for algorithm
+cost regression only: it excludes Wine, original path routing, real map geometry,
+thread scheduling and the complete engine.
+
+Before a scale-success claim, obtain stable original-created fixtures for the
+population/cohort/concurrent-group matrix and open, crowded, narrow passage,
+opposing traffic, unreachable-goal and command-burst scenarios. In addition to
+the performance gate, require independently joined blocked-off / recovery-on
+witnesses, arrivals, player-command interruption and no inappropriate yielding.
+Neither cost measurements nor producer appends grant gameplay success.
+
+## Observed limitations
+
+The first matched live collection completed input-only, original and spread arms,
+then refused yielding during load: the menu adapter retired and World markers /
+trace completion were absent. Initial admission succeeded. Cause is unresolved;
+it is retained as a startup failure, not assigned to navigation without proof.
+The completed ~52-second windows observed 18.94 / 19.70 / 19.13 advancing Hz,
+and ~49 / 48 / 48 ms engine-thread CPU per update. This baseline is already near
+the nominal 50 ms interval. Spread recorded only two unchanged plans and its
+cohort soon became inactive. Population fell to 12/13. The small C-body durations
+therefore cannot support an active-navigation or army-scale pass.
+
+The next useful fixture must keep a calibrated group moving, keep population
+stable, and create a confirmed eligible blocked contact. Existing original-goal
+calibration and gameplay recovery gates remain necessary. Existing cost suspects
+are actor capture before the five-tick throttle and continued capture after the
+last tracked order retires. Measure a qualifying active workload before claiming
+an optimization or widening tracked-group ownership.
+
+The shorter yielding retry completed at 19.99 Hz with fourteen sampled living
+actors, but only five tracked ticks (about 1% of its measured window), zero
+provider calls and zero yield appends. It has fewer inputs than the matrix arms
+and cannot substitute into that comparison. Current strict
+[retained-capture analysis](navigation-scale-analysis02-20261125.json) refuses a pass.
+Owner binding was subsequently hardened with an atomic compare/exchange; current
+[bounded checks](navigation-scale-controls05-20261125.json) pass, while historical
+capture hashes retain that native drift. No current live equivalence is inferred.
+
+The quiet final [kernel smoke](navigation-kernel04-20261125.json) completed all
+60 cases on each architecture with equal checksums. Worst observed batches were
+1.19 ms native / 4.07 ms i386/FEX, exceeding the hypothetical 1 ms batch budget
+in some cases. They model multiple groups using synthetic providers, so neither
+number is the cost of one actual navigation tick. Earlier overlapping/failed
+iterations remain retained; no stable tail-latency claim from 56 samples.

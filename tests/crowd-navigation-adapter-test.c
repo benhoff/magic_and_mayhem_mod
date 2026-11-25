@@ -90,6 +90,7 @@ static u32 click(unsigned shift,unsigned control,unsigned alt) {
 }
 static void tick_tests(void);
 static void yield_tests(void);
+static void performance_tests(void);
 int main(void) {
     controls_regression_main();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
@@ -170,6 +171,7 @@ int main(void) {
     CHECK(click(0,0,0)==0xabcdef&&crowd_last_plan.result==MNM_CROWD_SPREAD&&!crowd_file);
     crowd_trace_fail=0;
     tick_tests();
+    performance_tests();
     yield_tests();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
@@ -378,4 +380,42 @@ static void yield_tests(void){
     CHECK(yield_records==64&&crowd_trace_size==bytes);yield_close();
     CHECK(crowd_trace_size==16+64*128+16&&memcmp(crowd_trace_bytes+16+64*128,"MNMEND01",8)==0);
     yield_trace_requested=yield_enabled=0;yield_activation_mode=crowd_activation_mode="";
+}
+
+extern void nav_perf_fixture_original(void),nav_perf_fixture_invoke(void*,void*);
+static void performance_tests(void){
+    const u8 marker[]={0x89,0xbe,0x62,0xfd,0,0},store[]={0xa3,0x30,0x48,0x6c,0};
+    setup();selection_only=0;copy((void*)0x46b45f,marker,6);copy((void*)0x46b496,store,5);
+    perf_requested=1;perf_trace_size=perf_trace_closed=nav_perf_count=nav_perf_owner=nav_perf_failed=nav_perf_foreign=nav_perf_dropped=0;
+    for(u32 i=0;i<6;++i){*(u8*)(0x46b45f+i)^=1;CHECK(!nav_perf_configure());*(u8*)(0x46b45f+i)^=1;}
+    for(u32 i=0;i<5;++i){*(u8*)(0x46b496+i)^=1;CHECK(!nav_perf_configure());*(u8*)(0x46b496+i)^=1;}
+    CHECK(nav_perf_configure()&&nav_perf_count==128&&perf_trace_size==64); /* Calibration buffered. */
+    *(u8*)0x46b465=0xc3;SetLastError(0xabc);
+    nav_perf_fixture_invoke(nav_perf_fixture_original,baseline);
+    nav_perf_fixture_invoke(nav_perf_sequence_entry,observed);
+    CHECK(GetLastError()==0xabc&&get((void*)(0x6cbb78+0xfd62))==0x3456789a);
+    CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    CHECK(nav_perf_count==129&&nav_perf_rows[128][1]==3&&nav_perf_rows[128][19]==4&&nav_perf_owner==1);
+    batch_mode=0;CHECK(click(0,0,0)==0xabcdef&&GetLastError()==0x9090);
+    CHECK(nav_perf_count==130&&nav_perf_rows[129][1]==2&&nav_perf_rows[129][15]>0);
+    u32 start[2];CHECK(nav_perf_start(start));thread_id=2;nav_perf_record(1,start);thread_id=1;
+    CHECK(nav_perf_foreign==1&&nav_perf_count==130);nav_perf_foreign=0;
+    u32 saved=nav_perf_count;nav_perf_count=NAV_PERF_LIMIT;nav_perf_record(1,start);
+    CHECK(nav_perf_dropped==1);nav_perf_count=saved;nav_perf_dropped=0;
+    CHECK(perf_trace_size==64);nav_perf_close();
+    CHECK(!nav_perf_file&&perf_trace_size==64+saved*96+32&&perf_trace_closed==1);
+    CHECK(memcmp(perf_trace_bytes+perf_trace_size-32,"MNMNPEND",8)==0);
+    /* Profiling baseline still installs the common tick hook with navigation off. */
+    copy((void*)0x46b45f,marker,6);copy((void*)0x46b496,store,5);key_installed=0;anchors();activation_mode="1";
+    crowd_activation_mode="";yield_activation_mode="";perf_trace_size=0;nav_perf_count=0;
+    protect_calls=deny_protect=0;CHECK(install()&&!crowd_enabled&&nav_perf_file&&*(u8*)0x46b496==0xe9&&*(u8*)0x46b45f==0xe9);
+    nav_perf_close();
+    copy((void*)0x46b45f,marker,6);copy((void*)0x46b496,store,5);key_installed=0;anchors();
+    activation_mode="1";perf_control_requested=1;perf_trace_size=nav_perf_count=nav_perf_owner=0;
+    protect_calls=0;CHECK(install()&&nav_perf_control&&!crowd_enabled&&*(u8*)0x46b496==0xa3&&*(u8*)0x46b45f==0x89);
+    SetLastError(0x456);CHECK(key((void*)0x6cbb78,0,0x100,122,0)==1&&GetLastError()==0x456&&nav_perf_count==1&&nav_perf_rows[0][1]==5);
+    CHECK(key((void*)0x6cbb78,0,0x101,122,0)==1&&nav_perf_count==1);
+    CHECK(key((void*)0x6cbb78,0,0x100,122,0x40000000)==1&&nav_perf_count==1);
+    nav_perf_close();perf_requested=perf_control_requested=nav_perf_control=0;
+    jump_peer(0x46b496,&crowd_tick_entry); /* Restore the tick fixture for following yield tests. */
 }

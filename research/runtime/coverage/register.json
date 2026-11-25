@@ -77927,7 +77927,7 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Configured campaign RTS shortcut adapter without new UI",
-      "scope": "Opt-in pinned No-CD campaign screen2/mode5 owner/thread admission: configured key/system-key routing,repeat suppression,existing selection/camera/spell helpers,exclusive team edits,Ctrl-left additive extension,slot-reset generations,four camera bookmarks and ordinary move-to-current-cell Stop command production. Full hash/entry/table guards,preflight selection/producer dependencies,DLL lifetime on restore failure and staged numeric mouse preference/config/hash admission and isolated canonical source derivation from an import-extended working install whose original sections remain byte-identical. Synthetic32 API/service peers and PE32/staging checks only; no original body execution,full mouse/target/idle semantics,Quick Battle/multiplayer,transformed wizard,Hold Position,attack-move,live playtest or replacement claim.",
+      "scope": "Opt-in pinned No-CD campaign screen2/mode5 owner/thread admission: configured key/system-key routing,repeat suppression,existing selection/camera/spell helpers,exclusive team edits,Ctrl-left additive extension,slot-reset generations,four camera bookmarks and ordinary move-to-current-cell Stop command production. Full hash/entry/table guards,preflight selection/producer dependencies,DLL lifetime on restore failure and staged numeric mouse preference/config/hash admission and isolated canonical source derivation from an import-extended working install whose original sections remain byte-identical. Synthetic32 API/service peers and PE32/staging checks only; no original body execution,full mouse/target/idle semantics,Quick Battle/multiplayer,transformed wizard,Hold Position,attack-move,live playtest or replacement claim. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -77976,7 +77976,8 @@
         "apps/qt-shell/rts_input_policy.hpp",
         "apps/qt-shell/input_forwarder.cpp",
         "apps/qt-shell/input_forwarder.hpp",
-        "apps/qt-shell/main.cpp"
+        "apps/qt-shell/main.cpp",
+        "runtime/crowd-navigation/performance.h"
       ],
       "evidence": [
         "RTS.controls.synthetic-20261014",
@@ -192703,7 +192704,12 @@
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
         "CROWD.slope-bounded-20261125",
-        "CROWD.fixture-bounded-20261125"
+        "CROWD.fixture-bounded-20261125",
+        "NAVPERF.controls01-20261125",
+        "NAVPERF.controls02-20261125",
+        "NAVPERF.controls03-20261125",
+        "NAVPERF.controls04-20261125",
+        "NAVPERF.controls05-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192718,7 +192724,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion.",
+      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192791,7 +192797,8 @@
         "tests/test-crowd-admission-trace.py",
         "runtime/rts-controls/idle_creatures.h",
         "protocols/include/mnm/idle_creatures_v1.h",
-        "tests/idle-creatures-adapter-test.c"
+        "tests/idle-creatures-adapter-test.c",
+        "runtime/crowd-navigation/performance.h"
       ],
       "evidence": [
         "CROWD.bounded-20261125",
@@ -192829,7 +192836,21 @@
         "CROWD.fixture-on07-20261125",
         "CROWD.fixture-off03-20261125",
         "CROWD.fixture-on08-20261125",
-        "CROWD.fixture-analysis-20261125"
+        "CROWD.fixture-analysis-20261125",
+        "NAVPERF.controls01-20261125",
+        "NAVPERF.controls02-20261125",
+        "NAVPERF.controls03-20261125",
+        "NAVPERF.controls04-20261125",
+        "NAVPERF.smoke01-20261125",
+        "NAVPERF.matrix01-20261125",
+        "NAVPERF.control01-20261125",
+        "NAVPERF.original01-20261125",
+        "NAVPERF.spread01-20261125",
+        "NAVPERF.yield-load-failure01-20261125",
+        "NAVPERF.yield-retry01-20261125",
+        "NAVPERF.analysis-20261125",
+        "NAVPERF.controls05-20261125",
+        "NAVPERF.analysis02-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193450,7 +193471,12 @@
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
         "CROWD.slope-bounded-20261125",
-        "CROWD.fixture-bounded-20261125"
+        "CROWD.fixture-bounded-20261125",
+        "NAVPERF.controls01-20261125",
+        "NAVPERF.controls02-20261125",
+        "NAVPERF.controls03-20261125",
+        "NAVPERF.controls04-20261125",
+        "NAVPERF.controls05-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193465,7 +193491,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded idle-creature yield through original campaign command producer",
-      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion.",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -193539,7 +193565,8 @@
         "tests/test-crowd-admission-trace.py",
         "runtime/rts-controls/idle_creatures.h",
         "protocols/include/mnm/idle_creatures_v1.h",
-        "tests/idle-creatures-adapter-test.c"
+        "tests/idle-creatures-adapter-test.c",
+        "runtime/crowd-navigation/performance.h"
       ],
       "evidence": [
         "CROWD.idle-final-bounded-20261125",
@@ -193571,7 +193598,21 @@
         "CROWD.fixture-on07-20261125",
         "CROWD.fixture-off03-20261125",
         "CROWD.fixture-on08-20261125",
-        "CROWD.fixture-analysis-20261125"
+        "CROWD.fixture-analysis-20261125",
+        "NAVPERF.controls01-20261125",
+        "NAVPERF.controls02-20261125",
+        "NAVPERF.controls03-20261125",
+        "NAVPERF.controls04-20261125",
+        "NAVPERF.smoke01-20261125",
+        "NAVPERF.matrix01-20261125",
+        "NAVPERF.control01-20261125",
+        "NAVPERF.original01-20261125",
+        "NAVPERF.spread01-20261125",
+        "NAVPERF.yield-load-failure01-20261125",
+        "NAVPERF.yield-retry01-20261125",
+        "NAVPERF.analysis-20261125",
+        "NAVPERF.controls05-20261125",
+        "NAVPERF.analysis02-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194622,6 +194663,82 @@
         "Moving attackers/targets, other layers, noncanonical maps and unsupported profiles are refused.",
         "Frozen routes and endpoint allocations do not schedule simultaneous movement or establish improvement."
       ]
+    },
+    {
+      "id": "HOST.navigation-performance",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Bounded composable navigation timing and scale gates",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/navigation-performance.md",
+        "research/runtime/engine-cadence.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/performance.h",
+        "tools/navigation_performance.py",
+        "tools/rts_controls_launch.py",
+        "tools/navigation-scale-controller.py",
+        "tools/run-navigation-scale.py",
+        "tools/benchmark-navigation.py"
+      ],
+      "tests": [
+        "tests/test-navigation-performance.py",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tests/navigation-scale-benchmark.c",
+        "tests/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/rts-controls/bridge.c",
+        "runtime/shadow/win32_min.h",
+        "tools/build-rts-controls.py",
+        "tests/rts-controls-bridge-test.c",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_performance.py",
+        "tests/fixtures/navigation-performance-policy.json",
+        "tests/rts-controls-freestanding32.h",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "tools/test-crowd-navigation.py",
+        "tests/test-navigation-performance.py",
+        "tools/navigation-scale-controller.py",
+        "tools/run-navigation-scale.py",
+        "tools/benchmark-navigation.py"
+      ],
+      "evidence": [
+        "NAVPERF.controls01-20261125",
+        "NAVPERF.controls02-20261125",
+        "NAVPERF.controls03-20261125",
+        "NAVPERF.controls04-20261125",
+        "NAVPERF.kernel01-20261125",
+        "NAVPERF.kernel02-20261125",
+        "NAVPERF.kernel03-20261125",
+        "NAVPERF.kernel04-20261125",
+        "NAVPERF.smoke01-20261125",
+        "NAVPERF.matrix01-20261125",
+        "NAVPERF.control01-20261125",
+        "NAVPERF.original01-20261125",
+        "NAVPERF.spread01-20261125",
+        "NAVPERF.yield-load-failure01-20261125",
+        "NAVPERF.yield-retry01-20261125",
+        "NAVPERF.analysis-20261125",
+        "NAVPERF.controls05-20261125",
+        "NAVPERF.analysis02-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "evidence": [
@@ -447032,6 +447149,287 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NAVPERF.controls01-20261125",
+      "kind": "native_integration",
+      "scope": "Historical bounded profiler iteration; retained exact success/failure and source hashes. controls02 exposes a synthetic test-fixture tick-hook cleanup failure fixed in controls03/04. No current equivalence from historical source hashes.",
+      "record": "research/runtime/navigation-scale-controls01-20261125.json",
+      "sha256": "2a519ccff9a5709215b014c609752d6deffc999bcbf31e7ed07e4aac4ad4bb88",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.controls02-20261125",
+      "kind": "native_integration",
+      "scope": "Historical bounded profiler iteration; retained exact success/failure and source hashes. controls02 exposes a synthetic test-fixture tick-hook cleanup failure fixed in controls03/04. No current equivalence from historical source hashes.",
+      "record": "research/runtime/navigation-scale-controls02-20261125.json",
+      "sha256": "a484360248aa7501f3c98edfecc7c2074bbc408cd1a7d7cd333dbdb503569c9e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.controls03-20261125",
+      "kind": "native_integration",
+      "scope": "Historical bounded profiler iteration; retained exact success/failure and source hashes. controls02 exposes a synthetic test-fixture tick-hook cleanup failure fixed in controls03/04. No current equivalence from historical source hashes.",
+      "record": "research/runtime/navigation-scale-controls03-20261125.json",
+      "sha256": "0b1a8cbc2a4e8f9b979bcaf4f743c48804fcd4054a3271dc457df3a4252c8556",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.controls04-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh current bounded preservation/provider/adapter/PE32 checks; strict performance decoder, budget policy and sustained-workload refusal tests. No live performance or scale promotion.",
+      "record": "research/runtime/navigation-scale-controls04-20261125.json",
+      "sha256": "27af1b032b781c322007eb1e21759c80e63d95205c47d712bfe4215639c606f6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.kernel01-20261125",
+      "kind": "native_integration",
+      "scope": "Optimized native/i386 authored kernel batch smoke only; original providers, Wine and engine performance excluded. Native/i386 compile/launcher failures retained in01/02. Current isolated04 matches checksums; model budget failures remain negative.",
+      "record": "research/runtime/navigation-kernel01-20261125.json",
+      "sha256": "6e38689001c20cae23acb2f9fbea1bbdbf233b9c4b31910a6e9b31edc83afc54",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.kernel02-20261125",
+      "kind": "native_integration",
+      "scope": "Optimized native/i386 authored kernel batch smoke only; original providers, Wine and engine performance excluded. Native/i386 compile/launcher failures retained in01/02. Current isolated04 matches checksums; model budget failures remain negative.",
+      "record": "research/runtime/navigation-kernel02-20261125.json",
+      "sha256": "1828f29d9e74b2c359d3e40331e071c0731d32b6af906c3b6ce63f8b8e22133b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.kernel03-20261125",
+      "kind": "native_integration",
+      "scope": "Optimized native/i386 authored kernel batch smoke only; original providers, Wine and engine performance excluded. Native/i386 compile/launcher failures retained in01/02. Current isolated04 matches checksums; model budget failures remain negative.",
+      "record": "research/runtime/navigation-kernel03-20261125.json",
+      "sha256": "bd4e7e3851dbadfed8d5b3ca5fcb1640f51461db370673f0fe98510413484b96",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.kernel04-20261125",
+      "kind": "native_integration",
+      "scope": "Optimized native/i386 authored kernel batch smoke only; original providers, Wine and engine performance excluded. Native/i386 compile/launcher failures retained in01/02. Current isolated04 matches checksums; model budget failures remain negative.",
+      "record": "research/runtime/navigation-kernel04-20261125.json",
+      "sha256": "f56a7fd6aeecaf5fae0262279ab54bd0aea4f0ea448f2ba9e2c9e408fc29d985",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.smoke01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-profile-smoke01-20261125.json",
+      "sha256": "2787a1b858990f51a71f6d6bc271ceb7c139cb3f8cab01a46681be70158d1c59",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.matrix01-20261125",
+      "kind": "static",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-matrix01-20261125.json",
+      "sha256": "745b1cb7133c6267306bc0a1691bc2d805f710270d842f511dd2d9a59c00280c",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.control01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-matrix01-20261125-case-00-observer-off.json",
+      "sha256": "ea9c9b1b9aef1b959eb97e80f1fb5ccefb9559f6afe4444dc50c3f251f3946de",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.original01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-matrix01-20261125-case-01-original.json",
+      "sha256": "75628bb70cf091bef24b434c932fd7d83032620d7a439bc6fc8d2241996b100c",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.spread01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-matrix01-20261125-case-02-spread.json",
+      "sha256": "0960264202b3f51cf30b1dfd16f25aba7af398bf69ee9655b67ffaaf010f6e8c",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.yield-load-failure01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-matrix01-20261125-case-03-yield.json",
+      "sha256": "c0032323afa4314a71ce5b46d111ad74afd06ca069643ee0c6a3777185bb7a8f",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.yield-retry01-20261125",
+      "kind": "live_observation",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-yield-retry01-20261125.json",
+      "sha256": "2ab41dea5b387eab87784fa538413d9e2e1887aa1dd82029486f219a66f81673",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.analysis-20261125",
+      "kind": "static",
+      "scope": "Retained small-fixture profiler plumbing/negative coverage only. Matrix aborts on yielding load failure; shorter successful retry cannot replace matched input sequence. Sampled populations12..14, mostly inactive cohort and zero native yield appends. Analysis preserves runtime source drift after owner CAS; no performance, scale, recovery or live replacement credit.",
+      "record": "research/runtime/navigation-scale-analysis-20261125.json",
+      "sha256": "9180d0692451e5eefcd574bae823c6b018eed19fa489cca8a1e13cc797659884",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "NAVPERF.controls05-20261125",
+      "kind": "native_integration",
+      "scope": "Final exact-source bounded checks and strict retained-capture analysis; no new original mapping or live performance/scale/gameplay promotion. Controls05 binds the finalized host diagnostic contract; earlier contracts and native drift remain historical.",
+      "record": "research/runtime/navigation-scale-controls05-20261125.json",
+      "sha256": "96794b3f5fabb08f69de57993ef98cbf8283365ac5f784fe3c5c0b83922a1006",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPERF.analysis02-20261125",
+      "kind": "static",
+      "scope": "Final exact-source bounded checks and strict retained-capture analysis; no new original mapping or live performance/scale/gameplay promotion. Controls05 binds the finalized host diagnostic contract; earlier contracts and native drift remain historical.",
+      "record": "research/runtime/navigation-scale-analysis02-20261125.json",
+      "sha256": "75bcd4fb3963b39604d1f9637abbbaaecb63f6d1ff4228ede27a4351d2dbaa99",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483910,6 +484308,28 @@
         "CROWD.fixture-analysis-20261125",
         "INPUT.rts-pan-shortcuts-20261125"
       ]
+    },
+    {
+      "id": "navigation.performance-observation",
+      "level": "live_observation",
+      "scope": "Small original-generated checkpoint restores; two F11 markers bound actual accepted World timing. Original/spread input-only control captures and successful shorter yielding retry coexist with retained failed yielding load. Inactive cohort and falling population refuse scale and active-navigation qualification. No matched performance pass or gameplay recovery.",
+      "behaviors": [
+        "HOST.navigation-performance"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tools/run-navigation-scale.py"
+      ],
+      "evidence": [
+        "NAVPERF.control01-20261125",
+        "NAVPERF.original01-20261125",
+        "NAVPERF.spread01-20261125",
+        "NAVPERF.yield-load-failure01-20261125",
+        "NAVPERF.yield-retry01-20261125",
+        "NAVPERF.analysis-20261125",
+        "NAVPERF.analysis02-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -485737,8 +486157,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c.json",
-    "sha256": "a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c"
+    "path": "research/runtime/coverage/source-index-3f9bfe389cce248acf50e3b5997421a233579475bfc7d8842fc64f1dc6830da4.json",
+    "sha256": "3f9bfe389cce248acf50e3b5997421a233579475bfc7d8842fc64f1dc6830da4"
   },
   "evidence_applicability": [
     {
@@ -485783,7 +486203,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b.json",
-    "sha256": "cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b"
+    "path": "research/runtime/coverage/evidence-dependencies-efeee147e2e0c5be51d7980b684446dee4e08d8cb71a4fffe765096bed948e8f.json",
+    "sha256": "efeee147e2e0c5be51d7980b684446dee4e08d8cb71a4fffe765096bed948e8f"
   }
 }

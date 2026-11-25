@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Ordinary private input and an explicit measured window for the saved fixture."""
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import struct
+import time
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);a=p.parse_args()
+    database=a.output/'control.sqlite3'
+    def state():
+        with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
+    def mark(key,value):
+        with sqlite3.connect(database)as c:
+            c.execute('CREATE TABLE IF NOT EXISTS scenario(key TEXT PRIMARY KEY,value TEXT)')
+            c.execute('INSERT OR REPLACE INTO scenario VALUES(?,?)',(key,json.dumps(value)))
+    def wait(test,seconds):
+        until=time.monotonic()+seconds
+        while time.monotonic()<until:
+            d=state()
+            if test(d):return d
+            if d.get('complete'):raise ValueError('Probe completed before controller')
+            time.sleep(.1)
+        raise ValueError('Controller state deadline')
+    def send(kind,**body):
+        with sqlite3.connect(database)as c:ident=c.execute('INSERT INTO commands(kind,payload)VALUES(?,?)',(kind,json.dumps(body))).lastrowid
+        until=time.monotonic()+15
+        while time.monotonic()<until:
+            with sqlite3.connect(database)as c:r=c.execute('SELECT done,result FROM commands WHERE id=?',(ident,)).fetchone()
+            if r and r[0]:return json.loads(r[1])
+            time.sleep(.05)
+        raise ValueError('Input acknowledgement deadline')
+    def key(code):return send('key',keysym=code)
+    def tick():
+        path=Path(state()['session'])/'channel.bin.gameplay'
+        for _ in range(100):
+            raw=path.read_bytes();again=path.read_bytes()
+            if raw==again and len(raw)==32:
+                w=struct.unpack('<8I',raw)
+                if w[:4]==(0x474d4e4d,0x31535046,1,32)and not w[4]&1 and w[7]==1:return list(w[5:7])
+            time.sleep(.01)
+        raise ValueError('Unstable gameplay counter')
+    status=1
+    try:
+        wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180)
+        send('click',x=550,y=540);send('wait',seconds=2);key(65293)
+        import hashlib
+        expected='01a376955ca32ead238c476d57bde2b608673eacac4a2debd4d7971028b27391'
+        if hashlib.sha256((a.output/'saves/navigation.sav').read_bytes()).hexdigest()!=expected:
+            raise ValueError('Use a dedicated ordinary-input controller for a different checkpoint')
+        def world_ready(d):
+            try:return tick()[1]>0
+            except (OSError,ValueError):return False
+        wait(world_ready,60);mark('checkpoint_sha256',expected);send('click',x=550,y=400)
+        before=tick();send('wait',seconds=1)
+        if tick()!=before:key(32)
+        before=tick();send('wait',seconds=1)
+        if tick()!=before:raise ValueError('Cannot pause fixture preparation')
+        key(50);key(65473);key(44);send('wait',seconds=1);key(44);send('wait',seconds=1)
+        send('click',x=675,y=290,button=3);key(32)
+        send('wait',seconds=1);start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
+        # Fixed input count across arms; wall time remains an observed result.
+        for _ in range(max(1,a.seconds//3)):
+            send('click',x=675,y=290,button=3);send('wait',seconds=1);key(115);send('wait',seconds=1)
+            samples.append(dict(tick=tick(),host_ns=time.monotonic_ns()))
+        send('wait',seconds=1);end=key(65480);final=tick();end_ns=time.monotonic_ns()
+        if initial[0]!=final[0]or final[1]<=initial[1]:raise ValueError('Simulation epoch changed or counter did not advance')
+        mark('measurement',dict(start_clock_ms=start.get('game_clock_ms'),end_clock_ms=end.get('game_clock_ms'),initial=initial,final=final,start_ns=start_ns,end_ns=end_ns,samples=samples,advancing_hz=(final[1]-initial[1])*1e9/(end_ns-start_ns)))
+        mark('complete',True);status=0
+    except Exception as e:mark('error',str(e))
+    finally:
+        try:send('finish')
+        except Exception:pass
+    return status
+
+if __name__=='__main__':raise SystemExit(main())

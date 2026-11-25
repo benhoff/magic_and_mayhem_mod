@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "navigation_body_p99_ms": 1.0,
+  "added_mean_engine_thread_cpu_ms": 1.0,
+  "mean_interval_ratio": 1.02,
+  "observer_interval_ratio": 1.02,
+  "minimum_advancing_hz": 19.0,
+  "minimum_updates": 500,
+  "minimum_tracked_samples": 100,
+  "minimum_tracked_fraction": 0.25,
+  "warmup_updates": 20,
+  "cpu_window_updates": 20,
+  "populations": [
+    16,
+    64,
+    128,
+    256
+  ],
+  "group_sizes": [
+    2,
+    8,
+    16,
+    32
+  ],
+  "simultaneous_groups": [
+    1,
+    4,
+    8
+  ],
+  "mouse_callback_p99_ms": 2.0,
+  "required_scenarios": [
+    "open",
+    "crowded",
+    "narrow-passage",
+    "opposing-traffic",
+    "unreachable",
+    "command-burst"
+  ],
+  "observer_cpu_ms": 0.5
+}
