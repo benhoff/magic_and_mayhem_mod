@@ -289,7 +289,7 @@ public:
         connect(dock,&QDockWidget::visibilityChanged,details,&QPushButton::setChecked);
         if(gl_){
             orderLines_=std::make_unique<OrderLinesOverlay>(*gl_);
-            orderLines_->state=[this](auto generation,auto nonce){return liveMenus_&&!residentTerminal_&&menuStack_->currentWidget()==viewport_?liveMenus_->orderLines(generation,nonce):std::nullopt;};
+            orderLines_->enabled=[this]{return liveMenus_&&!residentTerminal_&&menuStack_->currentWidget()==viewport_&&liveMenus_->orderLinesEnabled();};
             presentation_=std::make_unique<ViewportPresentation>(*this,*gl_,presentation);
             presentation_->gameplayProgress=[this]{return liveMenus_?liveMenus_->gameplayProgress():std::nullopt;};
             presentation_->creatureHover=[this]{return liveMenus_?liveMenus_->creatureHover():std::nullopt;};
@@ -523,12 +523,13 @@ private:
                 const auto directory=QFileInfo(commandPath).dir();
                 residentWorldReport_=directory.filePath("resident-world-report.json");
                 if(resident && qEnvironmentVariableIntValue("MNM_WORLD_SNAPSHOT")==1){
-                    try{renderWorker_=std::make_unique<NativeRenderWorker>(*gl_,directory.filePath("world-continuous.bin"),directory.filePath("game"),residentWorldReport_);}
+                    try{renderWorker_=std::make_unique<NativeRenderWorker>(*gl_,directory.filePath("world-continuous.bin"),directory.filePath("game"),residentWorldReport_,directory.filePath("channel.bin.orders"));}
                     catch(const std::exception& e){statusBar()->showMessage(e.what());return false;}
                     if(qEnvironmentVariableIntValue("MNM_RESIDENT_PENDING_CPU_TEST")==1&&qEnvironmentVariableIntValue("MNM_RESIDENT_RESTART_TEST")==1){
                         pendingCpuFault_=std::make_shared<PendingCpuFaultTest>(commandPath,session);
                         renderWorker_->cpuReadQueued=[fault=pendingCpuFault_](const auto& command,const auto& result){fault->observe(command,result);};
                     }else pendingCpuFault_.reset();
+                    renderWorker_->orderLinesPresented=[this](auto frame){if(orderLines_)orderLines_->setFrame(std::move(frame));};
                     renderWorker_->framePresented=presented;
                     // Repeated copied status does not re-run widget transitions.
                     renderWorker_->stateChanged=[this,stateChanged](auto state){if(state!=lastRenderState_){lastRenderState_=state;stateChanged(state);}};

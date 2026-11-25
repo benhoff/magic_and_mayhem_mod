@@ -1,20 +1,28 @@
 #pragma once
 #include "../../protocols/include/mnm/order_lines_v2.h"
-#include <QElapsedTimer>
 #include <QFile>
 #include <QPoint>
 #include <QRect>
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <vector>
 struct OrderLine {std::uint32_t slot=0,kind=0;QPoint from,to;};
-struct OrderLines {std::uint32_t sequence=0,tick=0;QSize canvas;QRect viewport;std::array<std::uint32_t,14> camera{};std::vector<OrderLine> lines;};
-// Session-side wire decoder. Presentation sees only owned coordinates/kinds.
+struct OrderLines {std::uint32_t sequence=0,tick=0;std::uint64_t generation=0,nonce=0;QSize canvas;QRect viewport;std::array<std::uint32_t,14> camera{};std::vector<OrderLine> lines;};
+using OrderLinesSnapshot=std::shared_ptr<const OrderLines>;
+// Exact-frame wire decoder. Time is not a validity condition for immutable frames.
 class OrderLinesChannel {
 public:
  ~OrderLinesChannel(){close();}
- void close(){if(words_)file_.unmap(reinterpret_cast<uchar*>(words_));words_=nullptr;file_.close();sequence_.fill(0);for(auto& clock:publication_)clock.invalidate();}
+ void close(){if(words_)file_.unmap(reinterpret_cast<uchar*>(words_));words_=nullptr;file_.close();}
+ bool isOpen() const{return words_!=nullptr;}
+ bool open(const QString& path){
+  close();file_.setFileName(path);
+  if(!file_.open(QIODevice::ReadOnly)||file_.size()!=MNM_ORDER_FRAMES_BYTES){close();return false;}
+  words_=reinterpret_cast<std::uint32_t*>(file_.map(0,MNM_ORDER_FRAMES_BYTES));
+  if(!words_||!mnm_order_frames_header(words_)){close();return false;}return true;
+ }
  bool create(const QString& path){
   close();file_.setFileName(path);if(!file_.open(QIODevice::ReadWrite|QIODevice::Truncate))return false;
   std::array<std::uint32_t,MNM_ORDER_FRAMES_WORDS> initial{};
@@ -42,7 +50,7 @@ public:
   for(unsigned i=28;i<31;++i)if(data[i])return {};
   for(unsigned i=0;i<4;++i)if(data[5+i]!=data[9+i])return {};
   if(data[13]>3||data[20]!=data[7]-data[5]||data[21]!=data[8]-data[6])return {};
-  OrderLines out;out.sequence=seq;out.tick=data[1];out.canvas=QSize(int(data[3]),int(data[4]));
+  OrderLines out;out.generation=generation;out.nonce=nonce;out.sequence=seq;out.tick=data[1];out.canvas=QSize(int(data[3]),int(data[4]));
   out.viewport=QRect(int(data[5]),int(data[6]),int(data[7]-data[5]),int(data[8]-data[6]));
   for(unsigned i=0;i<14;++i)out.camera[i]=data[9+i];
   std::array<bool,256> seen{};
@@ -54,11 +62,8 @@ public:
    seen[r[0]-1]=true;out.lines.push_back({r[0],r[1],{signedWord(r[2]),signedWord(r[3])},{signedWord(r[4]),signedWord(r[5])}});
   }
   for(unsigned i=31+data[2]*6;i<data.size();++i)if(data[i])return {};
-  if(seq!=sequence_[slot]){sequence_[slot]=seq;publication_[slot].restart();}
-  if(!publication_[slot].isValid()||publication_[slot].elapsed()>250)return {};
   return out;
  }
 private:
  QFile file_;std::uint32_t* words_=nullptr;
- mutable std::array<std::uint32_t,MNM_ORDER_FRAMES_SLOTS> sequence_{};mutable std::array<QElapsedTimer,MNM_ORDER_FRAMES_SLOTS> publication_;
 };

@@ -32344,3 +32344,16 @@ isolated-original results do not promote live acceptance or equivalence. Existin
 shared-source fingerprints/statuses remain historical; current live Realm Options
 end-to-end validation and actual-user save corpus compatibility remain pending.
 See [contract and evidence](save-screen-details.md#campaign-map-options-entry-2026-11-25).
+
+
+
+### Frame-owned order lines remove expiry/reuse flicker (2026-11-25)
+
+`HOST.creature-order-lines` now copies matching numeric observation at completed
+PRESENT and carries immutable order metadata with its image through export/GUI
+pickup. Same-World replay reuses that copy; paint performs no ring read and no
+250ms expiry. Held-image/ring-overwrite tests and the real two-lease metadata
+handoff cover this host lifetime boundary; no original engine or V2 wire bytes
+change. New images with missing/empty/invalid metadata and inactive sessions
+still clear/hide. Shared parent renderer/observer proof retains historical hashes
+and pending source drift; live visibility/pose/elevation remains unvalidated.

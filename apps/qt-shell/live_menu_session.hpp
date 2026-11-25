@@ -72,9 +72,7 @@ public:
     std::optional<IdleCreatures> idleCreatures() const {
         return active_&&inBattle_&&!mediaActive_&&!quitting_?idleCreatures_.read():std::nullopt;
     }
-    std::optional<OrderLines> orderLines(std::uint64_t generation,std::uint64_t nonce) const {
-        return active_&&inBattle_&&!mediaActive_&&!quitting_?orderLines_.read(generation,nonce):std::nullopt;
-    }
+    bool orderLinesEnabled() const {return active_&&inBattle_&&!mediaActive_&&!quitting_;}
     bool findNextIdleCreature(){
         return active_&&inBattle_&&!mediaActive_&&!quitting_&&idleCreatures_.findNext();
     }
