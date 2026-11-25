@@ -6957,17 +6957,19 @@
       "subsystem": "runtime_and_hosting",
       "kind": "native_policy",
       "title": "Qt input forwarding and wire state",
-      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Selected channels/adapters and ownership; full subsystem replacement and current live equivalence remain unclaimed. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Full RTS sessions reserve configured action/spell WASD chords before camera aliases, using hash-admitted staged configuration; default S reaches Stop. Exact modifiers, press-time mapping and policy-change releases have focused Qt/X11 checks. Selection-only/disabled controls preserve WASD panning. Live polling delivery is a bounded observation, not active-yield interruption or whole-input equivalence.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/qt-input-forwarding.md"
+        "research/runtime/qt-input-forwarding.md",
+        "research/runtime/crowd-checkpoint.md"
       ],
       "implementation": [
         "apps/qt-shell/input_forwarder.cpp",
         "apps/qt-shell/input_forwarder.hpp",
         "apps/qt-shell/input_state.cpp",
-        "apps/qt-shell/input_state.hpp"
+        "apps/qt-shell/input_state.hpp",
+        "apps/qt-shell/rts_input_policy.hpp"
       ],
       "tests": [
         "tests/qt-input-test.cpp"
@@ -6981,7 +6983,12 @@
         "HOST.native-command-default.synthetic-20261006",
         "HOST.command-refusal.native-20261006",
         "HOST.fullscreen-native-commit.native-20261007",
-        "HOST.fullscreen-native-commit.final-native-20261007"
+        "HOST.fullscreen-native-commit.final-native-20261007",
+        "INPUT.rts-pan-shortcuts-20261125",
+        "CROWD.fixture-on06-20261125",
+        "CROWD.fixture-on08-20261125",
+        "CROWD.fixture-analysis-20261125",
+        "INPUT.rts-pan-combined-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -6989,7 +6996,11 @@
         "comparison": "none",
         "integration": "none",
         "replacement": "none"
-      }
+      },
+      "validation_dependencies": [
+        "apps/qt-shell/main.cpp",
+        "patches/rts-controls.json"
+      ]
     },
     {
       "id": "HOST.media",
@@ -77920,7 +77931,8 @@
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/rts-controls.md"
+        "research/runtime/rts-controls.md",
+        "research/runtime/crowd-checkpoint.md"
       ],
       "implementation": [
         "runtime/rts-controls/bridge.c",
@@ -77932,7 +77944,8 @@
       "tests": [
         "tests/rts-controls-bridge-test.c",
         "tests/test-rts-controls-config.py",
-        "tools/test-rts-controls.py"
+        "tools/test-rts-controls.py",
+        "tests/qt-input-test.cpp"
       ],
       "validation_dependencies": [
         "game/input/rts_controls.c",
@@ -77959,7 +77972,11 @@
         "runtime/crowd-navigation/yield_trace.h",
         "runtime/crowd-navigation/admission.h",
         "runtime/rts-controls/idle_creatures.h",
-        "protocols/include/mnm/idle_creatures_v1.h"
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "apps/qt-shell/rts_input_policy.hpp",
+        "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp"
       ],
       "evidence": [
         "RTS.controls.synthetic-20261014",
@@ -77968,7 +77985,12 @@
         "RTS.controls.current-launchers-synthetic-20261014",
         "RTS.controls.pixel-launchers-synthetic-20261014",
         "RTS.controls.pixel-launchers-scenario-synthetic-20261014",
-        "RTS.controls.commit-synthetic-20261015"
+        "RTS.controls.commit-synthetic-20261015",
+        "INPUT.rts-pan-shortcuts-20261125",
+        "CROWD.fixture-on06-20261125",
+        "CROWD.fixture-on08-20261125",
+        "CROWD.fixture-analysis-20261125",
+        "INPUT.rts-pan-combined-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192680,7 +192702,8 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.slope-bounded-20261125"
+        "CROWD.slope-bounded-20261125",
+        "CROWD.fixture-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192695,11 +192718,12 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified.",
+      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans. Original cohort destinations may have different Z values on slopes; each candidate preserves its own actor's original destination Z, with existing XY radius, full-volume conflict and provider checks. No newly inferred vertical path or cross-layer sidestep. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/crowd-navigation.md"
+        "research/runtime/crowd-navigation.md",
+        "research/runtime/crowd-checkpoint.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/adapter.h",
@@ -192792,7 +192816,20 @@
         "CROWD.doorway-on06-20261125",
         "CROWD.doorway-on07-20261125",
         "CROWD.doorway-off02-20261125",
-        "CROWD.doorway-analysis-20261125"
+        "CROWD.doorway-analysis-20261125",
+        "CROWD.fixture-bounded-20261125",
+        "CROWD.fixture-prepare01-20261125",
+        "CROWD.fixture-prepare02-20261125",
+        "CROWD.fixture-on01-20261125",
+        "CROWD.fixture-on02-20261125",
+        "CROWD.fixture-on03-20261125",
+        "CROWD.fixture-on04-20261125",
+        "CROWD.fixture-on05-20261125",
+        "CROWD.fixture-on06-20261125",
+        "CROWD.fixture-on07-20261125",
+        "CROWD.fixture-off03-20261125",
+        "CROWD.fixture-on08-20261125",
+        "CROWD.fixture-analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193412,7 +193449,8 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.slope-bounded-20261125"
+        "CROWD.slope-bounded-20261125",
+        "CROWD.fixture-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193427,11 +193465,12 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded idle-creature yield through original campaign command producer",
-      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified.",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
-        "research/runtime/idle-yield.md"
+        "research/runtime/idle-yield.md",
+        "research/runtime/crowd-checkpoint.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/yield.h",
@@ -193519,7 +193558,20 @@
         "CROWD.doorway-on06-20261125",
         "CROWD.doorway-on07-20261125",
         "CROWD.doorway-off02-20261125",
-        "CROWD.doorway-analysis-20261125"
+        "CROWD.doorway-analysis-20261125",
+        "CROWD.fixture-bounded-20261125",
+        "CROWD.fixture-prepare01-20261125",
+        "CROWD.fixture-prepare02-20261125",
+        "CROWD.fixture-on01-20261125",
+        "CROWD.fixture-on02-20261125",
+        "CROWD.fixture-on03-20261125",
+        "CROWD.fixture-on04-20261125",
+        "CROWD.fixture-on05-20261125",
+        "CROWD.fixture-on06-20261125",
+        "CROWD.fixture-on07-20261125",
+        "CROWD.fixture-off03-20261125",
+        "CROWD.fixture-on08-20261125",
+        "CROWD.fixture-analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -446627,6 +446679,359 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CROWD.fixture-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh bounded native/sanitizer/i386 policy, adapter input-only prefix flush/no duplicate/footer/write refusal, unchanged original helpers and producer on authored map, CPU/FX and existing controls, PE32/staging and strict decoder/recovery controls. No live recovery claim.",
+      "record": "research/runtime/crowd-fixture-bounded02-20261125.json",
+      "sha256": "277abff5974923035e49237dc0d0974117b4b9b332d68af0de07886a0ba17344",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "INPUT.rts-pan-shortcuts-20261125",
+      "kind": "native_integration",
+      "scope": "Native Qt/X11 input at normal/1.5 DPI: configured action/spell WASD chords before camera aliases, hash refusal, exact Shift, repeat/held mapping and policy-change cleanup. Fresh owned clang host build; no original engine execution in this check.",
+      "record": "research/runtime/crowd-fixture-input-20261125.json",
+      "sha256": "c9d9091473cccfb0474122372d27048b946a8000c2e3b0d6b6de68d9bd384755",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.fixture-prepare01-20261125",
+      "kind": "live_observation",
+      "scope": "Original private Save UI exploration and retained practice checkpoint. Rooftop orders and later combat; not a congestion fixture.",
+      "record": "research/runtime/crowd-fixture-prepare01-20261125.json",
+      "sha256": "b57c5161f295137ea8dc77cb9d9a9dcf73b6e549a4a313eb20e006cdba42fdd8",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-prepare02-20261125",
+      "kind": "live_observation",
+      "scope": "Original-created crowdfixture.sav plus companions, paused group preparation. Follow-up click chose rooftop; checkpoint creation is separate from navigation benefit.",
+      "record": "research/runtime/crowd-fixture-prepare02-20261125.json",
+      "sha256": "3771796423f05f549f8a5b9e22164721b112d1af9ce199fe4b40081137eeae93",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on01-20261125",
+      "kind": "live_observation",
+      "scope": "Fresh checkpoint restore, group19/20; intended floor crossing actually selected upper roof. No eligible contact or native yield.",
+      "record": "research/runtime/crowd-fixture-on01-20261125.json",
+      "sha256": "9b58e9588e3b7d2e1be303fd4ac770ffe9f8c0bbf07a99e0f944d2258e21d52f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on02-20261125",
+      "kind": "live_observation",
+      "scope": "Fresh checkpoint restore, PageDown preparation; all attempted input refused at picking class2. No admitted crossing; input-domain failure, not pathfinding evidence.",
+      "record": "research/runtime/crowd-fixture-on02-20261125.json",
+      "sha256": "93944f81c5adfc64df5f0650c284e1466f186649fe2786e5375bac6114f794d6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on03-20261125",
+      "kind": "live_observation",
+      "scope": "Checkpoint restored; sandboxed external X11 client failed before crossing. Setup failure, no navigation outcome.",
+      "record": "research/runtime/crowd-fixture-on03-20261125.json",
+      "sha256": "46809128002aa3dc75062434b734ee94c72224a182f9ee65f9b8c7a4a9de6458",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on04-20261125",
+      "kind": "live_observation",
+      "scope": "Temporary server-pointer query disagreed at first Main click, before a world run. This requirement was removed; it does not describe the production game-input path.",
+      "record": "research/runtime/crowd-fixture-on04-20261125.json",
+      "sha256": "0ceead7f9d4d5eb7cc5e11baf9860ed686c7e5c23429694c4673020823f234e6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on05-20261125",
+      "kind": "live_observation",
+      "scope": "Checkpoint restore and original camera rotation. Right click refused at picking class2; no admitted ground plan.",
+      "record": "research/runtime/crowd-fixture-on05-20261125.json",
+      "sha256": "4e09c293e6baaebcbdc53ebadbd1daea9765dceea735a474b46f16148d2d4071",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on06-20261125",
+      "kind": "live_observation",
+      "scope": "Fresh owned corrected host; actual input wire S held/released without Down. Paused ground/roof calibration produces completed plan-only trace; zero world samples is expected, not movement failure.",
+      "record": "research/runtime/crowd-fixture-on06-20261125.json",
+      "sha256": "faf756b668280f9e916179b22e2bf6e08fbb4203cd8296f33ed8616428006335",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on07-20261125",
+      "kind": "live_observation",
+      "scope": "Yield-on calibrated view2 floor crossing, two unchanged plans,26 moved/two arrived samples; zero eligible idle outsiders and no sidestep append. Original displacement alone is not native yielding.",
+      "record": "research/runtime/crowd-fixture-on07-20261125.json",
+      "sha256": "01ba6d447b259e9d9313fd0b6bf51816472f5ab32aadbd2d204113e30ad8a574",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-off03-20261125",
+      "kind": "live_observation",
+      "scope": "Matched yield-off saved state, sources, host, ordinary-input script and template configuration; same two arrivals and zero qualifying idle contact. No congestion or yielding-benefit claim.",
+      "record": "research/runtime/crowd-fixture-off03-20261125.json",
+      "sha256": "df550fbda78c74119a82d14f88ea55337c41ce04f577bf777434712ab2399d31",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-on08-20261125",
+      "kind": "live_observation",
+      "scope": "Actual Stop during two admitted moving group orders: two replacement samples and later GP idle at replacement destinations. No native yield occurred, so active sidestep interruption remains unverified.",
+      "record": "research/runtime/crowd-fixture-on08-20261125.json",
+      "sha256": "e43045a6247e856e0b9482c18c9a0d107b474875933a30073616f93df3e1f1fd",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.fixture-analysis-20261125",
+      "kind": "static",
+      "scope": "Current strict retained-data analysis: repeatable original checkpoint and exact A/B identities, floor-goal calibration, live S polling and two moving-order replacements. Both arms have zero eligible outsider contact; fixture congestion readiness, recovery benefit and active-yield interruption remain false. Reproduction script retained.",
+      "record": "research/runtime/crowd-fixture-analysis-20261125.json",
+      "sha256": "dc95538bb70e3ffe414d29ce60c102a1170a25a87c165dcbecee5126fc397d4a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/repeatable_checkpoint_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/input_polling_stop_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/stop_order_replacement_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/fixture_ready_for_congestion",
+          "equals": false
+        },
+        {
+          "pointer": "/movement_recovery_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/active_yield_interruption_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "INPUT.rts-pan-combined-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh combined-tree normal/1.5 DPI Qt/X11 configured chord routing and cleanup; current host rebuilt after incoming frame-owned order-line and load-details changes. Native navigation source closure is unchanged. No active-yield or whole-input live equivalence claim.",
+      "record": "research/runtime/crowd-fixture-input-combined-20261125.json",
+      "sha256": "25e80f1610b2b4898c0660b34ffb89d157331d41138dd81d29cb77b4b5807828",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483220,7 +483625,8 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.slope-bounded-20261125"
+        "CROWD.slope-bounded-20261125",
+        "CROWD.fixture-bounded-20261125"
       ]
     },
     {
@@ -483368,7 +483774,8 @@
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
-        "CROWD.slope-bounded-20261125"
+        "CROWD.slope-bounded-20261125",
+        "CROWD.fixture-bounded-20261125"
       ]
     },
     {
@@ -483472,6 +483879,36 @@
         "CGEOM.combined-native-replay-20261125",
         "CGEOM.combined-native-replay-sanitized-20261125",
         "CGEOM.combined-controls-20261125"
+      ]
+    },
+    {
+      "id": "navigation.crowd-checkpoint-observation",
+      "level": "live_observation",
+      "scope": "Original-generated fixed roles/group save restored in independent processes; original input calibration and floor-goal admission before ordinary crossing. Two movers19/20 and idle blocker1. Current on/off crossing resolves with zero eligible idle contact; no qualified congestion/recovery or active-yield interruption. Stop observation is moving-order replacement only.",
+      "behaviors": [
+        "HOST.crowd-navigation",
+        "HOST.crowd-idle-yield",
+        "HOST.input",
+        "HOST.rts-controls"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/qt-input-test.cpp"
+      ],
+      "evidence": [
+        "CROWD.fixture-prepare01-20261125",
+        "CROWD.fixture-prepare02-20261125",
+        "CROWD.fixture-on01-20261125",
+        "CROWD.fixture-on02-20261125",
+        "CROWD.fixture-on03-20261125",
+        "CROWD.fixture-on04-20261125",
+        "CROWD.fixture-on05-20261125",
+        "CROWD.fixture-on06-20261125",
+        "CROWD.fixture-on07-20261125",
+        "CROWD.fixture-off03-20261125",
+        "CROWD.fixture-on08-20261125",
+        "CROWD.fixture-analysis-20261125",
+        "INPUT.rts-pan-shortcuts-20261125"
       ]
     }
   ],
@@ -485300,8 +485737,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0232f06b51832aa1a928013d521c52cac90a6d267fd2d2144f71419ac3cc24b3.json",
-    "sha256": "0232f06b51832aa1a928013d521c52cac90a6d267fd2d2144f71419ac3cc24b3"
+    "path": "research/runtime/coverage/source-index-a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c.json",
+    "sha256": "a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c"
   },
   "evidence_applicability": [
     {
@@ -485346,7 +485783,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8ad8458319199146b30eb38253637ed0809a7009bc1adf87a84eabaf029808a6.json",
-    "sha256": "8ad8458319199146b30eb38253637ed0809a7009bc1adf87a84eabaf029808a6"
+    "path": "research/runtime/coverage/evidence-dependencies-cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b.json",
+    "sha256": "cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b"
   }
 }

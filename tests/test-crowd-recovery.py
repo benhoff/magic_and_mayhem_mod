@@ -34,6 +34,10 @@ class Recovery(unittest.TestCase):
                 row=list(g[1]);row[8 if mutate=='death' else 6]=0;g[1]=tuple(row)
             with self.subTest(mutate=mutate):self.assertFalse(summarize(n,y,g)['movement_recovery_verified'])
 
+    def test_unfinished_prefix_never_establishes_recovery(self):
+        n,y,g=self.fixture();n['completed']=False
+        with self.assertRaises(ValueError):summarize(n,y,g)
+
     def test_busy_and_same_group_are_not_idle_outsiders(self):
         nav,y,gp=self.fixture();nav['rows'][1]['occupant']['idle']=False
         self.assertEqual(summarize(nav,y,gp)['idle_outside_group_contacts'],0)

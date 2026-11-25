@@ -3,6 +3,8 @@ from collections import Counter
 
 
 def summarize(navigation, yielding, gameplay):
+    if navigation.get('completed') is False:
+        raise ValueError('An unfinished navigation prefix cannot establish recovery')
     groups={}
     for row in navigation['rows']:
         if row['kind']=='plan':groups.setdefault((row['session'],row['order']),{})[row['slot']]=row

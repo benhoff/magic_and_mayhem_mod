@@ -1,5 +1,6 @@
 #include "gl_viewport.hpp"
 #include "input_forwarder.hpp"
+#include "rts_input_policy.hpp"
 #include <QApplication>
 #include <QFocusEvent>
 #include <QKeyEvent>
@@ -216,6 +217,47 @@ int main(int argc,char** argv){
         require(events().size()==1&&!(stateKey(40)&0x80000000u),"Suspension must stop panning");input.suspend(false);
         panEvent(QEvent::KeyPress,Qt::Key_A,38);events();input.setTarget(0);
         require(events().size()==1&&!(stateKey(37)&0x80000000u),"Unbinding must stop panning");input.setTarget(panTarget);
+        // Use an admitted configuration, including custom chords, rather than
+        // hardcoding Stop's default letter into the input forwarder.
+        QTemporaryDir policyDirectory;
+        auto savePolicy=[&](const QJsonObject& controls,const QString& mode="1",bool enabled=true){
+            const auto bytes=QJsonDocument(controls).toJson();
+            QFile config(policyDirectory.filePath("rts-controls.json"));require(config.open(QIODevice::WriteOnly),"Write staged controls");require(config.write(bytes)==bytes.size(),"Write all staged controls");config.close();
+            QFile manifest(policyDirectory.filePath("manifest.json"));require(manifest.open(QIODevice::WriteOnly),"Write input manifest");
+            const auto metadata=QJsonDocument(QJsonObject{{"rts_controls",enabled},{"rts_controls_mode",mode},
+                {"rts_controls_config_sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())}}).toJson();
+            require(manifest.write(metadata)==metadata.size(),"Write all input manifest");
+        };
+        const QJsonObject defaultControls{{"schema",1},{"bindings",QJsonObject{{"stop","S"},{"wizard","F1"}}},
+            {"spell_slots",QJsonObject{{"Alt+W",1}}}};
+        QSet<int> reserved;QString policyError;savePolicy(defaultControls);
+        require(loadRtsPanReservations(policyDirectory.path(),reserved,&policyError)&&reserved==QSet<int>{panChord(Qt::Key_S,Qt::NoModifier)},"Default Stop alone reserves plain S");
+        input.setReservedPanChords(reserved);events();
+        panEvent(QEvent::KeyPress,Qt::Key_S,39);
+        require((stateKey(83)&0x80000000u)&&!(stateKey(40)&0x80000000u),"Stop must publish S without Down");
+        panEvent(QEvent::KeyRelease,Qt::Key_S,39);
+        const auto stopEdges=events();require(stopEdges.size()==2&&stopEdges[0].detail==39&&stopEdges[1].detail==39,"Stop must reach original X11 window as S");
+        panEvent(QEvent::KeyPress,Qt::Key_W,25);require(stateKey(38)&0x80000000u,"Unreserved W still pans");events();
+        input.setReservedPanChords({panChord(Qt::Key_W,Qt::ShiftModifier),panChord(Qt::Key_A,Qt::NoModifier)});
+        const auto policyRelease=events();require(policyRelease.size()==1&&(policyRelease[0].response_type&0x7f)==XCB_KEY_RELEASE&&!(stateKey(38)&0x80000000u),"Policy replacement releases old mapping");
+        panEvent(QEvent::KeyRelease,Qt::Key_W,25);require(events().empty(),"Physical release after policy replacement is harmless");
+        savePolicy(QJsonObject{{"schema",1},{"bindings",QJsonObject{{"stop","Shift+W"},{"focus","Ctrl+D"}}},
+            {"spell_slots",QJsonObject{{"A",0},{"Alt+S",1}}}});
+        require(loadRtsPanReservations(policyDirectory.path(),reserved,&policyError)&&reserved==QSet<int>{panChord(Qt::Key_W,Qt::ShiftModifier),panChord(Qt::Key_A,Qt::NoModifier)},"Custom action and spell chords reserve exact modifiers");
+        input.setReservedPanChords(reserved);
+        panEvent(QEvent::KeyPress,Qt::Key_W,25,Qt::ShiftModifier);
+        require((stateKey(87)&0x80000000u)&&!(stateKey(38)&0x80000000u),"Configured Shift+W retains shortcut");
+        panEvent(QEvent::KeyPress,Qt::Key_W,25,Qt::NoModifier,true);
+        panEvent(QEvent::KeyRelease,Qt::Key_W,25);
+        const auto customEdges=events();require(customEdges.size()==3&&customEdges[0].detail==25&&customEdges[1].detail==25&&customEdges[2].detail==25,"Shortcut repeat and release preserve press-time mapping after Shift changes");
+        panEvent(QEvent::KeyPress,Qt::Key_W,25);require(stateKey(38)&0x80000000u,"Unbound plain W still pans under Shift+W shortcut");
+        panEvent(QEvent::KeyRelease,Qt::Key_W,25);events();
+        for(const auto& mode:{QString("selection"),QString("disabled")}){
+            savePolicy(defaultControls,mode,mode!="disabled");
+            require(loadRtsPanReservations(policyDirectory.path(),reserved,&policyError)&&reserved.isEmpty(),"Selection-only and disabled controls retain WASD aliases");
+        }
+        savePolicy(defaultControls);QFile tampered(policyDirectory.filePath("rts-controls.json"));require(tampered.open(QIODevice::Append)&&tampered.write(" ")==1,"Tamper staged policy");tampered.close();
+        reserved={123};require(!loadRtsPanReservations(policyDirectory.path(),reserved,&policyError)&&reserved==QSet<int>{123}&&!policyError.isEmpty(),"Unadmitted config bytes refuse without partial policy replacement");
         input.setTarget(0);xcb_destroy_window(connection,panTarget);sync();
         input.setState(nullptr);
         if(argc==2){

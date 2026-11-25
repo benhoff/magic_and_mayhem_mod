@@ -1,4 +1,5 @@
 #include "input_forwarder.hpp"
+#include "rts_input_policy.hpp"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -95,7 +96,7 @@ bool InputForwarder::eventFilter(QObject* object,QEvent* event){
         if(event->type()==QEvent::KeyPress){
             // Keep the mapping chosen on press until physical release, even if
             // modifiers change. Resolve arrow codes on the target X server.
-            const auto pan=wasdPanning_?panKey(*key):0;
+            const auto pan=wasdPanning_&&!reservedPanChords_.contains(panChord(key->key(),key->modifiers()))?panKey(*key):0;
             const auto vk=keys_.contains(uint8_t(code))?virtualKeys_.value(uint8_t(code)):(pan?pan:virtualKey(*key));
             const xcb_keysym_t arrows[]={XK_Left,XK_Up,XK_Right,XK_Down};
             const auto mapped=keys_.contains(uint8_t(code))?forwardedKeys_.value(uint8_t(code)):

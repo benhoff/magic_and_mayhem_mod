@@ -50,6 +50,7 @@ static u32 THIS batch_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     SetLastError(0x9090);return 0xabcdef;
 }
 static void setup(void) {
+    crowd_stream_input=crowd_flushed=0;
     yield_enabled=0;yield_reset();
     crowd_trace_started=1;crowd_records=0;crowd_tracking=0;crowd_file=0;crowd_enabled=1;selection_only=1;enabled=1;
     thread_id=1;owner_thread=1;geometry_calls=original_calls=0;
@@ -153,6 +154,15 @@ int main(void) {
     CHECK(crowd_rows[0][0]==1&&crowd_rows[0][1]==1&&crowd_rows[0][23]==MNM_CROWD_SPREAD);
     crowd_close();CHECK(crowd_trace_size==16+4*192+16&&crowd_trace_closed);
     CHECK(memcmp(crowd_trace_bytes+16+4*192,"MNMEND02",8)==0);
+    setup();crowd_stream_input=crowd_trace_requested=1;crowd_trace_started=0;
+    crowd_trace_size=crowd_trace_closed=crowd_trace_fail=0;
+    CHECK(click(0,0,0)==0xabcdef&&crowd_flushed==4&&crowd_trace_size==16+4*192);
+    CHECK(crowd_flush()&&crowd_trace_size==16+4*192); /* No duplicate prefix. */
+    crowd_log(2,0,MNM_CROWD_MOVED);CHECK(crowd_trace_size==16+4*192); /* Tick path remains buffered. */
+    crowd_close();CHECK(crowd_trace_size==16+5*192+16&&crowd_trace_closed);
+    CHECK(get(crowd_trace_bytes+16+5*192+8)==5); /* Footer binds the entire stream. */
+    setup();crowd_file=(HANDLE)1;crowd_records=1;crowd_trace_fail=1;
+    CHECK(!crowd_flush()&&!crowd_file);crowd_trace_fail=0;
     setup();crowd_file=(HANDLE)1;crowd_records=4095;crowd_log(1,0,MNM_CROWD_SPREAD);
     CHECK(crowd_records==4096&&crowd_file); /* No file writes, even at the cap. */
     unsigned log_size=crowd_trace_size;crowd_log(1,0,MNM_CROWD_SPREAD);CHECK(crowd_trace_size==log_size);

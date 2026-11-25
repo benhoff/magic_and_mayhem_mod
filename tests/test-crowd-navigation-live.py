@@ -19,6 +19,7 @@ class Activation(unittest.TestCase):
                 self.assertTrue(crowd_from_environment(environment))
                 self.assertEqual(yield_from_environment(environment),yielding)
                 self.assertEqual(environment['MNM_CROWD_YIELD'],'1' if yielding else '0')
+                self.assertEqual(environment['MNM_CROWD_TRACE_INPUT'],'1')
                 self.assertEqual(environment['MNM_MENU_SAVE_STORE'],str(ROOT/'working/private saves'))
                 self.assertEqual(environment['MNM_RENDER_SESSION_ARCHIVE'],'0')
                 self.assertEqual(environment['MNM_CAMPAIGN_ORDER_ADMISSION'],'0')
