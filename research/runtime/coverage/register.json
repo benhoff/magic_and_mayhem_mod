@@ -193206,7 +193206,8 @@
         "tools/menu-game-runner.py",
         "tools/prepare-menu-observer.py",
         "runtime/menu/idle_creatures.h",
-        "protocols/include/mnm/idle_creatures_v1.h"
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "runtime/combat-observe/geometry.h"
       ],
       "evidence": [
         "COBS.synthetic-20261125",
@@ -193214,7 +193215,8 @@
         "COBS.idle-finder-combined-final-20261125",
         "HOST.combat-native-controls-20261125",
         "HOST.combat-native-ready-controls-20261125",
-        "HOST.combat-native-combined-controls-20261125"
+        "HOST.combat-native-combined-controls-20261125",
+        "HOST.combat-geometry-controls-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -193224,8 +193226,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Fresh live large-attacker single-enemy explicit-order capture and observer forwarding/admission execution pending; initial original-display attempts do not supply this case.",
-        "Snapshot-bound standing, original melee reach and viable approach providers missing; shadow allocations are refused.",
+        "Live native acquisition is separately accounted by HOST.combat-native-capture; this trace-only contract remains headless and does not claim live equivalence.",
+        "The trace alone contains no terrain/provider allocation. Separate NP.combat-geometry-replay now evaluates qualified frozen type17 subsets; dynamic whole-pack allocation and live movement are pending.",
         "Authoritative creature lifetime and order serial unavailable; continuity is observational only."
       ]
     },
@@ -194305,7 +194307,8 @@
         "tools/rts_controls_launch.py",
         "tools/run-menu-observer.py",
         "tools/run-native-owned.py",
-        "tools/test-combat-observe.py"
+        "tools/test-combat-observe.py",
+        "runtime/combat-observe/geometry.h"
       ],
       "documents": [
         "runtime/combat-observe/README.md"
@@ -194316,7 +194319,9 @@
         "HOST.combat-native-ready-controls-20261125",
         "HOST.combat-native-fresh-input-20261125",
         "HOST.combat-native-combined-controls-20261125",
-        "HOST.combat-native-combined-20261125"
+        "HOST.combat-native-combined-20261125",
+        "HOST.combat-geometry-controls-20261125",
+        "HOST.combat-geometry-live-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -194328,6 +194333,99 @@
       "remaining_gaps": [
         "One five-unit loaded-save case is observed; larger packed cohorts, alternate maps and moving-target domains remain unvalidated.",
         "Snapshot-bound terrain/reach/approach providers and authoritative actor/order lifetime bindings remain missing; contacts/cursor resets do not prove blocking or replanning causes."
+      ]
+    },
+    {
+      "id": "NP.combat-geometry-replay",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Frozen combat geometry capture and single-snapshot attack-position replay",
+      "scope": "Opt-in eight selected post-update frames and64MiB geometry capture for40209ca7 canonical maps: coherent actor projections, owner/hostility, map cells, row/layer offsets and referenced terrain, guarded by map/tick/thread/pool. Strict completed paired trace admission. Read-only legacy adapter composes recovered footprint validity, support, occupancy, movement and source-to-target melee diagonal line with dedicated1,1,1,3,0,0,0 probe; frozen nonmoving same-layer ordinary type17 melee ground subsets, all peer current/next reservations blocked. Per-actor same-layer8-neighbor BFS bounded0..4096 expansions, positive paths only; unproven refusal is not global unreachability. Run existing allocator independently per sample with no prior plan or real lifetime/order identities; candidate/path/assignment diagnostics and observed attack-exit windows. No engine calls by collector, simulation commands, original verdict equivalence, causal attack-exit proof, simultaneous execution, timing, live movement improvement, pursuit or crowd-travel changes.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "apps/combat-geometry-replay/README.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/geometry.h",
+        "compat/legacy/combat_geometry.cpp",
+        "compat/legacy/combat_geometry.hpp",
+        "apps/combat-geometry-replay/main.cpp",
+        "apps/combat-geometry-replay/CMakeLists.txt",
+        "tools/combat_geometry.py",
+        "tools/replay-combat-geometry.py"
+      ],
+      "tests": [
+        "tests/combat-geometry-capture-test.c",
+        "tests/test-combat-geometry.py",
+        "tools/test-combat-geometry.py"
+      ],
+      "validation_dependencies": [
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "tests/combat-observe-test.c",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "apps/command-session/native_geometry.cpp",
+        "research/runtime/crowded-native-encounter.md"
+      ],
+      "evidence": [
+        "CGEOM.controls-20261125",
+        "CGEOM.retained-native-20261125",
+        "CGEOM.retained-native-sanitized-20261125"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "No original verdict oracle or causal handler control-flow capture.",
+        "Authoritative allocation generations/order serials and live command adapter remain unavailable.",
+        "Moving attackers/targets, other layers, noncanonical maps and unsupported profiles are refused.",
+        "Frozen routes and endpoint allocations do not schedule simultaneous movement or establish improvement."
       ]
     }
   ],
@@ -445645,6 +445743,145 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CGEOM.controls-20261125",
+      "kind": "native_integration",
+      "scope": "Current normal/sanitized synthetic geometry collector and complete-pair checks;11 Python controls exercising real recovered providers/allocator, positive route paths, peer/whole-footprint obstacles, budget refusal, dedicated melee probe, profile/motion/layer exclusion and launcher admission. Tested executables retained; no original execution.",
+      "record": "research/runtime/combat-geometry-controls05-20261125.json",
+      "sha256": "aefe241907f6b8db715d478c027f4bf9bb3e89f6624232a4c1f38fe4909ede3d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CGEOM.retained-native-20261125",
+      "kind": "native_integration",
+      "scope": "Current-source offline replay of new paired complete native observations. Eight frozen records; five stationary target cases, two allocator snapshots with three holding positions and16 positive frozen route certificates. Explicit moving/different-layer exclusions and no previous plans; no original verdict equivalence or live movement fix.",
+      "record": "research/runtime/combat-geometry-replay-ready-20261125.json",
+      "sha256": "1eac3e7774e5e565c52bd7ae9924388ffdec8e2f223c160074c0c8928fea8be0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/prior_plans_used",
+          "equals": false
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.combat-geometry-controls-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh current runtime/launcher native controls:543 normal/sanitized actor collector checks,20 Python checks,11 Qt policy and4 actual Qt staging cases plus movie, and PE32 build including opt-in geometry. Geometry provider semantics separately checked by CGEOM controls.",
+      "record": "research/runtime/combat-geometry-native-controls01-20261125.json",
+      "sha256": "26ee139af3da8536f90a17802293cb0498bc8711879bc0ecb3b1740a3ce11487",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.combat-geometry-live-20261125",
+      "kind": "live_observation",
+      "scope": "Fresh physical-input five-width2-unit single-enemy512-update native observation with current complete HOST runtime/control sources. Geometry acquisition is separately paired to current offline replay; no allocation performed by this HOST analyzer, causal reason or movement improvement claim.",
+      "record": "research/runtime/combat-geometry-native-qualified-20261125.json",
+      "sha256": "1d40892649a89f0c7677f24397e7fa6002c45f958a8ea2b2374165a80b7f6f25",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/qualification/qualified",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/shadow_allocation_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CGEOM.retained-native-sanitized-20261125",
+      "kind": "native_integration",
+      "scope": "Current ASan/UBSan replay of the same retained native geometry/trace. Exact case, route, allocation and exit-window outputs agree with normal replay; no additional game execution or original verdict comparison.",
+      "record": "research/runtime/combat-geometry-replay-ready-sanitized-20261125.json",
+      "sha256": "2bcae1e9f23edf8a85275f0ed6e6d52e3e270a25984aee5f4bc10c28f835481f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/prior_plans_used",
+          "equals": false
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -482340,7 +482577,8 @@
         "COBS.idle-finder-combined-final-20261125",
         "HOST.combat-native-controls-20261125",
         "HOST.combat-native-ready-controls-20261125",
-        "HOST.combat-native-combined-controls-20261125"
+        "HOST.combat-native-combined-controls-20261125",
+        "HOST.combat-geometry-controls-20261125"
       ]
     },
     {
@@ -482416,7 +482654,8 @@
       "evidence": [
         "HOST.combat-native-controls-20261125",
         "HOST.combat-native-ready-controls-20261125",
-        "HOST.combat-native-combined-controls-20261125"
+        "HOST.combat-native-combined-controls-20261125",
+        "HOST.combat-geometry-controls-20261125"
       ]
     },
     {
@@ -482433,7 +482672,26 @@
       "evidence": [
         "HOST.combat-native-qualified-20261125",
         "HOST.combat-native-fresh-input-20261125",
-        "HOST.combat-native-combined-20261125"
+        "HOST.combat-native-combined-20261125",
+        "HOST.combat-geometry-live-20261125"
+      ]
+    },
+    {
+      "id": "combat.geometry-replay",
+      "scope": "Paired completed frozen geometry/provider replay, with synthetic controls and retained native inputs classified by their acquisition. Strict binding/refusal, full-footprint obstruction, route certificates and budget limits, actual allocator, launcher opt-in and descriptive attack-exit windows; replay executes no original game and claims no original verdict comparison.",
+      "level": "headless",
+      "behaviors": [
+        "NP.combat-geometry-replay"
+      ],
+      "tests": [
+        "tests/combat-geometry-capture-test.c",
+        "tests/test-combat-geometry.py",
+        "tools/test-combat-geometry.py"
+      ],
+      "evidence": [
+        "CGEOM.controls-20261125",
+        "CGEOM.retained-native-20261125",
+        "CGEOM.retained-native-sanitized-20261125"
       ]
     }
   ],
@@ -484262,8 +484520,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-473c996d5638ee1e05e811ec747857c2dc1de685e697bbe1b4b198066e417591.json",
-    "sha256": "473c996d5638ee1e05e811ec747857c2dc1de685e697bbe1b4b198066e417591"
+    "path": "research/runtime/coverage/source-index-e4d36c918cbee414332f1339700fcb1a779e2efdf345c337124569751c5b55bc.json",
+    "sha256": "e4d36c918cbee414332f1339700fcb1a779e2efdf345c337124569751c5b55bc"
   },
   "evidence_applicability": [
     {
@@ -484308,7 +484566,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-727ed68b5064c81a56931161a7c53acbace3544fec78b277d06e09fd1f616271.json",
-    "sha256": "727ed68b5064c81a56931161a7c53acbace3544fec78b277d06e09fd1f616271"
+    "path": "research/runtime/coverage/evidence-dependencies-824856baf692702095678407251126d9e7566ab4fb2ef6f94fc0fa4cb27c0865.json",
+    "sha256": "824856baf692702095678407251126d9e7566ab4fb2ef6f94fc0fa4cb27c0865"
   }
 }

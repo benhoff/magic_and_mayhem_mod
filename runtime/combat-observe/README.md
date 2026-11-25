@@ -82,10 +82,12 @@ missed. Diagnostic overhead prevents performance conclusions. File bytes alone
 cannot distinguish a synthetic fixture from a live run; acquisition provenance
 is required separately.
 
-Every analysis explicitly refuses shadow allocation: snapshot-bound terrain,
-melee reach and viable approach providers are missing. Legal endpoint geometry
-alone cannot establish a route. Next work is independently bounded read-only geometry-provider capture/replay
-and more representative packed cohorts, using the native observation below. The
+Trace-only analysis explicitly refuses allocation: the trace alone lacks terrain
+and route/reach providers. The separate opt-in frozen geometry capture and offline
+replay in `apps/combat-geometry-replay/README.md` now evaluate admitted stationary
+type17 subsets with recovered providers and bounded certified paths. No previous
+plan crosses snapshots. Broader packed cohorts, authoritative lifetime/order IDs,
+original verdict comparison and live movement integration remain pending. The
 allocator in `game/combat-positioning` and the crowd movement bridge are unchanged.
 
 
