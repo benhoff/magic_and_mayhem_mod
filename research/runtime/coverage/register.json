@@ -192896,7 +192896,7 @@
       "subsystem": "campaign",
       "kind": "native_policy",
       "title": "Skip the current campaign conversation without seen-history",
-      "scope": "Styled Skip button within the portrait column on the first two ready cards of supported parchment layouts 1\u20136, plus F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending. Menu and RTS retain each other through named versioned in-process key callbacks in either initialization order; unknown hooks and repeated installation refuse to prevent cycles. Read-only version-1 numeric dialogue sidecar supplies guarded original speech-widget geometry and transient page ordinal; host refuses stale/mismatched/unknown geometry. Toolbar option removed. No saved seen-history or artwork rewrite.",
+      "scope": "Styled Skip button within the portrait column on the first two ready cards of supported parchment layouts 1\u20136, plus F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending. Menu and RTS retain each other through named versioned in-process key callbacks in either initialization order; unknown hooks and repeated installation refuse to prevent cycles. Read-only version-1 numeric dialogue sidecar supplies guarded original speech-widget geometry and transient page ordinal; host refuses stale/mismatched/unknown geometry. Toolbar option removed. No saved seen-history or artwork rewrite. The dialogue mapping filename includes its NUL terminator explicitly; poisoned-buffer opening controls prevent an uninitialized stack suffix from hiding the button. Optional bounded read-only trace is consumed only by the isolated live test.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192929,7 +192929,10 @@
         "tests/rts-controls-freestanding32.h",
         "tests/dialogue-card-observation-test.c",
         "tests/dialogue-skip-overlay-test.cpp",
-        "tools/test-dialogue-artwork-skip.py"
+        "tools/test-dialogue-artwork-skip.py",
+        "tools/test-campaign-dialogue-live.py",
+        "tests/dialogue-skip-live-test.cpp",
+        "tests/dialogue-skip-live-test.cmake"
       ],
       "validation_dependencies": [
         "tools/export-menu-support.py",
@@ -192952,7 +192955,8 @@
         "runtime/crowd-navigation/yield_trace.h",
         "runtime/crowd-navigation/admission.h",
         "runtime/rts-controls/idle_creatures.h",
-        "protocols/include/mnm/idle_creatures_v1.h"
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "apps/qt-shell/rts_input_policy.hpp"
       ],
       "evidence": [
         "NP.campaign-dialogue-skip.reference-attempt01-20261125",
@@ -192976,7 +192980,15 @@
         "NP.campaign-dialogue-skip.artwork-combined-v2-20261125",
         "NP.campaign-dialogue-skip.artwork-combined-v3-20261125",
         "NP.campaign-dialogue-skip.artwork-combined-v3-rts-20261125",
-        "HOST.creature-title-setting.dialogue-artwork-combined-v3-20261125"
+        "HOST.creature-title-setting.dialogue-artwork-combined-v3-20261125",
+        "NP.campaign-dialogue-skip.visibility-negative-20261125",
+        "NP.campaign-dialogue-skip.visibility-controls-20261125",
+        "NP.campaign-dialogue-skip.visibility-live-20261125",
+        "NP.campaign-dialogue-skip.visibility-combined-v2-controls-20261125",
+        "NP.campaign-dialogue-skip.visibility-combined-v2-live-20261125",
+        "NP.campaign-dialogue-skip.visibility-combined-v3-controls-20261125",
+        "NP.campaign-dialogue-skip.visibility-combined-v4-controls-20261125",
+        "NP.campaign-dialogue-skip.visibility-combined-v4-live-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -192987,7 +192999,7 @@
       },
       "remaining_gaps": [
         "Full live campaign and original script scheduling across dialogue types, tutorial command prompts and complete original/native presentation remain pending. Isolated reference supplies OS, script callback and allocation dependencies; PE32 is cross-built while x86 Linux/FEX executes the original thiscall bodies. No recovered census/range mapping or full engine equivalence credit.",
-        "In-art control supports static parchment styles 1\u20136 and the first two ready events; other styles retain F12. Guarded geometry is statically traced and synthetically tested, without fresh live dialogue/composited campaign execution. Original script gaps and all prior evidence fingerprints remain independent."
+        "In-art control supports static parchment styles 1\u20136 and the first two ready events; other styles retain F12. Guarded geometry is statically traced and synthetically tested, with one private 800x600 opening Hermes Skip now observed; other missions, live 640x480, broader script scheduling and physical hardware remain unvalidated. Original script gaps and all prior evidence fingerprints remain independent."
       ]
     },
     {
@@ -448218,6 +448230,178 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-negative-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-before03-20261125.json",
+      "sha256": "0e0b736fc02e33711fcd4eeb9c439e6e65b70b765420455847765c6b393d2bc4",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "scope": "Pre-fix private new campaign: World renders but dialogue mapping remains unopened and Skip never appears. Test deadline failure preserved; no successful execution credit."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-controls-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-final-controls-20261125.json",
+      "sha256": "6cda434db8bbf575c1abb5699b9734890adbd2b6ff65e77e4dc2d7755348b2db",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ],
+      "scope": "261 synthetic i386 controls including nonzero tail bytes on production channel open; 76 styled Qt checks at each DPI, both F12 tests, native shell and PE32 builds. No original game in this fixture."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-live-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-final02-20261125.json",
+      "sha256": "dd0f1ab3f658ae18117b287207d68ffbe2457d1e16cc69df1af21c0f361dce67",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/flow/success",
+          "equals": true
+        },
+        {
+          "pointer": "/flow/clicked",
+          "equals": true
+        },
+        {
+          "pointer": "/controlled_diagnostic_stop",
+          "equals": true
+        }
+      ],
+      "scope": "Private 800x600 opening Hermes conversation: actual in-parchment Qt Skip capture, one semantic click, original speech inactive afterward and fresh native frames. Intentional forceStop retains no normal-Quit/full-session or baseline-equivalence credit. No other missions/resolutions/hardware appearance claim."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-combined-v2-controls-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-combined-v2-controls-20261125.json",
+      "sha256": "d59f0c4bd4057306e0fcfaec4e7b1ae8ff77c551ff0756142738ec7fcd91e3e8",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ],
+      "scope": "Current master281c1149 configured Stop/input policy plus dialogue filename fix: 261 i386 open/collector controls, 76 styled widget checks at each DPI, both current Qt/F12/input-routing tests and native/PE32 builds. No original game in these fixtures."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-combined-v2-live-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-combined-v2-live-20261125.json",
+      "sha256": "127f78bcf8e2e0bc06f3255858d2e59e4496abfe52d3b9adbe350acfa21fd050",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/flow/clicked",
+          "equals": true
+        },
+        {
+          "pointer": "/controlled_diagnostic_stop",
+          "equals": true
+        }
+      ],
+      "scope": "Fresh private800x600 Hermes opening with current configured Stop policy and grouped order-line presentation. Actual Qt Skip screenshot and semantic click, original speech inactive and fresh native frames; intentional diagnostic stop, no normal-Quit/complete-session or original-equivalence credit."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-combined-v3-controls-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-combined-v3-controls-20261125.json",
+      "sha256": "6cb37938f34b16b671c4a1740f197618423eae8d6a06044ae5a8243cd222a49b",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ],
+      "scope": "Fresh native261 collector/open and76-per-DPI widget checks, both current input tests and PE32/native builds after unrelated retreat-display integration. No new original run/current whole-player live credit; retained281c1149 opening remains a distinct historical source phase."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-combined-v4-controls-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-combined-v4-controls-20261125.json",
+      "sha256": "0767620b018db09c1d30e42c9d8a2c0d343c414597dd896ae9e945d238696c3b",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ],
+      "scope": "Final96fd1daf current World/combat diagnostics with unchanged production Qt source/build. Opt-in CMake probe supplies the live-test smoke ABI only in the probe executable. Current261 collector/open,76-per-DPI widget and both input controls/builds pass; fresh private800x600 Hermes Skip/click/original inactivity is a diagnostic-stop result, not normal-Quit, whole-player or baseline-equivalence credit."
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.visibility-combined-v4-live-20261125",
+      "kind": "native_integration",
+      "record": "research/runtime/dialogue-skip-visible-combined-v4-live-20261125.json",
+      "sha256": "a6a56fddf82daac47b936db9831c4578830ecc749fc36adc5db981a7a55d933d",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/flow/clicked",
+          "equals": true
+        },
+        {
+          "pointer": "/controlled_diagnostic_stop",
+          "equals": true
+        }
+      ],
+      "scope": "Final96fd1daf current World/combat diagnostics with unchanged production Qt source/build. Opt-in CMake probe supplies the live-test smoke ABI only in the probe executable. Current261 collector/open,76-per-DPI widget and both input controls/builds pass; fresh private800x600 Hermes Skip/click/original inactivity is a diagnostic-stop result, not normal-Quit, whole-player or baseline-equivalence credit."
     }
   ],
   "classifications": [],
@@ -486972,8 +487156,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-49c6ca2e7e4ab8fb3d9a6bd8d2cc5c5116e8e1b1d96b4f2f2bee90163245fc38.json",
-    "sha256": "49c6ca2e7e4ab8fb3d9a6bd8d2cc5c5116e8e1b1d96b4f2f2bee90163245fc38"
+    "path": "research/runtime/coverage/source-index-92e243c88b9ad9c598fe86b4323c6a4cfdcc529e32d3d146ce649d721a5aad15.json",
+    "sha256": "92e243c88b9ad9c598fe86b4323c6a4cfdcc529e32d3d146ce649d721a5aad15"
   },
   "evidence_applicability": [
     {
@@ -487018,7 +487202,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e2da02432f3d31baaf2e810a6873a0f0ed88ad9014956e034559866e44ecbe29.json",
-    "sha256": "e2da02432f3d31baaf2e810a6873a0f0ed88ad9014956e034559866e44ecbe29"
+    "path": "research/runtime/coverage/evidence-dependencies-1cc2d3bfcbfa5a775b7a7e35bbb76ffd54dc545db99244fc480fbf40535f1473.json",
+    "sha256": "1cc2d3bfcbfa5a775b7a7e35bbb76ffd54dc545db99244fc480fbf40535f1473"
   }
 }
