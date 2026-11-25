@@ -6,8 +6,9 @@
     pushfl
     pushal
     movl %esp,%ebx
-    subl $527,%esp
+    subl $655,%esp
     andl $-16,%esp
+    fnsave 512(%esp)
     fxsave (%esp)
     cld
     subl $8,%esp
@@ -16,6 +17,7 @@
     call _combat_decision_observe
     addl $16,%esp
     fxrstor (%esp)
+    frstor 512(%esp)
     movl %ebx,%esp
     popal
     popfl

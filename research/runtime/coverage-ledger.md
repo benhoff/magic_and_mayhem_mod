@@ -32543,3 +32543,58 @@ constant-cost providers exclude Wine/original routing and complete engine work.
 Army-scale readiness, qualified blocked-off/recovery-on witnesses and sustained
 multi-group handling remain pending. Supporting evidence/configuration/saves and
 actual tested programs retain integration-plus14day custody.
+
+
+
+### Lower combat search and exact frozen replay (2026-11-25)
+
+NP.combat-search-diagnostics adds an explicit one-slot native diagnostic under
+existing AI.actor-route-request and MV.search contracts, with no new original
+function mapping/comparison/replacement. Nine guarded original sites preserve
+return PCs, branch/stack effects and cleanup. Read-only World-bound events and
+MNMWLD01 inputs flush after World; pre-main initialization is explicit. Native
+and ASan/UBSan collector/parser/full-world replay controls pass, actual i386
+nine-site/fourteen-callback effects and184 production installer checks pass.
+Shared decision, native launch/PE32 and geometry controls pass separately.
+
+The expanded ABI fixture exposed a nonempty-stack x87 preservation failure in
+the previous FX-only observer wrapper on this host. Corrected decision/search
+wrappers use FNSAVE plus SSE/MXCSR FXSAVE, then FXRSTOR and final FRSTOR. The
+failed fixture/source/executable/state bytes survive, and the old decision test
+now checks x87 immediately after its request pair. Earlier evidence retains its
+original source/limitations; fresh original observation uses the corrected code.
+
+The first qualified five-unit512-update capture has425 stationary-target
+intervals, zero rejected/duplicate frames and four selected search calls whose
+full131-word routes and budget/flag/best-node/heuristic/priority/stop match native
+replay. Sanitized replay is identical. Slot5's second search consumes53+30
+expansions, exhausts its open queue and returns no waypoint at post79; the
+original reset then makes it idle with the same living enemy. Global/request
+budgets remain23/127. Endpoint legality is true; regional route483->532 and
+coarse/direct attempt fail. This closes the lower stop observation, not every
+rejected movement predicate or whole-engine equivalence.
+
+Offline fresh210/4096-budget probes of the exact last snapshot still fail.
+Clearing observed friendly or all other occupancy and trying12 same-level attack
+perimeter goals also fails. Hypothetical width1 profiles make limited progress;
+height reduction alone does not. These retained controlled inputs indicate a
+profile/terrain/accessibility constraint for this instance, not a transient peer
+obstruction, proof of every attack-position domain, or a future departure/retry
+result. No gameplay policy or crowd travel body changes. See
+[diagnostic scope and results](../../runtime/combat-observe/search-README.md).
+
+The combat search diagnostic combined against master40401c235 declares the full
+actual RTS source closure and verifies the staged manifest and DLL at acquisition.
+Fresh CSL.combined-controls-20261125, CDR.search-combined-controls-20261125 and
+HOST.search-combined-controls-20261125 pass. CSL.combined-live-20261125 captures
+five attackers over512 updates (413 stationary-target intervals); searches9,10,
+17,18 match all131 route DWORDs and budget/flag/best-node/heuristic/priority/stop.
+Slot5 again reaches request0, queue-empty and idle at79 with its enemy alive and
+23 global budget remaining. Retained sanitized replay matches normal exactly.
+The feature capture's offline occupancy/budget/perimeter probes remain separate
+counterfactual inputs, not dynamic departure or global reachability proof.
+Two combined launch attempts lost the recorded private X socket before game
+admission; their negative reports/screenshots survive. The capture harness now
+establishes public Xwayland before private Xvfb allocation. No simulation retry,
+attack-position allocation, crowd travel policy, original mapping or broader
+comparison/replacement promotion is included.

@@ -33,6 +33,7 @@ static u32 THIS campaign_world_tick(void* object){
     const int measure=gameplay_fps_words&&object==(void*)0x6cbb78;
     const u32 before=measure?get((void*)0x6c4830):0;
     combat_decisions_begin(object);
+    combat_search_begin(object);
     SetLastError(error);u32 result=((TickFn)0x46afc0)(object);error=GetLastError();
     combat_trace_sample(object);SetLastError(error);
     dialogue_skip_tick(object);SetLastError(error);

@@ -1,0 +1,22 @@
+/* Exact original bytes, consumer: search_adapter.h installer and fixture. */
+extern void combat_search_search_entry(void);
+extern void combat_search_search_leave(void);
+extern void combat_search_coarse_entry(void);
+extern void combat_search_coarse_leave(void);
+extern void combat_search_legal(void);
+extern void combat_search_adjust(void);
+extern void combat_search_regions(void);
+extern void combat_search_region_route(void);
+extern void combat_search_stop(void);
+typedef struct {unsigned address,length,target;unsigned char bytes[10];} MnmSearchSite;
+static const MnmSearchSite combat_search_sites[]={
+{0x54b800,6,(unsigned)&combat_search_search_entry,{0x81,0xec,0xd4,0x0,0x0,0x0}},
+{0x54be3f,6,(unsigned)&combat_search_search_leave,{0x81,0xc4,0xd4,0x0,0x0,0x0}},
+{0x513287,5,(unsigned)&combat_search_coarse_entry,{0xe8,0xe4,0x0,0x0,0x0}},
+{0x51328c,8,(unsigned)&combat_search_coarse_leave,{0x85,0xc0,0xf,0x84,0xce,0xfe,0xff,0xff}},
+{0x512da1,6,(unsigned)&combat_search_legal,{0x85,0xc0,0x74,0x4b,0x6a,0x0}},
+{0x512ece,7,(unsigned)&combat_search_adjust,{0x6a,0x0,0x6a,0x0,0x83,0xec,0x54}},
+{0x512f1d,8,(unsigned)&combat_search_regions,{0x3b,0xdf,0xf,0x84,0xa1,0x1,0x0,0x0}},
+{0x512f61,8,(unsigned)&combat_search_region_route,{0x85,0xc0,0xf,0x84,0x5d,0x1,0x0,0x0}},
+{0x54bb95,6,(unsigned)&combat_search_stop,{0x8b,0x95,0x59,0x2,0x0,0x0}},
+};
