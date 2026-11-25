@@ -192525,7 +192525,8 @@
       ],
       "tests": [
         "tests/crowd-navigation-test.c",
-        "tools/test-crowd-navigation.py"
+        "tools/test-crowd-navigation.py",
+        "tests/crowd-navigation-tick-test.S"
       ],
       "validation_dependencies": [
         "runtime/shadow/win32_min.h",
@@ -192544,12 +192545,23 @@
         "tools/original-manifest.sh",
         "tools/coverage_claims.py",
         "tests/rts-controls-bridge-test.c",
-        "tests/rts-controls-freestanding32.h"
+        "tests/rts-controls-freestanding32.h",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/crowd_navigation_trace.py",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-rts-controls-config.py",
+        "tests/test-native-player-launcher.py"
       ],
       "evidence": [
         "CROWD.bounded-20261125",
         "CROWD.final-bounded-20261125",
-        "CROWD.launch-path-bounded-20261125"
+        "CROWD.launch-path-bounded-20261125",
+        "CROWD.tick-accepted-bounded-20261125",
+        "CROWD.tick-combined-bounded-20261125",
+        "CROWD.tick-contact-guard-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192564,7 +192576,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric input-triggered progress and capped4096x128byte diagnostic rows. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence.",
+      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192575,13 +192587,15 @@
         "runtime/rts-controls/bridge.c",
         "tools/rts_controls_launch.py",
         "tools/build-rts-controls.py",
-        "tools/crowd_navigation_trace.py"
+        "tools/crowd_navigation_trace.py",
+        "runtime/crowd-navigation/tick.h"
       ],
       "tests": [
         "tests/crowd-navigation-adapter-test.c",
         "tests/test-crowd-navigation-trace.py",
         "tests/test-rts-controls-config.py",
-        "tools/test-crowd-navigation.py"
+        "tools/test-crowd-navigation.py",
+        "tests/crowd-navigation-tick-test.S"
       ],
       "validation_dependencies": [
         "runtime/shadow/win32_min.h",
@@ -192604,12 +192618,26 @@
         "game/navigation/crowd_navigation.c",
         "game/navigation/crowd_navigation.h",
         "tests/crowd-navigation-test.c",
-        "tests/test-native-player-launcher.py"
+        "tests/test-native-player-launcher.py",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/crowd_navigation_trace.py",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-rts-controls-config.py"
       ],
       "evidence": [
         "CROWD.bounded-20261125",
         "CROWD.final-bounded-20261125",
-        "CROWD.launch-path-bounded-20261125"
+        "CROWD.launch-path-bounded-20261125",
+        "CROWD.tick-accepted-bounded-20261125",
+        "CROWD.tick-combined-bounded-20261125",
+        "CROWD.tick-contact-guard-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -443282,6 +443310,87 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.tick-accepted-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Native host-policy tick/contact observation: installed pre-update marker bridge preservation, local route occupancy witnesses, lifecycle retirement, bounded completed trace, original map helpers on authored fixture and PE32 launch staging. No additional recovered-body coverage, live campaign, causal blocker or automatic yielding claim.",
+      "record": "research/runtime/crowd-navigation-tick-accepted-bounded-20261125.json",
+      "sha256": "8852522379bcdbc5c5336feab9b8e64f4236c2495b010e14c96a5e61d88d68e8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.tick-combined-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Exact combined-tree native crowd policy, installed pre-update tick/contact adapter and cooperative Menu/RTS keyboard controls; native/sanitized/i386 execution, original map helpers on authored fixture, completed trace/config/PE32/import staging. No live campaign, added recovered-body mapping, causal blocker, yielding or UI-equivalence claim.",
+      "record": "research/runtime/crowd-navigation-tick-combined-bounded-20261125.json",
+      "sha256": "80e2dbb26849a8bddb84290ad9b4313ada3a3f9580fdec7718bcb4db395d68f2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.tick-contact-guard-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Current native crowd tick/contact adapter including strict canonical peer footprint and owner-domain certification; independent state-preserving tick, lifecycle, occupancy, cooperative keyboard and trace controls plus original map helpers on authored fixture and PE32 launch staging. No live/yielding/original-body equivalence claim.",
+      "record": "research/runtime/crowd-navigation-tick-contact-guard-bounded-20261125.json",
+      "sha256": "e749cfe64bf3070daf5e9540effebc72dc7e1e437c6a685e644c72af8e7f4fbb",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -479864,7 +479973,10 @@
       "evidence": [
         "CROWD.bounded-20261125",
         "CROWD.final-bounded-20261125",
-        "CROWD.launch-path-bounded-20261125"
+        "CROWD.launch-path-bounded-20261125",
+        "CROWD.tick-accepted-bounded-20261125",
+        "CROWD.tick-combined-bounded-20261125",
+        "CROWD.tick-contact-guard-bounded-20261125"
       ]
     },
     {
@@ -481764,8 +481876,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2f97e48edc79db24165e053617befbe249105e28deae52f941b85c25ddf268be.json",
-    "sha256": "2f97e48edc79db24165e053617befbe249105e28deae52f941b85c25ddf268be"
+    "path": "research/runtime/coverage/source-index-aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283.json",
+    "sha256": "aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283"
   },
   "evidence_applicability": [
     {
@@ -481810,7 +481922,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4df812dfbbe056b74659c07bc4065305ee1a9d9d478de0d7cea711d20f36e4b7.json",
-    "sha256": "4df812dfbbe056b74659c07bc4065305ee1a9d9d478de0d7cea711d20f36e4b7"
+    "path": "research/runtime/coverage/evidence-dependencies-045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b.json",
+    "sha256": "045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b"
   }
 }

@@ -31648,3 +31648,120 @@ explicit original-game smoke limitations are in the
 [task record](slow-save-presentation-20261125.md). Six saved skeleton deaths were
 observed separately; Bury is an inference from installed spell definitions.
 Historical shared-file validation retains its hashes and pending source drift.
+
+
+
+
+
+
+
+
+## Crowd tick/contact observation — 2026-11-25
+
+`HOST.crowd-navigation` now samples at the pinned No-CD0046b496 world-counter
+store, before the remainder of an advancing update, without requiring input.
+Five-tick throttling, original cohort identities, owner/profile/map/pool/session
+retirement and a conservative adjacent-route-point occupancy witness prepare the
+next yielding increment. At most20 footprint cells per actor are inspected; no
+observer command, map/AI write, route search or random call occurs. Version2
+4096x192-byte rows stay in memory until normal detach; a footer distinguishes a
+complete flush. Version1 reader compatibility remains.
+
+Fresh [CROWD.tick-accepted-bounded-20261125](crowd-navigation-tick-accepted-bounded-20261125.json)
+passes17517 policy checks on native64, ASan/UBSan and freestanding i386,1433
+synthetic adapter checks and332 checks composed with unchanged original map
+helpers on an authored map. Each adapter run also passes104 existing controls
+checks. Independent store/thunk comparisons cover registers,flags,512-byte
+x87/SSE state,MXCSR and LastError. Five trace-reader and nine configuration
+checks, standalone CTest, launcher regressions, PE32/import staging and original
+manifest guards pass. Tested DLL7ba20e2adcf25bf24bf3af1644664fea9758abe91707fe64bd9bd700614bf15f.
+
+A bare FXSAVE/FXRSTOR probe fails state equality in both retained FEX fixtures;
+FNSAVE/FRSTOR with explicit XMM/MXCSR preservation passes and is the shipped
+bridge. The [earlier negative bound run](crowd-navigation-tick-bounded-20261125.json)
+records a fixture ordering failure: that diagnostic probe changed unused x87
+register contents between the baseline and hook comparison. The accepted test
+compares the hook first, then runs the diagnostic probe. The earlier run supplies
+no current execution/promotion credit.
+
+The two existing crowd behavior IDs retain scoped/headless milestones with fresh
+source-bound proof. Original/helper ABI pins are explicit, without widening recovered-body mappings; no new recovered
+original equivalence, live replacement or gameplay balance claim. Live campaign
+input, real motion/performance, save/load and longer sessions remain pending.
+Quiet plus occupancy is a snapshot conflict, not proven causal blocking.
+Friendly idle yielding, passage arbitration and circular-wait recovery remain
+separate future policy increments.
+
+Draft original-body associations for46b496/4f3550/512460 were rejected by the
+coverage gate because the accepted build inventory438a39a2… is unavailable
+after checking552 local SQLite stores. This task implements intentional native
+host policy, not those original function bodies; its preexisting empty body
+mapping scope is retained. Build/address ABI pins remain documented and guarded.
+The [draft-mapping execution](crowd-navigation-tick-final-bounded-20261125.json)
+passed the same tests but supplies no accepted-contract validation credit.
+No inventory was relabeled, rebuilt or silently substituted.
+
+
+### Combined crowd tick candidate with hover/dialogue master
+
+The featurefd1506564 is combined against observed masterdf26cff78, preserving
+cooperative Menu/RTS keyboard forwarding, one-install cycle protection and all
+existing mouse/reset behavior. The authored tick fixture resets install state
+only between its independent fixture cases and asserts the actual exported key
+wrapper address. Production key chaining and rollback use the incoming predecessor.
+
+[CROWD.tick-combined-bounded-20261125](crowd-navigation-tick-combined-bounded-20261125.json)
+freshly passes17517 policy checks per native/sanitized/i386 runner,1437 synthetic
+adapter and336 original-helper checks, plus108 existing cooperative controls
+checks in each adapter run. All35 source inputs and both contract/scenario
+fingerprints bind this combined source; DLLba110795fb635b281d4b5968177df013e780fd6e40961687617d3ee9bf4f5ae9.
+Trace/config/CTest/launcher/import and original-manifest checks pass.
+[PE32 exports](crowd-navigation-tick-combined-exports-20261125.log) retain both
+RtsControlsAnchor and RtsControlsWorldKeyV1. Qt/menu implementation is unchanged
+from the accepted incoming parent; whole live initialization and gameplay remain
+pending. No additional comparison/replacement or original-body milestone.
+
+[Manual metadata review](crowd-navigation-tick-combined-metadata-20261125.json)
+retains master’s canonical custody receipt and imports the independent feature
+annotation for the same transition under an explicit unique alias. Exact original
+records and source commit are preserved in SQLite/Git, with no validation credit.
+The combined source census/dependency indexes are regenerated before acceptance.
+
+
+The first checked crowd candidate1e78f9745 was preserved when master advanced
+to saved-title preference7d037e7b3 before admission. Before the final contact-guard correction, the re-prepared candidate
+changed no navigation execution input or contract: [targeted current support](crowd-navigation-tick-current-applicability-20261125.json) verifies all35 hashes,
+both contract fingerprints and headless scenario bindings through the ordinary
+validation-support rules. It reuses the exact retained combined proof without
+recollecting original data. Qt preference implementation is preserved from its
+accepted parent; source/metadata reconciliation and the final staged gate still
+run on the new combined tree. No new gameplay or original-body claim.
+
+
+Final guard review found that mnm_crowd_overlap deliberately returns conflict
+for malformed coordinates. That conservative allocation answer must not certify
+a diagnostic peer. The adapter now checks the peer’s canonical XYZ, full vertical
+extent and owner0..79 before trusting an overlap; invalid peers stay unresolved.
+No movement command or original state publication changes.
+
+Fresh [CROWD.tick-contact-guard-bounded-20261125](crowd-navigation-tick-contact-guard-bounded-20261125.json) binds all35 corrected
+sources and both native contracts, passes17517 native/sanitized/i386 policy
+checks each,1524 synthetic adapter checks and351 checks with original map helpers,
+plus108 cooperative controls each. Dedicated negative peer X/Z and invalid-owner
+fixtures pass. Trace/config/CTest/PE32/exports/launch/original manifests pass.
+Final DLLd08495c6c24053fb3d1a6453461110ec55eb808ab06ee8bc674d356944a1284f.
+Earlier current-support and checked-candidate results remain historical under
+their original hashes and grant no final corrected-source credit. The obsolete
+pre-admission finish run was interrupted before commit so the correction receives
+its own exact review and normal staged acceptance. Live gameplay and automatic
+yielding remain pending.
+
+
+Corrected checked crowd candidateed7161285 was preserved when renderer master
+advanced to37b9f82c0 before admission. The final combined candidate preserves the
+renderer changes and all corrected navigation bytes. [Exact current support](crowd-navigation-tick-renderer-applicability-20261125.json)
+verifies all35 contact-guard proof inputs, both native contracts and headless
+scenario bindings; no original run is repeated for unrelated renderer code.
+Fresh combined accounting and the normal staged hook apply to this exact tree.
+Original proof identities, pending live/yielding limits and independent renderer
+validation scopes remain unchanged.
