@@ -14,6 +14,11 @@ LoadGameWidget::LoadGameWidget(QWidget* parent) : QWidget(parent) {
     heading_=new QLabel("Load Game",this); heading_->setObjectName("loadGameHeading");
     heading_->setTextFormat(Qt::PlainText); heading_->setAlignment(Qt::AlignCenter);
     heading_->setStyleSheet("color: #3e2313; background: transparent;");
+    details_=new QLabel(this); details_->setObjectName("loadGameDetails");
+    details_->setTextFormat(Qt::PlainText); details_->setWordWrap(true); details_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+    details_->setAccessibleName("Selected saved game details"); details_->setMargin(10);
+    details_->setStyleSheet("color: #3e2313; background: transparent; border: 1px solid #ac915a;");
+    setSaveDetails({});
     fileName_=new QLineEdit(this); fileName_->setObjectName("loadGameFileName"); fileName_->setMaxLength(256);
     fileName_->setAccessibleName("Save filename");
     saves_=new QListWidget(this); saves_->setObjectName("loadGameList"); saves_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -28,7 +33,7 @@ LoadGameWidget::LoadGameWidget(QWidget* parent) : QWidget(parent) {
     saves_->installEventFilter(this); fileName_->installEventFilter(this);
     connect(saves_,&QListWidget::itemSelectionChanged,this,[this] {
         QSignalBlocker blocker(fileName_); const auto selected=saves_->selectedItems();
-        fileName_->setText(selected.isEmpty()?QString():selected.front()->text()); load_->setEnabled(!selectedSaveId().isEmpty());
+        fileName_->setText(selected.isEmpty()?QString():selected.front()->text()); load_->setEnabled(!selectedSaveId().isEmpty()); setSaveDetails({}); emit saveSelected(selectedSaveId());
     });
     connect(fileName_,&QLineEdit::textChanged,this,&LoadGameWidget::selectFileName);
     connect(saves_,&QListWidget::itemActivated,this,[this]{confirmSelection();});
@@ -70,26 +75,31 @@ bool LoadGameWidget::setSaves(const QVector<Save>& saves, const QString& selecte
         auto* item=new QListWidgetItem(save.fileName,saves_); item->setData(Qt::UserRole,save.id);
         if (save.id==current) { saves_->setCurrentItem(item); fileName_->setText(save.fileName); }
     }
-    load_->setEnabled(!selectedSaveId().isEmpty()); return true;
+    load_->setEnabled(!selectedSaveId().isEmpty()); setSaveDetails({}); emit saveSelected(selectedSaveId()); return true;
 }
 void LoadGameWidget::selectFileName(const QString& name) {
     QSignalBlocker blocker(saves_); saves_->clearSelection(); saves_->setCurrentRow(-1);
     for (int i=0;i<saves_->count();++i) if (saves_->item(i)->text()==name) { saves_->setCurrentRow(i); break; }
-    load_->setEnabled(!selectedSaveId().isEmpty());
+    load_->setEnabled(!selectedSaveId().isEmpty()); setSaveDetails({}); emit saveSelected(selectedSaveId());
 }
 QString LoadGameWidget::selectedSaveId() const {
     const auto selected=saves_->selectedItems();
     return selected.isEmpty() || selected.front()->text()!=fileName_->text()?QString():selected.front()->data(Qt::UserRole).toString();
 }
 void LoadGameWidget::confirmSelection() { const auto id=selectedSaveId(); if (!id.isEmpty()) emit loadRequested(id); }
+void LoadGameWidget::setSaveDetails(const QString& details) {
+    details_->setText(details.isEmpty()?QString("Select a save to view its location and progress."):details);
+    details_->setToolTip(details_->text());
+}
 void LoadGameWidget::focusSelection() { (saves_->count()?static_cast<QWidget*>(saves_):static_cast<QWidget*>(cancel_))->setFocus(Qt::OtherFocusReason); }
 QRect LoadGameWidget::contentRect() const { return mnm::ui::menuContentRect(size()); }
 void LoadGameWidget::arrange() {
     const auto canvas=contentRect(); const double scale=canvas.width()/800.0;
     auto map=[&](const QRect& r){return QRect(canvas.x()+qRound(r.x()*scale),canvas.y()+qRound(r.y()*scale),qRound(r.width()*scale),qRound(r.height()*scale));};
-    heading_->setGeometry(map(headingRectangle_)); saves_->setGeometry(map(listRectangle_)); fileName_->setGeometry(map(editRectangle_)); load_->setGeometry(map(loadRectangle_)); cancel_->setGeometry(map(cancelRectangle_));
+    heading_->setGeometry(map(headingRectangle_)); saves_->setGeometry(map(QRect(listRectangle_.x(),listRectangle_.y(),190,listRectangle_.height()))); details_->setGeometry(map(QRect(listRectangle_.x()+200,listRectangle_.y(),listRectangle_.width()-200,listRectangle_.height()))); fileName_->setGeometry(map(editRectangle_)); load_->setGeometry(map(loadRectangle_)); cancel_->setGeometry(map(cancelRectangle_));
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); heading_->setFont(font); load_->setFont(font); cancel_->setFont(font);
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale); saves_->setFont(font); fileName_->setFont(font);
+    font.setPixelSize(qMax(9,qRound(font.pixelSize()*0.8))); details_->setFont(font); details_->setMargin(qMax(4,qRound(10*scale)));
 }
 void LoadGameWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }
 bool LoadGameWidget::eventFilter(QObject* watched, QEvent* event) {

@@ -22,6 +22,11 @@ SaveGameWidget::SaveGameWidget(QWidget* parent) : QWidget(parent) {
     heading_=new QLabel("Save Game",this); heading_->setObjectName("saveGameHeading");
     heading_->setTextFormat(Qt::PlainText); heading_->setAlignment(Qt::AlignCenter);
     heading_->setStyleSheet("color: #3e2313; background: transparent;");
+    details_=new QLabel(this); details_->setObjectName("saveGameDetails");
+    details_->setTextFormat(Qt::PlainText); details_->setWordWrap(true); details_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+    details_->setAccessibleName("Selected saved game details"); details_->setMargin(10);
+    details_->setStyleSheet("color: #3e2313; background: transparent; border: 1px solid #ac915a;");
+    setSaveDetails({});
     fileName_=new QLineEdit(this); fileName_->setObjectName("saveGameFileName"); fileName_->setMaxLength(256);
     fileName_->setAccessibleName("Save filename");
     saves_=new QListWidget(this); saves_->setObjectName("saveGameList"); saves_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -100,6 +105,7 @@ QString SaveGameWidget::selectedSaveId() const {
 }
 void SaveGameWidget::updateActions() {
     save_->setEnabled(validName(fileName_->text())); delete_->setEnabled(!selectedSaveId().isEmpty());
+    setSaveDetails({}); emit saveSelected(selectedSaveId());
 }
 void SaveGameWidget::discardConfirmation() {
     if (!confirmation_) return;
@@ -126,14 +132,19 @@ void SaveGameWidget::confirmAction(bool deleting) {
     dialog->open();
 }
 void SaveGameWidget::hideEvent(QHideEvent* event) { ++revision_; discardConfirmation(); QWidget::hideEvent(event); }
+void SaveGameWidget::setSaveDetails(const QString& details) {
+    details_->setText(details.isEmpty()?QString("Select a save to view its location and progress."):details);
+    details_->setToolTip(details_->text());
+}
 void SaveGameWidget::focusSelection() { (saves_->count()?static_cast<QWidget*>(saves_):static_cast<QWidget*>(cancel_))->setFocus(Qt::OtherFocusReason); }
 QRect SaveGameWidget::contentRect() const { return mnm::ui::menuContentRect(size()); }
 void SaveGameWidget::arrange() {
     const auto canvas=contentRect(); const double scale=canvas.width()/800.0;
     auto map=[&](const QRect& r){return QRect(canvas.x()+qRound(r.x()*scale),canvas.y()+qRound(r.y()*scale),qRound(r.width()*scale),qRound(r.height()*scale));};
-    heading_->setGeometry(map(headingRectangle_)); saves_->setGeometry(map(listRectangle_)); fileName_->setGeometry(map(editRectangle_)); save_->setGeometry(map(saveRectangle_)); cancel_->setGeometry(map(cancelRectangle_)); delete_->setGeometry(map(deleteRectangle_));
+    heading_->setGeometry(map(headingRectangle_)); saves_->setGeometry(map(QRect(listRectangle_.x(),listRectangle_.y(),190,listRectangle_.height()))); details_->setGeometry(map(QRect(listRectangle_.x()+200,listRectangle_.y(),listRectangle_.width()-200,listRectangle_.height()))); fileName_->setGeometry(map(editRectangle_)); save_->setGeometry(map(saveRectangle_)); cancel_->setGeometry(map(cancelRectangle_)); delete_->setGeometry(map(deleteRectangle_));
     auto font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Heading,scale); heading_->setFont(font); save_->setFont(font); cancel_->setFont(font); delete_->setFont(font);
     font=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale); saves_->setFont(font); fileName_->setFont(font);
+    font.setPixelSize(qMax(9,qRound(font.pixelSize()*0.8))); details_->setFont(font); details_->setMargin(qMax(4,qRound(10*scale)));
 }
 void SaveGameWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); arrange(); }
 bool SaveGameWidget::eventFilter(QObject* watched, QEvent* event) {

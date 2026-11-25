@@ -11,4 +11,6 @@ private:
     LoadGameWidget& load_;
     SaveGameWidget& save_;
     quint32 generation_=0;
+    QVector<QString> names_;
+    QString details(const QString& id) const;
 };

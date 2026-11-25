@@ -14,9 +14,11 @@ public:
     bool loadAssets(const QString& root, QString* error = nullptr);
     bool setSaves(const QVector<Save>& saves, const QString& selectedId = QString(), QString* error = nullptr);
     QString selectedSaveId() const;
+    void setSaveDetails(const QString& details);
     QRect contentRect() const;
     void focusSelection();
 signals:
+    void saveSelected(const QString& id);
     void loadRequested(const QString& id);
     void cancelled();
 protected:
@@ -30,6 +32,7 @@ private:
     void selectFileName(const QString& name);
     QImage background_;
     QLabel* heading_ = nullptr;
+    QLabel* details_ = nullptr;
     QListWidget* saves_ = nullptr;
     QLineEdit* fileName_ = nullptr;
     QPushButton* load_ = nullptr;

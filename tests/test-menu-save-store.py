@@ -15,6 +15,17 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 s=importlib.util.spec_from_file_location('menu_save_store',ROOT/'tools/menu_save_store.py');store=importlib.util.module_from_spec(s);s.loader.exec_module(store)
 class SaveStoreTest(unittest.TestCase):
+    def test_save_timestamp_survives_seed_commit_and_new_session(self):
+        self.write('first.sav',b'original')
+        original=self.game/'Save/first.sav';stamp=1234567890000000123
+        os.utime(original,ns=(stamp,stamp));state=store.stage(self.game,self.owner)
+        self.assertEqual(original.stat().st_mtime_ns,stamp)
+        self.assertEqual((self.owner/'first.sav').stat().st_mtime_ns,stamp)
+        self.write('first.sav',b'updated');stamp+=60_000_000_000
+        os.utime(original,ns=(stamp,stamp));store.commit(state)
+        self.assertEqual((self.owner/'first.sav').stat().st_mtime_ns,stamp)
+        store.stage(self.root/'fresh',self.owner)
+        self.assertEqual((self.root/'fresh/Save/first.sav').stat().st_mtime_ns,stamp)
     def test_travel_companion_and_immutable_realm_snapshots_survive_sessions(self):
         self.write('Ben.sav',b'current original-format save')
         self.write('Ben.sav.mnt',b'bound travel metadata')
