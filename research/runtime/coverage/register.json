@@ -194403,7 +194403,7 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Selected creature active-order lines",
-      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version2 numeric ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim.",
+      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version2 numeric ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim. Presentation coalesces each exact projected endpoint and order kind into one line and marker from the arithmetic center of its selected source positions, computed once per immutable snapshot before clipping/scaling. Single-source orders retain their own line; different endpoints or kinds retain distinct subgroup lines. V2 has no semantic target identity: coincident projected targets coalesce; nearby destinations are never guessed into one order.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -194460,7 +194460,8 @@
         "HOST.creature-order-lines.frame-sync-20261125",
         "HOST.creature-order-lines.delivery-20261125",
         "HOST.creature-order-lines.owned-frame-20261125",
-        "HOST.creature-order-lines.owned-frame-combined-20261125"
+        "HOST.creature-order-lines.owned-frame-combined-20261125",
+        "HOST.creature-order-lines.grouped-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194470,7 +194471,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Live captured-pixel/foreign-target visibility, actor pose/flight/elevation transitions and original projection equivalence remain unvalidated. Immutable host-owned copies fix expiry/ring-reuse of already observed frames; a newly presented frame without valid matching observation still hides. No original-game input/simulation/clock changes or physical scanout claim. Queued chains/spell targets remain unimplemented. Older live-ring/timer evidence retains its original identity and source-drift limitations."
+        "Live captured-pixel/foreign-target visibility, actor pose/flight/elevation transitions and original projection equivalence remain unvalidated. Immutable host-owned copies fix expiry/ring-reuse of already observed frames; a newly presented frame without valid matching observation still hides. No original-game input/simulation/clock changes or physical scanout claim. Queued chains/spell targets remain unimplemented. Older live-ring/timer evidence retains its original identity and source-drift limitations.",
+        "Grouping is a host visual policy based on exact projected destination and order kind, not recovered command-group identity. Different targets with identical projected positions can coalesce; formation-assigned different destinations remain separate. No live group playtest or wrapped-map centroid guarantee."
       ]
     },
     {
@@ -446602,6 +446604,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-order-lines.grouped-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only.",
+      "record": "research/runtime/order-lines-grouped-20261125.json",
+      "sha256": "edb62624ced0e38d3c472acc5c06908dafbbbdd66b700b80aa792e795aacd0d7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483408,7 +483433,7 @@
     {
       "id": "hosting.creature-order-lines",
       "level": "preview",
-      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation.",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only.",
       "behaviors": [
         "HOST.creature-order-lines"
       ],
@@ -483424,7 +483449,8 @@
         "HOST.creature-order-lines.frame-sync-20261125",
         "HOST.creature-order-lines.delivery-20261125",
         "HOST.creature-order-lines.owned-frame-20261125",
-        "HOST.creature-order-lines.owned-frame-combined-20261125"
+        "HOST.creature-order-lines.owned-frame-combined-20261125",
+        "HOST.creature-order-lines.grouped-20261125"
       ]
     },
     {
@@ -485274,8 +485300,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d9b77ebc6630882735737de744469262e73067a784ead742da220104a1657786.json",
-    "sha256": "d9b77ebc6630882735737de744469262e73067a784ead742da220104a1657786"
+    "path": "research/runtime/coverage/source-index-0232f06b51832aa1a928013d521c52cac90a6d267fd2d2144f71419ac3cc24b3.json",
+    "sha256": "0232f06b51832aa1a928013d521c52cac90a6d267fd2d2144f71419ac3cc24b3"
   },
   "evidence_applicability": [
     {
@@ -485320,7 +485346,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7a3e904a42eb95ed1871bc39d0fdc204a71d011623d0b8f37cd9c9d8d77cdea9.json",
-    "sha256": "7a3e904a42eb95ed1871bc39d0fdc204a71d011623d0b8f37cd9c9d8d77cdea9"
+    "path": "research/runtime/coverage/evidence-dependencies-8ad8458319199146b30eb38253637ed0809a7009bc1adf87a84eabaf029808a6.json",
+    "sha256": "8ad8458319199146b30eb38253637ed0809a7009bc1adf87a84eabaf029808a6"
   }
 }

@@ -32357,3 +32357,16 @@ handoff cover this host lifetime boundary; no original engine or V2 wire bytes
 change. New images with missing/empty/invalid metadata and inactive sessions
 still clear/hide. Shared parent renderer/observer proof retains historical hashes
 and pending source drift; live visibility/pose/elevation remains unvalidated.
+
+
+### Grouped selected-creature order indicators (2026-11-25)
+
+`HOST.creature-order-lines` now collapses exact projected endpoint/order-kind
+pairs into one line/marker from the selected subgroup's arithmetic screen center.
+Different endpoints/kinds and a single remaining creature keep their respective
+lines. Immutable frame ownership, synchronization and read-only V2 observation
+are unchanged. [Bounded grouped presentation evidence](order-lines-grouped-20261125.json)
+covers actual viewport pixels and existing delivery/observer regressions. This
+adds native presentation policy only, with no recovered command-group, original
+equivalence, live gameplay or balance claim. V2 cannot distinguish coincident
+projected targets; nearby or formation-assigned different endpoints remain split.

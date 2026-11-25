@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
+#include <algorithm>
 #include <stdexcept>
 namespace {
 unsigned checks=0;
@@ -75,6 +76,45 @@ int main(int argc,char** argv){
   publish(6,0,1,800,600);frame(6,0,800,600);check(lineAt(pixels(),200,100,1),"fresh frame visible");
   enabled=false;check(!lineAt(pixels(),200,100,1),"inactive session/menu hides cached lines");
   enabled=true;check(lineAt(pixels(),200,100,1),"same immutable image can resume");
+  // Exercise actual painted group geometry through the unchanged wire decoder.
+  // The two individual rays are deliberately far from their shared center ray.
+  std::uint64_t groupGeneration=40;
+  auto groupFrame=[&](const std::vector<OrderLine>& rows){
+   const auto generation=++groupGeneration;publish(generation);auto* packet=slot(generation);
+   packet[4]+=1;packet[7]=unsigned(rows.size());
+   for(unsigned i=36;i<MNM_ORDER_FRAME_WORDS;++i)packet[i]=0;
+   for(unsigned i=0;i<rows.size();++i){const auto& row=rows[i];auto* r=packet+36+i*6;
+    r[0]=row.slot;r[1]=row.kind;r[2]=unsigned(row.from.x());r[3]=unsigned(row.from.y());r[4]=unsigned(row.to.x());r[5]=unsigned(row.to.y());}
+   packet[4]+=1;frame(generation);return pixels();
+  };
+  for(unsigned kind=1;kind<=3;++kind){
+   image=groupFrame({{1,kind,{100,100},{500,200}},{2,kind,{100,300},{500,200}}});
+   check(lineAt(image,200,200,kind),"shared order draws a line from group center");
+   check(!lineAt(image,200,125,kind)&&!lineAt(image,200,275,kind),"shared order removes individual creature rays");
+   check(lineAt(image,100,200,kind),"shared line starts at group center");
+  }
+  image=groupFrame({{1,1,{100,100},{500,200}},{2,1,{100,300},{500,200}},
+                    {3,1,{100,300},{500,340}},{4,1,{100,380},{500,340}}});
+  check(lineAt(image,200,200,1)&&lineAt(image,200,340,1),"different destinations retain separate subgroup lines");
+  check(!lineAt(image,200,125,1)&&!lineAt(image,200,275,1),"mixed destination selection still suppresses individual rays");
+  image=groupFrame({{1,1,{100,100},{500,200}},{2,1,{100,300},{500,200}},
+                    {3,2,{100,80},{500,200}},{4,2,{100,120},{500,200}}});
+  check(lineAt(image,200,200,1)&&lineAt(image,200,125,2),"different order kinds at same destination remain separate");
+  std::vector<OrderLine> many;
+  for(unsigned i=0;i<256;++i)many.push_back({i+1,1,{100,i%2?320:80},{500,200}});
+  image=groupFrame(many);check(lineAt(image,200,200,1)&&!lineAt(image,200,110,1),"all256 selected creatures collapse to one center line");
+  std::reverse(many.begin(),many.end());const auto reversed=groupFrame(many);
+  check(image==reversed,"group rendering independent of creature iteration order");
+  check(capture.capture(groupGeneration,nonce,{640,480})->lines.size()==256,"presentation grouping leaves observed snapshot intact");
+  image=groupFrame({{1,1,{-100,100},{500,200}},{2,1,{100,300},{500,200}}});
+  check(lineAt(image,20,200,1)&&!lineAt(image,200,160,1),"offscreen members contribute to center before clipping");
+  image=groupFrame({{1,1,{100,100},{500,200}}});
+  check(lineAt(image,200,125,1)&&!lineAt(image,200,200,1),"single remaining creature restores its own line");
+  const auto single=capture.capture(groupGeneration,nonce,{640,480});
+  overlay.setFrame({});check(!lineAt(pixels(),200,125,1),"empty snapshot clears grouped geometry");
+  overlay.setFrame(single);check(lineAt(pixels(),200,125,1),"restored immutable snapshot rebuilds geometry");
+  image=groupFrame({});check(!lineAt(image,200,125,1)&&!lineAt(image,200,200,1),"empty selection clears grouped geometry");
+  publish(6,0,1,800,600);frame(6,0,800,600);
   writer.unmap(reinterpret_cast<uchar*>(root));channel.close();check(!channel.read(6,nonce),"closed source unavailable");
   check(lineAt(pixels(),200,100,1),"owned data remains usable after source closes");
   enabled=false;check(!lineAt(pixels(),200,100,1),"session shutdown hides retained values");

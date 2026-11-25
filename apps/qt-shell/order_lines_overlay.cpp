@@ -3,20 +3,39 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <cmath>
+#include <map>
+#include <tuple>
 OrderLinesOverlay::OrderLinesOverlay(GlViewport& viewport):QObject(&viewport),viewport_(viewport){
  viewport_.frameOverlay=[this](QPainter& painter){paint(painter);};
 }
 OrderLinesOverlay::~OrderLinesOverlay(){viewport_.frameOverlay={};}
+void OrderLinesOverlay::setFrame(OrderLinesSnapshot frame){
+ if(frame==frame_)return;
+ frame_=std::move(frame);groups_.clear();if(!frame_)return;
+ // Exact projected endpoints are the available destination identity in V2.
+ // Keep different order kinds separate and never merge merely nearby targets.
+ struct Group {QPointF sum;unsigned count=0;};
+ std::map<std::tuple<std::uint32_t,int,int>,Group> grouped;
+ for(const auto& line:frame_->lines){
+  auto& group=grouped[{line.kind,line.to.x(),line.to.y()}];
+  group.sum+=QPointF(line.from);++group.count;
+ }
+ groups_.reserve(grouped.size());
+ for(const auto& [key,group]:grouped){
+  const auto [kind,x,y]=key;
+  groups_.push_back({kind,group.sum/group.count,QPointF(x,y)});
+ }
+}
 void OrderLinesOverlay::paint(QPainter& painter){
  const auto current=frame_;
  if(enabled&&!enabled())return;
  if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||current->lines.empty()||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
  const auto image=viewport_.imageRect();if(image.isEmpty())return;
  const double sx=image.width()/current->canvas.width(),sy=image.height()/current->canvas.height();
- const auto point=[&](QPoint p){return QPointF(image.left()+p.x()*sx,image.top()+p.y()*sy);};
+ const auto point=[&](QPointF p){return QPointF(image.left()+p.x()*sx,image.top()+p.y()*sy);};
  painter.save();painter.setRenderHint(QPainter::Antialiasing);
  const auto world=current->viewport;painter.setClipRect(QRectF(point(world.topLeft()),QSizeF(world.width()*sx,world.height()*sy)).intersected(image));
- for(const auto& line:current->lines){
+ for(const auto& line:groups_){
   const QPointF a=point(line.from),b=point(line.to);QPainterPath path;path.moveTo(a);path.lineTo(b);
   const QColor colour=line.kind==MNM_ORDER_LINE_MOVE?QColor(90,215,255,230):line.kind==MNM_ORDER_LINE_ATTACK?QColor(255,110,100,230):QColor(145,235,140,230);
   const auto style=line.kind==MNM_ORDER_LINE_FOLLOW?Qt::DashLine:Qt::SolidLine;

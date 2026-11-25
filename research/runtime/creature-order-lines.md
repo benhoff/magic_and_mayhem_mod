@@ -1,7 +1,10 @@
 # Selected creature order lines
 
-The native player draws a line from each selected living owned creature to its
-current movement destination, attack target or follow target. Movement uses a
+The native player draws one line for selected living owned creatures sharing
+an order type and projected destination, from their average screen position to
+the shared movement destination, attack target or follow target. A single
+creature keeps its individual line; different destinations or order types keep
+separate subgroup lines. Movement uses a
 cyan line/circle, attack a red line/cross, follow a green dashed line/diamond.
 The overlay passes mouse and keyboard input through to the game and stays below
 the existing idle finder, titles and dialogue controls. Only the World rectangle
@@ -179,3 +182,28 @@ passes qt-save-game-details and qt-menu-storage with exact project compiler/test
 inputs. Incoming original-adapter source hashes are unchanged; no original run
 is repeated. Older save host proof retains its main/session source drift rather
 than being relabeled as current original equivalence.
+
+## Shared group indicators (2026-11-25)
+
+The same-paint controller builds one presentation line per exact projected
+endpoint/order-kind pair when an immutable snapshot arrives. Each group averages
+all source positions in canvas coordinates before clipping and display scaling,
+including offscreen members. It paints the existing color, arrow and one endpoint
+marker once per group. No per-creature spokes are drawn. Group traversal is
+deterministic and preserves fractional centers; source observations stay intact.
+Clearing/replacing the snapshot clears/rebuilds its grouped geometry. The existing
+frame/session/canvas checks and owned-frame lifetime still govern painting.
+
+V2 carries projected coordinates rather than target or command-group identities.
+Consequently different targets at precisely the same projected position coalesce,
+while even nearby distinct endpoints remain separate. Formation-assigned distinct
+destinations remain distinct; no distance threshold invents shared intent. This is
+a host display policy, with no observer, wire, selection or simulation changes.
+Wrapped-map group centers remain outside the claim.
+
+[Grouped presentation checks](order-lines-grouped-20261125.json) exercise actual
+viewport pixels for shared move/attack/follow orders, absent individual rays,
+separate destinations/kinds,256 members, order invariance, offscreen contributions,
+returning to a single creature and empty snapshot/selection clearing. Existing
+frame-pairing/held-image/ring-reuse controls, worker/idle/startup regressions and
+production builds retain their bounded scope. No live original game is launched.
