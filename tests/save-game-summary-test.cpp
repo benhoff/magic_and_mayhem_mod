@@ -8,10 +8,22 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QFontMetrics>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QtEndian>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 
-struct LiveMenuSessionTestAccess {static void root(LiveMenuSession& s,const QString& root){s.root_=root;}};
+struct LiveMenuSessionTestAccess {
+    static void root(LiveMenuSession& s,const QString& root){s.root_=root;}
+    static MenuBridge& initialize(LiveMenuSession& s,const QString& path){
+        s.bridge_=std::make_unique<MenuBridge>();
+        if(!s.bridge_->create(path,false,false,false,false,false,false,false,false,false,false,false,true))throw std::runtime_error("Create storage peer");
+        s.active_=true;s.clock_.start();return *s.bridge_;
+    }
+    static void poll(LiveMenuSession& s){s.poll();}
+};
 static void require(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 static void write(const QString& path,const QByteArray& bytes){QFile file(path);require(file.open(QIODevice::WriteOnly)&&file.write(bytes)==bytes.size(),"Write synthetic menu fixture");}
 static void menuAssets(const QString& game){
@@ -38,6 +50,50 @@ static void menuAssets(const QString& game){
         write(folder+(saving?"/screen (Save Game).cfg":"/screen (Load Game).cfg"),layout);
     }
 }
+static void campaignLoadDetails(const QString& root,const QString& summary){
+    LiveMenuSession session("/unused");LiveMenuSessionTestAccess::root(session,root);
+    QTemporaryDir temporary(QDir(root).filePath("storage-peer-XXXXXX"));require(temporary.isValid(),"Create peer directory");
+    const auto channel=temporary.filePath("campaign-storage.bin");auto& bridge=LiveMenuSessionTestAccess::initialize(session,channel);
+    QFile peer(channel);require(peer.open(QIODevice::ReadWrite),"Open storage peer");auto* bytes=peer.map(0,MNM_MENU_V13_SIZE);require(bytes,"Map storage peer");
+    auto put=[&](int word,quint32 value){qToLittleEndian(value,bytes+word*4);};
+    quint32 sequence=0;
+    auto state=[&](quint32 generation,quint32 ack,quint32 screen,bool ready,quint32 depth){
+        put(32,++sequence);put(33,generation);put(34,screen);put(35,ready);put(36,ack);put(37,MNM_MENU_OK);put(38,123);
+        auto* storage=bytes+MNM_MENU_V13_STORAGE;std::memset(storage,0,MNM_MENU_V13_STORAGE_SIZE);
+        const quint32 fields[]={screen,depth==3?3u:17u,depth,5,0,0,2,1};
+        for(int i=0;i<8;++i)put(MNM_MENU_V13_STORAGE/4+i,fields[i]);
+        std::memcpy(storage+32,"campaign",9);std::memcpy(storage+160,"campaign",9);std::memcpy(storage+288,"corrupt",8);
+        put(32,++sequence);
+    };
+    LoadGameWidget load;SaveGameWidget save;LiveStorageMenuController controller(session,load,save);int presented=0,original=0;
+    session.stateChanged=[&](const auto& state){require(controller.present(state),"Present storage state");if(state.ready&&state.screen==MNM_MENU_LOAD_SCREEN)++presented;};
+    session.originalViewportRequested=[&]{++original;};
+    state(1,0,3,true,3);LiveMenuSessionTestAccess::poll(session);require(session.request(MNM_MENU_OPEN_LOAD),"Main opens Load");
+    state(2,1,MNM_MENU_LOAD_SCREEN,true,3);LiveMenuSessionTestAccess::poll(session);
+    auto* details=load.findChild<QLabel*>("loadGameDetails");require(presented==1&&details->text()==summary,"Main Load metadata");
+    require(session.requestStorage(MNM_MENU_STORAGE_ACCEPT,1),"Main Load accepts selected save");
+    state(3,2,0,false,0);LiveMenuSessionTestAccess::poll(session);require(original==1,"Loaded campaign uses original viewport");
+    // Original Realm Options opens Load without a native Mini request.
+    state(4,2,MNM_MENU_LOAD_SCREEN,true,5);LiveMenuSessionTestAccess::poll(session);
+    require(presented==2&&details->text()==summary&&load.selectedSaveId()=="1","Realm Options restores the same metadata-enabled Load screen");
+    load.findChild<QListWidget*>("loadGameList")->setCurrentRow(1);
+    require(details->text().contains("Location\nUnavailable"),"Realm Load row changes refresh metadata");
+    MenuBridge::State observed;
+    for(quint32 depth:{4u,7u}){state(5,2,MNM_MENU_LOAD_SCREEN,true,depth);require(!bridge.read(observed),"Unknown storage depth refused");}
+    state(6,2,MNM_MENU_LOAD_SCREEN,true,5);LiveMenuSessionTestAccess::poll(session);
+    load.findChild<QPushButton*>("loadGameCancel")->click();
+    require(qFromLittleEndian<quint32>(bytes+28)==3&&qFromLittleEndian<quint32>(bytes+32)==MNM_MENU_STORAGE_CANCEL,"Realm Load Cancel publishes one original action");
+    state(7,3,0,false,0);LiveMenuSessionTestAccess::poll(session);require(original==2,"Cancel hands control back to original Realm Options");
+    state(8,3,MNM_MENU_LOAD_SCREEN,true,6);LiveMenuSessionTestAccess::poll(session);
+    require(presented==4&&details->text()==summary,"Mission Load metadata remains available");
+    require(session.requestStorage(MNM_MENU_STORAGE_CANCEL),"Mission Load Cancel remains available");
+    state(9,4,0,false,0);LiveMenuSessionTestAccess::poll(session);
+    state(10,4,MNM_MENU_SAVE_SCREEN,true,5);LiveMenuSessionTestAccess::poll(session);
+    require(save.findChild<QLabel*>("saveGameDetails")->text()==summary,"Realm Save shows selected-save metadata");
+    require(session.requestStorage(MNM_MENU_STORAGE_ACCEPT,0,"new-save"),"Realm Save retains original write request");
+    require(!session.requestStorage(MNM_MENU_STORAGE_ACCEPT,0,"new-save"),"Realm Save never repeats a pending write");
+    peer.unmap(bytes);
+}
 int main(int argc,char** argv){
     QApplication app(argc,argv);
     try{
@@ -61,7 +117,7 @@ int main(int argc,char** argv){
             require(describeSavedGame(QDir(root).filePath("invalid-config/"+count),"campaign").contains("Realm progress\nUnavailable"),"Malformed count must not overflow or manufacture progress");
         LiveMenuSession session("/unused");LiveMenuSessionTestAccess::root(session,root);
         LoadGameWidget load;SaveGameWidget save;LiveStorageMenuController controller(session,load,save);
-        menuAssets(game);QString error;require(load.loadAssets(game,&error)&&save.loadAssets(game,&error),"Load actual widget layout with synthetic artwork");
+        menuAssets(game);campaignLoadDetails(root,summary);QString error;require(load.loadAssets(game,&error)&&save.loadAssets(game,&error),"Load actual widget layout with synthetic artwork");
         MenuBridge::State state;state.ready=1;state.generation=1;state.screen=MNM_MENU_LOAD_SCREEN;
         state.storage.names={"campaign","corrupt"};state.storage.selected=1;
         require(controller.present(state),"Load presentation");

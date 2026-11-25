@@ -60635,13 +60635,14 @@
       "subsystem": "campaign",
       "kind": "native_policy",
       "title": "Guarded native Save/Load menu command and ownership projection",
-      "scope": "V13 fixed Main Load and gameplay campaign Save/Load parent shapes, original row IDs and callbacks, ASCII-safe new stems, modal viewport handoff and engine-confirmed native return. Original serializers, overwrite/error dialogs and drawing remain active. Campaign file I/O, persistence across launches, loaded scenarios and full failures remain pending; first live scenario covers Main Load/Cancel only. Each fresh native Save clears retained overwrite admission only after all transaction guards, requiring fresh original confirmation; original Yes continues its pending write unchanged. This is intentional native policy, separate from original No retention.",
+      "scope": "V13 fixed Main Load and gameplay campaign Save/Load parent shapes, original row IDs and callbacks, ASCII-safe new stems, modal viewport handoff and engine-confirmed native return. Original serializers, overwrite/error dialogs and drawing remain active. Campaign file I/O, persistence across launches, loaded scenarios and full failures remain pending; first live scenario covers Main Load/Cancel only. Each fresh native Save clears retained overwrite admission only after all transaction guards, requiring fresh original confirmation; original Yes continues its pending write unchanged. This is intentional native policy, separate from original No retention. Realm Options Save/Load now additionally admits only the fixed Main/Realm/Mini mode4/context5 stack at storage depth5, retaining mission mode2/depth6 and Main depth3. Fresh isolated adapter and synthetic Qt entry/metadata controls cover this extension; fresh live Realm Options validation remains pending.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/save-load-menu-engine-contract.md",
         "research/runtime/campaign-save-load-live.md",
-        "research/runtime/storage-confirmations-live.md"
+        "research/runtime/storage-confirmations-live.md",
+        "research/runtime/save-screen-details.md"
       ],
       "implementation": [
         "protocols/include/mnm/menu_v13.h",
@@ -60672,7 +60673,8 @@
         "apps/qt-shell/live_menu_test.cpp",
         "apps/qt-shell/live_menu_test.hpp",
         "tools/test-live-storage-confirmations.py",
-        "apps/qt-shell/campaign_storage_boundary_test.cpp"
+        "apps/qt-shell/campaign_storage_boundary_test.cpp",
+        "tests/save-game-summary-test.cpp"
       ],
       "evidence": [
         "UI37.storage-fixture",
@@ -60680,7 +60682,9 @@
         "UI38.main-load-refresh",
         "UI38.mini-parent-fixture",
         "UI39.admission-fixture",
-        "UI39.confirmations-live"
+        "UI39.confirmations-live",
+        "SAVEDETAIL25.realm-adapter01",
+        "SAVEDETAIL25.realm-controls01"
       ],
       "status": {
         "understanding": "partial",
@@ -192587,7 +192591,8 @@
       ],
       "evidence": [
         "SAVEDETAIL24.controls05",
-        "SAVEDETAIL24.controls06"
+        "SAVEDETAIL24.controls06",
+        "SAVEDETAIL25.realm-controls01"
       ],
       "status": {
         "understanding": "partial",
@@ -446486,6 +446491,44 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "SAVEDETAIL25.realm-adapter01",
+      "kind": "isolated_original",
+      "scope": "Fixed Realm Options Mini mode4/depth5 Save/Load admission, malformed stack/type/context/mode/caller refusals and original Cancel callback; existing Main/mission transaction guards. Original serializers and fade stubbed; no game launch.",
+      "record": "research/runtime/campaign-load-details-20261125/adapter01.json",
+      "sha256": "6364125470cd32fe9a4a671a707baf8c263c3aa95cff5f38bd0543184b9387d7",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/source_sha256"
+    },
+    {
+      "id": "SAVEDETAIL25.realm-controls01",
+      "kind": "native_integration",
+      "scope": "Synthetic V13 peer drives Main Load then original viewport to Realm Options Load at parent17/depth5; same selected-save metadata, row edits, Cancel and mission-depth6 reentry; Realm Save metadata and once-only write intent; invalid depths4/7 refused. Four Qt tests and15 save-store tests. No new live original-game validation or serializer equivalence.",
+      "record": "research/runtime/campaign-load-details-20261125/controls01.json",
+      "sha256": "c08ac3e4b9b6179beda45c25332a3564f50b47290e46cee28a0279d1338faf84",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_run",
+          "equals": false
+        },
+        {
+          "pointer": "/fixture_input_hashes_unchanged",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -485154,8 +485197,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311.json",
-    "sha256": "6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311"
+    "path": "research/runtime/coverage/source-index-741dea12d05340ed6075e3d41fd01a14a81cf65fb41f03d333d62200464b25af.json",
+    "sha256": "741dea12d05340ed6075e3d41fd01a14a81cf65fb41f03d333d62200464b25af"
   },
   "evidence_applicability": [
     {
@@ -485200,7 +485243,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05.json",
-    "sha256": "50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05"
+    "path": "research/runtime/coverage/evidence-dependencies-d8b7a29ac878aa620890bb7c005e31e626d69a02fd5a12b65acf54e180910e6b.json",
+    "sha256": "d8b7a29ac878aa620890bb7c005e31e626d69a02fd5a12b65acf54e180910e6b"
   }
 }

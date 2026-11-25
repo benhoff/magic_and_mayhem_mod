@@ -32325,3 +32325,22 @@ Synthetic lag/overwrite/session/peer checks and current builds are separate from
 live captured-pixel, actor-anchor/elevation and full visibility equivalence.
 Historical timer-based proof and other shared renderer claims keep their hashes
 and pending source-drift limits. See [order-line scope](creature-order-lines.md).
+
+
+### Campaign-map Load metadata entry (2026-11-25)
+
+A retained original session records Realm Options Mini mode4/depth4 opening
+Load at depth5; the previous mission-only storage guard refused it, leaving the
+original filename-only panel. `NP.storage-menu-ownership` now admits the exact
+Main/Realm/Mini/Storage shape and the host accepts its parent17/depth5 projection,
+so existing `NP.save-screen-details` presentation also serves this entry. Main
+Load and mission Mini mode2/depth6 remain admitted; original Realm Options and
+Cancel/serializer authority remain separate.
+
+Fresh isolated PE32 stack/type/context/mode/caller refusals and original Cancel
+callbacks pass. Four Qt checks and15 save-store tests pass; the new session and
+widget test fails with the previous host depth admission. These synthetic and
+isolated-original results do not promote live acceptance or equivalence. Existing
+shared-source fingerprints/statuses remain historical; current live Realm Options
+end-to-end validation and actual-user save corpus compatibility remain pending.
+See [contract and evidence](save-screen-details.md#campaign-map-options-entry-2026-11-25).

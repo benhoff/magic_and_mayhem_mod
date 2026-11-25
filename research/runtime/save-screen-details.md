@@ -44,3 +44,32 @@ artwork/screenshots validate the native panel layout; no fresh original-game Sav
 save compatibility, full campaign completion or existing milestone promotion is
 claimed. Earlier encrypted-config and denominator findings remain separate
 diagnostic records.
+
+
+## Campaign-map Options entry (2026-11-25)
+
+The retained [original menu trace](campaign-load-details-20261125/prior-menu-events.bin)
+records Main Load at depth3, followed by campaign-map Mini mode4/context5 at
+depth4 and Load at depth5. The adapter refused this Load with reason17/value5,
+leaving the original filename-only screen visible. This caller differs from
+mission Mini mode2 at depth5 and its storage child at depth6.
+
+Storage admission now accepts the exact Main/Realm/Mini/Storage stack at depth5,
+including the fixed Main, Realm and Mini receivers/types, Mini mode4/context5,
+and Load caller17. The Qt wire reader accepts that parent17/depth5 projection
+and the existing original-viewport return restores the metadata-enabled widget.
+Main depth3 and mission depth6 retain their existing guards. Campaign-map Mini
+itself remains original; Cancel returns to it through the original callback.
+Save uses the same guarded entry. Metadata decoding and serializer behavior are
+unchanged.
+
+[Qt controls](campaign-load-details-20261125/controls01.json) cover Main Load,
+original-controlled Realm Options Load, identical selected-save details, row
+changes, Cancel, mission Load and Realm Save, including once-only write intent
+and invalid-depth refusals. The [old-host negative control](campaign-load-details-20261125/prior-host-negative.json)
+fails the new Realm Load assertion. The [private PE32 fixture](campaign-load-details-20261125/adapter01.json)
+checks both storage variants, malformed stacks/types/modes/context/caller,
+original Cancel dispatch and existing transactions. Its stale test linker was
+updated to include the existing menu assembly object with its required setting.
+No fresh live game run, Realm Options end-to-end acceptance, save corpus
+compatibility or coverage-status promotion is claimed.

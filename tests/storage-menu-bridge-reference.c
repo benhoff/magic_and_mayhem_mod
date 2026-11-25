@@ -23,11 +23,33 @@ static u8* setup(int save,int campaign){
     put((void*)0x657ce0,0x5c63e4);put((void*)0x657ce4,3);put((void*)0x659408,0x5c6a60);put((void*)0x65940c,4);put((void*)0x6cbb78,0x5c5dd8);put((void*)0x6cbb7c,2);
     put((void*)0x6a5088,0x5c6644);put((void*)0x6a508c,17);put((void*)0x6a50db,2);put((void*)0x6a50df,5);u32 depth=campaign?6:3;put((void*)0x6f349c,depth);put((void*)0x6f34a8,0x657ce0);put((void*)0x6f34ac,campaign?0x659408:(u32)p);if(campaign){put((void*)0x6f34b0,0x6cbb78);put((void*)0x6f34b4,0x6a5088);put((void*)0x6f34b8,(u32)p);}put((void*)0x6f34e0,(u32)p);put((void*)0x68991c,0);put((void*)0x689920,5);return p;
 }
+static void realm_storage_checks(void){
+    static u8 snapshot[MNM_MENU_V13_STORAGE_SIZE];
+    for(int save=0;save<2;++save){
+        u8* p=setup(save,1);
+        put((void*)0x6f349c,5);put((void*)0x6f34b0,0x6a5088);put((void*)0x6f34b4,(u32)p);put((void*)0x6f34b8,0);
+        put((void*)0x6a50db,4);
+        require(storage_snapshot(p,snapshot)&&get(snapshot+4)==17&&get(snapshot+8)==5,60);
+        // Wrong stack entries, object types, context, mode or Load caller refuse.
+        const u32 fields[]={0x6f34a8,0x6f34ac,0x6f34b0,0x6f34b4,0x657ce0,0x657ce4,0x659408,0x65940c,0x6a5088,0x6a508c,0x6a50db,0x6a50df,0x68991c,0x689920};
+        for(u32 i=0;i<sizeof(fields)/sizeof(fields[0]);++i){
+            u32 before=get((void*)fields[i]);put((void*)fields[i],0xffffffff);
+            require(!storage_snapshot(p,snapshot),61+i);put((void*)fields[i],before);
+        }
+        put((void*)0x6a50db,2);require(!storage_snapshot(p,snapshot),75);put((void*)0x6a50db,4);
+        if(!save){put(p+0x60,3);require(!storage_snapshot(p,snapshot),76);put(p+0x60,17);}
+        menu_poll(p,0);require(menu_ready&&menu_screen==(save?13u:MNM_MENU_LOAD_SCREEN),77);
+        // Cancel must still call the unchanged original callback once.
+        u32 before=fades;require(storage_dispatch(p,MNM_MENU_STORAGE_CANCEL,0,0)==MNM_MENU_OK&&fades==before+1,78);
+    }
+    // A mode4 Mini is never accepted as the existing mission mode2 stack.
+    u8* p=setup(0,1);put((void*)0x6a50db,4);require(!storage_snapshot(p,snapshot),79);
+}
 void start(void){
     fixture_space[0]=1;u32 old;require(VirtualProtect((void*)0x470000,0x290000,0x40,&old),1);
     copy((void*)0x4aa800,load_button,sizeof(load_button));copy((void*)0x4ab750,save_button,sizeof(save_button));copy((void*)0x4cd0e0,edit_set,sizeof(edit_set));copy((void*)0x4d1060,list_select,sizeof(list_select));copy((void*)0x4d1df0,list_get,sizeof(list_get));
     copy((void*)0x5e0778,"Save\\",6);copy((void*)0x5e0780,".sav",5);stub(0x557510,(void*)&fade);stub(0x4ca950,(void*)&disable);stub(0x4ab870,(void*)&save_request);stub(0x4d1d10,(void*)&remove_row);put((void*)0x5c508c,(u32)&delete_file);
-    menu_init();require(menu_words&&menu_version==13&&!menu_retired,2);static u8 snapshot[MNM_MENU_V13_STORAGE_SIZE];u8* p=setup(0,0);
+    menu_init();require(menu_words&&menu_version==13&&!menu_retired,2);realm_storage_checks();fades=0;static u8 snapshot[MNM_MENU_V13_STORAGE_SIZE];u8* p=setup(0,0);
     require(storage_snapshot(p,snapshot)&&get(snapshot)==MNM_MENU_LOAD_SCREEN&&get(snapshot+4)==3&&get(snapshot+24)==2,3);
     const u32 fields[]={0,4,0x4f,0x53,0x5b,0x60};for(u32 i=0;i<6;++i){u32 before=get(p+fields[i]);put(p+fields[i],0xffffffff);require(!storage_snapshot(p,snapshot),20+i);put(p+fields[i],before);}
     const u32 globals[]={0x6f349c,0x6f34a8,0x68991c,0x689920,0x6e3700,0x6e3760,0x6e3800,0x6e3849,0x6e3c28};for(u32 i=0;i<9;++i){u32 before=get((void*)globals[i]);put((void*)globals[i],0xffffffff);require(!storage_snapshot(p,snapshot),30+i);put((void*)globals[i],before);}
