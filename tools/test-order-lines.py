@@ -14,7 +14,7 @@ from coverage_claims import behavior_contract, required_sources, scenario_contra
 from coverage_evidence import write_report
 
 ROOT = Path(__file__).resolve().parents[1]
-BEHAVIOR = 'HOST.creature-order-lines'
+BEHAVIORS = ('HOST.creature-order-lines', 'HOST.creature-status-feedback')
 SCENARIO = 'hosting.creature-order-lines'
 
 
@@ -31,12 +31,12 @@ def main():
     if report_path.exists() or not report_path.is_relative_to(ROOT / 'research/runtime'):
         parser.error('Require fresh research/runtime report')
     register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
-    behavior = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
+    behaviors = [next(b for b in register['behaviors'] if b['id'] == bid) for bid in BEHAVIORS]
     scenario = next(s for s in register['scenarios'] if s['id'] == SCENARIO)
-    sources = {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in sorted(required_sources(behavior))}
+    sources = {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in sorted(set().union(*(required_sources(b) for b in behaviors)))}
     report = dict(schema=1, success=False, sources=sources, runs=[],
-                  claims=[dict(behavior=BEHAVIOR, contract_sha256=behavior_contract(behavior, {}),
-                               scenarios={SCENARIO: scenario_contract(scenario)})],
+                  claims=[dict(behavior=b["id"], contract_sha256=behavior_contract(b, {}),
+                               scenarios={SCENARIO: scenario_contract(scenario)}) for b in behaviors],
                   scope=scenario['scope'], original_game_executed=False, live_playtest=False)
     out.mkdir(parents=True)
     artifacts = []
@@ -64,7 +64,7 @@ def main():
         run('native-build', ['cmake', '--build', build, '--target', 'mnm-qt-shell',
                             'order-lines-test', 'native-render-worker-test', 'native-frame-export-retry-test', 'idle-creatures-test', 'menu-startup-resources-test', '-j', '3'])
         run('qt-tests', ['ctest', '--test-dir', build, '-R',
-                        '^(order-lines|idle-creatures|qt-menu-startup-resources)$', '--output-on-failure'])
+                        '^(order-lines|idle-creatures|qt-menu-startup-resources)$', '--output-on-failure'], dict(os.environ,MNM_STATUS_PREVIEW=str(out/'retreat-selected.png')))
         env = dict(os.environ, QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1', QT_SCALE_FACTOR='1.5')
         run('qt-hidpi', ['xvfb-run', '-a', build / 'order-lines-test'], env)
         env = dict(os.environ, QT_QPA_PLATFORM='xcb', LIBGL_ALWAYS_SOFTWARE='1')
@@ -116,7 +116,7 @@ def main():
         report['sources_stable'] = all(hashlib.sha256((ROOT / p).read_bytes()).hexdigest() == digest for p, digest in sources.items())
         report['success'] &= report['sources_stable']
         report['artifacts'] = {}
-        for path in sorted(set(artifacts + list(out.glob('*.log')))):
+        for path in sorted(set(artifacts + list(out.glob('*.log')) + list(out.glob('*.png')))):
             if not path.is_file():
                 continue
             payload = path.read_bytes()

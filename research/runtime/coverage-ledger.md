@@ -32370,3 +32370,15 @@ covers actual viewport pixels and existing delivery/observer regressions. This
 adds native presentation policy only, with no recovered command-group, original
 equivalence, live gameplay or balance claim. V2 cannot distinguish coincident
 projected targets; nearby or formation-assigned different endpoints remain split.
+
+
+### Glanceable creature retreat feedback (2026-11-25)
+
+`HOST.creature-status-feedback` observes existing No-CD behavior11/substate2,6,7
+at the World scene boundary and adds amber split-shield retreat/escape badges,
+neutral return arrows, selected/badge-hover state labels and one650ms entry pulse.
+The V3 order/status packet retains exact image generation/session ownership and
+existing grouped lines; no fear-cause, command, AI, input or balance changes.
+[Bounded synthetic/viewport/worker result](creature-retreat-feedback-20261125.json)
+is separate from live sprite-head, full visibility/occlusion and fear-cause proof.
+Old V2 observer/frame evidence keeps its pinned sources and scope.

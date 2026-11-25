@@ -2,16 +2,41 @@
 #include "gl_viewport.hpp"
 #include <QPainter>
 #include <QPainterPath>
+#include "creature_hover.hpp"
+#include <QCursor>
+#include <QEvent>
+#include <QFontMetricsF>
 #include <cmath>
 #include <map>
 #include <tuple>
 OrderLinesOverlay::OrderLinesOverlay(GlViewport& viewport):QObject(&viewport),viewport_(viewport){
  viewport_.frameOverlay=[this](QPainter& painter){paint(painter);};
+ clock_.start();viewport_.installEventFilter(this);pulseTimer_.setInterval(33);
+ connect(&pulseTimer_,&QTimer::timeout,this,[this]{
+  const auto now=clock_.elapsed();bool pulsing=false;
+  for(const auto& entry:statusStarted_)pulsing|=now-entry.second<650;
+  viewport_.update();if(!pulsing)pulseTimer_.stop();
+ });
 }
-OrderLinesOverlay::~OrderLinesOverlay(){viewport_.frameOverlay={};}
+OrderLinesOverlay::~OrderLinesOverlay(){viewport_.removeEventFilter(this);viewport_.frameOverlay={};}
+bool OrderLinesOverlay::eventFilter(QObject* object,QEvent* event){
+ if(object==&viewport_&&(event->type()==QEvent::MouseMove||event->type()==QEvent::Leave))viewport_.update();
+ return false; // Decorations never consume or synthesize game input.
+}
 void OrderLinesOverlay::setFrame(OrderLinesSnapshot frame){
  if(frame==frame_)return;
- frame_=std::move(frame);groups_.clear();if(!frame_)return;
+ const auto oldNonce=frame_?frame_->nonce:0;
+ frame_=std::move(frame);groups_.clear();
+ if(!frame_){statusStarted_.clear();pulseTimer_.stop();return;}
+ if(oldNonce!=frame_->nonce)statusStarted_.clear();
+ std::map<StatusKey,qint64> starts;bool entered=false;
+ for(const auto& status:frame_->statuses){
+  const StatusKey key{status.slot,status.type,status.kind};const auto found=statusStarted_.find(key);
+  starts[key]=found==statusStarted_.end()?clock_.elapsed():found->second;
+  entered|=found==statusStarted_.end();
+ }
+ statusStarted_=std::move(starts);
+ if(entered)pulseTimer_.start();else if(statusStarted_.empty())pulseTimer_.stop();
  // Exact projected endpoints are the available destination identity in V2.
  // Keep different order kinds separate and never merge merely nearby targets.
  struct Group {QPointF sum;unsigned count=0;};
@@ -29,7 +54,7 @@ void OrderLinesOverlay::setFrame(OrderLinesSnapshot frame){
 void OrderLinesOverlay::paint(QPainter& painter){
  const auto current=frame_;
  if(enabled&&!enabled())return;
- if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||current->lines.empty()||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
+ if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||(current->lines.empty()&&current->statuses.empty())||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
  const auto image=viewport_.imageRect();if(image.isEmpty())return;
  const double sx=image.width()/current->canvas.width(),sy=image.height()/current->canvas.height();
  const auto point=[&](QPointF p){return QPointF(image.left()+p.x()*sx,image.top()+p.y()*sy);};
@@ -48,5 +73,56 @@ void OrderLinesOverlay::paint(QPainter& painter){
   const double length=std::hypot(b.x()-a.x(),b.y()-a.y());
   if(length>18){const QPointF d=(b-a)/length,n(-d.y(),d.x()),tip=b-d*8;painter.drawLine(tip,tip-d*7+n*4);painter.drawLine(tip,tip-d*7-n*4);}
  }
+ paintStatuses(painter,*current,image,sx,sy);
  painter.restore();
+}
+
+void OrderLinesOverlay::paintStatuses(QPainter& painter,const OrderLines& frame,const QRectF& image,double sx,double sy){
+ const QRectF world(image.left()+frame.viewport.x()*sx,image.top()+frame.viewport.y()*sy,frame.viewport.width()*sx,frame.viewport.height()*sy);
+ const auto cursor=viewport_.mapFromGlobal(QCursor::pos());
+ for(const auto& status:frame.statuses){
+  if(!frame.viewport.contains(status.point))continue;
+  QPointF center(image.left()+status.point.x()*sx,image.top()+(status.point.y()-32)*sy);
+  center.setX(qBound(world.left()+9,center.x(),world.right()-9));
+  center.setY(qBound(world.top()+9,center.y(),world.bottom()-9));
+  const bool returning=status.kind==MNM_CREATURE_RETURN;
+  const QColor colour=returning?QColor(185,205,230):QColor(255,191,70);
+  const auto start=statusStarted_.find({status.slot,status.type,status.kind});
+  const auto age=start==statusStarted_.end()?650:clock_.elapsed()-start->second;
+  const double scale=age<650?1.0+0.15*std::sin(3.141592653589793*age/650.0):1.0;
+  painter.save();painter.translate(center);painter.scale(scale,scale);
+  painter.setPen(QPen(QColor(8,8,8,240),3,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+  painter.setBrush(QColor(24,20,16,230));painter.drawEllipse(QPointF(),8,8);
+  painter.setBrush(Qt::NoBrush);painter.setPen(QPen(colour,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+  QPainterPath icon;
+  if(returning){
+   icon.moveTo(4,4);icon.cubicTo(-5,7,-7,-3,0,-3);icon.lineTo(4,-3);
+   icon.moveTo(1,-6);icon.lineTo(4,-3);icon.lineTo(1,0);
+  }else{
+   // Two separated shield halves encode retreat even without color.
+   icon.moveTo(-1,-5);icon.lineTo(-5,-3);icon.lineTo(-4,2);icon.lineTo(-1,5);
+   icon.moveTo(1,5);icon.lineTo(4,2);icon.lineTo(5,-3);icon.lineTo(1,-5);
+   icon.moveTo(1,-5);icon.lineTo(-1,-1);icon.lineTo(2,1);icon.lineTo(0,5);
+  }
+  painter.drawPath(icon);painter.restore();
+  const QRectF hit(center-QPointF(11,11),QSizeF(22,22));
+  if(status.selected||(viewport_.underMouse()&&hit.contains(cursor))){
+   const QString label=statusLabel(status);
+   QFont font=painter.font();font.setPixelSize(12);painter.setFont(font);const QFontMetricsF metrics(font);
+   const QSizeF size(metrics.horizontalAdvance(label)+10,metrics.height()+6);
+   double x=center.x()+12;if(x+size.width()>world.right())x=center.x()-12-size.width();
+   x=qMax(world.left(),x);const double y=qBound(world.top(),center.y()-size.height()/2,world.bottom()-size.height());
+   const QRectF box(QPointF(x,y),size);painter.setPen(QPen(colour,1));painter.setBrush(QColor(18,14,10,235));painter.drawRoundedRect(box,3,3);
+   painter.setPen(QColor(255,245,220));painter.drawText(box.adjusted(5,3,-5,-3),Qt::AlignVCenter|Qt::AlignLeft,label);
+  }
+ }
+}
+
+QString OrderLinesOverlay::statusLabel(const CreatureStatus& status){
+ if(status.kind==MNM_CREATURE_RETURN)return QStringLiteral("Returning to position");
+ if(status.kind==MNM_CREATURE_ESCAPE)return QStringLiteral("Escaping danger");
+ if(status.kind!=MNM_CREATURE_RETREAT)return {};
+ QString label=QStringLiteral("Retreating");
+ if(status.targetType){const auto target=creatureTypeTitle(status.targetType-1);if(!target.isEmpty())label+=" from "+target;}
+ return label;
 }

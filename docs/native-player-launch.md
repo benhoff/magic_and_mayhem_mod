@@ -214,3 +214,9 @@ and green dashes for follow. Lines are clipped to the World view and paired with
 frame; an already displayed frame retains its owned lines through pauses and ring reuse.
 A new frame without matching observation hides them. [Order-line scope and validation](../research/runtime/creature-order-lines.md)
 records the remaining live alignment and queued-order limits.
+
+Selected or unselected owned creatures in observed retreat/escape states show an
+amber broken-shield badge; returning creatures show a neutral return arrow. A
+single gentle entry pulse settles to a steady badge. Select the creature or hover
+its badge for the observed-state explanation. Labels do not infer fear causes.
+[Retreat feedback scope](../research/runtime/creature-status-feedback.md).

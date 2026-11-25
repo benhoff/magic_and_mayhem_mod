@@ -51,7 +51,7 @@ selection writes, commands or simulation ticks are added; LastError is preserved
 
 ## Wire and presentation identity
 
-`protocols/include/mnm/order_lines_v2.h` defines the .orders version2 ring:
+Historical `protocols/include/mnm/order_lines_v2.h` defined the .orders version2 ring:
 16 immutable root DWORDs and16 slots of1572 DWORDs (100672 bytes total). Each
 slot has its own seqlock, the existing numeric camera/owner/endpoint data, and
 exact64-bit World generation/session nonce. Unavailable observations clear their
@@ -207,3 +207,12 @@ separate destinations/kinds,256 members, order invariance, offscreen contributio
 returning to a single creature and empty snapshot/selection clearing. Existing
 frame-pairing/held-image/ring-reuse controls, worker/idle/startup regressions and
 production builds retain their bounded scope. No live original game is launched.
+
+## V3 status extension (2026-11-25)
+
+Current observation and decoding use the232000-byte V3 order/status ring. The
+V1/V2 definitions/results above remain historical. Frame ownership and grouped
+order styling remain; the same immutable packet also carries all-owned retreat,
+escape and return status rows. See [creature status feedback](creature-status-feedback.md)
+for exact fields, labels, pulse policy, refusal and validation boundaries. The
+numeric scene callback export retains its V2 ABI; no simulation commands change.

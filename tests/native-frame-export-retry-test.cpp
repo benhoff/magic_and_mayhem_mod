@@ -33,7 +33,7 @@ int main(int argc,char** argv)try{
  auto a=frame(1,1,0xf800,true);check(mnm_ring_write(&producer,a.data(),unsigned(a.size()))==1,"First frame");check(wait([&]{return shown==1;},true),"First output not delivered");
  auto b=frame(2,3,0x07e0,false);check(mnm_ring_write(&producer,b.data(),unsigned(b.size()))==1,"Second frame");
  check(wait([&]{return NativeRenderWorkerTestAccess::published(worker)["presentation_exports"].toString().toULongLong()>=2;},false),"Second output not queued");
- auto tagged=std::make_shared<OrderLines>();tagged->generation=42;tagged->nonce=77;tagged->canvas={1,1};tagged->lines.push_back({1,1,{0,0},{1,1}});
+ auto tagged=std::make_shared<OrderLines>();tagged->generation=42;tagged->nonce=77;tagged->canvas={1,1};tagged->lines.push_back({1,1,{0,0},{1,1}});tagged->statuses.push_back({2,1,1,19,{0,0},true});
  NativeRenderWorkerTestAccess::tagReady(worker,tagged);
  auto c=frame(3,5,0x001f,false);check(mnm_ring_write(&producer,c.data(),unsigned(c.size()))==1,"Third frame");
  check(wait([&]{return NativeRenderWorkerTestAccess::published(worker)["presentation_exports_skipped"].toString().toULongLong()>0;},false),"Two-lease backpressure not exercised");
@@ -43,7 +43,7 @@ int main(int argc,char** argv)try{
  check(mnm_ring_write(&producer,partial.data(),unsigned(partial.size()))==1,"Partial update");
  check(wait([&]{return NativeRenderWorkerTestAccess::commands(worker)>=7;},false),"Partial update not consumed");
  check(worker.poll(false,true)&&shown==2,"Queued second output not delivered");
- check(lastOrders==tagged&&view.frameGeneration()==42,"Owned arrow data lost while newer image was backpressured");
+ check(lastOrders==tagged&&lastOrders->statuses.size()==1&&lastOrders->statuses[0].selected&&view.frameGeneration()==42,"Owned arrow data lost while newer image was backpressured");
  // No further commands, simulation updates or PRESENTs arrive. Merely returning
  // the GUI's first lease must allow the already completed third output through.
  check(wait([&]{return shown==3;},true,1000),"Completed image lost until another PRESENT");
