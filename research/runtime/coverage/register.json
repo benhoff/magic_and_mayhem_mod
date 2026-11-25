@@ -192881,6 +192881,62 @@
         "CPU wall includes driver and scheduling waits. Initial asset preparation and original callback/transport costs remain; no universal FPS or60distinct animation claim.",
         "Historical shared renderer/hosting proofs retain their hashes and explicit source-drift boundaries."
       ]
+    },
+    {
+      "id": "NR.spell-effect-profiling",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Profile retained original spell sources with exact native output comparison",
+      "scope": "Bounded MNMPROF4 prefix replay with source-only chunks, verified compression hashes and ordinal order; two independent native World consumers compare every native output word with ordered small-sprite batching disabled/enabled on the owned Apple M1 X11 backend. Report original raster entry counts, owned sprite dimensions/backend/mode, native submission counters and CPU wall/owner phase costs. Capture spell identity and targeting are separate original observations. Diagnostic reads are outside timings. No original-destination equivalence, live FPS, scanout, simulation speed or universal spell-cost claim.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/spell-effects-20261125.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/native-render-profile/spell_effect_profile.cpp",
+        "tools/profile-spell-effects.py"
+      ],
+      "tests": [
+        "tests/campaign-source-capture-test.cpp",
+        "tests/test-campaign-source-capture.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/world-rolling/CMakeLists.txt",
+        "apps/qt-shell/profile_capture_codec.hpp",
+        "apps/qt-shell/resident_profile_capture.cpp",
+        "apps/qt-shell/resident_profile_capture.hpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "tools/resident_capture.py",
+        "tools/check_inputs.py",
+        "tools/experiment_environment.py",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py",
+        "tools/coverage_evidence.py"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "evidence": [
+        "NR.spell-effect-profiling.meteor-20261125",
+        "NR.spell-effect-profiling.fire-20261125",
+        "NR.spell-effect-profiling.storm-chain-20261125",
+        "NR.spell-effect-profiling.apocalypse-lucifer-20261125"
+      ],
+      "remaining_gaps": [
+        "All six original casts admitted independently;7100 native Worlds compared exactly across four captured prefixes. No original-destination, isolated GPU time, full spell causality, live FPS, scanout or simulation speed claim.",
+        "The eight-source additive upload candidate was rejected after nonrepeatable synthetic timing; source/binaries and104-case correctness controls remain in unregistered experiment reports. No renderer algorithm or default changes in this batch.",
+        "Meteor replay used an earlier diagnostic wrapper; preserve its source-drift boundary. Later Inferno/Storm/Chain/Apocalypse/Lucifer replay sources match the restored pre-experiment code.",
+        "Applicability CLI plan encountered an unrelated unavailable archive while reading the global applicability list; no global audit or source-preservation waiver is claimed."
+      ]
     }
   ],
   "evidence": [
@@ -443391,6 +443447,82 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NR.spell-effect-profiling.meteor-20261125",
+      "kind": "native_integration",
+      "scope": "1800 captured native Worlds and 256 source chunks including the accepted Meteor Shower interval; every native word identical. Historical diagnostic version, baseline-first CPU timings collected with another owned original session active; no live FPS or current runner-source claim.",
+      "record": "research/runtime/spell-effects-20261125/meteor-replay02.json",
+      "sha256": "07357cbaec82963f9fe0cbf6a98b17f7e8bca7e8a67e0dcc16313a557a281777",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.spell-effect-profiling.fire-20261125",
+      "kind": "native_integration",
+      "scope": "800 captured native Worlds and 61 source chunks including accepted Inferno; every native word identical, M1-only private profile desktop, codec C++/Python and malformed archive guards. No original destination oracle, live FPS or isolated spell-only cost claim.",
+      "record": "research/runtime/spell-effects-20261125/fire-replay01.json",
+      "sha256": "32e5ff9f9eeac5f93bb1e2ecaa4721febf589ef3066805211576e6963e1fbdf6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.spell-effect-profiling.storm-chain-20261125",
+      "kind": "native_integration",
+      "scope": "2600 captured native Worlds and21 source chunks including accepted Chain Lightning and Storm. Same native output words with small-sprite batching disabled/enabled; no isolated spell cost, original destination or live FPS claim. Historical pre-upload-pool source.",
+      "record": "research/runtime/spell-effects-20261125/storm-chain-replay01.json",
+      "sha256": "ec62470b5d43210d1f7500c782bbfb87a568428ae3020af5e4500275e6757aed",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.spell-effect-profiling.apocalypse-lucifer-20261125",
+      "kind": "native_integration",
+      "scope": "1900 captured native Worlds and17 source chunks including accepted Apocalypse and Lucifer Farewell. Same native output words with small-sprite batching disabled/enabled; observed enchanted living Redcap died, direct explosion dispatch unproven. Historical pre-upload-pool source.",
+      "record": "research/runtime/spell-effects-20261125/apocalypse-lucifer-replay01.json",
+      "sha256": "0092e18b03bd6263a2379b94bde6677801bed52d42f3db7e08c4b58986b5b955",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480049,6 +480181,26 @@
         "NR.ordered-small-sprite-batches.hardware01-20261125",
         "NR.ordered-small-sprite-batches.combined01-20261125"
       ]
+    },
+    {
+      "id": "NR.spell-effect-profiling.captured-sources",
+      "scope": "Contiguous frozen Quick Battle source prefixes including accepted Meteor Shower and Inferno casts; independent codec and malformed transport controls, source chunks and same-binary native pixel comparison. Other captured spell identities are observations only until an accepted original cast is linked.",
+      "level": "headless",
+      "behaviors": [
+        "NR.spell-effect-profiling"
+      ],
+      "tests": [
+        "tools/profile-spell-effects.py",
+        "tools/native-render-profile/spell_effect_profile.cpp",
+        "tests/campaign-source-capture-test.cpp",
+        "tests/test-campaign-source-capture.py"
+      ],
+      "evidence": [
+        "NR.spell-effect-profiling.meteor-20261125",
+        "NR.spell-effect-profiling.fire-20261125",
+        "NR.spell-effect-profiling.storm-chain-20261125",
+        "NR.spell-effect-profiling.apocalypse-lucifer-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -481876,8 +482028,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283.json",
-    "sha256": "aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283"
+    "path": "research/runtime/coverage/source-index-41631bebca06c2b2ab5a462404d90b5d0cf0074822cdd614421ee98b2f7d4eae.json",
+    "sha256": "41631bebca06c2b2ab5a462404d90b5d0cf0074822cdd614421ee98b2f7d4eae"
   },
   "evidence_applicability": [
     {
@@ -481922,7 +482074,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b.json",
-    "sha256": "045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b"
+    "path": "research/runtime/coverage/evidence-dependencies-25494bfad4d2a160b91bc174443282353efe2608230f548f38b43cfcc80bbfdf.json",
+    "sha256": "25494bfad4d2a160b91bc174443282353efe2608230f548f38b43cfcc80bbfdf"
   }
 }

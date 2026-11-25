@@ -31765,3 +31765,28 @@ scenario bindings; no original run is repeated for unrelated renderer code.
 Fresh combined accounting and the normal staged hook apply to this exact tree.
 Original proof identities, pending live/yielding limits and independent renderer
 validation scopes remain unchanged.
+
+### Additional spell profiling, 2026-11-25
+
+- Added `NR.spell-effect-profiling`: bounded MNMPROF4 replay with source chunks,
+  exact native WORD comparison, original raster/backend/geometry counts and
+  CPU/driver stage costs. Diagnostic only; native production renderer unchanged.
+- Ordinary private Quick Battle casts admitted Meteor34, Inferno58, Chain87,
+  Storm88, Apocalypse62 and Farewell79 by player identity, return1 and mana debit.
+  Four prefixes compared7100Worlds/355source chunks without a pixel mismatch.
+  No original destination, live FPS, isolated spell causality, scanout or
+  simulation-speed promotion. The original blue-burst fix remains global by
+  rendering-command eligibility rather than spell ID.
+- An eight-source additive scratch candidate passed104scalar/serial cases but
+  synthetic completed-work medians changed8.10% faster then1.83% slower. Rejected
+  it and restored exact pre-experiment source bytes. Full candidate sources,
+  binaries and negative decision remain SQLite-backed; no active pool contract
+  or implementation/test link is claimed by the final register.
+- Native/casting observations and limits are in `spell-effects-20261125.md`.
+  Initial geometry triage and SDK compile failure remain separate. Meteor's
+  earlier wrapper hash remains historical; the three later replay source
+  closures/contracts match restored code. Existing shared proofs keep their
+  hashes and pending source-drift boundaries; no full audit is claimed.
+- Reviewed incoming dialogue/offline combat history against observed master;
+  retrospective exact receipts record accounting, not historical gate/execution.
+  Supporting proof remains held through observed integration plus14days.
