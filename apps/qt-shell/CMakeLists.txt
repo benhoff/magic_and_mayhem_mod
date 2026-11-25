@@ -502,7 +502,7 @@ if(BUILD_TESTING)
 endif()
 
 # Incremental command replay service; independent of game/menu lifecycle.
-target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp idle_creatures_overlay.cpp order_lines_overlay.cpp)
+target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp dialogue_skip_live_test.cpp idle_creatures_overlay.cpp order_lines_overlay.cpp)
 
 # Public campaign smoke automation; keeps ordinary menu feature selection.
 add_executable(menu-region-campaign-test EXCLUDE_FROM_ALL ../../tests/menu-region-campaign-test.cpp live_region_entry_controller.cpp menu_bridge.cpp engine_preferences_store.cpp live_menu_session.cpp)

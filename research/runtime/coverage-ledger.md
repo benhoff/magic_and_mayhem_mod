@@ -32427,3 +32427,49 @@ Stop/checkpoint behavior and complete metadata records. The
 [combined bounded result](creature-retreat-feedback-combined-final-20261125.json) includes
 normal/fractional-DPI Qt forwarding controls, tiny-World omission and fresh
 order/status source fingerprints; it grants no new crowd/live-game equivalence.
+
+
+
+
+
+
+## 2026-11-25 — Campaign Skip mapping filename repair
+
+`NP.campaign-dialogue-skip` now terminates the `.dialogue` suffix explicitly
+with `sizeof`, fixing a once-only mapping failure caused by uninitialized stack
+bytes. The earlier fixture supplied a mapping directly and missed the open path.
+A poisoned-buffer i386 regression now checks exact terminated production and
+optional diagnostic filenames, mapping admission and one-time initialization.
+The numeric UI wire contract and original completion policy are unchanged.
+
+Current controls pass 261 i386 checks, 76 real styled widget checks at each DPI,
+native/PE32 builds and both F12 input tests. A private new campaign at800x600
+shows Skip beneath Hermes's portrait on card1; a semantic click closes the
+original conversation and native presentation continues. The bounded trace
+observes original inactivity. Qt-window captures and failed setup/capture
+attempts remain in SQLite. Diagnostic forceStop earns no normal-Quit or complete
+native-session credit. All other missions, live640x480, wider script scheduling,
+DLL load orders and physical hardware remain separate; historical identities
+and status dimensions are unchanged. See [details](campaign-dialogue-skip.md).
+
+
+The final dialogue visibility candidate includes current master281c1149's
+configured Stop routing/crowd checkpoint and grouped destination lines. Its
+input-policy header is explicitly linked as a validation dependency. Fresh
+combined controls pass261 i386,76-per-DPI styled widget, both current input/F12
+tests and102 grouped-line checks. A fresh private800x600 Hermes opening shows
+Skip in the parchment, accepts one semantic click, observes original inactivity
+and continues native frames before diagnostic shutdown. Earlier candidate phases
+are retained, not promoted after their base changed. The duplicate retrospective
+receipt is preserved through the first-parent canonical record, original feature
+history, exact merge-report copy and a distinct pending alias. No broader
+engine/rendering/status, normal-Quit, live640x480 or physical-hardware credit.
+
+
+For the final base0307d8f4e retreat-display integration, all named Skip source
+files retain full hashes from the281c1149 live phase. Current rebuilt component
+checks pass261 i386,76-per-DPI widget and both input controls, plus152 retreat/
+order-line checks at each documented XCB/software/raster configuration. The
+unspecialized hover refusal is retained. No additional original run is taken to
+refresh unrelated source hashes; the earlier live opening stays historical and
+no current-whole-player/live or broader stage credit is granted.
