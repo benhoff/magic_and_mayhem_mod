@@ -32598,3 +32598,88 @@ admission; their negative reports/screenshots survive. The capture harness now
 establishes public Xwayland before private Xvfb allocation. No simulation retry,
 attack-position allocation, crowd travel policy, original mapping or broader
 comparison/replacement promotion is included.
+
+
+
+
+
+
+
+
+
+
+
+
+## 2026-11-25 — Campaign Skip mapping filename repair
+
+`NP.campaign-dialogue-skip` now terminates the `.dialogue` suffix explicitly
+with `sizeof`, fixing a once-only mapping failure caused by uninitialized stack
+bytes. The earlier fixture supplied a mapping directly and missed the open path.
+A poisoned-buffer i386 regression now checks exact terminated production and
+optional diagnostic filenames, mapping admission and one-time initialization.
+The numeric UI wire contract and original completion policy are unchanged.
+
+Current controls pass 261 i386 checks, 76 real styled widget checks at each DPI,
+native/PE32 builds and both F12 input tests. A private new campaign at800x600
+shows Skip beneath Hermes's portrait on card1; a semantic click closes the
+original conversation and native presentation continues. The bounded trace
+observes original inactivity. Qt-window captures and failed setup/capture
+attempts remain in SQLite. Diagnostic forceStop earns no normal-Quit or complete
+native-session credit. All other missions, live640x480, wider script scheduling,
+DLL load orders and physical hardware remain separate; historical identities
+and status dimensions are unchanged. See [details](campaign-dialogue-skip.md).
+
+
+The final dialogue visibility candidate includes current master281c1149's
+configured Stop routing/crowd checkpoint and grouped destination lines. Its
+input-policy header is explicitly linked as a validation dependency. Fresh
+combined controls pass261 i386,76-per-DPI styled widget, both current input/F12
+tests and102 grouped-line checks. A fresh private800x600 Hermes opening shows
+Skip in the parchment, accepts one semantic click, observes original inactivity
+and continues native frames before diagnostic shutdown. Earlier candidate phases
+are retained, not promoted after their base changed. The duplicate retrospective
+receipt is preserved through the first-parent canonical record, original feature
+history, exact merge-report copy and a distinct pending alias. No broader
+engine/rendering/status, normal-Quit, live640x480 or physical-hardware credit.
+
+
+For the final base0307d8f4e retreat-display integration, all named Skip source
+files retain full hashes from the281c1149 live phase. Current rebuilt component
+checks pass261 i386,76-per-DPI widget and both input controls, plus152 retreat/
+order-line checks at each documented XCB/software/raster configuration. The
+unspecialized hover refusal is retained. No additional original run is taken to
+refresh unrelated source hashes; the earlier live opening stays historical and
+no current-whole-player/live or broader stage credit is granted.
+
+
+Final96fd1daf integration preserves current World/combat diagnostics. The live
+probe is isolated under tests via an explicit optional CMake include; ordinary
+Qt build configuration/application source retains current-master bytes. Fresh
+final controls pass261 collector/open,76-per-DPI widget and both input tests/
+builds. One fresh private800x600 Hermes opening shows and accepts Skip, observes
+original inactivity and continues native presentation before diagnostic stop.
+Historical phases retain their own source identities; no wider milestone,
+normal-Quit, whole-player, script-domain or physical-hardware credit is granted.
+
+
+### Campaign Skip visibility: navigation-performance combined candidate (2026-11-25)
+
+Combined40401c235 navigation-performance master, unchanged production Qt configuration and isolated optional probe.261 poisoned-buffer collector/open checks,76 widget controls per DPI and both input controls; one private800x600 Hermes opening with visible Skip, click, original speech inactivity and continuing native frames. Diagnostic stop grants no normal-Quit, whole-session, broader-mission or original-equivalence credit. See [controls](dialogue-skip-visible-combined-v5-controls02-20261125.json), [navigation adapter checks](dialogue-skip-visible-combined-v5-crowd-20261125.json) and [fresh live opening](dialogue-skip-visible-combined-v5-live-20261125.json). Original manifests verified before/after original-consuming producers. Missing asset-alias setup failure is retained independently; no historical or broader status is promoted.
+
+
+### Campaign Skip visibility: optional combat-diagnostic boundary (2026-11-25)
+
+
+The latest combined candidate retains master `8f60744f7` optional combat-search
+diagnostics. The [source boundary review](dialogue-skip-visible-combined-v6-boundary-20261125.json)
+finds two changed named inputs since the successful40401c235 opening: the World
+tick calls the unarmed diagnostic guard and the builder links its probes. Skip's
+collector, policy, widget, input and production Qt source/configuration all match.
+[Current controls](dialogue-skip-visible-combined-v6-controls-20261125.json)
+rebuild the observer and pass261 collector/open,76 widget checks per DPI and both
+input tests. [Current diagnostic controls](dialogue-skip-visible-combined-v6-combat-20261125.json)
+pass synthetic collector/parser/replay, i386 probe preservation and installation
+guards. No original game is rerun merely to renew the unrelated optional trace.
+The40401c235 opening remains a historical narrow observation, with no new live
+player, applicability-preservation, whole-session or original-equivalence credit.
+The missing-NUL fix and opt-in probe boundary remain unchanged.
