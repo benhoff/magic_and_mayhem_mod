@@ -1,0 +1,87 @@
+# Combat request and reset observations
+
+This optional diagnostic records the behavior-3 route request at `0x51a038`
+and common behavior reset at `0x51a3fb` in the No-CD build whose SHA-256 is
+`40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
+It is separate from crowd travel and writes no simulation data. It is disabled
+unless the admitted combat launcher explicitly requests decisions.
+
+The installer checks all four original five-byte spans: those two CALLs and
+their return sites `0x51a03d` and `0x51a400`. It changes and restores protection
+once for their shared 4KiB page. Entry stubs forward exactly once to the original
+helpers with the original stack and return address. The inline return probes
+restore machine state and reproduce `xor ecx,ecx; cmp eax,2` or the original
+unconditional tail jump. They preserve GPRs, flags, x87/SSE state and LastError.
+Tests execute the actual assembly with all three route outcomes and test the
+production installer against refusal and rollback cases. This is bounded ABI
+evidence, not exception/unwind, timing or whole-engine equivalence.
+
+Callbacks only read memory into a bounded buffer. File writes happen outside
+the helpers, after the original World update. A World admits at most256 records,
+the file at most16384 records/1024 Worlds, and nesting at most16. Read failures,
+foreign-thread calls, overflow, unmatched calls or failed writes invalidate the
+capture. Only living owned ordinary type17 attackers with explicit hostile
+targets qualify. Pointer/profile continuity within a synchronous call is not an
+authoritative allocation generation or order serial.
+
+`MNMCDR01` has a16-DWORD header,128-DWORD checksummed records and16-DWORD footer.
+Records include paired entry/return IDs, the exact request arguments and EAX,
+the existing64-word actor projection, target state, raw route budgets/context,
+region pending and scratch waypoint count. World-end records bind the events
+to adjacent completed combat snapshots. The strict decoder checks these joins
+and reports covered and unobserved post-update sequences separately. Completion
+of the file does not imply every update was observed; the first combat sample
+arms subsequent observations. Disabled probes remain forwarding after trace
+completion until the owned process exits.
+
+The analyzer can establish an observed request result0 followed by the guarded
+reset and idle state while the same observed target remains alive. Result0,
+budgets and a zero route count alone cannot establish the lower search rejection
+or temporary contention. No retry policy is justified by that observation alone.
+The regression supplies the captured outcome and goal to the existing recovered
+continuation, with controlled visibility/proposal/reset services. It checks only
+the result dispatch suffix (0 reset,1 begin,2 pending); it does not compare full
+geometry, the search implementation or the reset body to the original engine.
+
+## First qualified observation (2026-11-25)
+
+[Analysis](../../research/runtime/combat-reset-analysis02-20261125.json) joins a
+five-unit512-update ordinary-input capture to511 completed observed Worlds, with
+no missing post-update coverage after arming. Requests returned0 twice,1 twenty-two
+times and2 eleven times. Slot5 at post-update79 requests77,23,6 in mode1, gets0,
+then enters reset and changes behavior3/action15 to behavior1/action1 with target2
+alive and unchanged. Its global/request budgets remain23/127 after the request,
+so this particular loss is not explained by both budgets reaching zero. Slot9
+at440 repeats the0/reset/idle sequence in phase2/mode0, with budgets2/0. The target
+has changed position by this later window; it is not a stationary whole-trace
+claim. Both captured goals/outcomes pass the supplied-service dispatch regression.
+
+This establishes the immediate order-loss path. It does not establish why the
+lower request produced no route, whether another approach would work, or whether
+waiting would resolve it. A bounded intent-preserving retry remains conditional
+on evidence of temporary failure. The next diagnostic boundary is the lower
+request/search rejection, with the captured geometry and budgets retained. The
+existing position allocator and crowd travel implementations remain separate.
+
+The address links refer to the existing `AI.route-continuation`,
+`AI.actor-route-request` and `AI.execution-transition` contracts. This diagnostic
+adds no original-function mapping or comparison milestone. The historical pinned
+binary inventory is unavailable locally; the rejected proposed mapping and gate
+failure remain in `combat-reset-inventory-boundary-20261125.json`. Controls and
+retained-data analysis were refreshed for this native diagnostic accounting.
+The complete host/observer acquisition closure must match the producer; offline
+analyzer changes require fresh controls/reanalysis instead of a new game run.
+A retained negative input confirms that changed acquisition code is refused.
+
+## Combined-source acceptance
+
+After integration with master0307d8f4e input routing and order-line V3/retreat
+observation, fresh native/sanitized and i386 controls and three affected Qt tests
+pass. A fresh qualified five-unit512-update trace has412 stationary target
+intervals and511 completed decision Worlds. Returns are0:1,1:26,2:4. Slot5 at79
+again requests77,23,6 in mode1, returns0, enters reset and becomes idle with target2
+alive; remaining budgets are23/127. Its captured dispatch regression passes.
+Slot9 does not supply the earlier second witness in this bounded run; differing
+counts imply no deterministic timing or scheduling result. See the
+[combined analysis](../../research/runtime/combat-reset-combined-analysis01-20261125.json)
+and [scoped summary](../../research/runtime/coverage/summary-combat-decisions-20261125.md).

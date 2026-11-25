@@ -32427,3 +32427,70 @@ Stop/checkpoint behavior and complete metadata records. The
 [combined bounded result](creature-retreat-feedback-combined-final-20261125.json) includes
 normal/fractional-DPI Qt forwarding controls, tiny-World omission and fresh
 order/status source fingerprints; it grants no new crowd/live-game equivalence.
+
+
+
+### Combat request failure and reset path (2026-11-25)
+
+`NP.combat-route-decisions` adds explicitly opted-in guarded request/reset CALL
+and inline return probes for40209ca7. Actual i386 forwarding preserves original
+return PCs, stack cleanup, flags/GPR/x87/SSE state and calls each helper once;
+production installer guards/rollback and normal/sanitized collector/parser and
+supplied-service continuation controls pass (`CDR.native-controls-20261125`). Shared
+native-launch and frozen-geometry controls pass separately. No simulation,
+crowd-travel or recovered helper body changes.
+
+`CDR.retained-live-20261125` joins the fresh five-unit512-update ordinary-input case and
+its retained private producer to511 completed decision Worlds. Request returns
+are0:2,1:22,2:11. Slot5 at79 and slot9 at440 have actual return0, immediately linked
+original reset, behavior3/action15 ->1/1, and the same observed living enemy.
+Both captured goals/outcomes replay the recovered dispatch suffix with supplied
+visibility/proposal/reset services. This is bounded live observation, comparison
+and replacement remain none. Target stationarity qualifies477 intervals, not
+all512; synchronous pointer/profile continuity is not a lifetime/order serial.
+
+The first failure retains positive global/request budgets23/127; the second2/0.
+Neither diagnoses the lower search rejection or proves temporary contention.
+No retry gameplay policy is introduced. Lower request/search failure reasons,
+alternate live approach validation and larger/moving-target cohorts remain open.
+The initial private desktop attempt expired during preparation without admitting
+an original game; its negative report is retained. Parent applicability planning
+hit the existing historical archive hash mismatch; no parent proof was reused,
+no old identity refreshed, and no full-corpus audit claimed. See the
+[contract and observation](../../runtime/combat-observe/decisions-README.md).
+
+The first attempted new original-function mapping was refused because the pinned
+historical binary inventory438a39a2 is locally unavailable. The proposed record
+and failed gate are retained; no replacement inventory/hash or semantic mapping
+is invented. The diagnostic is accounted as native policy with no new original
+mapping, referencing existing AI route-continuation/request/reset contracts in
+its document. Fresh controls and retained-data analysis bind this classification;
+actual acquisition sources remain full-hash, and a changed-header negative input
+is refused. Intermediate pre-accounting reports retain their old fingerprints
+without current validation credit. This does not repair the historical archive
+or establish a full-corpus inventory audit.
+
+### Combined combat decision acceptance (2026-11-25)
+
+Against master0307d8f4e, preserve configured Stop routing, grouped destinations
+and order-line V3 retreat feedback. Fresh CDR.combined-controls-20261125 and
+HOST.combat-reset-combined-controls-20261125 pass the affected diagnostic,
+actual i386 ABI/installer, native/PE32 and Qt staging controls; input normal/HiDPI
+and order-line Qt regressions all pass. Complete acquisition dependencies now
+include the input-policy and order-line V3 headers.
+
+CDR.combined-live-20261125 binds a new qualified five-unit512-update ordinary
+capture and511 complete decision Worlds, with412 stationary-target intervals,
+zero rejected/duplicate frames and request returns0:1,1:26,2:4. Slot5 at79 repeats
+the request0/reset/idle sequence with target2 alive and budgets23/127 remaining;
+its captured-goal supplied-service dispatch regression passes. The earlier
+slot9 witness does not repeat within this run; no timing, deterministic counts
+or search-failure diagnosis is claimed. No gameplay retry or crowd travel body
+changes. New original mapping/comparison/replacement remains absent.
+
+The metadata merge retains every first-parent receipt. One independent pending
+retrospective review with identical file pairs/validation but differing reason,
+behavior list and gap text is preserved under an explicit import ID, with its
+exact original object in the SQLite resolution report and feature history.
+No historical validation or execution credit is synthesized. Supporting evidence
+has finite custody after observed integration; full-corpus inventory unavailable.
