@@ -194397,7 +194397,7 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Selected creature active-order lines",
-      "scope": "Read-only pinned No-CD selected living owned actor current move/attack/follow observation at actual scene World queue entry. A version2 bounded ring binds projected endpoints to exact uint64 World generation and session nonce; Menu optional numeric peer preserves LastError and adds no tick/order. Command PRESENT captures identity with the image before deferred movie presentation, export backpressure or later command imports; native viewport carries that identity with its immutable image and paints lines in the same OpenGL/raster paint pass, selecting only matching ring data. No independent timer/latest-snapshot fallback. Synthetic camera-motion/frame-lag/overwrite/session and read-only/peer tests, worker/UI regressions and production native/Menu/Scene builds only; live visibility/pose/elevation transitions and original projection/body equivalence remain unvalidated. Queued chains/pathfinder routes omitted.",
+      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version2 numeric ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -194417,13 +194417,17 @@
         "protocols/include/mnm/order_lines_v2.h",
         "runtime/scene/order_lines_frame.h",
         "runtime/scene/world_continuous.c",
-        "runtime/scene/canvas_producers.c"
+        "runtime/scene/canvas_producers.c",
+        "apps/qt-shell/order_lines_frame.hpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/native_render_worker.cpp"
       ],
       "tests": [
         "tests/order-lines-observation-test.c",
         "tests/order-lines-test.cpp",
         "tools/test-order-lines.py",
-        "tests/order-lines-frame-peer-test.c"
+        "tests/order-lines-frame-peer-test.c",
+        "tests/native-frame-export-retry-test.cpp"
       ],
       "validation_dependencies": [
         "tests/rts-controls-freestanding32.h",
@@ -194436,14 +194440,11 @@
         "tools/coverage_evidence.py",
         "tests/idle-creatures-test.cpp",
         "tests/menu-startup-resources-test.cpp",
-        "apps/qt-shell/native_render_worker.cpp",
-        "apps/qt-shell/native_render_worker.hpp",
         "apps/qt-shell/resident_world_session.hpp",
         "apps/qt-shell/native_render_target.hpp",
         "tools/build-scene-observer.py",
         "tools/build-shadow-bridge.py",
         "tests/native-render-worker-test.cpp",
-        "tests/native-frame-export-retry-test.cpp",
         "apps/qt-shell/live_command_renderer.cpp",
         "apps/qt-shell/live_command_renderer.hpp",
         "apps/qt-shell/live_command_session.hpp"
@@ -194451,7 +194452,8 @@
       "evidence": [
         "HOST.creature-order-lines.bounded-20261125",
         "HOST.creature-order-lines.frame-sync-20261125",
-        "HOST.creature-order-lines.delivery-20261125"
+        "HOST.creature-order-lines.delivery-20261125",
+        "HOST.creature-order-lines.owned-frame-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194461,7 +194463,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Live complete foreign-target visibility/occlusion, actor sprite anchor/flight/elevation transitions and original projection equivalence remain unvalidated. Synthetic same-paint generation/session pairing does not claim physical scanout or live captured-pixel equivalence. Missing/overwritten/stale/unidentified frame data hides rather than using another frame. Queued chains and spell targets remain unimplemented. Historical timer-based evidence retains its original source/scope identity."
+        "Live captured-pixel/foreign-target visibility, actor pose/flight/elevation transitions and original projection equivalence remain unvalidated. Immutable host-owned copies fix expiry/ring-reuse of already observed frames; a newly presented frame without valid matching observation still hides. No original-game input/simulation/clock changes or physical scanout claim. Queued chains/spell targets remain unimplemented. Older live-ring/timer evidence retains its original identity and source-drift limitations."
       ]
     },
     {
@@ -446486,6 +446488,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-order-lines.owned-frame-20261125",
+      "kind": "native_integration",
+      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version2 numeric ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim.",
+      "record": "research/runtime/order-lines-owned-frame-20261125.json",
+      "sha256": "53fc35d3473df007414ae13aa19bb6d382dedc493328723c1ce0ecda50d0854d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483291,7 +483316,7 @@
     {
       "id": "hosting.creature-order-lines",
       "level": "preview",
-      "scope": "Synthetic World queue-entry numeric peer, guarded actor observation and V2 generation/session ring; actual native viewport camera-shift tests keep old arrows on old images, move new arrows on new images without a timer, and hide unavailable/overwritten/mismatched identities. Normal/fractional-DPI OpenGL and raster paint paths, native worker/idle/startup regressions, native/Menu/Scene builds. No original game or live captured-pixel/visibility validation.",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation.",
       "behaviors": [
         "HOST.creature-order-lines"
       ],
@@ -483299,12 +483324,14 @@
         "tests/order-lines-observation-test.c",
         "tests/order-lines-test.cpp",
         "tools/test-order-lines.py",
-        "tests/order-lines-frame-peer-test.c"
+        "tests/order-lines-frame-peer-test.c",
+        "tests/native-frame-export-retry-test.cpp"
       ],
       "evidence": [
         "HOST.creature-order-lines.bounded-20261125",
         "HOST.creature-order-lines.frame-sync-20261125",
-        "HOST.creature-order-lines.delivery-20261125"
+        "HOST.creature-order-lines.delivery-20261125",
+        "HOST.creature-order-lines.owned-frame-20261125"
       ]
     },
     {
@@ -485154,8 +485181,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311.json",
-    "sha256": "6b30bfc6d1d3eabbcc2def4e14498895d9634fbdc92dd45f90b7b35e166d6311"
+    "path": "research/runtime/coverage/source-index-66c8c98efbc33684d799edf5cf9d6a9bd93b34f1e2b06d73fd87115d4cb409a3.json",
+    "sha256": "66c8c98efbc33684d799edf5cf9d6a9bd93b34f1e2b06d73fd87115d4cb409a3"
   },
   "evidence_applicability": [
     {
@@ -485200,7 +485227,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05.json",
-    "sha256": "50f647aadc9203d8aa9483469153b507430704a5337efdee5405b22867c9cc05"
+    "path": "research/runtime/coverage/evidence-dependencies-c3eb2f167fdf38635572af6b9b6de15f7ff24459d001983e8e67591dc8b910fa.json",
+    "sha256": "c3eb2f167fdf38635572af6b9b6de15f7ff24459d001983e8e67591dc8b910fa"
   }
 }

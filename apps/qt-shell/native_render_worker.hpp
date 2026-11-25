@@ -6,6 +6,7 @@
 #include "performance_recorder.hpp"
 #include "native_worker_status_gate.hpp"
 #include "surface_loss_probe.hpp"
+#include "order_lines_frame.hpp"
 #include <QThread>
 #include "acceptance_capture.hpp"
 #include <QOffscreenSurface>
@@ -16,7 +17,7 @@
 class NativeRenderWorker final:private QThread {
 public:
     PerformanceRecorder* performance() const{return performance_.get();}
-    NativeRenderWorker(GlViewport&,const QString& worldPath,const QString& game,const QString& reportPath);
+    NativeRenderWorker(GlViewport&,const QString& worldPath,const QString& game,const QString& reportPath,const QString& orderLinesPath={});
     ~NativeRenderWorker() override;
     bool create(const QString&,quint32,quint32,int);
     bool poll(bool normalQuitAccepted,bool drawAllowed,bool paused=false);
@@ -32,6 +33,8 @@ public:
     const mnm::render::CommandResult* result() const{return status_.hasResult?&status_.result:nullptr;}
     QJsonObject report() const{return status_.report;}
     std::function<void()> framePresented;
+    // GUI callback, delivered atomically with the picked-up image/identity.
+    std::function<void(OrderLinesSnapshot)> orderLinesPresented;
     // Immutable after create/first poll; invoked only by the render worker.
     std::function<void(const mnm::render::SurfaceCommand&,const mnm::render::CommandResult&)> cpuReadQueued;
     std::function<void(LiveCommandSession::State)> stateChanged;
@@ -57,7 +60,9 @@ private:
     QOffscreenSurface surface_;
     QOffscreenSurface worldSurface_;
     QOpenGLContext* share_=nullptr;
-    QString reportPath_;
+    QString reportPath_,orderLinesPath_;
+    std::unique_ptr<OrderLinesFrameCapture> orderCapture_;
+    OrderLinesSnapshot renderedOrders_,readyOrders_;
     std::unique_ptr<ResidentWorldSession> world_;
     std::unique_ptr<LiveCommandSession> commands_;
     mnm::render::GpuFrame rendered_,readyFrame_;

@@ -53,21 +53,33 @@ selection writes, commands or simulation ticks are added; LastError is preserved
 slot has its own seqlock, the existing numeric camera/owner/endpoint data, and
 exact64-bit World generation/session nonce. Unavailable observations clear their
 slot. Wrong headers, torn publications, duplicate/invalid slots, nonzero reserved
-or unused rows and incompatible camera/canvas values are refused. Matching
-publications retain250ms expiry. Version1 remains historical, with no fallback.
+or unused rows and incompatible camera/canvas values are refused. Matched frame snapshots no longer expire by wall clock. Version1 remains
+historical, with no fallback.
 
-The command renderer latches the World generation at its actual completed
-PRESENT callback and preserves it alongside any movie-deferred image. The worker
-captures that delivered generation and the World session nonce and retains them with the completed image across export
-backpressure and later command imports. It copies the nonce alongside the generation
-already attached to its immutable output lease. The GUI viewport receives all
-three together. Its generic same-paint decoration callback runs after the image
-in the OpenGL/raster paint pass, under the same scale/letterbox geometry. The
-order controller asks only for that generation and nonce. A newer observation
-cannot move a line over an older World; a newly delivered image needs no timer
-or swap callback to acquire its matching line. Frozen/repeated frames retain
-only their matching lines. Missing/overwritten/stale data hides; menus and
-untagged images carry no eligible identity. No separate widget intercepts input.
+The command renderer latches the World generation at actual completed PRESENT,
+including deferred movie presentation. At that render-owner boundary, the worker
+reads the matching V2 packet through a separate read-only mapping and copies its
+validated numeric values. The source file can be created after presentation
+startup: the reader retries until first available, never creating/truncating it.
+
+`OrderLinesFrameCapture` retains one immutable World snapshot keyed by generation,
+nonce and canvas size. Repeated presentations of that World reuse the owned
+copy. New identities clear the cache before lookup; missing/invalid observations
+cannot inherit another frame's arrow. The completed image, identity and shared
+const snapshot travel together through the two-lease export and GUI pickup.
+Source mappings stay owned by the render thread and close there during teardown.
+Only copied numeric values cross to the GUI, not game pointers or mapped bytes.
+
+The same-paint controller reads only the delivered immutable snapshot; it never
+queries the source ring during painting. It keeps the snapshot as long as that
+image is displayed, including beyond250ms, source-ring overwrite and source
+closure. A new image supplies new/empty metadata, and painting separately checks
+exact image generation/nonce/canvas and active session/menu/media state. Thus
+retention cannot draw an older arrow over a newer camera image. Generic viewport
+scaling/clipping and input behavior are unchanged. No separate timer or widget
+intercepts input. The steady-state live set is one render-owner cache and at
+most the current/queued/displayed image snapshots; old values retire by shared
+ownership rather than an unbounded generation history.
 
 The ring is bounded and never blocks rendering to obtain an arrow. Synthetic
 pairing is separate from live captured-pixel equivalence, complete visibility,
@@ -81,7 +93,7 @@ Configure the native Qt build with Clang and BUILD_TESTING=ON, then run
 logs and tested executables. Its isolated i386 synthetic address space executes
 through muvm/FEX on ARM, testing move/attack/follow, selected/owned/live and
 visibility guards, malformed contexts, max256, snapshot changes, clearing and
-LastError/read-only invariants. Qt checks exercise mapped decoding/expiry,
+LastError/read-only invariants. Qt checks exercise mapped decoding/owned lifetime,
 coloured lines/end markers, clipping, scaling, canvas changes, same-paint frame identity,
 resize and deselection at normal/fractional DPI. Full shell, PE32 observer,
 existing idle finder, worker and startup checks are separate regressions. No live game
@@ -127,3 +139,23 @@ worker movie-pause, completed-export retry, idle/startup regressions and builds
 on the final command-PRESENT/deferred-image/worker-lease identity bytes. The
 intermediate `order-lines-frame-sync-present-20261125.json` retains its own
 source hashes and is not substituted for this final delivery evidence.
+
+## Frame lifetime correction (2026-11-25)
+
+The previous implementation queried the live ring every paint and rejected a
+matching record after250ms. That could blink off an unchanged displayed frame
+or lose its arrows when the producer reused the ring slot. The new regression
+paints a held image past650ms, overwrites its source slot, repeats its completed
+presentation and checks the arrow pixels remain present. The next image, empty
+selection, inactive session and mismatched identities still clear/hide correctly.
+The actual native worker two-lease regression now injects authored immutable
+metadata into its queued image and verifies GUI delivery before presentation,
+retention across backpressure, and clearing with the next untagged image.
+These are bounded host fixtures, not original-game visual reproduction.
+
+[Owned-frame result](order-lines-owned-frame-20261125.json) passes70 viewport
+checks in each normal/fractional-DPI OpenGL/raster variant, the real queued-image
+metadata delivery/clearing regression under two-lease backpressure, worker movie
+pause, idle/startup regressions,23617 unchanged i386 observer controls, peer
+sanitizers and native/Menu/Scene builds. No live game was launched by this
+producer; earlier timer/live-ring evidence keeps its original source identity.

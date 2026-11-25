@@ -9,8 +9,9 @@ class OrderLinesOverlay final:public QObject {
 public:
  explicit OrderLinesOverlay(GlViewport& viewport);
  ~OrderLinesOverlay() override;
- std::function<std::optional<OrderLines>(std::uint64_t,std::uint64_t)> state;
+ void setFrame(OrderLinesSnapshot frame){frame_=std::move(frame);}
+ std::function<bool()> enabled;
 private:
  void paint(QPainter&);
- GlViewport& viewport_;
+ GlViewport& viewport_;OrderLinesSnapshot frame_;
 };

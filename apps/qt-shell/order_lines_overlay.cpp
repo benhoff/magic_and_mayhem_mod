@@ -8,8 +8,9 @@ OrderLinesOverlay::OrderLinesOverlay(GlViewport& viewport):QObject(&viewport),vi
 }
 OrderLinesOverlay::~OrderLinesOverlay(){viewport_.frameOverlay={};}
 void OrderLinesOverlay::paint(QPainter& painter){
- const auto current=state?state(viewport_.frameGeneration(),viewport_.frameNonce()):std::nullopt;
- if(!current||current->lines.empty()||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
+ const auto current=frame_;
+ if(enabled&&!enabled())return;
+ if(!current||current->generation!=viewport_.frameGeneration()||current->nonce!=viewport_.frameNonce()||current->lines.empty()||!viewport_.window()->isActiveWindow()||viewport_.frameSize()!=current->canvas)return;
  const auto image=viewport_.imageRect();if(image.isEmpty())return;
  const double sx=image.width()/current->canvas.width(),sy=image.height()/current->canvas.height();
  const auto point=[&](QPoint p){return QPointF(image.left()+p.x()*sx,image.top()+p.y()*sy);};
