@@ -161,3 +161,7 @@ if(BUILD_TESTING)
   endforeach()
  endif()
 endif()
+
+add_executable(mnm-spell-effect-profile EXCLUDE_FROM_ALL ../../../tools/native-render-profile/spell_effect_profile.cpp)
+target_link_libraries(mnm-spell-effect-profile PRIVATE mnm-world-rolling)
+target_compile_options(mnm-spell-effect-profile PRIVATE -Wall -Wextra -Werror -pedantic)
