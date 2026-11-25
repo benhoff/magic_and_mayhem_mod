@@ -7,7 +7,7 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from rts_controls_config import load, chord, DEFAULT
-from rts_controls_launch import enabled_from_environment, authorize, stage, crowd_from_environment
+from rts_controls_launch import enabled_from_environment, authorize, stage, crowd_from_environment, yield_from_environment
 
 class Controls(unittest.TestCase):
     def test_crowd_activation(self):
@@ -20,6 +20,17 @@ class Controls(unittest.TestCase):
         authorize(Path('/tmp'),{},env)
         self.assertNotIn('MNM_CROWD_NAVIGATION_ACTIVE',env)
         self.assertNotIn('MNM_CROWD_NAVIGATION_TRACE',env)
+
+    def test_yield_activation(self):
+        self.assertFalse(yield_from_environment({}))
+        valid={'MNM_RTS_CONTROLS':'selection','MNM_CROWD_NAVIGATION':'1','MNM_CROWD_YIELD':'1'}
+        self.assertTrue(yield_from_environment(valid))
+        for env in ({'MNM_CROWD_YIELD':'1'},dict(valid,MNM_CROWD_YIELD='yes'),dict(valid,MNM_CAMPAIGN_ORDER_ADMISSION='1')):
+            with self.assertRaises(ValueError):yield_from_environment(env)
+        env={'MNM_CROWD_YIELD_ACTIVE':'inherited','MNM_CROWD_YIELD_TRACE':'outside'}
+        authorize(Path('/tmp'),{},env)
+        self.assertNotIn('MNM_CROWD_YIELD_ACTIVE',env)
+        self.assertNotIn('MNM_CROWD_YIELD_TRACE',env)
 
     def test_defaults(self):
         settings, entries = load()
@@ -78,6 +89,15 @@ class Controls(unittest.TestCase):
             with self.assertRaises(ValueError):authorize(root,m,env)
             self.assertNotIn('MNM_CROWD_NAVIGATION_ACTIVE',env)
             self.assertNotIn('MNM_CROWD_NAVIGATION_TRACE',env)
+            (root/'crowd-navigation.bin').unlink()
+            m['crowd_yield']=True
+            authorize(root,m,env)
+            self.assertEqual(env['MNM_CROWD_YIELD_ACTIVE'],'1')
+            self.assertEqual(env['MNM_CROWD_YIELD_TRACE'],'Z:'+str(root/'crowd-yield.bin').replace('/', '\\'))
+            (root/'crowd-yield.bin').write_bytes(b'existing')
+            with self.assertRaises(ValueError):authorize(root,m,env)
+            self.assertNotIn('MNM_RTS_CONTROLS_ACTIVE',env)
+            m['crowd_yield']=False
             m['crowd_navigation']=False
             m['rts_controls_mode']='selection'
             authorize(root,m,env);self.assertEqual(env['MNM_RTS_CONTROLS_ACTIVE'],'selection')

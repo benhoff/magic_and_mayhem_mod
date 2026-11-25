@@ -15,9 +15,12 @@ static unsigned last_key[4],last_mouse[11],last_focus;
 static unsigned char last_command[21];
 static const char* activation_mode="1";
 static const char* crowd_activation_mode="";
+static const char* yield_activation_mode="";
+static unsigned yield_trace_requested;
 static unsigned crowd_trace_requested,crowd_trace_size,crowd_trace_fail,crowd_trace_closed;
 static u8 crowd_trace_bytes[16384];
 static void* menu_key_peer;
+static const void* command_readable;
 #define CHECK(v) do {assert(v);++checks;} while(0)
 void* WIN GetModuleHandleA(const char* name){(void)name;return (void*)0x400000;}
 void* WIN GetProcAddress(void* module,const char* name){(void)module;(void)name;return menu_key_peer;}
@@ -26,6 +29,11 @@ void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
 u32 WIN GetTickCount(void){return clock_value;}
 u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
+    if(!strcmp(name,"MNM_CROWD_ADMISSION_TRACE"))return 0;
+    if(!strcmp(name,"MNM_CROWD_YIELD_ACTIVE")){u32 n=0;while(yield_activation_mode[n])++n;
+        if(size<=n)return n+1;memcpy(value,yield_activation_mode,n+1);return n;}
+    if(!strcmp(name,"MNM_CROWD_YIELD_TRACE")){if(!yield_trace_requested)return 0;
+        const char path[]="synthetic.trace";if(size<sizeof(path))return sizeof(path);memcpy(value,path,sizeof(path));return sizeof(path)-1;}
     if(!strcmp(name,"MNM_CROWD_NAVIGATION_ACTIVE")) {
         unsigned n=0;while(crowd_activation_mode[n])++n;
         if(size<=n)return n+1;
@@ -51,6 +59,7 @@ int WIN WriteFile(HANDLE h,const void* p,u32 n,u32* wrote,void* async){
 int WIN CloseHandle(HANDLE h){(void)h;++crowd_trace_closed;return 1;}
 u32 WIN VirtualQuery(const void* p,void* out,u32 size){
     struct Region {void* base;void* allocation;u32 protection,size,state,protect,type;};
+    if(p==command_readable){struct Region value={(void*)p,(void*)p,0x40,21,0x1000,0x40,0};memcpy(out,&value,sizeof(value));return sizeof(value);}
     if((u32)p<0x400000||(u32)p>=0x800000||size!=sizeof(struct Region))return 0;
     struct Region value={(void*)0x400000,(void*)0x400000,0x40,0x400000,0x1000,0x40,0};
     memcpy(out,&value,sizeof(value));return sizeof(value);

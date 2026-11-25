@@ -31765,3 +31765,38 @@ scenario bindings; no original run is repeated for unrelated renderer code.
 Fresh combined accounting and the normal staged hook apply to this exact tree.
 Original proof identities, pending live/yielding limits and independent renderer
 validation scopes remain unchanged.
+
+### 2026-11-25: bounded friendly idle-creature yielding
+
+`NP.crowd-idle-yield` and `HOST.crowd-idle-yield` add an explicit opt-in one-shot
+sidestep through the original campaign command producer. A stable friendly idle
+contact outside the group is eligible only without selection,targets,follow,
+engagement,command mode or queued work. Native policy checks at most24same-layer
+locations within two cells, excludes current/next/assigned footprints and cohort
+goals, limits attempts to two per group and successful movement requests to one
+per blocker. External submissions, including queued moves, cancel dwell. No
+actor writes, home restoration or new pathfinder are introduced.
+
+Fresh [offline execution](crowd-yield-publish-guard-bounded-20261125.json) covers current
+source and both contracts at headless integration scope:11995yield-policy checks
+per native/sanitized/i386 mode, installed command-hook GPR/flags/512FX/LastError,
+original producer append, cancellation/refusals and existing crowd controls.
+Original functions remain ABI dependencies of intentional policy, not recovered
+body-implementation mappings. No original comparison or replacement promotion.
+
+Private campaign probes exposed the diagnostic mouse callback ownership conflict
+and an existing profile guard that rejected nonzero+0x44, including mode3 in a
+crocodile. Modes0..3 now pass unchanged to the recovered map parameter+0x0c;
+original helper fixtures exercise each mode. Separate bounded input admission
+records reveal failed guards. Failed/partial probes retain negative evidence and
+explicit source/host-binary limits. Live corridor benefit, opposing traffic,
+player-order delivery and successful sidestep completion remain unpromoted.
+
+The corrected private live group passed actor admission; its large mixed-height
+formation was then conservatively refused by the bounded allocator. The storage
+monitor stopped the private run before a completed navigation/sidestep trace.
+[Custody and stopped consumers](crowd-yield-live08-cleanup-result-20261125.json)
+retain the partial admission data, loaded adapter binaries, exact input/source
+snapshots and guard log. This is negative/limited live evidence, not a promoted
+live scenario. The last source-bound offline proof additionally verifies the
+original zero move-command prefix and post-helper enabled/route rechecks.

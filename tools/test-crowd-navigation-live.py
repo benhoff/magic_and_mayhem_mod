@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Own one bounded private campaign and retain navigation observations in SQLite.
+
+The control queue accepts ordinary X11 input only on the private desktop. This
+probe never edits simulation memory or a user's saves/prefix/display.
+"""
+import argparse
+import ctypes as c
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import sqlite3
+import struct
+import subprocess
+import sys
+import time
+import tempfile
+import io
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+from coverage_evidence import read_json, read_bytes, write_report
+from coverage_claims import required_sources, behavior_contract
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def stop_private_consumers(prefix, out):
+    """Stop only processes with this owned prefix or display authority witness."""
+    stopped=[];prefix=str(prefix.resolve());authority=str(out/'owner/Xauthority')
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdecimal() or int(proc.name)==os.getpid():continue
+        try:
+            command=(proc/'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace')
+            fields=(proc/'stat').read_text().split(') ',1)[1].split()
+            if fields[0]=='Z':continue
+            environment=dict(v.split(b'=',1)for v in(proc/'environ').read_bytes().split(b'\0')if b'='in v)
+            owns=any(environment.get(k)==prefix.encode()for k in(b'WINEPREFIX',b'MNM_OWNED_WINE_PREFIX'))
+            owns=owns or ('Xvfb'in command and authority in command)
+            if not owns:
+                for fd in(proc/'fd').iterdir():
+                    try:owns=os.readlink(fd).startswith(prefix+'/')
+                    except OSError:continue
+                    if owns:break
+            if not owns:continue
+            stopped.append(dict(pid=int(proc.name),start=fields[19],command=command))
+            os.kill(int(proc.name),signal.SIGTERM)
+        except (OSError,ValueError):continue
+    time.sleep(.3)
+    for item in stopped:
+        try:
+            fields=(Path('/proc')/str(item['pid'])/'stat').read_text().split(') ',1)[1].split()
+            if fields[19]==item['start'] and fields[0]!='Z':
+                os.kill(item['pid'],signal.SIGKILL);item['forced']=True
+        except OSError:pass
+    return stopped
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--main-root', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--report', type=Path, required=True)
+    p.add_argument('--seconds', type=int, default=600)
+    p.add_argument('--yielding', action='store_true')
+    a = p.parse_args();out=a.output.resolve();main_root=a.main_root.resolve()
+    if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
+        p.error('Require fresh owned output/report and60..900 seconds')
+    out.mkdir(parents=True)
+    write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
+    register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation')]
+    paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py'}
+    sources={n:sha(ROOT/n)for n in sorted(paths)}
+    snapshot=io.BytesIO()
+    with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
+        for name in sorted(paths):archive.add(ROOT/name,arcname=name,recursive=False)
+    source_record=a.report.as_posix().removesuffix('.json')+'-sources.bin'
+    source_digest=write_report(ROOT,source_record,snapshot.getvalue())
+    report=dict(schema=1,success=False,sources=sources,claims=[],source_snapshot=dict(record=source_record,sha256=source_digest),
+        component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
+        scope='Private live loaded campaign input/progress probe. No simulation writes by the driver. '
+              'Only actual recorded scenarios count; no host-source, whole-game graphics, timing, '
+              'causal blocker, original-equivalence or broad live integration claim.',
+        simulation_writes=False,original_game_executed=False,yielding=a.yielding,actions=[])
+    db=sqlite3.connect(out/'control.sqlite3',timeout=10)
+    db.executescript('CREATE TABLE commands(id INTEGER PRIMARY KEY,kind TEXT,payload TEXT,done INTEGER DEFAULT 0,result TEXT);'
+                     'CREATE TABLE state(key TEXT PRIMARY KEY,value TEXT);')
+    def state(k,v):db.execute('INSERT OR REPLACE INTO state VALUES(?,?)',(k,json.dumps(v)));db.commit()
+    def log(**r):report['actions'].append(r);print(json.dumps(r),flush=True)
+    env={k:v for k,v in os.environ.items()if not k.startswith('MNM_')}
+    def interrupted(signum, unused):
+        raise InterruptedError('Private probe interrupted by signal '+str(signum))
+    signal.signal(signal.SIGTERM,interrupted)
+    desktop=None;display=None;x=None;session=None;owned_prefix=ROOT/'working/navigation-live-prefix'
+    before_original=None
+    try:
+        result=subprocess.run([str(main_root/'tools/original-manifest.sh'),'verify'],capture_output=True,check=True)
+        (out/'original-before.log').write_bytes(result.stdout+result.stderr)
+        before_original=sha(main_root/'original/Arcane_Nocd/Chaos.exe')
+        report['original_sha256']=before_original
+        # Read-only shared inputs; only the explicitly owned aliases are created.
+        original=ROOT/'original'
+        if not original.exists():original.symlink_to(main_root/'original',target_is_directory=True)
+        from check_inputs import provision
+        provision(ROOT,{'game':main_root/'working/check-inputs/game-a1e8c2b7098d0fdfa7718323',
+                        'assets':main_root/'working/check-inputs/assets-87b7f29fb7cefe007ecd3423'})
+        manifests=ROOT/'working/manifests';manifests.mkdir(exist_ok=True)
+        manifest=main_root/'working/manifests/game-nocd.tsv'
+        (manifests/'game-nocd.tsv').write_bytes(manifest.read_bytes())
+        report['game_manifest_sha256']=sha(manifest)
+        from native_prefix_template import clone
+        if not owned_prefix.exists():
+            report['prefix_clone']=clone(main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix',owned_prefix,env)
+        from directplay_dx6_launch import check_prefix
+        check_prefix(owned_prefix)
+        save=ROOT/'working/navigation-live-saves';save.mkdir(exist_ok=True)
+        seed=read_json(main_root/'research/runtime/slow-save-presentation-20261125/drain-live-negative01.json',root=main_root)
+        report['seed']={}
+        for suffix,key in(('', 'save-baseline'),('.mnm','save-baseline-mnm'),('.mnt','save-baseline-mnt')):
+            artifact=seed['artifacts'][key];raw=read_bytes(main_root/artifact['record'],root=main_root)
+            if hashlib.sha256(raw).hexdigest()!=artifact['sha256']:raise ValueError('Save seed changed')
+            target=save/('navigation.sav'+suffix)
+            if not target.exists():target.write_bytes(raw)
+            report['seed'][target.name]=dict(record=artifact['record'],sha256=artifact['sha256'])
+        store=save/'store.json'
+        if not store.exists():store.write_text(json.dumps(dict(schema=1,build=before_original,initial_files={})))
+        binary=main_root/'working/build/qt-shell/mnm-qt-shell'
+        report['host_binary']=dict(path=str(binary),sha256=sha(binary),source_build_equivalence_claim=False)
+        launch=out/'launch.py'
+        launch.write_text('''from pathlib import Path
+import importlib.util,json,os,sqlite3,subprocess,sys
+out=Path(__file__).resolve().parent
+root=Path('''+repr(str(ROOT))+''')
+with sqlite3.connect(out/'desktop.sqlite3')as db:
+ db.execute('CREATE TABLE desktop(key TEXT PRIMARY KEY,value TEXT)')
+ for k in('DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS'):
+  if k in os.environ:db.execute('INSERT INTO desktop VALUES(?,?)',(k,os.environ[k]))
+os.environ.update(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',MNM_CROWD_NAVIGATION='1',MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',MNM_WORLD_IMAGE_REUSE='1',MNM_WORLD_FIRST_SEAL_BASELINE='1',MNM_MENU_DIRECTPLAY_DX6='1',MNM_MENU_SAVE_STORE=str(root/'working/navigation-live-saves'),MNM_CAMPAIGN_CASTING_COMBAT='1',MNM_CAMPAIGN_INPUT_ADMISSION='0',MNM_CAMPAIGN_ORDER_ADMISSION='0',MNM_PERFORMANCE_RECORDING='0',MNM_VERIFY_ORIGINALS='1',MNM_WORKING_STORAGE_POLICY='''+repr(str(main_root/'working/storage-policy-local.json'))+''')
+'''+("os.environ['MNM_CROWD_YIELD']='1'\n"if a.yielding else '')+'''
+sys.path.insert(0,str(root/'tools'))
+spec=importlib.util.spec_from_file_location('owned',root/'tools/run-native-owned.py');owned=importlib.util.module_from_spec(spec);spec.loader.exec_module(owned)
+original_popen=subprocess.Popen
+def popen(command,*args,**kwargs):
+ if str(command[0])==str(root/'tools/run-qt-shell.sh'):command=['''+repr(str(binary))+''',*command[1:]]
+ return original_popen(command,*args,**kwargs)
+subprocess.Popen=popen
+sys.argv=['owned','--native-only','--prefix',str(root/'working/navigation-live-prefix'),'--output',str(out/'owner'),'--','--independent-world','--skip-movies','--no-native-music']
+os.chdir(root)
+raise SystemExit(owned.main())
+''')
+        runtime=Path(tempfile.mkdtemp(prefix='mnm-nav-',dir='/tmp'));state('desktop_runtime',str(runtime))
+        script=out/'launch.sh';script.write_text('#!/usr/bin/env bash\nexec '+sys.executable+' -B '+str(launch)+'\n');script.chmod(0o700)
+        denv=dict(env,XDG_RUNTIME_DIR=str(runtime),XDG_CONFIG_HOME=str(out/'desktop-config'),QT_QPA_PLATFORM='offscreen')
+        for k in('DISPLAY','WAYLAND_DISPLAY','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS'):denv.pop(k,None)
+        with (out/'desktop.log').open('xb')as f:
+            desktop=subprocess.Popen(['dbus-run-session','--','kwin_wayland','--virtual','--width','1280','--height','960',
+                '--xwayland','--socket','mnm-navigation','--no-lockscreen','--no-global-shortcuts','--no-kactivities',
+                '--exit-with-session',str(script)],env=denv,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+        state('desktop_pid',desktop.pid);state('output',str(out));log(phase='desktop-start',pid=desktop.pid)
+        start=time.monotonic();last_session=None
+        x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6')
+        x.XOpenDisplay.argtypes=[c.c_char_p];x.XOpenDisplay.restype=c.c_void_p
+        x.XFlush.argtypes=x.XCloseDisplay.argtypes=[c.c_void_p]
+        x.XKeysymToKeycode.argtypes=[c.c_void_p,c.c_ulong];x.XKeysymToKeycode.restype=c.c_uint
+        x.XSetInputFocus.argtypes=[c.c_void_p,c.c_ulong,c.c_int,c.c_ulong]
+        x.XDefaultRootWindow.argtypes=[c.c_void_p];x.XDefaultRootWindow.restype=c.c_ulong
+        x.XSendEvent.argtypes=[c.c_void_p,c.c_ulong,c.c_int,c.c_long,c.c_void_p]
+        x.XTranslateCoordinates.argtypes=[c.c_void_p,c.c_ulong,c.c_ulong,c.c_int,c.c_int,c.POINTER(c.c_int),c.POINTER(c.c_int),c.POINTER(c.c_ulong)]
+        xt.XTestFakeMotionEvent.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_int,c.c_ulong]
+        class Event(c.Structure):
+            _fields_=[('type',c.c_int),('serial',c.c_ulong),('send_event',c.c_int),('display',c.c_void_p),
+                ('window',c.c_ulong),('root',c.c_ulong),('subwindow',c.c_ulong),('time',c.c_ulong),
+                ('x',c.c_int),('y',c.c_int),('x_root',c.c_int),('y_root',c.c_int),('state',c.c_uint),('code',c.c_uint),('same_screen',c.c_int)]
+        private={};window=None;stop_requested=False
+        while time.monotonic()-start<a.seconds:
+            if desktop.poll()is not None:break
+            dpath=out/'desktop.sqlite3'
+            if not private and dpath.exists():
+                try:
+                    with sqlite3.connect(dpath)as d:private=dict(d.execute('SELECT key,value FROM desktop'))
+                except sqlite3.Error:pass
+                if private:
+                    if private.get('DISPLAY')in(None,os.environ.get('DISPLAY')):raise ValueError('Require independent private display')
+                    display=x.XOpenDisplay(private['DISPLAY'].encode())
+                    if not display:raise ValueError('Private X11 display unavailable')
+                    state('private_display',private['DISPLAY'])
+            sessions=sorted((out/'owner/sessions').glob('*.json'))
+            if sessions:
+                entry=json.loads(sessions[-1].read_text());session=Path(entry['session'])
+                if session!=last_session:state('session',str(session));log(phase='session',session=str(session));last_session=session
+                ch=session/'channel.bin'
+                if ch.exists():state('menu',list(struct.unpack_from('<9I',ch.read_bytes(),128)))
+                gp=session/'gameplay-events.bin'
+                if gp.exists() and gp.stat().st_size>=16:
+                    from campaign_gameplay import read_rows,creatures
+                    observed=read_rows(gp)
+                    state('actors',list(creatures(observed).values()))
+                    report['original_game_executed'] |= bool(observed)
+            if display:
+                if window is None:
+                    import re
+                    tree=subprocess.check_output(['xwininfo','-root','-tree'],env=dict(env,**private),text=True)
+                    matches=re.findall(r'(0x[0-9a-f]+) "Magic & Mayhem Workshop"',tree)
+                    if len(matches)==1:window=int(matches[0],16);state('window',window)
+                if window:
+                    for ident,kind,body in db.execute('SELECT id,kind,payload FROM commands WHERE done=0 ORDER BY id').fetchall():
+                        value=json.loads(body);x.XSetInputFocus(display,window,2,0);x.XFlush(display)
+                        if kind in('key','click'):
+                            if kind=='click':
+                                rx=c.c_int();ry=c.c_int();child=c.c_ulong()
+                                x.XTranslateCoordinates(display,window,x.XDefaultRootWindow(display),int(value['x']),int(value['y']),c.byref(rx),c.byref(ry),c.byref(child))
+                                motion=Event(type=6,display=display,window=window,root=x.XDefaultRootWindow(display),x=int(value['x']),y=int(value['y']),x_root=rx.value,y_root=ry.value,same_screen=1)
+                                x.XSendEvent(display,window,1,64,c.byref(motion));x.XFlush(display);time.sleep(.8)
+                            code=x.XKeysymToKeycode(display,int(value['keysym']))if kind=='key'else int(value.get('button',1))
+                            for down in(1,0):
+                                event=Event(type=(2 if down else 3)if kind=='key'else(4 if down else 5),display=display,window=window,
+                                    root=x.XDefaultRootWindow(display),x=int(value.get('x',0)),y=int(value.get('y',0)),
+                                    x_root=rx.value if kind=='click'else 0,y_root=ry.value if kind=='click'else 0,
+                                    state=int(value.get('modifiers',0))|(0 if down or kind=='key'else (256<<(code-1))),code=code,same_screen=1)
+                                x.XSendEvent(display,window,1,(1 if down else 2)if kind=='key'else(4 if down else 8),c.byref(event));x.XFlush(display);time.sleep(.12)
+                        elif kind=='motion':
+                            xt.XTestFakeMotionEvent(display,-1,int(value['x']),int(value['y']),0);x.XFlush(display)
+                        elif kind=='wait':
+                            time.sleep(min(5,max(0,float(value.get('seconds',1)))))
+                        elif kind=='capture':
+                            time.sleep(1)
+                            target=out/('capture-'+str(ident)+'.png')
+                            subprocess.run(['import','-window',hex(window),str(target)],env=dict(env,**private),check=True,timeout=10)
+                        elif kind=='finish':
+                            state('finish_requested',True);stop_requested=True
+                        else:raise ValueError('Unknown private input')
+                        db.execute('UPDATE commands SET done=1,result=? WHERE id=?',(json.dumps(dict(sent=True)),ident));db.commit();log(phase='input',id=ident,kind=kind,value=value)
+            if stop_requested:break
+            time.sleep(.15)
+        if session is None:report['error']='Private desktop exited before a game session was admitted'
+        report['desktop_exit']=desktop.poll();report['session']=str(session)if session else None
+    except (OSError,ValueError,subprocess.SubprocessError)as e:
+        report['error']=str(e);log(phase='error',error=str(e))
+    finally:
+        signal.signal(signal.SIGTERM,signal.SIG_IGN)
+        if display:x.XCloseDisplay(display)
+        if desktop and desktop.poll()is None:
+            os.killpg(desktop.pid,signal.SIGTERM)
+            try:desktop.wait(timeout=15)
+            except subprocess.TimeoutExpired:os.killpg(desktop.pid,signal.SIGKILL);desktop.wait(timeout=10)
+        report['owned_shutdown']=stop_private_consumers(owned_prefix,out)
+        if owned_prefix.exists():
+            subprocess.run(['wineserver','-k'],env=dict(env,WINEPREFIX=str(owned_prefix)),timeout=10,check=False)
+            subprocess.run(['wineserver','-w'],env=dict(env,WINEPREFIX=str(owned_prefix)),timeout=10,check=False)
+        try:
+            r=subprocess.run([str(main_root/'tools/original-manifest.sh'),'verify'],capture_output=True,check=True)
+            (out/'original-after.log').write_bytes(r.stdout+r.stderr);report['original_unchanged']=before_original==sha(main_root/'original/Arcane_Nocd/Chaos.exe')
+        except subprocess.SubprocessError as e:report['manifest_error']=str(e)
+        report['sources_stable']=all(sha(ROOT/n)==h for n,h in sources.items())
+        report['session']=str(session)if session else None;report['artifacts']={}
+        if session and(session/'crowd-admission.bin').exists():
+            from crowd_admission_trace import inspect as admission_inspect
+            try:report['admission_summary']=admission_inspect((session/'crowd-admission.bin').read_bytes())
+            except ValueError as e:report['admission_error']=str(e);report['admission_partial']=admission_inspect((session/'crowd-admission.bin').read_bytes(),complete=False)
+        if session and(session/'crowd-navigation.bin').exists():
+            try:
+                from crowd_navigation_trace import inspect
+                trace=inspect((session/'crowd-navigation.bin').read_bytes());report['crowd_summary']={k:v for k,v in trace.items()if k!='rows'}
+                report['success']=bool(trace['plan_results']and trace['observations'])and report.get('original_unchanged',False)and report['sources_stable']
+            except ValueError as e:report['trace_error']=str(e)
+        if session and(session/'crowd-yield.bin').exists():
+            try:
+                from crowd_yield_trace import inspect as inspect_yield
+                report['yield_summary']=inspect_yield((session/'crowd-yield.bin').read_bytes())
+            except ValueError as e:report['yield_trace_error']=str(e)
+        db.commit()
+        control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
+        inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
+        if session:
+            inputs += [session/n for n in('crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls-build.json','native-only-session.json')if(session/n).is_file()]
+            inputs += [session/'game/MnmRtsControls.dll']
+        for index,path in enumerate(inputs):
+            if not path.is_file():continue
+            raw=path.read_bytes();name=a.report.as_posix().removesuffix('.json')+'-artifact-'+str(index)+'.bin'
+            digest=write_report(ROOT,name,raw);report['artifacts'][str(path)]=dict(record=name,sha256=digest,bytes=len(raw))
+        write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode());state('complete',dict(success=report['success'],error=report.get('error'),report=str(a.report)));db.close()
+        print(json.dumps({k:report.get(k)for k in('success','error','session','crowd_summary','trace_error')}),flush=True)
+    return 0 if report['success']else 1
+
+
+if __name__=='__main__':raise SystemExit(main())

@@ -1,0 +1,132 @@
+/* Optional one-shot idle yield, NoCD40209ca7 only. Native policy owns geometry
+ * and limits; this binding owns eligibility, identities and ordinary commands. */
+#include "../../game/navigation/idle_yield.h"
+static u32 yield_intent[256],yield_intent_tick[256],yield_global_intent;
+static const void* yield_own_command;
+static void yield_zero(void* p,u32 n){volatile u8* v=p;for(u32 i=0;i<n;++i)v[i]=0;}
+static MnmIdleYieldState yield_state;
+static void yield_reset(void){yield_zero(yield_intent_tick,sizeof(yield_intent_tick));yield_zero(&yield_state,sizeof(yield_state));}
+static void yield_command(void*,const void*) __asm__("mnm_yield_command") __attribute__((used));
+static const u32 yield_command_resume __asm__("mnm_yield_command_resume") __attribute__((used))=0x537bd5;
+static void __attribute__((naked)) yield_command_entry(void) {
+    __asm__ volatile(
+        "movl 0x34(%ecx),%eax\n testl %eax,%eax\n"
+        "pushfl\n pushal\n movl %esp,%ebx\n"
+        "subl $271,%esp\n andl $-16,%esp\n fnsave (%esp)\n"
+        "movups %xmm0,112(%esp)\n movups %xmm1,128(%esp)\n"
+        "movups %xmm2,144(%esp)\n movups %xmm3,160(%esp)\n"
+        "movups %xmm4,176(%esp)\n movups %xmm5,192(%esp)\n"
+        "movups %xmm6,208(%esp)\n movups %xmm7,224(%esp)\n stmxcsr 240(%esp)\n cld\n"
+        "pushl 40(%ebx)\n pushl 24(%ebx)\n call mnm_yield_command\n addl $8,%esp\n"
+        "frstor (%esp)\n ldmxcsr 240(%esp)\n"
+        "movups 112(%esp),%xmm0\n movups 128(%esp),%xmm1\n"
+        "movups 144(%esp),%xmm2\n movups 160(%esp),%xmm3\n"
+        "movups 176(%esp),%xmm4\n movups 192(%esp),%xmm5\n"
+        "movups 208(%esp),%xmm6\n movups 224(%esp),%xmm7\n"
+        "movl %ebx,%esp\n popal\n popfl\n jmp *mnm_yield_command_resume\n");
+}
+static void yield_command(void* manager,const void* value) {
+    u32 error=GetLastError();const u8* c=value;
+    if(yield_enabled&&owner_thread&&manager==(void*)0x6a2898&&owner_thread!=GetCurrentThreadId()){
+        __sync_lock_test_and_set(&yield_enabled,0);SetLastError(error);return;
+    }
+    if(yield_enabled&&value!=yield_own_command&&manager==(void*)0x6a2898&&
+       owner_thread==GetCurrentThreadId()) {
+        if(!readable(c,13)||get(c+8)<13||get(c+8)>1048576)++yield_global_intent;
+        else {
+            u32 op=get(c+4);
+            if(op==5||op==6||op==7||op==10||op==11||op==12||op==13){
+                ++yield_intent[c[12]];yield_intent_tick[c[12]]=get((void*)0x6c4830);
+            }else ++yield_global_intent; /* Unknown/nested/cast input wins conservatively. */
+        }
+        yield_state.watching=0;
+    }
+    SetLastError(error);
+}
+#include "yield_trace.h"
+static int yield_idle(u32 slot) {
+    if(slot>=snapshot.count)return 0;
+    const MnmRtsActor* a=snapshot.actors+slot;
+    if(!a->active||a->health<=0||a->owner!=snapshot.owner||a->wizard||a->selected||!a->idle)return 0;
+    u8* p=(void*)(get((void*)0x6def58)+slot*0xe4b);
+    u8* queue=(void*)get(p+0x8f9);
+    return readable(queue,12)&&!get(queue+8)&&get(p+0x64c)==UINT32_MAX&&
+        get(p+0x6a8)==UINT32_MAX&&crowd_equal(crowd_cell(p+8),crowd_cell(p+0x96b));
+}
+typedef struct {MnmCrowdCell from;u32 slot;u8 parameters[22];} YieldProvider;
+static int yield_admit(void* context,uint32_t index,MnmCrowdCell q) {
+    (void)index;YieldProvider* y=context;
+    typedef u32 (THIS *Legal)(void*,int,int,int,const void*);
+    typedef u32 (THIS *Occupancy)(void*,int,int,int,u32,const void*);
+    typedef u32 (THIS *Line)(void*,int,int,int,int,int,int,const void*);
+    return ((Legal)0x4f4900)((void*)0x6c5490,q.x,q.y,q.z,y->parameters)&&
+        ((Occupancy)0x4f47d0)((void*)0x6c5490,q.x,q.y,q.z,y->slot,y->parameters)&&
+        ((Line)0x4f4ba0)((void*)0x6c5490,y->from.x,y->from.y,y->from.z,q.x,q.y,q.z,y->parameters);
+}
+/* No direct actor writes. Publication either appends one normal move record or
+ * disables further yielding after any unexpected producer result. */
+static int yield_submit(u32 slot,MnmCrowdCell q) {
+    CrowdBuffer before,after;
+    if(!yield_enabled||!crowd_buffer(&before)||before.size-before.used<21||
+       !crowd_writable(before.write,21)||!crowd_writable(before.node,16)||
+       !crowd_writable(before.header+16,4))return 0;
+    u8 c[21]={0};put(c+4,5);put(c+8,21);c[12]=(u8)slot;
+    c[13]=(u8)q.x;c[14]=(u8)(q.x>>8);c[15]=(u8)q.y;c[16]=(u8)(q.y>>8);c[17]=(u8)q.z;c[18]=(u8)(q.z>>8);
+    typedef void (THIS *Submit)(void*,const void*);
+    yield_own_command=c;((Submit)0x537bd0)((void*)0x6a2898,c);yield_own_command=0;
+    int ok=crowd_buffer(&after)&&after.node==before.node&&after.header==before.header&&
+        after.cursor==before.cursor&&after.table==before.table&&after.size==before.size&&
+        after.write==before.write+21&&after.used==before.used+21&&after.commands==before.commands+1;
+    if(ok)for(u32 i=0;i<21;++i)if(*(u8*)(before.write+i)!=c[i]){ok=0;break;}
+    if(!ok)yield_enabled=0;
+    return ok;
+}
+static int yield_consider(u32 index,u8* mover,const u32* contact) {
+    if(!yield_enabled||contact[32]!=5||contact[39]!=snapshot.owner)return 0;
+    u32 slot=contact[37],tick=get((void*)0x6c4830);
+    if(!yield_idle(slot)||tick<yield_intent_tick[slot]||tick-yield_intent_tick[slot]<10)return 0;
+    for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_last_request.actors[i].slot==slot)return 0;
+    if(get(mover+0x5ec)!=2)return 0;
+    u8* blocker=(void*)(get((void*)0x6def58)+slot*0xe4b);
+    u32 pool=get((void*)0x6def58),profile=get(blocker+0xac),mover_profile=get(mover+0xac);
+    YieldProvider provider={0};provider.slot=slot;provider.from=crowd_cell(blocker+8);
+    if(!crowd_profile(blocker,provider.parameters))return 0;
+    MnmIdleYieldRequest r;yield_zero(&r,sizeof(r));r.session=session;r.order=crowd_last_request.order;r.tick=tick;
+    r.eligible=1;r.intent=yield_intent[slot]^yield_global_intent;r.dimensions=crowd_last_request.dimensions;
+    r.mover=crowd_last_request.actors[index];r.mover.position=crowd_cell(mover+8);
+    r.mover.original_goal=crowd_last_plan.goals[index];r.next=crowd_cell(mover+0x97f+get(mover+0x977)*28);
+    r.blocker=(MnmCrowdActor){slot,generations[slot],get(provider.parameters+4),get(provider.parameters),provider.from,provider.from};
+    r.mover_fine=crowd_cell(mover+20);r.blocker_fine=crowd_cell(blocker+20);
+    r.forbidden_count=crowd_last_request.count;
+    for(u32 i=0;i<r.forbidden_count;++i){r.forbidden[i]=crowd_last_request.actors[i];r.forbidden[i].position=crowd_last_plan.goals[i];}
+    MnmIdleYieldState candidate;copy(&candidate,&yield_state,sizeof(candidate));MnmIdleYieldPlan plan;
+    mnm_idle_yield_plan(&candidate,&r,yield_admit,&provider,&plan);
+    if(plan.ready){
+        /* Helpers are synchronous. Recheck ownership, generation, profile,
+         * queue, intent and pose immediately before the original append. */
+        u8 parameters[22];
+        MnmCrowdCell dimensions;
+        if(!yield_enabled||!world()||get((void*)0x6def58)!=pool||!capture()||session!=r.session||
+           !snapshot.actors[r.mover.slot].active||snapshot.actors[r.mover.slot].health<=0||
+           snapshot.actors[r.mover.slot].owner!=snapshot.owner||
+           get((void*)0x644520)!=crowd_last_owner||get((void*)0x6c54dc)!=crowd_last_cells||
+           get((void*)0x65660c)!=crowd_last_terrain||!crowd_map(&dimensions)||
+           !crowd_equal(dimensions,r.dimensions)||get(blocker+0xac)!=profile||
+           get(mover+0xac)!=mover_profile||generations[r.mover.slot]!=r.mover.generation||
+           !crowd_equal(crowd_cell(mover+20),r.mover_fine)||
+           !crowd_equal(crowd_cell(mover+8),r.mover.position)||get(mover+0x97b)>16||
+           get(mover+0x977)>=get(mover+0x97b)||
+           !crowd_equal(crowd_cell(mover+0x97f+get(mover+0x977)*28),r.next)||
+           !crowd_equal(crowd_cell(mover+0x96b),r.mover.original_goal)||get(mover+0x5ec)!=2||
+           !yield_idle(slot)||generations[slot]!=r.blocker.generation||
+           (yield_intent[slot]^yield_global_intent)!=r.intent||!crowd_profile(blocker,parameters)||
+           !crowd_equal(crowd_cell(blocker+8),provider.from)||
+           !crowd_equal(crowd_cell(blocker+20),r.blocker_fine))return 1;
+        for(u32 i=0;i<22;++i)if(parameters[i]!=provider.parameters[i])return 1;
+        if(!yield_submit(slot,plan.goal)){yield_log(2,&r,&plan,candidate.attempts);
+            copy(&yield_state,&candidate,sizeof(candidate));return 1;}
+        yield_log(1,&r,&plan,candidate.attempts);
+    }
+    if(!plan.ready&&candidate.attempts!=yield_state.attempts)yield_log(3,&r,&plan,candidate.attempts);
+    copy(&yield_state,&candidate,sizeof(candidate));return 1;
+}

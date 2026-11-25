@@ -192553,7 +192553,17 @@
         "tests/crowd-navigation-adapter-test.c",
         "tests/test-crowd-navigation-trace.py",
         "tests/test-rts-controls-config.py",
-        "tests/test-native-player-launcher.py"
+        "tests/test-native-player-launcher.py",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "tests/idle-yield-test.c",
+        "tools/crowd_yield_trace.py",
+        "tests/test-crowd-yield-trace.py",
+        "runtime/crowd-navigation/admission.h",
+        "tools/crowd_admission_trace.py",
+        "tests/test-crowd-admission-trace.py"
       ],
       "evidence": [
         "CROWD.bounded-20261125",
@@ -192561,7 +192571,10 @@
         "CROWD.launch-path-bounded-20261125",
         "CROWD.tick-accepted-bounded-20261125",
         "CROWD.tick-combined-bounded-20261125",
-        "CROWD.tick-contact-guard-bounded-20261125"
+        "CROWD.tick-contact-guard-bounded-20261125",
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192576,7 +192589,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence.",
+      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192629,7 +192642,17 @@
         "tools/crowd_navigation_trace.py",
         "tests/crowd-navigation-adapter-test.c",
         "tests/test-crowd-navigation-trace.py",
-        "tests/test-rts-controls-config.py"
+        "tests/test-rts-controls-config.py",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "tests/idle-yield-test.c",
+        "tools/crowd_yield_trace.py",
+        "tests/test-crowd-yield-trace.py",
+        "runtime/crowd-navigation/admission.h",
+        "tools/crowd_admission_trace.py",
+        "tests/test-crowd-admission-trace.py"
       ],
       "evidence": [
         "CROWD.bounded-20261125",
@@ -192637,7 +192660,10 @@
         "CROWD.launch-path-bounded-20261125",
         "CROWD.tick-accepted-bounded-20261125",
         "CROWD.tick-combined-bounded-20261125",
-        "CROWD.tick-contact-guard-bounded-20261125"
+        "CROWD.tick-contact-guard-bounded-20261125",
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192881,6 +192907,170 @@
         "CPU wall includes driver and scheduling waits. Initial asset preparation and original callback/transport costs remain; no universal FPS or60distinct animation claim.",
         "Historical shared renderer/hosting proofs retain their hashes and explicit source-drift boundaries."
       ]
+    },
+    {
+      "id": "NP.crowd-idle-yield",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Bounded local sidestep policy for stable friendly idle contacts",
+      "scope": "Intentional policy over numeric toroidal actor snapshots. Stable unmoving mover/blocker identity and intent for10 ticks; radius2same-layer candidates exclude mover current,next,goal and up to32cohort goals. At most24provider calls, two attempts per cohort,40tick cooldown, one successful sidestep per blocker per cohort. No original algorithm equivalence, queue ownership, repeated pushing or home restoration.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/idle-yield.md"
+      ],
+      "implementation": [
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h"
+      ],
+      "tests": [
+        "tests/idle-yield-test.c",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/crowd_navigation_trace.py",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/shadow/win32_min.h",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "patches/rts-controls.json",
+        "tools/rts_controls_config.py",
+        "tools/launch_build_cache.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/export-menu-support.py",
+        "tools/rts_controls_source.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh",
+        "tools/coverage_claims.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "tests/crowd-navigation-test.c",
+        "tests/test-native-player-launcher.py",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-rts-controls-config.py",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "tests/idle-yield-test.c",
+        "game/navigation/CMakeLists.txt",
+        "tools/test-crowd-navigation-live.py",
+        "tools/crowd_yield_trace.py",
+        "tests/test-crowd-yield-trace.py",
+        "runtime/crowd-navigation/admission.h",
+        "tools/crowd_admission_trace.py",
+        "tests/test-crowd-admission-trace.py"
+      ],
+      "evidence": [
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "HOST.crowd-idle-yield",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Opt-in one-shot idle-creature yield through original campaign command producer",
+      "scope": "Explicit MNM_CROWD_YIELD activation requires crowd navigation. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/idle-yield.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "runtime/rts-controls/bridge.c",
+        "runtime/crowd-navigation/adapter.h",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py"
+      ],
+      "tests": [
+        "tests/idle-yield-test.c",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/rts_controls_launch.py",
+        "tools/build-rts-controls.py",
+        "tools/crowd_navigation_trace.py",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/shadow/win32_min.h",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "patches/rts-controls.json",
+        "tools/rts_controls_config.py",
+        "tools/launch_build_cache.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/export-menu-support.py",
+        "tools/rts_controls_source.py",
+        "tools/original_x86.py",
+        "tools/original-manifest.sh",
+        "tools/coverage_claims.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "tests/crowd-navigation-test.c",
+        "tests/test-native-player-launcher.py",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-rts-controls-config.py",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "tests/idle-yield-test.c",
+        "game/navigation/CMakeLists.txt",
+        "tools/test-crowd-navigation-live.py",
+        "tools/crowd_yield_trace.py",
+        "tests/test-crowd-yield-trace.py",
+        "runtime/crowd-navigation/admission.h",
+        "tools/crowd_admission_trace.py",
+        "tests/test-crowd-admission-trace.py"
+      ],
+      "evidence": [
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "evidence": [
@@ -443391,6 +443581,87 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CROWD.idle-final-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Owned bounded idle-yield policy, original helper/producer authored-map i386 adapter, exact installed command-hook CPU/FX preservation and intent cancellation, forwarding original profile44 modes0..3, native/sanitizer/freestanding32 policy checks, bounded traces and guarded PE32 staging. No live movement completion, corridor arbitration or original body equivalence.",
+      "record": "research/runtime/crowd-yield-final-bounded-20261125.json",
+      "sha256": "8699073d5836e63c1fb382cf3a66b43799ba38a71216120a85d01bd3029798a7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.idle-accepted-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Owned bounded idle-yield policy, original helper/producer authored-map i386 adapter, exact installed command-hook CPU/FX preservation and intent cancellation, forwarding original profile44 modes0..3, native/sanitizer/freestanding32 policy checks, bounded traces and guarded PE32 staging. No live movement completion, corridor arbitration or original body equivalence.",
+      "record": "research/runtime/crowd-yield-accepted-bounded-20261125.json",
+      "sha256": "c617607112c1896e16db613c0f795e14a7040923b5738591fe9f01cad4dbaf81",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.idle-publish-guard-bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Owned bounded idle-yield policy, original helper/producer authored-map i386 adapter, exact installed command-hook CPU/FX preservation and intent cancellation, forwarding original profile44 modes0..3, native/sanitizer/freestanding32 policy checks, bounded traces and guarded PE32 staging. No live movement completion, corridor arbitration or original body equivalence. Original zero command prefix and final enabled/mover-route publication rechecks, including mutated helper cancellation.",
+      "record": "research/runtime/crowd-yield-publish-guard-bounded-20261125.json",
+      "sha256": "d92a2e3ab0d7384093852358a5f4973603f6a80cc411a27e0ceae924070aa35a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -479976,7 +480247,10 @@
         "CROWD.launch-path-bounded-20261125",
         "CROWD.tick-accepted-bounded-20261125",
         "CROWD.tick-combined-bounded-20261125",
-        "CROWD.tick-contact-guard-bounded-20261125"
+        "CROWD.tick-contact-guard-bounded-20261125",
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
       ]
     },
     {
@@ -480048,6 +480322,23 @@
       "evidence": [
         "NR.ordered-small-sprite-batches.hardware01-20261125",
         "NR.ordered-small-sprite-batches.combined01-20261125"
+      ]
+    },
+    {
+      "id": "navigation.idle-yield-bounded",
+      "level": "headless",
+      "scope": "Native sidestep bounds and stable contacts; actual i386 guarded adapter and original command producer on authored address space. No live benefit or delivery claim.",
+      "behaviors": [
+        "NP.crowd-idle-yield",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation.py"
+      ],
+      "evidence": [
+        "CROWD.idle-final-bounded-20261125",
+        "CROWD.idle-accepted-bounded-20261125",
+        "CROWD.idle-publish-guard-bounded-20261125"
       ]
     }
   ],
@@ -481876,8 +482167,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283.json",
-    "sha256": "aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283"
+    "path": "research/runtime/coverage/source-index-c7e0f452c6189ef441c20ca2aad13a0895eb66e112d47a248265657ea1fcda2d.json",
+    "sha256": "c7e0f452c6189ef441c20ca2aad13a0895eb66e112d47a248265657ea1fcda2d"
   },
   "evidence_applicability": [
     {
@@ -481922,7 +482213,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b.json",
-    "sha256": "045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b"
+    "path": "research/runtime/coverage/evidence-dependencies-af50964679c5ea5bd204122f734a34dad896db70792d86c5a69cf6ab2b198a61.json",
+    "sha256": "af50964679c5ea5bd204122f734a34dad896db70792d86c5a69cf6ab2b198a61"
   }
 }
