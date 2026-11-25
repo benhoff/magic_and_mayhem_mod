@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "campaign.navigation-active-12",
+  "seed_sha256": {
+    "sav": "6d836c7ac445a3c3cd38a3fa7d64b0436b9f5ceeabbdfb6c662d9b111a492b8a",
+    "mnm": "1e5803428dacd986aea18ef43d34239e6e73b501d5317b954dd38ed9c99d6423",
+    "mnt": "9e6aaa5735d45aedbc1bc63a053ae48c22e9d852e4dae5da9461b594f642931d"
+  },
+  "population": 12,
+  "actors": [19, 20],
+  "group": 2,
+  "focus_group": true,
+  "camera_rotations": 0,
+  "leg_seconds": 5,
+  "points": [
+    {
+      "pixel": [750, 330],
+      "goals": {"19": [21, 46, 4], "20": [22, 45, 4]}
+    },
+    {
+      "pixel": [450, 450],
+      "goals": {"19": [22, 40, 4], "20": [23, 39, 4]}
+    }
+  ],
+  "scope": "Original-created settled checkpoint; alternating ordinary ground orders for one two-creature group with twelve living actors. No army-scale, opposing-traffic or yielding-recovery claim."
+}

@@ -46,6 +46,14 @@ def probe_environment(root, main_root, save, yielding, navigation=True, profilin
         MNM_WORKING_STORAGE_POLICY=str(main_root/'working/storage-policy-local.json'))
 
 
+def query_workshop_window(environment):
+    result=subprocess.run(['xwininfo','-root','-tree'],env=environment,capture_output=True,text=True,timeout=5)
+    if result.returncode:return None,dict(returncode=result.returncode,stderr=result.stderr[:2048])
+    matches=re.findall(r'(0x[0-9a-f]+) "Magic & Mayhem Workshop"',result.stdout)
+    if len(matches)>1:raise ValueError('Ambiguous private Workshop window')
+    return int(matches[0],16)if matches else None,None
+
+
 def request_game_close(out):
     """Normal WM_DELETE_WINDOW on the exact owned backend, not a Wine kill."""
     owner=json.loads((out/'owner/owner.json').read_text())
@@ -125,7 +133,9 @@ def main():
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
+    p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
     a = p.parse_args()
+    if a.controller_fixture is not None and not a.controller:p.error('A controller fixture requires a controller')
     if a.arm is not None:
         if a.yielding:p.error('Choose explicit arm or --yielding')
         a.yielding=a.arm=='yield'
@@ -263,7 +273,12 @@ raise SystemExit(owned.main())
             controller_path=a.controller.resolve()
             if not controller_path.is_relative_to(ROOT):raise ValueError('Controller must belong to the owned checkout')
             shutil.copy2(controller_path,out/'controller.py')
-            controller=subprocess.Popen([sys.executable,'-B',str(controller_path),'--output',str(out),'--seconds',str(a.measure_seconds)],stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
+            controller_command=[sys.executable,'-B',str(controller_path),'--output',str(out),'--seconds',str(a.measure_seconds)]
+            if a.controller_fixture is not None:
+                fixture_path=a.controller_fixture.resolve()
+                if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
+                shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
+            controller=subprocess.Popen(controller_command,stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
         start=time.monotonic();last_session=None
         x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6')
         x.XOpenDisplay.argtypes=[c.c_char_p];x.XOpenDisplay.restype=c.c_void_p
@@ -278,8 +293,10 @@ raise SystemExit(owned.main())
             _fields_=[('type',c.c_int),('serial',c.c_ulong),('send_event',c.c_int),('display',c.c_void_p),
                 ('window',c.c_ulong),('root',c.c_ulong),('subwindow',c.c_ulong),('time',c.c_ulong),
                 ('x',c.c_int),('y',c.c_int),('x_root',c.c_int),('y_root',c.c_int),('state',c.c_uint),('code',c.c_uint),('same_screen',c.c_int)]
-        private={};window=None;stop_requested=False
+        private={};window=None;stop_requested=False;window_errors=0
         while time.monotonic()-start<a.seconds:
+            if controller and controller.poll()is not None:
+                report['error']='Controller exited before finish acknowledgement: '+str(controller.returncode);break
             if desktop.poll()is not None:break
             dpath=out/'desktop.sqlite3'
             if not private and dpath.exists():
@@ -312,10 +329,12 @@ raise SystemExit(owned.main())
                     report['original_game_executed'] |= bool(observed)
             if display:
                 if window is None:
-                    import re
-                    tree=subprocess.check_output(['xwininfo','-root','-tree'],env=dict(env,**private),text=True)
-                    matches=re.findall(r'(0x[0-9a-f]+) "Magic & Mayhem Workshop"',tree)
-                    if len(matches)==1:window=int(matches[0],16);state('window',window)
+                    window,failure=query_workshop_window(dict(env,**private))
+                    if failure:
+                        window_errors+=1;log(phase='window-enumeration-retry',attempt=window_errors,**failure)
+                        if window_errors>=10:raise ValueError('Private window enumeration failed ten consecutive times')
+                    else:window_errors=0
+                    if window:state('window',window)
                 if window:
                     for ident,kind,body in db.execute('SELECT id,kind,payload FROM commands WHERE done=0 ORDER BY id').fetchall():
                         value=json.loads(body);x.XSetInputFocus(display,window,2,0);x.XFlush(display)
@@ -427,7 +446,7 @@ raise SystemExit(owned.main())
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
-        inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json']
+        inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json',out/'controller-fixture.json']
         if session:
             inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host

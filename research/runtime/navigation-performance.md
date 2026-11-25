@@ -1,14 +1,15 @@
 # Navigation performance and scale validation
 
 This harness measures cost and refuses missing workload coverage. It does not
-establish that navigation succeeds at army scale. The retained checkpoint has
-two selected movers, initially fourteen living actors, and combat elsewhere;
-it is a plumbing smoke fixture, not a stable congestion or scale fixture.
+establish that navigation succeeds at army scale. Use the
+[settled active fixture](navigation-active-fixture.md) for twelve living actors
+and two movers with repeated calibrated ground orders. The earlier fourteen-actor
+checkpoint remains a historical plumbing smoke with combat and falling population.
 
 ## Reproduce
 
 Use an owned task worktree and its built Qt host. Restore the original-created
-checkpoint and companions as described in [crowd-checkpoint.md](crowd-checkpoint.md).
+checkpoint and companions as described in [navigation-active-fixture.md](navigation-active-fixture.md).
 Run producers under the local storage policy and reserve 2 GiB for private live
 sessions, or 1 GiB for bounded checks. Use fresh output/report names.
 
@@ -20,14 +21,15 @@ python3 tools/benchmark-navigation.py --output working/tests/navigation-kernels 
   --report research/runtime/navigation-kernels.json
 python3 tools/run-navigation-scale.py --main-root /path/to/main \
   --shell working/build/qt-shell/mnm-qt-shell \
-  --seed-save working/checkpoint/crowdfixture.sav \
+  --seed-save working/checkpoint/navactive.sav \
+  --fixture tests/fixtures/navigation-active-route.json \
   --output working/tests/navigation-matrix \
   --report research/runtime/navigation-matrix.json \
-  --seconds 40 --repeats 2 --population 16 --group-size 2 --groups 1
+  --seconds 40 --repeats 2 --population 12 --group-size 2 --groups 1
 ```
 
-The last command is expected to refuse this checkpoint's requested population
-and sustained-workload coverage. Exit 0 means the requested performance budget
+The requested workload must match its calibrated fixture; larger demands need
+a corresponding fixture/controller. Exit 0 means the requested performance budget
 passed, 1 means collection/analysis failed, and 2 means complete measurements
 failed a budget or coverage requirement. Reports separately expose collection
 `success`, `performance_pass`, and always-false `large_scale_verified` /
@@ -41,7 +43,10 @@ configuration, source hashes and exact input sequence. Timing follows actual F11
 markers in settled World state, not launch or load time. The controller drives
 ordinary private X11 input only. Different checkpoints require a reviewed
 controller with calibrated ground destinations. The supplied repeated-click/Stop
-script often exhausts its moving group; it must not qualify sustained activity.
+script exhausted its moving group and could not qualify sustained activity. The
+current controller alternates two calibrated points without Stop, verifies all
+save companions, and records a fixed input count. Measured-window movement and
+fixed-population qualification are additional gates.
 
 ## Instrumentation boundary
 
@@ -83,7 +88,9 @@ do not enable profiling or reserve F11.
 [The authored policy](../../tests/fixtures/navigation-performance-policy.json)
 sets navigation-body p99 <= 1 ms, mouse-callback p99 <= 2 ms, added mean engine
 thread CPU <= 1 ms/update and mean accepted interval <= baseline x 1.02. Observer
-controls have separate 2% cadence / 0.5 ms CPU limits. Require >= 19 advancing
+controls have separate 2% cadence / 0.5 ms CPU limits. At least two controls must
+also remain mutually consistent within those limits and meet the throughput
+floor; drifting controls refuse cost attribution. Require >= 19 advancing
 updates/sec, >= 500 accepted adjacent updates after 20 warmup updates, >= 10 mouse
 callbacks, >= 100 ticks with the requested tracked cohort and >= 25% ticks with
 active tracking. These are initial engineering limits, not demonstrated product
@@ -124,9 +131,10 @@ the nominal 50 ms interval. Spread recorded only two unchanged plans and its
 cohort soon became inactive. Population fell to 12/13. The small C-body durations
 therefore cannot support an active-navigation or army-scale pass.
 
-The next useful fixture must keep a calibrated group moving, keep population
-stable, and create a confirmed eligible blocked contact. Existing original-goal
-calibration and gameplay recovery gates remain necessary. Existing cost suspects
+The settled active fixture now supplies repeated movement and a stable sampled
+population. A confirmed eligible blocked contact and gameplay recovery witnesses
+remain pending. Existing original-goal calibration and recovery gates remain
+necessary. Existing cost suspects
 are actor capture before the five-tick throttle and continued capture after the
 last tracked order retires. Measure a qualifying active workload before claiming
 an optimization or widening tracked-group ownership.

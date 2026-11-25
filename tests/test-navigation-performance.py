@@ -11,6 +11,17 @@ spec=importlib.util.spec_from_file_location('matrix',Path(__file__).resolve().pa
 matrix=importlib.util.module_from_spec(spec);spec.loader.exec_module(matrix)
 
 class Performance(unittest.TestCase):
+    def test_control_drift_and_slow_unprofiled_baseline_refuse_credit(self):
+        policy=dict(observer_interval_ratio=1.02,observer_cpu_ms=.5,minimum_advancing_hz=19)
+        def control(hz,cpu):return dict(advancing_hz=hz,engine_thread_cpu_ms_per_update=cpu)
+        q=matrix.control_quality([control(20,10),control(20.1,10.2)],policy)
+        self.assertTrue(q['consistent']);self.assertTrue(q['throughput_pass'])
+        self.assertFalse(matrix.control_quality([control(20,10),control(17,10)],policy)['consistent'])
+        self.assertFalse(matrix.control_quality([control(20,10),control(20,12)],policy)['consistent'])
+        q=matrix.control_quality([control(18,10),control(18,10)],policy)
+        self.assertTrue(q['consistent']);self.assertFalse(q['throughput_pass'])
+        self.assertFalse(matrix.control_quality([control(20,10)],policy)['sufficient_controls'])
+
     def data(self,flags=3,population=64):
         rows=[]
         for i in range(150):

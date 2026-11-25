@@ -130,6 +130,7 @@ def main():
                            ('live-arm-controls','test-crowd-navigation-live.py'),
                            ('recovery-accounting','test-crowd-recovery.py'),
                            ('navigation-performance-reader','test-navigation-performance.py'),
+                           ('navigation-fixture','test-navigation-fixture.py'),
                            ('launcher','test-native-player-launcher.py')]:
             run(label,['python3','-B',ROOT/'tests'/test])
         # Stage from shared immutable input; do not copy installations or prefixes.
