@@ -32,7 +32,13 @@ struct Episode {
 QJsonArray sampleRow(const PerformanceSample& s,qint64 origin){
     QJsonArray stages;for(auto ms:s.stages)stages.append(ms);
     QJsonArray delivery;for(auto count:s.delivery)delivery.append(QString::number(count));
-    return QJsonArray{int(s.kind),QString::number(s.begin-origin),QString::number(s.end-origin),QString::number(s.generation),s.context,s.action,stages,delivery,s.reason,s.exportBlocked};
+    QJsonArray world,work;
+    if(s.world.generation){
+        world.append(QString::number(s.world.generation));
+        for(auto ms:s.world.milliseconds)world.append(ms);
+        for(auto count:s.world.work)work.append(QString::number(count));
+    }
+    return QJsonArray{int(s.kind),QString::number(s.begin-origin),QString::number(s.end-origin),QString::number(s.generation),s.context,s.action,stages,delivery,s.reason,s.exportBlocked,world,work};
 }
 QString symptom(const PerformanceSample& s){
     if(s.kind!=PerformanceSample::Turn)return kindName(s.kind);
@@ -56,6 +62,7 @@ void PerformanceRecorder::record(PerformanceSample s){
     if(!enabled_)return;
     if(s.end<s.begin||s.begin<0||s.end-s.begin>3600000000ll)return;
     for(auto v:s.stages)if(!std::isfinite(v)||v<0)return;
+    for(auto v:s.world.milliseconds)if(!std::isfinite(v)||v<0)return;
     std::lock_guard<std::mutex> lock(mutex_);
     if(stopping_||!error_.isEmpty())return;
     if(queue_.size()==QueueLimit){++dropped_;return;}
@@ -96,7 +103,9 @@ void PerformanceRecorder::run(){
             store->execute("INSERT OR IGNORE INTO problems(id,signature,label) VALUES(?,?,?)",{problem,signature,e->context+" · "+e->symptom+(e->action.isEmpty()?QString{}:" · "+e->action)});
             for(int depth=0;depth<32;++depth){const auto row=store->query("SELECT status FROM problems WHERE id=?",{problem});if(row.isEmpty())break;const auto status=row.front()["status"].toString();if(!status.startsWith("Merged into "))break;problem=status.mid(12);}
             QJsonArray rows;for(const auto& s:e->samples)rows.append(sampleRow(s,origin));
-            const auto plain=QJsonDocument(QJsonObject{{"schema",1},{"columns",QJsonArray{"kind","begin_us","end_us","generation","context","action","stages_ms","delivery_counters","deadline_reason","export_blocked"}},{"stage_names",QJsonArray{"world","commands","extra_ui","export","status","wait"}},{"rows",rows}}).toJson(QJsonDocument::Compact);
+            const auto plain=QJsonDocument(QJsonObject{{"schema",1},{"columns",QJsonArray{"kind","begin_us","end_us","generation","context","action","stages_ms","delivery_counters","deadline_reason","export_blocked","world_processing","world_work"}},{"stage_names",QJsonArray{"world","commands","extra_ui","export","status","wait"}},
+                {"world_processing_columns",QJsonArray{"generation","total_ms","producer_ms","resources_ms","scene_submission_ms","other_ms"}},
+                {"world_work_columns",QJsonArray{"source_records","visible_draws","gl_draws","upload_bytes","cache_evictions","snapshot_pixels"}},{"rows",rows}}).toJson(QJsonDocument::Compact);
             const auto sha=QString::fromLatin1(QCryptographicHash::hash(plain,QCryptographicHash::Sha256).toHex());
             store->execute("INSERT INTO incidents VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",{e->id,problem,sessionId_,e->begin-origin,e->end-origin,e->last-origin,e->peak,e->bad,e->excess,e->context,e->action,e->symptom,e->clipped?1:0,postComplete?1:0,e->samples.size(),qCompress(plain,1),sha});
             // One first, one worst and one most recent detailed example. Episode

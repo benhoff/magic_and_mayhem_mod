@@ -31402,3 +31402,36 @@ proof identities/statuses remain unchanged; broader travel/replay/crash, natural
 conquest, normal Quit and native pixel equivalence are pending. Earlier harness
 failures supply diagnostics only. This grants starter access, not historical
 conquest reconstruction or access to every Celtic region.
+
+
+### 2026-11-23 — World-stall diagnostic preparation
+
+The retained performance session S-26adde6f52194369bd9c0723101ba9bb contains
+a 288.381 ms owner turn at World 11505, 287.242 ms in World processing; its resident
+report independently records max native consumption 287.236 ms. World 2329 records
+a 269.381 ms turn, 268.261 ms in World processing. The selected compressed windows
+verify against their recorded SHA-256 values, but contain neither per-World
+phase detail nor replay instructions. Menu context is stale across viewport
+transitions; pointer categories do not establish causal input. No original engine
+run or root-cause attribution follows from these observations.
+
+`HOST.performance-incidents` now carries bounded, optional synchronous owned
+World phase/work observations into the existing background incident store and
+World processing detail tab. Existing native producer/resource/scene timers and
+renderer counters supply the data; native consumption minus those spans is
+explicitly remaining wall time. No new per-draw timer, pixel read, GPU completion
+wait, wire schema, ordering/ACK credit or simulation policy is introduced. Idle,
+source-only and asynchronous polls provide no breakdown, and existing ten-column
+schema1 windows remain readable. Authored resident admission and Qt recorder/UI
+controls cover phase partition, identity, idle reset, capture disabled, exact
+64-bit counters and missing-detail presentation. Evidence/acceptance retains the
+consistent recording snapshot, original resident report and tested source/ELF
+identities in task custody. All original/live milestones keep their historical
+identities and limits; causal stall repair and live overhead/improvement remain
+pending until a new relevant capture supplies the missing attribution.
+
+Fresh evidence `PERF23.world-processing-controls02` passes all eight checks on
+the exact changed sources, including software OpenGL worker/resident controls.
+The earlier sandboxed worker abort remains in controls01 as an environment
+failure, not a passing renderer run. [Retained recording analysis](world-stalls-20261123/recording-analysis.json)
+and [fresh controls](world-stalls-20261123/controls02.json) remain SQLite-backed.

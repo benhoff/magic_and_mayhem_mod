@@ -30,6 +30,7 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
     NativeRenderTarget target{[this]{return started_ && (share_!=nullptr || mnm::render::GlBlitter::isolatedRecoveryEnabled());},[this]{return share_;},
         [this](auto frame){rendered_=std::move(frame);frameChanged_=rendered_.valid();},[]{return QString();},&surface_,&worldSurface_};
     world_=std::make_unique<ResidentWorldSession>(target,path,game,true);
+    world_->recordWorldProcessing(performance_&&performance_->enabled());
     commands_=std::make_unique<LiveCommandSession>(target);
     commands_->cpuReadPending=[this](auto ticket){pendingCpuRead_.store(ticket,std::memory_order_release);};
     commands_->cpuReadQueued=[this](const auto& command,const auto& result){if(cpuReadQueued)cpuReadQueued(command,result);};
@@ -350,7 +351,7 @@ void NativeRenderWorker::run(){
             }else ++statusSkipped_;
             trace.statusEnd=frameTrace_.stamp();
             if(performance_&&performance_->enabled()){PerformanceSample s;s.delivery=world_->traceDeliveryState();s.reason=reason;s.exportBlocked=trace.exportBlocked;s.end=PerformanceRecorder::now();s.begin=s.end-qint64(turnClock.nsecsElapsed()/1000);s.generation=trace.sourceAfter;s.active=draw&&!pause&&trace.sourceAfter>=64;s.progressed=trace.sourceAfter!=trace.sourceBefore;
-                s.stages={worldMs,commandMs,extraMs,exportMs,std::max(0.,turnClock.nsecsElapsed()/1000000.-totalMs),0.};performance_->record(std::move(s));}
+                s.stages={worldMs,commandMs,extraMs,exportMs,std::max(0.,turnClock.nsecsElapsed()/1000000.-totalMs),0.};s.world=world_->worldProcessingTiming();performance_->record(std::move(s));}
             std::unique_lock<std::mutex> lock(mutex_);wake_.wait_for(lock,std::chrono::milliseconds(1),[this]{return stop_||requestStop_;});
             trace.waitEnd=frameTrace_.stamp();frameTrace_.record(trace);
         }
