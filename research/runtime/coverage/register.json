@@ -60212,7 +60212,8 @@
       ],
       "evidence": [
         "HOST.startup-preparation.support-20261012",
-        "HOST.startup-preparation.ui-final-20261012"
+        "HOST.startup-preparation.ui-final-20261012",
+        "CROWD.default-launcher-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -189667,7 +189668,8 @@
       ],
       "evidence": [
         "INPUT.modern-selection-defaults.bounded-20261114",
-        "MODERN.yield-shared-selection-20261125"
+        "MODERN.yield-shared-selection-20261125",
+        "CROWD.default-launcher-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -192686,7 +192688,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Pinned campaign group-destination adapter and bounded diagnostic trace",
-      "scope": "Explicit crowd activation composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans.",
+      "scope": "Public launches default crowd activation on; standalone research activation stays explicit. Composed with existing guarded controls DLL. Unmodified ordinary ground-right-click campaign commands for2..32 living selected owned ground actors; original callback executes once. Exact complete21-byte opcode5 append/cohort/owner/generation/profile/buffer validation before six destination bytes per record may change. Original terrain4f4900,occupancy4f47d0 and local line4f4ba0 certify changes.512provider-call bound; unsupported/failed plans preserve original command bytes. Numeric world-counter-boundary progress and conservative adjacent-route-point occupancy witnesses; capped4096x192byte buffered diagnostic rows with normal-detach footer. Guarded replay of46b496 counter store preserves registers/flags/x87/SSE/MXCSR/LastError. Retire observations on epoch/owner/profile/map/identity/order changes; no observation commands or tick-path file IO. Synthetic i386 peers,unchanged original helpers on authored map,PE32 build and guarded import staging only; no live playtest,full-route arrival,Quick Battle,multiplayer,automatic recovery or original gameplay equivalence. Ground profile parameter+0x0c preserves original type+0x44 for modes0..3; other modes refuse. Capped64input admission records identify guarded refusals independently of accepted plans.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192698,14 +192700,16 @@
         "tools/rts_controls_launch.py",
         "tools/build-rts-controls.py",
         "tools/crowd_navigation_trace.py",
-        "runtime/crowd-navigation/tick.h"
+        "runtime/crowd-navigation/tick.h",
+        "tools/run-qt-shell.sh"
       ],
       "tests": [
         "tests/crowd-navigation-adapter-test.c",
         "tests/test-crowd-navigation-trace.py",
         "tests/test-rts-controls-config.py",
         "tools/test-crowd-navigation.py",
-        "tests/crowd-navigation-tick-test.S"
+        "tests/crowd-navigation-tick-test.S",
+        "tests/test-qt-launcher-startup.py"
       ],
       "validation_dependencies": [
         "runtime/shadow/win32_min.h",
@@ -192765,7 +192769,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.default-launcher-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -193386,8 +193391,8 @@
       "id": "HOST.crowd-idle-yield",
       "subsystem": "navigation",
       "kind": "native_policy",
-      "title": "Opt-in one-shot idle-creature yield through original campaign command producer",
-      "scope": "Explicit MNM_CROWD_YIELD activation requires crowd navigation. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary.",
+      "title": "Bounded idle-creature yield through original campaign command producer",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -193399,13 +193404,15 @@
         "runtime/rts-controls/bridge.c",
         "runtime/crowd-navigation/adapter.h",
         "tools/rts_controls_launch.py",
-        "tools/build-rts-controls.py"
+        "tools/build-rts-controls.py",
+        "tools/run-qt-shell.sh"
       ],
       "tests": [
         "tests/idle-yield-test.c",
         "tests/crowd-navigation-adapter-test.c",
         "tests/crowd-navigation-tick-test.S",
-        "tools/test-crowd-navigation.py"
+        "tools/test-crowd-navigation.py",
+        "tests/test-qt-launcher-startup.py"
       ],
       "validation_dependencies": [
         "runtime/crowd-navigation/adapter.h",
@@ -193461,7 +193468,8 @@
         "CROWD.idle-accepted-bounded-20261125",
         "CROWD.idle-publish-guard-bounded-20261125",
         "CROWD.idle-combined-bounded-20261125",
-        "CROWD.idle-combined-v2-bounded-20261125"
+        "CROWD.idle-combined-v2-bounded-20261125",
+        "CROWD.default-launcher-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -444659,6 +444667,28 @@
           "equals": 64
         }
       ]
+    },
+    {
+      "id": "CROWD.default-launcher-20261125",
+      "kind": "native_integration",
+      "scope": "Public shell navigation defaults, seven activation/opt-out/diagnostic combinations, existing native-player orchestration and staging admission unit checks. Fake CMake and shell; no engine execution or new live movement claim.",
+      "record": "research/runtime/crowd-default-launcher-20261125.json",
+      "sha256": "689b1561525f31a9d49f9897e1d6f02cc21dc7de5150b933fdbba42579ad016e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/live_playtest",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483240,8 +483270,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-765f784ac7fdfdd48cfa9f0cad1d7fa2442bfa92c6e72ec8ee7cc07ae7d1a1e8.json",
-    "sha256": "765f784ac7fdfdd48cfa9f0cad1d7fa2442bfa92c6e72ec8ee7cc07ae7d1a1e8"
+    "path": "research/runtime/coverage/source-index-57cd0c9c57bcdfb55944050a7aca3a85c2b4fbc98e3ed45535a7744d11a3f143.json",
+    "sha256": "57cd0c9c57bcdfb55944050a7aca3a85c2b4fbc98e3ed45535a7744d11a3f143"
   },
   "evidence_applicability": [
     {
@@ -483286,7 +483316,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-143e7309ea120389a9dda0c13e4845179ed46c17ae3554794c2e7044a498f7cb.json",
-    "sha256": "143e7309ea120389a9dda0c13e4845179ed46c17ae3554794c2e7044a498f7cb"
+    "path": "research/runtime/coverage/evidence-dependencies-193726ea704f123e927eef9d5f4471656e9b662a0b8c9942334d83a2dd724968.json",
+    "sha256": "193726ea704f123e927eef9d5f4471656e9b662a0b8c9942334d83a2dd724968"
   }
 }

@@ -1,7 +1,13 @@
 # Friendly idle-creature yielding
 
-Intentional gameplay policy, separately enabled with
-`MNM_CROWD_NAVIGATION=1 MNM_CROWD_YIELD=1 ./run-native.sh`.
+Intentional gameplay policy, enabled by default with crowd navigation for public
+`./run-native.sh` and `./tools/run-qt-shell.sh` launches. Set `MNM_CROWD_YIELD=0`
+to disable idle yielding, or `MNM_CROWD_NAVIGATION=0` to disable both policies.
+`MNM_RTS_CONTROLS=0` also keeps both off unless explicitly requested. Conflicting
+engine-cadence diagnostics default both off; the passive command observer defaults
+yielding off. Explicit incompatible requests still fail admission. Standalone
+research launchers retain explicit activation. This default changes no validation
+milestone: live sidestep completion and corridor recovery remain pending.
 The original engine still owns path search, collision, command delivery and AI.
 
 A quiet member of the last admitted group move can ask one friendly idle creature

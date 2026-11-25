@@ -32045,3 +32045,12 @@ Broader artwork/finder and live recovery claims remain historical or pending.
   pass on retained input. No new original run, spell timing, idle-yield semantics
   or renderer-body/default change claimed by this task. Indexes regenerate for
   the actual current combined tree; prior source hashes/limitations stay intact.
+
+
+
+Public native/shell launches now default crowd navigation and bounded idle yielding
+on. Explicit zero overrides and conflicting diagnostic hook ownership are preserved.
+[Launcher checks](crowd-default-launcher-20261125.json) cover seven default/override
+combinations, existing player orchestration and staging admission. This changes
+activation only: native/adapter implementation and historical engine proof are
+unchanged; live sidestep completion and corridor recovery remain pending.

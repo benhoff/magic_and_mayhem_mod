@@ -6,16 +6,19 @@ replace route search, change creature collision, or solve opposing passage traff
 
 ## Playable adapter
 
-Use the normal native launcher with explicit activation:
+The normal native launcher enables crowd navigation and bounded idle yielding:
 
 ```sh
-MNM_CROWD_NAVIGATION=1 ./run-native.sh
+./run-native.sh
 ```
 
 The normal launcher supplies the selection-only controls adapter. If overriding
-that setting, use `MNM_RTS_CONTROLS=selection` or `1`. `MNM_RTS_CONTROLS=0` refuses
-crowd activation. Omit the crowd variable, or set it to `0`, for original move
-destinations. No settings or saves are rewritten by this feature.
+that setting, use `MNM_RTS_CONTROLS=selection` or `1`. Set
+`MNM_CROWD_NAVIGATION=0` for original move destinations and no idle yielding,
+or `MNM_CROWD_YIELD=0` to disable yielding alone. `MNM_RTS_CONTROLS=0` defaults
+both policies off and refuses explicit crowd activation. Conflicting diagnostics
+retain their existing hook ownership; standalone research launchers require
+explicit activation. No settings or saves are rewritten by this feature.
 
 This first adapter admits unmodified ordinary right-click ground moves for
 2..32 selected living player-owned creatures in a settled campaign World. It
@@ -92,7 +95,7 @@ input-triggered128-byte rows without a footer.
 | 37..46 | Unique occupant slot/generation/owner/idle/behavior/XYZ/width/height; slot=`0xffffffff` and remaining fields zero when unresolved |
 | 47 | Reserved zero |
 
-The opt-in tick bridge verifies and replays the five original bytes at0046b496
+The guarded tick bridge verifies and replays the five original bytes at0046b496
 (`mov [006c4830],eax`), then observes at most once per five counter ticks on the
 already-established input owner thread. This is the counter store before the
 rest of that advancing update, not an end-of-update or wall-clock sample. It
@@ -210,9 +213,9 @@ This tightens diagnostics and leaves movement-command publication unchanged.
 
 ## Idle-yield increment and live admission correction
 
-[Optional friendly idle yielding](idle-yield.md) now builds on the same numeric
-policy and guarded original-command adapter. Enable it separately with
-`MNM_CROWD_YIELD=1` alongside crowd navigation. It performs one short move per
+[Friendly idle yielding](idle-yield.md) builds on the same numeric
+policy and guarded original-command adapter. Public launches enable it alongside
+crowd navigation; `MNM_CROWD_YIELD=0` disables it. It performs one short move per
 admitted blocker, with bounded contact dwell, candidate checks and attempts.
 Ordinary player orders retain priority; there is no automatic home restoration.
 
