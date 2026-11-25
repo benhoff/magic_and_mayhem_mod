@@ -18,6 +18,7 @@ public:
     void release();
     void setState(InputState* state){release();state_=state;}
     void heartbeat();
+    bool skipDialogue();
     void suspend(bool value){if(value)release();suspended_=value;heartbeat();}
     void setWasdPanning(bool value){if(value!=wasdPanning_){release();wasdPanning_=value;}}
 protected:

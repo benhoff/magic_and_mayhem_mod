@@ -31512,3 +31512,16 @@ policy with synthetic proof, not an original-game Save/Load or full campaign
 completion result. Historical shared-source proof and existing milestones keep
 their original identities and explicit source-drift limits.
 [Contract and limits](save-screen-details.md).
+
+
+## 2026-11-25 — Campaign dialogue skip convenience
+
+`NP.campaign-dialogue-skip` adds the native toolbar **Skip dialogue** action and
+F12 shortcut, with no seen-history. Original speech completion callbacks advance
+one ready event per ordinary World tick; closing/inactivity/owner loss cancels
+the request, with bounded pages/time. The pinned original x86 completion/close
+reference, native policy and real Qt/X11 normal/high-DPI input controls pass;
+shell and PE32 observer builds pass. See [scope and evidence](campaign-dialogue-skip.md).
+Full live campaign/script scheduling, tutorial commands, every dialogue type and
+original/native presentation equivalence remain pending. No original recovery
+mapping, historical freshness or scoped replacement milestone is promoted.

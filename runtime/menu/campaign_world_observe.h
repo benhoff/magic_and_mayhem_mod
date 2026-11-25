@@ -3,6 +3,7 @@
 static u32 campaign_world_ticks,campaign_exit_ticks;
 #include "gameplay_fps.h"
 #include "map_resource_boundaries.h"
+#include "dialogue_skip.h"
 static void campaign_exit_record(void* object,u32 event){
     if(campaign_exit_ticks>=16)return;
     u8* p=object;if(p!=(u8*)0x6cbb78||!readable(p,0x1031b))return;
@@ -10,6 +11,7 @@ static void campaign_exit_record(void* object,u32 event){
 }
 static u32 THIS campaign_world_tick(void* object){
     u32 error=GetLastError();
+    dialogue_skip_before_tick(object);
     int sample=campaign_world_ticks<3&&object==(void*)0x6cbb78&&readable(object,0x47)&&
         get((void*)0x689920)==5&&get(object)==0x5c5dd8&&get((u8*)object+4)==2&&get((void*)0x6f34e0)==(u32)object;
     if(menu_version>=8)menu_poll(object,0);
@@ -25,6 +27,7 @@ static u32 THIS campaign_world_tick(void* object){
     const int measure=gameplay_fps_words&&object==(void*)0x6cbb78;
     const u32 before=measure?get((void*)0x6c4830):0;
     SetLastError(error);u32 result=((TickFn)0x46afc0)(object);error=GetLastError();
+    dialogue_skip_tick(object);SetLastError(error);
     if(measure)mnm_gameplay_fps_publish(gameplay_fps_words,before,get((void*)0x6c4830),&gameplay_fps_previous,&gameplay_fps_observed);
     if(exit_sample)map_resource_snapshot(3,result);
     if(menu_version>=8)menu_poll(object,0);
@@ -38,6 +41,6 @@ static int install_campaign_world_observe(void){
     const u8 bytes[]={0x83,0xec,0x74,0x53,0x55,0x56,0x8b,0xf1};u32 old,restore;
     if(!readable((void*)0x5c5de8,4)||get((void*)0x5c5de8)!=0x46afc0||
        !readable((void*)0x46afc0,8)||!equal((void*)0x46afc0,bytes,8)||
-       !map_resource_open()||!VirtualProtect((void*)0x5c5de8,4,0x40,&old))return 0;
+       !map_resource_open()||(menu_version>=8&&!install_dialogue_skip())||!VirtualProtect((void*)0x5c5de8,4,0x40,&old))return 0;
     put((void*)0x5c5de8,(u32)&campaign_world_tick);VirtualProtect((void*)0x5c5de8,4,old,&restore);return 1;
 }

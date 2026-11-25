@@ -55,6 +55,16 @@ int main(int argc,char** argv){
         require(!state.desktopCoordinates(),"Ordinary client input must retain client-relative coordinates");
         InputForwarder input(viewport,host);input.setTarget(target);input.setState(&state);
         auto stateKey=[&](unsigned key){QFile file(statePath);require(file.open(QIODevice::ReadOnly),"Read input state");file.seek(64+key*4);const auto bytes=file.read(4);return qFromLittleEndian<quint32>(bytes.constData());};
+        events();require(input.skipDialogue(),"Dialogue button must dispatch its shortcut");
+        const auto skipEvents=events();
+        require(skipEvents.size()==2&&skipEvents[0].detail==host.keycode(XK_F12)&&
+            (skipEvents[0].response_type&0x7f)==XCB_KEY_PRESS&&
+            (skipEvents[1].response_type&0x7f)==XCB_KEY_RELEASE&&skipEvents[1].detail==skipEvents[0].detail,
+            "Dialogue skip must send one targeted F12 press/release");
+        require(!(stateKey(123)&0x80000000u),"Skip must not leave a held polling key");
+        input.suspend(true);require(!input.skipDialogue()&&events().empty(),"Suspended input must refuse dialogue skip");
+        input.suspend(false);input.setTarget(0);
+        require(!input.skipDialogue()&&events().empty(),"Detached input must refuse dialogue skip");input.setTarget(target);
         input.setWasdPanning(false); // Explicit legacy policy for the original input controls below.
         QPoint mapped;require(viewport.imagePoint({100,0},mapped) && mapped==QPoint(0,0),"Top-left mapping");
         require(viewport.imagePoint({899,599},mapped) && mapped==QPoint(799,599),"Bottom-right mapping");

@@ -192506,6 +192506,56 @@
         "Current-realm territory ownership is not historical mission completion. Earlier file timestamps already discarded by copies are unavailable.",
         "Historical shared-source evidence retains its original fingerprints and explicit source-drift limitations."
       ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip",
+      "subsystem": "campaign",
+      "kind": "native_policy",
+      "title": "Skip the current campaign conversation without seen-history",
+      "scope": "Native toolbar Skip dialogue and F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/campaign-dialogue-skip.md"
+      ],
+      "implementation": [
+        "runtime/menu/dialogue_skip_policy.h",
+        "runtime/menu/dialogue_skip.h",
+        "runtime/menu/campaign_world_observe.h",
+        "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/main.cpp"
+      ],
+      "tests": [
+        "tests/dialogue-skip-policy-test.c",
+        "tests/dialogue-skip-reference.c",
+        "tests/dialogue-skip-linux-os.h",
+        "tools/test-campaign-dialogue-skip.py",
+        "tests/qt-input-test.cpp"
+      ],
+      "validation_dependencies": [
+        "tools/export-menu-support.py",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "NP.campaign-dialogue-skip.reference-attempt01-20261125",
+        "NP.campaign-dialogue-skip.reference-attempt02-20261125",
+        "NP.campaign-dialogue-skip.reference-attempt03-20261125",
+        "NP.campaign-dialogue-skip.reference-attempt04-20261125",
+        "NP.campaign-dialogue-skip.reference-final-20261125",
+        "NP.campaign-dialogue-skip.native-controls-20261125"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Full live campaign and original script scheduling across dialogue types, tutorial command prompts and complete original/native presentation remain pending. Isolated reference supplies OS, script callback and allocation dependencies; PE32 is cross-built while x86 Linux/FEX executes the original thiscall bodies. No recovered census/range mapping or full engine equivalence credit."
+      ]
     }
   ],
   "evidence": [
@@ -442524,6 +442574,100 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-attempt01-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private PE32 fixture. Script callback and allocation dependencies supplied. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-attempt01.json",
+      "sha256": "fe71ebeb49f9d82821484215302e716a5444bbd02e8c18750c9f19919ae5f385",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-attempt02-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private PE32 fixture. Script callback and allocation dependencies supplied. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-attempt02.json",
+      "sha256": "a5d50d03e27348a811c08ffe7e1372bf0a12e24e3fe7638a083e5273921b2f39",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-attempt03-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private PE32 fixture. Script callback and allocation dependencies supplied. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-attempt03.json",
+      "sha256": "5bca6a601c232091144bfe0a5c6be2796116c332cc4a2c44aa17236271b170cb",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-attempt04-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private x86 fixture using the original thiscall ABI. OS, script callback and allocation dependencies supplied. PE32 cross-build is separate. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-attempt04.json",
+      "sha256": "77c7f595ec55c1a9467e7f1528e58e732d1c5e681c38bc175abc60b47c6779a5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.reference-final-20261125",
+      "kind": "isolated_original",
+      "scope": "Native policy plus actual pinned original speech-dismissal and close bodies in a private x86 fixture using the original thiscall ABI. OS, script callback and allocation dependencies supplied. PE32 cross-build is separate. No live campaign/tutorial or complete script scheduling equivalence claim.",
+      "record": "research/runtime/campaign-dialogue-skip-reference-20261125-final.json",
+      "sha256": "9fd802711d2df68b13f26257c68a6c4d7dd6da41e95d998406de352360ba25f3",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.native-controls-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh Clang shell and PE32 observer builds; actual Qt/X11 targeted input controls at normal and high DPI including one F12 press/release and suspended/detached refusals. No live campaign or full-engine validation.",
+      "record": "research/runtime/campaign-dialogue-skip-native-checks-20261125.json",
+      "sha256": "917bea21dade1310198f229843b0964e56e09b12d993d87da8f4dc1715ea5e05",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -480918,8 +481062,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184.json",
-    "sha256": "65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184"
+    "path": "research/runtime/coverage/source-index-540f810bcf322d7ab32624ba52014b18117367ecf4862473830b9d8ca971d353.json",
+    "sha256": "540f810bcf322d7ab32624ba52014b18117367ecf4862473830b9d8ca971d353"
   },
   "evidence_applicability": [
     {
@@ -480964,7 +481108,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191.json",
-    "sha256": "c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191"
+    "path": "research/runtime/coverage/evidence-dependencies-ffcc3ee92b475dacd479815ec8a3d47e13d26fb71079f943a3415fc45daabfd2.json",
+    "sha256": "ffcc3ee92b475dacd479815ec8a3d47e13d26fb71079f943a3415fc45daabfd2"
   }
 }

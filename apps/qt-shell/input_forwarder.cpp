@@ -76,6 +76,13 @@ void InputForwarder::release(){
     virtualKeys_.clear();if(state_){constrainPosition();state_->clear();state_->publish(false,position_,viewport_.frameSize());}
 }
 void InputForwarder::heartbeat(){if(state_){constrainPosition();state_->publish(!suspended_ && target_ && viewport_.hasFocus() && viewport_.isVisible(),position_,viewport_.frameSize());}}
+bool InputForwarder::skipDialogue(){
+    if(suspended_||!target_)return false;
+    const auto code=host_.keycode(XK_F12);
+    if(!code||forwardedKeys_.values().contains(code))return false;
+    if(!send(XCB_KEY_PRESS,code,0))return false;
+    return send(XCB_KEY_RELEASE,code,0);
+}
 bool InputForwarder::eventFilter(QObject* object,QEvent* event){
     if(object!=&viewport_)return false;
     if(event->type()==QEvent::FocusOut || event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate){release();return false;}
