@@ -217,3 +217,14 @@ inputs. Its first four captured search results match native replay, including
 the queue-empty failure. This further supports S1 accounting; inaccessible attack
 approaches, stable blocked intent and reachability-aware position selection remain
 separate policy work. It promotes no native ownership or full simulation stage.
+
+The [native combat-approach controller](../game/combat-approach/README.md) now
+composes the stationary same-layer position allocator with persistent enemy/order
+intent. Completed blocked/capacity-waiting results remain stable for identical
+semantic inputs; changed bindings trigger fresh checks. Pending route work is
+separate from completed blockage, and positive complete route certificates admit
+fighting positions. Shared route-work limits bound one explicit update.
+CAPP.offline-20261125 records normal and sanitized authored-provider tests only.
+This advances the native policy foundation; authoritative live identities/orders,
+environment revisions, cross-layer providers and an intent-preserving adapter
+remain outstanding. It closes no live campaign or complete-simulation stage.

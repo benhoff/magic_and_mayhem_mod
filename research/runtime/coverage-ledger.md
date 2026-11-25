@@ -32683,3 +32683,46 @@ guards. No original game is rerun merely to renew the unrelated optional trace.
 The40401c235 opening remains a historical narrow observation, with no new live
 player, applicability-preservation, whole-session or original-equivalence credit.
 The missing-NUL fix and opt-in probe boundary remain unchanged.
+
+
+
+### Persistent native combat approach intent (2026-11-25)
+
+NP.combat-approach-intent composes the unchanged stationary same-layer allocator
+with an owned controller. It preserves selected enemy/order intent through
+completed blockage, fighting-space contention and pending planning. Only current
+admitted contact or a complete certified route supplies a destination. Completed
+results reuse zero-work output for identical full identity/order/profile/pose,
+cohort, target, map, budget and caller-owned semantic environment bindings;
+changed inputs cause fresh checks and compatible position retention. One shared
+0..4096 route-work allowance covers the whole update, separately from the
+allocator's provider-call ceiling. Pending/budget-limited work cannot prove
+blockage. Exceptions, malformed provider accounting and allocator exhaustion
+commit no new state. No timer, engine write or crowd-travel scheduling is added.
+
+CAPP.offline-20261125 passes normal and ASan/UBSan builds, CTest and1045 direct
+checks per mode with exact compiler dependency review. Authored full-footprint
+cardinal graph tests close/open a toroidal wall gate;100 identical blocked updates
+make no further provider calls, opening certifies arrivals, and closing revokes
+old goals. Additional tests cover current contact, positive alternatives to pending
+routes, shared budget consumption, pending continuation, contention/release,
+identity/order/environment invalidation, returned-value isolation and atomic errors.
+The initial fixture build's missing aggregate initializer and log are retained as
+a pre-acceptance negative; corrected sources pass. A read-only parent applicability
+plan encountered the existing archive-hash mismatch; its failure remains retained,
+and supplies no preservation/validation credit. No original run was needed for
+this separate native policy; existing search evidence remains historical.
+
+This is headless integration only. Actual route/reach providers, authoritative
+live lifetime/order identities, semantic environment ownership and a verified
+intent-preserving engine-thread adapter remain missing. The allocator's same-layer
+scope excludes the diagnosed original layer1-to-layer6 approach. No live movement
+improvement, original equivalence, complete campaign or simulation stage is claimed.
+
+The native approach policy is combined against master0d2f8152b (campaign Skip
+visibility). Incoming source touches neither combat positions nor approach code.
+Whole keyed records, first-parent reviews and incoming retrospective history
+exports are preserved. CAPP.combined-offline-20261125 freshly repeats normal and
+ASan/UBSan builds, compiler dependency review, CTest and1045 direct checks in each
+mode on the combined source. No incoming historical limitation, original mapping,
+real-provider, live-identity or engine-thread integration boundary is promoted.
