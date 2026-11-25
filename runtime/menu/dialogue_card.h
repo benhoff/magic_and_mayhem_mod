@@ -4,12 +4,21 @@ static u32* dialogue_card_words;
 static int dialogue_card_opened;
 static u32 dialogue_card_epoch,dialogue_card_page,dialogue_card_event;
 static int dialogue_card_active,dialogue_card_have_event;
+/* Explicit bounded diagnostics for the live dialogue test, never game writes. */
+static HANDLE dialogue_card_trace;
+static u32 dialogue_card_trace_count,dialogue_card_trace_previous[15];
 static void dialogue_card_open(void){
     if(dialogue_card_opened)return;
     dialogue_card_opened=1;
     char path[1040];u32 n=GetEnvironmentVariableA("MNM_MENU_CHANNEL",path,1024);
     if(!n||n>=1024)return;
-    copy(path+n,".dialogue",9);
+    char trace[4];
+    if(GetEnvironmentVariableA("MNM_DIALOGUE_CARD_TRACE",trace,sizeof(trace))==1&&trace[0]=='1'){
+        copy(path+n,".dialogue-trace",sizeof(".dialogue-trace"));
+        dialogue_card_trace=CreateFileA(path,0x40000000,3,0,2,0x80,0);
+        if(dialogue_card_trace==(HANDLE)-1)dialogue_card_trace=0;
+    }
+    copy(path+n,".dialogue",sizeof(".dialogue"));
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if(file==(HANDLE)-1)return;
     u32 high=0,size=GetFileSize(file,&high);
@@ -25,6 +34,20 @@ static void dialogue_card_open(void){
 static void dialogue_card_sample(void* object){
     if(!dialogue_card_words)return;
     u32 row[11]={0};u8* speech=(void*)0x6c4838;
+    if(dialogue_card_trace&&dialogue_card_trace_count<128){
+        u8* widget=(void*)get(speech+0x6d);
+        u32 trace[15]={dialogue_skip_owner(object),speech[0x21],speech[0x22],speech[0x23],
+            get(speech+0x40),dialogue_card_epoch,dialogue_card_page,(u32)widget,
+            0,0,0,0,*(u8*)0x6de6d5,dialogue_skip.active,0};
+        if(widget&&readable(widget,0x34)){
+            trace[8]=get(widget+0x2c);trace[9]=get(widget+0x30);
+            trace[10]=get(widget+0x1c);trace[11]=get(widget+0x20);trace[14]=get(widget+8);
+        }
+        if(!dialogue_card_trace_count||!equal(trace,dialogue_card_trace_previous,sizeof(trace))){
+            u32 written;WriteFile(dialogue_card_trace,trace,sizeof(trace),&written,0);
+            copy(dialogue_card_trace_previous,trace,sizeof(trace));++dialogue_card_trace_count;
+        }
+    }
     if(!dialogue_skip_owner(object)||!speech[0x21]||speech[0x22]){
         dialogue_card_active=0;dialogue_card_page=0;dialogue_card_have_event=0;
     }else{

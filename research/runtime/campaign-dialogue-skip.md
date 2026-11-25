@@ -126,3 +126,119 @@ passes108checks after crowd-tick integration. The [preference regressions](dialo
 pass all five selected tests. These combine current master ebc8e719's title
 preference, sprite batching and crowd observations with this convenience UI.
 They retain the original/live-game and unsupported-artwork boundaries above.
+
+## Mission-start visibility repair
+
+The artwork UI was integrated into local master by `57d7c98d0`, but its observer
+copied only nine bytes when appending `.dialogue` to the channel filename. That
+suffix has nine characters and needs a tenth byte for its NUL terminator.
+Uninitialized stack contents could extend the filename and make `CreateFileA`
+fail. The observer attempts this mapping once, so the host then receives no
+cards and keeps Skip hidden. Prior synthetic collector checks supplied a mapped
+buffer directly; they did not exercise the production open path.
+
+The copy now uses `sizeof(".dialogue")`. The i386 fixture poisons the unused
+environment buffer and checks the exact terminated filename, mapping admission
+and repeat-open guard. The opt-in live-test trace uses the same sized-copy rule
+for its own filename. It records at most 128 changed, read-only speech-state
+rows; ordinary launches do not create it. It changes no speech or script state.
+
+The private [before-fix campaign probe](dialogue-skip-visible-before03-20261125.json)
+entered World with 236 native frames, but saw no published dialogue card and no
+Skip button. Its channel sequence remained zero while gameplay/hover channels
+advanced. Earlier setup refusals and later capture/deadline failures remain
+separate immutable observations; they grant no successful-session credit.
+The applicability planner also refused an unrelated historical database hash;
+this change does not repair or renew that historical evidence. These probes
+acquire the missing opening-dialogue observation rather than rerunning a player
+acceptance matrix.
+
+The [feature-phase controls](dialogue-skip-visible-final-controls-20261125.json)
+pass 261 i386 checks, 76 styled widget checks at each DPI, both F12 input tests,
+and native/PE32 builds. The [final live probe](dialogue-skip-visible-final02-20261125.json)
+shows Skip below Hermes's portrait on the first 800×600 campaign card, clicks it,
+and observes original speech inactivity and continued native presentation.
+Its captures come from the Qt window itself. The automation waits for the
+asynchronous World image before capturing, and allows 40 seconds for opening
+and completion. It deliberately stops its private session afterward; the
+native-only wrapper correctly grants no complete-session/normal-Quit credit.
+This checks one campaign opening, not all mission scripts, live low resolution,
+original presentation equivalence or physical hardware appearance. Prior status
+dimensions and historical fingerprints remain unchanged.
+
+
+The live-tested combined candidate was based on master `281c1149f`, retaining its
+configured Stop routing, crowd checkpoint and grouped destination lines. The
+new input-policy header is explicitly included in Skip's source dependencies.
+[Current combined controls](dialogue-skip-visible-combined-v2-controls-20261125.json)
+pass the same 261 collector/open and 76-per-DPI widget checks plus both updated
+input tests. The [fresh combined campaign](dialogue-skip-visible-combined-v2-live-20261125.json)
+again captures Skip on Hermes's first card, accepts one click and observes speech
+inactivity and continuing native frames. The [grouped-line regression](dialogue-skip-visible-combined-v2-order-lines-20261125.json)
+passes 102 checks. This is the same narrow800x600/private/diagnostic-stop scope;
+no broader status is promoted. Earlier candidates remain preserved as distinct
+source phases when master advanced. A duplicate retrospective receipt keeps the
+master record canonical and retains the incoming exact record in the merge
+report, its committed feature history and a distinct pending alias; no old
+execution claim or receipt reason is renewed.
+
+
+Master then advanced to `0307d8f4e` with retreat-status observation/presentation.
+The [boundary review](dialogue-skip-visible-combined-v3-boundary-20261125.json)
+checks full hashes of every named Skip input against the281c1149 live phase;
+all match. The [current component checks](dialogue-skip-visible-combined-v3-controls-20261125.json)
+rebuild the shell/PE32 module and pass261 i386,76-per-DPI widget and both input
+tests. [Retreat/order-line controls](dialogue-skip-visible-combined-v3-retreat-20261125.json)
+pass152 checks at each documented XCB/software and raster configuration; the
+initial unspecialized hover refusal is retained. No original game is rerun
+merely to refresh this unrelated source phase. The earlier live opening stays
+historical, with no new current-whole-player/live, original-equivalence or
+applicability-preservation credit. No status dimension is promoted.
+
+
+The final96fd1daf candidate preserves the newer World/combat diagnostics and
+removes the probe from ordinary Qt source/build configuration. The existing
+smoke-test ABI is supplied only in an explicit probe build through
+`tests/dialogue-skip-live-test.cmake`; the baseline installer gets a private
+symbol in that build. Production `CMakeLists.txt`, `main.cpp` and
+`campaign_smoke_test.cpp` retain the exact current-master bytes. The test body
+lives under tests, and the Python producer checks the opt-in cache setting.
+[Final current controls](dialogue-skip-visible-combined-v4-controls-20261125.json)
+pass261 collector/open,76-per-DPI widget and both input checks/builds. A
+[fresh final opening](dialogue-skip-visible-combined-v4-live-20261125.json)
+again shows and clicks Skip beneath Hermes, observes original inactivity and
+continued native presentation, then deliberately stops its private session.
+The same narrow800x600/diagnostic-stop and remaining-script/hardware limits apply.
+No old source phase or broader status is renewed.
+
+```sh
+cmake -S apps/qt-shell -B working/build/dialogue-probe \
+  -DCMAKE_CXX_COMPILER=clang++ -DBUILD_TESTING=ON \
+  -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/tests/dialogue-skip-live-test.cmake"
+cmake --build working/build/dialogue-probe --target mnm-qt-shell --parallel 4
+python3 -B tools/test-campaign-dialogue-live.py --main-root /path/to/main \
+  --build working/build/dialogue-probe --output working/new-dialogue-probe \
+  --report research/runtime/new-dialogue-probe.json
+```
+
+The earlier probe source paths under `apps/qt-shell/dialogue_skip_live_test.*`
+remain as unbuilt historical accounting inputs: the scoped gate still consumes
+their old report fingerprints. Neither file belongs to the production target or
+the current optional probe target. Their original bytes are preserved.
+
+
+The next combined candidate is based on master `40401c235`, retaining bounded
+navigation performance and scale qualification.
+[Current controls](dialogue-skip-visible-combined-v5-controls02-20261125.json)
+pass261 collector/open checks,76 widget checks per DPI and both input checks.
+The preceding controls invocation used a nonexistent asset alias and its
+[setup failure](dialogue-skip-visible-combined-v5-controls-20261125.json) remains
+immutable; it is superseded by the correctly configured successful run.
+[Navigation regressions](dialogue-skip-visible-combined-v5-crowd-20261125.json)
+pass native/sanitized/i386 policies, original-helper/adapter controls and guarded
+staging with unchanged original sections/preferences.
+[A fresh private opening](dialogue-skip-visible-combined-v5-live-20261125.json)
+again shows and clicks Skip under Hermes and observes original inactivity and
+continued native frames. The opt-in probe and production Qt boundary remain as
+described above. The same800x600/one-opening/diagnostic-stop limits apply; no
+broader status, historical freshness or normal-Quit credit is asserted.
