@@ -31402,3 +31402,16 @@ proof identities/statuses remain unchanged; broader travel/replay/crash, natural
 conquest, normal Quit and native pixel equivalence are pending. Earlier harness
 failures supply diagnostics only. This grants starter access, not historical
 conquest reconstruction or access to every Celtic region.
+
+
+2026-11-24: `NR.command-backpressure` and `NR.resident-command-pressure` now
+rearm no-progress budgets after1,000ms scheduling gaps; pressure waits also renew
+on publication read-cursor progress, so slow draining beyond5s does not itself
+terminate the game. [Fresh native/ASan/UBSan C controls](render-resume-controls-03-20261124.json)
+include60s gaps, original-header negative controls, post-resume stalled expiry,
+cancellation/session/ACK/wrap guards and83,895,920lossless oracle bytes. The PE32
+bridge builds. [Policy and failure chain](resident-command-pressure.md#scheduling-interruptions-2026-11-24)
+retain physical suspend, asymmetric wake, GPU restoration and other subsystem
+waits as pending; original equivalence, live acceptance and replacement statuses
+are unchanged. Failed sanitizer-sandbox/negative-fixture attempts remain separate
+immutable diagnostics, not accepted engine execution.

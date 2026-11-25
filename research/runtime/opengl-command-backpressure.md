@@ -91,3 +91,12 @@ warning and was corrected; earlier execution records remain in `working/tests/`.
 Final source fingerprints are retained separately from historical evidence.
 The prior producer checkpoint 422be2a was reviewed across 47 committed files and 35
 affected behavior receipts before this update; its journal remains append-only.
+
+
+2026-11-24 scheduling policy: after peer validation, a publisher polling gap of
+at least1,000ms rearms the continuous no-ACK budget. This avoids charging a long
+suspend/descheduling interval against the resumed reader before it can run.
+Regular polling without ACK still expires; cancellations, invalid identities,
+ACKs and terminal failures remain immediate. Pressure admission separately renews
+on publication progress rather than total admission time. See
+[controls and remaining suspend boundaries](resident-command-pressure.md#scheduling-interruptions-2026-11-24).

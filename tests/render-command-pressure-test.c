@@ -49,11 +49,22 @@ static void Sleep(u32 ms){
     if(mode==1){command_channel_pump();read_available();}
     else if(mode==2){storage[8]=1;command_channel_pump();}
     else if(mode==3){storage[9]=storage[5]+1;command_channel_pump();}
-    else if(mode==4)clock_ms+=5000;
+    else if(mode==4)clock_ms+=99;
     else if(mode==5)command_channel_end();
     else if(mode==6 || mode==7){
         const u32 pending=COMMAND_PRESSURE_LOW+(mode==7 && sleeps==1);
         __atomic_store_n(&command_queue_read,command_queue_written-pending,__ATOMIC_RELEASE);
+    }
+    else if(mode>=8){
+        if(sleeps==1 && mode!=10)clock_ms+=60000;
+        if(mode==8 || mode==10){
+            clock_ms+=99;
+            /* Drain 64KiB per100ms. Reaching LOW takes >6 seconds, so the old
+             * absolute five-second deadline rejects this advancing reader. */
+            if(mode==10 || sleeps>1)command_queue_read+=65536;
+        }else if(mode==9)clock_ms+=99;
+        else if(mode==11)storage[8]=1,command_channel_pump();
+        else if(mode==12)storage[9]=storage[5]+1,command_channel_pump();
     }
 }
 static void pressure_reset(void){
@@ -121,8 +132,21 @@ int main(void){
         if(!variant){last_error=0x77;lease=game_copy_shutdown_enter();check(lease.held&&last_error==0x77);game_copy_leave(&lease);}
         command_channel_close();
     }
+    for(u32 variant=8;variant<=12;++variant){
+        pressure_reset();mode=variant;
+        if(variant==8)clock_ms=0xffffff00u;
+        check(command_channel_append(input,COMMAND_PRESSURE_HIGH,0,0,0,0));
+        last_error=0x77;const u32 before=clock_ms;
+        struct GameCopyLease lease=game_copy_bind_enter();
+        const u32 valid=variant==8 || variant==10;
+        check(last_error==0x77 && lease.held==valid && lease.observe==valid);
+        check(command_queue_failure==(valid?0u:variant==9?4u:variant==11?3u:5u));
+        if(valid)check(command_pressure_resumes==1 && clock_ms-before>(variant==10?5000u:65000u));
+        if(variant==9)check(clock_ms-before>=65000 && clock_ms-before<66000);
+        game_copy_leave(&lease);command_channel_close();
+    }
     (void)game_copy_observation_enter_at;(void)game_copy_stage;(void)game_copy_unobserved;
     (void)game_lifetime_invalidate;(void)game_copy_shutdown_enter;
     (void)command_callback_missed;
-    free(input);printf("{\"success\":true,\"pressure_cases\":18,\"exact_high_low_boundaries\":true,\"shutdown_during_wait\":true,\"baseline_packets\":%u,\"owned_bytes\":%u}\n",baseline,80*packet);return 0;
+    free(input);printf("{\"success\":true,\"pressure_cases\":18,\"scheduling_gap_cases\":5,\"slow_drain_beyond_deadline\":true,\"exact_high_low_boundaries\":true,\"shutdown_during_wait\":true,\"baseline_packets\":%u,\"owned_bytes\":%u}\n",baseline,80*packet);return 0;
 }

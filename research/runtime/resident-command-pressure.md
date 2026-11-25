@@ -12,8 +12,9 @@ ordered copy admission, before opening its trace/status deferral or taking the
 surface tracker. At 8 MiB it releases and wakes copy admission, then waits for
 the independent publication worker to reduce backlog to 4 MiB. It reacquires
 admission and rechecks pressure before admitting the original callback. The
-50 ms copy contention clock is separate from the shared 5,000 ms pressure budget
-for that admission. Sleep occurs without either copy or tracker ownership.
+50 ms copy contention clock is separate from the 5,000 ms no-publication-progress
+pressure budget for that admission. Each observed publication read-cursor advance
+renews the pressure budget, including slow draining above the low-water mark. Sleep occurs without either copy or tracker ownership.
 
 The wait reads private counters only. The worker retains mapped-ring publication,
 peer identity, cancellation, invalid-ACK and no-progress checks. Callback release
@@ -92,3 +93,43 @@ behavior declarations nor any compiler receipt. The final evidence's explicit
 identity source bindings exclude only these unused superset entries; the raw
 report and all its source hashes remain intact. All declared and compiled inputs
 remain bound. This keeps the renderer result scoped independently of that work.
+
+
+## Scheduling interruptions (2026-11-24)
+
+The reported `run-soye49a_` failure recorded an8MiB pressure entry, a5,014ms
+pressure timeout with about7.6MiB still queued, reader admission rejection3,
+and a40x40 stale CPU-history refusal ending in `ExitProcess(124)`. The renderer's
+continuous cancellation was downstream. The queue had made some progress;
+physical sleep was reported by the user but is not established by that capture.
+
+Pressure admission now measures time without publication progress, rather than
+absolute admission duration. It rechecks the private read cursor/LOW boundary
+at expiry. Producer appends do not renew the budget. Both pressure admission and
+the continuous no-ACK watchdog rearm after at least1,000ms without a scheduling
+sample. A suspended/descheduled observer gives its peer a fresh bounded window;
+a regularly polled stalled peer still refuses after its configured deadline.
+All cancellation, terminal state, session identity and ACK checks retain priority.
+No queued bytes, session identities, CPU authority or sticky failures are reset.
+This is an intentional scheduling policy, not a system power notification or a
+claim that every subsystem can survive suspend.
+
+[Fresh controls](render-resume-controls-03-20261124.json) execute the actual C
+under native Clang and ASan/UBSan. Seven queue scheduling-gap cases and five
+pressure cases cover60s interruptions, tick rollover, slow advancing publication
+beyond5s, post-resume stalled expiry, clean drain, cancellation, invalid ACK and
+identity, plus the existing83,895,920byte independent FIFO oracle. Compiling the
+same tests against each pre-fix header independently produces the expected
+behavioral rejection. [Build/storage controls](render-resume-build-controls-20261124.json)
+retain both PE32 compiler manifests and23portable storage guards. The
+[first attempt](render-resume-controls-20261124.json) retains the sandbox's
+LeakSanitizer process-inspection failure; the
+[second attempt](render-resume-controls-02-20261124.json) retains a negative-control
+fixture compile failure before its compatibility constant was supplied. Neither
+is an accepted engine result.
+
+Physical host/VM suspend, asymmetrically resumed peers, GPU context loss and
+in-flight CPU/World/media/control deadlines remain unvalidated. Repeated gaps
+can repeatedly rearm a watchdog; this is not a wall-clock liveness guarantee.
+Historical live proofs/statuses remain historical; no new live acceptance or
+replacement milestone is claimed. A failed session still requires a fresh launch.
