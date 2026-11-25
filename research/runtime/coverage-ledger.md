@@ -31990,3 +31990,58 @@ projection checks. [Combined review](crowd-yield-combined-v2-review-20261125.jso
 records both retained RTS exports, repaired standalone runner linkage, explicit
 full native dependency accounting and the added mana-production/type24+ exclusion.
 Broader artwork/finder and live recovery claims remain historical or pending.
+
+
+### Additional spell profiling, 2026-11-25
+
+- Added `NR.spell-effect-profiling`: bounded MNMPROF4 replay with source chunks,
+  exact native WORD comparison, original raster/backend/geometry counts and
+  CPU/driver stage costs. Diagnostic only; native production renderer unchanged.
+- Ordinary private Quick Battle casts admitted Meteor34, Inferno58, Chain87,
+  Storm88, Apocalypse62 and Farewell79 by player identity, return1 and mana debit.
+  Four prefixes compared7100Worlds/355source chunks without a pixel mismatch.
+  No original destination, live FPS, isolated spell causality, scanout or
+  simulation-speed promotion. The original blue-burst fix remains global by
+  rendering-command eligibility rather than spell ID.
+- An eight-source additive scratch candidate passed104scalar/serial cases but
+  synthetic completed-work medians changed8.10% faster then1.83% slower. Rejected
+  it and restored exact pre-experiment source bytes. Full candidate sources,
+  binaries and negative decision remain SQLite-backed; no active pool contract
+  or implementation/test link is claimed by the final register.
+- Native/casting observations and limits are in `spell-effects-20261125.md`.
+  Initial geometry triage and SDK compile failure remain separate. Meteor's
+  earlier wrapper hash remains historical; the three later replay source
+  closures/contracts match restored code. Existing shared proofs keep their
+  hashes and pending source-drift boundaries; no full audit is claimed.
+- Reviewed incoming dialogue/offline combat history against observed master;
+  retrospective exact receipts record accounting, not historical gate/execution.
+  Supporting proof remains held through observed integration plus14days.
+
+
+### Spell profiler combined check, 2026-11-25
+
+- Combined with observed master6f541ae8, preserving independent dialogue,
+  combat-positioning/observation and idle-finder work. No renderer-body/default
+  changes relative to that master; only opt-in diagnostic target/tooling and
+  research/accounting are added.
+- Fresh combined profiler/configuration build, codec6/10 malformed controls,
+  two archive guards and64cold-prefix native World comparisons pass on Apple M1.
+  This is affected-tooling/build execution, not a new original run or refreshed
+  six-spell timing claim. Earlier7100native-frame comparisons keep their original
+  hashes and explicit configuration/wrapper drift.
+- Manually reviewed derived index conflicts, preserved whole semantic records
+  and append-only review/ledger tails, and reviewed592committed file transitions.
+  Two retrospective gaps were recorded without claiming past gate/execution.
+  Both combined source/provenance indexes are regenerated before acceptance.
+
+### Spell profiler current-base repair, 2026-11-25
+
+- Observed master advanced toc3c5ee76 outside admission. Preserved the checked
+  d8797f7 prior candidate, prepared on current master as first parent, kept whole
+  semantic records, master ledger prefix and exact spell-only tails. One duplicate
+  retrospective ID had identical file/validation facts but different annotations;
+  canonical master record retained whole, alternate archived without splicing.
+- Fresh current profiler/configuration, codec/archive guards and64native Worlds
+  pass on retained input. No new original run, spell timing, idle-yield semantics
+  or renderer-body/default change claimed by this task. Indexes regenerate for
+  the actual current combined tree; prior source hashes/limitations stay intact.
