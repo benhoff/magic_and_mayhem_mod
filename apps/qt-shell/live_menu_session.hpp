@@ -6,6 +6,7 @@
 #include <QProcess>
 #include "game_process.hpp"
 #include "gameplay_fps_channel.hpp"
+#include "creature_hover_channel.hpp"
 #include <QTimer>
 #include <QElapsedTimer>
 #include <functional>
@@ -59,6 +60,9 @@ public:
     void renderingProgress(std::uint64_t cpuRead=0); // GUI-thread bounded native-reader progress; never resubmits.
     QString evidenceDirectory() const {return root_;}
     std::optional<GameplayFpsProgress> gameplayProgress() const {return gameplayFps_.progress();}
+    std::optional<CreatureHover> creatureHover() const {
+        return active_&&inBattle_&&!mediaActive_&&!quitting_?creatureHover_.read():std::nullopt;
+    }
     bool request(quint32 action,quint32 argument=0,const std::array<int,17>* rules=nullptr);
     bool finishSpells(const std::array<int,63>& assignments);
     bool miniMenusEnabled() const {return campaignMiniEnabled||MNM_MENU_MINI_EXPERIMENTAL!=0;}
@@ -104,6 +108,7 @@ private:
     bool deferMenuRequest(std::function<bool()> retry);
     QString repo_,root_,channel_;
     GameplayFpsChannel gameplayFps_;
+    CreatureHoverChannel creatureHover_;
     EnginePreferencesPersistence preferencesStore_;
     bool preferencesToSave_=false;
     std::array<int,7> acceptedPreferences_{};

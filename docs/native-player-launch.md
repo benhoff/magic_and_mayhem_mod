@@ -24,6 +24,11 @@ The game starts automatically when the Qt shell opens. Set
 `MNM_AUTO_LAUNCH=0` to wait for **Launch game** instead. Direct shell launches
 remain manual, and smoke tests and scripted menu tests retain their own startup.
 
+Hold the cursor over an enemy creature for about one second to show a small
+creature-type label beside it. Moving away or clicking dismisses it. Other
+non-player creatures can also show their type. This host presentation feature
+has synthetic hover/wire checks; live gameplay validation remains pending.
+
 The player also records bounded [performance incidents](performance-incidents.md).
 Open **Performance** or press **Ctrl+Shift+P** to inspect grouped episodes;
 **Ctrl+Shift+M** marks an incident. Recording settings apply to the next session.

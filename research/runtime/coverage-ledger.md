@@ -31512,3 +31512,18 @@ policy with synthetic proof, not an original-game Save/Load or full campaign
 completion result. Historical shared-source proof and existing milestones keep
 their original identities and explicit source-drift limits.
 [Contract and limits](save-screen-details.md).
+
+
+## Delayed creature type title — 2026-11-25
+
+`HOST.creature-hover-title` adds a small cursor-adjacent type label after one
+second on a living non-player creature. A read-only, numeric version-1 sidecar
+connects the existing guarded World hit observation to session-owned host
+presentation. Same-type target changes, camera/cursor changes, clicks, menus and
+stale publications cancel the dwell. Non-player allies/neutral creatures can
+also be identified; diplomacy is not inferred. [Contract and controls](creature-hover-title.md).
+
+Synthetic private-i386 read-only hit, PE32 build and normal/fractional-DPI Qt
+controls are separate from live campaign/Quick Battle/multiplayer, original
+visibility/picking/allocation lifetimes and physical hardware appearance. Those
+boundaries remain pending; historical engine/rendering proof is not renewed.

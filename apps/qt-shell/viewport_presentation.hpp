@@ -1,6 +1,7 @@
 #pragma once
 #include "gl_viewport.hpp"
 #include "gameplay_fps.hpp"
+#include "creature_hover.hpp"
 #include <QObject>
 #include <QPointer>
 #include <QElapsedTimer>
@@ -27,6 +28,7 @@ public:
     void setFpsVisible(bool enabled);
     // Session supplies semantic progress; widgets never read engine storage.
     std::function<std::optional<GameplayFpsProgress>()> gameplayProgress;
+    std::function<std::optional<CreatureHover>()> creatureHover;
     void show();
 protected:
     bool eventFilter(QObject* object,QEvent* event) override;
@@ -44,6 +46,13 @@ private:
     bool hasFrame() const;
     void resetFps();
     void updateFps();
+    QPointer<QLabel> creatureLabel_;
+    QTimer hoverTimer_;
+    QElapsedTimer hoverClock_,hoverPublication_;
+    std::optional<CreatureHover> hover_;
+    QPoint hoverOrigin_;
+    void resetHover();
+    void updateHover();
     bool startFullscreen_=false;
     Qt::WindowStates previousState_;
     QRect previousGeometry_;
