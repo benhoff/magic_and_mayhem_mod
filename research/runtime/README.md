@@ -37,6 +37,11 @@ confidence, and whether it remains stable across launches.
   effect paths, dependencies and remaining validation. Static only; includes a
   [104-ID spell dispatch checklist](spell-dispatch-inventory.md).
 
+- [Player-reported summon and levitation failures](player-movement-failures-20261125.md):
+  Spying Eye placement, Adriane roof stranding and the trapped Overlord's repeated
+  summons; original instruction paths, configuration correction and explicit
+  incident-reproduction gaps. Static research only.
+
 - [Executable hook candidates](hook-candidates.md): build-specific route,
   configuration lifecycle, and DirectDraw interception candidates; no hooks
   installed yet.

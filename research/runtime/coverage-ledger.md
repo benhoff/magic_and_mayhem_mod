@@ -31512,3 +31512,16 @@ policy with synthetic proof, not an original-game Save/Load or full campaign
 completion result. Historical shared-source proof and existing milestones keep
 their original identities and explicit source-drift limits.
 [Contract and limits](save-screen-details.md).
+
+### Player-reported summon and levitation failures (2026-11-25)
+
+[Static investigation](player-movement-failures-20261125.md) connects the reported
+Spying Eye/tree obstruction, Adriane roof stranding and trapped Overlord summon
+loop to bounded No-CD instruction paths. Fresh CFG decoding confirms that Eyes
+are stationary. Descent can finish at the current position after failed landing
+search; the summon task sets an issued latch without creation acknowledgement.
+The report-to-branch attribution, exact tree cells, portal producer and repeating
+wizard-controller cycle remain pending. No engine change or behavior/status
+promotion is claimed for SP.022, SP.080, PF.cell_support,
+AI.special-flight-actions or AI.wizard-controller. Supporting disassembly and
+configuration identities are retained in the linked SQLite static report.
