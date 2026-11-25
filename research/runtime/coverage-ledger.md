@@ -31765,3 +31765,40 @@ scenario bindings; no original run is repeated for unrelated renderer code.
 Fresh combined accounting and the normal staged hook apply to this exact tree.
 Original proof identities, pending live/yielding limits and independent renderer
 validation scopes remain unchanged.
+
+
+
+
+## 2026-11-25 — Dialogue artwork skip placement
+
+`NP.campaign-dialogue-skip` now exposes the skip action as a gold-edged button
+within supported parchment artwork (styles 1–6), beneath the portrait, on the
+first two ready cards. The toolbar option is removed; F12 remains available.
+A version-1 numeric sidecar provides read-only guarded original speech-widget
+geometry and transient ordinals. It records no seen-history. Native controls
+refuse stale/unknown/mismatched geometry and consume the click before issuing
+the existing semantic F12 action. See [implementation boundaries](campaign-dialogue-skip.md).
+
+Fresh synthetic i386 read-only collector (209 checks) and real Qt/X11 artwork
+placement/input checks (72 at each DPI) pass for this change; shell/PE32 builds
+and both F12 input tests also pass. Full live campaign/script sequencing, every
+artwork layout, DLL load order and hardware appearance remain pending. Statuses
+stay independent and unchanged; no original comparison/recovery/replacement
+credit and no renewal of historical whole-engine proof.
+
+
+Final artwork candidate against observed master ebc8e719 preserves saved title
+preferences, ordered sprite batches and guarded crowd observations. The input
+callback reports acceptance, leaving the button available when input refuses a
+request. Fresh combined checks pass: 209 read-only collector controls, 76 native
+widget checks at each DPI, shell/menu PE32 builds, both F12 input tests, and
+108 current RTS/key-cooperation fixture checks. Earlier combined candidates
+remained unpromoted when master advanced; their exact reports and tested binaries
+are retained. Original/live campaign, scripts, unsupported styles and hardware
+appearance remain pending. No independent engine or renderer milestone is renewed.
+
+All five final saved-title/Preferences/controller/normal-and-fractional-DPI
+viewport regressions also pass. Combined history review inspects 970 committed
+file/hash transitions and records only two missing journal-transition receipts,
+without asserting historical execution. Retrospective duplicate annotations retain
+the unchanged master receipt and preserve both source bodies in Git/SQLite.

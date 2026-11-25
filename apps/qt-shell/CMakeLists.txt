@@ -502,7 +502,7 @@ if(BUILD_TESTING)
 endif()
 
 # Incremental command replay service; independent of game/menu lifecycle.
-target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp)
+target_sources(mnm-qt-shell PRIVATE command_replay.cpp viewport_presentation.cpp dialogue_skip_overlay.cpp)
 
 # Public campaign smoke automation; keeps ordinary menu feature selection.
 add_executable(menu-region-campaign-test EXCLUDE_FROM_ALL ../../tests/menu-region-campaign-test.cpp live_region_entry_controller.cpp menu_bridge.cpp engine_preferences_store.cpp live_menu_session.cpp)
@@ -612,4 +612,11 @@ if(BUILD_TESTING)
  target_compile_options(performance-incidents-test PRIVATE -UNDEBUG -Wall -Wextra -Werror -pedantic)
  add_test(NAME performance-incidents COMMAND performance-incidents-test)
  set_tests_properties(performance-incidents PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(dialogue-skip-overlay-test ../../tests/dialogue-skip-overlay-test.cpp dialogue_skip_overlay.cpp gl_viewport.cpp)
+    target_include_directories(dialogue-skip-overlay-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(dialogue-skip-overlay-test PRIVATE Qt6::Widgets Qt6::OpenGLWidgets mnm-renderer mnm-main-menu)
+    target_compile_options(dialogue-skip-overlay-test PRIVATE -Wall -Wextra -Werror -pedantic)
 endif()

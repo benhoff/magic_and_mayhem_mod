@@ -1,14 +1,18 @@
 # Campaign dialogue skip
 
-The native shell has a **Skip dialogue** toolbar button. **F12** in the game
-requests the same action and remains available in fullscreen. One request
+The native shell places a styled **Skip** button inside the dialogue parchment,
+beneath the portrait, on the first two ready cards of a conversation. The toolbar
+option has been removed. **F12** requests the same action and remains available
+on later cards and in fullscreen. One request
 advances the current linked conversation; it records no seen-history or setting.
 Clicking outside a conversation does not arm a later skip.
 
 This is an intentional convenience policy, not reconstructed baseline behavior.
 The widget requests a semantic action from the input adapter, which sends one
 targeted F12 press/release through the existing Windows keyboard path. There is
-no new shared-memory layout or host pointer crossing the wire.
+no host pointer crossing the wire. The optional version-1 `.dialogue` sidecar
+contains only numeric panel/canvas geometry, a transient conversation/page
+ordinal and a seqlock heartbeat. Session lifecycle owns this mapping.
 
 On the hash-pinned No-CD build, the guarded World key slot at `0x5c5dec`
 normally points to `0x46c070`. The adapter handles F12 only for the owning
@@ -27,6 +31,28 @@ It lets the original script schedule the next speech, and cancels before/after
 ticks on closing or inactivity. Loss of ownership, 30 seconds, or 128 pages
 also ends the request. No script event is directly marked complete, and no
 simulation ticks or mana/health values are invented.
+
+## Artwork placement
+
+The read-only collector samples after the ordinary World tick and skip action.
+It uses speech widget `+0x6d` only when active, ready, not closing, and owned by
+the guarded campaign World. Original render `0x5746b0..0x574729` takes its source
+Surface at widget `+0xc`, draw position at `+0x2c/+0x30` and target at `+8`;
+original blit `0x58bf40` reads Surface width/height `+0x10/+0x14`, hence widget
+`+0x1c/+0x20`. Display flag `0x6de6d5` selects 640×480/800×600. Off-canvas,
+unreadable or zero geometry refuses publication. This is a statically traced
+build-specific precondition, not new original comparison or census credit.
+
+The control uses authored `CFG/speechbox.cfg` layouts 1–6, matching exact panel
+and canvas sizes. A gold border, brown inset and original converted body font
+fit the parchment. The reserved rectangle sits four to eight pixels below the 80×100
+portrait, left of body/heading rectangles. Loading checks every covered pixel
+against the actual JPEG's blue transparency key. Other layouts keep F12.
+The host scales the control with the viewport's actual image rectangle, including
+letterboxing/fullscreen and fractional DPI. Stale (>250 ms), unknown, mismatched,
+third/later or absent cards hide it. A click consumes native mouse input and
+requests the same targeted F12 pair; accepted input suppresses further buttons
+for that transient conversation. Refused input leaves the button available for retry. No assets or seen-history are written.
 
 ## Checks and limits
 
@@ -73,3 +99,30 @@ crosses a process or wire channel. The compatibility reference checks both
 peer-admission directions, non-F12 forwarding, F12 interception, unknown-hook
 refusal and repeat-install refusal. The complete existing synthetic RTS fixture
 passes108checks; public load-order observation remains a live validation gap.
+
+The artwork controls producer `tools/test-dialogue-artwork-skip.py` builds the
+PE32 observer and native shell, executes a read-only private-i386 collector
+fixture under FEX, and exercises the actual styled Qt widget on installed
+parchment and portrait artwork at both resolutions and normal/fractional DPI.
+The synthetic fixture covers event/page limits, unreadable/absent geometry,
+ownership, skip-active, close and readiness changes and confirms no game-memory
+writes. Qt checks placement, stale data, unknown sizes, page limits, one semantic
+click with no viewport mouse leakage, and conversation reset. Screenshots are
+native widget previews; full live campaign appearance remains unvalidated.
+The existing Qt/X11 F12 input checks are rerun. Earlier evidence retains exact
+historical fingerprints and does not validate this new observation contract.
+
+The [final artwork result](dialogue-artwork-skip-20261125-attempt04.json) passes
+209 synthetic read-only collector checks, 72 Qt widget checks at each display
+scale, shell/PE32 builds and both existing F12 input tests. Attempt01 corrected
+an invalid fixture expectation for a nonzero epoch; attempts02/03 preserve the
+protective refusal on shallow style 5. Its compact control now fits within paper
+and all six styles pass. No failed observation is rewritten.
+
+The final [combined artwork checks](dialogue-artwork-skip-combined-v3-20261125.json)
+pass 209 read-only collector controls and 76 widget checks at each DPI, including
+input retry. The current [RTS fixture](dialogue-artwork-skip-combined-v3-rts-20261125.json)
+passes108checks after crowd-tick integration. The [preference regressions](dialogue-artwork-skip-combined-v3-title-checks-20261125.json)
+pass all five selected tests. These combine current master ebc8e719's title
+preference, sprite batching and crowd observations with this convenience UI.
+They retain the original/live-game and unsupported-artwork boundaries above.

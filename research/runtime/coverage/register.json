@@ -192704,7 +192704,7 @@
       "subsystem": "campaign",
       "kind": "native_policy",
       "title": "Skip the current campaign conversation without seen-history",
-      "scope": "Native toolbar Skip dialogue and F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending. Menu and RTS retain each other through named versioned in-process key callbacks in either initialization order; unknown hooks and repeated installation refuse to prevent cycles.",
+      "scope": "Styled Skip button within the portrait column on the first two ready cards of supported parchment layouts 1\u20136, plus F12 request one active campaign speech sequence. Guarded original World keyboard slot; original completion callback at most once per distinct ready event after an ordinary World tick. Cancel on original close/inactivity/owner loss, 30 seconds or 128 pages; no queued future skip or persistence. Isolated original x86 completion/close bodies, native policy and Qt input controls only; live script scheduling, tutorials and complete presentation remain pending. Menu and RTS retain each other through named versioned in-process key callbacks in either initialization order; unknown hooks and repeated installation refuse to prevent cycles. Read-only version-1 numeric dialogue sidecar supplies guarded original speech-widget geometry and transient page ordinal; host refuses stale/mismatched/unknown geometry. Toolbar option removed. No saved seen-history or artwork rewrite.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -192717,7 +192717,15 @@
         "apps/qt-shell/input_forwarder.hpp",
         "apps/qt-shell/input_forwarder.cpp",
         "apps/qt-shell/main.cpp",
-        "runtime/rts-controls/bridge.c"
+        "runtime/rts-controls/bridge.c",
+        "runtime/menu/dialogue_card.h",
+        "protocols/include/mnm/dialogue_card_v1.h",
+        "apps/qt-shell/dialogue_card.hpp",
+        "apps/qt-shell/dialogue_card_channel.hpp",
+        "apps/qt-shell/dialogue_skip_overlay.hpp",
+        "apps/qt-shell/dialogue_skip_overlay.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp"
       ],
       "tests": [
         "tests/dialogue-skip-policy-test.c",
@@ -192726,7 +192734,10 @@
         "tools/test-campaign-dialogue-skip.py",
         "tests/qt-input-test.cpp",
         "tests/rts-controls-bridge-test.c",
-        "tests/rts-controls-freestanding32.h"
+        "tests/rts-controls-freestanding32.h",
+        "tests/dialogue-card-observation-test.c",
+        "tests/dialogue-skip-overlay-test.cpp",
+        "tools/test-dialogue-artwork-skip.py"
       ],
       "validation_dependencies": [
         "tools/export-menu-support.py",
@@ -192735,7 +192746,14 @@
         "tools/build-rts-controls.py",
         "game/input/rts_controls.c",
         "game/input/rts_controls.h",
-        "patches/rts-controls.json"
+        "patches/rts-controls.json",
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/menu_assets.hpp",
+        "apps/qt-shell/menu_assets.cpp",
+        "apps/qt-shell/menu_fonts.hpp",
+        "apps/qt-shell/menu_fonts.cpp"
       ],
       "evidence": [
         "NP.campaign-dialogue-skip.reference-attempt01-20261125",
@@ -192750,7 +192768,16 @@
         "NP.campaign-dialogue-skip.cooperative-builds-20261125",
         "NP.campaign-dialogue-skip.combined-reference-20261125",
         "NP.campaign-dialogue-skip.combined-hover-20261125",
-        "NP.campaign-dialogue-skip.combined-checks-20261125"
+        "NP.campaign-dialogue-skip.combined-checks-20261125",
+        "NP.campaign-dialogue-skip.artwork-attempt01-20261125",
+        "NP.campaign-dialogue-skip.artwork-attempt02-20261125",
+        "NP.campaign-dialogue-skip.artwork-attempt03-20261125",
+        "NP.campaign-dialogue-skip.artwork-attempt04-20261125",
+        "NP.campaign-dialogue-skip.artwork-combined-20261125",
+        "NP.campaign-dialogue-skip.artwork-combined-v2-20261125",
+        "NP.campaign-dialogue-skip.artwork-combined-v3-20261125",
+        "NP.campaign-dialogue-skip.artwork-combined-v3-rts-20261125",
+        "HOST.creature-title-setting.dialogue-artwork-combined-v3-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -192760,7 +192787,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Full live campaign and original script scheduling across dialogue types, tutorial command prompts and complete original/native presentation remain pending. Isolated reference supplies OS, script callback and allocation dependencies; PE32 is cross-built while x86 Linux/FEX executes the original thiscall bodies. No recovered census/range mapping or full engine equivalence credit."
+        "Full live campaign and original script scheduling across dialogue types, tutorial command prompts and complete original/native presentation remain pending. Isolated reference supplies OS, script callback and allocation dependencies; PE32 is cross-built while x86 Linux/FEX executes the original thiscall bodies. No recovered census/range mapping or full engine equivalence credit.",
+        "In-art control supports static parchment styles 1\u20136 and the first two ready events; other styles retain F12. Guarded geometry is statically traced and synthetically tested, without fresh live dialogue/composited campaign execution. Original script gaps and all prior evidence fingerprints remain independent."
       ]
     },
     {
@@ -192800,7 +192828,8 @@
       ],
       "evidence": [
         "HOST.creature-title-setting.synthetic-20261125",
-        "HOST.creature-title-setting.combined-20261125"
+        "HOST.creature-title-setting.combined-20261125",
+        "HOST.creature-title-setting.dialogue-artwork-combined-v3-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -443391,6 +443420,132 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-attempt01-20261125",
+      "kind": "native_integration",
+      "scope": "Failed bounded fixture: invalid rejection expectation for UINT_MAX transient conversation epoch; test corrected. No original game run or passing UI claim.",
+      "record": "research/runtime/dialogue-artwork-skip-20261125-attempt01.json",
+      "sha256": "fc94191f461c1835c4e8ca771689eb7ae9ac9adb0fead4b98e550e8d07d68d00",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-attempt02-20261125",
+      "kind": "native_integration",
+      "scope": "Failed all-style UI control: style 5 correctly refused an unsafe rectangle near the shallow parchment edge; no full-style claim.",
+      "record": "research/runtime/dialogue-artwork-skip-20261125-attempt02.json",
+      "sha256": "b2f4b1814ad39e995e49eda9a63c9e4798a80b07dfa173d00a122153eadf1def",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-attempt03-20261125",
+      "kind": "native_integration",
+      "scope": "Diagnostic repeat confirms style 5 refusal; later compact placement corrects it. No live game run.",
+      "record": "research/runtime/dialogue-artwork-skip-20261125-attempt03.json",
+      "sha256": "1c70bed62a269fce16c175464ff94141c05ccc35a077fe50137729528e514a22",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-attempt04-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh guarded PE32 observer/shell builds, 209 read-only private-i386 collector controls, 72 actual Qt/X11 controls at each of normal/fractional DPI, both game resolutions, six parchment styles, fullscreen/resize, first-two-card, staleness, unknown-geometry, changed-conversation click refusal and mouse-isolation checks; existing Qt/X11 F12 pair controls pass. Native artwork previews only; no live campaign or new status promotion.",
+      "record": "research/runtime/dialogue-artwork-skip-20261125-attempt04.json",
+      "sha256": "9132e1595031fee75dc1f7a1f61f6e4b949af3cf040922f326522a8cb0fa340f",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-combined-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh first combined candidate against saved-title master: 209 private-i386 read-only collector controls, 76 Qt/X11 checks at each DPI, all six supported parchment styles/both resolutions/fullscreen/resize, accepted/refused input retry and click isolation; shell/PE32 and F12 input tests. Later master advance left this candidate unpromoted; no live-game or current renderer/crowd claim.",
+      "record": "research/runtime/dialogue-artwork-skip-combined-20261125.json",
+      "sha256": "ad74dda168bef027ca80b6dbfa230c0bd988d9126d05efa6d1bfc6eca8a917cc",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-combined-v2-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh second combined candidate includes ordered sprite batching: same 209 collector and 76 widget checks per DPI, shell/PE32 and F12 input tests. Later crowd-master advance left this candidate unpromoted. No live script/game/pixel equivalence claim.",
+      "record": "research/runtime/dialogue-artwork-skip-combined-v2-20261125.json",
+      "sha256": "c843f3eaec10a46a8783bfa110d3234c7cb90b46508fbb825b53a316de1fc953",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-combined-v3-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh final combined candidate against ebc8e719 includes guarded crowd observations, ordered sprite batching and saved-title preference. 209 read-only collector checks, 76 Qt/X11 checks at each DPI, all six supported parchment styles, both game resolutions, fullscreen/resize, stale/unknown/page bounds, changed-conversation refusal, input retry and click isolation. Shell/PE32 builds and both F12 input tests pass. Native previews only; live campaign/script/hardware and other artwork remain pending.",
+      "record": "research/runtime/dialogue-artwork-skip-combined-v3-20261125.json",
+      "sha256": "54c999c93480492d757faff972f4a49cb921dccd9829d66b8ff5fc93c89e2037",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.campaign-dialogue-skip.artwork-combined-v3-rts-20261125",
+      "kind": "native_integration",
+      "scope": "Current RTS PE32 build and 108 existing private-i386 adapter/key-cooperation checks after guarded crowd-tick integration. Exact compiler dependency closure recorded. No original routines or live game execute; no wider crowd/renderer equivalence or stage promotion.",
+      "record": "research/runtime/dialogue-artwork-skip-combined-v3-rts-20261125.json",
+      "sha256": "57c7c50157c5c0bd5e5d45204a1dbfa5e84819731dde27465c1ced3352740dde",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "HOST.creature-title-setting.dialogue-artwork-combined-v3-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh final combined saved-title preference, ordinary and campaign Preferences controller and normal/fractional-DPI viewport regressions after artwork skip, renderer batching and crowd observation combination. All five selected CTests pass. No original game or physical hardware appearance claim.",
+      "record": "research/runtime/dialogue-artwork-skip-combined-v3-title-checks-20261125.json",
+      "sha256": "9c1438a83738ac591d42d690d1c4d780c5823154a698fa4a9fb0a958d5411d8b",
+      "sources_pointer": "/source_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -481876,8 +482031,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283.json",
-    "sha256": "aad5a2b933e40b45ece80a9bf7923bade33b5ab0988998d3ad868dc1bc2f9283"
+    "path": "research/runtime/coverage/source-index-e941e6d0c6b313f5929d015d542152c1550abae214729c957eb8bbb714678401.json",
+    "sha256": "e941e6d0c6b313f5929d015d542152c1550abae214729c957eb8bbb714678401"
   },
   "evidence_applicability": [
     {
@@ -481922,7 +482077,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b.json",
-    "sha256": "045d7f45a9031fb682b2814e92d9c2de30f4de31d5e933c1293b654ae957143b"
+    "path": "research/runtime/coverage/evidence-dependencies-b06f86b294d665ed355376539beedff54a0f575be26bfd48764f388e51cf8101.json",
+    "sha256": "b06f86b294d665ed355376539beedff54a0f575be26bfd48764f388e51cf8101"
   }
 }
