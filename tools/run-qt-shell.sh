@@ -34,6 +34,18 @@ export MNM_VERIFY_ORIGINALS=${MNM_VERIFY_ORIGINALS:-0}
 export MNM_VERIFY_ASSETS=${MNM_VERIFY_ASSETS:-0}
 export MNM_CACHE_ADAPTERS=${MNM_CACHE_ADAPTERS:-1}
 export MNM_RTS_CONTROLS=${MNM_RTS_CONTROLS-selection}
+# Public play defaults to crowd moves and bounded idle yielding. Preserve the
+# original controls opt-out and diagnostics that own conflicting hooks.
+crowd_default=0
+if [[ $MNM_RTS_CONTROLS == selection || $MNM_RTS_CONTROLS == 1 ]]; then
+    if [[ ! ${MNM_ENGINE_CADENCE_TRACE+x} ]]; then crowd_default=1; fi
+fi
+export MNM_CROWD_NAVIGATION=${MNM_CROWD_NAVIGATION-$crowd_default}
+yield_default=0
+if [[ $MNM_CROWD_NAVIGATION == 1 && ${MNM_CAMPAIGN_ORDER_ADMISSION:-0} != 1 ]]; then
+    yield_default=1
+fi
+export MNM_CROWD_YIELD=${MNM_CROWD_YIELD-$yield_default}
 # Public native sessions use the guarded glyph adapter unless explicitly disabled.
 # Standalone observation/comparison launchers keep their own mode selection.
 export MNM_GLYPH_BACKEND=${MNM_GLYPH_BACKEND-takeover}

@@ -37,12 +37,15 @@ settings={arg.split('=',1)[0][2:]:arg.split('=',1)[1] for arg in args if arg.sta
         shell = self.build/'mnm-qt-shell'
         shell.write_text('''#!/usr/bin/env python3
 import json,os,sys
-print(json.dumps({'arguments':sys.argv[1:],'assets':os.environ['MNM_VERIFY_ASSETS'],'cache':os.environ['MNM_CACHE_ADAPTERS']}))
+print(json.dumps({'arguments':sys.argv[1:],'assets':os.environ['MNM_VERIFY_ASSETS'],'cache':os.environ['MNM_CACHE_ADAPTERS'],
+                 'controls':os.environ['MNM_RTS_CONTROLS'],'crowd':os.environ['MNM_CROWD_NAVIGATION'],'yield':os.environ['MNM_CROWD_YIELD']}))
 '''); shell.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.root/'bin')+':'+os.environ['PATH'],
                         FIXTURE_CMAKE_LOG=str(self.log))
         for name in ('MNM_QT_BUILD_TESTS','MNM_QT_BUILD_TYPE','MNM_QT_RECONFIGURE',
-                     'MNM_VERIFY_ASSETS','MNM_CACHE_ADAPTERS'):
+                     'MNM_VERIFY_ASSETS','MNM_CACHE_ADAPTERS','MNM_RTS_CONTROLS',
+                     'MNM_CROWD_NAVIGATION','MNM_CROWD_YIELD','MNM_ENGINE_CADENCE_TRACE',
+                     'MNM_CAMPAIGN_ORDER_ADMISSION'):
             self.env.pop(name,None)
 
     def launch(self, *args):
@@ -62,6 +65,24 @@ print(json.dumps({'arguments':sys.argv[1:],'assets':os.environ['MNM_VERIFY_ASSET
         observed=json.loads(self.launch('--skip-movies').stdout)
         self.assertEqual(observed['arguments'][-1],'--skip-movies')
         self.assertEqual((observed['assets'],observed['cache']),('0','1'))
+
+    def test_navigation_defaults_and_explicit_opt_outs(self):
+        for settings, expected in (
+            ({}, ('selection','1','1')),
+            ({'MNM_CROWD_YIELD':'0'}, ('selection','1','0')),
+            ({'MNM_CROWD_NAVIGATION':'0'}, ('selection','0','0')),
+            ({'MNM_RTS_CONTROLS':'0'}, ('0','0','0')),
+            ({'MNM_RTS_CONTROLS':'1'}, ('1','1','1')),
+            ({'MNM_ENGINE_CADENCE_TRACE':'1'}, ('selection','0','0')),
+            ({'MNM_CAMPAIGN_ORDER_ADMISSION':'1'}, ('selection','1','0')),
+        ):
+            with self.subTest(settings=settings):
+                environment=self.env.copy();environment.update(settings)
+                result=subprocess.run(['bash',str(self.root/'tools/run-qt-shell.sh')],
+                                      env=environment,capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                observed=json.loads(result.stdout)
+                self.assertEqual(tuple(observed[key] for key in ('controls','crowd','yield')),expected)
 
     def test_changed_settings_reconfigure(self):
         self.launch()

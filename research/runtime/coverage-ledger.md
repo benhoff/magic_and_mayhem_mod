@@ -31990,3 +31990,10 @@ projection checks. [Combined review](crowd-yield-combined-v2-review-20261125.jso
 records both retained RTS exports, repaired standalone runner linkage, explicit
 full native dependency accounting and the added mana-production/type24+ exclusion.
 Broader artwork/finder and live recovery claims remain historical or pending.
+
+Public native/shell launches now default crowd navigation and bounded idle yielding
+on. Explicit zero overrides and conflicting diagnostic hook ownership are preserved.
+[Launcher checks](crowd-default-launcher-20261125.json) cover seven default/override
+combinations, existing player orchestration and staging admission. This changes
+activation only: native/adapter implementation and historical engine proof are
+unchanged; live sidestep completion and corridor recovery remain pending.
