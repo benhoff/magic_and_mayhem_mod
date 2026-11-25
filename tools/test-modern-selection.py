@@ -79,7 +79,7 @@ def main():
         (out/'pe32/original-selection.h').write_text(''.join(parts))
         for label,extra in [('adapter',[]),('original-adapter',['-DMNM_RTS_ORIGINAL_SELECTION'])]:
             run(label+'-build',[*cross,*extra,ROOT/'tests/rts-controls-bridge-test.c',ROOT/'game/input/rts_controls.c',
-                               ROOT/'game/navigation/crowd_navigation.c','-o',out/label])
+                               ROOT/'game/navigation/crowd_navigation.c',ROOT/'game/navigation/idle_yield.c','-o',out/label])
             report[label]=json.loads(run(label,[out/label],guest=True))
         run('config',['python3','-B',ROOT/'tests/test-rts-controls-config.py'])
         run('launcher',['python3','-B',ROOT/'tests/test-native-player-launcher.py'])

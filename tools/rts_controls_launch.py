@@ -19,7 +19,8 @@ GUARDS = {0x46c070:'83ec145355568b74', 0x4fdad0:'81ec300100005355',
 CROWD_GUARDS = {0x46b496:'a330486c00', 0x4f4900:'5356578b7c241c8b',
                 0x4f4ba0:'83ec2c83c8ff538b', 0x4f47d0:'568b742418578b7c'}
 POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
-                  'game/navigation/crowd_navigation.c', 'game/navigation/crowd_navigation.h')
+                  'game/navigation/crowd_navigation.c', 'game/navigation/crowd_navigation.h',
+                  'game/navigation/idle_yield.c', 'game/navigation/idle_yield.h')
 
 
 def crowd_from_environment(environment):
@@ -30,6 +31,17 @@ def crowd_from_environment(environment):
         raise ValueError('Crowd navigation and engine cadence diagnostics own the same tick marker')
     if value == '1' and not enabled_from_environment(environment):
         raise ValueError('Crowd navigation requires the controls adapter (selection or 1)')
+    return value == '1'
+
+
+def yield_from_environment(environment):
+    value = environment.get('MNM_CROWD_YIELD', '0')
+    if value not in ('0', '1'):
+        raise ValueError('MNM_CROWD_YIELD must be 0 or 1')
+    if value == '1' and not crowd_from_environment(environment):
+        raise ValueError('Idle yielding requires crowd navigation')
+    if value == '1' and environment.get('MNM_CAMPAIGN_ORDER_ADMISSION') == '1':
+        raise ValueError('Idle yielding and the passive producer observer require separate runs')
     return value == '1'
 
 
@@ -93,6 +105,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     if not enabled:
         return patched, {}
     crowd = crowd_from_environment(os.environ)
+    yielding = yield_from_environment(os.environ)
     if mode not in ('1','selection'):
         raise ValueError('Invalid controls mode')
     if hashlib.sha256(original).hexdigest() != HASH:
@@ -129,7 +142,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     edits = scroll_preferences(root/'game',settings['mouse_scroll_speed']) if mode=='1' else []
     (root/'rts-controls.json').write_text(json.dumps(settings,indent=2)+'\n')
     return updated, {'rts_controls':True,'rts_controls_mode':mode,
-        'crowd_navigation':crowd,
+        'crowd_navigation':crowd,'crowd_yield':yielding,
         'rts_controls_dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'rts_controls_config_sha256':hashlib.sha256((root/'rts-controls.json').read_bytes()).hexdigest(),
         'rts_controls_preferences':edits,
@@ -137,6 +150,9 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
 
 
 def authorize(root, metadata, environment):
+    environment.pop('MNM_CROWD_ADMISSION_TRACE',None)
+    environment.pop('MNM_CROWD_YIELD_ACTIVE',None)
+    environment.pop('MNM_CROWD_YIELD_TRACE',None)
     environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
     environment.pop('MNM_CROWD_NAVIGATION_ACTIVE',None)
     environment.pop('MNM_CROWD_NAVIGATION_TRACE',None)
@@ -148,6 +164,9 @@ def authorize(root, metadata, environment):
     crowd = metadata.get('crowd_navigation', False)
     if type(crowd) is not bool:
         raise ValueError('Invalid staged crowd navigation policy')
+    yielding=metadata.get('crowd_yield',False)
+    if type(yielding) is not bool or (yielding and not crowd):
+        raise ValueError('Invalid staged yielding policy')
     mode=metadata.get('rts_controls_mode','1')
     if mode not in ('1','selection'):
         raise ValueError('Invalid staged controls mode')
@@ -168,5 +187,17 @@ def authorize(root, metadata, environment):
         if trace.is_symlink() or trace.exists():
             environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
             raise ValueError('Crowd navigation trace must be a fresh owned path')
+        admission = root/'crowd-admission.bin'
+        if admission.is_symlink() or admission.exists():
+            environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
+            raise ValueError('Crowd admission trace must be a fresh owned path')
+        if yielding:
+            trace_yield = root/'crowd-yield.bin'
+            if trace_yield.is_symlink() or trace_yield.exists():
+                environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
+                raise ValueError('Idle yield trace must be a fresh owned path')
+            environment['MNM_CROWD_YIELD_ACTIVE'] = '1'
+            environment['MNM_CROWD_YIELD_TRACE'] = 'Z:' + str(trace_yield).replace('/', '\\')
+        environment['MNM_CROWD_ADMISSION_TRACE'] = 'Z:' + str(admission).replace('/', '\\')
         environment['MNM_CROWD_NAVIGATION_ACTIVE'] = '1'
         environment['MNM_CROWD_NAVIGATION_TRACE'] = 'Z:' + str(trace).replace('/', '\\')

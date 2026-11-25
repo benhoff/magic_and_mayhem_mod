@@ -4,9 +4,7 @@
 #include "rts-controls-bridge-test.c"
 static unsigned batch_mode,geometry_calls,entry_error,original_calls,fxsave_equal;
 static u8 produced[4*21];
-#ifdef MNM_CROWD_ORIGINAL_HELPERS
 #include "original-crowd-helpers.h"
-#endif
 static void put16(u8* p,u32 n){p[0]=(u8)n;p[1]=(u8)(n>>8);}
 static u32 word16(const u8* p){return p[0]|(u32)p[1]<<8;}
 static u32 THIS legal_peer(void* map,int x,int y,int z,const void* parameters) {
@@ -17,6 +15,8 @@ static u32 THIS legal_peer(void* map,int x,int y,int z,const void* parameters) {
     if(batch_mode==12)put((void*)(0x6a2898+0x30),0);
     if(batch_mode==13)put(actor(1)+8,15);
     if(batch_mode==14)put((void*)0x6c54dc,0x7c0000);
+    if(batch_mode==15)yield_enabled=0;
+    if(batch_mode==16)put(actor(0)+0x97f,4);
     return 1;
 }
 static u32 THIS occupancy_peer(void* map,int x,int y,int z,u32 slot,const void* parameters) {
@@ -49,6 +49,7 @@ static u32 THIS batch_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     SetLastError(0x9090);return 0xabcdef;
 }
 static void setup(void) {
+    yield_enabled=0;yield_reset();
     crowd_trace_started=1;crowd_records=0;crowd_tracking=0;crowd_file=0;crowd_enabled=1;selection_only=1;enabled=1;
     thread_id=1;owner_thread=1;geometry_calls=original_calls=0;
     put((void*)0x689920,5);put((void*)0x6cbb7c,2);put((void*)0x6f34e0,0x6cbb78);
@@ -67,7 +68,7 @@ static void setup(void) {
     for(unsigned i=0;i<256;++i)put16((void*)(0x7a0000+(256+i)*12),1);
     for(unsigned i=0;i<4;++i) {
         u8* p=actor(i);put(p,i);put(p+4,1);put(p+0xe4,100);put(p+0x174,0);put(p+0x68,1);
-        put(p+0xa8,14);put(p+0xac,0x761000);put(p+0x104,0);p[0x723]=0;put(p+0x5ec,1);put(p+0x977,0);put(p+0x97b,0);
+        put(p+0xfc,0);put(p+0xa8,14);put(p+0xac,0x761000);put(p+0x104,0);p[0x723]=0;put(p+0x5ec,1);put(p+0x977,0);put(p+0x97b,0);
         put(p+0x906,UINT32_MAX);p[0x901]=0;put(p+0x698,0);put(p+0x618,0);put(p+0x664,0);
         put(p+8,2+i);put(p+12,2);put(p+16,2);put(p+20,(2+i)*32);put(p+24,64);put(p+28,32);
         put(p+0x96b,2);put(p+0x96f,2);put(p+0x973,2);
@@ -86,12 +87,19 @@ static u32 click(unsigned shift,unsigned control,unsigned alt) {
     SetLastError(0x1234);return mouse((void*)0x689930,4,100,100,0,0,0,0,0,shift,control,alt);
 }
 static void tick_tests(void);
+static void yield_tests(void);
 int main(void) {
     controls_regression_main();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
         copy((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size);
 #endif
+    for(u32 mode=0;mode<=3;++mode){
+        setup();put((void*)0x761044,mode);u8 parameters[22];
+        CHECK(crowd_profile(actor(0),parameters)&&get(parameters+12)==mode);
+        batch_mode=0;CHECK(click(0,0,0)==0xabcdef&&crowd_tracking);
+    }
+    setup();put((void*)0x761044,4);u8 parameters[22];CHECK(!crowd_profile(actor(0),parameters));
     /* Disabled runtime requires no geometry services; malformed activation and
      * mismatching original helper bytes refuse before hook publication. */
     crowd_activation_mode="bad";CHECK(!crowd_configure());crowd_activation_mode="";CHECK(crowd_configure()&&!crowd_enabled);
@@ -143,6 +151,7 @@ int main(void) {
     CHECK(click(0,0,0)==0xabcdef&&crowd_last_plan.result==MNM_CROWD_SPREAD&&!crowd_file);
     crowd_trace_fail=0;
     tick_tests();
+    yield_tests();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
         CHECK(memcmp((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size)==0);
@@ -257,4 +266,97 @@ static void tick_tests(void) {
         else CHECK(row[37]==UINT32_MAX&&row[38]==0);
     }
     crowd_file=0;crowd_tracking=0;crowd_activation_mode="";
+}
+static void yield_fixture(void){
+    fresh_tracking();yield_enabled=1;yield_reset();
+    crowd_last_request.count=2;crowd_last_request.actors[1]=crowd_last_request.actors[3];
+    crowd_last_plan.goals[1]=crowd_last_plan.goals[3];crowd_last_profiles[1]=crowd_last_profiles[3];
+    crowd_progress[1]=crowd_progress[3];crowd_progress[2].order=crowd_progress[3].order=0;
+    u8* a=actor(0);put(a+0x5ec,2);put(a+0x977,0);put(a+0x97b,1);
+    put(a+0x97f,3);put(a+0x983,2);put(a+0x987,2);
+    u8* b=actor(1);put(b+0x68,0);put(b+0x64c,UINT32_MAX);put(b+0x6a8,UINT32_MAX);
+    put(b+0x96b,3);put(b+0x96f,2);put(b+0x973,2);put(b+0x8f9,0x762000);put((void*)0x762008,0);
+    u8* cell=(void*)(0x7a0000+12*(3+2*16+2*256));cell[10]=1;put16(cell+4,1);
+    for(u32 i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
+        if(original_crowd_parts[i].address==0x537bd0)
+            copy((void*)0x537bd0,original_crowd_parts[i].bytes,original_crowd_parts[i].size);
+}
+extern void yield_fixture_original(void);
+extern void yield_fixture_invoke(void*,void*,const void*);
+static void yield_tests(void){
+    /* Real original producer appends exactly one command; policy does not write
+     * an actor, empty its queue or claim command delivery/movement completion. */
+    for(u32 fault=0;fault<18;++fault){
+#ifdef MNM_CROWD_ORIGINAL_HELPERS
+        if(fault>=14&&fault<16)continue; /* Intentional callback mutations use synthetic peers. */
+#endif
+        yield_fixture();tick(105);tick(110);u32 before=get((void*)0x776010);
+        if(fault==1)put(actor(1)+0x68,1);
+        if(fault==2)put(actor(1)+0x174,1);
+        if(fault==3)put(actor(1)+0x64c,3);
+        if(fault==4)put((void*)0x762008,1);
+        if(fault==5)put(actor(1)+0x906,3);
+        if(fault==6)put(actor(1)+0x5ec,2);
+        if(fault==7)++generations[1];
+        if(fault==8)put(actor(1)+20,get(actor(1)+20)+1);
+        if(fault==9)put(actor(0)+20,get(actor(0)+20)+1);
+        if(fault==10){u8 c[21]={0};put(c+4,12);put(c+8,21);c[12]=1;yield_command((void*)0x6a2898,c);}
+        if(fault==11)put((void*)0x775004,get((void*)0x77500c));
+        if(fault==12)put(actor(1)+0x698,1);
+        if(fault==13)yield_enabled=0;
+        if(fault>=14&&fault<16)batch_mode=fault+1;
+        if(fault==16)put(actor(1)+0xfc,1);
+        if(fault==17)put(actor(1)+0xa8,24);
+        tick(115);
+        CHECK(get((void*)0x776010)==before+(fault==0));
+        if(fault==11){tick(200);CHECK(yield_state.attempts==1&&get((void*)0x776010)==before);}
+        if(!fault){
+            const u8* c=(void*)(get((void*)0x775008)-21);
+            CHECK(get(c)==0&&get(c+4)==5&&get(c+8)==21&&c[12]==1&&!c[19]&&!c[20]);
+            CHECK(word16(c+13)==3&&word16(c+15)!=2&&word16(c+17)==2);
+            CHECK(get(actor(1)+0x5ec)==1&&get(actor(1)+0x96b)==3&&get(actor(1)+0x96f)==2);
+            tick(200);CHECK(get((void*)0x776010)==before+1);
+        }
+    }
+    yield_fixture();yield_enabled=1;
+    u8 c[21]={0};put(c+4,12);put(c+8,21);c[12]=1;
+    u32 epoch=yield_intent[1];yield_state.watching=1;SetLastError(0x1234);
+    command_readable=c;yield_command((void*)0x6a2898,c);CHECK(yield_intent[1]==epoch+1&&!yield_state.watching&&GetLastError()==0x1234);
+    yield_own_command=c;yield_command((void*)0x6a2898,c);yield_own_command=0;CHECK(yield_intent[1]==epoch+1);
+    epoch=yield_global_intent;put(c+4,1);yield_command((void*)0x6a2898,c);CHECK(yield_global_intent==epoch+1);
+    thread_id=2;yield_command((void*)0x6a2898,c);CHECK(!yield_enabled);thread_id=1;
+    /* Guarded fifth hook refuses before publishing any site on protection failure. */
+    key_installed=0;anchors();yield_activation_mode=crowd_activation_mode="1";
+    const u8 legal[]={0x53,0x56,0x57,0x8b,0x7c,0x24,0x1c,0x8b};
+    const u8 occupancy[]={0x56,0x8b,0x74,0x24,0x18,0x57,0x8b,0x7c};
+    const u8 line[]={0x83,0xec,0x2c,0x83,0xc8,0xff,0x53,0x8b};
+    const u8 store[]={0xa3,0x30,0x48,0x6c,0};
+    copy((void*)0x4f4900,legal,8);copy((void*)0x4f47d0,occupancy,8);copy((void*)0x4f4ba0,line,8);copy((void*)0x46b496,store,5);
+    protect_calls=0;deny_protect=5;CHECK(!install()&&*(u8*)0x537bd0==0x8b&&get((void*)0x5c5dec)==0x46c070);
+    protect_calls=deny_protect=0;CHECK(install()&&yield_enabled&&*(u8*)0x537bd0==0xe9);
+    /* Invoke the actual detour and original producer body with an ordinary queued
+     * player move; actor intent changes even before original delivery. */
+    u32 saved_write=get((void*)0x775008),saved_used=get((void*)0x77500c),saved_count=get((void*)0x776010);
+    put(c+4,12);put(c+8,21);c[12]=1;command_readable=c;
+    SetLastError(0x1234);yield_fixture_invoke(&yield_fixture_original,baseline,c);
+    CHECK(GetLastError()==0x1234);
+    put((void*)0x775008,saved_write);put((void*)0x77500c,saved_used);put((void*)0x776010,saved_count);
+    SetLastError(0x1234);yield_fixture_invoke((void*)0x537bd0,observed,c);
+    CHECK(GetLastError()==0x1234);
+    CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    put(c+4,12);put(c+8,21);c[12]=1;epoch=yield_intent[1];
+    typedef void (THIS *Submit)(void*,const void*);SetLastError(0x1234);
+    command_readable=c;((Submit)0x537bd0)((void*)0x6a2898,c);
+    CHECK(yield_intent[1]==epoch+1&&GetLastError()==0x1234);
+    const u8 original_entry[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)0x537bd0,original_entry,5);
+    command_readable=0;yield_enabled=1;yield_trace_requested=crowd_trace_requested=1;
+    yield_trace_started=yield_records=crowd_trace_size=crowd_trace_closed=0;crowd_trace_fail=0;
+    yield_open();CHECK(yield_file&&crowd_trace_size==16&&memcmp(crowd_trace_bytes,"MNMYELD1",8)==0);
+    MnmIdleYieldRequest request;yield_zero(&request,sizeof(request));request.session=request.order=1;
+    request.blocker=(MnmCrowdActor){1,1,1,2,{3,2,2},{3,2,2}};
+    MnmIdleYieldPlan plan={1,1,{3,1,2}};u32 bytes=crowd_trace_size;
+    for(u32 i=0;i<65;++i)yield_log(1,&request,&plan,1);
+    CHECK(yield_records==64&&crowd_trace_size==bytes);yield_close();
+    CHECK(crowd_trace_size==16+64*128+16&&memcmp(crowd_trace_bytes+16+64*128,"MNMEND01",8)==0);
+    yield_trace_requested=yield_enabled=0;yield_activation_mode=crowd_activation_mode="";
 }

@@ -31924,3 +31924,69 @@ LastError order. Separate fresh bounded results bind the combined source bytes
 for `HOST.idle-creature-finder` and `NP.combat-movement-observation`. No qualifying
 live game run, original equivalence, shadow allocation or full rendering claim
 is added. Historical feature/parent evidence retains its original fingerprints.
+
+
+
+
+
+### 2026-11-25: bounded friendly idle-creature yielding
+
+`NP.crowd-idle-yield` and `HOST.crowd-idle-yield` add an explicit opt-in one-shot
+sidestep through the original campaign command producer. A stable friendly idle
+contact outside the group is eligible only without selection,targets,follow,
+engagement,command mode or queued work. Native policy checks at most24same-layer
+locations within two cells, excludes current/next/assigned footprints and cohort
+goals, limits attempts to two per group and successful movement requests to one
+per blocker. External submissions, including queued moves, cancel dwell. No
+actor writes, home restoration or new pathfinder are introduced.
+
+Fresh [offline execution](crowd-yield-publish-guard-bounded-20261125.json) covers current
+source and both contracts at headless integration scope:11995yield-policy checks
+per native/sanitized/i386 mode, installed command-hook GPR/flags/512FX/LastError,
+original producer append, cancellation/refusals and existing crowd controls.
+Original functions remain ABI dependencies of intentional policy, not recovered
+body-implementation mappings. No original comparison or replacement promotion.
+
+Private campaign probes exposed the diagnostic mouse callback ownership conflict
+and an existing profile guard that rejected nonzero+0x44, including mode3 in a
+crocodile. Modes0..3 now pass unchanged to the recovered map parameter+0x0c;
+original helper fixtures exercise each mode. Separate bounded input admission
+records reveal failed guards. Failed/partial probes retain negative evidence and
+explicit source/host-binary limits. Live corridor benefit, opposing traffic,
+player-order delivery and successful sidestep completion remain unpromoted.
+
+The corrected private live group passed actor admission; its large mixed-height
+formation was then conservatively refused by the bounded allocator. The storage
+monitor stopped the private run before a completed navigation/sidestep trace.
+[Custody and stopped consumers](crowd-yield-live08-cleanup-result-20261125.json)
+retain the partial admission data, loaded adapter binaries, exact input/source
+snapshots and guard log. This is negative/limited live evidence, not a promoted
+live scenario. The last source-bound offline proof additionally verifies the
+original zero move-command prefix and post-helper enabled/route rechecks.
+
+[Generated scoped status summary](coverage/summary-idle-yield-20261125.md) keeps
+implementation, original comparison, integration and replacement separate.
+[Private configuration custody](crowd-yield-private-config-custody-20261125.json)
+retains registry/save bytes before removing only this task's cloned prefix and
+runtime copies. [Retention scope](crowd-yield-probe-retention-scope-20261125.json)
+explicitly excludes full replay of unused exploratory renderer streams; retained
+navigation diagnostics and source-bound offline proof remain available.
+
+Fresh [combined execution](crowd-yield-combined-bounded-20261125.json) repeats the
+bounded navigation suite against the current dialogue-artwork and independent
+combat-positioning tree. [Source/contract review](crowd-yield-combined-source-review-20261125.json)
+checks all46inputs and four contract identities, records historical prototype
+limitations and incoming dialogue RTS source drift, and preserves unrelated
+validation boundaries. Fresh108control fixtures cover cooperative key forwarding;
+no new artwork, live recovery or original-game equivalence milestone is inferred.
+
+The first checked combined candidate663535fd5 was preserved when master advanced
+before admission. The second combines the new idle-finder peer and passive
+combat diagnostics. [Fresh49source navigation checks](crowd-yield-combined-v2-bounded-20261125.json)
+now include189idle-feedback checks,108existing controls,2239synthetic adapter and
+487original-helper/producer checks. [Shared default selection](crowd-yield-shared-selection-bounded-20261125.json)
+adds103373policy checks per native/sanitizer/i386 mode and137original Region/
+projection checks. [Combined review](crowd-yield-combined-v2-review-20261125.json)
+records both retained RTS exports, repaired standalone runner linkage, explicit
+full native dependency accounting and the added mana-production/type24+ exclusion.
+Broader artwork/finder and live recovery claims remain historical or pending.

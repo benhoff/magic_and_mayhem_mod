@@ -207,3 +207,18 @@ malformed coordinates as a conflict to reject placement; the observation adapter
 must not mistake that conservative result for a trusted peer witness. Negative
 peer coordinates and an out-of-domain owner are covered by dedicated fixtures.
 This tightens diagnostics and leaves movement-command publication unchanged.
+
+## Idle-yield increment and live admission correction
+
+[Optional friendly idle yielding](idle-yield.md) now builds on the same numeric
+policy and guarded original-command adapter. Enable it separately with
+`MNM_CROWD_YIELD=1` alongside crowd navigation. It performs one short move per
+admitted blocker, with bounded contact dwell, candidate checks and attempts.
+Ordinary player orders retain priority; there is no automatic home restoration.
+
+The live probe found that rejecting nonzero profile+0x44 excluded the campaign's
+crocodiles. Modes0..3 now pass unchanged into the recovered22byte parameter's
++0x0c field. Other profile and publication guards remain independent. Capped
+`crowd-admission.bin` input records diagnose refusals even when no group plan is
+admitted; use `tools/crowd_admission_trace.py` to decode them. Completed baseline
+and yielding traces remain different from successful movement or crowd recovery.

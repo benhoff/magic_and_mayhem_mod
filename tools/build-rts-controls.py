@@ -31,7 +31,7 @@ def build(output=None, config=DEFAULT):
              '-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror',
              '-I',str(output)]
     sources = ['runtime/rts-controls/bridge.c','game/input/rts_controls.c',
-               'game/navigation/crowd_navigation.c']
+               'game/navigation/crowd_navigation.c','game/navigation/idle_yield.c']
     objects = []
     for source in sources:
         obj = output/(Path(source).name+'.obj')
@@ -41,7 +41,10 @@ def build(output=None, config=DEFAULT):
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib',
                     '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1','/export:RtsIdleFeedbackV1=_RtsIdleFeedbackV1@8',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
-    sources += ['runtime/rts-controls/idle_creatures.h','protocols/include/mnm/idle_creatures_v1.h','game/input/rts_controls.h','game/navigation/crowd_navigation.h',
+    sources += ['runtime/rts-controls/idle_creatures.h','protocols/include/mnm/idle_creatures_v1.h',
+                'game/input/rts_controls.h','game/navigation/crowd_navigation.h',
+                'game/navigation/idle_yield.h','runtime/crowd-navigation/yield.h',
+                'runtime/crowd-navigation/yield_trace.h','runtime/crowd-navigation/admission.h',
                 'runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({

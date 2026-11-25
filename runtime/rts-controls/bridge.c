@@ -50,8 +50,9 @@ static int same(u32 at,const u8* bytes,u32 n) {
     return 1;
 }
 static void crowd_forget(void);
+static void yield_reset(void);
 static void new_session(void) {
-    crowd_forget();
+    crowd_forget();yield_reset();
     if(!++session)session=1;
     mnm_rts_reset(&policy);
     click_valid=click_released=0;
@@ -377,8 +378,8 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496},sizes[]={4,4,7,5};
-    u32 old[4],restore,total=crowd_enabled?4:3;
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0},sizes[]={4,4,7,5,5};
+    u32 old[5],restore,total=yield_enabled?5:crowd_enabled?4:3;
     for(u32 i=0;i<total;++i)if(!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
         for(u32 j=0;j<i;++j)VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
         return 0;
@@ -388,9 +389,13 @@ static int install(void) {
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
     if(crowd_enabled){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
+    if(yield_enabled){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
-        (!crowd_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5));
+        (!crowd_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
+        (!yield_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5));
     if(!ok) {
+        if(yield_enabled){const u8 bytes[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)sites[4],bytes,5);
+            FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5);}
         put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
         if(crowd_enabled){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);

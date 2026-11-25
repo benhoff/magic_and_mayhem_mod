@@ -85,7 +85,7 @@ def main():
             rts_spec.loader.exec_module(rts_builder)
             rts_builder.build(out/'rts')
             dependency = out/'rts-reference.d'
-            extra_sources = [str(ROOT/'game/navigation/crowd_navigation.c')] if (ROOT/'game/navigation/crowd_navigation.c').exists() else []
+            extra_sources = [str(ROOT/path) for path in ('game/navigation/crowd_navigation.c','game/navigation/idle_yield.c') if (ROOT/path).exists()]
             subprocess.run(['clang', '--target=i686-linux-gnu', '-O2', '-ffreestanding', '-fno-builtin',
                             '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static', '-fuse-ld=lld',
                             '-Wl,--image-base=0x1000000', '-Wl,-e,_start', '-DMNM_RTS_FREESTANDING32',

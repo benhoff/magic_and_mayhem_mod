@@ -78,7 +78,7 @@ def main():
             '-Wall', '-Wextra', '-Werror', '-Wno-ignored-attributes', '-Wno-unused-function',
             '-fno-pie', '-nostdlib', '-static', '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000',
             '-I', controls.parent, ROOT / 'tests/idle-creatures-adapter-test.c',
-            ROOT / 'game/input/rts_controls.c', ROOT / 'game/navigation/crowd_navigation.c', '-o', binary])
+            ROOT / 'game/input/rts_controls.c', ROOT / 'game/navigation/crowd_navigation.c', ROOT / 'game/navigation/idle_yield.c', '-o', binary])
         artifacts.append(binary)
         if platform.machine() == 'aarch64':
             log, done, script = out / 'adapter.log', out / 'adapter.exit', out / 'adapter.sh'
