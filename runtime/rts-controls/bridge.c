@@ -3,8 +3,11 @@
 #include "../../game/input/rts_controls.h"
 API u32 WIN GetCurrentThreadId(void);
 API u32 WIN GetTickCount(void);
+API void* WIN GetProcAddress(void*,const char*);
 #define THIS __attribute__((thiscall))
 typedef u32 (THIS *KeyFn)(void*,u32,u32,u32,u32);
+static KeyFn original_key=(KeyFn)0x46c070;
+static u32 key_installed;
 typedef u32 (THIS *MouseFn)(void*,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32);
 typedef void (THIS *ActorFn)(void*);
 typedef u32 (THIS *ResetFn)(void*,u32);
@@ -241,11 +244,11 @@ static int spell_slot(u32 slot) {
 static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
     u32 error=GetLastError();
     click_valid=click_released=0;
-    if(selection_only){SetLastError(error);return ((KeyFn)0x46c070)(object,window,message,vk,lp);}
+    if(selection_only){SetLastError(error);return original_key(object,window,message,vk,lp);}
     if(object!=(void*)0x6cbb78||!world()||!owned_thread()||
        (message!=0x100&&message!=0x104)) {
         if(!world())new_session();
-        SetLastError(error);return ((KeyFn)0x46c070)(object,window,message,vk,lp);
+        SetLastError(error);return original_key(object,window,message,vk,lp);
     }
     KeyStateFn polling=(KeyStateFn)get((void*)0x5c5290);
     u32 mods=(polling(16)<0?1u:0u)|(polling(17)<0?2u:0u)|(polling(18)<0?4u:0u);
@@ -273,7 +276,7 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
             const u32* b=bindings[i];if(vk!=b[0]||mods!=b[1])continue;
             if(repeat){handled=1;break;}
             if(b[2]==11) {
-                SetLastError(error);return ((KeyFn)0x46c070)(object,window,0x100,27,lp);
+                SetLastError(error);return original_key(object,window,0x100,27,lp);
             }
             handled=b[2]==12?spell_slot(b[3]):b[2]==13?stop_selection():apply(b[2],b[3],0,now,0);
             break;
@@ -281,7 +284,10 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
     }
     if(handled){SetLastError(error);return 0;}
     policy.last_valid=0;
-    SetLastError(error);return ((KeyFn)0x46c070)(object,window,message,vk,lp);
+    SetLastError(error);return original_key(object,window,message,vk,lp);
+}
+u32 THIS RtsControlsWorldKeyV1(void* object,u32 window,u32 message,u32 vk,u32 lp){
+    return key(object,window,message,vk,lp);
 }
 /* Preserve all eleven original mouse arguments, including modifier words.
  * The first word carries button edge flags; only left selection is extended. */
@@ -336,6 +342,7 @@ static u32 THIS reset_actor(void* actor,u32 slot) {
     SetLastError(error);return original_reset(actor,slot);
 }
 static int install(void) {
+    if(key_installed)return 0;
     char activation[16];u32 n=GetEnvironmentVariableA("MNM_RTS_CONTROLS_ACTIVE",activation,sizeof(activation));
     if(!n)return 1;
     const char mode[]="selection";selection_only=n==9;
@@ -355,7 +362,14 @@ static int install(void) {
     };
     for(u32 i=0;i<sizeof(guards)/sizeof(*guards);++i)
         if(!same(guards[i].at,guards[i].bytes,guards[i].size))return 0;
-    if(!readable((void*)0x5c5dec,4)||get((void*)0x5c5dec)!=0x46c070||
+    if(!readable((void*)0x5c5dec,4))return 0;
+    u32 previous_key=get((void*)0x5c5dec);
+    if(previous_key!=0x46c070){
+        void* peer=GetModuleHandleA("MnmMenu.dll");
+        void* entry=peer?GetProcAddress(peer,"MenuWorldKeyV1"):0;
+        if(!entry||previous_key!=(u32)entry)return 0;
+    }
+    if(
        !readable((void*)0x5c6a54,4)||get((void*)0x5c6a54)!=0x4fdad0)return 0;
     u8* trampoline=VirtualAlloc(0,12,0x3000,0x40);if(!trampoline)return 0;
     for(u32 i=0;i<7;++i)trampoline[i]=*(u8*)(0x5060a0+i);
@@ -368,18 +382,20 @@ static int install(void) {
         for(u32 j=0;j<i;++j)VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
         return 0;
     }
-    put((void*)sites[0],(u32)&key);put((void*)sites[1],(u32)&mouse);
+    original_key=(KeyFn)previous_key;
+    put((void*)sites[0],(u32)&RtsControlsWorldKeyV1);put((void*)sites[1],(u32)&mouse);
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7);
     if(!ok) {
-        put((void*)sites[0],0x46c070);put((void*)sites[1],0x4fdad0);
+        put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
         FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7);
     }
     int restored=1;
     for(u32 i=0;i<3;++i)if(!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     enabled=ok&&restored;
+    key_installed=ok;
     /* Keep the DLL loaded if a protection restore fails after hook publication.
      * Disabled handlers forward the original path; no dangling hook addresses. */
     return ok;

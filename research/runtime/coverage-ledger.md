@@ -31581,3 +31581,33 @@ Synthetic private-i386 read-only hit, PE32 build and normal/fractional-DPI Qt
 controls are separate from live campaign/Quick Battle/multiplayer, original
 visibility/picking/allocation lifetimes and physical hardware appearance. Those
 boundaries remain pending; historical engine/rendering proof is not renewed.
+
+
+
+
+## 2026-11-25 — Campaign dialogue skip convenience
+
+`NP.campaign-dialogue-skip` adds the native toolbar **Skip dialogue** action and
+F12 shortcut, with no seen-history. Original speech completion callbacks advance
+one ready event per ordinary World tick; closing/inactivity/owner loss cancels
+the request, with bounded pages/time. The pinned original x86 completion/close
+reference, native policy and real Qt/X11 normal/high-DPI input controls pass;
+shell and PE32 observer builds pass. See [scope and evidence](campaign-dialogue-skip.md).
+Full live campaign/script scheduling, tutorial commands, every dialogue type and
+original/native presentation equivalence remain pending. No original recovery
+mapping, historical freshness or scoped replacement milestone is promoted.
+
+The same task reconciles the existing RTS keyboard hook: exact named in-process
+callback exports preserve either initialization order, retain normal forwarding,
+and reject unknown/repeated installation. The pinned original dialogue reference
+and108synthetic RTS controls pass with this cooperation; both PE32 adapters
+export the intended ABI. Live DLL load order remains pending, without renewing
+any historical controls or whole-engine claim.
+
+Combined candidate against observed master b8710158 preserves current crowd
+navigation and delayed hover titles. Both original World observers are retained
+after the unchanged engine tick; both RTS fixture peer sets are retained. Fresh
+combined Clang builds, original-dialogue/108RTS controls, normal/high-DPI input
+and hover/viewport controls pass. Exact history review records three otherwise
+unreceipted append-only journal transitions, without asserting past execution.
+The original live campaign/DLL load-order/tutorial/presentation limits remain.

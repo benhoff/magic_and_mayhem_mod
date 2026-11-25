@@ -265,6 +265,16 @@ public:
         dock->hide();
         auto* details=new QPushButton("Details",this);details->setObjectName("launchDetails");details->setCheckable(true);toolbar->addWidget(details);
         auto* performance=new QPushButton("Performance",this);performance->setObjectName("openPerformance");toolbar->addWidget(performance);
+        if(gl_&&liveMenus_){
+            auto* skip=new QPushButton("Skip dialogue",this);skip->setObjectName("skipCampaignDialogue");
+            skip->setToolTip("Skip the current conversation. You can also press F12 in the game.");
+            skip->setFocusPolicy(Qt::NoFocus);toolbar->addWidget(skip);
+            connect(skip,&QPushButton::clicked,this,[this]{
+                if(residentTerminal_||!liveMenus_->running()||menuStack_->currentWidget()!=viewport_||
+                   (media_&&media_->movieActive()))return;
+                gl_->setFocus(Qt::OtherFocusReason);input_->skipDialogue();
+            });
+        }
         connect(performance,&QPushButton::clicked,this,[this]{auto* window=new PerformanceWindow(PerformanceStore::defaultPath(repo_),this);
             const auto recordingSession=renderWorker_&&renderWorker_->performance()?renderWorker_->performance()->sessionId():QString{};
             if(!recordingSession.isEmpty())renderWorker_->performance()->reviewing(true);
