@@ -31512,3 +31512,24 @@ policy with synthetic proof, not an original-game Save/Load or full campaign
 completion result. Historical shared-source proof and existing milestones keep
 their original identities and explicit source-drift limits.
 [Contract and limits](save-screen-details.md).
+
+
+### 2026-11-25 — ordered small-sprite batching for the saved blue effect
+
+`NR.ordered-small-sprite-batches` adds a bounded native World optimization for
+owned SPR up to32×32 in dense blended scenes. It preserves mask/palette/origin,
+clipping, ordered integer rounding and the existing fallback paths, using the
+colour-chain GPU kernel with4096 tiny writes while retaining the colour API's512
+limit. Original gameplay, source credits, import order and strict matching UI
+remain unchanged. Native scoped implementation/headless integration only;
+original comparison and live replacement remain none.
+
+[Hardware replay and controls](slow-save-presentation-20261125/sprite-hardware01.json)
+match every word of64 captured blue-effect Worlds against same-binary batching
+disabled, reducing the first five Worlds' draw calls8608→1350. Consume CPU wall
+455.17→265.20ms is a bounded fixed-order observation including driver waits and
+cold preparation, not scanout or guaranteed live FPS. Software controls and
+explicit original-game smoke limitations are in the
+[task record](slow-save-presentation-20261125.md). Six saved skeleton deaths were
+observed separately; Bury is an inference from installed spell definitions.
+Historical shared-file validation retains its hashes and pending source drift.

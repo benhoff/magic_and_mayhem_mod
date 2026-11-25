@@ -26,6 +26,7 @@ struct SceneLimits {
     ResourceCacheLimits cache;
     bool cacheColourRectangles=false; // bounded owned pixel atlas, independent of resource IDs
     bool batchSmallColourRectangles=true; // ordered owned2x2 effects, without atlas uploads
+    bool batchSmallSprites=false; // owned <=32x32 masks/palettes through ordered pixel chains
     // Explicit offline colour-only policy. Sprite/effect resources remain RGB565.
     bool colourRgb555=false;
     bool batchDisplacements=true; // bounded ordered destination-coordinate composition
@@ -91,6 +92,7 @@ private:
     std::vector<SceneDraw> pending_;
     std::size_t cursor_=0;
     bool drawing_=false;
+    bool smallSpriteBatchActive_=false;
     std::optional<SceneUploadNeed> need_;
     bool supplied_=false;
     SceneUploadStats uploadStats_;
@@ -105,6 +107,7 @@ private:
     bool valid_=false;
     std::thread::id thread_;
     void checkThread() const;
+    bool drawSmallSprites(std::size_t,std::chrono::steady_clock::time_point);
     struct ColourTile {Image image;std::uint64_t age=0;};
     std::vector<ColourTile> colourTiles_;
     SurfaceId colourAtlas_=0,colourMask_=0;

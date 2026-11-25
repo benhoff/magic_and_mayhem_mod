@@ -166,6 +166,12 @@ void SceneRenderer::beginFrame(const std::vector<SceneDraw>& draws,SceneStart st
     if(start==SceneStart::background&&!background_)throw std::invalid_argument("Borrowed scene has no background");
     if(start==SceneStart::retainedCanvas&&!valid_)throw std::runtime_error("No complete native canvas to retain");
     for(const auto& draw:draws)validate(draw);
+    // Sparse scenes already benefit from the texture-copy batcher. Reserve
+    // pixel expansion for dense blended effects such as the Bury burst.
+    smallSpriteBatchActive_=limits_.batchSmallSprites&&std::count_if(draws.begin(),draws.end(),[](const auto& d){
+        return d.visible&&!d.additive&&!d.colourRectangle&&!d.rowEffect&&!d.wholeOpaqueRunClipping&&
+            (d.composite.mode==CompositeMode::half||d.composite.mode==CompositeMode::quarterSource||d.composite.mode==CompositeMode::quarterDestination);
+    })>=64;
     const auto ownerProfile=std::getenv("MNM_WORLD_OWNER_PROFILE");
     additiveProfile_={};additiveProfile_.enabled=ownerProfile&&std::strcmp(ownerProfile,"1")==0;
     // Admission errors preserve the previous completed frame. An execution error
@@ -331,6 +337,48 @@ bool SceneRenderer::drawDisplacements(std::size_t end,std::chrono::steady_clock:
     }
     renderer_.sampleDestination(canvas_,spans);cursor_=next;need_.reset();supplied_=false;return true;
 }
+bool SceneRenderer::drawSmallSprites(std::size_t end,std::chrono::steady_clock::time_point deadline){
+    if(!smallSpriteBatchActive_||!renderer_.canBatchSmallSprites())return false;
+    const auto before=cursor_;
+    std::vector<SmallColourDraw> writes;writes.reserve(4096);
+    const auto flush=[&]{if(!writes.empty()){renderer_.smallSpriteRects(canvas_,writes);writes.clear();}};
+    const auto append=[&](SmallColourDraw write){writes.push_back(std::move(write));if(writes.size()==4096)flush();};
+    while(cursor_<end&&(cursor_==before||std::chrono::steady_clock::now()<deadline)){
+        const auto& draw=pending_[cursor_];const auto mode=draw.composite.mode;
+        if(!draw.visible||draw.additive||draw.colourRectangle||draw.rowEffect||draw.wholeOpaqueRunClipping||
+           (mode!=CompositeMode::copy&&mode!=CompositeMode::half&&mode!=CompositeMode::quarterSource&&mode!=CompositeMode::quarterDestination))break;
+        const auto& resource=limits_.cache.residentOnly?resources_.resident(draw.resource):resources_.load(draw.resource);
+        const auto* sprite=std::get_if<assets::Sprite>(&resource.image);if(!sprite)break;
+        const auto& frame=sprite->frames.at(draw.frame);
+        if(!frame.width||!frame.height||frame.width>32||frame.height>32)break;
+        // Reuse the canonical source/palette/mask preparation. Only covered
+        // pixels become writes, including opaque palette index/word zero.
+        const auto source=prepareSpriteFrame(*sprite,draw.frame,draw.colours?&*draw.colours:nullptr);
+        const auto x=std::int64_t(draw.anchorX)-source.originX,y=std::int64_t(draw.anchorY)-source.originY;
+        const auto clip=draw.clip?draw.viewport.value_or(viewport_):viewport_;
+        const auto l=std::max(x,std::int64_t(clip.left)),t=std::max(y,std::int64_t(clip.top));
+        const auto r64=std::min(x+frame.width,std::int64_t(clip.right)),b64=std::min(y+frame.height,std::int64_t(clip.bottom));
+        if(l>=r64||t>=b64){++cursor_;continue;}
+        // Intersect in wide coordinates before narrowing extreme clipped anchors.
+        const int left=int(l),top=int(t),right=int(r64),bottom=int(b64);
+        const auto index=[&](int px,int py){return std::size_t(py-y)*frame.width+std::size_t(px-x);};
+        for(int py=top;py<bottom;py+=2)for(int px=left;px<right;px+=2){
+            const int r=std::min(px+2,right),b=std::min(py+2,bottom);
+            SmallColourDraw tile{{px,py,r,b},{},mode};bool covered=true;
+            for(int ty=py;ty<b;++ty)for(int tx=px;tx<r;++tx){const auto i=index(tx,ty);
+                covered=covered&&source.mask.pixels[i]!=0;tile.pixels[std::size_t(ty-py)*2+tx-px]=source.pixels.pixels[i];}
+            if(covered)append(tile);
+            else for(int ty=py;ty<b;++ty)for(int tx=px;tx<r;++tx){const auto i=index(tx,ty);
+                if(source.mask.pixels[i])append({{tx,ty,tx+1,ty+1},{source.pixels.pixels[i],0,0,0},mode});}
+        }
+        ++cursor_;
+    }
+    // The existing kernel retains input order for each destination pixel,
+    // including every integer rounding step across overlapping sprites.
+    flush();
+    if(cursor_!=before){need_.reset();supplied_=false;return true;}
+    return false;
+}
 bool SceneRenderer::drawNext(std::size_t budget){
     return drawNext(SceneBatchBudget{budget,std::numeric_limits<std::size_t>::max(),std::chrono::hours(1)});
 }
@@ -367,6 +415,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
                 }while(cursor_<end&&small.size()<512&&std::chrono::steady_clock::now()<deadline);
                 renderer_.smallColourRects(canvas_,small);need_.reset();supplied_=false;continue;
             }
+            if(drawSmallSprites(end,deadline))continue;
             if(draw.composite.mode==CompositeMode::displace&&drawDisplacements(end,deadline))continue;
             if(limits_.cache.preparedOnly){const auto req=request(draw);
                 if(req&&!cache_.ready(*req)){

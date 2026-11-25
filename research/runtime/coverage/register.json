@@ -192506,6 +192506,74 @@
         "Current-realm territory ownership is not historical mission completion. Earlier file timestamps already discarded by copies are unavailable.",
         "Historical shared-source evidence retains its original fingerprints and explicit source-drift limitations."
       ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Batch dense small-sprite effects with ordered native pixel chains",
+      "scope": "Native World opts into bounded batching of owned SPR frames at most 32x32 in scenes containing at least 64 visible half/quarter blend commands. Expand only covered source pixels using canonical native palette/mask preparation, preserve origins and clipping with wide-coordinate intersection, and execute copy/half/quarter-source/quarter-destination writes in exact per-destination-pixel input order through the existing integer colour-chain kernel. Pack at most 4096 owned 2x2 writes per direct-renderer submission; the existing colour API keeps its 512-write bound. Larger sprites, other effects, ordering barriers, sparse scenes and isolated rendering retain their established paths. Original source draw/import order, clocks, source credits, pixels and gameplay rules are unchanged. This is a native submission optimization, not a recovered timing equivalence or interpolation claim.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/slow-save-presentation-20261125.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "compat/legacy/canvas_world.cpp"
+      ],
+      "tests": [
+        "tests/small-sprite-batch-test.cpp",
+        "tests/small-sprite-capture-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tools/test-small-sprite-batch.py"
+      ],
+      "validation_dependencies": [
+        "renderer/scenes/CMakeLists.txt",
+        "compat/legacy/world-rolling/CMakeLists.txt",
+        "apps/qt-shell/CMakeLists.txt",
+        "tests/resource-fixtures.hpp",
+        "renderer/resources/resource_cache.cpp",
+        "renderer/resources/resource_cache.hpp",
+        "renderer/resources/sprite_atlas.cpp",
+        "renderer/resources/sprite_atlas.hpp",
+        "renderer/sprites/sprite.cpp",
+        "renderer/sprites/sprite.hpp",
+        "assets/sprite_loader.hpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_frame.cpp",
+        "compat/legacy/world_resources.cpp",
+        "tools/resident_capture.py",
+        "tools/test-native-campaign.py",
+        "tools/coverage_claims.py",
+        "tools/draft-coverage-claims.py",
+        "tools/check_inputs.py",
+        "tools/experiment_environment.py",
+        "tools/coverage_evidence.py",
+        "assets/sprite_loader.cpp"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "evidence": [
+        "NR.ordered-small-sprite-batches.software01-20261125",
+        "NR.ordered-small-sprite-batches.hardware01-20261125"
+      ],
+      "remaining_gaps": [
+        "Same-input native pixel comparison is independent of live event performance; no full original-destination, physics, full-game or scanout equivalence claim.",
+        "CPU wall includes driver and scheduling waits. Initial asset preparation and original callback/transport costs remain; no universal FPS or60distinct animation claim.",
+        "Historical shared renderer/hosting proofs retain their hashes and explicit source-drift boundaries."
+      ]
     }
   ],
   "evidence": [
@@ -442524,6 +442592,44 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.software01-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic ordered sprite, colour-kernel and scene regression controls on llvmpipe; no captured spell or hardware claim.",
+      "record": "research/runtime/slow-save-presentation-20261125/sprite-software01.json",
+      "sha256": "eed1b9cf1186ee9c717a0bf7e80236623ad5de68e4db42dffdf0629a1965c333",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.hardware01-20261125",
+      "kind": "native_integration",
+      "scope": "Apple M1 synthetic controls and 64 captured blue-effect Worlds, exact same-binary native-word baseline/candidate comparison, draw counts and CPU wall. No original destination, live frame rate or scanout equivalence.",
+      "record": "research/runtime/slow-save-presentation-20261125/sprite-hardware01.json",
+      "sha256": "4e63f82c0477ead35e50f674a686a07abb3a2a361f4c55b0c64c22a25a9204c3",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "classifications": [],
@@ -479091,6 +479197,40 @@
         "SAVEDETAIL24.controls05",
         "SAVEDETAIL24.controls06"
       ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.fixture",
+      "scope": "Actual GPU comparison with scalar and serial paths across indexed/direct sprites, owned palettes, opaque zero and transparent masks, clipped/extreme anchors, all four integer modes, overlap chains, larger-sprite/colour barriers, draw budgets, cache release and invalid batch atomic refusal. Existing colour and scene controls remain separate regressions.",
+      "level": "headless",
+      "behaviors": [
+        "NR.ordered-small-sprite-batches"
+      ],
+      "tests": [
+        "tests/small-sprite-batch-test.cpp",
+        "tests/small-sprite-capture-test.cpp",
+        "tests/small-colour-batch-test.cpp",
+        "tests/scene-renderer-test.cpp",
+        "tools/test-small-sprite-batch.py"
+      ],
+      "evidence": [
+        "NR.ordered-small-sprite-batches.software01-20261125",
+        "NR.ordered-small-sprite-batches.hardware01-20261125"
+      ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.captured-bury",
+      "scope": "Replay a contiguous 64-World source prefix from slow.sav around the saved blue mass-death/grave effect (Bury inferred from spell definitions), comparing every native output word with same-binary batching disabled. Measure submission counts and CPU wall outside diagnostic reads. Captured sources and source/asset identities are retained; no original destination oracle or live source-rate claim.",
+      "level": "headless",
+      "behaviors": [
+        "NR.ordered-small-sprite-batches"
+      ],
+      "tests": [
+        "tests/small-sprite-capture-test.cpp",
+        "tools/test-small-sprite-batch.py"
+      ],
+      "evidence": [
+        "NR.ordered-small-sprite-batches.hardware01-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -480918,8 +481058,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184.json",
-    "sha256": "65a98a120d00e097806e32e0c0b69deaf454f0cc7f54dd041e24477305d84184"
+    "path": "research/runtime/coverage/source-index-9be58c6c0171a8a0cbefe18ee7eb29448911e84cd754d7d21e92eb34eec91c33.json",
+    "sha256": "9be58c6c0171a8a0cbefe18ee7eb29448911e84cd754d7d21e92eb34eec91c33"
   },
   "evidence_applicability": [
     {
@@ -480964,7 +481104,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191.json",
-    "sha256": "c1ae37c60777b1c31ea2512b8ba777f533fd2c2c3e2fa4cdcc902498e8bb7191"
+    "path": "research/runtime/coverage/evidence-dependencies-74db20a736ba71be75206b31e38dc142ade370fe76f1f8e2d0dca57cef0eac49.json",
+    "sha256": "74db20a736ba71be75206b31e38dc142ade370fe76f1f8e2d0dca57cef0eac49"
   }
 }

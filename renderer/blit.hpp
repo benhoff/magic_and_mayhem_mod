@@ -164,10 +164,13 @@ public:
     // Preserve order; only disjoint writes share a frozen destination and draw.
     // At most512 writes, on fully defined RGB565/RGB555 storage. No readback.
     void smallColourRects(SurfaceId,const std::vector<SmallColourDraw>&);
+    // Direct-renderer sprite expansion: at most4096 owned2x2 writes.
+    void smallSpriteRects(SurfaceId,const std::vector<SmallColourDraw>&);
     // Direct GL only; isolated scenes retain existing serial protocol operations.
     // At most65536 sampled pixels in sorted disjoint row spans, submitted in
     // blocks of4096. Requires fully defined RGB565; validates before mutation.
     bool canBatchDestinationSamples() const;
+    bool canBatchSmallSprites() const;
     void sampleDestination(SurfaceId,const std::vector<DestinationSample>&);
     void additiveRect(SurfaceId destination,Rect,const std::array<std::uint16_t,3>& channels);
     // Surface2-style same-format native operation; see surface_copy.hpp for the bounded policy.
@@ -208,6 +211,7 @@ public:
     bool restorePlatformTargetForDeletion();
     static bool isolatedRecoveryEnabled();
 private:
+    void smallColourRectBatch(SurfaceId,const std::vector<SmallColourDraw>&,std::size_t,const char*);
     QByteArray saveIsolatedState();
     void loadIsolatedState(const QByteArray&);
     std::unique_ptr<IsolatedRenderer> isolated_;
