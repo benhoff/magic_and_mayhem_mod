@@ -32407,3 +32407,23 @@ no duplicate rows and mandatory detach footer. Strict prefix/recovery refusal
 and explicit A/B activation controls pass. Supporting SQLite payloads, actual
 tested programs, original checkpoint companions and failed captures remain in
 finite custody. See [checkpoint details](crowd-checkpoint.md).
+
+
+
+
+### Glanceable creature retreat feedback (2026-11-25)
+
+`HOST.creature-status-feedback` observes existing No-CD behavior11/substate2,6,7
+at the World scene boundary and adds amber split-shield retreat/escape badges,
+neutral return arrows, selected/badge-hover state labels and one650ms entry pulse.
+The V3 order/status packet retains exact image generation/session ownership and
+existing grouped lines; no fear-cause, command, AI, input or balance changes.
+[Bounded synthetic/viewport/worker result](creature-retreat-feedback-20261125.json)
+is separate from live sprite-head, full visibility/occlusion and fear-cause proof.
+Old V2 observer/frame evidence keeps its pinned sources and scope.
+
+Retreat feedback combined review against281c1149 preserves incoming configured
+Stop/checkpoint behavior and complete metadata records. The
+[combined bounded result](creature-retreat-feedback-combined-final-20261125.json) includes
+normal/fractional-DPI Qt forwarding controls, tiny-World omission and fresh
+order/status source fingerprints; it grants no new crowd/live-game equivalence.

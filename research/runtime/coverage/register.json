@@ -194455,12 +194455,13 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Selected creature active-order lines",
-      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version2 numeric ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim. Presentation coalesces each exact projected endpoint and order kind into one line and marker from the arithmetic center of its selected source positions, computed once per immutable snapshot before clipping/scaling. Single-source orders retain their own line; different endpoints or kinds retain distinct subgroup lines. V2 has no semantic target identity: coincident projected targets coalesce; nearby destinations are never guessed into one order.",
+      "scope": "Read-only pinned No-CD selected living owned actor move/attack/follow observations at scene World queue entry. Version3 numeric order/status ring binds projected endpoints to uint64 World generation and session nonce. Render-owner copies validated matching data at completed PRESENT into immutable host-owned metadata, retained with the completed image across ring reuse, stalled GUI, movie deferral and export backpressure; repeated presentations of the same World reuse that copy. GUI receives image/identity/order snapshot together and paints the owned values in the same OpenGL/raster pass without channel reads or wall-clock expiry. New missing/empty/unidentified/mismatched image or inactive menu/session clears/hides rather than borrowing another frame. Synthetic held-image/ring-overwrite/late-open/frame-change/session tests, real two-lease worker handoff, observer/peer controls and production builds only; no live captured-pixel, full visibility, pose/elevation, original projection/body equivalence, queued-chain or route claim. Presentation coalesces each exact projected endpoint and order kind into one line and marker from the arithmetic center of its selected source positions, computed once per immutable snapshot before clipping/scaling. Single-source orders retain their own line; different endpoints or kinds retain distinct subgroup lines. V2 has no semantic target identity: coincident projected targets coalesce; nearby destinations are never guessed into one order. V3 extends the same immutable packet with per-owned-actor retreat/escape/return status rows; grouped order line policy is unchanged. Badges, selected/hover text and a bounded single entry pulse are presentation only; no inferred Fear label or simulation writes.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/creature-order-lines.md",
-        "docs/native-player-launch.md"
+        "docs/native-player-launch.md",
+        "research/runtime/creature-status-feedback.md"
       ],
       "implementation": [
         "protocols/include/mnm/order_lines_v1.h",
@@ -194478,7 +194479,8 @@
         "runtime/scene/canvas_producers.c",
         "apps/qt-shell/order_lines_frame.hpp",
         "apps/qt-shell/native_render_worker.hpp",
-        "apps/qt-shell/native_render_worker.cpp"
+        "apps/qt-shell/native_render_worker.cpp",
+        "protocols/include/mnm/order_lines_v3.h"
       ],
       "tests": [
         "tests/order-lines-observation-test.c",
@@ -194505,7 +194507,18 @@
         "tests/native-render-worker-test.cpp",
         "apps/qt-shell/live_command_renderer.cpp",
         "apps/qt-shell/live_command_renderer.hpp",
-        "apps/qt-shell/live_command_session.hpp"
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/creature_hover.hpp",
+        "apps/qt-shell/rts_input_policy.hpp",
+        "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_state.hpp",
+        "apps/qt-shell/input_state.cpp",
+        "apps/qt-shell/window_host.hpp",
+        "apps/qt-shell/window_host.cpp",
+        "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/input_v2.h",
+        "tests/qt-input-test.cpp"
       ],
       "evidence": [
         "HOST.creature-order-lines.bounded-20261125",
@@ -194513,7 +194526,10 @@
         "HOST.creature-order-lines.delivery-20261125",
         "HOST.creature-order-lines.owned-frame-20261125",
         "HOST.creature-order-lines.owned-frame-combined-20261125",
-        "HOST.creature-order-lines.grouped-20261125"
+        "HOST.creature-order-lines.grouped-20261125",
+        "HOST.creature-status-feedback.bounded-20261125",
+        "HOST.creature-status-feedback.combined-initial-20261125",
+        "HOST.creature-status-feedback.combined-final-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194621,6 +194637,92 @@
         "Authoritative allocation generations/order serials and live command adapter remain unavailable.",
         "Moving attackers/targets, other layers, noncanonical maps and unsupported profiles are refused.",
         "Frozen routes and endpoint allocations do not schedule simultaneous movement or establish improvement."
+      ]
+    },
+    {
+      "id": "HOST.creature-status-feedback",
+      "subsystem": "native_input",
+      "kind": "native_policy",
+      "title": "Glanceable creature retreat and return feedback",
+      "scope": "Read-only pinned No-CD World-boundary observation of living owned actors with behavior11 and substate2(retreat),6(escape),7(return). V3 numeric order/status ring retains exact generation/session/canvas identity and before/after actor,substate,visibility,camera/context guards. Optional live visible target type is context, not proven fear cause. Immutable image-owned metadata draws amber broken-shield retreat/escape badges, neutral return arrows, one650ms gentle size pulse per observed slot/type/state entry, steady held-frame badge and selected/hover state text. Render-owner delivery and clip/scale/session guards remain; no input consumption or engine commands. Bounded synthetic observer, actual viewport/worker tests and production builds, not live pixel/pose/visibility or original-gameplay validation.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/creature-order-lines.md",
+        "docs/native-player-launch.md",
+        "research/runtime/creature-status-feedback.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/order_lines_v1.h",
+        "runtime/menu/order_lines.h",
+        "runtime/menu/campaign_world_observe.h",
+        "apps/qt-shell/order_lines_channel.hpp",
+        "apps/qt-shell/order_lines_overlay.hpp",
+        "apps/qt-shell/order_lines_overlay.cpp",
+        "apps/qt-shell/live_menu_session.hpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/qt-shell/main.cpp",
+        "protocols/include/mnm/order_lines_v2.h",
+        "runtime/scene/order_lines_frame.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/canvas_producers.c",
+        "apps/qt-shell/order_lines_frame.hpp",
+        "apps/qt-shell/native_render_worker.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "protocols/include/mnm/order_lines_v3.h"
+      ],
+      "tests": [
+        "tests/order-lines-observation-test.c",
+        "tests/order-lines-test.cpp",
+        "tools/test-order-lines.py",
+        "tests/order-lines-frame-peer-test.c",
+        "tests/native-frame-export-retry-test.cpp"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py",
+        "apps/qt-shell/gl_viewport.hpp",
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tests/idle-creatures-test.cpp",
+        "tests/menu-startup-resources-test.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/qt-shell/native_render_target.hpp",
+        "tools/build-scene-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tests/native-render-worker-test.cpp",
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/creature_hover.hpp",
+        "apps/qt-shell/rts_input_policy.hpp",
+        "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_state.hpp",
+        "apps/qt-shell/input_state.cpp",
+        "apps/qt-shell/window_host.hpp",
+        "apps/qt-shell/window_host.cpp",
+        "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/input_v2.h",
+        "tests/qt-input-test.cpp"
+      ],
+      "evidence": [
+        "HOST.creature-status-feedback.bounded-20261125",
+        "HOST.creature-status-feedback.combined-initial-20261125",
+        "HOST.creature-status-feedback.combined-final-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "No live original-game retreat/escape/return playtest or sprite-head/occlusion validation. Cause history is not observed: no Afraid label and no claim every retreat is fear. State-entry pulse uses observed slot/type/state and session, not an allocation-generation hook; same-type slot reuse between observations can omit a new pulse. Status absence on a new unidentified/missing frame hides rather than borrowing prior pixels. Existing projection/fine-domain/visibility limits retained."
       ]
     }
   ],
@@ -447032,6 +447134,75 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "HOST.creature-status-feedback.bounded-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only. V3 all-owned retreat/escape/return observations, malformed/reserved/old-version refusal, coherent substate change rejection, max256 statuses, badge geometry/color, selected/hover reason labels without inferred fear, single650ms pulse then steady held-frame badge, source ring overwrite, camera/identity changes and next missing-frame clearing; same-image status handoff through two-lease worker.",
+      "record": "research/runtime/creature-retreat-feedback-20261125.json",
+      "sha256": "b3259ff8bccd803e54d4968aeece700c765f0c1aa00c6d127f34f8bb2f8f1c6c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.creature-status-feedback.combined-initial-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only. V3 all-owned retreat/escape/return observations, malformed/reserved/old-version refusal, coherent substate change rejection, max256 statuses, badge geometry/color, selected/hover reason labels without inferred fear, single650ms pulse then steady held-frame badge, source ring overwrite, camera/identity changes and next missing-frame clearing; same-image status handoff through two-lease worker.",
+      "record": "research/runtime/creature-retreat-feedback-combined-20261125.json",
+      "sha256": "dbbe48874bb8f191cde74e9c03019738e26dafc7979ae20ce9f4710c280f41db",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "HOST.creature-status-feedback.combined-final-20261125",
+      "kind": "native_integration",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only. V3 all-owned retreat/escape/return observations, malformed/reserved/old-version refusal, coherent substate change rejection, max256 statuses, badge geometry/color, selected/hover reason labels without inferred fear, single650ms pulse then steady held-frame badge, source ring overwrite, camera/identity changes and next missing-frame clearing; same-image status handoff through two-lease worker.",
+      "record": "research/runtime/creature-retreat-feedback-combined-final-20261125.json",
+      "sha256": "586e7071d7e66cf9fed9f8c8604ac46f24afd126c6405ffeba1f48df35f132b0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -483840,9 +484011,10 @@
     {
       "id": "hosting.creature-order-lines",
       "level": "preview",
-      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only.",
+      "scope": "Synthetic immutable frame-owned order metadata: held images retain identical lines past prior250ms expiry, source ring overwrite/closure and repeated PRESENT; late read-only channel opening; next image/session/missing/empty/mismatched data cannot inherit prior lines. Actual two-lease worker GUI handoff associates owned metadata with queued image and clears on next untagged image. Four OpenGL/raster and normal/fractional-DPI viewport variants plus worker/idle/startup, observer/peer controls and native/Menu/Scene builds. No live captured-pixel or original-game equivalence validation. Actual painted shared move/attack/follow center rays with individual rays absent, split destinations, mixed kinds, all256 selected rows, iteration-order invariance, offscreen centers, single-selection restoration and empty-snapshot/selection clearing; exact projected endpoint grouping only. V3 all-owned retreat/escape/return observations, malformed/reserved/old-version refusal, coherent substate change rejection, max256 statuses, badge geometry/color, selected/hover reason labels without inferred fear, single650ms pulse then steady held-frame badge, source ring overwrite, camera/identity changes and next missing-frame clearing; same-image status handoff through two-lease worker.",
       "behaviors": [
-        "HOST.creature-order-lines"
+        "HOST.creature-order-lines",
+        "HOST.creature-status-feedback"
       ],
       "tests": [
         "tests/order-lines-observation-test.c",
@@ -483857,7 +484029,10 @@
         "HOST.creature-order-lines.delivery-20261125",
         "HOST.creature-order-lines.owned-frame-20261125",
         "HOST.creature-order-lines.owned-frame-combined-20261125",
-        "HOST.creature-order-lines.grouped-20261125"
+        "HOST.creature-order-lines.grouped-20261125",
+        "HOST.creature-status-feedback.bounded-20261125",
+        "HOST.creature-status-feedback.combined-initial-20261125",
+        "HOST.creature-status-feedback.combined-final-20261125"
       ]
     },
     {
@@ -485737,8 +485912,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c.json",
-    "sha256": "a38774509fd451367e7af2d593c45cd01916122bfc683541a0e4128bd724079c"
+    "path": "research/runtime/coverage/source-index-9f7fc35f56c775b856ac7920a84d6c601bcda2c02c45ca30767328a25a987e67.json",
+    "sha256": "9f7fc35f56c775b856ac7920a84d6c601bcda2c02c45ca30767328a25a987e67"
   },
   "evidence_applicability": [
     {
@@ -485783,7 +485958,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b.json",
-    "sha256": "cac39b7e2aa73cab4c7d76d150525b020f39bd21435f5d8df41049ea3847598b"
+    "path": "research/runtime/coverage/evidence-dependencies-1ebdaff5a1f9f02c814e09e2a54bf23c8d418e9a678149025417d7146bbaf43e.json",
+    "sha256": "1ebdaff5a1f9f02c814e09e2a54bf23c8d418e9a678149025417d7146bbaf43e"
   }
 }
