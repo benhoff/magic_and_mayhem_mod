@@ -1284,8 +1284,15 @@ void GlBlitter::colourRect(SurfaceId destination,const Image& pixels,Rect source
     }catch(...){if(mask)destroy(mask);if(colour)destroy(colour);throw;}
 }
 void GlBlitter::smallColourRects(SurfaceId destination,const std::vector<SmallColourDraw>& writes){
-    DiagnosticCall diagnostic(__func__,{std::uint64_t(destination),std::uint64_t(writes.size())});
-    if(writes.size()>512)throw std::invalid_argument("Small colour write budget exceeded");
+    smallColourRectBatch(destination,writes,512,__func__);
+}
+void GlBlitter::smallSpriteRects(SurfaceId destination,const std::vector<SmallColourDraw>& writes){
+    if(isolated_)throw std::invalid_argument("Small sprite batches require direct rendering");
+    smallColourRectBatch(destination,writes,4096,__func__);
+}
+void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<SmallColourDraw>& writes,std::size_t limit,const char* operation){
+    DiagnosticCall diagnostic(operation,{std::uint64_t(destination),std::uint64_t(writes.size())});
+    if(writes.size()>limit)throw std::invalid_argument("Small colour write budget exceeded");
     // Validate the complete input before any pixel mutation, including the
     // isolated fallback. Never sample undefined destination words.
     const auto size=dimensions(destination);
@@ -1321,7 +1328,8 @@ void GlBlitter::smallColourRects(SurfaceId destination,const std::vector<SmallCo
     // These blends read only their own destination pixel. Partition into pixel
     // chains, retaining the exact input order within each chain. Unlike a shared
     // snapshot per nonoverlapping group, one snapshot now also handles overlaps.
-    // At most 512 writes * 4 pixels; no destination readback or colour folding.
+    // The colour API retains512 writes; sprite expansion permits4096*4
+    // pixels. No destination readback or colour folding.
     struct Operation {int pixel;GLuint packed;};
     std::vector<Operation> operations;operations.reserve(writes.size()*4);
     auto area=writes.front().destination;
@@ -1359,6 +1367,7 @@ void GlBlitter::smallColourRects(SurfaceId destination,const std::vector<SmallCo
     g.glDrawArraysInstanced(GL_TRIANGLES,0,6,GLsizei(instances.size()));
     ++p.counters.drawCalls;p.counters.drawInstances+=instances.size();p.counters.copies+=writes.size();p.check();
 }
+bool GlBlitter::canBatchSmallSprites() const {return !isolated_;}
 bool GlBlitter::canBatchDestinationSamples() const {
     if(isolated_)return false;
     // Many short spans help the hardware driver but cost more than ordinary

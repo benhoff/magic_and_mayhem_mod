@@ -194,6 +194,8 @@ void CanvasWorld::beginResident(const CanvasProducer &c,render::SurfaceId native
     limits.cacheColourRectangles=!baseline||std::strcmp(baseline,"1")!=0;
     const auto smallBaseline=std::getenv("MNM_WORLD_SMALL_COLOUR_BASELINE");
     limits.batchSmallColourRectangles=!smallBaseline||std::strcmp(smallBaseline,"1")!=0;
+    const auto spriteBaseline=std::getenv("MNM_WORLD_SMALL_SPRITE_BASELINE");
+    limits.batchSmallSprites=!spriteBaseline||std::strcmp(spriteBaseline,"1")!=0;
     const auto additiveBaseline=std::getenv("MNM_WORLD_ADDITIVE_BATCH_BASELINE");
     limits.batchAdditiveSprites=!additiveBaseline||std::strcmp(additiveBaseline,"1")!=0;
     limits.maxAdditiveSprites=512;
@@ -238,6 +240,8 @@ void CanvasWorld::beginFrame(const CanvasProducer &c,
     limits.cacheColourRectangles=!baseline||std::strcmp(baseline,"1")!=0;
     const auto smallBaseline=std::getenv("MNM_WORLD_SMALL_COLOUR_BASELINE");
     limits.batchSmallColourRectangles=!smallBaseline||std::strcmp(smallBaseline,"1")!=0;
+    const auto spriteBaseline=std::getenv("MNM_WORLD_SMALL_SPRITE_BASELINE");
+    limits.batchSmallSprites=!spriteBaseline||std::strcmp(spriteBaseline,"1")!=0;
     const auto additiveBaseline=std::getenv("MNM_WORLD_ADDITIVE_BATCH_BASELINE");
     limits.batchAdditiveSprites=!additiveBaseline||std::strcmp(additiveBaseline,"1")!=0;
     limits.maxAdditiveSprites=512;
