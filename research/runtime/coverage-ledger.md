@@ -33318,3 +33318,24 @@ Both ran with native yielding disabled. The cause of the earlier solo
 leg's different result, object instance eligibility and any gameplay
 policy change remain open.
 [Retained traces, private probe and original branches](goal-departure-analysis-20261126.json)
+
+### Interruption fences for combat route application (2026-11-26)
+
+CAPPLY.interruptions-20261126 checks one-use combat route offers against
+the current attack order, actor and target generations, World identity,
+poses, and exact provider-input revision. Pending commands and changed
+inputs retire the old offer before the original route CALL. The
+native and sanitizer controls replay actual accepted Stop and reattack
+identity events and the authored crossing-cell revisions. The i386
+fixture exercises exact legacy forwarding and one guarded substitution.
+The original engine owns already accepted movement, and live dynamic
+pursuit and normal-play enablement remain separate.
+[Route interruption method](combat-route-interruptions.md) ·
+[Executed controls](combat-route-interruption-controls02-20261126.json)
+
+The [interruption comparison](combat-route-interruption-comparison-20261126.json)
+pairs the prior original Stop and reattack observation with a fresh private
+rehearsal. A held proposal from attack 6 was cleared by real Stop move 11.
+After reattack 19 the original combat CALL received all five original
+arguments and returned ready. Reload, death, and peer occupancy are
+covered by the scoped controls above.

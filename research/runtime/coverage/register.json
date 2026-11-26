@@ -198305,6 +198305,47 @@
       "remaining_gaps": [
         "Live timing covers one Wine/FEX host and an ordinary saved battle. Queue traversal and callback cost are outside the optimization. Broader tail and cadence improvements remain unqualified."
       ]
+    },
+    {
+      "id": "NP.combat-route-interruptions",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Interruption fences for applying a certified combat route",
+      "scope": "Single owning-thread application of a certified route at the original combat request. Observed epoch, actor/target generations, accepted order, both poses, and the exact provider input revision bind one use. Pending commands, lifecycle, changed geometry and unknown samples clear old offers. Original arguments forward unchanged on refusal.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-route-interruptions.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/route_application.h"
+      ],
+      "tests": [
+        "tests/combat-route-interruptions-test.c",
+        "tools/test-combat-route-interruptions.py"
+      ],
+      "validation_dependencies": [
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/decision_entry.S",
+        "tests/combat-decision-abi.S",
+        "tools/combat_live.py",
+        "tools/combat_trace.py"
+      ],
+      "evidence": [
+        "CAPPLY.interruptions-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Actual World adapter must publish and recheck a complete semantic observation.",
+        "The policy replaces CALL arguments only. Handling already-installed routes remains with the original engine.",
+        "Live interruption during native route application, qualified moving enemies and peer crossings, production enabling, and group travel coexistence remain open."
+      ]
     }
   ],
   "evidence": [
@@ -454537,6 +454578,37 @@
           "equals": 61
         }
       ]
+    },
+    {
+      "id": "CAPPLY.interruptions-20261126",
+      "kind": "native_integration",
+      "scope": "Single owning-thread application of a certified route at the original combat request. Observed epoch, actor/target generations, accepted order, both poses, and the exact provider input revision bind one use. Pending commands, lifecycle, changed geometry and unknown samples clear old offers. Original arguments forward unchanged on refusal.",
+      "record": "research/runtime/combat-route-interruption-controls02-20261126.json",
+      "sha256": "b12fffe719eb435a0a4b5017b0bee546bc4babbd6e708e7dfa4dbf7e0dd10814",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/i386_requests",
+          "equals": 3
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -491962,6 +492034,21 @@
         "CROWD.goal-departure-solo-20261126",
         "CROWD.goal-departure-analysis-20261126"
       ]
+    },
+    {
+      "id": "combat.route-interruption-controls",
+      "level": "headless",
+      "scope": "Single owning-thread application of a certified route at the original combat request. Observed epoch, actor/target generations, accepted order, both poses, and the exact provider input revision bind one use. Pending commands, lifecycle, changed geometry and unknown samples clear old offers. Original arguments forward unchanged on refusal.",
+      "behaviors": [
+        "NP.combat-route-interruptions"
+      ],
+      "tests": [
+        "tests/combat-route-interruptions-test.c",
+        "tools/test-combat-route-interruptions.py"
+      ],
+      "evidence": [
+        "CAPPLY.interruptions-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -493789,8 +493876,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d0e1a2abdab6f06480747f4fdb2967658847b1971a058842c64d07fa5e41c1d0.json",
-    "sha256": "d0e1a2abdab6f06480747f4fdb2967658847b1971a058842c64d07fa5e41c1d0"
+    "path": "research/runtime/coverage/source-index-0e29d9893789ee28728fe6f1c88a562bd55c700c40eb83a2d002f2f16441a73e.json",
+    "sha256": "0e29d9893789ee28728fe6f1c88a562bd55c700c40eb83a2d002f2f16441a73e"
   },
   "evidence_applicability": [
     {
@@ -493835,7 +493922,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2b62f1df89920a7ad8e583dbae656d68a006e38a3f163a6153a823c21ec6da00.json",
-    "sha256": "2b62f1df89920a7ad8e583dbae656d68a006e38a3f163a6153a823c21ec6da00"
+    "path": "research/runtime/coverage/evidence-dependencies-14f36384564789c588eb3b9cc0917dd42fd1ee996dfefa1631aea21f4106fe00.json",
+    "sha256": "14f36384564789c588eb3b9cc0917dd42fd1ee996dfefa1631aea21f4106fe00"
   }
 }
