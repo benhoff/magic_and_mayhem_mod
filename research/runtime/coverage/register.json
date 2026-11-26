@@ -57530,7 +57530,10 @@
         "NS26.autonomy-initial-original",
         "NS26.autonomy-initial-native",
         "NS26.autonomy-original",
-        "NS26.autonomy-native"
+        "NS26.autonomy-native",
+        "CROWD.goal-departure-opposing-20261126",
+        "CROWD.goal-departure-solo-20261126",
+        "CROWD.goal-departure-analysis-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -57636,7 +57639,10 @@
         "NS26.autonomy-initial-original",
         "NS26.autonomy-initial-native",
         "NS26.autonomy-original",
-        "NS26.autonomy-native"
+        "NS26.autonomy-native",
+        "CROWD.goal-departure-opposing-20261126",
+        "CROWD.goal-departure-solo-20261126",
+        "CROWD.goal-departure-analysis-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -192907,7 +192913,10 @@
         "NAVACTIVE.matrix01-20261125",
         "NAVACTIVE.analysis-20261125",
         "NAVPACE.combined-native-20261126",
-        "NAVPACE.combined-queue-native-20261126"
+        "NAVPACE.combined-queue-native-20261126",
+        "CROWD.goal-departure-opposing-20261126",
+        "CROWD.goal-departure-solo-20261126",
+        "CROWD.goal-departure-analysis-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -454262,6 +454271,272 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.goal-departure-opposing-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh No-CD opposing replay with a private single-slot probe records the original substate-9 entry and next-tick destination change.",
+      "record": "research/runtime/goal-departure-opposing-20261126.json",
+      "sha256": "02b86291dd1f6bd1cfc1e91f146e7a411aeec36206ecad9059dc88200db150d5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/goal_transition_complete",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/yielding",
+          "equals": false
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/campaign_world_observe.h": "runtime/menu/campaign_world_observe.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-menu-observer.py": "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
+      }
+    },
+    {
+      "id": "CROWD.goal-departure-solo-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh No-CD solo southbound replay with the crocodile parked reproduces the same substate-9 entry and destination change. The final expected-hold assertion failed after the capture window because the actor left its goal.",
+      "record": "research/runtime/goal-departure-solo-20261126.json",
+      "sha256": "fad7501bf7b4a292719807264f98ca10bf73921db840da12311dc09c56fdbddd",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/goal_transition_complete",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/yielding",
+          "equals": false
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/campaign_world_observe.h": "runtime/menu/campaign_world_observe.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-menu-observer.py": "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
+      }
+    },
+    {
+      "id": "CROWD.goal-departure-analysis-20261126",
+      "kind": "static",
+      "scope": "Verified exact retained source archives, ordinary inputs, pinned original selected branch and two normally detached traces. The original kind-61 world-object selector updates the chosen cell and original substate 9 routes to it the following tick. Earlier warm solo difference and object-instance eligibility remain open.",
+      "record": "research/runtime/goal-departure-analysis-20261126.json",
+      "sha256": "21edaa96bf02a43045bffcd47ed86efd136a608ae7f614497e987bf78610ffdf",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_coarse_starts",
+          "equals": true
+        },
+        {
+          "pointer": "/original_world_object_pursuit_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/native_yielding_enabled",
+          "equals": false
+        },
+        {
+          "pointer": "/solo_departure_observed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_selector",
+          "equals": 5364528
+        },
+        {
+          "pointer": "/object_kind",
+          "equals": 61
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -491668,6 +491943,25 @@
         "WCRC.baseline-close-20261126",
         "WCRC.comparison-20261126"
       ]
+    },
+    {
+      "id": "navigation.crowd-goal-departure-observation",
+      "level": "live_observation",
+      "scope": "Private observation of the original No-CD post-arrival world-object pursuit branch for zombie 20. Matching fresh starts reproduce it with opposing traffic and with the crocodile parked. Specific eligibility and mitigation remain open.",
+      "behaviors": [
+        "HOST.crowd-navigation",
+        "AI.autonomy-controller",
+        "AI.autonomous-behaviors"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/creature-autonomy-test.cpp"
+      ],
+      "evidence": [
+        "CROWD.goal-departure-opposing-20261126",
+        "CROWD.goal-departure-solo-20261126",
+        "CROWD.goal-departure-analysis-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -493541,7 +493835,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-822494e78109ebe2c55064abd757327a8264262c15f25e1fe1e0174129f268d1.json",
-    "sha256": "822494e78109ebe2c55064abd757327a8264262c15f25e1fe1e0174129f268d1"
+    "path": "research/runtime/coverage/evidence-dependencies-2b62f1df89920a7ad8e583dbae656d68a006e38a3f163a6153a823c21ec6da00.json",
+    "sha256": "2b62f1df89920a7ad8e583dbae656d68a006e38a3f163a6153a823c21ec6da00"
   }
 }

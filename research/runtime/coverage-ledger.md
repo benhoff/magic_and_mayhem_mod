@@ -33304,3 +33304,17 @@ pack and checksum CPU averaged 1.38 / 0.72 / 1.74 ms per World. Other stage
 and cadence measures varied between the serial launches. The evidence
 supports the packing-stage reduction on this route. [Method and linked
 captures](world-queue-attribution.md#pe32-source-checksum)
+
+### Original post-arrival world-object pursuit (2026-11-26)
+
+An opt-in private single-slot probe traced zombie 20 after the temple
+crossing. The original world-object selector `51db30` selected
+`(19,42,5)` and the controller called `51c3a0` for substate 9 from
+`518592`. The zombie was idle at its ordered goal with home set to
+that same cell when the call entered. Its movement destination changed
+to the chosen cell on the following World tick. An independent fresh
+solo replay reproduced the same transition with the crocodile parked.
+Both ran with native yielding disabled. The cause of the earlier solo
+leg's different result, object instance eligibility and any gameplay
+policy change remain open.
+[Retained traces, private probe and original branches](goal-departure-analysis-20261126.json)

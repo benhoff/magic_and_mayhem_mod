@@ -161,3 +161,41 @@ valid captures use the established route and gameplay observers.
 [Setup attempt 1](opposition-off-20261126.json) ·
 [Setup attempt 2](opposition-off02-20261126.json) ·
 [Startup refusal](opposition-calibrate-refused-20261126.json)
+
+## Why zombie 20 leaves its goal
+
+In two fresh restores, zombie 20 reached `(22,45,4)`, became idle, and
+then pursued a world object at `(19,42,5)`. The same transition
+occurred with the crocodile moving north and with it parked. Both
+replays used the same southbound inputs, coarse starting cells and
+test binaries with native yielding disabled.
+
+At original World tick 17681, the probe recorded the entry to
+`0x51c3a0` with substate 9 and return address `0x518597`. The actor
+was idle at the ordered cell, its movement destination and home were
+both `(22,45,4)`, and its chosen destination was already `(19,42,5)`.
+The pinned original controller calls selector `0x51db30`, tests its
+success, then requests substate 9 at `0x518592`. The selector admits
+kind-61 world objects and publishes the chosen cell. The World return
+at tick 17681 shows behavior 11 and substate 9. At tick 17682 the
+movement destination is the chosen cell, with home still at the old
+goal. The zombie ends idle at the dais.
+[Original branches, state rows and source provenance](goal-departure-analysis-20261126.json)
+
+The fresh solo control expected the zombie to stay at its goal and
+reported an endpoint mismatch after the complete measurement. The
+earlier solo leg held its goal after the crocodile had made a round
+trip. Which condition made that earlier leg differ remains
+unresolved. The probe observes the chosen cell and original branch.
+The identity of the specific world object and its eligibility inputs
+remain unobserved.
+[Opposing replay](goal-departure-opposing-20261126.json) ·
+[Fresh solo replay](goal-departure-solo-20261126.json)
+
+The analysis includes the exact disposable probe patch and source
+archives. Apply the patch in an owned checkout and replay the retained
+controllers with `tools/test-crowd-navigation-live.py --arm spread
+--goal-transition-slot 20` and the usual seed, host and output flags.
+The optional observer records one actor and preserves original
+arguments and control flow. A complete detach footer is required for
+the result.
