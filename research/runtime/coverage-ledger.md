@@ -33580,3 +33580,28 @@ native worker checks exact standing, reach, complete path and peer pins.
 The original engine owns the route call and its fallback. Fresh ordinary
 input installed one route and four same-goal refreshes before the attacker
 reached its planned cell. [Route refresh scope](combat-approach-stability.md)
+
+### Timing the held-blocker fix (2026-11-26)
+
+The four-arm hold comparison used staged binaries from `a28c5c3d2` on the
+fixed 12-creature route. Both settings kept idle yielding and full controls
+enabled. Each accepted arm verified the same save, Wine template settings,
+host binary, staged game images and input script. The qualified route
+requires all eight original group Moves.
+
+| Pair | Hold off Hz | Hold on Hz | Added CPU outside pacer per World update | Mean update interval change |
+| --- | ---: | ---: | ---: | ---: |
+| On then off | 19.74 | 19.65 | +2.20 ms | +0.46% |
+| Off then on | 20.00 | 20.00 | -0.87 ms | +0.00% |
+
+The first pair missed the 1 ms outside-pacer CPU budget. The hold-off CPU means
+differed by 1.64 ms per update. The 0.50 ms repeatability limit was exceeded.
+The incremental hold timing comparison did not qualify for rollout.
+
+The separate temple profile recorded the genuine held-blocker sidestep on
+update 5 of the marker window. The navigation callback body took 0.781 ms on
+that update. The original blocker walked to the side cell and settled before
+the crocodile passed. The callback measurement includes all navigation work in
+that call. This diagnostic used the input and gameplay observers and supplies
+no isolated added-cost or army-scale timing claim.
+[Matched timing and crossing analysis](held-blocker-timing-review-20261126.json)

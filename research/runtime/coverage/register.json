@@ -193847,7 +193847,8 @@
         "CROWD.held-blocker-route-diagnostic-20261126",
         "CROWD.held-blocker-combined-20261126",
         "CROWD.held-blocker-approach-final-20261126",
-        "CROWD.held-blocker-analysis-20261126"
+        "CROWD.held-blocker-analysis-20261126",
+        "CROWD.held-blocker-timing-temple-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -196031,7 +196032,13 @@
         "NAVPACE.combined-native-20261126",
         "NAVPACE.combined-queue-native-20261126",
         "CROWD.completed-move-default-rollout-review-20261126",
-        "CROWD.hold-command-review-20261126"
+        "CROWD.hold-command-review-20261126",
+        "CROWD.held-blocker-timing-active-on-20261126",
+        "CROWD.held-blocker-timing-active-off-20261126",
+        "CROWD.held-blocker-timing-active-off-repeat-20261126",
+        "CROWD.held-blocker-timing-active-on-repeat-20261126",
+        "CROWD.held-blocker-timing-temple-20261126",
+        "CROWD.held-blocker-timing-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -197165,7 +197172,13 @@
         "NAVPACE.block05-20261126",
         "NAVPACE.checks02-20261126",
         "NAVPACE.combined-native-20261126",
-        "NAVPACE.combined-queue-native-20261126"
+        "NAVPACE.combined-queue-native-20261126",
+        "CROWD.held-blocker-timing-active-on-20261126",
+        "CROWD.held-blocker-timing-active-off-20261126",
+        "CROWD.held-blocker-timing-active-off-repeat-20261126",
+        "CROWD.held-blocker-timing-active-on-repeat-20261126",
+        "CROWD.held-blocker-timing-temple-20261126",
+        "CROWD.held-blocker-timing-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -198598,7 +198611,13 @@
         "CROWD.hold-command-final-checked-20261126",
         "CROWD.hold-command-final-crossing-20261126",
         "CROWD.hold-command-review-20261126",
-        "CROWD.held-blocker-analysis-20261126"
+        "CROWD.held-blocker-analysis-20261126",
+        "CROWD.held-blocker-timing-active-on-20261126",
+        "CROWD.held-blocker-timing-active-off-20261126",
+        "CROWD.held-blocker-timing-active-off-repeat-20261126",
+        "CROWD.held-blocker-timing-active-on-repeat-20261126",
+        "CROWD.held-blocker-timing-temple-20261126",
+        "CROWD.held-blocker-timing-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -457050,6 +457069,142 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-active-on-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-timing-active-on-20261126.json",
+      "sha256": "b30177fc20525aa64a65fc89c2b8e734a79388ee7ae7ffde3832b8dac6ac876a",
+      "sources_pointer": "/sources",
+      "scope": "Exact fixed twelve-creature campaign shuttle, full controls and idle yielding enabled. Uses the selected hold activation and original QPC/CPU span evidence. Route, configuration and binary identities are compared in the rollout review.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-active-off-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-timing-active-off-20261126.json",
+      "sha256": "5ab4c257cdccffbd098989fe26bb71afea24cfa3983e25a16aef831f5d60e3c4",
+      "sources_pointer": "/sources",
+      "scope": "Exact fixed twelve-creature campaign shuttle, full controls and idle yielding enabled. Uses the selected hold activation and original QPC/CPU span evidence. Route, configuration and binary identities are compared in the rollout review.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-active-off-repeat-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-timing-active-off-repeat-20261126.json",
+      "sha256": "b68343b85d11e8371cf6cd485da97427e8b44eca9158c996c0e14e200b612fcc",
+      "sources_pointer": "/sources",
+      "scope": "Exact fixed twelve-creature campaign shuttle, full controls and idle yielding enabled. Uses the selected hold activation and original QPC/CPU span evidence. Route, configuration and binary identities are compared in the rollout review.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-active-on-repeat-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-timing-active-on-repeat-20261126.json",
+      "sha256": "de0af035b1dddbaec6ee664105e8b4ede09d37cb299beab941a697e7d808c4cf",
+      "sources_pointer": "/sources",
+      "scope": "Exact fixed twelve-creature campaign shuttle, full controls and idle yielding enabled. Uses the selected hold activation and original QPC/CPU span evidence. Route, configuration and binary identities are compared in the rollout review.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-temple-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-timing-temple-20261126.json",
+      "sha256": "d9948ee58b155e0d50e6aab680e0179469543f633bb4f41708133ab9100d73ad",
+      "sources_pointer": "/sources",
+      "scope": "Independent profiled temple crossing using full controls, input trace and passive original pose observer. Retain the recorded capture or its refusal. Only a joined real sidestep provides a callback-duration witness.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-timing-review-20261126",
+      "kind": "static",
+      "record": "research/runtime/held-blocker-timing-review-20261126.json",
+      "sha256": "56c737491e80bda349d911d82449b94e0e7dd5f20ee053503d74a2b04b4ae919",
+      "sources_pointer": "/sources",
+      "scope": "Exact four-arm counterbalanced hold cost comparison on the original twelve-creature route. Retains both successful and failed budget outcomes. Separate single sidestep callback diagnostic. No general or army-scale performance credit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/hold_timing_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/temple_callback_observed",
+          "equals": true
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -494748,6 +494903,29 @@
       "evidence": [
         "CSTABLE.ordinary-continuation-20261126"
       ]
+    },
+    {
+      "id": "navigation.held-blocker-timing",
+      "level": "live_observation",
+      "scope": "A counterbalanced four-arm hold timing comparison with yielding enabled, 12 sampled creatures, eight ordinary commands and matched binary/source/template/host identity. Separate temple diagnostic seeks one verified completed sidestep and matching callback sample. Retains exact negative checks. No general congestion or scale claim.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.crowd-completed-move-hold",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py"
+      ],
+      "evidence": [
+        "CROWD.held-blocker-timing-active-on-20261126",
+        "CROWD.held-blocker-timing-active-off-20261126",
+        "CROWD.held-blocker-timing-active-off-repeat-20261126",
+        "CROWD.held-blocker-timing-active-on-repeat-20261126",
+        "CROWD.held-blocker-timing-temple-20261126",
+        "CROWD.held-blocker-timing-review-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -496621,7 +496799,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2f86f2d6d894f6604865e972335f03b1f56c4ccd3c823f2a13817b9beaa543a4.json",
-    "sha256": "2f86f2d6d894f6604865e972335f03b1f56c4ccd3c823f2a13817b9beaa543a4"
+    "path": "research/runtime/coverage/evidence-dependencies-ff4c80d96aa5468a0a964d38f0f0b111d48f71dd00f3734fe6ed2d87b0042f39.json",
+    "sha256": "ff4c80d96aa5468a0a964d38f0f0b111d48f71dd00f3734fe6ed2d87b0042f39"
   }
 }
