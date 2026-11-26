@@ -33280,3 +33280,16 @@ departure is repeatable in this fixture. Its cause, sustained
 blocking recovery and active-yield interruption remain open.
 [Replay instructions](crowd-checkpoint.md) ·
 [Retained comparison](opposition-analysis-20261126.json)
+
+
+
+### Guarded pacer sleep and late arrivals (2026-11-26)
+
+The 5 ms wait candidate takes at most one sleep per original 50 ms update.
+It temporarily polls under repeated late arrivals and falls back to polling
+for the session if three of 32 wakes cross the game deadline. The v2 clock
+observations separate late arrivals from late wakes. The two guarded
+saved-battle comparisons saved 2.96 and 3.46 ms of mean pacer CPU per update.
+One comparison improved the over-51-ms share and the reversed one regressed
+it. None of their marked-window sleeps woke after the deadline. Polling
+remains the default. [Method, captures and limits](pacer-deadline-wait.md)

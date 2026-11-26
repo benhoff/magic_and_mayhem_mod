@@ -31,6 +31,7 @@ static u32 pacer_read(u32 caller,int active){
 #ifndef MNM_PACER_POLICY_TEST
 #include "pacer_deadline.h"
 static u32 *pacer_deadline_control;
+static PacerDeadline pacer_deadline_state = {.poll_updates = PACER_DEADLINE_POLL_UPDATES};
 static int pacer_active(void) {
     /* Lifetime flags are process-owned atomics; do not dereference mappings
      * concurrently unmapped during native cancellation/recovery. */
@@ -45,13 +46,22 @@ static u32 WIN pacer_tick(void) {
 }
 static u32 WIN __attribute__((used,noinline)) pacer_deadline_dispatch(u32 caller, u32 period) {
     const int active = pacer_active();
-    if (active && period == PACER_DEADLINE_PERIOD_MS) {
-        if (caller == 0x4e3f97)
-            __atomic_add_fetch(pacer_deadline_control + MNM_PACER_DEADLINE_COMMITS, 1, __ATOMIC_RELAXED);
-        if (caller == 0x4e3f8b &&
-            __atomic_load_n(pacer_deadline_control + MNM_PACER_DEADLINE_MODE, __ATOMIC_ACQUIRE) == 1)
-            return pacer_deadline_read(*(const volatile u32 *)0x6e8100, period, pacer_deadline_control);
+    if (!active || period != PACER_DEADLINE_PERIOD_MS)
+        return pacer_read(caller,active);
+    u32 *control = pacer_deadline_control;
+    if (caller == 0x4e3f59) {
+        const u32 tick = pacer_read(caller,active);
+        const int late = tick - *(const volatile u32 *)0x6e8100 > period;
+        pacer_deadline_begin(&pacer_deadline_state, late);
+        if (control && late)
+            __atomic_add_fetch(control + MNM_PACER_DEADLINE_LATE_ENTRY, 1, __ATOMIC_RELAXED);
+        return tick;
     }
+    if (caller == 0x4e3f97 && control)
+        __atomic_add_fetch(control + MNM_PACER_DEADLINE_COMMITS, 1, __ATOMIC_RELAXED);
+    if (caller == 0x4e3f8b && pacer_deadline_allowed(&pacer_deadline_state) &&
+        (!control || __atomic_load_n(control + MNM_PACER_DEADLINE_MODE, __ATOMIC_ACQUIRE) == 1))
+        return pacer_deadline_read(&pacer_deadline_state, *(const volatile u32 *)0x6e8100, period, control);
     return pacer_read(caller,active);
 }
 static u32 WIN __attribute__((naked)) pacer_deadline_tick(void) {
@@ -99,7 +109,8 @@ static int pacer_install(u32 base){
     u32 observe_n=GetEnvironmentVariableA("MNM_RENDER_PACER_OBSERVE",option,sizeof(option));
     if(observe_n&&(observe_n!=1||option[0]!='1'))return 0;
     char deadline_path[260];
-    const u32 deadline_n=GetEnvironmentVariableA("MNM_RENDER_PACER_DEADLINE",deadline_path,sizeof(deadline_path));
+    u32 deadline_n=GetEnvironmentVariableA("MNM_RENDER_PACER_DEADLINE",deadline_path,sizeof(deadline_path));
+    const int deadline_auto=deadline_n==4 && same(deadline_path,"auto",4);
     if(deadline_n>=sizeof(deadline_path) || (deadline_n&&(n||!clock_n)))return 0;
     if(!n&&!clock_n&&!observe_n&&!deadline_n)return 1;
     if((n&&n!=1)||!command_channel||!command_queue||command_channel_refused)return 0;
@@ -122,8 +133,14 @@ static int pacer_install(u32 base){
         fine=winmm?(PacerTickFn)GetProcAddress(winmm,"timeGetTime"):0;
         if(!fine||!precise_clock_epoch_matches(original(),fine()))return 0;
     }
-    if(deadline_n && (!readable((const void*)0x6e8100,4) || !readable((const void*)0x4e3f57,8) || !readable((const void*)0x4e3f95,7) ||
-        !pacer_observation_matches((void*)0x4e3f57,(void*)0x4e3f95) || !pacer_deadline_open(deadline_path)))return 0;
+    if (deadline_n) {
+        const int guarded = readable((const void*)0x6e8100,4) && readable((const void*)0x4e3f57,8) &&
+            readable((const void*)0x4e3f95,7) && pacer_observation_matches((void*)0x4e3f57,(void*)0x4e3f95);
+        if (!guarded && deadline_auto)
+            deadline_n = 0;
+        else if (!guarded || (!deadline_auto && !pacer_deadline_open(deadline_path)))
+            return 0;
+    }
     if(!VirtualProtect(slot,4,4,&protection)){
         pacer_deadline_close();return 0;
     }

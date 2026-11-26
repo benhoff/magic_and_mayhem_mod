@@ -1,0 +1,16 @@
+#ifndef MNM_PACER_DEADLINE_V2_H
+#define MNM_PACER_DEADLINE_V2_H
+/* Owned comparison control and ring of clock observations. Little endian.
+ * The engine thread publishes a new sleep count after writing each triple. */
+#define MNM_PACER_DEADLINE_MAGIC "MNMPDW02"
+#define MNM_PACER_DEADLINE_VERSION 2u
+#define MNM_PACER_DEADLINE_HEADER_WORDS 8u
+#define MNM_PACER_DEADLINE_RING 4096u
+#define MNM_PACER_DEADLINE_SAMPLE_WORDS 3u
+#define MNM_PACER_DEADLINE_BYTES (4u * (MNM_PACER_DEADLINE_HEADER_WORDS + \
+    MNM_PACER_DEADLINE_RING * MNM_PACER_DEADLINE_SAMPLE_WORDS))
+#define MNM_PACER_DEADLINE_MODE 4u
+#define MNM_PACER_DEADLINE_SLEEPS 5u
+#define MNM_PACER_DEADLINE_LATE_ENTRY 6u
+#define MNM_PACER_DEADLINE_COMMITS 7u
+#endif

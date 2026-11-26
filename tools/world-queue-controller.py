@@ -15,13 +15,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--seconds', type=int, required=True)
-    p.add_argument('--fixture', type=Path, required=True)
+    p.add_argument('--fixture', type=Path)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
     arms=p.add_mutually_exclusive_group()
     arms.add_argument('--reply-wake-abba', action='store_true')
-    arms.add_argument('--pacer-deadline-abba', action='store_true')
+    arms.add_argument('--pacer-deadline-abba', nargs='?', const='compare', choices=('compare','reverse'))
+    arms.add_argument('--pacer-load', action='store_true')
     args = p.parse_args()
+    if not args.pacer_load and args.fixture is None:
+        p.error('A verified ordinary route fixture is required')
     database = args.output/'control.sqlite3'
 
     def state():
@@ -74,9 +77,10 @@ def main():
         return None
 
     try:
-        fixture = load(args.fixture)
-        verify_seed(fixture, args.output/'saves/navigation.sav')
-        route = legs(fixture, args.seconds)
+        if not args.pacer_load:
+            fixture = load(args.fixture)
+            verify_seed(fixture, args.output/'saves/navigation.sav')
+            route = legs(fixture, args.seconds)
         wait(lambda values: values.get('menu', [0]*4)[2:4] == [3, 1], 150)
         send('click', x=550, y=540)
         send('wait', seconds=2)
@@ -88,6 +92,11 @@ def main():
             raise ValueError('Missing first stable World counter')
         wait(lambda values: (current := world(values)) and current[0] == first[0]
              and current[1] > first[1], 10)
+        if args.pacer_load:
+            wait(lambda values: (current := world(values)) and current[0] == first[0]
+                 and current[1] >= first[1]+120, 30)
+            record('dense_load', world(state()))
+            return 0
         if args.capture_only:
             send('wait', seconds=1)
             record('loaded', world(state()))
@@ -100,6 +109,8 @@ def main():
             send('key', keysym=65481)
         abba = args.reply_wake_abba or args.pacer_deadline_abba
         modes = (0, 1, 1, 0) if abba else (None,)
+        if args.pacer_deadline_abba == 'reverse':
+            modes = (1, 0, 0, 1)
         if abba:
             route = route[:2 if args.pacer_deadline_abba else 4]
         if args.pacer_deadline_abba:

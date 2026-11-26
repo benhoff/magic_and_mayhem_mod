@@ -8,7 +8,7 @@ paths. Every original instruction in that function remains executable. The
 [existing pacer guard research](native-portrait-rendering.md) supplies the
 original build and clock-loop mapping.
 
-The optional `MNM_CAMPAIGN_PACER_DEADLINE=1` policy runs only at the clock
+The initial optional `MNM_CAMPAIGN_PACER_DEADLINE=1` policy ran only at the clock
 return PC `0x4e3f8b` on the active resident route with an EDI period of
 50 ms. A PE32 entry reads the actual return PC and EDI before entering C.
 If the game's current deadline is more than 3 ms away, the clock adapter
@@ -76,3 +76,84 @@ ground orders. The dense World probe is disabled. Verify accepted engine
 cadence, 50 ms and 51 ms interval counts, p95 wall time and CPU inside
 and outside the primary pacer using the retained trace and actual control
 counters.
+
+## Automatic wait candidate
+
+The current policy takes one timed wait at most between the original initial
+clock check and the final clock commit. It wakes 5 ms before the 50 ms game
+deadline and returns the next real clock reading to the original comparison.
+The wait uses the same original build, import and loop guards. The regular
+clock-only path remains available when a launch disables the fine clock,
+selects the yielding diagnostic, or cannot admit the automatic wait.
+
+Three wakes past the game deadline within 32 sleeps latch polling for the
+session. This reacts to repeated observed late wakes without counting frames
+that arrive at the pacer already late. The optional v2 sidecar retains each
+requested wake tick, actual wake tick and game deadline, plus separate counts
+of late arrivals and final clock commits. Linux-side analysis reads the v2
+records only after capture. The regular automatic route requires no sidecar.
+
+### Wake-only fallback trials
+
+The first revision applied the 5 ms margin and a session fallback for repeated
+late wakes. Two runs used opposite arm orders. Each reported about 250
+advancing intervals per epoch. CPU fell in both, but the update tail exceeded
+the proposed default limit in both orders. Every measured sleep in the marked
+windows woke by the game's deadline. The worst windows had more frames already
+late at the first pacer clock check. These separate observations do not
+identify the source of the outside-pacer timing variation.
+
+| Saved-battle order | Mean pacer CPU ms/update, poll → sleep | Intervals over 51 ms, poll → sleep |
+| --- | ---: | ---: |
+| [Poll, sleep, sleep, poll](pacer-automatic-ordinary03-20261126.json) | 12.82 → 4.03 | 33/487 → 51/484 |
+| [Sleep, poll, poll, sleep](pacer-automatic-reverse-20261126.json) | 9.05 → 3.02 | 37/495 → 115/478 |
+
+The dense spell-effect save was measured from the first accepted World
+interval in separate [poll](pacer-automatic-poll-load-20261126.json) and
+[sleep](pacer-automatic-sleep-load-20261126.json) processes with the same
+save, activation and input path. The first 100 consecutive advancing
+intervals had 14 versus 5 intervals over 51 ms and 46.90 versus 36.90 ms
+engine-thread CPU per update. Their worst intervals were 598.26 and
+609.30 ms. The sleep session recorded one wake 1 ms past deadline across
+its 205 sleeps. These one-pair startup observations do not establish
+reproducibility across save loads.
+
+### Late-arrival guard
+
+The second revision starts with a 16-entry polling countdown. Two arrivals
+after the deadline in the last eight updates set a 16-update polling
+countdown. The countdown stays armed while the window still shows repeated
+late arrivals. The original loop owns those waits. The separate late-wake
+fallback remains latched until the process exits. The owned diagnostic
+never changes the original comparison, period, or uptime clock.
+
+| Guarded saved-battle order | Mean pacer CPU ms/update, poll → sleep | Intervals over 51 ms, poll → sleep |
+| --- | ---: | ---: |
+| [Poll, sleep, sleep, poll](pacer-guarded-compare-20261126.json) | 9.19 → 6.23 | 83/476 → 77/481 |
+| [Sleep, poll, poll, sleep](pacer-guarded-reverse-20261126.json) | 11.86 → 8.39 | 31/503 → 63/485 |
+
+The guarded trials recorded 277 sleeps in the marked windows and no late
+wakes. The slower three sleep-mode updates in the first run spent
+179.02–212.35 ms outside the pacer and at most 2.07 ms inside it. The first
+guarded run failed the p99 threshold and the reversed run failed the
+over-51-ms threshold. The integrated candidate therefore still uses polling
+by default. `MNM_CAMPAIGN_PACER_DEADLINE=auto` selects the guarded policy
+without a diagnostic file. `1` selects it with wake telemetry and `0`
+explicitly selects polling. The [current PE32 controls](pacer-guarded-controls-20261126.json)
+cover the pressure countdown and the latched fallback.
+
+Pass `--pacer-deadline reverse` to the private harness to reverse the four
+marked epochs. To measure the dense save, use separate `--profile`
+invocations with `--pacer-deadline poll-load` and
+`--pacer-deadline sleep-load`. The harness verifies the three retained save
+inputs. The analyzer measures the first 100 consecutive advancing intervals;
+wake and arrival counts cover each entire owned session.
+
+The guarded [poll](pacer-guarded-poll-load-20261126.json) and
+[sleep](pacer-guarded-sleep-load-20261126.json) dense loads used 48.6 and
+38.3 ms of engine-thread CPU per update over their first 100 intervals.
+They recorded five and six intervals over 51 ms, respectively. The sleep
+run's largest interval was 747.31 ms, compared with 589.28 ms in the
+polling run. All 172 timed wakes returned by the game deadline. The
+startup measurements reinforce the CPU benefit and the remaining
+session-to-session tail variability.
