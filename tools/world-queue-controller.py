@@ -18,7 +18,9 @@ def main():
     p.add_argument('--fixture', type=Path, required=True)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
-    p.add_argument('--reply-wake-abba', action='store_true')
+    arms=p.add_mutually_exclusive_group()
+    arms.add_argument('--reply-wake-abba', action='store_true')
+    arms.add_argument('--pacer-deadline-abba', action='store_true')
     args = p.parse_args()
     database = args.output/'control.sqlite3'
 
@@ -96,11 +98,14 @@ def main():
         send('wait', seconds=2)
         if args.call_stages:
             send('key', keysym=65481)
-        modes = (0, 1, 1, 0) if args.reply_wake_abba else (None,)
-        if args.reply_wake_abba:
-            route = route[:4]
+        abba = args.reply_wake_abba or args.pacer_deadline_abba
+        modes = (0, 1, 1, 0) if abba else (None,)
+        if abba:
+            route = route[:2 if args.pacer_deadline_abba else 4]
+        if args.pacer_deadline_abba:
+            from pacer_deadline import FILE, counters
         for epoch, mode in enumerate(modes):
-            if mode is not None:
+            if args.reply_wake_abba:
                 session = Path(state()['session'])
                 path = session/'world-continuous.bin.reply-wake-v1'/'notify'
                 with path.open('r+b', buffering=0) as transport:
@@ -109,6 +114,14 @@ def main():
                     if os.pwrite(transport.fileno(), struct.pack('<I', mode), 8) != 4:
                         raise ValueError('Incomplete reply mode update')
                 send('wait', seconds=1)
+            elif args.pacer_deadline_abba:
+                path = Path(state()['session'])/FILE
+                with path.open('r+b', buffering=0) as control:
+                    counters(control.read())
+                    if os.pwrite(control.fileno(), struct.pack('<I', mode), 16) != 4:
+                        raise ValueError('Incomplete pacer mode update')
+                send('wait', seconds=1)
+                before = counters(path.read_bytes())
             send('key', keysym=65480)
             first = world(state())
             for x, y in route:
@@ -120,8 +133,12 @@ def main():
             if not first or not final or final[0] != first[0] or final[1] <= first[1]:
                 raise ValueError('The saved World stopped advancing')
             key = 'measurement' if mode is None else f'wake_epoch_{epoch}'
-            record(key, {'fixture': fixture['id'], 'start': first, 'end': final,
-                         'mode': mode, 'route': route})
+            result = {'fixture': fixture['id'], 'start': first, 'end': final,
+                      'mode': mode, 'route': route}
+            if args.pacer_deadline_abba:
+                key = f'pacer_epoch_{epoch}'
+                result.update(counters_before=before, counters_after=counters(path.read_bytes()))
+            record(key,result)
         return 0
     except (OSError, ValueError, sqlite3.Error) as error:
         record('error', str(error))

@@ -33220,3 +33220,15 @@ runs at 19.88 Hz and delivers 467 notifications. The matched reply wait
 averages 5.782 ms of CPU with polling and 0.043 ms with signalling.
 The longer and under-floor mid-process captures remain retained. This
 observation is scoped to the tested Linux/FEX route.
+
+
+### Optional deadline sleep in the original pacer (2026-11-26)
+
+The guarded 50 ms clock loop can sleep to within 3 ms of the original
+deadline and return the same configured real clock. The [paired
+saved-battle run](pacer-deadline-abba02-20261126.json) records 11.86 versus
+1.99 ms mean pacer CPU per update and 374 actual sleeps in its sleep-arm
+windows. Cadence remains near 20 Hz. The sleep arm recorded more intervals
+over 51 ms and the polling controls had different wall tails. The
+[methods and controls](pacer-deadline-wait.md) retain the opt-in choice and
+the limits of the observation.

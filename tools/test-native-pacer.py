@@ -14,7 +14,7 @@ def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--claims',type=Path);args=parser.parse_args()
     parent=ROOT/'working/tests/native-pacer';parent.mkdir(parents=True,exist_ok=True)
-    out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));report=dict(success=False,sources={p:sha(ROOT/p) for p in ['tools/test-native-pacer.py','tests/campaign-pacer-reference.c','runtime/render/pacer_yield.h','runtime/shadow/win32_min.h','tools/build-render-bridge.py']})
+    out=Path(tempfile.mkdtemp(prefix='run-',dir=parent));report=dict(success=False,sources={p:sha(ROOT/p) for p in ['tools/test-native-pacer.py','tests/campaign-pacer-reference.c','runtime/render/pacer_yield.h','runtime/render/pacer_deadline.h','runtime/render/precise_clock.h','protocols/include/mnm/pacer_deadline_v1.h','runtime/shadow/win32_min.h','tools/build-render-bridge.py']})
     if args.claims:
         declaration=json.loads(args.claims.read_text());report['claims']=declaration['claims'];report['sources'].update(declaration['sources'])
     if any(sha(ROOT/p)!=h for p,h in report['sources'].items()):raise ValueError('Declared source changed before execution')

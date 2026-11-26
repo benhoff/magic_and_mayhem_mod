@@ -146,6 +146,7 @@ def main():
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
+    p.add_argument('--pacer-deadline',action='store_true',help='Compare polling and the guarded deadline wait')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
@@ -158,6 +159,9 @@ def main():
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
+    if a.pacer_deadline and (a.arm!='original' or not a.profile_stages or not a.controller_fixture or
+                             a.world_queue_probe or a.reply_wake):
+        p.error('Pacer comparison requires the original arm, call stages and saved route without queue probes')
     if a.reply_wake=='compare' and (not a.profile_stages or a.world_queue_probe!=1 or not a.controller_fixture):
         p.error('Reply wake comparison requires the coarse World probe, call stages and the route fixture')
     if a.reply_wake=='capture' and (a.world_queue_probe!=2 or a.profile or a.profile_stages or a.profile_control or a.profile_stage_window):
@@ -196,6 +200,10 @@ def main():
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
                       'runtime/scene/world_reply_wake.h','protocols/include/mnm/world_reply_wake_v1.h'))
+    if a.pacer_deadline:
+        paths.update(('tools/pacer_deadline.py','tools/menu-game-runner.py','tools/world-queue-controller.py',
+                      'runtime/render/pacer_yield.h','runtime/render/pacer_deadline.h',
+                      'runtime/render/bridge.c','protocols/include/mnm/pacer_deadline_v1.h'))
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -281,6 +289,9 @@ def main():
         activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling)
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
+        if a.pacer_deadline:
+            activation.update(MNM_CAMPAIGN_PACER_DEADLINE='compare',
+                              MNM_CAMPAIGN_PRECISE_CLOCK='1',MNM_WORLD_REPLY_WAKE='1')
         if a.reply_wake:
             activation['MNM_WORLD_REPLY_WAKE']='0' if a.reply_wake=='poll' else '1'
         if a.world_queue_probe==2:
@@ -334,7 +345,8 @@ raise SystemExit(owned.main())
                 fixture_path=a.controller_fixture.resolve()
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
-            if a.world_queue_probe and a.profile_stages:controller_command+=['--call-stages']
+            if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
+            if a.pacer_deadline:controller_command+=['--pacer-deadline-abba']
             if a.reply_wake=='compare':controller_command+=['--reply-wake-abba']
             if a.world_queue_probe==2 and not a.profile:controller_command+=['--capture-only']
             controller=subprocess.Popen(controller_command,stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
@@ -496,7 +508,16 @@ raise SystemExit(owned.main())
             from navigation_performance import decode,summarize,markers
             try:
                 decoded=decode((session/'navigation-performance.bin').read_bytes())
-                if a.reply_wake=='compare':
+                if a.pacer_deadline:
+                    from navigation_fixture import load
+                    from pacer_deadline import ARMS, compare
+                    epochs = [db.execute('SELECT value FROM scenario WHERE key=?',(f'pacer_epoch_{i}',)).fetchone()
+                              for i in range(len(ARMS))]
+                    if not all(epochs):raise ValueError('Pacer controller epochs missing')
+                    result = compare(decoded,[json.loads(row[0]) for row in epochs],load(a.controller_fixture)['population'])
+                    report['pacer_deadline_comparison']=result
+                    measurement=dict(ticks=sum(w['measurement']['ticks'] for w in result['windows']))
+                elif a.reply_wake=='compare':
                     from navigation_fixture import load
                     from world_queue_probe import decode as decode_queue
                     from world_reply_wake import compare
@@ -524,7 +545,7 @@ raise SystemExit(owned.main())
                 else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                if a.reply_wake=='compare':
+                if a.reply_wake=='compare' or a.pacer_deadline:
                     report['navigation_performance']=dict(sufficient_updates=True)
                 elif a.profile_stages and not a.profile_stage_window and not a.world_queue_probe:
                     report['navigation_performance']=dict(sufficient_updates=all(
@@ -535,7 +556,7 @@ raise SystemExit(owned.main())
                 else:
                     report['navigation_performance']=summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
-            except (OSError,ValueError) as e:report['performance_error']=str(e);report['success']=False
+            except (OSError,ValueError,sqlite3.Error) as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:
             report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
         if a.world_queue_probe and session:
@@ -565,6 +586,8 @@ raise SystemExit(owned.main())
             # when the probe subsequently closes the backend directly.
             inputs += sorted((session/'game/Save').glob('*.sav*'))
             inputs += [session/'game/Chaos.exe',*sorted((session/'game').glob('Mnm*.dll'))]
+        if session and a.pacer_deadline:
+            inputs += [session/'pacer-deadline-v1.bin',session/'render-bridge-build.json']
         if session and a.world_queue_probe:
             inputs += [session/'resident-world/world-queue-probe.bin',
                        session/'scene-bridge-build.json', out/'world-source.bin']
