@@ -32913,3 +32913,31 @@ pending higher populations, multiple groups, congestion/recovery and matched
 original/spread/yield budgets. No affinity, priority, governor or actor-state
 policy changes were made. Historical applicability lookup failed archive-hash
 verification; no unchanged-parent proof or whole-corpus audit is claimed.
+
+
+## 2026-11-25: build-bound palette cache across native-player launches
+
+`NP.palette-cache-persistence` adds a bounded versioned disk cache inside the
+already writable owned Wine prefix. It reuses exact original table bytes with
+fresh original allocations; original arithmetic and address mappings stay
+unchanged. Pinned original/staged executable/adapter identities, build-bound
+slot checksums, explicit endian serialization, extent/key validation and
+publish-last replacement handle stale/damaged/unavailable files as cache misses.
+Normal native launch enables persistence; memory-only and original-path
+comparison opt-outs remain available. No writable output boundary is widened.
+
+Fresh 256-case/16,588,800-byte constructor controls, 18 persistence scenarios,
+three eviction/extent controls and eight launch/timing controls pass. A new
+current-source native-only process restored 62 entries with 125 hits/zero misses
+and passed original Save/Load and two restarts. First-map loader boundaries were
+6.787s on fill and 3.598s with disk reuse; they exclude final rendering/scanout
+and pre-selection disk restoration. Earlier dialogue/input/OCR and rejected
+read-only-location diagnostics remain explicit. [Definition and proof](palette-cache-persistence-20261125.md).
+Native policy accounting reuses existing constructor anchors and grants no new
+original discovery, arbitrary-profile, normal-Quit or whole-player validation.
+
+The combined candidate on 6b5654143 passes a fresh native-only entry,
+Save/Load and two restarts with 62 restored entries
+and zero palette misses. Before/after composed source hashes verify, including
+inactive RTS launch authorization. First-map loader stage is 3.556s.
+See `palette-persistence-20261125/combined-acceptance01.json`.

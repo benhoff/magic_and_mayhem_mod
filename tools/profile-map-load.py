@@ -15,7 +15,8 @@ def analyze(events, timing):
         raise ValueError('Invalid original menu event extent')
     if timing[:8] != b'MNMMLP01' or len(timing) < 32 or (len(timing)-16) % 16:
         raise ValueError('Invalid map-load timing extent')
-    if struct.unpack_from('<2I', timing, 8) != (1, 16):
+    version, stride = struct.unpack_from('<2I', timing, 8)
+    if version not in (1, 2) or stride != 16:
         raise ValueError('Unsupported map-load timing version')
     records = {r[0]: r for r in struct.iter_unpack('<16I', events[16:])}
     rows = list(struct.iter_unpack('<4I', timing[16:]))
@@ -24,6 +25,9 @@ def analyze(events, timing):
     output = dict(cache_installed=bool(rows[0][3]), new_maps=[], saved_loads=[], restarts=[])
     starts = {};last_clock = rows[0][2];seen = set()
     for sequence, event, tick, screen in rows[1:]:
+        if event == 0xfffffffc and version == 2:
+            output['cache_disk_loaded'], output['cache_disk_writes'] = tick, screen
+            continue
         if event in (0xfffffffe, 0xfffffffd):
             output['cache_hits' if event == 0xfffffffe else 'cache_bytes'] = tick
             output['cache_misses' if event == 0xfffffffe else 'cache_evictions'] = screen

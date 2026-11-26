@@ -11,6 +11,7 @@ static struct PaletteCacheEntry palette_cache[PALETTE_CACHE_SLOTS];
 static PaletteBuild palette_original[4];
 static volatile u32 palette_cache_busy;
 static u32 palette_cache_next,palette_cache_hits,palette_cache_misses,palette_cache_evictions,palette_cache_bytes;
+#include "palette_cache_store.h"
 static int palette_cache_overlap(u32 a,u32 n,u32 b,u32 size){return a<b+size&&b<a+n;}
 static u32 palette_cache_build(u32 mode,u32 count,u32* slot,const u8* rgb){
  u32 error=GetLastError();u16 cw;__asm__ __volatile__("fnstcw %0":"=m"(cw));
@@ -37,9 +38,10 @@ static u32 palette_cache_build(u32 mode,u32 count,u32* slot,const u8* rgb){
  ++palette_cache_misses;SetLastError(error);u32 result=palette_original[mode](count,slot,rgb);error=GetLastError();
  if(result&&*slot&&readable((void*)*slot,bytes)){
   u8* data=HeapAlloc(GetProcessHeap(),0,bytes);
-  if(data){copy(data,(void*)*slot,bytes);struct PaletteCacheEntry* cached=palette_cache+(palette_cache_next++%PALETTE_CACHE_SLOTS);
+  if(data){copy(data,(void*)*slot,bytes);u32 index=palette_cache_next++%PALETTE_CACHE_SLOTS;struct PaletteCacheEntry* cached=palette_cache+index;
    if(cached->data){palette_cache_bytes-=cached->bytes;HeapFree(GetProcessHeap(),0,cached->data);++palette_cache_evictions;}
    copy(&cached->key,&key,sizeof(key));copy(cached->powers,(void*)powers,16);cached->bytes=bytes;cached->data=data;palette_cache_bytes+=bytes;
+   palette_disk_save(index,cached);
   }
  }
  __sync_lock_release(&palette_cache_busy);SetLastError(error);return result;
@@ -64,8 +66,10 @@ static int palette_cache_install(void){
  u32 old,ignored;if(!VirtualProtect((void*)0x582000,0x7000,0x40,&old))return 0;
  for(u32 i=0;i<4;++i)jump(sites[i],(u32)hooks[i],9);
  if(!VirtualProtect((void*)0x582000,0x7000,old,&ignored)||!FlushInstructionCache(GetCurrentProcess(),(void*)0x582000,0x7000))ExitProcess(123);
+ palette_disk_open();
  return 1;
 }
 static void palette_cache_close(void){
+ palette_disk_close();
  for(u32 i=0;i<PALETTE_CACHE_SLOTS;++i)if(palette_cache[i].data){HeapFree(GetProcessHeap(),0,palette_cache[i].data);palette_cache[i].data=0;}
 }
