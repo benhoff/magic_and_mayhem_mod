@@ -37,7 +37,7 @@ class Activation(unittest.TestCase):
 
     def test_three_arms_and_lightweight_profiling(self):
         from rts_controls_launch import performance_from_environment
-        for navigation,yielding,profiling in [(False,False,False),(False,False,'control'),(False,False,True),(True,False,True),(True,True,True)]:
+        for navigation,yielding,profiling in [(False,False,False),(False,False,'control'),(False,False,'stages'),(True,False,'stages'),(True,True,'stages'),(False,False,True),(True,False,True),(True,True,True)]:
             e=driver.probe_environment(ROOT,ROOT,ROOT/'working/save',yielding,navigation,profiling)
             self.assertEqual(e['MNM_CROWD_NAVIGATION'],'1'if navigation else'0')
             self.assertEqual(performance_from_environment(e),bool(profiling))

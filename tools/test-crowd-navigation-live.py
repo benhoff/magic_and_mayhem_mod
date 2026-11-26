@@ -35,7 +35,7 @@ def sha(path):
 def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False):
     """Pin both arms independently of public defaults and inherited options."""
     return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
-        MNM_NAV_PERFORMANCE='control' if profiling=='control' else '1' if profiling else '0',
+        MNM_NAV_PERFORMANCE=str(profiling)if profiling in ('control','stages')else '1' if profiling else '0',
         MNM_CROWD_NAVIGATION='1' if navigation else '0',MNM_CROWD_YIELD='1' if yielding else '0',
         MNM_CROWD_TRACE_INPUT='0' if profiling else '1',
         MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',
@@ -131,6 +131,7 @@ def main():
     p.add_argument('--arm',choices=['original','spread','yield'])
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
+    p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
@@ -143,7 +144,10 @@ def main():
     if a.profile_control:
         if a.profile or a.arm!='original':p.error('Control profiling requires original arm alone')
         a.profile=True
-    profiling='control' if a.profile_control else a.profile
+    if a.profile_stages:
+        if a.profile or a.profile_control:p.error('Choose one profiling mode')
+        a.profile=True
+    profiling='stages'if a.profile_stages else 'control' if a.profile_control else a.profile
     navigation=a.arm!='original'
     out=a.output.resolve();main_root=a.main_root.resolve()
     if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
@@ -151,7 +155,7 @@ def main():
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
-    bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield','HOST.navigation-performance')]
+    bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield','HOST.navigation-performance','HOST.navigation-baseline')]
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
@@ -435,10 +439,15 @@ raise SystemExit(owned.main())
         if a.profile and session and (session/'navigation-performance.bin').exists():
             from navigation_performance import decode,summarize,markers
             try:
-                decoded=decode((session/'navigation-performance.bin').read_bytes());measurement=markers(decoded)
+                decoded=decode((session/'navigation-performance.bin').read_bytes())
+                if a.profile_stages:
+                    from navigation_baseline import analyze
+                    report['baseline_profile']=analyze(decoded)
+                    measurement=report['baseline_profile']['windows'][0]['measurement']
+                else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                report['navigation_performance']=dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
+                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 for w in report['baseline_profile']['windows']))if a.profile_stages else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
             except ValueError as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:

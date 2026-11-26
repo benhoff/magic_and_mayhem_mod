@@ -175,3 +175,18 @@ yield_fixture_invoke:
     popl %ebx
     popl %ebp
     ret
+.text
+.globl nav_stage_fixture_peer
+nav_stage_fixture_peer:
+    pushfl
+    pushl %eax
+    movl 8(%esp),%eax
+    movl %eax,nav_stage_fixture_pc
+    incl nav_stage_fixture_calls
+    popl %eax
+    popfl
+    ret
+.bss
+.globl nav_stage_fixture_pc,nav_stage_fixture_calls
+nav_stage_fixture_pc: .long 0
+nav_stage_fixture_calls: .long 0

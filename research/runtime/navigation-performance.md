@@ -154,3 +154,10 @@ The quiet final [kernel smoke](navigation-kernel04-20261125.json) completed all
 in some cases. They model multiple groups using synthetic providers, so neither
 number is the cost of one actual navigation tick. Earlier overlapping/failed
 iterations remain retained; no stable tail-latency claim from 56 samples.
+
+The next [same-session baseline diagnostic](navigation-baseline.md) adds optional
+coarse CPU boundaries and repeated saved-input controls. Its capture succeeds
+and active sampling passes observer budgets, but the before/after cadence ratio
+of 1.02992 still fails the 1.02 repeatability limit. The largest inclusive spans
+are World-queue-to-pacer and pacer-to-next-accepted-update work. These findings
+guide narrower profiling; they grant no stable-baseline or navigation-scale pass.

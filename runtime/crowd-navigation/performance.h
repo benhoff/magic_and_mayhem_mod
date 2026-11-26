@@ -6,7 +6,8 @@ API HANDLE WIN GetCurrentThread(void);
 API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
 #define NAV_PERF_LIMIT 32768u
 static HANDLE nav_perf_file;
-static u32 nav_perf_control;
+static u32 nav_perf_control,nav_perf_stages;
+static u32 nav_perf_stage_active __asm__("mnm_nav_stage_active") __attribute__((used));
 static u32 (*nav_perf_rows)[24],nav_perf_count,nav_perf_dropped,nav_perf_foreign,nav_perf_failed,nav_perf_owner;
 static u32 nav_perf_frequency[2],nav_perf_calls[4];
 static u32 nav_perf_population=UINT32_MAX,nav_perf_population_age;
@@ -27,10 +28,10 @@ static void nav_perf_record(u32 kind,const u32* start){
     u32* row=nav_perf_rows[nav_perf_count];for(u32 i=0;i<24;++i)row[i]=0;
     row[0]=++nav_perf_count;row[1]=kind;row[2]=get((void*)0x6c4830);row[3]=kind==4?0:tid;
     row[4]=start[0];row[5]=start[1];row[6]=end[0];row[7]=end[1];
-    if(kind==3||kind==5){
+    if(kind==3||kind==5||kind>=6){
         u32 creation[2],exit[2];
         if(!GetThreadTimes(GetCurrentThread(),creation,exit,row+8,row+10))++nav_perf_failed;
-        if(kind==5||!nav_perf_population_age++||nav_perf_population_age%20==0){
+        if(kind==5||(kind==3&&(!nav_perf_population_age++||nav_perf_population_age%20==0))){
             u32 slots=get((void*)0x6df180),pool=get((void*)0x6def58);nav_perf_population=UINT32_MAX;
             if(slots<=256&&readable((void*)pool,slots*0xe4b)){
                 nav_perf_population=0;
@@ -44,16 +45,21 @@ static void nav_perf_record(u32 kind,const u32* start){
     for(u32 i=0;i<4;++i)row[15+i]=nav_perf_calls[i];
     row[19]=nav_perf_population;
     row[20]=get((void*)0x6cbb78+0xfd62);
-    row[21]=crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(world()?16:0);row[22]=GetTickCount();
+    row[21]=crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(nav_perf_stages<<3)|(world()?16:0)|(nav_perf_stage_active?32:0);row[22]=GetTickCount();
 }
+#include "stages.h"
 static int nav_perf_configure(void){
     char path[2048];u32 n=GetEnvironmentVariableA("MNM_NAV_PERFORMANCE_TRACE",path,sizeof(path));
     if(!n)return 1;
     char control[2];u32 control_n=GetEnvironmentVariableA("MNM_NAV_PERFORMANCE_CONTROL_ACTIVE",control,2);
     if(control_n&&(control_n!=1||control[0]!='1'))return 0;
     nav_perf_control=!!control_n;
+    char stage[2];u32 stage_n=GetEnvironmentVariableA("MNM_NAV_PERFORMANCE_STAGES_ACTIVE",stage,2);
+    if(stage_n&&(stage_n!=1||stage[0]!='1'))return 0;
+    nav_perf_stages=!!stage_n;nav_perf_stage_active=0;
+    if(nav_perf_stages&&(nav_perf_control||!nav_stage_guards()))return 0;
     if(selection_only||(nav_perf_control&&(crowd_enabled||yield_enabled)))return 0;
-    for(u32 i=0;i<sizeof(bindings)/sizeof(*bindings);++i)if(bindings[i][0]==122)return 0;
+    for(u32 i=0;i<sizeof(bindings)/sizeof(*bindings);++i)if(bindings[i][0]==122||(nav_perf_stages&&bindings[i][0]==123))return 0;
     const u8 sequence[]={0x89,0xbe,0x62,0xfd,0,0},tick[]={0xa3,0x30,0x48,0x6c,0};
     u32 a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
     if(n>=sizeof(path)||!(d&(1u<<25))||!same(0x46b45f,sequence,6)||!same(0x46b496,tick,5)||
@@ -61,8 +67,8 @@ static int nav_perf_configure(void){
     nav_perf_rows=VirtualAlloc(0,NAV_PERF_LIMIT*96,0x3000,4);if(!nav_perf_rows)return 0;
     nav_perf_file=CreateFileA(path,0x40000000,0,0,1,0x80,0);
     if(nav_perf_file==(HANDLE)-1){nav_perf_file=0;return 0;}
-    u32 header[16]={0x4e4d4e4d,0x31304650,1,96,nav_perf_frequency[0],nav_perf_frequency[1],NAV_PERF_LIMIT,
-                   crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)},wrote=0; /* MNMNPF01 */
+    u32 header[16]={0x4e4d4e4d,0x31304650,nav_perf_stages?2:1,96,nav_perf_frequency[0],nav_perf_frequency[1],NAV_PERF_LIMIT,
+                   crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(nav_perf_stages<<3)},wrote=0; /* MNMNPF01 */
     if(!WriteFile(nav_perf_file,header,64,&wrote,0)||wrote!=64){CloseHandle(nav_perf_file);nav_perf_file=0;return 0;}
     for(u32 i=0;i<128;++i){u32 start[2];if(nav_perf_start(start))nav_perf_record(4,start);}
     return 1;

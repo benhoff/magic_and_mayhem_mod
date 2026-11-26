@@ -195716,13 +195716,14 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. Optional version2 coarse stages and repeated marker pairs are diagnostic only; existing single-window scale gates refuse multi-window traces.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/navigation-performance.md",
         "research/runtime/engine-cadence.md",
-        "research/runtime/navigation-active-fixture.md"
+        "research/runtime/navigation-active-fixture.md",
+        "research/runtime/navigation-baseline.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/performance.h",
@@ -195763,7 +195764,8 @@
         "tools/benchmark-navigation.py",
         "tools/navigation_fixture.py",
         "tests/test-navigation-fixture.py",
-        "tests/fixtures/navigation-active-route.json"
+        "tests/fixtures/navigation-active-route.json",
+        "runtime/crowd-navigation/stages.h"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -195798,7 +195800,13 @@
         "NAVACTIVE.matrix01-03-yield-20261125",
         "NAVACTIVE.matrix01-04-observer-off-20261125",
         "NAVACTIVE.matrix01-20261125",
-        "NAVACTIVE.analysis-20261125"
+        "NAVACTIVE.analysis-20261125",
+        "NAVBASE.controls01-20261125",
+        "NAVBASE.controls02-20261125",
+        "NAVBASE.controls03-20261125",
+        "NAVBASE.live01-20261125",
+        "NAVBASE.live02-20261125",
+        "NAVBASE.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -196774,6 +196782,63 @@
       "remaining_gaps": [
         "Original allocator internals and arbitrary exceptional/nonfinite profiles remain outside the cache acceptance claim; aliasing and unmasked exceptions take the original path. No floating-status/condition-flag identity outside the C caller ABI is claimed.",
         "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run."
+      ]
+    },
+    {
+      "id": "HOST.navigation-baseline",
+      "subsystem": "navigation",
+      "kind": "native_policy",
+      "title": "Optional coarse engine CPU boundaries and same-session baseline controls",
+      "scope": "Opt-in version2 navigation trace adds guarded no-stack-argument call-site boundaries before first global ANI, World queue and primary pacer. Tail-forward original callee once with original return PC and preserved GPR/flags/x87/SSE/MXCSR/LastError; no pacing or actor-state writes. F12 toggles recording only within explicit stage sessions, enabling same-process reloaded A/A controls. Boundary CPU includes observer and all nested original work, never exclusive function self time. Version1 remains readable. No speedup, independent simulation timing, baseline stability, causal navigation overhead, large-scale or gameplay replacement promotion.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/navigation-baseline.md",
+        "research/runtime/engine-cadence.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/stages.h",
+        "tools/navigation_baseline.py",
+        "tools/navigation-baseline-controller.py"
+      ],
+      "tests": [
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tests/test-navigation-baseline.py",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "runtime/crowd-navigation/performance.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_performance.py",
+        "tools/navigation_fixture.py",
+        "tests/fixtures/navigation-active-route.json",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "runtime/shadow/win32_min.h"
+      ],
+      "evidence": [
+        "NAVBASE.controls01-20261125",
+        "NAVBASE.controls02-20261125",
+        "NAVBASE.controls03-20261125",
+        "NAVBASE.live01-20261125",
+        "NAVBASE.live02-20261125",
+        "NAVBASE.analysis-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The common timer/sequence observer and installed inactive call thunks remain in the controls. No completely uninstrumented engine cost is established.",
+        "Inclusive boundary timing is not recovered function self time or independent simulation CPU. Single-session repeated windows do not establish statistical confidence or host scheduling/thermal causes.",
+        "Original/spread/yield matched navigation budgets, higher living populations, simultaneous groups, opposing traffic and blocked-off/recovery-on gameplay witnesses remain pending."
       ]
     }
   ],
@@ -450557,6 +450622,133 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NAVBASE.controls01-20261125",
+      "kind": "native_integration",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-controls01-20261125.json",
+      "sha256": "6e2d11d49281312a9d04e5b23f54a1b0a672b7774951f6fdcbe644dda034fe7e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVBASE.controls02-20261125",
+      "kind": "native_integration",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-controls02-20261125.json",
+      "sha256": "34d0e88c59c831376bab773a5fef5869d769e0db2d9a939f49cde1e7c2ebb3b6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVBASE.controls03-20261125",
+      "kind": "native_integration",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-controls03-20261125.json",
+      "sha256": "9c777e1f677bdcf547b6543edebed6314058bfa93b6dbb528b85c83a8484d829",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVBASE.live01-20261125",
+      "kind": "live_observation",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-live01-20261125.json",
+      "sha256": "4f2c8d1b00728e2263b65af4bd9f99d73bf5c845e4a446302ec478654a1b3a26",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_error",
+          "equals": "Require off/on/on/off recording controls"
+        }
+      ]
+    },
+    {
+      "id": "NAVBASE.live02-20261125",
+      "kind": "live_observation",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-live02-20261125.json",
+      "sha256": "d0ecf67a262388ebe47ed35462b983eb561dbfa415e9ea54a864bca501674aa8",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVBASE.analysis-20261125",
+      "kind": "static",
+      "scope": "Optional bounded stage observer and same-process off/on/on/off twelve-actor baseline diagnostics only. Preserve each actual source/contract identity, inactive forwarding overhead, inclusive original/native work, CPU quantization, successful/rejected recording and failed quality gates. No speedup, exclusive simulation CPU, original equivalence, statistical confidence, navigation-performance or army-scale promotion.",
+      "record": "research/runtime/navigation-baseline-analysis02-20261125.json",
+      "sha256": "ae117971150edc669cea0fd929de4e372c43b43c24f79667eaf41bdf1b76c571",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/unchanged_live_inputs_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -487619,6 +487811,26 @@
         "NP.palette-build-cache.feature-integration-20261125",
         "NP.palette-build-cache.combined-20261125"
       ]
+    },
+    {
+      "id": "navigation.same-session-baseline",
+      "level": "live_observation",
+      "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
+      "behaviors": [
+        "HOST.navigation-baseline",
+        "HOST.navigation-performance"
+      ],
+      "tests": [
+        "tools/navigation-baseline-controller.py",
+        "tools/navigation_baseline.py",
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-navigation-baseline.py"
+      ],
+      "evidence": [
+        "NAVBASE.live01-20261125",
+        "NAVBASE.live02-20261125",
+        "NAVBASE.analysis-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -489446,8 +489658,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b.json",
-    "sha256": "6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b"
+    "path": "research/runtime/coverage/source-index-ea5923d839dda7ace74f505f34ada7a00a79687a7e8eff04935ca9443be75dfc.json",
+    "sha256": "ea5923d839dda7ace74f505f34ada7a00a79687a7e8eff04935ca9443be75dfc"
   },
   "evidence_applicability": [
     {
@@ -489492,7 +489704,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d.json",
-    "sha256": "0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d"
+    "path": "research/runtime/coverage/evidence-dependencies-08a5d5f08e4d4bf1bc22896c9dd73bd7b354725a4a25b2645c51439b947d45c3.json",
+    "sha256": "08a5d5f08e4d4bf1bc22896c9dd73bd7b354725a4a25b2645c51439b947d45c3"
   }
 }

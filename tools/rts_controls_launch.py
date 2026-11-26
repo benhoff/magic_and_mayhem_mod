@@ -23,10 +23,11 @@ POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
                   'game/navigation/idle_yield.c', 'game/navigation/idle_yield.h')
 
 
+STAGE_GUARDS={0x46b74f:'e86c97ffff',0x4fd4ab:'e8f02d0000',0x4fd554:'e8472d0000',0x557403:'e838caf8ff'}
 PERFORMANCE_GUARDS={0x46b45f:'89be62fd0000',0x46b496:'a330486c00'}
 def performance_from_environment(environment):
     value=environment.get('MNM_NAV_PERFORMANCE','0')
-    if value not in ('0','1','control'):raise ValueError('MNM_NAV_PERFORMANCE must be0,1 or control')
+    if value not in ('0','1','control','stages'):raise ValueError('MNM_NAV_PERFORMANCE must be0,1,control or stages')
     if value!='0' and (environment.get('MNM_RTS_CONTROLS')!='1' or environment.get('MNM_ENGINE_CADENCE_TRACE') is not None):
         raise ValueError('Navigation profiling requires controls and exclusive accepted-update marker ownership')
     return value!='0'
@@ -117,6 +118,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     yielding = yield_from_environment(os.environ)
     profiling=performance_from_environment(os.environ)
     profile_control=os.environ.get('MNM_NAV_PERFORMANCE')=='control'
+    profile_stages=os.environ.get('MNM_NAV_PERFORMANCE')=='stages'
     if profile_control and (crowd or yielding):raise ValueError('Observer control requires original navigation')
     if mode not in ('1','selection'):
         raise ValueError('Invalid controls mode')
@@ -128,13 +130,13 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     if game.is_symlink() or not game.resolve().is_relative_to(root):
         raise ValueError('Controls game directory escapes disposable staging')
     offsets = module('rts_offsets','tools/export-menu-support.py')
-    for va, hexbytes in (GUARDS | (CROWD_GUARDS if crowd else {}) | (PERFORMANCE_GUARDS if profiling else {})).items():
+    for va, hexbytes in (GUARDS | (CROWD_GUARDS if crowd else {}) | (PERFORMANCE_GUARDS if profiling else {}) | (STAGE_GUARDS if profile_stages else {})).items():
         expected = bytes.fromhex(hexbytes)
         at = offsets.image_offset(original,va,len(expected))
         if original[at:at+len(expected)] != expected or patched[at:at+len(expected)] != expected:
             raise ValueError('Controls code/vtable changed before staging')
     settings, entries = load(config)
-    if profiling and any(entry[0]==122 for entry in entries):raise ValueError('F11 conflicts with the explicit navigation measurement marker')
+    if profiling and any(entry[0]==122 or(profile_stages and entry[0]==123)for entry in entries):raise ValueError('F12/F11 conflicts with the explicit navigation measurement marker')
     # Validate every destination before producing or copying adapter output.
     for name in ('MnmRtsControls.dll','CFG/prefs.cfg','CFG/Encrypted/prefs.cfg'):
         target = root/'game'/name
@@ -156,7 +158,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     edits = scroll_preferences(root/'game',settings['mouse_scroll_speed']) if mode=='1' else []
     (root/'rts-controls.json').write_text(json.dumps(settings,indent=2)+'\n')
     return updated, {'rts_controls':True,'rts_controls_mode':mode,
-        'crowd_navigation':crowd,'crowd_yield':yielding,'navigation_performance':profiling,'navigation_performance_control':profile_control,
+        'crowd_navigation':crowd,'crowd_yield':yielding,'navigation_performance':profiling,'navigation_performance_control':profile_control,'navigation_performance_stages':profile_stages,
         'rts_controls_dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'rts_controls_config_sha256':hashlib.sha256((root/'rts-controls.json').read_bytes()).hexdigest(),
         'rts_controls_preferences':edits,
@@ -164,6 +166,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
 
 
 def authorize(root, metadata, environment):
+    environment.pop('MNM_NAV_PERFORMANCE_STAGES_ACTIVE',None)
     environment.pop('MNM_NAV_PERFORMANCE_TRACE',None)
     environment.pop('MNM_NAV_PERFORMANCE_CONTROL_ACTIVE',None)
     environment.pop('MNM_CROWD_ADMISSION_TRACE',None)
@@ -187,6 +190,8 @@ def authorize(root, metadata, environment):
     if type(profiling)is not bool:raise ValueError('Invalid navigation profiling policy')
     profile_control=metadata.get('navigation_performance_control',False)
     if type(profile_control)is not bool or profile_control and (not profiling or crowd or yielding):raise ValueError('Invalid profiling control mode')
+    profile_stages=metadata.get('navigation_performance_stages',False)
+    if type(profile_stages)is not bool or profile_stages and(not profiling or profile_control):raise ValueError('Invalid profiling stage mode')
     mode=metadata.get('rts_controls_mode','1')
     if mode not in ('1','selection'):
         raise ValueError('Invalid staged controls mode')
@@ -206,6 +211,7 @@ def authorize(root, metadata, environment):
         trace=root/'navigation-performance.bin'
         if trace.exists() or trace.is_symlink():raise ValueError('Navigation profiling requires a fresh owned trace')
         if profile_control:environment['MNM_NAV_PERFORMANCE_CONTROL_ACTIVE']='1'
+        if profile_stages:environment['MNM_NAV_PERFORMANCE_STAGES_ACTIVE']='1'
         environment['MNM_NAV_PERFORMANCE_TRACE']='Z:'+str(trace).replace('/', '\\')
     environment['MNM_RTS_CONTROLS_ACTIVE'] = mode
     if crowd:
