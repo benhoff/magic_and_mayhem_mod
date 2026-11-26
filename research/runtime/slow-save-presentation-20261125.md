@@ -250,3 +250,42 @@ is a measurable post-effect cost. The separate submission-dominant
 dense-opening hitches ran without small-colour batches. GPU completion and
 scanout remain outside the scope.
 [Residual scene profile and per-World timing](slow-save-presentation-20261125/sprite-snapshot-live-residual01.json).
+
+## Scene submission and frame lease, 2026-11-26
+
+A temporary exclusive wall-clock probe split scene submission into 28 phases.
+Two Apple M1 save loads used default sprite feedback and sampled the first 64
+native Worlds. Worlds 2–5 matched the retained replay’s per-World GL draw counts
+(266, 264, 254 and 229) and copied zero snapshot pixels. Their scene submission
+times were 49.55 and 55.73 ms. The phase clocks accounted for elapsed time to
+within 0.007 ms per four-World window.
+
+| Work in Worlds 2–5 | First load | Second load |
+| --- | ---: | ---: |
+| Sprite source preparation, pixel expansion, sorting and chain construction | 18.59 ms | 21.35 ms |
+| Sprite destination acquisition | 10.33 ms | 12.33 ms |
+| Regular copy setup and masked-blend planning, including their flushes | 5.01 ms | 5.27 ms |
+| Small-colour kernel | 0 ms | 0 ms |
+| Other scene phases | 15.63 ms | 16.78 ms |
+| Synchronous GPU-frame presentation after scene submission | 0.291 ms | 0.284 ms |
+| Resident frame lease replacement after presentation | 1.54 µs | 1.63 µs |
+
+Across both live windows the largest observed lease assignment was 0.834 µs
+and the largest synchronous presentation call was 1.340 ms. The assignment
+timer covers moving in the new resident frame and releasing that owner’s
+previous reference. Deferred release on other owners, GPU completion and display
+scanout fall outside these timers.
+
+The warm updates peaked at 25.74 and 26.01 ms. The new measurements cover
+the recurring cost of the matched dense scene. The additional 75.64 ms in the
+earlier submission-dominant hitches remains unassigned. The wall timers include driver calls and
+scheduler delay.
+
+Five replay pairs matched every RGB565 word across all 64 Worlds and reproduced
+the prior frame hashes. With the same feedback path on both sides, enabling the
+wall probe changed dense submission by +3.8% and about 0% across the two run
+orders. Adding thread CPU clocks increased it by 67.6% and 63.6%. The live
+observations used wall clocks only. The two wall-clock replay controls put the
+same sprite preparation group at 17.89 and 18.27 ms and sprite destination
+acquisition at 9.89 and 9.65 ms. The probe was removed after measurement.
+[Per-phase timings, replay controls, source identities and raw artifacts](slow-save-presentation-20261125/sprite-scene-attribution01.json).
