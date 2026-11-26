@@ -67,9 +67,9 @@ def private_display_number(output):
     raise RuntimeError('No free private diagnostic display number')
 
 
-def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False, holding=False):
+def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False, holding=False, controls_mode='1'):
     """Pin both arms independently of public defaults and inherited options."""
-    return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
+    return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS=controls_mode,
         MNM_NAV_PERFORMANCE=str(profiling)if profiling in ('control','stages')else '1' if profiling else '0',
         MNM_CROWD_NAVIGATION='1' if navigation else '0',MNM_CROWD_YIELD='1' if yielding else '0',
         MNM_CROWD_HOLD_MOVE='1' if holding else '0',
@@ -163,6 +163,7 @@ def main():
     p.add_argument('--seconds', type=int, default=600)
     p.add_argument('--yielding', action='store_true')
     p.add_argument('--hold-completed-move', action='store_true')
+    p.add_argument('--controls-mode', choices=('1','selection'), default='1')
     p.add_argument('--seed-save',type=Path,help='Previously prepared private .sav with .mnm/.mnt companions under this checkout working/')
     p.add_argument('--shell',type=Path,help='Exact owned host binary to copy and retain instead of the main checkout build')
     p.add_argument('--prefix-template',type=Path,help='Stopped verified prefix template inside this checkout working/')
@@ -211,8 +212,10 @@ def main():
         a.profile=True
     profiling='stages'if a.profile_stages else 'control' if a.profile_control else a.profile
     navigation=a.arm!='original'
-    if a.hold_completed_move and (not navigation or a.profile or not a.controller):
-        p.error('Completed Move hold requires crowd navigation and an unprofiled controller')
+    if a.hold_completed_move and (not navigation or not a.controller):
+        p.error('Completed Move hold requires crowd navigation and a controller')
+    if a.profile and a.controls_mode!='1':
+        p.error('Navigation measurement keys require full RTS controls')
     out=a.output.resolve();main_root=a.main_root.resolve()
     template=(a.prefix_template.resolve() if a.prefix_template is not None else
               main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix')
@@ -329,7 +332,7 @@ def main():
         host_record=a.report.as_posix().removesuffix('.json')+'-host.bin'
         if write_report(ROOT,host_record,binary.read_bytes())!=host_hash:raise ValueError('Host binary copy changed')
         report['host_binary']=dict(path=str(source_binary),launched_path=str(binary),sha256=host_hash,record=host_record,source_build_equivalence_claim=False)
-        activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling,a.hold_completed_move)
+        activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling,a.hold_completed_move,a.controls_mode)
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pacer_deadline:
@@ -431,7 +434,7 @@ raise SystemExit(owned.main())
                 if metadata.exists() and 'staged_activation' not in report:
                     staged=json.loads(metadata.read_text())
                     report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','crowd_hold_move','navigation_performance','navigation_performance_control','navigation_performance_stages')}
-                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('crowd_hold_move',False) is not a.hold_completed_move or staged.get('navigation_performance',False) is not a.profile or staged.get('navigation_performance_control',False) is not a.profile_control or staged.get('navigation_performance_stages',False) is not a.profile_stages:
+                    if staged.get('rts_controls_mode')!=a.controls_mode or staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('crowd_hold_move',False) is not a.hold_completed_move or staged.get('navigation_performance',False) is not a.profile or staged.get('navigation_performance_control',False) is not a.profile_control or staged.get('navigation_performance_stages',False) is not a.profile_stages:
                         raise ValueError('Staged navigation activation differs from the requested arm')
                     state('activation',report['staged_activation'])
                 ch=session/'channel.bin'
@@ -544,12 +547,6 @@ raise SystemExit(owned.main())
                 report['observation_success']=bool(trace['plan_results']and trace['observations'])and report.get('original_unchanged',False)and report['sources_stable']
                 report['success']=report['observation_success'] and not report.get('error')
             except ValueError as e:report['trace_error']=str(e)
-        if a.hold_completed_move:
-            try:
-                report['hold_events']=completed_move_trace((session/'crowd-hold.bin').read_bytes()) if session else []
-                report['success'] &= bool(report['hold_events']) and report.get('controller_exit')==0
-            except (OSError,ValueError) as e:
-                report['hold_trace_error']=str(e);report['success']=False
         if session and(session/'crowd-yield.bin').exists():
             try:
                 from crowd_yield_trace import inspect as inspect_yield
@@ -615,6 +612,12 @@ raise SystemExit(owned.main())
                     report['navigation_performance']=summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
             except (OSError,ValueError,sqlite3.Error) as e:report['performance_error']=str(e);report['success']=False
+        if a.hold_completed_move:
+            try:
+                report['hold_events']=completed_move_trace((session/'crowd-hold.bin').read_bytes()) if session else []
+                report['success'] &= bool(report['hold_events']) and report.get('controller_exit')==0
+            except (OSError,ValueError) as e:
+                report['hold_trace_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:
             report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
         if a.world_queue_probe and session:

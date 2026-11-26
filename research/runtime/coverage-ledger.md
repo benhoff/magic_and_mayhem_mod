@@ -33426,3 +33426,29 @@ applied footprints with current order and target bindings. The game still
 owns route execution and all unchanged forwards under refusals. Moving
 enemies, allocation during crowd travel and sustained flitting measurements
 remain open. [Session scope and launch](combat-cohort-session.md)
+
+### Successive group holds and rollout checks (2026-11-26)
+
+Pending movement confirmation now follows each actor across group input and
+right-clicks that retire the progress trace. The bounded native and i386
+checks cover the earlier group, a refused click, and a guarded idle Move
+through the original Region producer. The Move releases only the addressed
+held blocker. Original media manifests matched before and after execution.
+[Bounded checks](completed-move-default-final-bounded-20261126.json)
+
+A selection-only replay with both policies enabled held the two destinations
+through 260 World updates. Ordinary replacement Move records released the
+earlier holds, and the zombies moved to their new goals. An earlier full-
+controls replay also exercised Stop. In the calibrated crossing the two
+crocodiles received their original ground Moves and both zombie holds released
+at input. The trace recorded no native sidestep. The command responsible for
+the broad release remains unidentified. The hold stays opt-in.
+[Selection replay](completed-move-default-final-contact-20261126.json) · [Ground crossing trial](completed-move-default-final-ground-crossing-20261126.json)
+
+The earlier paired profiles had inconsistent hold-off cadence and CPU. The
+later hold-off run with the minimap changes reached 19.65 World updates per
+second across the 12-creature route. The exact final pair measured 19.96 Hz
+with the hold off and 19.87 Hz with the hold on. Mean outside-pacer CPU changed
+by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
+mean update interval changed by +0.46%. Army-scale timing remains open.
+[Exact timing and input review](completed-move-default-rollout-review-20261126.json)

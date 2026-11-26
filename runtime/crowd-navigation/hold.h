@@ -2,10 +2,12 @@
 enum { HOLD_PENDING=1, HOLD_MOVING, HOLD_ARRIVED };
 typedef struct {
     u32 state, session, generation, order, tick, pool, owner, type, profile, cells, terrain;
+    u32 width, height;
     MnmCrowdCell goal;
 } CrowdHold;
 static CrowdHold crowd_holds[256];
 static u32 hold_count,hold_overflow;
+static u32 hold_pending,hold_last_sample;
 static u32 hold_rows[256][8];
 static const u8 hold_call_bytes[]={0xe8,0xa6,0x55,0,0,0x85,0xc0,0x74,0x09};
 static const u32 hold_original __asm__("mnm_hold_original") __attribute__((used))=0x51db30;
@@ -43,15 +45,41 @@ static void hold_arm(const CrowdFrame* f,u32 index,MnmCrowdCell goal,u32 tick) {
     u32 type=snapshot.actors[a->slot].type;
     if(!type||type>=24)return;
     crowd_holds[a->slot]=(CrowdHold){HOLD_PENDING,session,a->generation,f->request.order,
-        tick,f->pool,f->owner,type,f->profiles[index],f->cells,f->terrain,goal};
+        tick,f->pool,f->owner,type,f->profiles[index],f->cells,f->terrain,
+        a->width,a->height,goal};
+    hold_pending=1;
 }
 
-static void hold_observe(u32 slot,const u8* actor,u32 order) {
-    CrowdHold* h=crowd_holds+slot;
-    if(hold_enabled&&h->state==HOLD_PENDING&&h->session==session&&
-       h->order==order&&h->generation==generations[slot]&&
-       get(actor+0x5ec)==2&&crowd_equal(crowd_cell(actor+0x96b),h->goal))
-        h->state=HOLD_MOVING;
+/* The shared progress trace watches one cohort. Hold observes outstanding
+ * actor orders independently at a bounded cadence on the captured World. */
+static int hold_due(u32 tick) {
+    return hold_enabled&&hold_pending&&
+           (tick<hold_last_sample||tick-hold_last_sample>=5);
+}
+
+static void hold_sample(u32 pool,u32 tick) {
+    if(!hold_due(tick))return;
+    hold_last_sample=tick;
+    hold_pending=0;
+    u32 cells=get((void*)0x6c54dc),terrain=get((void*)0x65660c);
+    for(u32 slot=0;slot<256;++slot) {
+        CrowdHold* h=crowd_holds+slot;
+        if(h->state!=HOLD_PENDING)continue;
+        if(slot>=snapshot.count){h->state=0;continue;}
+        const MnmRtsActor* actor=snapshot.actors+slot;
+        u8* p=(void*)(pool+slot*0xe4b),parameters[22];
+        if(h->session!=session||h->generation!=actor->generation||h->pool!=pool||
+           h->owner!=snapshot.owner||h->owner!=actor->owner||!actor->active||
+           actor->health<=0||h->type!=actor->type||h->profile!=get(p+0xac)||
+           h->cells!=cells||h->terrain!=terrain||tick<h->tick||
+           !crowd_profile(p,parameters)||h->width!=get(parameters+4)||
+           h->height!=get(parameters)) {
+            h->state=0;continue;
+        }
+        if(get(p+0x5ec)==2&&crowd_equal(crowd_cell(p+0x96b),h->goal))
+            h->state=HOLD_MOVING;
+        else hold_pending=1;
+    }
 }
 
 static int hold_check(u32 slot,const u8* actor) {

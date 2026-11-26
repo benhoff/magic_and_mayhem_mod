@@ -72,12 +72,34 @@ and Stop inputs, release the hold. The original header-only resume record
 preserves buffered Move orders. World, generation, owner, profile, eligibility
 and goal checks constrain the hold to the live actor and its current order.
 
-The hold defaults off. The above launch matches the full controls and
-yield-disabled test configuration. The hold trace records the first suppression
-and any subsequent command release for an order. It buffers up to 256 records
-and writes them on normal detach. Single-creature Moves, unsupported commands,
-additional maps, larger encounters and the live combination with idle yielding
-are outside the tested scope.
+The hold defaults off. The launch above reproduces the full controls and
+yield-disabled setup. Eligibility is sampled independently for each pending
+actor while its original order remains eligible. This includes rapid group
+orders and right-clicks that end progress tracing. Sampling requires a
+captured World and the original engine's live movement, goal, and footprint. Selection-only mode also supports the hold
+with the default idle-yield setting.
+
+The trace records the first suppression and later command release. It buffers
+up to 256 records and writes them on normal detach. A bounded i386 replay
+passes a guarded idle-yield Move through the original Region producer and
+observes release for the addressed blocker. [Bounded checks](completed-move-default-final-bounded-20261126.json)
+
+A selection-only replay with both policies enabled held the two destinations
+through 260 World updates. Ordinary replacement Move records released the
+earlier holds, and the zombies moved to their new goals. An earlier full-
+controls replay also exercised Stop. In the calibrated crossing the two
+crocodiles received their original ground Moves and both zombie holds released
+at input. The trace recorded no native sidestep. The command responsible for
+the broad release remains unidentified. The hold stays opt-in.
+[Selection replay](completed-move-default-final-contact-20261126.json) · [Ground crossing trial](completed-move-default-final-ground-crossing-20261126.json)
+
+The earlier paired profiles had inconsistent hold-off cadence and CPU. The
+later hold-off run with the minimap changes reached 19.65 World updates per
+second across the 12-creature route. The exact final pair measured 19.96 Hz
+with the hold off and 19.87 Hz with the hold on. Mean outside-pacer CPU changed
+by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
+mean update interval changed by +0.46%. Army-scale timing remains open.
+[Rollout analysis](completed-move-default-rollout-review-20261126.json)
 
 ## Reusable policy and diagnostics
 

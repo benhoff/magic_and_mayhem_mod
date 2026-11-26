@@ -89,7 +89,7 @@ int WIN WriteFile(HANDLE h,const void* p,u32 n,u32* wrote,void* async){
 int WIN CloseHandle(HANDLE h){if(h==(HANDLE)2){++perf_trace_closed;return 1;}++crowd_trace_closed;return 1;}
 u32 WIN VirtualQuery(const void* p,void* out,u32 size){
     struct Region {void* base;void* allocation;u32 protection,size,state,protect,type;};
-    if(p==command_readable){struct Region value={(void*)p,(void*)p,0x40,21,0x1000,0x40,0};memcpy(out,&value,sizeof(value));return sizeof(value);}
+    if(p==command_readable||(p&&p==yield_own_command)){struct Region value={(void*)p,(void*)p,0x40,21,0x1000,0x40,0};memcpy(out,&value,sizeof(value));return sizeof(value);}
     if((u32)p<0x400000||(u32)p>=0x800000||size!=sizeof(struct Region))return 0;
     struct Region value={(void*)0x400000,(void*)0x400000,0x40,0x400000,0x1000,0x40,0};
     memcpy(out,&value,sizeof(value));return sizeof(value);

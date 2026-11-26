@@ -204,15 +204,21 @@ static void crowd_forget(void) {
     crowd_tracking=0;
 }
 static void crowd_sample(void) {
-    if(!crowd_enabled||!crowd_tracking||!owner_thread||owner_thread!=GetCurrentThreadId())return;
-    if(!world()||!capture()||session!=crowd_last_request.session||snapshot.owner!=crowd_last_owner||
+    if(!crowd_enabled||(!crowd_tracking&&(!hold_enabled||!hold_pending))||
+       !owner_thread||owner_thread!=GetCurrentThreadId())return;
+    u32 tick=get((void*)0x6c4830);
+    if(!crowd_tracking&&!hold_due(tick))return;
+    if(!world()||!capture()){crowd_forget();return;}
+    u32 pool=get((void*)0x6def58);
+    hold_sample(pool,tick);
+    if(!crowd_tracking)return;
+    if(session!=crowd_last_request.session||snapshot.owner!=crowd_last_owner||
        get((void*)0x6c54dc)!=crowd_last_cells||get((void*)0x65660c)!=crowd_last_terrain){
         crowd_forget();return;
     }
-    u32 tick=get((void*)0x6c4830);
     if(tick>=crowd_last_sample&&tick-crowd_last_sample<5)return;
     crowd_last_sample=tick;
-    u32 pool=get((void*)0x6def58),yield_seen=0;
+    u32 yield_seen=0;
     for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_progress[i].order) {
         u32 slot=crowd_last_request.actors[i].slot,result=MNM_CROWD_IDENTITY_CHANGED;
         if(slot<snapshot.count&&snapshot.actors[slot].active&&snapshot.actors[slot].health>0&&
@@ -224,7 +230,6 @@ static void crowd_sample(void) {
                get(parameters+4)!=crowd_last_request.actors[i].width){
                 crowd_log(2,i,result);crowd_progress[i].order=0;continue;
             }
-            hold_observe(slot,p,crowd_last_request.order);
             result=mnm_crowd_observe(crowd_progress+i,session,generations[slot],tick,
                 crowd_cell(p+20),crowd_cell(p+8),crowd_cell(p+0x96b));
         }

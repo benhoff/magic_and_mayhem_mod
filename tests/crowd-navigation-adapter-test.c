@@ -91,6 +91,7 @@ static u32 click(unsigned shift,unsigned control,unsigned alt) {
 static void tick_tests(void);
 static void yield_tests(void);
 static void hold_tests(void);
+static void hold_rapid_groups(void);
 static void performance_tests(void);
 int main(void) {
     controls_regression_main();
@@ -175,6 +176,7 @@ int main(void) {
     performance_tests();
     yield_tests();
     hold_tests();
+    hold_rapid_groups();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
         CHECK(memcmp((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size)==0);
@@ -371,6 +373,16 @@ static void yield_tests(void){
     typedef void (THIS *Submit)(void*,const void*);SetLastError(0x1234);
     command_readable=c;((Submit)0x537bd0)((void*)0x6a2898,c);
     CHECK(yield_intent[1]==epoch+1&&GetLastError()==0x1234);
+    /* Actual original producer: a yield replaces only the blocker order. */
+    hold_enabled=1;hold_count=0;
+    crowd_holds[1].state=HOLD_ARRIVED;crowd_holds[1].order=301;crowd_holds[1].session=session;
+    crowd_holds[2].state=HOLD_ARRIVED;
+    u32 before_append=get((void*)0x776010);epoch=yield_intent[1];
+    CHECK(yield_submit(1,(MnmCrowdCell){3,3,2}));
+    CHECK(get((void*)0x776010)==before_append+1&&yield_intent[1]==epoch);
+    CHECK(!crowd_holds[1].state&&crowd_holds[2].state==HOLD_ARRIVED);
+    CHECK(hold_count==1&&hold_rows[0][0]==2&&hold_rows[0][2]==301&&hold_rows[0][4]==1);
+    hold_enabled=0;crowd_holds[2].state=0;
     const u8 original_entry[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)0x537bd0,original_entry,5);
     command_readable=0;yield_enabled=1;yield_trace_requested=crowd_trace_requested=1;
     yield_trace_started=yield_records=crowd_trace_size=crowd_trace_closed=0;crowd_trace_fail=0;
@@ -534,6 +546,8 @@ static void hold_tests(void){
     CrowdFrame f={0};
     f.request=(MnmCrowdRequest){.session=session,.order=37,.count=1};
     f.request.actors[0]=(MnmCrowdActor){2,generations[2],1,2,{1,2,2},{1,2,2}};
+    f.request.actors[0].width=get((void*)(get(p+0xac)+8));
+    f.request.actors[0].height=get((void*)(get(p+0xac)+12));
     f.pool=get((void*)0x6def58);f.owner=get((void*)0x644520);
     f.profiles[0]=get(p+0xac);f.cells=get((void*)0x6c54dc);f.terrain=get((void*)0x65660c);
     copy(p+0x96b,&goal,12);copy(p+0xbc3,&goal,12);
@@ -545,7 +559,7 @@ static void hold_tests(void){
     command_readable=resume;yield_command((void*)0x6a2898,resume);command_readable=0;
     CHECK(crowd_holds[2].state==HOLD_PENDING);
     put(p+0x5ec,2);
-    hold_observe(2,p,37);
+    hold_sample(f.pool,110);
     CHECK(crowd_holds[2].state==HOLD_MOVING);
     put(p+0x5ec,1);
     SetLastError(0x172);
@@ -570,4 +584,41 @@ static void hold_tests(void){
     }
     copy((void*)0x537bd0,original_crowd_parts[4].bytes,original_crowd_parts[4].size);
     hold_activation_mode=crowd_activation_mode="";hold_enabled=0;
+}
+
+static void hold_rapid_groups(void) {
+    fresh_tracking();
+    hold_enabled=1;
+    CrowdFrame frame={0};
+    copy(&frame.request,&crowd_last_request,sizeof(frame.request));
+    frame.pool=get((void*)0x6def58);
+    frame.owner=snapshot.owner;
+    frame.cells=get((void*)0x6c54dc);
+    frame.terrain=get((void*)0x65660c);
+    frame.request.order=crowd_last_request.order-1;
+    for(u32 slot=0;slot<4;++slot){
+        if(slot==2)frame.request.order=crowd_last_request.order;
+        frame.profiles[slot]=get(actor(slot)+0xac);
+        hold_arm(&frame,slot,crowd_last_plan.goals[slot],100);
+        CHECK(crowd_holds[slot].state==HOLD_PENDING);
+        put(actor(slot)+0x5ec,2);
+    }
+    for(u32 i=0;i<2;++i){
+        crowd_last_request.actors[i]=crowd_last_request.actors[i+2];
+        crowd_progress[i]=crowd_progress[i+2];
+        crowd_last_plan.goals[i]=crowd_last_plan.goals[i+2];
+    }
+    crowd_last_request.count=2;
+    crowd_last_sample=104;
+    put((void*)0x6c4830,105);
+    crowd_sample();
+    CHECK(crowd_holds[0].state==HOLD_MOVING&&crowd_holds[1].state==HOLD_MOVING);
+    CHECK(crowd_holds[2].state==HOLD_MOVING&&crowd_holds[3].state==HOLD_MOVING);
+    hold_arm(&frame,0,crowd_cell(actor(0)+0x96b),105);
+    CHECK(crowd_holds[0].state==HOLD_PENDING);
+    crowd_tracking=0; /* A later refused right-click retires cohort tracing. */
+    put((void*)0x6c4830,110);
+    crowd_sample();
+    CHECK(crowd_holds[0].state==HOLD_MOVING&&!crowd_tracking);
+    hold_enabled=0;
 }

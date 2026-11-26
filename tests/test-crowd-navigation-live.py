@@ -59,6 +59,17 @@ class Activation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hold_from_environment(environment | invalid)
 
+    def test_hold_with_yielding_supports_gameplay_and_profile_modes(self):
+        from rts_controls_launch import hold_from_environment, performance_from_environment, yield_from_environment
+        for mode, profiling in (('selection',False),('1','stages')):
+            with self.subTest(mode=mode):
+                e = driver.probe_environment(ROOT, ROOT, ROOT/'working/save', True,
+                                             profiling=profiling, holding=True, controls_mode=mode)
+                self.assertEqual(e['MNM_RTS_CONTROLS'], mode)
+                self.assertTrue(hold_from_environment(e))
+                self.assertTrue(yield_from_environment(e))
+                self.assertEqual(performance_from_environment(e), bool(profiling))
+
     def test_completed_move_hold_requires_a_complete_trace(self):
         start = struct.pack('<8sII',b'MNMHOLD1',1,32)
         row = struct.pack('<8I',1,3,1,17681,20,22,45,4)
