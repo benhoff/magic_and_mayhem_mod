@@ -33019,3 +33019,24 @@ remain false and original comparison/integration/replacement statuses stay separ
 Historical applicability lookup again failed archive-hash verification; verified
 retained raw inputs supply targeted analysis, not accepted-parent equivalence or
 a whole-corpus audit. No affinity, priority, power or pacing policy changed.
+
+
+### Resident World queue diagnostic (2026-11-25)
+
+[One captured No-CD World queue](world-queue-replay-live05-20261125.json)
+supplies owned entry rows and original dispatch and exit witnesses.
+[Native replay](world-queue-result01-20261125.json) agrees on 3,123 rows,
+3,732 direct raster calls and 24 interleaved clip changes with supplied lower
+raster AX. The same joined source request produces identical native CPU and
+OpenGL words across the 800×600 RGB565 plane. Original pixel and complete
+simulation-state claims remain outside this capture.
+
+In the [coarse saved-route timing](world-queue-timing-live03-20261125.json),
+the admitted 471 queues average 24.59 ms CPU in the walk and nested callbacks,
+2.76 ms in batch close/pack/checksum and 12.14 ms in the native ACK wait.
+459 complete update partitions average 79.35 ms CPU outside the pacer;
+479/479 consecutive advancing intervals exceed 50 ms. The 9.79 Hz diagnostic
+window has no paired probe-off baseline. Dense callback timing perturbs the
+workload and cannot establish exclusive traversal CPU. The [method and
+limits](world-queue-attribution.md) retain input, comparison and reproduction
+boundaries. No live queue replacement or performance promotion was made.

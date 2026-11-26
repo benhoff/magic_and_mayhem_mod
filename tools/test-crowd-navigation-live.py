@@ -132,6 +132,7 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
@@ -141,6 +142,8 @@ def main():
         if a.yielding:p.error('Choose explicit arm or --yielding')
         a.yielding=a.arm=='yield'
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
+    if a.world_queue_probe and (a.arm!='original' or not a.controller):
+        p.error('Queue probe requires the original arm and a controller')
     if a.profile_control:
         if a.profile or a.arm!='original':p.error('Control profiling requires original arm alone')
         a.profile=True
@@ -159,6 +162,10 @@ def main():
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
+    if a.world_queue_probe:
+        paths.update(('tools/world_queue_probe.py', 'tools/build-scene-observer.py',
+                      'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
+                      'runtime/scene/observer.c', 'runtime/scene/world_continuous.c'))
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -242,6 +249,14 @@ def main():
         if write_report(ROOT,host_record,binary.read_bytes())!=host_hash:raise ValueError('Host binary copy changed')
         report['host_binary']=dict(path=str(source_binary),launched_path=str(binary),sha256=host_hash,record=host_record,source_build_equivalence_claim=False)
         activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling)
+        if a.world_queue_probe:
+            activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
+        if a.world_queue_probe==2:
+            activation.update(MNM_RESIDENT_STAGE_PROFILE='1',
+                              MNM_RESIDENT_PROFILE_CAPTURE=str(out/'world-source.bin'),
+                              MNM_RESIDENT_CAPTURE_SOURCE_CHUNKS='1',
+                              MNM_RESIDENT_CAPTURE_PREFIX='1',
+                              MNM_RESIDENT_CAPTURE_MAX_WORLDS='2')
         report['requested_activation']=activation
         launch=out/'launch.py'
         launch.write_text('''from pathlib import Path
@@ -254,6 +269,8 @@ with sqlite3.connect(out/'desktop.sqlite3')as db:
   if k in os.environ:db.execute('INSERT INTO desktop VALUES(?,?)',(k,os.environ[k]))
 os.environ.update('''+repr(activation)+''')
 sys.path.insert(0,str(root/'tools'))
+# Start the lazy public Xwayland server before choosing the legacy Xvfb display.
+subprocess.run(['xwininfo','-root'],check=True,timeout=20,stdout=subprocess.DEVNULL)
 spec=importlib.util.spec_from_file_location('owned',root/'tools/run-native-owned.py');owned=importlib.util.module_from_spec(spec);spec.loader.exec_module(owned)
 original_popen=subprocess.Popen
 def popen(command,*args,**kwargs):
@@ -282,6 +299,8 @@ raise SystemExit(owned.main())
                 fixture_path=a.controller_fixture.resolve()
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
+            if a.world_queue_probe and a.profile_stages:controller_command+=['--call-stages']
+            if a.world_queue_probe==2 and not a.profile:controller_command+=['--capture-only']
             controller=subprocess.Popen(controller_command,stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
         start=time.monotonic();last_session=None
         x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6')
@@ -394,6 +413,7 @@ raise SystemExit(owned.main())
                     if navigation:expected.append(('crowd-navigation.bin',16,b'MNMEND02'))
                     if a.yielding:expected.append(('crowd-yield.bin',16,b'MNMEND01'))
                     if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
+                    if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
                     if not report['normal_close_request']['requested']:break
                     time.sleep(.1)
@@ -440,7 +460,16 @@ raise SystemExit(owned.main())
             from navigation_performance import decode,summarize,markers
             try:
                 decoded=decode((session/'navigation-performance.bin').read_bytes())
-                if a.profile_stages:
+                if a.profile_stages and a.world_queue_probe:
+                    from navigation_baseline import stages
+                    if decoded['version']!=3:raise ValueError('Require version 3 queue timing baseline')
+                    measurement=markers(decoded)
+                    marks=[i for i,row in enumerate(decoded['rows']) if row[1]==5]
+                    spans=stages(decoded,decoded['rows'][marks[0]:marks[-1]+1])
+                    if spans['complete_updates']<100:raise ValueError('Incomplete queue timing baseline')
+                    spans['cpu_outside_pacer_ms']=sum(value['mean_cpu_ms'] for name,value in spans['parts'].items() if name!='pacer_call')
+                    report['queue_update_baseline']=spans
+                elif a.profile_stages:
                     from navigation_baseline import analyze
                     if decoded['version']!=3:raise ValueError('Require current version3 call-body capture')
                     report['baseline_profile']=analyze(decoded)
@@ -448,11 +477,21 @@ raise SystemExit(owned.main())
                 else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 and(not w['stages_active']or w['stages']['call_bodies_separated']and w['stages']['complete_updates']>=100)for w in report['baseline_profile']['windows']))if a.profile_stages else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
+                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 and(not w['stages_active']or w['stages']['call_bodies_separated']and w['stages']['complete_updates']>=100)for w in report['baseline_profile']['windows']))if a.profile_stages and not a.world_queue_probe else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
             except ValueError as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:
             report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
+        if a.world_queue_probe and session:
+            from world_queue_probe import decode as decode_queue, timing_summary
+            try:
+                trace=decode_queue((session/'resident-world/world-queue-probe.bin').read_bytes())
+                if trace.mode!=a.world_queue_probe:raise ValueError('Queue probe mode differs')
+                report['world_queue_probe']=timing_summary(trace) if trace.mode!=2 else dict(
+                    generation=trace.generation, rows=len(trace.rows), calls=len(trace.calls))
+            except (OSError,ValueError) as e:
+                report['world_queue_probe_error']=str(e)
+                report['success']=False
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
@@ -464,6 +503,9 @@ raise SystemExit(owned.main())
             # when the probe subsequently closes the backend directly.
             inputs += sorted((session/'game/Save').glob('*.sav*'))
             inputs += [session/'game/Chaos.exe',*sorted((session/'game').glob('Mnm*.dll'))]
+        if session and a.world_queue_probe:
+            inputs += [session/'resident-world/world-queue-probe.bin',
+                       session/'scene-bridge-build.json', out/'world-source.bin']
         inputs += [owned_prefix/n for n in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg')]
         for index,path in enumerate(inputs):
             if not path.is_file():continue

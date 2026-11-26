@@ -503,6 +503,7 @@ static void frame_enter(u32* registers,u32 tag){
  for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;return;}
  if(f.record)HeapFree(producer_heap(),0,f.record);fail(16,tag);canvas_producers_close();
 }
+#include "world_queue_probe.h"
 #include "world_producer_bypass.c"
 #include "drawing_caller_state.h"
 static void producer_source_region_begin(u32 owner){
@@ -611,19 +612,25 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx){
    }
    r[1]=sequence+1;
    if(!batch_enabled&&!bypass_notify(r,hooks[tag].address)){raster_release(data);fail(42,tag);ExitProcess(95);}
+   const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
    emit(r,data+96,r[18]);
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}
    ++s->dirty;
    if(word_state_ready)mnm_world_word_commit(&word_state,(u32*)0x5f1e50,registers,fx);
    else if(generic_state_ready)mnm_world_generic_commit(&generic_state,(u32*)0x5f1e50,registers,fx);
    else registers[7]=raster_active()?r[21]:0;
+   if(queue_probe_capture){
+    const int stack_frame=tag!=11&&(hooks[tag].raster<4||hooks[tag].raster==8||hooks[tag].raster==9||hooks[tag].raster==11);
+    queue_probe_call(tag,f.caller,probe_source,r[8],r[9],r[16],
+       stack_frame?f.args[4]:f.args[2],registers[7]&0xffff,r[1],r+10);
+   }
    raster_release(data);SetLastError(error);return 1;
   }
   frame_enter(registers,tag);
  }
  SetLastError(error);return 0;
 }
-int producer_enter_observe(u32* registers,u32 tag,u8* fx){
+static int producer_enter_with_state(u32* registers,u32 tag,u8* fx){
  if(!caller_state_file)return producer_enter_inner(registers,tag,fx);
  const u32 incoming=GetLastError(),token=caller_state_begin(registers,tag,fx,incoming);
  SetLastError(incoming);const int handled=producer_enter_inner(registers,tag,fx);const u32 outgoing=GetLastError();
@@ -633,10 +640,20 @@ int producer_enter_observe(u32* registers,u32 tag,u8* fx){
  }
  SetLastError(outgoing);return handled;
 }
-void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}continuous_mark_entry();raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
+int producer_enter_observe(u32* registers,u32 tag,u8* fx){
+ if(queue_probe_mode!=3)return producer_enter_with_state(registers,tag,fx);
+ const u32 incoming=GetLastError();
+ struct QueueProbeClock start;
+ const int timed=queue_probe_adapter_begin(&start);
+ SetLastError(incoming);
+ const int handled=producer_enter_with_state(registers,tag,fx);
+ if(timed){const u32 outgoing=GetLastError();queue_probe_adapter_end(&start);SetLastError(outgoing);}
+ return handled;
+}
+void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);continuous_mark_entry();raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
 /* Activate only after all entry observers have finished their snapshots and
  * freed temporary process-heap buffers, immediately before original traversal. */
-void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}SetLastError(error);}
+void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_mark(PROBE_WALK);SetLastError(error);}
 void producer_leave_observe(u32* registers){
  u32 error=GetLastError(),sp=(u32)registers+40;
  PRODUCER_TRACE_SCOPE;
@@ -654,7 +671,7 @@ void producer_leave_observe(u32* registers){
    if(f.tag==0){struct Surface* s=object(f.ecx);if(s){u32 r[24]={0};r[2]=MNM_PRODUCER_RELEASE;extent(r,s);emit(r,0,0);zero(s,sizeof(*s));}for(u32 j=0;j<MAX_SURFACES;++j)if(!surfaces[j].object){s=surfaces+j;s->object=f.ecx;s->id=++next_id;s->width=get((void*)(f.ecx+16));s->height=get((void*)(f.ecx+20));s->stride=get((void*)(f.ecx+24))/2;u32 r[24]={0};r[2]=MNM_PRODUCER_CREATE;extent(r,s);r[14]=f.args[0];r[21]=registers[7];r[22]=f.caller;emit(r,0,0);producer_initial_history(s);break;}}
    else if(f.tag==1){struct Surface* s=object(f.ecx);if(s){u32 r[24]={0};r[2]=MNM_PRODUCER_RELEASE;extent(r,s);emit(r,0,0);zero(s,sizeof(*s));}}
    else if(f.tag==2){struct Surface* s=object(f.ecx);if(s){s->pixels=registers[7];s->stride=get((void*)(f.ecx+24))/2;checkpoint(s,3);}}
-   else if(f.tag==100){struct Surface* s=bound();if(batch_enabled&&raster_active()&&!batch_finish(s)){fail(47,queue);ExitProcess(95);}checkpoint(s,4);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_RETURN;extent(r,s);r[14]=queue;if(raster_active()){r[15]=bypass_completed;r[16]=raster_preparations;if(batch_enabled){r[17]=batch_transfers;r[19]=batch_count;r[20]=continuous_map&&continuous_resident?2:1;}}emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}drawing_update_point(2,f.ecx,f.caller);if(!continuous_map)raster_world_open=0;if(continuous_map){if(!continuous_return()){continuous_cancel();ExitProcess(95);}}else if(queue>=limit&&!publication_enabled&&!whole_update_capture&&!session_producers){canvas_producers_close();if(journal_failed)ExitProcess(95);char name[260];u32 n=0;while(directory[n]){name[n]=directory[n];++n;}const char* suffix="\\canvas-producers.done";while(*suffix)name[n++]=*suffix++;name[n]=0;HANDLE done=CreateFileA(name,0x40000000,0,0,1,0x80,0);if(done!=(HANDLE)-1){u32 mark[8]={0};copy(mark,"MNMPDONE",8);mark[2]=1;mark[3]=queue;mark[4]=sequence;mark[5]=failures;mark[6]=oracle;mark[7]=bytes;write(done,mark,32);CloseHandle(done);}}}
+   else if(f.tag==100){if(queue_probe_mode)queue_probe_at_return(f.ecx);struct Surface* s=bound();if(batch_enabled&&raster_active()&&!batch_finish(s)){fail(47,queue);ExitProcess(95);}checkpoint(s,4);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_RETURN;extent(r,s);r[14]=queue;if(raster_active()){r[15]=bypass_completed;r[16]=raster_preparations;if(batch_enabled){r[17]=batch_transfers;r[19]=batch_count;r[20]=continuous_map&&continuous_resident?2:1;}}emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}drawing_update_point(2,f.ecx,f.caller);if(!continuous_map)raster_world_open=0;if(continuous_map){if(!continuous_return()){continuous_cancel();ExitProcess(95);}queue_probe_done();}else if(queue>=limit&&!publication_enabled&&!whole_update_capture&&!session_producers){canvas_producers_close();if(journal_failed)ExitProcess(95);char name[260];u32 n=0;while(directory[n]){name[n]=directory[n];++n;}const char* suffix="\\canvas-producers.done";while(*suffix)name[n++]=*suffix++;name[n]=0;HANDLE done=CreateFileA(name,0x40000000,0,0,1,0x80,0);if(done!=(HANDLE)-1){u32 mark[8]={0};copy(mark,"MNMPDONE",8);mark[2]=1;mark[3]=queue;mark[4]=sequence;mark[5]=failures;mark[6]=oracle;mark[7]=bytes;write(done,mark,32);CloseHandle(done);}}}
    if(f.tag<=2)storage_transition_record(&f,2,registers[7]);
    if(f.record){u32* r=(u32*)f.record;r[21]=registers[7];
     if(continuous_public_bind&&r[2]==MNM_PRODUCER_COPY&&
@@ -731,7 +748,7 @@ int canvas_producers_install(void){
   if(producer_trace_mode){if((!session_producers&&!whole_update_capture&&limit!=MNM_PRODUCER_V3_QUEUES)||!minimap_owned)return 0;}
   else if(!batch_enabled||(minimap_owned&&!continuous_public_bind)||raster_first!=1||raster_last!=limit)return 0;
  }
- n=GetEnvironmentVariableA("MNM_SCENE_DIR",directory,sizeof(directory));if(!n||n>=sizeof(directory)||(whole_update_capture&&!source_windows_open())||!drawing_update_points_open()||!storage_transitions_open()||!copy_order_open()||!primitive_lifetimes_open()||!caller_state_open())return 0;
+ n=GetEnvironmentVariableA("MNM_SCENE_DIR",directory,sizeof(directory));if(!n||n>=sizeof(directory)||(whole_update_capture&&!source_windows_open())||!drawing_update_points_open()||!storage_transitions_open()||!copy_order_open()||!primitive_lifetimes_open()||!caller_state_open()||!queue_probe_open())return 0;
  for(u32 i=0;i<HOOKS;++i){if((i>=53&&i<=56&&!producer_trace_mode)||(i>=57&&!extended_stream()))continue;struct Hook* h=hooks+i;if(!readable(h->address,h->length))return 0;for(u32 j=0;j<h->length;++j)if(*(u8*)(h->address+j)!=h->bytes[j])return 0;u8* t=VirtualAlloc(0,h->length+5,0x3000,0x40);if(!t)return 0;copy(t,(void*)h->address,h->length);if(i==9)put(t+5,0x58b660-(u32)t-9);t[h->length]=0xe9;put(t+h->length+1,h->address+h->length-(u32)t-h->length-5);producer_trampolines[i]=(u32)t;}
  char name[260];u32 i=0;while(directory[i]){name[i]=directory[i];++i;}const char* suffix="\\canvas-producers.bin";while(*suffix)name[i++]=*suffix++;name[i]=0;if(!continuous_map){file=CreateFileA(name,0x40000000,3,0,1,0x80,0);if(file==(HANDLE)-1){file=0;return 0;}}
  u32 header[16]={0};copy(header,session_producers?MNM_PRODUCER_V5_MAGIC:whole_update_capture?MNM_PRODUCER_V4_MAGIC:limit>16?MNM_PRODUCER_V3_MAGIC:minimap_owned?"MNMPRO02":MNM_PRODUCER_MAGIC,8);header[2]=session_producers?5:whole_update_capture?4:limit>16?3:minimap_owned?2:1;header[3]=64;header[4]=MNM_PRODUCER_BUILD;header[5]=producer_record_budget();header[6]=limit;if(session_producers||whole_update_capture){header[7]=session_producers?MNM_PRODUCER_V5_SESSION:MNM_PRODUCER_V4_WHOLE_UPDATE;header[8]=MNM_PRODUCER_V4_MAX_BYTES;}if(!continuous_map&&!write(file,header,64))return 0;bytes=64;
