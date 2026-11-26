@@ -196919,7 +196919,8 @@
       ],
       "tests": [
         "tests/combat-snapshot-approach-test.cpp",
-        "tools/test-combat-snapshot-approach.py"
+        "tools/test-combat-snapshot-approach.py",
+        "tests/combat-snapshot-cohort-test.cpp"
       ],
       "validation_dependencies": [
         "game/combat-approach/approach.cpp",
@@ -196971,7 +196972,8 @@
         "CSNAP.combined-offline-20261125",
         "CLIVE.controls-20261125",
         "CLIVE.current-controls-20261125",
-        "CLIVE.combined-controls-20261126"
+        "CLIVE.combined-controls-20261126",
+        "CREACH.cohort-controls-20261126"
       ],
       "status": {
         "understanding": "partial",
@@ -196983,7 +196985,7 @@
       "remaining_gaps": [
         "Frozen single-actor input and bracketed target pose only; no authoritative original lifetime/order identity or mid-World target atomicity.",
         "Native BFS with conservative full occupancy is not the original weighted search or a global/dynamic unreachability proof.",
-        "Target-layer new endpoints only; arbitrary melee-height enumeration, moving-target pursuit, multi-actor scheduling and live adapter remain pending."
+        "Target-layer new endpoints only. The five-actor fixture fixes peer occupancy. Arbitrary melee-height enumeration, moving-target pursuit, concurrent route scheduling and live output application remain pending."
       ]
     },
     {
@@ -197980,7 +197982,8 @@
         "CLIVE.live-20261125",
         "CLIVE.current-controls-20261125",
         "CLIVE.combined-controls-20261126",
-        "CLIVE.combined-live-20261126"
+        "CLIVE.combined-live-20261126",
+        "CREACH.live-open-20261126"
       ],
       "status": {
         "understanding": "partial",
@@ -453186,6 +453189,80 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CREACH.live-open-20261126",
+      "kind": "live_observation",
+      "scope": "One five-large-attacker No-CD encounter evaluated read-only while the original private session is open. For admitted slot 11 and an unchanged hostile pose during the selected samples, two complete approach certificates and fourteen holding snapshots retain one legal endpoint. Earlier and later accepted peer moves do not bracket an eligible crossing. The frozen cohort comparison admits at most one at a time.",
+      "record": "research/runtime/combat-reachable-live-result-20261126.json",
+      "sha256": "28ea3a71c79558e86dcd058ffa9f4a2ba4c93053d0459229fda23358763ea71f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/read_only_shadow",
+          "equals": true
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/approaching_samples",
+          "equals": 2
+        },
+        {
+          "pointer": "/holding_samples",
+          "equals": 14
+        }
+      ]
+    },
+    {
+      "id": "CREACH.cohort-controls-20261126",
+      "kind": "native_integration",
+      "scope": "Five width-two, height-two attackers use one immutable synthetic map, independent frozen providers and a shared route-work budget. Four legal complete routes end in disjoint fighting footprints. The fifth waits. Repeating the identical request reuses the assignments with zero route work. Normal and ASan/UBSan CTest runs agree.",
+      "record": "research/runtime/combat-reachable-cohort-controls-20261126.json",
+      "sha256": "e7c8e86f5310bd31cf567aafdacd0740c569bb29533d723b8fa01493c085cfc9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/assigned",
+          "equals": 4
+        },
+        {
+          "pointer": "/waiting",
+          "equals": 1
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490454,6 +490531,38 @@
         "WREP.replay-20261126",
         "WREP.controls-20261126"
       ]
+    },
+    {
+      "id": "combat.reachable-shadow-observation",
+      "level": "live_observation",
+      "scope": "One five-large-attacker No-CD encounter evaluated read-only while the original private session is open. For admitted slot 11 and an unchanged hostile pose during the selected samples, two complete approach certificates and fourteen holding snapshots retain one legal endpoint. Earlier and later accepted peer moves do not bracket an eligible crossing. The frozen cohort comparison admits at most one at a time.",
+      "behaviors": [
+        "NP.combat-live-shadow"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py",
+        "tools/capture-native-combat.py",
+        "tools/combat_live.py",
+        "apps/combat-approach-replay/shadow_main.cpp"
+      ],
+      "evidence": [
+        "CREACH.live-open-20261126"
+      ]
+    },
+    {
+      "id": "combat.cohort-open-assignment",
+      "level": "headless",
+      "scope": "Five width-two, height-two attackers use one immutable synthetic map, independent frozen providers and a shared route-work budget. Four legal complete routes end in disjoint fighting footprints. The fifth waits. Repeating the identical request reuses the assignments with zero route work. Normal and ASan/UBSan CTest runs agree.",
+      "behaviors": [
+        "NP.combat-snapshot-approach"
+      ],
+      "tests": [
+        "tests/combat-snapshot-cohort-test.cpp",
+        "tests/combat-snapshot-approach-test.cpp"
+      ],
+      "evidence": [
+        "CREACH.cohort-controls-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -492281,8 +492390,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1.json",
-    "sha256": "b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1"
+    "path": "research/runtime/coverage/source-index-d9d74f68500c24484a8e8ebbd7e7ea0560359763230a32b41784076065d07e7f.json",
+    "sha256": "d9d74f68500c24484a8e8ebbd7e7ea0560359763230a32b41784076065d07e7f"
   },
   "evidence_applicability": [
     {
@@ -492327,7 +492436,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de.json",
-    "sha256": "579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de"
+    "path": "research/runtime/coverage/evidence-dependencies-d50b9049c280d576f9b53f9139d4440c40878ad44c7f6b30b71b65053fde3ef0.json",
+    "sha256": "d50b9049c280d576f9b53f9139d4440c40878ad44c7f6b30b71b65053fde3ef0"
   }
 }

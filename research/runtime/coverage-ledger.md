@@ -33171,3 +33171,25 @@ The [paired first-World replay](world-reply-wake-result02-20261126.json) agrees
 on captured ordered calls, clip and queue exit fields, and the complete native
 RGB565 plane. The [method](world-reply-wake.md) records the unused stack and
 archive-ordinal differences and the limits of the comparison.
+
+### Reachable combat shadow and full-cohort control (2026-11-26)
+
+CREACH.live-open-20261126 retains a read-only original encounter with five large
+attackers. For the one supported actor, two complete four-node routes end at a
+legal melee position that the original unit subsequently occupies. The shadow
+holds that destination in fourteen later frozen Worlds. The accepted peer moves
+fall outside the usable route samples in both follow-ups. The geometry samples
+admit at most one assignment at a time. The original runs retain their exact
+pre-reply-wake host and capture-source hashes.
+[Reachable result and peer timing](combat-reachable-live-result-20261126.json)
+
+CREACH.cohort-controls-20261126 runs the same controller and frozen providers
+headlessly with five synthetic, width-two and height-two actors. Four complete
+routes end in disjoint fighting footprints, the fifth actor waits, and repeating
+the request reuses the plan with zero additional route work. A separate replay
+changes one authored occupancy cell in the retained reachable World. The
+provider certifies a detour and keeps the destination across three distinct
+World revisions. The exact normal and ASan/UBSan results agree. Live crossing,
+cohort scheduling, simulation application and improvement remain open.
+[Headless controls](combat-reachable-cohort-controls-20261126.json) ·
+[Occupancy change replay](combat-reachable-crossing-fixture-20261126.json)

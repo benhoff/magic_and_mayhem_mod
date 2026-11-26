@@ -128,3 +128,43 @@ Death, slot reuse and cancellation across load have synthetic coverage. The
 frozen graph result leaves route availability in a changing World unresolved.
 See the [combined analysis](combat-live-combined-analysis-20261126.json) and
 [combined controls](combat-live-combined-controls-20261126.json).
+
+## Reachable approach and peer occupancy, 2026-11-26
+
+A private original run used ordinary input to send five large attackers at one
+hostile creature with crowd travel and yielding disabled. The tracked attacker,
+slot 11 on the target's layer, kept accepted attack order 6. Two frozen Worlds
+certified a four-node route from `(79, 26, 6)` to `(77, 24, 6)`. The endpoint
+passed the full standing-footprint and melee-reach checks. The original unit
+reached that tile under its own control. The remaining 14 sampled Worlds
+reported holding there. The target pose stayed fixed across these samples.
+Normal and sanitized shadow replays agreed. Unsampled frames still clear the
+current-World certificate. The run reused the previously verified Qt host
+binary. The retained source fingerprints predate the optional resident World
+reply wake code and this batch's CTest registration.
+[Result](combat-reachable-live-result-20261126.json) ·
+[Route and standing checks](combat-reachable-analysis01-20261126.json)
+
+In a counterfactual replay of the first frozen World, adding an occupant to
+`(78, 26, 6)` forced a six-node detour around the changed cell. The full path
+was certified again under the new environment revision, and the fighting tile
+stayed `(77, 24, 6)`. Removing the occupant restored the four-node route.
+Source pose, target pose and attack order were fixed throughout. The two
+private peer-move runs captured accepted move orders for slot 9 and retained
+slot 11's attack identity. One move arrived after the last admitted World and
+the other arrived before the first, leaving live crossing revalidation open.
+[Counterfactual](combat-reachable-crossing-fixture-20261126.json) ·
+[Accepted move timing](combat-reachable-live-result-20261126.json)
+
+Both cohort captures observed five attackers in the original encounter. The
+stationary, same-layer geometry replay admitted at most one assignment at a time
+across eleven paired samples. The five-attacker regression exercises the
+production controller and one frozen provider per attacker on a synthetic map.
+Four attackers get full routes to distinct 2×2×2 standing volumes, and the fifth
+waits for space. An identical request keeps the assignments and spends zero
+additional route work. Normal and ASan/UBSan CTest runs pass. The fixture uses
+fixed peer occupancy. Live simultaneous assignment, active crossing and a
+reduction in visible combat churn remain unverified.
+[Geometry run 04](combat-reachable-cohort-observed04-20261126.json) ·
+[Geometry run 06](combat-reachable-cohort-observed06-20261126.json) ·
+[Regression results](combat-reachable-cohort-controls-20261126.json)
