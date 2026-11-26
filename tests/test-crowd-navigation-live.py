@@ -13,6 +13,19 @@ spec=importlib.util.spec_from_file_location('crowd_live',ROOT/'tools/test-crowd-
 driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
 
 class Activation(unittest.TestCase):
+    def test_private_display_avoids_busy_sockets_and_locks(self):
+        output = ROOT/'working/private-test'
+        with patch.object(driver.os.path, 'lexists', return_value=False):
+            first = driver.private_display_number(output)
+        self.assertIn(first, range(1024, 4096))
+        second = 1024 + (first - 1024 + 1) % 3072
+        with patch.object(driver.os.path, 'lexists', side_effect=lambda path:
+                          path in {f'/tmp/.X11-unix/X{first}', f'/tmp/.X{second}-lock'}):
+            self.assertEqual(driver.private_display_number(output), 1024 + (first - 1024 + 2) % 3072)
+        with patch.object(driver.os.path, 'lexists', return_value=True):
+            with self.assertRaises(RuntimeError):
+                driver.private_display_number(output)
+
     def test_private_window_enumeration_retains_transient_failure(self):
         with patch.object(driver.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout='',stderr='Bad Drawable')):
             window,failure=driver.query_workshop_window({})

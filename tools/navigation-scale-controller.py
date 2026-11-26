@@ -21,14 +21,14 @@ def main():
         with sqlite3.connect(database)as c:
             c.execute('CREATE TABLE IF NOT EXISTS scenario(key TEXT PRIMARY KEY,value TEXT)')
             c.execute('INSERT OR REPLACE INTO scenario VALUES(?,?)',(key,json.dumps(value)))
-    def wait(test,seconds):
+    def wait(test,seconds,phase):
         until=time.monotonic()+seconds
         while time.monotonic()<until:
             d=state()
             if test(d):return d
             if d.get('complete'):raise ValueError('Probe completed before controller')
             time.sleep(.1)
-        raise ValueError('Controller state deadline')
+        raise ValueError('Controller deadline waiting for '+phase)
     def send(kind,**body):
         with sqlite3.connect(database)as c:ident=c.execute('INSERT INTO commands(kind,payload)VALUES(?,?)',(kind,json.dumps(body))).lastrowid
         until=time.monotonic()+15
@@ -50,20 +50,27 @@ def main():
     status=1
     try:
         fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)
-        wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180)
-        send('click',x=550,y=540);send('wait',seconds=2);key(65293)
+        wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
+        send('click',x=550,y=540)
+        wait(lambda d:d.get('menu',[0]*4)[2:4]==[12,1],40,'ready Load menu')
+        key(65293)
         def world_ready(d):
             try:return tick()[1]>0
             except (OSError,ValueError):return False
-        wait(world_ready,60);mark('fixture',fixture);send('click',x=550,y=400)
+        wait(world_ready,120,'loaded World counter');mark('fixture',fixture);send('click',x=550,y=400)
         before=tick();send('wait',seconds=1)
-        if tick()!=before:key(32)
+        if tick()!=before:
+            key(32)
+            send('wait',seconds=1)  # Allow the guest to apply pause before checking the counter.
         before=tick();send('wait',seconds=1)
         if tick()!=before:raise ValueError('Cannot pause fixture preparation')
         key(48+fixture['group'])
         if fixture['focus_group']:key(65473)
         for _ in range(fixture['camera_rotations']):key(44)
-        send('wait',seconds=1);key(32);send('wait',seconds=1)
+        send('wait',seconds=1);key(32)
+        if state().get('activation', {}).get('navigation_performance_stages', False):
+            key(65481)  # F12 enables byte-guarded call-body sampling.
+        send('wait',seconds=1)
         start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
         # Alternate calibrated endpoints; fixed even command count in every arm.
         for point in route:

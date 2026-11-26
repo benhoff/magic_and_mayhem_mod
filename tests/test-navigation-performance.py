@@ -22,6 +22,30 @@ class Performance(unittest.TestCase):
         self.assertTrue(q['consistent']);self.assertFalse(q['throughput_pass'])
         self.assertFalse(matrix.control_quality([control(20,10)],policy)['sufficient_controls'])
 
+    def test_outside_pacer_budget_catches_work_hidden_in_stable_total_cpu(self):
+        def trial(arm, outside, excluded=0):
+            return dict(arm=arm, call_body_timing=dict(
+                mean_outside_pacer_cpu_ms=outside,
+                stages=dict(complete_updates=600, excluded_updates=excluded)))
+        policy = dict(added_mean_outside_pacer_cpu_ms=1.0, minimum_updates=500)
+        evaluation = dict(budgets={}, failures=[], coverage_gaps=[])
+        block = [trial('original', 34), trial('spread', 35.1), trial('yield', 37, 1)]
+        matrix.outside_pacer_budget(evaluation, block, policy)
+        self.assertEqual(len(evaluation['failures']), 1)
+        self.assertIn('spread', evaluation['failures'][0])
+        self.assertIn('yield: incomplete call-body partition', evaluation['coverage_gaps'])
+        self.assertNotIn('yield', evaluation['outside_pacer_cpu_delta_ms'])
+
+    def test_only_one_leading_diagnostic_toggle_is_normalized(self):
+        marker = ('key', {'keysym': 65480})
+        toggle = ('key', {'keysym': 65481})
+        route = [marker, ('click', {'x': 450, 'y': 450}), marker]
+        self.assertEqual(matrix.matched_inputs([toggle, *route], True), route)
+        self.assertEqual(matrix.matched_inputs([toggle, *route], False), [toggle, *route])
+        for inputs in [route, [toggle, toggle, *route], [marker, toggle, *route[1:]]]:
+            with self.assertRaises(ValueError):
+                matrix.matched_inputs(inputs, True)
+
     def data(self,flags=3,population=64):
         rows=[]
         for i in range(150):

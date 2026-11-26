@@ -33082,3 +33082,67 @@ window has no paired probe-off baseline. Dense callback timing perturbs the
 workload and cannot establish exclusive traversal CPU. The [method and
 limits](world-queue-attribution.md) retain input, comparison and reproduction
 boundaries. No live queue replacement or performance promotion was made.
+
+### Navigation outside-pacer arm comparison
+
+The existing matched runner gained an explicit v3 call-body mode for the
+twelve-living-actor, two-mover fixture. The before/after controls still use
+input-only markers. Profiled arms require a single F12 activation before both
+F11 boundaries. The runner removes only that diagnostic input from route
+identity and compares CPU outside the primary pacer over complete accepted
+updates. A separate 1 ms/update added CPU budget preserves the existing total
+CPU, callback, cadence and observer limits. Missing intervals, insufficient
+samples or failed controls block performance qualification.
+[Method and reproduction](navigation-pacer-matrix.md)
+
+Two private X11 socket admissions failed before loading. The same ownership
+verification succeeded with a high-number diagnostic display. The first
+successful input-only control measured 8.87 Hz. The original arm in that block
+hit the World load deadline. The revised controller waits for the Load menu's
+ready state and bounds World readiness at 120 seconds. The revised control
+reached 10.37 Hz and 73.52 ms/update whole engine-thread CPU over 520 updates.
+It fails the existing 19 Hz floor. The original arm failed pause confirmation
+before timing. The spread arm reached the last leg and then timed out without
+the final marker. Yield and closing control were unreached. The interrupted
+owned processes stopped and original media verified. All negative observations
+retain their actual source identities.
+[Partial matrix](navigation-pacer-matrix04-20261125.json)
+[Interrupted spread capture](navigation-pacer-matrix04-interrupted-spread.json)
+
+Focused Python suites and retained v2/v3 decoding passed. The current case
+DLL matches the earlier executed native/i386 controls. No runtime behavior
+status advances. There is no measured matched outside-pacer delta and no
+performance, scale or blocked-path recovery qualification.
+[Focused checks](navigation-pacer-matrix-checks-20261125.json)
+
+### Completed outside-pacer navigation comparison repeat
+
+The November 26 repeat added a settling second after the pause key during
+fixture preparation. All five captures and exact input bindings completed.
+Spread and yield passed the existing twelve-actor movement fixture. Original,
+spread and yield yielded 836, 754 and 863 complete call-body intervals with
+zero exclusions. The retained CPU means outside the primary pacer were 50.07,
+53.52 and 48.91 ms/update. The corresponding cadence values were 17.16,
+15.51 and 17.69 Hz. Zero yield appends occurred on this open route.
+[Complete repeat](navigation-pacer-matrix05-20261126.json)
+
+Input-only controls declined from 18.08 to 16.20 Hz and differed by 6.48
+ms/update of engine-thread CPU. Both missed the 19 Hz floor and exceeded the
+1.02 cadence ratio and 0.5 ms/update CPU consistency limits. Observed spread
+CPU outside the pacer exceeded the added CPU budget by comparison with original.
+Unstable controls defeat causal arm attribution. Performance, recovery and
+larger scale remain pending, and no original comparison, integration or
+replacement status advances. Focused Python checks, retained v2/v3 replay and
+the exact earlier tested native DLL hash verify the current diagnostic path.
+[Current focused checks](navigation-pacer-matrix-checks02-20261126.json)
+
+The combined candidate reran native and sanitized policy, i386 adapter and
+original-helper, Python control and PE32 staging checks after the read-only
+RTS identity observation changes. NAVPACE.combined-native-20261126 binds
+these checks to the combined source and staged DLL. The measured November 26
+matrix remains bound to the earlier DLL and failed its performance gate.
+
+NAVPACE.combined-queue-native-20261126 reran the native, i386 and host
+controls after combining with the World queue diagnostic. The shared driver
+keeps single active-window, repeated-stage and World queue reporting paths.
+The original live measurements retain their original driver and DLL hashes.

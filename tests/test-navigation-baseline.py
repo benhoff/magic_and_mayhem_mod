@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from navigation_baseline import analyze,stages
+from navigation_baseline import active_window,analyze,stages
 from navigation_performance import decode,HEADER,ROW,FOOTER,LIMIT
 
 class Baseline(unittest.TestCase):
@@ -77,6 +77,23 @@ class Baseline(unittest.TestCase):
                 for r in rows:
                     if r[1]==11:r[21]&=~16
             with self.subTest(fault=fault):self.assertEqual(stages(t,rows)['complete_updates'],0)
+
+    def test_single_active_window_requires_boundaries_toggle_and_population(self):
+        timeline = self.trace(3)
+        points = [i for i, row in enumerate(timeline['rows']) if row[1] == 5]
+        window = timeline['rows'][points[2]:points[3] + 1]
+        toggle = window[0].copy()
+        toggle[1] = 9
+        trace = dict(timeline, rows=[toggle, *window])
+        result = active_window(trace, population=12)
+        self.assertAlmostEqual(result['mean_outside_pacer_cpu_ms'], 9)
+        self.assertEqual(result['stages']['excluded_updates'], 0)
+        for bad in [timeline, dict(trace, version=2), dict(trace, rows=window),
+                    dict(trace, rows=[window[0], toggle, *window[1:]])]:
+            with self.assertRaises(ValueError):
+                active_window(bad, population=12)
+        with self.assertRaises(ValueError):
+            active_window(trace, population=13)
     def test_control_drift_and_observer_overhead_never_gain_qualification(self):
         for fault in ['cadence','cpu','observer']:
             t=self.trace(3);phase=-1;open_window=False;start=0

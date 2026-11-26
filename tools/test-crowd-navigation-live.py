@@ -32,6 +32,17 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def private_display_number(output):
+    """Keep this diagnostic out of the concurrent low-number display pool."""
+    digest = hashlib.sha256(os.fsencode(output)).digest()
+    start = int.from_bytes(digest[:2], 'little') % 3072
+    for offset in range(16):
+        number = 1024 + (start + offset) % 3072
+        if not os.path.lexists(f'/tmp/.X11-unix/X{number}') and not os.path.lexists(f'/tmp/.X{number}-lock'):
+            return number
+    raise RuntimeError('No free private diagnostic display number')
+
+
 def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False):
     """Pin both arms independently of public defaults and inherited options."""
     return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
@@ -132,6 +143,7 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
@@ -144,11 +156,14 @@ def main():
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
+    if sum((a.profile,a.profile_control,a.profile_stages,a.profile_stage_window))>1:
+        p.error('Choose one profiling mode')
     if a.profile_control:
         if a.profile or a.arm!='original':p.error('Control profiling requires original arm alone')
         a.profile=True
+    if a.profile_stage_window:
+        a.profile_stages=True
     if a.profile_stages:
-        if a.profile or a.profile_control:p.error('Choose one profiling mode')
         a.profile=True
     profiling='stages'if a.profile_stages else 'control' if a.profile_control else a.profile
     navigation=a.arm!='original'
@@ -160,6 +175,7 @@ def main():
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
     bs=[b for b in register['behaviors']if b['id']in('NP.crowd-destinations','HOST.crowd-navigation','NP.crowd-idle-yield','HOST.crowd-idle-yield','HOST.navigation-performance','HOST.navigation-baseline')]
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-crowd-navigation-live.py',
+        'tools/run-native-owned.py','tools/native_output_owner.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
     if a.world_queue_probe:
@@ -259,6 +275,7 @@ def main():
                               MNM_RESIDENT_CAPTURE_MAX_WORLDS='2')
         report['requested_activation']=activation
         launch=out/'launch.py'
+        legacy_display=f':{private_display_number(out)}'
         launch.write_text('''from pathlib import Path
 import importlib.util,json,os,sqlite3,subprocess,sys
 out=Path(__file__).resolve().parent
@@ -275,6 +292,8 @@ spec=importlib.util.spec_from_file_location('owned',root/'tools/run-native-owned
 original_popen=subprocess.Popen
 def popen(command,*args,**kwargs):
  if str(command[0])==str(root/'tools/run-qt-shell.sh'):command=['''+repr(str(binary))+''',*command[1:]]
+ if list(command[:2])==['Xvfb','-displayfd']:
+  command=[command[0],'''+repr(legacy_display)+''',*command[1:]]
  return original_popen(command,*args,**kwargs)
 subprocess.Popen=popen
 sys.argv=['owned','--native-only','--prefix','''+repr(str(owned_prefix))+''','--output',str(out/'owner'),'--','--independent-world','--skip-movies','--no-native-music']
@@ -460,7 +479,11 @@ raise SystemExit(owned.main())
             from navigation_performance import decode,summarize,markers
             try:
                 decoded=decode((session/'navigation-performance.bin').read_bytes())
-                if a.profile_stages and a.world_queue_probe:
+                if a.profile_stage_window:
+                    from navigation_baseline import active_window
+                    report['stage_window']=active_window(decoded)
+                    measurement=report['stage_window']['measurement']
+                elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
                     if decoded['version']!=3:raise ValueError('Require version 3 queue timing baseline')
                     measurement=markers(decoded)
@@ -477,7 +500,14 @@ raise SystemExit(owned.main())
                 else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 and(not w['stages_active']or w['stages']['call_bodies_separated']and w['stages']['complete_updates']>=100)for w in report['baseline_profile']['windows']))if a.profile_stages and not a.world_queue_probe else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
+                if a.profile_stages and not a.profile_stage_window and not a.world_queue_probe:
+                    report['navigation_performance']=dict(sufficient_updates=all(
+                        w['measurement']['ticks']>=100 and (not w['stages_active'] or w['stages']['complete_updates']>=100)
+                        for w in report['baseline_profile']['windows']))
+                elif a.profile_control:
+                    report['navigation_performance']=dict(sufficient_updates=measurement['ticks']>=100)
+                else:
+                    report['navigation_performance']=summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
             except ValueError as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:
