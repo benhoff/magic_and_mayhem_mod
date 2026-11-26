@@ -33220,3 +33220,18 @@ runs at 19.88 Hz and delivers 467 notifications. The matched reply wait
 averages 5.782 ms of CPU with polling and 0.043 ms with signalling.
 The longer and under-floor mid-process captures remain retained. This
 observation is scoped to the tested Linux/FEX route.
+
+### Greek Plains temple passage (2026-11-26)
+
+Ordinary commands staged an idle crocodile across the two-cell mouth.
+The paired runs match coarse starts and command goals with yielding off
+and on. Both zombies arrive in both runs. The crocodile moves from the
+mouth to the raised dais in both, with zero occupied-point observations
+and zero native sidestep appends. The original-created narrow checkpoint
+reloads with the crocodile already moving or already on the dais. Both
+reload gates rejected before crossing. The reverse setup also rejected
+before its crossing after one waiting zombie moved while the blocker
+was being staged. Sustained idle-outsider contact, native recovery and
+active-sidestep Stop remain unverified.
+[Checkpoint and reproduction](crowd-checkpoint.md) ·
+[Retained comparison](navigation-narrow-analysis-20261126.json)

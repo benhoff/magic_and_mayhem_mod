@@ -192862,6 +192862,13 @@
         "CROWD.fixture-off03-20261125",
         "CROWD.fixture-on08-20261125",
         "CROWD.fixture-analysis-20261125",
+        "CROWD.narrow-explore-20261126",
+        "CROWD.narrow-off-20261126",
+        "CROWD.narrow-off02-20261126",
+        "CROWD.narrow-mouth-off-20261126",
+        "CROWD.narrow-mouth-on-20261126",
+        "CROWD.narrow-analysis-20261126",
+        "CROWD.narrow-reverse-off-20261126",
         "NAVPERF.controls01-20261125",
         "NAVPERF.controls02-20261125",
         "NAVPERF.controls03-20261125",
@@ -193698,6 +193705,13 @@
         "CROWD.fixture-off03-20261125",
         "CROWD.fixture-on08-20261125",
         "CROWD.fixture-analysis-20261125",
+        "CROWD.narrow-explore-20261126",
+        "CROWD.narrow-off-20261126",
+        "CROWD.narrow-off02-20261126",
+        "CROWD.narrow-mouth-off-20261126",
+        "CROWD.narrow-mouth-on-20261126",
+        "CROWD.narrow-analysis-20261126",
+        "CROWD.narrow-reverse-off-20261126",
         "NAVPERF.controls01-20261125",
         "NAVPERF.controls02-20261125",
         "NAVPERF.controls03-20261125",
@@ -450512,6 +450526,180 @@
       ]
     },
     {
+      "id": "CROWD.narrow-explore-20261126",
+      "kind": "live_observation",
+      "scope": "Original ordinary-input staging through the Greek Plains temple, original Save UI companions and crossing in the same process with yielding off.",
+      "record": "research/runtime/navigation-narrow-explore-20261126.json",
+      "sha256": "d652c2c4d8c6eed6e29546425693b8129cdb29752ae762a34b5b5296f6f9ba88",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-off-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh narrow01 reload refused before the crossing: slot 1 was already moving.",
+      "record": "research/runtime/navigation-narrow-off-20261126.json",
+      "sha256": "35fa4d5eb55d194a72bf0dd5ce34b3673c2bdd5b50801125e93ba06178211979",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-off02-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh narrow01 reload and ordinary Stop refused before the crossing: slot 1 was already on the dais.",
+      "record": "research/runtime/navigation-narrow-off02-20261126.json",
+      "sha256": "d1796da051d3e4be37ef3cf26e229f56e5c146464597cad55bd02b7af38bb784",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-mouth-off-20261126",
+      "kind": "live_observation",
+      "scope": "Matched temple-mouth crossing with native idle yield disabled: both assigned goals reached and an idle crocodile relocated to the raised dais, with no sampled occupied contact.",
+      "record": "research/runtime/navigation-narrow-mouth-off-20261126.json",
+      "sha256": "61dac68706c37f2ba21f288b685d26607a0cddc8395788a9a8e994d34b45c8fc",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-mouth-on-20261126",
+      "kind": "live_observation",
+      "scope": "Matched temple-mouth crossing with native idle yield enabled: both assigned goals reached with no sampled occupied contact or native append.",
+      "record": "research/runtime/navigation-narrow-mouth-on-20261126.json",
+      "sha256": "f7bae735653f852775cec0e3831a5856fa6a31f1b0a9502e08adc64e24188ffa",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-analysis-20261126",
+      "kind": "static",
+      "scope": "Verified retained control, original gameplay and completed trace payloads. Both arms use the same ordinary inputs, seed and binary and match coarse starting poses. Both movers arrive and the blocker relocates in both arms. No sustained contact, native recovery or active sidestep interruption established.",
+      "record": "research/runtime/navigation-narrow-analysis-20261126.json",
+      "sha256": "187e6d7640bf50a5313aaf7660d47d0c675198f71e4497db58b7bb8263b5df1b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/paired_crossing_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/matching_coarse_start",
+          "equals": true
+        },
+        {
+          "pointer": "/original_blocker_relocation_observed",
+          "equals": true
+        },
+        {
+          "pointer": "/reload_held_idle_blocker_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/sustained_eligible_contact_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/movement_recovery_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/active_yield_interruption_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.narrow-reverse-off-20261126",
+      "kind": "live_observation",
+      "scope": "After the forward crossing, the reverse setup parked the crocodile but slot 20 shifted from its waiting cell. The controller rejected before issuing the reverse move. The retained success flag refers to the completed forward observation.",
+      "record": "research/runtime/navigation-narrow-reverse-off-20261126.json",
+      "sha256": "0867a8fbfadec72d17af28ad8d2807026472efe4cb66e87b16acb3dc1c9cca2f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "INPUT.rts-pan-combined-20261125",
       "kind": "native_integration",
       "scope": "Fresh combined-tree normal/1.5 DPI Qt/X11 configured chord routing and cleanup; current host rebuilt after incoming frame-owned order-line and load-details changes. Native navigation source closure is unchanged. No active-yield or whole-input live equivalence claim.",
@@ -490178,7 +490366,7 @@
     {
       "id": "navigation.crowd-checkpoint-observation",
       "level": "live_observation",
-      "scope": "Original-generated fixed roles/group save restored in independent processes; original input calibration and floor-goal admission before ordinary crossing. Two movers19/20 and idle blocker1. Current on/off crossing resolves with zero eligible idle contact; no qualified congestion/recovery or active-yield interruption. Stop observation is moving-order replacement only.",
+      "scope": "Original-generated fixed roles/group save restored in independent processes; original input calibration and floor-goal admission before ordinary crossing. Two movers19/20 and idle blocker1. Current on/off crossing resolves with zero eligible idle contact; no qualified congestion/recovery or active-yield interruption. Stop observation is moving-order replacement only. Greek Plains temple mouth: admitted goals and arrivals in both arms; the blocker relocates with yielding disabled. Initial passage save reloads do not restore an idle mouth blocker at the measured point.",
       "behaviors": [
         "HOST.crowd-navigation",
         "HOST.crowd-idle-yield",
@@ -490202,7 +490390,14 @@
         "CROWD.fixture-off03-20261125",
         "CROWD.fixture-on08-20261125",
         "CROWD.fixture-analysis-20261125",
-        "INPUT.rts-pan-shortcuts-20261125"
+        "INPUT.rts-pan-shortcuts-20261125",
+        "CROWD.narrow-explore-20261126",
+        "CROWD.narrow-off-20261126",
+        "CROWD.narrow-off02-20261126",
+        "CROWD.narrow-mouth-off-20261126",
+        "CROWD.narrow-mouth-on-20261126",
+        "CROWD.narrow-analysis-20261126",
+        "CROWD.narrow-reverse-off-20261126"
       ]
     },
     {
@@ -492467,7 +492662,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2e6306c79536708141c8cb115916554607ef62b0e7617976d5d470aad42b74ec.json",
-    "sha256": "2e6306c79536708141c8cb115916554607ef62b0e7617976d5d470aad42b74ec"
+    "path": "research/runtime/coverage/evidence-dependencies-f566be76d589e1d85c25b08239803b411c5422a03d4831a71544aa8e6153aa71.json",
+    "sha256": "f566be76d589e1d85c25b08239803b411c5422a03d4831a71544aa8e6153aa71"
   }
 }

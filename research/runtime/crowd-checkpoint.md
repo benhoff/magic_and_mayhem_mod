@@ -75,8 +75,45 @@ the cited QCursor polling positions hover labels; game input uses the forwarded
 input channel. The temporary server-pointer query and sandboxed X11 failures
 are retained as setup failures, not pathfinding findings.
 
-Next, find a passage whose yielding-off run actually holds a mover against one
-eligible idle blocker. Reuse these input/restore checks, then compare actual
-sidestep completion and resumed movement, and interrupt an active sidestep with a
-player order. General opposing traffic, broad live integration and original
-gameplay equivalence remain unverified.
+## Greek Plains temple passage
+
+In the Greek Plains temple, the level-4 lane runs between the raised dais and
+the stone wall. The ordinary-input replay stages the two zombies on one side
+and parks the idle crocodile across the two-cell mouth at `(21,43,4)`. Start
+from the original `crowdfixture.sav` and use the retained `controller.py` in
+the run reports with the existing harness's `--controller` option. Use the
+same seed companions, viewport, host, prefix configuration and controller for
+`--arm spread` (yielding off) and `--arm yield` (on). The controller checks
+the blocker pose before releasing the two admitted crossing goals.
+
+The two runs matched in command inputs and coarse starting poses. Slot 19
+had different fine coordinates inside the same cell and was already in
+behavior 11 when the crossing order was issued. Both zombies reached their
+unchanged goals in both arms. The crocodile moved to the raised dais at
+`(19,42,5)` without a player command to it during the crossing. The off run
+shows that this relocation can occur with native yielding disabled. The
+completed traces contain zero occupied-point samples in either arm, and
+the enabled arm records zero native sidestep appends.
+[Yielding off](navigation-narrow-mouth-off-20261126.json) ·
+[Yielding on](navigation-narrow-mouth-on-20261126.json) ·
+[Paired analysis](navigation-narrow-analysis-20261126.json)
+
+The original Save UI also produced `narrow01.sav` and both companions from
+the staged passage. Independent reloads observed the crocodile already
+moving at the mouth or already idle on the dais. The controller rejected
+both starts before any crossing command. The save and failed preparations
+are retained for reproduction.
+[Save and initial crossing](navigation-narrow-explore-20261126.json) ·
+[Reload](navigation-narrow-off-20261126.json) ·
+[Reload with Stop](navigation-narrow-off02-20261126.json)
+
+For the reverse setup with yielding off, the blocker was parked again after
+the forward crossing. By the pre-command check, one zombie had shifted from
+`(22,45,4)` to `(21,45,4)` and was already moving. The controller rejected
+the reverse setup before issuing a move. The report's forward crossing
+completed normally. [Reverse setup](navigation-narrow-reverse-off-20261126.json)
+
+A live recovery comparison still needs a yielding-off route that sustains
+contact with one eligible idle outsider. That setup would also allow a
+player Stop during an observed native sidestep. Opposing traffic remains
+an independent test.
