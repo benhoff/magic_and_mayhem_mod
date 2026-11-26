@@ -42,10 +42,11 @@ def decode(data):
      call_size) = HEADER.unpack_from(data)
     frequency = frequency_low | frequency_high << 32
     row_layout, state_layout = (ROW, STATE) if version >= 3 else (ROW_V2, STATE_V2)
-    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4) or mode not in (1, 2, 3) or
+    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4, 5) or mode not in (1, 2, 3, 4) or
+            ((version == 5) != (mode == 4)) or
             (version == 4 and mode != 1) or
             (turn_size, row_size, call_size) != (TURN.size, row_layout.size, CALL.size) or
-            not frequency or turns > (4096 if version == 4 else 512) or rows > 12320 or calls > 24576 or
+            not frequency or turns > (4096 if version >= 4 else 512) or rows > 12320 or calls > 24576 or
             sources > rows * (4 if version >= 3 else 1) or failed or pending):
         raise ValueError('Invalid, failed, or incomplete World queue trace header')
     expected = (HEADER.size + turns * TURN.size + 2 * (state_layout.size + FINAL.size) +
@@ -85,7 +86,7 @@ def decode(data):
 
 
 def timing_summary(trace):
-    if trace.mode not in (1, 3):
+    if trace.mode not in (1, 3, 4):
         raise ValueError('Queue timing mode required')
     wall = {phase: [] for phase in (*PHASES, 'whole', 'adapter_entry', 'walk_remainder')}
     cpu = {phase: [] for phase in wall}
@@ -93,9 +94,9 @@ def timing_summary(trace):
     last = None
     for turn in trace.turns:
         generation, high, tick, counter, caller, flags, source, request = turn[:8]
-        allowed_flags = (0, 1, 3, 7) if trace.version == 4 else (0,)
+        allowed_flags = (0, 1, 3, 7) if trace.version >= 4 else (0,)
         if (not generation or high or caller not in CALLERS or flags not in allowed_flags or
-                not source or not request or turn[-1] or (last and generation <= last[0])):
+                not source or not request or (trace.mode != 4 and turn[-1]) or (last and generation <= last[0])):
             raise ValueError('Queue timing identity, stage, or ordering differs')
         stamps = [turn[i:i + 3] for i in range(8, 26, 3)]
         if (not stamps[0][0] or any(a > b for a, b in zip(stamps[0], stamps[-1])) or
@@ -117,6 +118,12 @@ def timing_summary(trace):
             for values in (wall, cpu):
                 values['walk_remainder'].append(values['traversal_and_callbacks'][-1] -
                                                 values['adapter_entry'][-1])
+        elif trace.mode == 4:
+            eligible = turn[-1]
+            if (not generation & 1 and any((eligible, adapter_wall, adapter_kernel, adapter_user, adapter_calls))
+                    or adapter_calls > eligible or adapter_user > adapter_wall
+                    or (not adapter_calls and any((adapter_wall, adapter_kernel, adapter_user)))):
+                raise ValueError('Invalid sampled adapter counters')
         elif any((adapter_wall, adapter_kernel, adapter_user, adapter_calls)):
             raise ValueError('Coarse mode contains per-adapter work')
     def means(values):

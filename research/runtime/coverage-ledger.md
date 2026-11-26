@@ -33339,3 +33339,17 @@ rehearsal. A held proposal from attack 6 was cleared by real Stop move 11.
 After reattack 19 the original combat CALL received all five original
 arguments and returned ready. Reload, death, and peer occupancy are
 covered by the scoped controls above.
+
+### Post-World render and callback attribution (2026-11-26)
+
+`HOST.world-span-breakdown` adds opt-in No-CD scope-bound CPU intervals and
+sampled elapsed World callback timing. Three recorded 12-actor windows put
+about 12–15 ms CPU per update between World queue return and pacer start.
+In the final trace the original minimap caller at `0x555990`, which invokes
+the active native pixel writers, accounts for 11.27 ms. Full-screen copy ran
+before queue return. Across the two randomized sampling rates, outer C
+producer bodies account for about 94–99% of elapsed walk time. Exclusive
+walker CPU, minimap inner attribution, pixel equivalence for a new takeover
+and more gameplay configurations remain open.
+[Method and results](world-queue-attribution.md#from-world-queue-return-to-the-pacer) ·
+[Final live evidence](world-spans-final-20261126.json)

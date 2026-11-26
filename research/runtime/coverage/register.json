@@ -198041,6 +198041,64 @@
       ]
     },
     {
+      "id": "HOST.world-span-breakdown",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "World return through pacing and sampled traversal callback attribution",
+      "scope": "Opt-in No-CD resident observation only. Exact-byte guarded event stamps between the existing World queue return and primary pacer entry and around the main scene follow-up, including the optional minimap caller. Two randomized QPC sampling rates and interleaved unsampled controls estimate elapsed outer producer callback bodies for the observed route. Existing original gameplay and rendering decisions continue.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/native-minimap-live.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/rts-controls/bridge.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_span_attribution.py",
+        "tools/navigation_performance.py",
+        "tools/navigation_baseline.py",
+        "tools/world_queue_probe.py"
+      ],
+      "tests": [
+        "tests/test-world-span-attribution.py",
+        "tests/test-world-queue-probe.py",
+        "tests/test-navigation-baseline.py",
+        "tests/test-navigation-performance.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-scene-observer.py",
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/resident_capture.py",
+        "runtime/scene/world_continuous.c",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WSPAN.first-20261126",
+        "WSPAN.followup-20261126",
+        "WSPAN.final-20261126",
+        "WSPAN.minimap-producers-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Quantized thread CPU includes nested work and observer cost. Sampled C callback elapsed time cannot establish exclusive walker CPU.",
+        "Producer entry timing excludes assembler trampolines, forwarded original callbacks, return hooks and uninstrumented helpers.",
+        "Whole-call minimap timing does not determine the contribution of terrain, marker updates, compositing, locking or alternate configurations. Pixel/state equivalence, scale and performance after any change require separate validation."
+      ]
+    },
+    {
       "id": "HOST.world-queue-attribution",
       "subsystem": "rendering",
       "kind": "native_policy",
@@ -453181,6 +453239,110 @@
       ]
     },
     {
+      "id": "WSPAN.first-20261126",
+      "kind": "live_observation",
+      "scope": "Initial v4 broad post-queue boundaries plus simultaneous v5 World callback sampling. Historical source identity for the first diagnostic. One local saved-route fixture with 12 living actors, scoped engine-thread CPU intervals and elapsed sampling.",
+      "record": "research/runtime/world-spans-first-20261126.json",
+      "sha256": "20030300bfdca47b15470cd4cbbe3b7f130e2f1b211451ea33654c9ec9dac45f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/world_span_attribution/complete_post_updates",
+          "equals": 756
+        },
+        {
+          "pointer": "/world_span_attribution/skipped_updates",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WSPAN.followup-20261126",
+      "kind": "live_observation",
+      "scope": "Second launch with v5 subspans isolating the combined conditional calls in 0x46ec30 and a repeated World sample. Historical source identity for the second diagnostic. One local saved-route fixture with 12 living actors, scoped engine-thread CPU intervals and elapsed sampling.",
+      "record": "research/runtime/world-spans-followup-20261126.json",
+      "sha256": "4bf0740d148c9e752424e4962f6b9b85b13ed35e1e483a02a57de30af78c4ed0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/world_span_attribution/complete_post_updates",
+          "equals": 803
+        },
+        {
+          "pointer": "/world_span_attribution/skipped_updates",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WSPAN.minimap-producers-20261126",
+      "kind": "live_observation",
+      "scope": "Original-active resident render sessions with native minimap writers staged. Post-exit launch-wide family 3 counters bind the four active native routes and zero forwards; counters include startup and are independent of sampled CPU intervals.",
+      "record": "research/runtime/world-spans-minimap-counter-summary-20261126.json",
+      "sha256": "8f614658090ef41c15387058a8baa2ac7b0760b8f9f4d6e41a9166cff345dd77",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/status",
+          "equals": "passed"
+        }
+      ]
+    },
+    {
+      "id": "WSPAN.final-20261126",
+      "kind": "live_observation",
+      "scope": "Third launch with nav v6 independently partitioning the two conditional interface calls; sampling calibration and thread ownership control revised. Exact active branch source snapshot. One local saved-route fixture with 12 living actors, scoped engine-thread CPU intervals and elapsed sampling.",
+      "record": "research/runtime/world-spans-final-20261126.json",
+      "sha256": "0721a064b8b53d7251efcf3136e38ee3f707c685042198bd8e62e34dffb645ff",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/world_span_attribution/complete_post_updates",
+          "equals": 757
+        },
+        {
+          "pointer": "/world_span_attribution/skipped_updates",
+          "equals": 0
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -491739,6 +491901,28 @@
       ]
     },
     {
+      "id": "rendering.world-return-and-callback-timing",
+      "level": "live_observation",
+      "scope": "Dedicated resident World with signalled replies, one twelve-actor saved-battle route and paired engine clock markers. Three launches, with separate source identities as hooks and sample calibration were refined.",
+      "behaviors": [
+        "HOST.world-span-breakdown"
+      ],
+      "tests": [
+        "tests/test-world-span-attribution.py",
+        "tests/test-world-queue-probe.py",
+        "tests/test-navigation-baseline.py",
+        "tests/test-navigation-performance.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "WSPAN.first-20261126",
+        "WSPAN.followup-20261126",
+        "WSPAN.final-20261126",
+        "WSPAN.minimap-producers-20261126"
+      ]
+    },
+    {
       "id": "navigation.same-session-baseline",
       "level": "live_observation",
       "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
@@ -493876,8 +494060,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0e29d9893789ee28728fe6f1c88a562bd55c700c40eb83a2d002f2f16441a73e.json",
-    "sha256": "0e29d9893789ee28728fe6f1c88a562bd55c700c40eb83a2d002f2f16441a73e"
+    "path": "research/runtime/coverage/source-index-1f57d896b54eb83b93d6aae58e2febf33d9f8cb458c2ec7ad9b0cd5e674b5dda.json",
+    "sha256": "1f57d896b54eb83b93d6aae58e2febf33d9f8cb458c2ec7ad9b0cd5e674b5dda"
   },
   "evidence_applicability": [
     {
@@ -493922,7 +494106,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-14f36384564789c588eb3b9cc0917dd42fd1ee996dfefa1631aea21f4106fe00.json",
-    "sha256": "14f36384564789c588eb3b9cc0917dd42fd1ee996dfefa1631aea21f4106fe00"
+    "path": "research/runtime/coverage/evidence-dependencies-9f9a08d6ac094e932ecbc50a278f2c7b9e6ee5401debccf9f04d886cb591fb2d.json",
+    "sha256": "9f9a08d6ac094e932ecbc50a278f2c7b9e6ee5401debccf9f04d886cb591fb2d"
   }
 }

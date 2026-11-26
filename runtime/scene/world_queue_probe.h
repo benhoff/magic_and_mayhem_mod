@@ -40,8 +40,8 @@ static int queue_probe_open(void) {
     char mode[8];
     u32 length=GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",mode,sizeof(mode));
     if(!length)return 1;
-    if(length==1 && mode[0]>='1' && mode[0]<='3')queue_probe_mode=mode[0]-'0';
-    queue_probe_wake=queue_probe_mode==1 && reply_wake_available();
+    if(length==1 && mode[0]>='1' && mode[0]<='4')queue_probe_mode=mode[0]-'0';
+    queue_probe_wake=(queue_probe_mode==1||queue_probe_mode==4) && reply_wake_available();
     if(!queue_probe_mode || !continuous_map || !continuous_resident ||
        !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
     char name[260];
@@ -77,6 +77,47 @@ static void queue_probe_adapter_end(const struct QueueProbeClock* start) {
         ++queue_probe_turn->adapter_calls;
     }
 }
+/* Version 5 mixes two sample rates with untimed controls in the same run.
+ * Track only the outer adapter entry on the World owner thread. The C
+ * body timestamp excludes the surrounding assembly and forwarded bodies. */
+static u32 queue_probe_sample_mask,queue_probe_sample_seed,queue_probe_sample_depth;
+static void queue_probe_walk(void){
+    queue_probe_mark(PROBE_WALK);
+    if(queue_probe_mode!=4||!queue_probe_turn)return;
+    const u32 generation=queue_probe_turn->generation[0];
+    const u32 mask=(generation&1)?((generation&2)?63:31):0;
+    queue_probe_sample_seed=(generation^0x9e3779b9u)|1;
+    __atomic_store_n(&queue_probe_sample_mask,mask,__ATOMIC_RELEASE);
+}
+static int queue_probe_sample_enter(u32 mask){
+    if(GetCurrentThreadId()!=queue_probe_owner||queue_probe_sample_depth)return 0;
+    queue_probe_sample_depth=1;
+    ++queue_probe_turn->reserved; /* v5 eligible top-level entries */
+    u32 seed=queue_probe_sample_seed;
+    seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
+    queue_probe_sample_seed=seed;
+    return (seed&mask)?1:2;
+}
+static int queue_probe_sample_clock(unsigned long long* value){
+    if(QueryPerformanceCounter(value))return 1;
+    ++queue_probe_errors;
+    return 0;
+}
+static void queue_probe_sample_leave(unsigned long long end,unsigned long long start,int handled){
+    unsigned long long empty_begin,empty_end;
+    const u32 outgoing=GetLastError();
+    if(!queue_probe_sample_clock(&empty_begin))return;
+    SetLastError(outgoing);
+    const u32 preserved=GetLastError();
+    if(!queue_probe_sample_clock(&empty_end))return;
+    SetLastError(preserved);
+    if(end<start||empty_end<empty_begin){++queue_probe_errors;return;}
+    struct QueueProbeTurn* turn=queue_probe_turn;
+    turn->adapters.wall+=end-start;
+    turn->adapters.kernel+=empty_end-empty_begin; /* v5 empty counter pairs */
+    if(handled)turn->adapters.user+=end-start; /* v5 handled callback wall */
+    ++turn->adapter_calls;
+}
 static u32 queue_probe_source(u32 address,int create) {
     if(!address)return 0;
     u32 i=(address*0x9e3779b1u>>16);
@@ -111,7 +152,7 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
     if(!queue_probe_owner)queue_probe_owner=thread;
     if(queue_probe_owner!=thread || queue_probe_turn){++queue_probe_errors;return;}
     if(queue_probe_mode!=2){
-        if(queue_probe_count==(queue_probe_wake?QUEUE_PROBE_WAKE_CAP:QUEUE_PROBE_TIMING_CAP))return;
+        if(queue_probe_count==((queue_probe_wake||queue_probe_mode==4)?QUEUE_PROBE_WAKE_CAP:QUEUE_PROBE_TIMING_CAP))return;
         queue_probe_turn=queue_probe_turns+queue_probe_count;
         queue_probe_turn->generation[0]=generation;
         queue_probe_turn->tick=get((void*)0x6c4830);
@@ -163,6 +204,7 @@ static void queue_probe_call(u32 tag,u32 caller,u32 address,u32 x,u32 y,u32 shad
         x,y,shade,ordinal,ax,record,clip[0],clip[1],clip[2],clip[3]};
 }
 static void queue_probe_at_return(u32 receiver) {
+    if(queue_probe_mode==4)__atomic_store_n(&queue_probe_sample_mask,0,__ATOMIC_RELEASE);
     queue_probe_mark(PROBE_RETURN);
     if(!queue_probe_capture)return;
     if(receiver!=queue_probe_receiver || !readable(receiver,24) ||
@@ -196,7 +238,7 @@ static void queue_probe_done(void) {
 }
 void canvas_queue_probe_close(void) {
     if(!queue_probe_file)return;
-    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
+    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_mode==4?5:queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
         queue_probe_row_count,queue_probe_call_count,queue_probe_errors,
         (u32)queue_probe_frequency,(u32)(queue_probe_frequency>>32),
         queue_probe_completed_capture,!!queue_probe_turn,queue_probe_source_count,
