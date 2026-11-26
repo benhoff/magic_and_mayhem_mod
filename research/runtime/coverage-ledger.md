@@ -31655,8 +31655,16 @@ Occupied tiles preserve the RGB565 outputs but add draws and submission time.
 The ordered OpenGL feedback path removes those sprite-batch copies and preserves
 the draw count, per-pixel blend order and snapshot fallback. Six paired M1 runs
 match all 64 Worlds and reduce the median submission sum for Worlds 2–5 from
-81.94 to 66.08 ms. The fallback and software fixtures passed. Live campaign
-performance remains unmeasured for this change.
+81.94 to 66.08 ms. The fallback and software fixtures passed within the retained
+replay scope.
+
+The subsequent [live campaign A/B](slow-save-presentation-20261125.md#live-campaign-ab-2026-11-26)
+confirms complete removal of sprite-batch snapshots across four paired save
+loads. The warm window had 13 Worlds over 30 ms with snapshots and 21 with
+feedback. Matched Worlds 2–5 improved in two pairs. Small-colour batches account
+for the remaining snapshots and the separate residual profile measures their
+CPU-side share. This records bounded performance observations at the tested
+source identity. Coverage stages retain their existing scope.
 
 
 
