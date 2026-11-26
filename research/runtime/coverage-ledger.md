@@ -33381,3 +33381,22 @@ hold, a new Move began, and Stop during that move settled the zombie at the
 issued cell. The final combined native and i386 adapter checks passed
 after the test fixture learned the incoming World probe setting.
 [Combined replay and regression evidence](completed-move-hold-combined-policy-20261126.json)
+
+
+
+### Minimap terrain fog admission (2026-11-26)
+
+`NP.minimap-fog-region` reuses a confirmed readable virtual range during one
+terrain fog source copy. It retains live reads of each cell, exact-address
+guarded history handling and original fallback. Sixty-three admitted cases
+match original physical pixels, object and caller state in the isolated i386
+comparison. One reserved-range control forwards and matches the original.
+The saved-battle comparison saves 6.98–7.16 ms of CPU per minimap call
+across the two optimized runs on ARM64/FEX. Other end-to-end cadence and map
+configurations remain separate.
+[Scope and method](minimap-pixel-takeover.md#fog-source-preparation-2026-11-26) ·
+[Matched live comparison](minimap-hotpath-repeated-comparison-20261126.json)
+
+The [combined validation](minimap-hotpath-combined-validation-20261126.json) reruns the same
+fixture after integration of the independent completed-Move hold change,
+with that opt-in inactive and the exact optimized minimap writer staged.

@@ -6,6 +6,7 @@ API u32 WIN GetCurrentThreadId(void);
 API void* WIN GetProcAddress(void*,const char*);
 #define MNM_HISTORY_FAMILY 4
 #include "history.h"
+#include "minimap_memory.h"
 extern void mnm_map_terrain_enter(void),mnm_map_cell_enter(void),mnm_map_creature_enter(void),
  mnm_map_camera0_enter(void),mnm_map_camera1_enter(void),mnm_map_camera2_enter(void),mnm_map_camera3_enter(void);
 typedef i32 (WIN *Plane)(const void*,u32*,u32);
@@ -16,8 +17,12 @@ static u32 word(u32 at){const u8* b=(const u8*)at;return b[0]|(u32)b[1]<<8|(u32)
 static int span(u32 at,u32 bytes,int write){
  if(!at || !bytes || at>0xffffffffu-bytes)return 0;
  if(cpu_history_guard_span((void*)at,bytes))return 1;const u32 end=at+bytes;
- while(at<end){u32 m[7];if(VirtualQuery((void*)at,m,28)!=28 || m[4]!=0x1000 || (m[5]&0x101) || !(m[5]&0xee) ||
-  (write && !(m[5]&0xcc)) || m[0]>at || !m[3] || m[0]>0xffffffffu-m[3] || m[0]+m[3]<=at){return 0;}at=m[0]+m[3];}return 1;
+ while(at<end){
+  struct MinimapRegion region;
+  if(!minimap_query_region(at,write,&region))return 0;
+  at=region.end;
+ }
+ return 1;
 }
 static int plane(u32 pixels,struct MnmPixelPlane* p,int write){
  u32 d[6];if(!owned_plane || owned_plane((void*)pixels,d,sizeof(d)) || d[0]!=1 || d[5]!=word(0x6e1f88) || d[3]>2048)return 0;
@@ -46,8 +51,18 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   *t=(struct MnmMinimapTerrain){w,h,word(object+0x61a1),word(object+0x61a5),word(object+0xc5),(i32)(offset%p->stride),(i32)(offset/p->stride),0};
   u8* copy=HeapAlloc(GetProcessHeap(),0,w*h*3);if(!copy)goto done;t->cells=copy;
   const int fog=word(0x5e1404)!=0;const i32 hidden=(i32)word(0x5e18f0);
-  for(u32 i=0;i<w*h;++i){copy[i*3]=*(const u8*)(cells+i*16+12);copy[i*3+1]=*(const u8*)(cells+i*16+13);copy[i*3+2]=0;
-   if(fog){const u32 state=word(cells+i*16+8);if(!span(state,1,0)||(state>=(u32)p->pixels&&state<(u32)p->pixels+p->stride*p->height*2))goto done;copy[i*3+2]=(i32)*(const signed char*)state==hidden;}}
+  const u32 pixels=(u32)p->pixels, pixel_bytes=p->stride*p->height*2;
+  struct MinimapRegion fog_region={0};
+  for(u32 i=0;i<w*h;++i){
+   copy[i*3]=*(const u8*)(cells+i*16+12);
+   copy[i*3+1]=*(const u8*)(cells+i*16+13);
+   copy[i*3+2]=0;
+   if(fog){
+    const u32 state=word(cells+i*16+8);
+    if(state-pixels<pixel_bytes || !minimap_fog_readable(state,&fog_region))goto done;
+    copy[i*3+2]=(i32)*(const signed char*)state==hidden;
+   }
+  }
  }else if(kind==MNM_MAP_CELL){
   const u32 index=r[5];if(index>=9 || (i32)r[7]<-512 || (i32)r[7]>1024 || (i32)r[0]<-2048 || (i32)r[0]>2048)goto done;
   a[0]=r[4];a[1]=(u32)(((i32)r[7]>>1)+(i32)r[0]);a[2]=*(const u16*)(object+0xcb+index*2);a[3]=r[1] && word(object+0x6141);
