@@ -33452,3 +33452,18 @@ with the hold off and 19.87 Hz with the hold on. Mean outside-pacer CPU changed
 by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
 mean update interval changed by +0.46%. Army-scale timing remains open.
 [Exact timing and input review](completed-move-default-rollout-review-20261126.json)
+
+### Terrain World packet comparison (2026-11-26)
+
+`HOST.terrain-packet-publish` measures terrain callback preparation, original
+caller-state reconstruction and publication. It adds SSE2 equality for owned
+source-packet comparisons with scalar fallback. Across one paired saved battle
+the World queue saves 0.74 ms CPU per update and CPU outside the pacer saves
+0.84 ms. The share of updates over 50 ms is similar across the methods. The
+i386 controls preserve all 2,258 packet identity decisions and test guarded
+tails. The fresh default-path replay preserves the observed World rows,
+ordered raster payloads, recorded AX and clip state on the selected World.
+Software GPU and native CPU replay match the same final RGB565 plane.
+[Method and comparison limits](world-queue-attribution.md#terrain-callback-publishing-2026-11-26) ·
+[Paired live evidence](terrain-callback-paired-20261126.json) ·
+[First-World replay](terrain-callback-replay-check-20261126.json)

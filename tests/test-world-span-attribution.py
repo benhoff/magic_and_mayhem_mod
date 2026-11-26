@@ -2,13 +2,14 @@
 import sys
 from pathlib import Path
 import unittest
+from dataclasses import replace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from world_queue_probe import Trace
-from world_span_attribution import analyze
+from world_span_attribution import analyze, compare_terrain_equal
 
 
-def fixture(copy_after_queue=False, version=4):
+def fixture(copy_after_queue=False, version=4, updates=120, controlled=False):
     def row(kind, when, tick, seq):
         words = [0] * 24
         words[1:3] = kind, tick
@@ -18,11 +19,11 @@ def fixture(copy_after_queue=False, version=4):
         return tuple(words)
 
     rows = [row(5, 0, 10, 20)]
-    turns = []
-    for i in range(121):
+    turns, terrain = [], []
+    for i in range(updates+1):
         begin = 50_000 * i
         rows.append(row(3, begin + 100, 10 + i, 20 + i))
-        if i == 120:
+        if i == updates:
             break
         marks = [(10, 20_000), (12, 21_000), (13, 22_000), (14, 31_000),
                  (17, 32_000), (8, 33_000)]
@@ -30,6 +31,8 @@ def fixture(copy_after_queue=False, version=4):
             marks += [(kind, 22_100 + (kind-18)*1000) for kind in range(18,25)]
         if version >= 6:
             marks.append((25, 25_500))
+        if controlled:
+            marks += [(7, 2500), (11, 36_000)]
         at = 24_000 if copy_after_queue else 1000
         marks += [(15, at), (16, at + 100)]
         for kind, offset in sorted(marks, key=lambda mark: mark[1]):
@@ -41,10 +44,14 @@ def fixture(copy_after_queue=False, version=4):
         if generation & 1:
             rate = 64 if generation & 2 else 32
             turn[26:31] = (50 + 6400 // rate, 50, 100, 50, 50 * rate)
+        if controlled:
+            if ((generation>>2)^(generation>>3)^(generation>>5))&1:
+                turn[5] |= 8
+            terrain.append((40,60,80,10,0) if generation&1 else (0,)*5)
         turns.append(tuple(turn))
-    rows.append(row(5, 6_001_000, 130, 140))
+    rows.append(row(5, 50_000*updates+1000, 10+updates, 20+updates))
     nav = dict(version=version, frequency=1_000_000, rows=rows)
-    queue = Trace(5, 4, 0, 1_000_000, tuple(turns), (), (), (), ())
+    queue = Trace(6 if controlled else 5, 4, 0, 1_000_000, tuple(turns), (), (), (), (), tuple(terrain))
     return nav, queue
 
 
@@ -75,6 +82,34 @@ class AttributionTests(unittest.TestCase):
         self.assertAlmostEqual(result['conditional_555990']['wall_ms'], .4)
         self.assertAlmostEqual(result['conditional_4dac90']['wall_ms'], .6)
         self.assertNotIn('conditional_555990_and_4dac90', result)
+
+    def test_terrain_phases_correct_the_sample_overhead(self):
+        nav, queue = fixture()
+        terrain = tuple((40, 60, 80, 10, 0) if t[0] & 1 else (0,)*5 for t in queue.turns)
+        result = analyze(nav, replace(queue, version=6, terrain=terrain))
+        self.assertEqual(result['complete_post_updates'], 120)
+        for rate in (32, 64):
+            group = result['callback_groups'][str(rate)]['terrain_callback']
+            self.assertEqual(group['samples'], 300)
+            self.assertEqual(group['estimated_calls_per_world'], 10 * rate)
+            for name, ticks in (('request', 30), ('caller_state', 50), ('publish', 70)):
+                self.assertAlmostEqual(group['elapsed_ms_per_world'][name], ticks * rate / 1000)
+        missed = ((36, 54, 72, 9, 1), *terrain[1:])
+        with self.assertRaisesRegex(ValueError, 'Incomplete terrain callback samples'):
+            analyze(nav, replace(queue, version=6, terrain=missed))
+
+    def test_comparator_assignments_and_deadline(self):
+        nav, queue = fixture(version=6, updates=256, controlled=True)
+        arms = compare_terrain_equal(nav, queue)['arms']
+        for arm in arms.values():
+            self.assertEqual(arm['updates'], 128)
+            self.assertEqual(arm['over_50ms'], 0)
+            self.assertAlmostEqual(arm['wall_ms_per_update'], 50)
+        a = list(queue.turns[0])
+        a[5] ^= 8
+        corrupt = (tuple(a), *queue.turns[1:])
+        with self.assertRaisesRegex(ValueError, 'Unbalanced comparator assignment'):
+            compare_terrain_equal(nav, replace(queue, turns=corrupt))
 
     def test_incomplete_copy_and_wrong_clock_refuse(self):
         nav, queue = fixture()

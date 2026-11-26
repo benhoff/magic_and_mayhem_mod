@@ -1,4 +1,5 @@
-"""Join bounded nav v4–v6 and World queue v5 diagnostics at the F11 markers."""
+"""Join bounded nav v4–v6 and World queue v5/v6 diagnostics at the F11 markers."""
+from bisect import bisect_left
 from collections import defaultdict
 from statistics import fmean
 
@@ -39,7 +40,7 @@ def cpu_ms(a, b):
 
 
 def analyze(nav, queue):
-    require(nav['version'] in (4, 5, 6) and queue.version == 5 and queue.mode == 4 and
+    require(nav['version'] in (4, 5, 6) and queue.version in (5, 6) and queue.mode == 4 and
             queue.frequency == nav['frequency'], 'Require matched detailed engine and World traces')
     followup_spans = FOLLOWUP
     if nav['version'] == 6:
@@ -98,6 +99,7 @@ def analyze(nav, queue):
     require(complete >= 100, 'Too few exact post-queue partitions')
     turns = [t for t in queue.turns if clock(rows[0]) <= t[8] < clock(rows[-1])]
     require(len(turns) >= 100 and all(t[5] & 1 for t in turns), 'Require the signalled resident route')
+    terrain = {row[0]: value for row, value in zip(queue.turns, queue.terrain)}
     groups = {}
     for rate, arm in ((0, (0, 2)), (32, (1,)), (64, (3,))):
         group = [t for t in turns if t[0] % 4 in arm]
@@ -113,6 +115,9 @@ def analyze(nav, queue):
                         adapter_estimated_wall_ms=(wall-empty)*1000*rate/frequency/len(group),
                         empty_pair_us=empty*1e6/frequency/samples,
                         handled_wall_share=handled/wall)
+            if terrain:
+                pack['terrain_callback'], extra = terrain_samples(queue, terrain, group, rate)
+                pack['adapter_estimated_wall_ms']-=extra
         groups[str(rate)]=pack
     def means(values):
         return dict(samples=len(values), cpu_ms=fmean(v[0] for v in values),
@@ -125,3 +130,68 @@ def analyze(nav, queue):
                 scope='Thread CPU for disjoint post-queue boundaries. Callback costs estimate elapsed '
                       'outer C observer work using randomized sampling and measured empty clock pairs. '
                       'Assembly thunks, original forwarded work, and unhooked calls stay in the walk remainder.')
+
+
+def terrain_samples(queue, terrain, group, rate):
+    detail = [terrain[t[0]] for t in group]
+    complete = sum(t[3] for t in detail)
+    require(complete >= 100 and not sum(t[4] for t in detail), 'Incomplete terrain callback samples')
+    empty = sum(t[27] for t in group) / sum(t[29] for t in group)
+    multiplier = 1000 * rate / queue.frequency / len(group)
+    phases = {
+        name:(sum(t[i] for t in detail) - empty * complete) * multiplier
+        for i,name in enumerate(('request', 'caller_state', 'publish'))
+    }
+    # The enclosing adapter duration includes four extra clocks for each
+    # selected terrain draw. Correct for their measured approximate overhead.
+    return dict(samples=complete, estimated_calls_per_world=complete*rate/len(group),
+                elapsed_ms_per_world=phases), 4 * empty * complete * multiplier
+
+
+def compare_terrain_equal(nav, queue):
+    """Pair each accepted update with its own controlled packet comparator."""
+    require(nav['version']==6 and queue.version==6 and nav['frequency']==queue.frequency,
+            'Require the current World comparison wire and clock')
+    rows = nav['rows']
+    start, end = (i for i,r in enumerate(rows) if r[1]==5)
+    rows = rows[start:end+1]
+    points = [i for i,r in enumerate(rows) if r[1]==3]
+    times = [t[8] for t in queue.turns]
+    terrain = {t[0]:detail for t,detail in zip(queue.turns,queue.terrain)}
+    outcomes = defaultdict(list)
+    for lo,hi in zip(points,points[1:]):
+        a,b = rows[lo],rows[hi]
+        index = bisect_left(times,clock(a))
+        require(index<len(times) and times[index]<clock(b)
+                and (index+1==len(times) or times[index+1]>=clock(b))
+                and (a[2]+1)%2**32==b[2] and (a[20]+1)%2**32==b[20],
+                'Require one World in every complete update')
+        turn = queue.turns[index]
+        steps = [r for r in rows[lo+1:hi] if r[1] in (7,10,8,11)]
+        require([r[1] for r in steps]==[7,10,8,11] and
+                all((r[2],r[20])==(b[2],a[20]) and r[21]&48==48 for r in steps),
+                'Incomplete comparator update markers')
+        queue_entry,queue_return,pacer,returned = steps
+        require(clock(queue_entry)<=turn[8]<=clock(queue_return) and turn[5]&1
+                and a[19]==b[19]==12, 'Inconsistent comparator route')
+        scalar = ((turn[0]>>2)^(turn[0]>>3)^(turn[0]>>5))&1
+        require(bool(turn[5]&8)==bool(scalar), 'Unbalanced comparator assignment')
+        elapsed_ms = elapsed(a,b,queue.frequency)
+        outcomes['scalar' if scalar else 'wide'].append((
+            turn, cpu_ms(a,b)-cpu_ms(pacer,returned), cpu_ms(queue_entry,queue_return), elapsed_ms))
+    result = {}
+    for method in ('scalar','wide'):
+        values = outcomes[method]
+        require(len(values)>=100,'Too few comparator updates')
+        arms = {'updates':len(values),
+                'cpu_outside_pacer_ms':fmean(v[1] for v in values),
+                'queue_cpu_ms':fmean(v[2] for v in values),
+                'wall_ms_per_update':fmean(v[3] for v in values),
+                'over_50ms':sum(v[3]>50 for v in values),
+                'walk_cpu_untimed_ms':fmean((t[15]+t[16]-t[12]-t[13])/10000 for t,*_ in values if not t[0]&1)}
+        arms['terrain_by_rate'] = {
+            str(rate):terrain_samples(queue,terrain,[t for t,*_ in values if t[0]%4==mod],rate)[0]
+            for rate,mod in ((32,1),(64,3))
+        }
+        result[method]=arms
+    return dict(arms=result, scope='Balanced eight-update blocks in one process and saved route; count elapsed accepted-update intervals strictly over 50 ms.')

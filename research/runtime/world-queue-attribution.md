@@ -260,3 +260,69 @@ python3 tools/test-crowd-navigation-live.py \
   --controller tools/world-queue-controller.py \
   --controller-fixture tests/fixtures/world-reply-wake-route.json --seconds 180
 ```
+
+## Terrain callback publishing (2026-11-26)
+
+The sampled World v6 diagnostic splits the admitted `0x59603e` terrain
+callback into packet preparation, caller-state preparation, and publishing
+through state commit. It preserves the v5 measurement rows and adds fixed
+three-duration/count rows. Four clocks per selected terrain callback are
+charged to measurement and removed approximately from the enclosing callback
+estimate. Both rates retain their original unsampled turns.
+
+Publishing was the largest of the three intervals. The continuous sender now
+compares the bytes of owned sprite and palette packets in 64-byte groups on
+SSE2-capable hosts. The first vector supports early rejection and each load
+stays within the logical byte count. Short spans and hosts without SSE2 use
+the scalar code. Admission still requires equality of every byte of the
+current snapshot with its owned source definition. The writer preserves packet
+IDs, wire data, draw order, checksums and original caller-state reconstruction.
+
+The [one-process comparison](terrain-callback-paired-20261126.json) uses
+the same twelve-actor saved battle and equal method/rate assignments within
+eight-update blocks. It changes only the chosen packet comparison while each
+measured World is in progress. It retains the normal comparator elsewhere.
+
+| Measured value | Scalar | SSE2 |
+| --- | ---: | ---: |
+| Complete accepted updates | 407 | 408 |
+| Terrain publishing elapsed per World, 1/32 sample | 4.10 ms | 3.35 ms |
+| Terrain publishing elapsed per World, 1/64 sample | 3.69 ms | 3.16 ms |
+| World queue CPU per update | 11.40 ms | 10.66 ms |
+| CPU per update outside the pacer | 22.92 ms | 22.08 ms |
+| Accepted updates over 50 ms | 206/407 | 209/408 |
+
+The sampled publishing gain is 0.52–0.75 ms per World. Engine-thread CPU
+outside the pacer fell by 0.84 ms. Deadline misses were similar on this route.
+The earlier separate launches showed more frame-to-frame variation, so the
+CPU saving above comes from the interleaved control. The opening phase
+estimates can also be reproduced from the retained raw traces with the
+current decoder, which corrects its initial update-count and observer-cost
+summary fields. Per-stage callback clocks measure elapsed time. The engine
+thread's coarse CPU clock is averaged over complete updates.
+
+The [i386 equality controls](terrain-callback-equality-20261126.json)
+replay all 2,258 terrain packet source decisions from the retained first
+World. Both paths select identical earlier definitions in the exact order.
+They also test equal bytes and each possible single-byte mismatch at lengths
+0–257 immediately before an unreadable guard page.
+
+```sh
+python3 tools/test-world-packet-equal.py --main-root /path/to/main \
+  --output working/tests/terrain-equality-new \
+  --report research/runtime/terrain-equality-new.json --muvm
+```
+
+For the same-process comparison, use the saved-battle World v6 diagnostic
+recipe above and add `--world-equal-control`. The control option selects
+measurement cohorts only. The capability check selects the normal path.
+
+The [fresh default-path replay](terrain-callback-replay-check-20261126.json)
+matches 3,123 normalized entry/exit rows and 3,732 ordered raster payloads with
+the retained scalar capture. The walker also matches 24 clip changes and the
+recorded caller-visible AX and clip state. Publication sequence IDs differ
+across captures. The check reports four non-terrain tag-25 shade fields that
+differ and retains their values. Independent native CPU and software GL
+replays match all 480,000 RGB565 words in both captures with the same final
+pixel digest. This is a native replay and observed-state comparison on the
+selected World.

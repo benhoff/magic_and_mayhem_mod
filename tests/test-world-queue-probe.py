@@ -13,12 +13,13 @@ replay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(replay)
 
 
-def trace(mode, turns=(), rows=(), calls=(), states=(), final=(), version=3):
+def trace(mode, turns=(), rows=(), calls=(), states=(), final=(), version=3, terrain=()):
     header = probe.HEADER.pack(b'MNMNWQ01', version, mode, len(turns), len(rows), len(calls),
                               0, 10000000, 0, int(mode == 2), 0, int(mode == 2),
                               probe.TURN.size, probe.ROW.size, probe.CALL.size)
     return b''.join((header,
         *(probe.TURN.pack(*turn) for turn in turns),
+        *(probe.TERRAIN.pack(*row) for row in terrain),
         *(probe.STATE.pack(*state) for state in (states or ((0,) * 17,) * 2)),
         *(probe.FINAL.pack(*args) for args in (final or ((0,) * 3,) * 2)),
         *(probe.ROW.pack(*row) for row in rows),
@@ -73,6 +74,16 @@ class WorldQueueProbe(unittest.TestCase):
             with self.subTest(version=version, flags=flags), self.assertRaises(ValueError):
                 row[5] = flags
                 probe.timing_summary(probe.decode(trace(1, turns=(row,), version=version)))
+
+    def test_terrain_subdivision_matches_adapter_sample_count(self):
+        row = list(turn(49))
+        row[5] = 7
+        row[26:] = [10, 1, 10, 1, 32]
+        data = trace(4, turns=(row,), terrain=((3, 3, 3, 1, 0),), version=6)
+        self.assertEqual(probe.decode(data).terrain, ((3, 3, 3, 1, 0),))
+        for invalid in ((3, 3, 3, 0, 0), (3, 3, 3, 1, 1)):
+            with self.subTest(terrain=invalid), self.assertRaisesRegex(ValueError,'subdivision'):
+                probe.decode(trace(4, turns=(row,), terrain=(invalid,), version=6))
 
     def test_native_queue_replay(self):
         walker = ROOT/'working/build/world-queue-probe/replay'

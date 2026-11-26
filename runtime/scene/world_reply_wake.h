@@ -74,7 +74,7 @@ static int continuous_reply_wait(u8 *slot) {
     return continuous_wait(slot, 0, MNM_CONT_REPLY);
 
   if (queue_probe_wake && queue_probe_turn)
-    queue_probe_turn->flags = 1;
+    queue_probe_turn->flags |= 1;
   const u32 start = GetTickCount();
   while (continuous_load(slot, 0) != MNM_CONT_REPLY) {
     const u32 elapsed = GetTickCount() - start;

@@ -121,6 +121,8 @@ static int continuous_next(void) {
 }
 #include "world_continuous_clock.c"
 static u32 continuous_time(void) { return pacer_precise_tick ? continuous_clock_read() : GetTickCount(); }
+#include "world_packet_equal.h"
+
 static int continuous_init(void) {
   char name[260];
   u32 n = GetEnvironmentVariableA("MNM_WORLD_CONTINUOUS", name, sizeof(name));
@@ -169,6 +171,7 @@ static int continuous_init(void) {
     if(!module || !(continuous_public_bind=(ResidentWorldBind)GetProcAddress(module,"RenderResidentWorldV1")))return 0;
   }
   if(continuous_prefixes && !continuous_public_bind)return 0;
+  continuous_packet_sse2=mnm_world_packet_sse2();
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }
@@ -310,19 +313,9 @@ static void continuous_mark_entry(void) {
 }
 
 static int continuous_equal(const u8 *a, const u8 *b, u32 n) {
-  while (n >= 16) {
-    if (get(a) != get(b) || get(a + 4) != get(b + 4) ||
-        get(a + 8) != get(b + 8) || get(a + 12) != get(b + 12))
-      return 0;
-    a += 16;
-    b += 16;
-    n -= 16;
-  }
-  while (n--) {
-    if (*a++ != *b++)
-      return 0;
-  }
-  return 1;
+  if (n >= 64 && __atomic_load_n(&continuous_packet_sse2,__ATOMIC_ACQUIRE))
+    return mnm_world_packet_equal_sse2(a,b,n);
+  return mnm_world_packet_equal_scalar(a,b,n);
 }
 
 /* Called under the emission lock before source cache lookup/definition+use.
