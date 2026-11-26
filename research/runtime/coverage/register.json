@@ -78192,6 +78192,63 @@
       }
     },
     {
+      "id": "NP.minimap-fog-region",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Minimap terrain fog read admission within a source copy",
+      "scope": "Bounded per-source-copy reuse of confirmed readable VirtualQuery ranges for No-CD minimap terrain fog state. Exact-address protected-history handling, signed per-cell visibility, destination alias checks, owned plane and history, original Lock/Unlock, pixel order, and original forward on admission failure retain their existing scopes.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/minimap-pixel-takeover.md"
+      ],
+      "implementation": [
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_memory.h"
+      ],
+      "tests": [
+        "tests/minimap-fog-region-test.c",
+        "tests/minimap-fog-splice-test.c",
+        "tools/test-minimap-fog-admission.py"
+      ],
+      "validation_dependencies": [
+        "runtime/canvas-writers/history.h",
+        "runtime/canvas-writers/minimap_route.c",
+        "runtime/canvas-writers/minimap_route.h",
+        "runtime/canvas-writers/minimap_entry.S",
+        "runtime/canvas-writers/minimap_scalar_stores.h",
+        "runtime/canvas-writers/producer_status.h",
+        "runtime/shadow/win32_min.h",
+        "reconstruction/rendering/minimap_pixels.c",
+        "reconstruction/rendering/minimap_pixels.h",
+        "reconstruction/rendering/pixel_kernel.c",
+        "reconstruction/rendering/pixel_kernel.h",
+        "tests/pixel-splice-state-probe.S",
+        "tests/rts-controls-freestanding32.h",
+        "tools/build-minimap-writers.py",
+        "tools/original-manifest.sh",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world_span_attribution.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "MINHOT.fog-i386-20261126",
+        "MINHOT.live-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live CPU effect is specific to the saved route and measured host. Other maps, machine scheduling and aggregate cadence or frame tails need separate measurement.",
+        "The i386 original comparison covers terrain only under controlled owned-plane and Win32 adapters; runtime overlays retain their existing contracts."
+      ]
+    },
+    {
       "id": "NP.minimap-pixel-admission",
       "kind": "native_policy",
       "subsystem": "rendering",
@@ -267876,6 +267933,60 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MINHOT.fog-i386-20261126",
+      "kind": "isolated_original",
+      "scope": "ARM64 host controls with release and ASan/UBSan access-check fixtures and freestanding actual i386 PE32 terrain splice against mapped original No-CD. Includes same-region, alternate-region, both formats, all rotations, combined physical pixel and caller machine state, and an invalid-metadata original forward.",
+      "record": "research/runtime/minimap-hotpath-controls-20261126.json",
+      "sha256": "1090c378e53a118f72f9b50beafd8ec33813af12eba6e4d101b000d708f0bda0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MINHOT.live-20261126",
+      "kind": "live_observation",
+      "scope": "Three fresh private No-CD launches of one twelve-actor saved battle on ARM64/FEX, exact staged host, original, seed, script and non-minimap binaries. Matched timing windows and guard reports with the baseline and candidate minimap writer staged and all observed minimap calls handled.",
+      "record": "research/runtime/minimap-hotpath-repeated-comparison-20261126.json",
+      "sha256": "c3fe36de40dddc7acee5eaedf862035e4188623e79a10d0f8f2f1c44a95834f6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
     },
     {
       "id": "RS.minimap-pixel-passes.original-final-20261014",
@@ -491923,6 +492034,21 @@
       ]
     },
     {
+      "id": "minimap.terrain-fog-region",
+      "level": "live_observation",
+      "scope": "Matched No-CD private saved-battle baseline and optimized terrain writer across three complete 12-actor marker windows. FEX engine thread CPU over the existing minimap call and live route admission counts.",
+      "behaviors": [
+        "NP.minimap-fog-region"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "MINHOT.live-20261126"
+      ]
+    },
+    {
       "id": "navigation.same-session-baseline",
       "level": "live_observation",
       "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
@@ -494060,8 +494186,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1f57d896b54eb83b93d6aae58e2febf33d9f8cb458c2ec7ad9b0cd5e674b5dda.json",
-    "sha256": "1f57d896b54eb83b93d6aae58e2febf33d9f8cb458c2ec7ad9b0cd5e674b5dda"
+    "path": "research/runtime/coverage/source-index-db39dad4a5601a27d4dc6dab3c58102124a1c14dbc27040592d8d1e4537c9c39.json",
+    "sha256": "db39dad4a5601a27d4dc6dab3c58102124a1c14dbc27040592d8d1e4537c9c39"
   },
   "evidence_applicability": [
     {
@@ -494106,7 +494232,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9f9a08d6ac094e932ecbc50a278f2c7b9e6ee5401debccf9f04d886cb591fb2d.json",
-    "sha256": "9f9a08d6ac094e932ecbc50a278f2c7b9e6ee5401debccf9f04d886cb591fb2d"
+    "path": "research/runtime/coverage/evidence-dependencies-ee76fdc122581aa31e0f2182cdaf93cb91269652abe58051cdd7b000dc2e69fa.json",
+    "sha256": "ee76fdc122581aa31e0f2182cdaf93cb91269652abe58051cdd7b000dc2e69fa"
   }
 }
