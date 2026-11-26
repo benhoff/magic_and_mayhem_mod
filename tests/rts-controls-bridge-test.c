@@ -20,6 +20,7 @@ static unsigned char last_command[21];
 static const char* activation_mode="1";
 static const char* crowd_activation_mode="";
 static const char* yield_activation_mode="";
+static const char* hold_activation_mode="";
 static unsigned yield_trace_requested;
 static unsigned crowd_trace_requested,crowd_trace_size,crowd_trace_fail,crowd_trace_closed;
 static u8 crowd_trace_bytes[16384];
@@ -50,6 +51,11 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
         if(size<sizeof(path))return sizeof(path);memcpy(value,path,sizeof(path));return sizeof(path)-1;
     }
     if(!strcmp(name,"MNM_CROWD_TRACE_INPUT"))return 0;
+    if(!strcmp(name,"MNM_CROWD_HOLD_ACTIVE")){
+        u32 n=0;while(hold_activation_mode[n])++n;
+        if(size<=n)return n+1;memcpy(value,hold_activation_mode,n+1);return n;
+    }
+    if(!strcmp(name,"MNM_CROWD_HOLD_TRACE"))return 0;
     if(!strcmp(name,"MNM_CROWD_ADMISSION_TRACE"))return 0;
     if(!strcmp(name,"MNM_CROWD_YIELD_ACTIVE")){u32 n=0;while(yield_activation_mode[n])++n;
         if(size<=n)return n+1;memcpy(value,yield_activation_mode,n+1);return n;}

@@ -90,6 +90,7 @@ static u32 click(unsigned shift,unsigned control,unsigned alt) {
 }
 static void tick_tests(void);
 static void yield_tests(void);
+static void hold_tests(void);
 static void performance_tests(void);
 int main(void) {
     controls_regression_main();
@@ -173,6 +174,7 @@ int main(void) {
     tick_tests();
     performance_tests();
     yield_tests();
+    hold_tests();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
     for(unsigned i=0;i<sizeof(original_crowd_parts)/sizeof(*original_crowd_parts);++i)
         CHECK(memcmp((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size)==0);
@@ -496,4 +498,76 @@ static void performance_tests(void){
     track_protections=deny_protect=0;
     perf_requested=perf_stage_requested=nav_perf_stages=nav_perf_stage_active=0;
     jump_peer(0x46b496,&crowd_tick_entry); /* Restore the tick fixture for following yield tests. */
+}
+
+static unsigned hold_original_calls,hold_original_slot;
+static u32 THIS hold_original_peer(void* p){
+    ++hold_original_calls;hold_original_slot=get(p);return 17;
+}
+
+static void hold_tests(void){
+    setup();key_installed=0;anchors();
+    activation_mode=crowd_activation_mode=hold_activation_mode="1";
+    const u8 legal[]={0x53,0x56,0x57,0x8b,0x7c,0x24,0x1c,0x8b};
+    const u8 occupancy[]={0x56,0x8b,0x74,0x24,0x18,0x57,0x8b,0x7c};
+    const u8 line[]={0x83,0xec,0x2c,0x83,0xc8,0xff,0x53,0x8b};
+    const u8 store[]={0xa3,0x30,0x48,0x6c,0};
+    copy((void*)0x4f4900,legal,8);copy((void*)0x4f47d0,occupancy,8);
+    copy((void*)0x4f4ba0,line,8);copy((void*)0x46b496,store,5);
+    copy((void*)0x518585,hold_call_bytes,sizeof(hold_call_bytes));
+    *(u8*)0x51858d^=1;
+    CHECK(!install()&&*(u8*)0x537bd0==0x8b&&get((void*)0x5c5dec)==0x46c070);
+    *(u8*)0x51858d^=1;
+    protect_calls=0;deny_protect=6;
+    CHECK(!install()&&*(u8*)0x537bd0==0x8b&&same(0x518585,hold_call_bytes,sizeof(hold_call_bytes)));
+    protect_calls=deny_protect=0;
+    CHECK(install()&&hold_enabled&&!yield_enabled&&*(u8*)0x537bd0==0xe9);
+    jump_peer(0x51db30,&hold_original_peer);
+    *(u8*)0x51858e=*(u8*)0x518597=0xc3;
+    typedef u32 (THIS *Selector)(void*);
+    Selector invoke=(Selector)0x518585;
+    u8* p=actor(2);
+    put(p+0x64c,UINT32_MAX);put(p+0x6a8,UINT32_MAX);
+    put(p+0x8f9,0x762000);put((void*)0x762008,0);
+    put((void*)0x6c4830,110);
+    const MnmCrowdCell goal=crowd_cell(p+8);
+    CrowdFrame f={0};
+    f.request=(MnmCrowdRequest){.session=session,.order=37,.count=1};
+    f.request.actors[0]=(MnmCrowdActor){2,generations[2],1,2,{1,2,2},{1,2,2}};
+    f.pool=get((void*)0x6def58);f.owner=get((void*)0x644520);
+    f.profiles[0]=get(p+0xac);f.cells=get((void*)0x6c54dc);f.terrain=get((void*)0x65660c);
+    copy(p+0x96b,&goal,12);copy(p+0xbc3,&goal,12);
+    CHECK(capture());
+    hold_count=hold_overflow=0;
+    hold_arm(&f,0,goal,100);
+    CHECK(crowd_holds[2].state==HOLD_PENDING&&invoke(p)==17&&hold_original_slot==2&&hold_original_calls==1);
+    u8 resume[12]={0};put(resume+4,27);put(resume+8,12);
+    command_readable=resume;yield_command((void*)0x6a2898,resume);command_readable=0;
+    CHECK(crowd_holds[2].state==HOLD_PENDING);
+    put(p+0x5ec,2);
+    hold_observe(2,p,37);
+    CHECK(crowd_holds[2].state==HOLD_MOVING);
+    put(p+0x5ec,1);
+    SetLastError(0x172);
+    CHECK(!invoke(p)&&GetLastError()==0x172&&hold_original_calls==1&&hold_count==1);
+    CHECK(!invoke(p)&&hold_count==1&&hold_rows[0][2]==37&&hold_rows[0][4]==2);
+    u8 c[21]={0};put(c+4,5);put(c+8,21);c[12]=2;command_readable=c;
+    yield_command((void*)0x6a2898,c);command_readable=0;
+    CHECK(invoke(p)==17&&hold_count==2&&hold_rows[1][0]==2);
+    for(u32 fault=0;fault<7;++fault){
+        hold_arm(&f,0,goal,100);crowd_holds[2].state=HOLD_MOVING;
+        if(fault==0)++generations[2];
+        if(fault==1)put(p+0x906,0);
+        if(fault==2)put((void*)0x762008,1);
+        if(fault==3)put(p+0xfc,1);
+        if(fault==4)put(p+0xa8,0);
+        if(fault==5)put(p+0xbc3,(u32)goal.x-1);
+        if(fault==6)put((void*)0x65660c,0);
+        CHECK(invoke(p)==17&&!crowd_holds[2].state&&hold_count==2);
+        generations[2]=f.request.actors[0].generation;
+        put(p+0x906,UINT32_MAX);put((void*)0x762008,0);put(p+0xfc,0);put(p+0xa8,14);
+        put(p+0xbc3,(u32)goal.x);put((void*)0x65660c,f.terrain);
+    }
+    copy((void*)0x537bd0,original_crowd_parts[4].bytes,original_crowd_parts[4].size);
+    hold_activation_mode=crowd_activation_mode="";hold_enabled=0;
 }

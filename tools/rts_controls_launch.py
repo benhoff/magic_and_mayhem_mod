@@ -18,6 +18,7 @@ GUARDS = {0x46c070:'83ec145355568b74', 0x4fdad0:'81ec300100005355',
           0x5c5dec:'70c04600', 0x5c6a54:'d0da4f00'}
 CROWD_GUARDS = {0x46b496:'a330486c00', 0x4f4900:'5356578b7c241c8b',
                 0x4f4ba0:'83ec2c83c8ff538b', 0x4f47d0:'568b742418578b7c'}
+HOLD_GUARDS = {0x518585: 'e8a655000085c07409'}
 POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
                   'game/navigation/crowd_navigation.c', 'game/navigation/crowd_navigation.h',
                   'game/navigation/idle_yield.c', 'game/navigation/idle_yield.h')
@@ -51,6 +52,17 @@ def yield_from_environment(environment):
         raise ValueError('Idle yielding requires crowd navigation')
     if value == '1' and environment.get('MNM_CAMPAIGN_ORDER_ADMISSION') == '1':
         raise ValueError('Idle yielding and the passive producer observer require separate runs')
+    return value == '1'
+
+
+def hold_from_environment(environment):
+    value = environment.get('MNM_CROWD_HOLD_MOVE', '0')
+    if value not in ('0', '1'):
+        raise ValueError('MNM_CROWD_HOLD_MOVE must be 0 or 1')
+    if value == '1' and not crowd_from_environment(environment):
+        raise ValueError('Completed Move hold requires crowd navigation')
+    if value == '1' and environment.get('MNM_CAMPAIGN_ORDER_ADMISSION') == '1':
+        raise ValueError('Completed Move hold and the passive producer observer require separate runs')
     return value == '1'
 
 
@@ -111,7 +123,10 @@ def scroll_preferences(game, speed):
 def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     if type(enabled) is not bool:
         raise ValueError('Invalid controls activation policy')
+    holding = hold_from_environment(os.environ)
     if not enabled:
+        if holding:
+            raise ValueError('Completed Move hold requires staged controls')
         if os.environ.get('MNM_NAV_PERFORMANCE','0')!='0':raise ValueError('Navigation profiling requires staged controls')
         return patched, {}
     crowd = crowd_from_environment(os.environ)
@@ -130,7 +145,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     if game.is_symlink() or not game.resolve().is_relative_to(root):
         raise ValueError('Controls game directory escapes disposable staging')
     offsets = module('rts_offsets','tools/export-menu-support.py')
-    for va, hexbytes in (GUARDS | (CROWD_GUARDS if crowd else {}) | (PERFORMANCE_GUARDS if profiling else {}) | (STAGE_GUARDS if profile_stages else {})).items():
+    for va, hexbytes in (GUARDS | (CROWD_GUARDS if crowd else {}) | (HOLD_GUARDS if holding else {}) | (PERFORMANCE_GUARDS if profiling else {}) | (STAGE_GUARDS if profile_stages else {})).items():
         expected = bytes.fromhex(hexbytes)
         at = offsets.image_offset(original,va,len(expected))
         if original[at:at+len(expected)] != expected or patched[at:at+len(expected)] != expected:
@@ -158,7 +173,7 @@ def stage(root, original, patched, enabled, config=DEFAULT, *, mode='1'):
     edits = scroll_preferences(root/'game',settings['mouse_scroll_speed']) if mode=='1' else []
     (root/'rts-controls.json').write_text(json.dumps(settings,indent=2)+'\n')
     return updated, {'rts_controls':True,'rts_controls_mode':mode,
-        'crowd_navigation':crowd,'crowd_yield':yielding,'navigation_performance':profiling,'navigation_performance_control':profile_control,'navigation_performance_stages':profile_stages,
+        'crowd_navigation':crowd,'crowd_yield':yielding,'crowd_hold_move':holding,'navigation_performance':profiling,'navigation_performance_control':profile_control,'navigation_performance_stages':profile_stages,
         'rts_controls_dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'rts_controls_config_sha256':hashlib.sha256((root/'rts-controls.json').read_bytes()).hexdigest(),
         'rts_controls_preferences':edits,
@@ -170,6 +185,8 @@ def authorize(root, metadata, environment):
     environment.pop('MNM_NAV_PERFORMANCE_TRACE',None)
     environment.pop('MNM_NAV_PERFORMANCE_CONTROL_ACTIVE',None)
     environment.pop('MNM_CROWD_ADMISSION_TRACE',None)
+    environment.pop('MNM_CROWD_HOLD_ACTIVE',None)
+    environment.pop('MNM_CROWD_HOLD_TRACE',None)
     environment.pop('MNM_CROWD_YIELD_ACTIVE',None)
     environment.pop('MNM_CROWD_YIELD_TRACE',None)
     environment.pop('MNM_RTS_CONTROLS_ACTIVE',None)
@@ -186,6 +203,9 @@ def authorize(root, metadata, environment):
     yielding=metadata.get('crowd_yield',False)
     if type(yielding) is not bool or (yielding and not crowd):
         raise ValueError('Invalid staged yielding policy')
+    holding = metadata.get('crowd_hold_move', False)
+    if type(holding) is not bool or (holding and not crowd):
+        raise ValueError('Invalid staged completed Move hold policy')
     profiling=metadata.get('navigation_performance',False)
     if type(profiling)is not bool:raise ValueError('Invalid navigation profiling policy')
     profile_control=metadata.get('navigation_performance_control',False)
@@ -207,6 +227,10 @@ def authorize(root, metadata, environment):
         hashlib.sha256(target.read_bytes()).hexdigest() != metadata.get('rts_controls_dll_sha256') or
         hashlib.sha256(config.read_bytes()).hexdigest() != metadata.get('rts_controls_config_sha256')):
         raise ValueError('Controls DLL/configuration changed or redirected')
+    if holding:
+        trace_hold = root/'crowd-hold.bin'
+        if trace_hold.is_symlink() or trace_hold.exists():
+            raise ValueError('Completed Move hold trace must be a fresh owned path')
     if profiling:
         trace=root/'navigation-performance.bin'
         if trace.exists() or trace.is_symlink():raise ValueError('Navigation profiling requires a fresh owned trace')
@@ -230,6 +254,9 @@ def authorize(root, metadata, environment):
                 raise ValueError('Idle yield trace must be a fresh owned path')
             environment['MNM_CROWD_YIELD_ACTIVE'] = '1'
             environment['MNM_CROWD_YIELD_TRACE'] = 'Z:' + str(trace_yield).replace('/', '\\')
+        if holding:
+            environment['MNM_CROWD_HOLD_ACTIVE'] = '1'
+            environment['MNM_CROWD_HOLD_TRACE'] = 'Z:' + str(trace_hold).replace('/', '\\')
         environment['MNM_CROWD_ADMISSION_TRACE'] = 'Z:' + str(admission).replace('/', '\\')
         environment['MNM_CROWD_NAVIGATION_ACTIVE'] = '1'
         environment['MNM_CROWD_NAVIGATION_TRACE'] = 'Z:' + str(trace).replace('/', '\\')

@@ -33339,3 +33339,23 @@ rehearsal. A held proposal from attack 6 was cleared by real Stop move 11.
 After reattack 19 the original combat CALL received all five original
 arguments and returned ready. Reload, death, and peer occupancy are
 covered by the scoped controls above.
+
+### Opt-in hold at a completed group Move destination (2026-11-26)
+
+In fresh No-CD solo and opposing temple replays, both zombies stayed idle at
+their assigned group destinations through the 260-World checkpoint. The guard
+declined the original world-object selector at `518585` for the zombie that
+previously left `(22,45,4)` for `(19,42,5)`. Its current cell, move goal and home
+agreed. A first prototype cleared its hold when the original World resumed.
+The corrected command guard preserves the exact 12-byte opcode 27 resume record
+and releases the hold when Stop submits the original actor commands.
+
+In the opposing replay, Stop released the hold before the fresh Move. The
+new order moved zombie 20 toward `(22,40,4)`. After Stop during that move,
+the original World returned it to idle at `(22,44,4)`, the cell where the
+second Stop was issued. The crocodile took a single-creature order and later
+left its own destination for the dais in the opposing replays. The hold is
+opt-in and applies to eligible group Moves. These tests disabled idle yielding.
+Larger encounters, co-activation with idle yielding and wider pathfinding
+coverage remain open.
+[Replay evidence and bounded checks](completed-move-hold-analysis-20261126.json)

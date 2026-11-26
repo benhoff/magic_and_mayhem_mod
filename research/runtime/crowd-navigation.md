@@ -56,6 +56,29 @@ World. Actor pointers are read afresh on each callback. Retained numeric pool/ma
 address identities are compared before current storage is read; no stale pointer
 is dereferenced across callbacks.
 
+### Completed Move hold
+
+```sh
+MNM_CROWD_HOLD_MOVE=1 MNM_CROWD_YIELD=0 MNM_RTS_CONTROLS=1 ./run-native.sh
+```
+
+The optional hold applies to eligible creatures in the verified ordinary group
+Move batch. It becomes eligible after the original World is observed moving the actor
+toward its assigned destination. On arrival the actor's cell, route destination
+and home must all agree. The adapter then declines the original world-object
+pursuit call at `0x518585` for that idle actor. Earlier autonomy checks and
+original route execution still run. Later actor commands, including the Move
+and Stop inputs, release the hold. The original header-only resume record
+preserves buffered Move orders. World, generation, owner, profile, eligibility
+and goal checks constrain the hold to the live actor and its current order.
+
+The hold defaults off. The above launch matches the full controls and
+yield-disabled test configuration. The hold trace records the first suppression
+and any subsequent command release for an order. It buffers up to 256 records
+and writes them on normal detach. Single-creature Moves, unsupported commands,
+additional maps, larger encounters and the live combination with idle yielding
+are outside the tested scope.
+
 ## Reusable policy and diagnostics
 
 `game/navigation/crowd_navigation.*` owns allocation and progress observation
@@ -263,3 +286,10 @@ exercise the unchanged Region/projection instructions and configured bridge.
 Historical applicability planning encountered an existing archive hash mismatch;
 no historical freshness or full-corpus audit credit is inferred. Broad live
 integration, corridor recovery and player-order interruption remain pending.
+
+The hold is pinned to No-CD build `40209ca7…b7168`. Its controller call at
+`0x518585` belongs to the [original autonomy controller](creature-autonomy.md).
+Actor commands enter the [original Region producer](rts-controls.md) at
+`0x537bd0`. The original resume path uses the 12-byte constructor at
+`0x473870` before the producer call at `0x46cf5a`.
+[Replay and original call-site evidence](completed-move-hold-analysis-20261126.json)
