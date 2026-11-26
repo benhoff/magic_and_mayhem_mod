@@ -319,8 +319,8 @@ raise SystemExit(owned.main())
                 metadata=session/'manifest.json'
                 if metadata.exists() and 'staged_activation' not in report:
                     staged=json.loads(metadata.read_text())
-                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','navigation_performance')}
-                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('navigation_performance',False) is not a.profile:
+                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','navigation_performance','navigation_performance_control','navigation_performance_stages')}
+                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('navigation_performance',False) is not a.profile or staged.get('navigation_performance_control',False) is not a.profile_control or staged.get('navigation_performance_stages',False) is not a.profile_stages:
                         raise ValueError('Staged navigation activation differs from the requested arm')
                     state('activation',report['staged_activation'])
                 ch=session/'channel.bin'
@@ -442,12 +442,13 @@ raise SystemExit(owned.main())
                 decoded=decode((session/'navigation-performance.bin').read_bytes())
                 if a.profile_stages:
                     from navigation_baseline import analyze
+                    if decoded['version']!=3:raise ValueError('Require current version3 call-body capture')
                     report['baseline_profile']=analyze(decoded)
                     measurement=report['baseline_profile']['windows'][0]['measurement']
                 else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 for w in report['baseline_profile']['windows']))if a.profile_stages else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
+                report['navigation_performance']=dict(sufficient_updates=all(w['measurement']['ticks']>=100 and(not w['stages_active']or w['stages']['call_bodies_separated']and w['stages']['complete_updates']>=100)for w in report['baseline_profile']['windows']))if a.profile_stages else dict(sufficient_updates=measurement['ticks']>=100) if a.profile_control else summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
             except ValueError as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:

@@ -161,3 +161,11 @@ and active sampling passes observer budgets, but the before/after cadence ratio
 of 1.02992 still fails the 1.02 repeatability limit. The largest inclusive spans
 are World-queue-to-pacer and pacer-to-next-accepted-update work. These findings
 guide narrower profiling; they grant no stable-baseline or navigation-scale pass.
+
+[Version3 call-body diagnostics](navigation-call-bodies.md) qualify one twelve-
+actor baseline block under the unchanged limits and separate queue, later caller,
+pacer and post-pacer work. The pacer consumes 10–14 ms CPU per observed interval;
+CPU outside it averages 34–37 ms and still includes rendering/input/observers.
+Whole-thread CPU can hide added work that consumes pacing budget. Future scale
+budgets need this separation alongside cadence and gameplay witnesses; no larger
+population or navigation-arm performance pass is established by this probe.

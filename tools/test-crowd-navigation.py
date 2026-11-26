@@ -49,7 +49,7 @@ def main():
         scope='Owned policy and progress observations; synthetic i386 adapter; unchanged original '
               'terrain/occupancy/line helpers in an authored private map; guarded PE32 import staging. '
               'Installed pre-update tick bridge preservation and bounded adjacent-route-point occupancy witnesses. '
-              'One-shot idle-yield stability/limits/cancellation, exact command-detour CPU/FX preservation, original producer append and diagnostics. No live campaign, movement-completion, corridor deadlock or original gameplay-equivalence claim.',
+              'One-shot idle-yield stability/limits/cancellation, exact command-detour CPU/FX preservation, original producer append and diagnostics. Guarded v3 queue/pacer continuations, displaced MOV and return-PC preservation, and overlapping page-protection refusal/unwind. No live campaign, movement-completion, corridor deadlock or original gameplay-equivalence claim.',
         live_playtest=False, original_sha256=HASH)
 
     def run(label, argv, guest=False, env=None):

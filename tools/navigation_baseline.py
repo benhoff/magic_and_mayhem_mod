@@ -7,24 +7,27 @@ def clock(row):return row[4]+(row[5]<<32)
 
 
 def stages(trace,rows,warmup=20):
-    points=[i for i,r in enumerate(rows)if r[1]==3];parts={name:dict(cpu=[],wall=[])for name in ['accepted_to_ani','ani_to_queue','queue_to_pacer','pacer_to_accepted']};excluded=0;complete=0
+    bodies=trace.get('version')==3
+    expected=[6,7,10,8,11]if bodies else[6,7,8]
+    names=['accepted_to_ani','ani_to_queue','queue_call','queue_return_to_pacer','pacer_call','pacer_return_to_accepted']if bodies else['accepted_to_ani','ani_to_queue','queue_to_pacer','pacer_to_accepted']
+    points=[i for i,r in enumerate(rows)if r[1]==3];parts={name:dict(cpu=[],wall=[])for name in names};excluded=0;complete=0
     for ia,ib in zip(points,points[1:]):
         a,b=rows[ia],rows[ib]
         if not a[21]&b[21]&16 or (b[2]-a[2])%2**32!=1 or (b[20]-a[20])%2**32!=1:excluded+=1;continue
-        selected=[r for r in rows[ia+1:ib]if r[1]in (6,7,8)]
-        if [r[1]for r in selected]!=[6,7,8]or any(not r[21]&32 for r in [a,b,*selected]):excluded+=1;continue
+        selected=[r for r in rows[ia+1:ib]if r[1]in (6,7,8,10,11)]
+        if [r[1]for r in selected]!=expected or any(r[21]&48!=48 for r in [a,b,*selected])or any((r[2],r[20])!=(b[2],a[20])for r in selected):excluded+=1;continue
         if warmup:warmup-=1;continue
         chain=[a,*selected,b];complete+=1
         for name,x,y in zip(parts,chain,chain[1:]):
             parts[name]['cpu'].append((cpu(y)-cpu(x))/10000)
             parts[name]['wall'].append((clock(y)-clock(x))*1000/trace['frequency'])
     totals={name:dict(mean_cpu_ms=sum(p['cpu'])/complete if complete else None,wall_ms=distribution(p['wall']))for name,p in parts.items()}
-    return dict(complete_updates=complete,excluded_updates=excluded,parts=totals,
-        scope='Disjoint boundary-to-boundary engine-thread CPU and wall spans include observer bookkeeping and all nested original work. CPU clock quantization precludes individual-call CPU tail claims. accepted_to_ani includes creature maintenance and other pre-ANI work; queue_to_pacer includes World production and later caller work. Not exclusive function self time.')
+    return dict(complete_updates=complete,excluded_updates=excluded,parts=totals,call_bodies_separated=bodies,
+        scope='Disjoint boundary-to-boundary engine-thread CPU and wall spans include observer bookkeeping and all nested original/native work. Version3 queue_call and pacer_call end at the original caller continuation before replaying its MOV; original callee return PCs remain intact. CPU quantization precludes individual-call CPU tail claims. Not exclusive function self time or independent simulation CPU.')
 
 
 def analyze(trace):
-    if trace.get('version')!=2:raise ValueError('Require the explicit version2 stage profile')
+    if trace.get('version')not in(2,3):raise ValueError('Require the explicit version2/3 stage profile')
     rows=trace['rows'];points=[i for i,r in enumerate(rows)if r[1]==5]
     if len(points)<4 or len(points)%2:raise ValueError('Require paired repeated-window markers')
     windows=[]
@@ -42,8 +45,10 @@ def analyze(trace):
     stable=max(hz)/min(hz)<=1.02 and max(cpus)-min(cpus)<=.5
     active=[w for w in windows if w['stages_active']]
     overhead=dict(cadence_pass=min(w['measurement']['advancing_hz']for w in active)>=max(hz)/1.02,cpu_pass=max(w['measurement']['engine_thread_cpu_ms_per_update']for w in active)<=min(cpus)+.5)
+    qualified=stable and all(overhead.values())and all(w['stages']['complete_updates']>=100 for w in active)
     return dict(windows=windows,controls_consistent=stable,control_cadence_ratio=max(hz)/min(hz),control_cpu_range_ms=max(cpus)-min(cpus),stage_observer_budget=overhead,
         baseline_stable=stable and all(overhead.values())and all(w['measurement']['advancing_hz']>=19 and w['summary']['sufficient_updates']for w in windows),
-        source_attribution_qualified=stable and all(overhead.values())and all(w['stages']['complete_updates']>=100 for w in active),
+        source_attribution_qualified=qualified,
+        body_attribution_qualified=trace['version']==3 and qualified and all(w['stages']['excluded_updates']==0 for w in active),
         performance_pass=False,large_scale_verified=False,
         scope='Same-process repeated saved-input baseline observation. Controls retain installed inactive call thunks and the common navigation timer; not uninstrumented cost. No causal engine fix, exclusive function profile, statistical confidence or scale promotion.')
