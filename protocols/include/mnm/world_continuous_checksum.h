@@ -37,6 +37,48 @@ static inline unsigned mnm_cont_crc32c_portable(const unsigned char *p,
   }
   return ~h;
 }
+#if defined(__i386__)
+enum { MNM_CRC32C_LANE_BYTES = 2048 };
+
+/* Each column is one input bit advanced across 2048 zero bytes in the
+ * reflected Castagnoli recurrence. The same transform joins either pair
+ * of adjacent lanes. Lane 0 inherits the previous state; lanes 1 and 2
+ * start at zero so the transform can XOR them into the continuing state. */
+static inline unsigned mnm_cont_crc32c_advance_lane(unsigned state) {
+  static const unsigned columns[32] = {
+      0xf7506984u, 0xeb4ca5f9u, 0xd3753d03u, 0xa3060cf7u,
+      0x43e06f1fu, 0x87c0de3eu, 0x0a6dca8du, 0x14db951au,
+      0x29b72a34u, 0x536e5468u, 0xa6dca8d0u, 0x48552751u,
+      0x90aa4ea2u, 0x24b8ebb5u, 0x4971d76au, 0x92e3aed4u,
+      0x202b2b59u, 0x405656b2u, 0x80acad64u, 0x04b52c39u,
+      0x096a5872u, 0x12d4b0e4u, 0x25a961c8u, 0x4b52c390u,
+      0x96a58720u, 0x28a778b1u, 0x514ef162u, 0xa29de2c4u,
+      0x40d7b379u, 0x81af66f2u, 0x06b2bb15u, 0x0d65762au,
+  };
+  unsigned result = 0;
+  for (unsigned bit = 0; bit < 32; ++bit) {
+    result ^= columns[bit] & (0u - (state & 1u));
+    state >>= 1;
+  }
+  return result;
+}
+
+static inline unsigned mnm_cont_crc32c_lanes(unsigned state, const unsigned char *p) {
+  unsigned middle = 0, last = 0;
+  for (unsigned offset = 0; offset < MNM_CRC32C_LANE_BYTES; offset += 4) {
+    /* The packed alias gives the instructions three unaligned DWORD inputs
+     * straight from the checked extent, without spills to a scratch stack. */
+    struct __attribute__((packed, may_alias)) Word { unsigned value; };
+    const struct Word *lane = (const struct Word *)(p + offset);
+    enum { LANE_WORDS = MNM_CRC32C_LANE_BYTES / 4 };
+    __asm__("crc32l %3, %0; crc32l %4, %1; crc32l %5, %2"
+            : "+&r"(state), "+&r"(middle), "+r"(last)
+            : "m"(lane[0].value), "m"(lane[LANE_WORDS].value),
+              "m"(lane[2 * LANE_WORDS].value));
+  }
+  return mnm_cont_crc32c_advance_lane(mnm_cont_crc32c_advance_lane(state) ^ middle) ^ last;
+}
+#endif
 #if defined(__i386__) || defined(__x86_64__)
 static inline unsigned mnm_cont_crc32c_hardware(const unsigned char *p,
                                                 unsigned n) {
@@ -51,6 +93,12 @@ static inline unsigned mnm_cont_crc32c_hardware(const unsigned char *p,
     n -= 8;
   }
   h = (unsigned)wide;
+#else
+  while (n >= 3 * MNM_CRC32C_LANE_BYTES) {
+    h = mnm_cont_crc32c_lanes(h, p);
+    p += 3 * MNM_CRC32C_LANE_BYTES;
+    n -= 3 * MNM_CRC32C_LANE_BYTES;
+  }
 #endif
   while (n >= 4) {
     const unsigned w = p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 |

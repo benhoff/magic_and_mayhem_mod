@@ -33293,3 +33293,14 @@ saved-battle comparisons saved 2.96 and 3.46 ms of mean pacer CPU per update.
 One comparison improved the over-51-ms share and the reversed one regressed
 it. None of their marked-window sleeps woke after the deadline. Polling
 remains the default. [Method, captures and limits](pacer-deadline-wait.md)
+
+### PE32 World source checksum throughput (2026-11-26)
+
+The ordinary resident World route now computes large PE32 source CRC-32C
+digests in three independent lanes. It retains the wire digest and native
+verification. The exact saved-battle inputs and signalled replies were used
+in serial, parallel and repeat-serial order. In 777 marked queues per arm,
+pack and checksum CPU averaged 1.38 / 0.72 / 1.74 ms per World. Other stage
+and cadence measures varied between the serial launches. The evidence
+supports the packing-stage reduction on this route. [Method and linked
+captures](world-queue-attribution.md#pe32-source-checksum)
