@@ -1,4 +1,6 @@
 """Coarse boundary CPU/wall attribution and within-session observer controls."""
+from math import fsum
+
 from navigation_performance import markers,summarize,distribution
 
 
@@ -24,6 +26,27 @@ def stages(trace,rows,warmup=20):
     totals={name:dict(mean_cpu_ms=sum(p['cpu'])/complete if complete else None,wall_ms=distribution(p['wall']))for name,p in parts.items()}
     return dict(complete_updates=complete,excluded_updates=excluded,parts=totals,call_bodies_separated=bodies,
         scope='Disjoint boundary-to-boundary engine-thread CPU and wall spans include observer bookkeeping and all nested original/native work. Version3 queue_call and pacer_call end at the original caller continuation before replaying its MOV; original callee return PCs remain intact. CPU quantization precludes individual-call CPU tail claims. Not exclusive function self time or independent simulation CPU.')
+
+
+def active_window(trace, population=None, warmup=20):
+    """Read one marker pair with continuous v3 call-body sampling."""
+    if trace['version'] != 3:
+        raise ValueError('Require version3 call-body profile')
+    measurement = markers(trace)
+    rows = trace['rows']
+    start, end = [index for index, row in enumerate(rows) if row[1] == 5]
+    toggles = [index for index, row in enumerate(rows) if row[1] == 9]
+    window = rows[start:end + 1]
+    if len(toggles) != 1 or toggles[0] >= start or any(row[21] & 48 != 48 for row in window):
+        raise ValueError('Require one sampling activation before the active marker window')
+    if population is not None and any(row[19] != population for row in window):
+        raise ValueError('Sampled World population changed in the call-body window')
+    partition = stages(trace, window, warmup)
+    spans = partition['parts']
+    outside_cpu = None
+    if partition['complete_updates']:
+        outside_cpu = fsum(span['mean_cpu_ms'] for name, span in spans.items() if name != 'pacer_call')
+    return dict(measurement=measurement, stages=partition, mean_outside_pacer_cpu_ms=outside_cpu)
 
 
 def analyze(trace):
