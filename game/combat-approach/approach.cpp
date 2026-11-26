@@ -9,6 +9,7 @@ namespace {
 bool same(const Request& a, const Request& b) {
     const auto& x = a.positions; const auto& y = b.positions;
     if (a.environment != b.environment || a.routeBudget != b.routeBudget ||
+        x.crossLayerApproach != y.crossLayerApproach ||
         x.session != y.session || x.providerBudget != y.providerBudget ||
         x.dimensions != y.dimensions || !(x.target.identity == y.target.identity) ||
         x.target.position != y.target.position || !(x.target.footprint == y.target.footprint) ||

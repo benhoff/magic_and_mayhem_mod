@@ -46,6 +46,8 @@ struct Request {
     Target target;
     std::vector<Attacker> attackers;
     unsigned providerBudget = maxProviderCalls;
+    // Explicit extension: starts may differ in Z; new endpoints use target Z.
+    bool crossLayerApproach = false;
 };
 struct Plan {
     std::uint64_t session = 0;
@@ -68,7 +70,7 @@ class BudgetExhausted : public std::runtime_error {
 public:
     BudgetExhausted() : std::runtime_error("combat position provider budget exhausted") {}
 };
-// Stationary, same-layer ground snapshots only: XY wraps, Z never wraps.
+// Stationary ground snapshots: same layer by default; XY wraps, Z never wraps.
 // Invalid inputs, exhausted budgets and provider exceptions return no partial
 // plan. Prior output is read-only; stale lifetime/order/geometry bindings expire.
 Plan allocate(const Request&, const Services&, const Plan* previous = nullptr);

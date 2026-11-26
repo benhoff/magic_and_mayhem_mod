@@ -16,7 +16,7 @@ advances no clocks and changes no live gameplay.
 The request admits 1..32 non-overlapping, living-actor projections supplied by the
 caller, one target, widths 1/2 and heights 1..5. Positions are canonical on a
 4..256 by 4..256 toroidal map with 1..32 layers. All actors start on the target's
-layer and their height must fit; XY footprints may cross seams, Z never wraps.
+layer by default and their height must fit; XY footprints may cross seams, Z never wraps.
 The caller must establish ownership, hostility, life, stationary-target state,
 movement eligibility and snapshot coherence before submitting these value types.
 No raw game addresses, Qt, Wine or reconstruction types enter the library.
@@ -28,6 +28,12 @@ boundary from `target - A` through `target + T` on each XY axis. This includes
 negative-side positions for large attackers and all corner/side anchors.
 Canonical seam aliases are deduplicated. There are at most 16 candidates per
 attacker. Actual attack reach can exclude corners or any other candidate.
+
+`Request::crossLayerApproach` explicitly admits starting heights different from
+the target. New endpoints still use target Z and require all three providers.
+An already usable current-height contact on the XY perimeter is an extra
+candidate, so this mode has at most17 candidates per actor. It can hold contact
+at another height without inventing movement. Default admission is unchanged.
 
 Three deterministic, read-only providers consume the same snapshot:
 
@@ -63,7 +69,7 @@ proof. Waiting has no timeout or automatic action.
 
 Each candidate's provider verdict is cached within one call. A default ceiling of
 2048 provider invocations bounds work; callers can lower it. Valid geometry needs
-at most 32 * 16 * 3 = 1536 calls. Invalid requests throw `invalid_argument`;
+at most32*17*3=1632 calls with cross-layer mode (1536 by default). Invalid requests throw `invalid_argument`;
 exhaustion throws `BudgetExhausted`; provider exceptions propagate. Construction
 is local, so none returns a partial plan or mutates the prior plan. Providers
 must avoid external side effects because the library cannot undo them.

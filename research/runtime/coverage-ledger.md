@@ -32808,3 +32808,46 @@ archive failures grant no current preservation/full-audit credit; fresh
 bounded constructor and composed-runtime controls support only the native
 cache policy. See the combined acceptance and measurement review in
 `map-load-performance-20261125/`.
+
+### Frozen-map cross-layer combat approaches (2026-11-25)
+
+NP.combat-snapshot-approach adds a deeply owned single-actor MNMWLD01 provider
+using recovered movement/support/clearance/full occupancy and source-to-target
+melee diagonal checks. Native26-neighbor BFS retains complete predecessor paths,
+resumes bounded expansion work without discarding the last expansion, and
+separates reachable, pending frontier and exhausted conservative graph outcomes.
+Map/parent/frontier storage is capped at262144 cells. All destination occupancy
+is checked; the original special exemption is disabled. Computation failure
+invalidates the provider. This is a native feasibility policy, not original
+weighted-search equivalence, global unreachability or a dynamic peer-departure claim.
+
+The allocator's opt-in crossLayerApproach flag admits differing starting heights.
+New endpoints remain at target Z; a valid existing XY-perimeter contact at its
+current Z can be held. At most17 candidates per actor stay within the existing
+provider-call cap. The intent controller binds the flag into cached request
+identity. Default same-layer admission and original hooks remain untouched.
+
+CSNAP.offline-20261125 passes40 real-map fixture checks, CTest, exact compiler
+closure and retained replay in normal and ASan/UBSan builds with identical output.
+Stairs admit small and two-wide/two-high actors; certificates include adjacent
+3D moves. Occupied and overhead footprint columns, closed terrain bands, zero
+work, invalid bindings/storage and invalidated-provider proof consumption are
+checked. CPOS.routes-offline-20261125 passes5330 allocator checks; CAPP.routes-offline-
+20261125 passes1055 intent checks; CGEOM.routes-controls-20261125 refreshes affected
+default geometry controls. The earlier34-check provider execution and its exact
+fixture source remain retained as pre-acceptance history, not current proof.
+
+Retained original packet18 starts slot5 at68,29,1. A separately hash-bound trace
+brackets stationary enemy2 at79,23,6, width1/height4/fine97 at78/79; the original
+77,23,6 request is an attack anchor, not that enemy's center. Five of12 target-layer
+anchors pass standing/melee checks; the native graph exhausts75 expanded/discovered
+nodes without reaching them. The controller keeps blocked intent with no move;
+budgets0/1 remain planning. Evaluation-local generation/order tokens apply only
+inside this single frozen case. Observational bracketing is not authoritative
+lifetime or intra-World target atomicity. No new original run was required or claimed.
+
+This extends headless policy/provider integration. Live identities/orders,
+semantic environment ownership, multi-actor movement scheduling, arbitrary attack
+heights, dynamic pursuit and an intent-preserving verified engine-thread adapter
+remain pending. No campaign movement improvement or simulation ownership stage
+is promoted. Recovered source and original mappings remain unchanged.

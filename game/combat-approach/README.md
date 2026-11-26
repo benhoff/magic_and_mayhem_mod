@@ -60,7 +60,8 @@ pending assessments can become complete without a semantic environment change.
 Completed certificates must stay valid throughout that revision.
 
 The request also binds session, map, target lifetime/position/footprint, the full
-ordered cohort, each actor's lifetime/order/position/footprint, and both budgets.
+ordered cohort, each actor's lifetime/order/position/footprint, both budgets and
+the explicit cross-layer option.
 Any changed binding triggers fresh allocation. Valid prior positions are retained
 only after fresh provider checks. Changed orders/lifetimes invalidate their old
 claims; departures release fighting space. Reordering input may cause fresh work
@@ -78,13 +79,14 @@ the intent. No save/wire representation is introduced.
 
 ## Scope and verification
 
-The allocator's same-layer stationary-ground domain remains1..32 actors,
-widths1/2 and heights1..5 on canonical toroidal XY maps. Different-layer approaches,
-moving targets, ranged/flight profiles, actual route providers and simultaneous
-travel are separate work. In particular the captured search failure ending on
-layer1 while targeting layer6 is outside this allocation domain; this policy
-does not claim a fix for that original-game case. The earlier diagnosis motivates
-the completed-versus-pending distinction, without promoting recovered equivalence.
+The allocator admits1..32 stationary ground actors, widths1/2 and heights1..5
+on canonical toroidal XY maps. Same-layer starts are the default. Explicit
+`crossLayerApproach` admits other starting heights, target-layer new endpoints
+and already usable current-height contact. The [frozen-map adapter](../../apps/combat-approach-replay/README.md)
+provides real snapshot movement/reach checks for one ordinary actor, including
+the retained layer1-to-layer6 case. This remains headless native policy: moving
+targets, arbitrary attack heights, ranged/flight profiles and simultaneous travel
+remain separate, without original-equivalence or live-fix claims.
 
 `tools/test-combat-approach.py` runs normal and ASan/UBSan builds, CTest and direct
 fixtures, verifies actual compiler dependencies, and retains logs/executables in

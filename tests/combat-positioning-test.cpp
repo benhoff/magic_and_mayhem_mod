@@ -261,9 +261,19 @@ void failures() {
         require(after.assignments[i].position == previous.assignments[i].position, "failure leaves prior usable");
 }
 }
+void crossLayer() {
+    auto r=request(1);auto s=services(r);r.attackers[0].position.z=0;
+    rejects<std::invalid_argument>([&]{cp::allocate(r,s);},"cross-layer default remains refused");
+    r.crossLayerApproach=true;auto p=cp::allocate(r,s);
+    require(p.assignments[0].position&&p.assignments[0].position->z==r.target.position.z,"explicit cross-layer arrival uses target layer");
+    r.attackers[0].position={18,20,0};s.approach=[](const auto&,const auto&,auto)->bool{throw std::logic_error("holding needs no route");};
+    p=cp::allocate(r,s);require(p.assignments[0].status==cp::Status::holding,"admitted current melee contact at different height is retained");
+    r.attackers[0].footprint.height=5;r.attackers[0].position.z=4;
+    rejects<std::invalid_argument>([&]{cp::allocate(r,s);},"cross-layer flag does not bypass full height bounds");
+}
 int main() {
     try {
-        geometry(); capacityAndPriority(); lifetimeAndObstructions(); seamsAndWall(); failures();
+        geometry(); capacityAndPriority(); lifetimeAndObstructions(); seamsAndWall(); failures(); crossLayer();
         std::cout << "{\"success\":true,\"checks\":" << checks << ",\"scope\":\"offline stationary combat position allocation\"}\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
