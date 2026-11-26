@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Exercise the two-actor combat channel and the single-slot compatibility path."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import mmap
+from pathlib import Path
+import struct
+import time
+
+from combat_approach_launch import (
+    CHANNEL_ENV, GROUP_ENV, GROUP_HEADER, SLOT_ENV, authorize, selection, stage, supervise,
+)
+from coverage_claims import behavior_contract, required_sources, scenario_contract
+from coverage_evidence import write_report
+
+ROOT = Path(__file__).resolve().parents[1]
+BEHAVIOR = 'NP.combat-cohort-session'
+SCENARIO = 'combat.cohort-session-channel'
+SIDE, LAYERS = 12, 6
+SLOTS = (10, 11)
+START = ((2, 4, 1), (4, 2, 1))
+TARGET = (6, 6, 1)
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def fixture(starts):
+    """Flat authored map with two occupied 2×2 units and a stationary target."""
+    stride = SIDE * SIDE
+    cells = bytearray(stride * LAYERS * 12)
+    for i in range(stride):
+        struct.pack_into('<H', cells, i*12, 1)
+    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, SLOTS)] + [(TARGET, 1, 2)]:
+        for dz in range(2):
+            for dy in range(width):
+                for dx in range(width):
+                    at = ((z+dz)*stride + (y+dy)*SIDE + x+dx)*12
+                    struct.pack_into('<H', cells, at+4, slot)
+                    cells[at+10] = 3
+    terrain = bytearray(2*0x164)
+    struct.pack_into('<i', terrain, 0x164+0x94, 16)
+    terrain[0x164+0xb0] = 8
+    rows = struct.pack(f'<{SIDE}I', *(y*SIDE for y in range(SIDE)))
+    layers = struct.pack(f'<{LAYERS}I', *(z*stride for z in range(LAYERS)))
+    maps = (rows, layers, cells, terrain)
+    profiles = []
+    for slot, position in zip(SLOTS, starts):
+        obj = bytearray(0xd07)
+        for off, word in {0:slot, 4:1, 8:position[0], 12:position[1], 16:1,
+                          0x1c:16, 0xa8:17, 0xe4:100, 0x5ec:3}.items():
+            struct.pack_into('<I', obj, off, word)
+        profile = bytearray(0x198)
+        struct.pack_into('<2I', profile, 8, 2, 2)
+        struct.pack_into('<I', profile, 0x44, 1)
+        profiles.append((obj, profile, bytes(0x5c9)))
+    return maps, profiles
+
+
+def occupied(goal):
+    x, y, z = goal
+    return {((x+dx)%SIDE, (y+dy)%SIDE, z+dz) for dx in range(2) for dy in range(2) for dz in range(2)}
+
+
+def channel_checks(out):
+    for bad in ('10', '10,10', '11,256', '10,', '1,2,3,4,5,6'):
+        try:
+            selection({GROUP_ENV: bad})
+        except ValueError:
+            continue
+        raise ValueError('Invalid roster accepted: ' + bad)
+    try:
+        selection({GROUP_ENV: '10,11', SLOT_ENV: '10'})
+    except ValueError:
+        pass
+    else:
+        raise ValueError('Simultaneous single and group options were accepted')
+    environment = {GROUP_ENV: '11,10'}
+    metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True)
+    metadata.update(stage(out, metadata, selection(environment)))
+    require(metadata['combat_approach']['slots'] == list(SLOTS), 'Roster not canonical')
+    with supervise(out, metadata, environment):
+        authorize(out, metadata, environment)
+        require(CHANNEL_ENV in environment, 'No authorized group channel')
+        with (out/'combat-route.bin').open('r+b') as f, mmap.mmap(f.fileno(), 0) as channel:
+            def exchange(seq, caller, pins=(), malformed=False, starts=START):
+                maps, profiles = fixture(starts)
+                slot = SLOTS[caller]
+                token = 0x1200000+slot*0xe4b
+                caller_parts = (*maps, *profiles[caller])
+                primary = b'MNMWLD01' + struct.pack('<12If8I', token, SIDE, SIDE, LAYERS,
+                    SIDE*SIDE, 1, 2048, 1, *TARGET, 720, .969, 0x1000000,
+                    *(len(p) for p in caller_parts)) + b''.join(caller_parts)
+                tail = bytearray()
+                pins = dict(pins)
+                for i, peer in enumerate(SLOTS):
+                    body = b''.join(profiles[i])
+                    if i in pins:
+                        row = (2, 1, 100+i, *pins[i], 2, 2, 0, 0)
+                        body = bytes(len(body))
+                    else:
+                        row = (1, 1, 100+i, *starts[i], 2, 2, 0x1200000+peer*0xe4b, 0)
+                    if malformed and i == caller:
+                        row = (*row[:1], 17, *row[2:])
+                    struct.pack_into('<10I', channel, (38+10*i)*4, *row)
+                    tail.extend(body)
+                packet = primary+tail
+                channel[GROUP_HEADER.size:GROUP_HEADER.size+len(packet)] = packet
+                struct.pack_into('<I', channel, 12, slot)
+                struct.pack_into('<12I', channel, 28, len(packet), 1, 100+caller, 1, 2, 1,
+                                 *TARGET, 1, 2, 16)
+                struct.pack_into('<I', channel, 20, seq)
+                deadline = time.monotonic()+3
+                while struct.unpack_from('<I', channel, 24)[0] != seq:
+                    require(time.monotonic() < deadline, 'Group planner failed to respond')
+                    time.sleep(.001)
+                result = struct.unpack_from('<6I', channel, 19*4)
+                require(result[4] <= 2048, 'Group work budget exceeded')
+                return result
+
+            first = exchange(1, 0)
+            second = exchange(2, 1)
+            after_pin = exchange(3, 1, [(0, first[1:4])])
+            conflict = ((second[1]-1)%SIDE, second[2], second[3])
+            shifted = exchange(4, 1, [(0, conflict)])
+            refused = exchange(5, 1, malformed=True)
+            recovered = exchange(6, 1, [(0, first[1:4])])
+            contact = (6, 7, 1)
+            beside_contact = exchange(7, 1, starts=(contact, START[1]))
+            holding, = struct.unpack_from('<I', channel, GROUP_HEADER.size-4)
+    for result in (first, second, after_pin, shifted, beside_contact):
+        require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
+    require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
+    require(not occupied(first[1:4]) & occupied(after_pin[1:4]), 'Later call overlaps prior reservation')
+    require(not occupied(conflict) & occupied(shifted[1:4]), 'Check must compare footprints, not anchor cells')
+    require(holding == 1 and not occupied(contact) & occupied(beside_contact[1:4]),
+            'Protect the peer already at contact')
+    require(refused == (0, 0, 0, 0, 0, 0) and recovered == after_pin, 'Bad binding leaked an old reply')
+    return dict(first=list(first), second=list(second), pinned=list(after_pin), shifted=list(shifted),
+                nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
+                worker_sha256=metadata['combat_approach']['worker_sha256'])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('output', 'report', 'parent-root'):
+        parser.add_argument('--'+name, required=True, type=Path)
+    args = parser.parse_args()
+    out, report = args.output.resolve(), (ROOT/args.report).resolve()
+    if (out.exists() or report.exists() or not out.is_relative_to(ROOT/'working')
+            or not report.is_relative_to(ROOT/'research/runtime')):
+        parser.error('Require fresh owned output and report paths')
+    out.mkdir(parents=True)
+    register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    behavior, = [b for b in register['behaviors'] if b['id'] == BEHAVIOR]
+    scenario, = [s for s in register['scenarios'] if s['id'] == SCENARIO]
+    builds = {b['id']: b for b in register['builds']}
+    sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    sources = {p: sha(ROOT/p) for p in sorted(required_sources(behavior))}
+    result = dict(schema=1, success=False, sources=sources, original_game_executed=False,
+                  simulation_writes=False, claims=[dict(behavior=BEHAVIOR,
+                  contract_sha256=behavior_contract(behavior, builds),
+                  scenarios={SCENARIO: scenario_contract(scenario)})])
+    try:
+        result['group'] = channel_checks(out)
+        spec = importlib.util.spec_from_file_location('single_controls', ROOT/'tools/test-combat-route-session.py')
+        single = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(single)
+        packet, record = single.retained_snapshot(args.parent_root.resolve())
+        solo = out/'single-slot'
+        solo.mkdir()
+        result['single'] = single.check_launch(solo, packet)
+        result['retained_single_input'] = record
+        result['sources_stable'] = all(sha(ROOT/p) == h for p, h in sources.items())
+        require(result['sources_stable'], 'Source changed during execution')
+        result['success'] = True
+    except (ValueError, OSError, RuntimeError) as error:
+        result['error'] = str(error)
+    write_report(ROOT, report, (json.dumps(result, indent=2)+'\n').encode())
+    print(json.dumps({k: result[k] for k in ('success', 'group', 'single', 'error') if k in result}))
+    return 0 if result['success'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

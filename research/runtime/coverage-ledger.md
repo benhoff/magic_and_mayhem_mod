@@ -33416,3 +33416,13 @@ with that opt-in inactive and the exact optimized minimap writer staged.
 The [final combined validation](minimap-hotpath-final-validation-20261126.json) reruns the same
 fixture after integration of the independent combat launcher change,
 with the combat and movement opt-ins inactive and the exact optimized minimap writer staged.
+
+### Small-group combat approach session
+
+An explicit two-to-five-slot option considers eligible creatures with an
+accepted attack on the same stationary hostile. The existing melee allocator
+uses one current map and peer profiles. Later original calls exclude already
+applied footprints with current order and target bindings. The game still
+owns route execution and all unchanged forwards under refusals. Moving
+enemies, allocation during crowd travel and sustained flitting measurements
+remain open. [Session scope and launch](combat-cohort-session.md)

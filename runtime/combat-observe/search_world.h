@@ -2,6 +2,14 @@
 #ifndef MNM_COMBAT_SEARCH_WORLD_H
 #define MNM_COMBAT_SEARCH_WORLD_H
 #define MNM_SEARCH_WORLD_LIMIT (32u*1024u*1024u)
+static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned object,
+                                       unsigned char* out){
+    if(!read(context,object,out,0xd07))return 0;
+    const unsigned type=mnm_combat_get(out+0xa8),profile=mnm_combat_get(out+0xac);
+    if(type>1024||!profile||!read(context,profile,out+0xd07,0x198)||
+       !read(context,0x6a5f80+type*0x5c9,out+0xd07+0x198,0x5c9))return 0;
+    return profile;
+}
 static unsigned mnm_search_world(MnmCombatRead read,void* context,unsigned object,
                                 const unsigned* args,unsigned budget,unsigned char* out,unsigned cap){
     unsigned g[8],after[8],plane,boundary,terrain,scalar,slope;
@@ -21,10 +29,9 @@ static unsigned mnm_search_world(MnmCombatRead read,void* context,unsigned objec
     unsigned count=1;for(unsigned i=0;i<cells;i+=12){unsigned id=out[at+i]|((unsigned)out[at+i+1]<<8);if(id>=count)count=id+1;}at+=cells;
     if(count>4096||at+count*0x164+0xd07+0x198+0x5c9>cap)return 0;
     if(!read(context,terrain,out+at,count*0x164))return 0;at+=count*0x164;
-    const unsigned obj_at=at;if(!read(context,object,out+at,0xd07))return 0;at+=0xd07;
-    unsigned type=mnm_combat_get(out+obj_at+0xa8),profile=mnm_combat_get(out+obj_at+0xac);
-    if(type>1024||!profile||!read(context,profile,out+at,0x198))return 0;at+=0x198;
-    if(!read(context,0x6a5f80+type*0x5c9,out+at,0x5c9))return 0;at+=0x5c9;
+    const unsigned profile=mnm_search_world_actor(read,context,object,out+at);
+    if(!profile)return 0;
+    at+=0xd07+0x198+0x5c9;
     if(!mnm_combat_globals(read,context,after))return 0;
     for(unsigned i=0;i<8;++i)if(g[i]!=after[i])return 0;
     const unsigned addresses[]={0x6c54a0,0x6c5c80,0x65660c,0x6c007d,0x5e15f0,object+0xac};

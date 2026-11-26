@@ -198623,6 +198623,110 @@
         "Multi-attacker coordination, moving targets, other creature profiles, and coexistence with crowd travel remain open.",
         "The original engine may issue further requests or replace the installed path. Sustained flitting and timing comparisons remain open."
       ]
+    },
+    {
+      "id": "NP.combat-cohort-session",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Small-cohort opt-in combat route application",
+      "scope": "Opt-in cohort of two to five explicit creature slots, mutually exclusive with the single-slot option. At one verified original route call use one canonical current World and eligible type-17 attackers bound to the same supported stationary enemy. The native melee allocator considers distinct complete approaches. Forward only the calling creature proposal once per attack order, after full primary and peer input and identity revalidation. A later call excludes earlier applied footprints bound to the live orders and stationary target. Unsupported or stale inputs and uncertified paths retain original arguments. Original route execution remains.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-cohort-session.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/search_world.h",
+        "tools/combat_approach_launch.py"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CCOHORT.session-channel-20261126",
+        "CCOHORT.ordinary-attack-current-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "An original route may choose another endpoint or contend after an ordinary fallback.",
+        "Moving targets, unconfigured creatures, per-tick flitting and crowd travel coexistence remain open."
+      ]
     }
   ],
   "evidence": [
@@ -455721,6 +455825,68 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "CCOHORT.session-channel-20261126",
+      "kind": "native_integration",
+      "scope": "Exact native cohort and V1 channel round trips and guarded results",
+      "record": "research/runtime/combat-cohort-session-controls02-20261126.json",
+      "sha256": "805c5580fad177c846bd17661fc54e5af99279a93578ce85dc748c152c735860",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/group/nonoverlapping",
+          "equals": true
+        },
+        {
+          "pointer": "/group/invalid_binding_declined",
+          "equals": true
+        },
+        {
+          "pointer": "/single/default_off",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CCOHORT.ordinary-attack-current-20261126",
+      "kind": "live_observation",
+      "scope": "Current-build normal battle with separate holding and approaching footprints on one hostile and original-call readiness",
+      "record": "research/runtime/combat-cohort-session-qualified03-20261126.json",
+      "sha256": "6834749fb672abde465ee40dd00d2d88d15dea7b70dd33ce44f7a9a419cd4475",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/distinct_footprints",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -493251,6 +493417,34 @@
         "CROUTE.ordinary-attack-20261126",
         "CROUTE.ordinary-attack-master-20261126"
       ]
+    },
+    {
+      "id": "combat.cohort-session-channel",
+      "level": "headless",
+      "scope": "Two occupied 2-by-2 creatures with distinct legal approaches, retained and shifted footprint pins, malformed and recovered replies, roster admission and unchanged version 1 route/holding round trips.",
+      "behaviors": [
+        "NP.combat-cohort-session"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CCOHORT.session-channel-20261126"
+      ]
+    },
+    {
+      "id": "combat.cohort-session-ordinary-attack",
+      "level": "live_observation",
+      "scope": "Two configured attackers on one stationary hostile with separate engagement footprints, a certified approach at the original route call, and an already engaged peer verified in the ordinary native gameplay capture.",
+      "behaviors": [
+        "NP.combat-cohort-session"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CCOHORT.ordinary-attack-current-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -495078,8 +495272,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c197f1e8567828df507428c62b7734ef4d7983c6aa964799b7cc161489c75904.json",
-    "sha256": "c197f1e8567828df507428c62b7734ef4d7983c6aa964799b7cc161489c75904"
+    "path": "research/runtime/coverage/source-index-43a6b40ef0575d28e7c46bcddd0ca719f0214a4200e0e308956174f024e950ee.json",
+    "sha256": "43a6b40ef0575d28e7c46bcddd0ca719f0214a4200e0e308956174f024e950ee"
   },
   "evidence_applicability": [
     {
@@ -495124,7 +495318,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6f0a9502e50f405aae135cef996b353013652c07e2e9f24d5f344c040e40963d.json",
-    "sha256": "6f0a9502e50f405aae135cef996b353013652c07e2e9f24d5f344c040e40963d"
+    "path": "research/runtime/coverage/evidence-dependencies-236f6cbbab4ae35588f4b8e6fa9e76512885cd6a91fb14afc12d9337e64abbfa.json",
+    "sha256": "236f6cbbab4ae35588f4b8e6fa9e76512885cd6a91fb14afc12d9337e64abbfa"
   }
 }

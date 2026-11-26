@@ -1,8 +1,9 @@
 #include "../../compat/legacy/combat_approach.hpp"
-#include "../../protocols/include/mnm/combat_route_v1.h"
+#include "../../protocols/include/mnm/combat_route_v2.h"
 
 #include <charconv>
 #include <chrono>
+#include <algorithm>
 #include <csignal>
 #include <cstring>
 #include <iostream>
@@ -29,37 +30,19 @@ template<class T> T load(const void* source, unsigned offset) {
     return value;
 }
 
-void plan(unsigned* words, unsigned sequence) {
-    words[MNM_CR_RESULT] = MNM_CR_DECLINED;
-    words[MNM_CR_GOAL_X] = words[MNM_CR_GOAL_Y] = words[MNM_CR_GOAL_Z] = 0;
-    words[MNM_CR_WORK] = words[MNM_CR_PATH_NODES] = 0;
-    if (words[MNM_CR_PAYLOAD] > MNM_CR_CAPACITY || !words[MNM_CR_EPOCH] ||
-        !words[MNM_CR_ORDER] || !words[MNM_CR_ACTOR_GENERATION] ||
-        words[MNM_CR_TARGET] >= 256 || words[MNM_CR_TARGET] == words[MNM_CR_ACTOR] ||
-        !words[MNM_CR_TARGET_GENERATION] || words[MNM_CR_X] > 255 ||
-        words[MNM_CR_Y] > 255 || words[MNM_CR_Z] > 31 ||
-        words[MNM_CR_WIDTH] < 1 || words[MNM_CR_WIDTH] > 2 ||
-        words[MNM_CR_HEIGHT] < 1 || words[MNM_CR_HEIGHT] > 5 ||
-        words[MNM_CR_FINE] > 527) return;
-
-    const auto* bytes = reinterpret_cast<const std::byte*>(words + MNM_CR_HEADER_WORDS);
-    auto snapshot = mnm::reconstruction::decode_route_world(bytes, words[MNM_CR_PAYLOAD]);
-    const auto* object = &snapshot->object;
-    const auto* profile = snapshot->scalar_type.data();
-    if (load<unsigned>(object, 0) != words[MNM_CR_ACTOR]) return;
-    const cp::Attacker actor{{words[MNM_CR_ACTOR], words[MNM_CR_ACTOR_GENERATION]},
-        words[MNM_CR_ORDER], {load<int>(object, 8), load<int>(object, 12), load<int>(object, 16)},
+cp::Attacker attacker(const mnm::reconstruction::RouteWorldSnapshot& snapshot,
+                      unsigned slot, unsigned generation, unsigned order) {
+    const auto* object = &snapshot.object;
+    const auto* profile = snapshot.scalar_type.data();
+    if (load<unsigned>(object, 0) != slot) throw std::invalid_argument("snapshot actor mismatch");
+    return {{slot, generation}, order,
+        {load<int>(object, 8), load<int>(object, 12), load<int>(object, 16)},
         {load<unsigned>(profile, 8), load<unsigned>(profile, 12)}};
-    const legacy::TargetSample target{
-        {{words[MNM_CR_TARGET], words[MNM_CR_TARGET_GENERATION]},
-         {int(words[MNM_CR_X]), int(words[MNM_CR_Y]), int(words[MNM_CR_Z])},
-         {words[MNM_CR_WIDTH], words[MNM_CR_HEIGHT]}}, int(words[MNM_CR_FINE])};
-    legacy::Provider provider(std::move(*snapshot), actor, target, true);
-    ca::Controller controller;
-    const auto result = controller.update(
-        provider.request(words[MNM_CR_EPOCH], sequence, MNM_CR_BUDGET), provider.services());
-    const auto& intent = result.intents.at(0);
-    words[MNM_CR_WORK] = result.routeWork;
+}
+
+void publish(unsigned* words, const ca::Intent& intent, const legacy::Provider& provider,
+             const cp::Attacker& actor, unsigned work) {
+    words[MNM_CR_WORK] = work;
     if (intent.phase == ca::Phase::holding) {
         words[MNM_CR_RESULT] = MNM_CR_HOLD;
         return;
@@ -74,6 +57,160 @@ void plan(unsigned* words, unsigned sequence) {
     words[MNM_CR_PATH_NODES] = unsigned(path.size());
     words[MNM_CR_RESULT] = MNM_CR_APPROACH;
 }
+
+struct ReservedFootprint { cp::Cell cell; cp::Footprint shape; };
+
+bool overlaps(cp::Cell cell, cp::Footprint shape, const ReservedFootprint& pin, cp::Cell dims) {
+    if (cell.z + int(shape.height) <= pin.cell.z || pin.cell.z + int(pin.shape.height) <= cell.z)
+        return false;
+    const auto axis = [&](int first, int second, int size) {
+        int delta = (first - second + size) % size;
+        return delta < int(pin.shape.width) || delta > size - int(shape.width);
+    };
+    return axis(cell.x, pin.cell.x, dims.x) && axis(cell.y, pin.cell.y, dims.y);
+}
+
+void group_plan(unsigned* words, unsigned sequence,
+                const mnm::reconstruction::RouteWorldSnapshot& primary,
+                const std::byte* profiles, const legacy::TargetSample& target) {
+    const cp::Cell dims{primary.dimensions.x, primary.dimensions.y, primary.dimensions.z};
+    if (dims.x < 4 || dims.x > 256 || dims.y < 4 || dims.y > 256 ||
+        dims.z < 1 || dims.z > 32 || primary.cells.size() > legacy::Provider::maxCells) return;
+    std::vector<cp::Attacker> actors;
+    std::vector<legacy::Provider> providers;
+    std::vector<ca::Services> services;
+    std::vector<ReservedFootprint> pins;
+    for (unsigned i = 0; i < words[MNM_CR_GROUP_COUNT]; ++i) {
+        const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
+        const auto* row = words + MNM_CR_GROUP_ROWS + i*MNM_CR_GROUP_ROW_WORDS;
+        const unsigned kind = row[MNM_CR_GROUP_KIND];
+        if (kind == MNM_CR_GROUP_ABSENT) {
+            if (std::any_of(row+1, row+MNM_CR_GROUP_ROW_WORDS, [](unsigned x) { return x; })) return;
+            continue;
+        }
+        if (slot >= 256 || slot == words[MNM_CR_TARGET] || !row[MNM_CR_GROUP_GENERATION] ||
+            !row[MNM_CR_GROUP_ORDER] || row[MNM_CR_GROUP_RESERVED] ||
+            row[MNM_CR_GROUP_X] >= unsigned(dims.x) || row[MNM_CR_GROUP_Y] >= unsigned(dims.y) ||
+            row[MNM_CR_GROUP_Z] >= unsigned(dims.z) || row[MNM_CR_GROUP_WIDTH] < 1 ||
+            row[MNM_CR_GROUP_WIDTH] > 2 || row[MNM_CR_GROUP_HEIGHT] < 1 ||
+            row[MNM_CR_GROUP_HEIGHT] > 5 ||
+            row[MNM_CR_GROUP_Z] + row[MNM_CR_GROUP_HEIGHT] > unsigned(dims.z)) return;
+        const cp::Cell cell{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
+        const cp::Footprint shape{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
+        if (kind == MNM_CR_GROUP_PIN) {
+            if (slot == words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_TOKEN]) return;
+            pins.push_back({cell, shape});
+            continue;
+        }
+        if (kind != MNM_CR_GROUP_PEER || !row[MNM_CR_GROUP_TOKEN]) return;
+        auto world = primary;
+        const auto* body = profiles + i*MNM_CR_ACTOR_BYTES;
+        static_assert(sizeof(world.object) + sizeof(world.scalar_type) + sizeof(world.generator_type) ==
+                      MNM_CR_ACTOR_BYTES);
+        std::memcpy(&world.object, body, sizeof(world.object));
+        body += sizeof(world.object);
+        std::memcpy(world.scalar_type.data(), body, world.scalar_type.size());
+        body += world.scalar_type.size();
+        std::memcpy(world.generator_type.data(), body, world.generator_type.size());
+        world.object_token = row[MNM_CR_GROUP_TOKEN];
+        auto actor = attacker(world, slot, row[MNM_CR_GROUP_GENERATION], row[MNM_CR_GROUP_ORDER]);
+        if (actor.position != cell || !(actor.footprint == shape)) return;
+        if (slot == words[MNM_CR_ACTOR] &&
+            (actor.identity.generation != words[MNM_CR_ACTOR_GENERATION] ||
+             actor.order != words[MNM_CR_ORDER] || world.object_token != primary.object_token ||
+             std::memcmp(&world.object, &primary.object, sizeof(world.object)) ||
+             world.scalar_type != primary.scalar_type || world.generator_type != primary.generator_type))
+            return;
+        actors.push_back(actor);
+        providers.emplace_back(std::move(world), actor, target);
+        services.push_back(providers.back().services());
+    }
+    const auto selected = std::find_if(actors.begin(), actors.end(), [&](const auto& a) {
+        return a.identity.slot == words[MNM_CR_ACTOR];
+    });
+    if (selected == actors.end() || actors.size()+pins.size() < 2) return;
+    auto request = providers.front().request(words[MNM_CR_EPOCH], sequence, MNM_CR_GROUP_BUDGET);
+    request.positions.attackers = actors;
+    const auto index = [&](const auto& actor) {
+        return std::find_if(actors.begin(), actors.end(), [&](const auto& a) {
+            return a.identity == actor.identity;
+        }) - actors.begin();
+    };
+    // Bound each peer's share as well as the total. One unreachable peer
+    // cannot consume the work needed to evaluate the calling creature.
+    std::vector<unsigned> remaining(actors.size(), MNM_CR_GROUP_BUDGET/actors.size());
+    const ca::Services group{
+        [&](const auto& actor, const auto& enemy, auto goal) {
+            // A creature already in contact can hold its occupied cell.
+            // The old pin still excludes new approaches to that footprint.
+            if (goal != actor.position && std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+                return overlaps(goal, actor.footprint, pin, dims);
+            })) return false;
+            return services[index(actor)].standing(actor, enemy, goal);
+        },
+        [&](const auto& actor, const auto& enemy, auto goal) {
+            return services[index(actor)].attackReach(actor, enemy, goal);
+        },
+        [&](const auto& actor, const auto& enemy, auto goal, unsigned offer) {
+            const auto i = index(actor);
+            const auto budget = std::min(offer, remaining[i]);
+            const auto result = services[i].approach(actor, enemy, goal, budget);
+            remaining[i] -= result.work;
+            return result;
+        }
+    };
+    ca::Controller controller;
+    const auto result = controller.update(request, group);
+    const unsigned count = words[MNM_CR_GROUP_COUNT];
+    for (const auto& intent : result.intents) {
+        if (intent.phase != ca::Phase::holding) continue;
+        const auto* roster = words + MNM_CR_GROUP_SLOTS;
+        const auto* entry = std::find(roster, roster+count, intent.actor.slot);
+        if (entry != roster+count) words[MNM_CR_GROUP_HOLDING] |= 1u << (entry-roster);
+    }
+    const auto current = selected - actors.begin();
+    publish(words, result.intents[current], providers[current], *selected, result.routeWork);
+}
+
+void plan(unsigned* words, unsigned sequence, bool group) {
+    words[MNM_CR_RESULT] = MNM_CR_DECLINED;
+    words[MNM_CR_GOAL_X] = words[MNM_CR_GOAL_Y] = words[MNM_CR_GOAL_Z] = 0;
+    words[MNM_CR_WORK] = words[MNM_CR_PATH_NODES] = 0;
+    if (group) {
+        words[MNM_CR_GROUP_HOLDING] = 0;
+        if (words[MNM_CR_GROUP_COUNT] < 2 || words[MNM_CR_GROUP_COUNT] > MNM_CR_MAX_GROUP) return;
+    }
+    const unsigned trailer = group ? words[MNM_CR_GROUP_COUNT]*MNM_CR_ACTOR_BYTES : 0;
+    if (words[MNM_CR_PAYLOAD] > MNM_CR_CAPACITY || words[MNM_CR_PAYLOAD] <= trailer ||
+        !words[MNM_CR_EPOCH] || !words[MNM_CR_ORDER] || !words[MNM_CR_ACTOR_GENERATION] ||
+        words[MNM_CR_TARGET] >= 256 || words[MNM_CR_TARGET] == words[MNM_CR_ACTOR] ||
+        !words[MNM_CR_TARGET_GENERATION] || words[MNM_CR_X] > 255 ||
+        words[MNM_CR_Y] > 255 || words[MNM_CR_Z] > 31 ||
+        words[MNM_CR_WIDTH] < 1 || words[MNM_CR_WIDTH] > 2 ||
+        words[MNM_CR_HEIGHT] < 1 || words[MNM_CR_HEIGHT] > 5 ||
+        words[MNM_CR_FINE] > 527) return;
+
+    const auto* bytes = reinterpret_cast<const std::byte*>(
+        words + (group ? MNM_CR_GROUP_HEADER_WORDS : MNM_CR_HEADER_WORDS));
+    const unsigned primarySize = words[MNM_CR_PAYLOAD]-trailer;
+    auto snapshot = mnm::reconstruction::decode_route_world(bytes, primarySize);
+    const legacy::TargetSample target{
+        {{words[MNM_CR_TARGET], words[MNM_CR_TARGET_GENERATION]},
+         {int(words[MNM_CR_X]), int(words[MNM_CR_Y]), int(words[MNM_CR_Z])},
+         {words[MNM_CR_WIDTH], words[MNM_CR_HEIGHT]}}, int(words[MNM_CR_FINE])};
+    if (group) {
+        group_plan(words, sequence, *snapshot, bytes + primarySize, target);
+        return;
+    }
+    const auto actor = attacker(*snapshot, words[MNM_CR_ACTOR], words[MNM_CR_ACTOR_GENERATION],
+                                words[MNM_CR_ORDER]);
+    legacy::Provider provider(std::move(*snapshot), actor, target, true);
+    ca::Controller controller;
+    const auto result = controller.update(
+        provider.request(words[MNM_CR_EPOCH], sequence, MNM_CR_BUDGET), provider.services());
+    publish(words, result.intents.at(0), provider, actor, result.routeWork);
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -89,14 +226,27 @@ int main(int argc, char** argv) {
         const int fd = open(argv[1], O_RDWR | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0) throw std::runtime_error("cannot open combat route channel");
         struct stat info{};
-        const bool valid = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_size == MNM_CR_BYTES;
-        auto* words = valid ? static_cast<unsigned*>(mmap(nullptr, MNM_CR_BYTES,
+        const bool valid = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) &&
+            (info.st_size == MNM_CR_BYTES || info.st_size == MNM_CR_GROUP_BYTES);
+        const bool group = valid && info.st_size == MNM_CR_GROUP_BYTES;
+        auto* words = valid ? static_cast<unsigned*>(mmap(nullptr, info.st_size,
             PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) : static_cast<unsigned*>(MAP_FAILED);
         close(fd);
         if (words == MAP_FAILED || words[MNM_CR_SIGNATURE] != MNM_CR_MAGIC ||
-            words[MNM_CR_SCHEMA] != MNM_CR_VERSION || words[MNM_CR_LENGTH] != MNM_CR_BYTES ||
+            words[MNM_CR_SCHEMA] != unsigned(group ? int(MNM_CR_V2) : int(MNM_CR_VERSION)) ||
+            words[MNM_CR_LENGTH] != unsigned(info.st_size) ||
             words[MNM_CR_ACTOR] >= 256 || words[MNM_CR_READY] || words[MNM_CR_REQUEST] ||
             words[MNM_CR_REPLY]) throw std::runtime_error("invalid combat route channel");
+        if (group) {
+            const unsigned count = words[MNM_CR_GROUP_COUNT];
+            if (words[MNM_CR_ACTOR] || count < 2 || count > MNM_CR_MAX_GROUP)
+                throw std::runtime_error("invalid combat route roster");
+            for (unsigned i = 0; i < count; ++i) {
+                const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
+                if (slot >= 256 || (i && slot <= words[MNM_CR_GROUP_SLOTS+i-1]))
+                    throw std::runtime_error("invalid combat route roster");
+            }
+        }
         __atomic_store_n(words + MNM_CR_READY, 1u, __ATOMIC_RELEASE);
         unsigned previous = 0;
         for (;;) {
@@ -107,7 +257,7 @@ int main(int argc, char** argv) {
             }
             if (sequence != previous + 1) throw std::runtime_error("invalid combat route sequence");
             try {
-                plan(words, sequence);
+                plan(words, sequence, group);
             } catch (const std::exception&) {
                 words[MNM_CR_RESULT] = MNM_CR_DECLINED;
             }

@@ -1,4 +1,4 @@
-"""Stage and supervise the explicitly selected single-unit combat planner."""
+"""Stage and supervise the explicitly selected single-unit or small-group combat planner."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -17,15 +17,45 @@ HEADER = struct.Struct('<32I')
 SIZE = HEADER.size + 4 * 1024 * 1024
 CHANNEL_ENV = 'MNM_COMBAT_ROUTE_CHANNEL'
 SLOT_ENV = 'MNM_COMBAT_APPROACH_SLOT'
+GROUP_ENV = 'MNM_COMBAT_APPROACH_SLOTS'
+MAX_GROUP = 5
+GROUP_HEADER = struct.Struct('<119I')
+GROUP_SIZE = GROUP_HEADER.size + 4 * 1024 * 1024
 
 
 def selection(environment):
     value = environment.get(SLOT_ENV)
+    group = environment.get(GROUP_ENV)
+    if group is not None:
+        if value is not None:
+            raise ValueError(f'Choose either {SLOT_ENV} or {GROUP_ENV}')
+        raw = group.split(',')
+        if (not 2 <= len(raw) <= MAX_GROUP
+                or any(not re.fullmatch(r'[0-9]{1,3}', slot) for slot in raw)):
+            raise ValueError(f'{GROUP_ENV} requires two to five comma-separated creature slots')
+        slots = tuple(sorted(map(int, raw)))
+        if slots[-1] >= 256 or len(set(slots)) != len(slots):
+            raise ValueError(f'{GROUP_ENV} requires distinct creature slots from 0 to 255')
+        return slots
     if value is None:
         return None
     if not re.fullmatch(r'[0-9]{1,3}', value) or int(value) >= 256:
         raise ValueError(f'{SLOT_ENV} requires a creature slot from 0 to 255')
     return int(value)
+
+
+def wire_policy(selection_value):
+    if isinstance(selection_value, tuple):
+        return (2, GROUP_HEADER, GROUP_SIZE, 0,
+                (len(selection_value), *selection_value), {'slots': list(selection_value)})
+    return VERSION, HEADER, SIZE, selection_value, (), {'slot': selection_value}
+
+
+def fresh_header(version, header, size, actor, roster, ready):
+    words = [MAGIC, version, size, actor, ready] + [0] * 27
+    words.extend(roster)
+    words.extend([0] * (header.size//4 - len(words)))
+    return header.pack(*words)
 
 
 def check_mode(metadata):
@@ -50,12 +80,13 @@ def stage(root, metadata, slot):
         subprocess.run(['cmake', '--build', str(build), '--target', worker.name, '--parallel', '4'],
                         check=True, stdout=subprocess.DEVNULL)
         shutil.copy2(build/worker.name, worker)
+    version, header, size, actor, roster, policy = wire_policy(slot)
     channel = root/'combat-route.bin'
     fd = os.open(channel, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as out:
-        out.write(HEADER.pack(MAGIC, VERSION, SIZE, slot, *([0] * 28)))
-        out.truncate(SIZE)
-    return {'combat_approach': {'version': VERSION, 'slot': slot,
+        out.write(fresh_header(version, header, size, actor, roster, 0))
+        out.truncate(size)
+    return {'combat_approach': {'version': version, **policy,
                                 'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest()}}
 
 
@@ -65,18 +96,21 @@ def validate(root, metadata, environment, ready):
     if policy is None and slot is None:
         return None
     check_mode(metadata)
-    if policy is None or slot is None or policy['version'] != VERSION or policy['slot'] != slot:
+    if policy is None or slot is None:
+        raise ValueError('Combat approach selection differs from staging')
+    version, header, size, actor, roster, selected = wire_policy(slot)
+    if policy['version'] != version or any(policy.get(k) != v for k, v in selected.items()):
         raise ValueError('Combat approach selection differs from staging')
     if not root.is_relative_to(ROOT/'working'):
         raise ValueError('Combat approach staging must be owned below working/')
     worker, channel = root/'combat-approach-session', root/'combat-route.bin'
     if (worker.is_symlink() or channel.is_symlink() or not channel.is_file()
-            or channel.stat().st_size != SIZE
+            or channel.stat().st_size != size
             or hashlib.sha256(worker.read_bytes()).hexdigest() != policy['worker_sha256']):
         raise ValueError('Combat approach staging changed')
     with channel.open('rb', buffering=0) as source:
-        header = HEADER.unpack(source.read(HEADER.size))
-    if header[:5] != (MAGIC, VERSION, SIZE, slot, ready) or any(header[5:]):
+        actual = source.read(header.size)
+    if actual != fresh_header(version, header, size, actor, roster, ready):
         raise ValueError('Combat route channel is incompatible or has already been used')
     return worker, channel
 
