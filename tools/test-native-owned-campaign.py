@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--functional-lifecycle',action='store_true',help='Require both stress phases, original Mini/No/Yes callbacks,64balanced Worlds and complete resource retirement; FPS is diagnostic')
     parser.add_argument('--native-only',action='store_true',help='Exercise the strict native-only startup/failure/outcome contract')
     parser.add_argument('--restart',action='store_true',help='Inject a live producer failure, use public Hard restart, then quit a fresh generation')
-    parser.add_argument('--independent-world',action='store_true',help='Use and verify the dedicated render worker in a native-only restart journey')
+    parser.add_argument('--independent-world',action='store_true',help='Use and verify the dedicated render worker in a native-only Save/Load or restart journey')
     parser.add_argument('--pending-cpu-read-fault',action='store_true',help='Require an original pending CPU-read witness during dedicated-worker restart')
     parser.add_argument('--prefix-template',type=Path)
     parser.add_argument('--player-entrypoint',choices=['fresh','reuse'],help='Exercise run-x86.sh with the real default persistent player prefix')
@@ -44,8 +44,9 @@ def main():
     parser.add_argument('--report',type=Path,required=True)
     args=parser.parse_args()
     if args.pending_cpu_read_fault and not args.independent_world:parser.error('Pending CPU fault requires the isolated dedicated-worker restart journey')
-    if args.independent_world and (not args.native_only or not args.restart or args.player_entrypoint):parser.error('Independent World requires the isolated native-only restart journey')
     if args.recreate_world:args.save_load=True
+    if args.independent_world and (not args.native_only or not (args.restart or args.save_load) or args.player_entrypoint):
+        parser.error('Independent World requires an isolated native-only Save/Load or restart journey')
     if args.default_media and args.no_native_music:parser.error('Default media cannot disable native music')
     if args.allow_initial_silence and not args.default_media:parser.error('Initial silence admission requires default media validation')
     if args.save_load and (args.restart or args.functional_lifecycle or args.stress_seconds or args.menu_cycles!=1):parser.error('Save/Load is a separate journey from restart and physical stress')
@@ -82,6 +83,7 @@ def main():
         MNM_CAMPAIGN_TIMEOUT_MS=str(journey_seconds*1000),MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',
         MNM_MENU_GAME_SOURCE=str(args.source_game.resolve()),MNM_QT_BUILD_TYPE=args.qt_build_type)
     if args.save_load:
+        if not args.default_media:env['MNM_ACCEPTANCE_SKIP_INTROS']='1'
         env.update(MNM_CAMPAIGN_STORAGE='1',MNM_CAMPAIGN_STORAGE_NAME='native-render-'+secrets.token_hex(6),
             MNM_CAMPAIGN_RECREATE_WORLD=str(int(args.recreate_world)))
         if args.recreate_world:env['MNM_MENU_DISPLAY_OBSERVE']='1'
@@ -186,8 +188,6 @@ def main():
             from test_native_restart_support import validate_flow
             report['engine_journey']=validate_flow(flow,expected_owner='dedicated-thread' if args.independent_world else None,
                 expected_stream_version=5 if args.independent_world else None,pending_cpu=args.pending_cpu_read_fault)
-            if args.independent_world and report['resident'].get('native_render_owner')!='dedicated-thread':
-                raise RuntimeError('Final resident report did not confirm the dedicated render owner')
         elif args.save_load:
             from campaign_storage import validate_storage,validate_storage_flow,validate_mini_dispatch,validate_mini_inputs
             if bool(flow.get('recreate_world'))!=args.recreate_world:raise ValueError('Requested display/map recreation was not executed')
@@ -203,6 +203,8 @@ def main():
             campaign.validate_flow(flow,cycles=args.menu_cycles,stress_seconds=args.stress_seconds,min_fps=None,normal_quit=True)
         report['original_process']=json.loads((session/'original-process-result.json').read_text())
         resident=report['resident'];report['original_game_executed']=int(resident['completed'])>0
+        if args.independent_world and resident.get('native_render_owner')!='dedicated-thread':
+            raise RuntimeError('Final resident report did not confirm the dedicated render owner')
         fallback_key='native_fallback' if args.quick_map_row is not None else 'native_command_fallback'
         if code or flow.get('success') is not True or (not args.restart and flow.get(fallback_key) is not False):
             raise RuntimeError(flow.get('error') or 'Native ownership flow did not complete')

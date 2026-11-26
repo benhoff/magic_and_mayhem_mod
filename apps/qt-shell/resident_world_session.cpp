@@ -27,6 +27,10 @@ struct WorldGpuJob {
 };
 QString capturePath(const QString& channel){return residentCapturePath(channel,qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE"),qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE_DIRECTORY"));}
 QString create(const QString& path,bool owned){const auto capture=capturePath(path);auto nonce=QRandomGenerator::system()->generate64();if(!nonce)nonce=1;WorldContinuousChannel::create(path,nonce,0,true,owned,(!owned || qEnvironmentVariableIntValue("MNM_ASYNC_WORLD_GPU")!=1) && (capture.isEmpty() || qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_SOURCE_CHUNKS")==1));return path;}
+bool enableReplyWake(bool independent) {
+    return qEnvironmentVariableIsSet("MNM_WORLD_REPLY_WAKE")
+        ? qEnvironmentVariable("MNM_WORLD_REPLY_WAKE") == "1" : independent;
+}
 CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
     CanvasProducer result{};for(unsigned i=0;i<24;++i){const auto* p=bytes.data()+offset+i*4;result.fields[i]=p[0]|unsigned(p[1])<<8|unsigned(p[2])<<16|unsigned(p[3])<<24;}
     if(result.fields[0]!=96 || result.fields[18] || result.fields[23])throw std::runtime_error("Resident World closing record");
@@ -34,7 +38,7 @@ CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
 }
 }
 ResidentWorldSession::ResidentWorldSession(GlViewport& viewport,const QString& path,const QString& game,bool independent):ResidentWorldSession(viewportRenderTarget(viewport),path,game,independent){}
-ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),qEnvironmentVariable("MNM_WORLD_REPLY_WAKE")=="1"),game_(game),independent_(independent){
+ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent)),game_(game),independent_(independent){
     stageProfile_=qEnvironmentVariableIsSet("MNM_RESIDENT_STAGE_PROFILE");profileClock_.start();
     const auto capture=capturePath(path);
     if(!capture.isEmpty()){

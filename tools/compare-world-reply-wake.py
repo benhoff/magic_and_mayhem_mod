@@ -39,7 +39,8 @@ def capture(reader, replay_record, signalled):
     if not replay_record['success'] or not data['success']:
         raise ValueError('Replay or acquisition failed')
     mode = data['requested_activation'].get('MNM_WORLD_REPLY_WAKE')
-    if mode != ('1' if signalled else None):
+    notification = data.get('reply_wake_notification_published', signalled)
+    if mode not in (('1',) if signalled else ('0', None)) or notification != signalled:
         raise ValueError('Captured reply mode differs')
     trace = decode(checked(reader, data, 'resident-world/world-queue-probe.bin'))
     seed = {name: meta['sha256'] for name, meta in data['seed'].items()}

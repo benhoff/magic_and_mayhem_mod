@@ -33202,3 +33202,21 @@ World revisions. The exact normal and ASan/UBSan results agree. Live crossing,
 cohort scheduling, simulation application and improvement remain open.
 [Headless controls](combat-reachable-cohort-controls-20261126.json) ·
 [Occupancy change replay](combat-reachable-crossing-fixture-20261126.json)
+
+### Default independent resident World reply wake (2026-11-26)
+
+The independent native resident route enables the versioned sidecar by
+default. The explicit polling opt-out advances the saved World. Unavailable
+notification setup, host writes and guest waits fall back to polling under
+the authoritative slot checks and original deadline. Forced setup and write
+failures preserve the acknowledgement.
+
+[The default acceptance](world-reply-default-acceptance-20261126.json) records
+live Save/Load, injected producer failure and restart, and original normal
+Quit on the dedicated worker. The paired cold launches match the build,
+installation, twelve-actor save, prefix and ordinary inputs. Opening and
+closing polling controls run at 19.82 and 19.88 Hz. The signalled default
+runs at 19.88 Hz and delivers 467 notifications. The matched reply wait
+averages 5.782 ms of CPU with polling and 0.043 ms with signalling.
+The longer and under-floor mid-process captures remain retained. This
+observation is scoped to the tested Linux/FEX route.

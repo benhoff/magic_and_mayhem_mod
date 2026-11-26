@@ -8,5 +8,6 @@
 #define MNM_REPLY_WAKE_BYTES 16u
 #define MNM_REPLY_WAKE_MODE 8u
 #define MNM_REPLY_WAKE_BYTE 12u
+#define MNM_REPLY_WAKE_POLL 0u
 #define MNM_REPLY_WAKE_BLOCK 1u
 #endif

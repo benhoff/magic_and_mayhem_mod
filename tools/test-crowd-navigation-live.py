@@ -139,13 +139,14 @@ def main():
     p.add_argument('--yielding', action='store_true')
     p.add_argument('--seed-save',type=Path,help='Previously prepared private .sav with .mnm/.mnt companions under this checkout working/')
     p.add_argument('--shell',type=Path,help='Exact owned host binary to copy and retain instead of the main checkout build')
+    p.add_argument('--prefix-template',type=Path,help='Stopped verified prefix template inside this checkout working/')
     p.add_argument('--arm',choices=['original','spread','yield'])
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
-    p.add_argument('--reply-wake',choices=('compare','capture'),help='Use the optional resident reply notification')
+    p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
@@ -173,6 +174,10 @@ def main():
     profiling='stages'if a.profile_stages else 'control' if a.profile_control else a.profile
     navigation=a.arm!='original'
     out=a.output.resolve();main_root=a.main_root.resolve()
+    template=(a.prefix_template.resolve() if a.prefix_template is not None else
+              main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix')
+    if a.prefix_template is not None and (a.prefix_template.is_symlink() or not template.is_relative_to(ROOT/'working')):
+        p.error('Explicit template must be a stopped prefix owned by this checkout')
     if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
         p.error('Require fresh owned output/report and60..900 seconds')
     out.mkdir(parents=True)
@@ -239,7 +244,7 @@ def main():
         report['game_manifest_sha256']=sha(manifest)
         from native_prefix_template import clone
         if not owned_prefix.exists():
-            report['prefix_clone']=clone(main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix',owned_prefix,env)
+            report['prefix_clone']=clone(template,owned_prefix,env)
         report['template_configurations']={}
         for index,(name,expected) in enumerate(report['prefix_clone']['source_fingerprints'].items()):
             raw=(Path(report['prefix_clone']['path'])/name).read_bytes()
@@ -277,7 +282,7 @@ def main():
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.reply_wake:
-            activation['MNM_WORLD_REPLY_WAKE']='1'
+            activation['MNM_WORLD_REPLY_WAKE']='0' if a.reply_wake=='poll' else '1'
         if a.world_queue_probe==2:
             activation.update(MNM_RESIDENT_STAGE_PROFILE='1',
                               MNM_RESIDENT_PROFILE_CAPTURE=str(out/'world-source.bin'),
@@ -548,6 +553,12 @@ raise SystemExit(owned.main())
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json',out/'controller-fixture.json']
         if session:
+            wake_file=session/'world-continuous.bin.reply-wake-v1'/'notify'
+            wake=wake_file.read_bytes() if wake_file.is_file() else b''
+            report['reply_wake_notification_published']=len(wake)==16 and wake[:8]==b'MNMACK01' and wake[12]==1
+            if wake:inputs.append(wake_file)
+            if a.reply_wake=='poll' and wake:
+                report.update(success=False,error='Polling opt-out created a reply notification sidecar')
             inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even

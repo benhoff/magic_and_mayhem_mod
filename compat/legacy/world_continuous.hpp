@@ -2,6 +2,7 @@
 #include "../../protocols/include/mnm/world_continuous_v7.h"
 #include <QFile>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 namespace mnm::legacy {
@@ -37,7 +38,10 @@ public:
 
 private:
   QFile file_, replyWake_;
-  bool notifyReply() noexcept;
+  void openReplyWake(const QString &);
+  void notifyReply() noexcept;
+  std::uint8_t *replyWakeMode_ = nullptr;
+  std::atomic<bool> replyWakeFailed_{false};
   int replyWakeFd_ = -1;
   std::uint8_t *map_ = nullptr;
   std::uint64_t expected_ = 1, nonce_ = 0, target_ = 0;
