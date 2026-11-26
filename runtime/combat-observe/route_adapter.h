@@ -72,14 +72,30 @@ static int combat_route_actor(unsigned slot, unsigned* source, unsigned* enemy, 
     return combat_trace_read(0,0x643a80+source[2]*340+0x18+enemy[2],&relation,1)&&!relation;
 }
 
+/* A proposal remains reserved only while the same attack and actual engine
+ * destination still bind it. A refresh needs a bounded local route. */
+static int combat_route_pin(const MnmCombatRouteMember* member,
+                            const unsigned* source, const unsigned* enemy) {
+    const MnmLiveActor* actor=combat_live_identity.actors+member->slot;
+    return member->applied_order==actor->order&&member->epoch==combat_live_identity.epoch&&
+        member->generation==actor->generation&&member->target==actor->target&&
+        member->target_generation==actor->target_generation&&
+        member->width==source[6]&&member->height==source[7]&&
+        mnm_combat_route_equal(member->target_pose,enemy+8,6)&&
+        mnm_combat_route_equal(member->goal,source+21,3);
+}
+
 static int combat_route_sample(unsigned object, const MnmCombatRouteMember* member,
                                unsigned* source, unsigned* enemy, unsigned* globals) {
-    return !combat_live_error&&!combat_live_foreign&&combat_route_owned_world((void*)0x6cbb78)&&
-        combat_live_sync()&&mnm_combat_globals(combat_trace_read,0,globals)&&
-        combat_route_map==globals[2]&&globals[0]==combat_live_identity.pool&&
-        object==globals[0]+member->slot*0xe4b&&
-        combat_live_identity.actors[member->slot].order!=member->applied_order&&
-        combat_route_actor(member->slot,source,enemy,globals);
+    if(combat_live_error||combat_live_foreign||!combat_route_owned_world((void*)0x6cbb78)||
+       !combat_live_sync()||!mnm_combat_globals(combat_trace_read,0,globals)||
+       combat_route_map!=globals[2]||globals[0]!=combat_live_identity.pool||
+       object!=globals[0]+member->slot*0xe4b||!combat_route_actor(member->slot,source,enemy,globals))
+        return 0;
+    if(combat_live_identity.actors[member->slot].order!=member->applied_order)return 1;
+    return combat_route_count>1&&combat_route_pin(member,source,enemy)&&
+        source[25]&&source[25]<=16&&source[24]<=source[25]&&
+        !mnm_combat_route_equal(member->goal,source+8,3);
 }
 
 /* Encode only peers with the same accepted stationary target. Repeating the
@@ -103,14 +119,11 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         row[MNM_CR_GROUP_GENERATION]=actor->generation;
         row[MNM_CR_GROUP_ORDER]=actor->order;
         if(member->applied_order==actor->order){
-            if(member->epoch!=combat_live_identity.epoch||member->generation!=actor->generation||
-               member->target!=actor->target||member->target_generation!=actor->target_generation||
-               source[6]!=member->width||source[7]!=member->height||
-               !mnm_combat_route_equal(member->target_pose,enemy+8,6)){
+            if(!combat_route_pin(member,source,enemy)){
                 row[MNM_CR_GROUP_GENERATION]=row[MNM_CR_GROUP_ORDER]=0;
                 continue;
             }
-            row[MNM_CR_GROUP_KIND]=MNM_CR_GROUP_PIN;
+            row[MNM_CR_GROUP_KIND]=member->slot==current?MNM_CR_GROUP_CONTINUE:MNM_CR_GROUP_PIN;
             row[MNM_CR_GROUP_X]=member->goal[0];
             row[MNM_CR_GROUP_Y]=member->goal[1];
             row[MNM_CR_GROUP_Z]=member->goal[2];
@@ -155,6 +168,7 @@ static void combat_route_request(const unsigned* registers) {
     if(!combat_trace_read(0,args_address,original,sizeof(original))||
        original[3]!=1||original[4]!=1||
        !combat_route_sample(object,member,source,enemy,globals))return;
+    const int continuation=combat_live_identity.actors[slot].order==member->applied_order;
     channel[MNM_CR_GAME_STATUS]|=MNM_CR_ELIGIBLE;
     member->attempted=1;
     member->last_tick=tick;
@@ -206,6 +220,7 @@ static void combat_route_request(const unsigned* registers) {
     if(GetTickCount()-start>=MNM_CR_WAIT_MS){++channel[MNM_CR_TIMED_OUT];return;}
     if(channel[MNM_CR_RESULT]==MNM_CR_HOLD){++channel[MNM_CR_HOLDS];return;}
     if(channel[MNM_CR_RESULT]!=MNM_CR_APPROACH||channel[MNM_CR_PATH_NODES]<2||
+       (continuation&&!mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->goal,3))||
        channel[MNM_CR_WORK]>budget){
         ++channel[MNM_CR_REJECTED];
         return;
@@ -231,7 +246,7 @@ static void combat_route_request(const unsigned* registers) {
     }
     for(unsigned i=0;i<3;++i)put((void*)(args_address+i*4),arguments[i]);
     member->applied_order=binding->order;
-    if(group){
+    if(group&&!continuation){
         member->epoch=binding->epoch;
         member->generation=binding->actor_generation;
         member->target=binding->target;

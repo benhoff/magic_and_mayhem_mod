@@ -6,8 +6,11 @@
  * request-owned. The configured roster is immutable. Rows are in roster order.
  * The packet starts with the calling actor's MNMWLD01, then one fixed-size
  * actor/profile block per roster entry. Only PEER rows use those extra bytes.
- * HOLDING is a planner reply bitset over the roster. Applied receipts include
- * its value at application. Receipts belong to the game and are never planner inputs or engine pointers. */
+ * CONTINUE is the calling actor's previously applied goal. It uses the
+ * primary actor block, with a zero token/trailer block like PIN.
+ * HOLDING is a planner reply bitset over the roster. Applied receipts capture
+ * its value at the first application for the order. Receipts belong to the
+ * game and are never planner inputs or engine pointers. */
 enum {
     MNM_CR_V2 = 2,
     MNM_CR_MAX_GROUP = 5,
@@ -29,6 +32,6 @@ enum MnmCombatGroupWord {
     MNM_CR_GROUP_HEIGHT, MNM_CR_GROUP_TOKEN, MNM_CR_GROUP_RESERVED
 };
 enum MnmCombatGroupMember {
-    MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN
+    MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE
 };
 #endif

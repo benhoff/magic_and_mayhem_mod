@@ -25,8 +25,10 @@ engine.
 
 A later planning call excludes the full footprint of an earlier applied
 destination while its owner, attack order and stationary target still qualify
-for that plan. The game may refresh an installed route. If a plan has no
-certified destination, the original engine receives the original arguments.
+for that plan. A supported original route refresh can retain the same
+destination after a fresh standing, reach and complete-route check.
+If a plan has no certified destination, the original engine receives the
+original arguments. [Route refresh scope](combat-approach-stability.md)
 It owns subsequent movement, commands, attacks and contact. The exclusion
 applies to proposals under this option. Other engine routes can still contend
 for the same area.

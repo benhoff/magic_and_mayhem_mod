@@ -87,7 +87,7 @@ def channel_checks(out):
         authorize(out, metadata, environment)
         require(CHANNEL_ENV in environment, 'No authorized group channel')
         with (out/'combat-route.bin').open('r+b') as f, mmap.mmap(f.fileno(), 0) as channel:
-            def exchange(seq, caller, pins=(), malformed=False, starts=START):
+            def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None):
                 maps, profiles = fixture(starts)
                 slot = SLOTS[caller]
                 token = 0x1200000+slot*0xe4b
@@ -99,7 +99,10 @@ def channel_checks(out):
                 pins = dict(pins)
                 for i, peer in enumerate(SLOTS):
                     body = b''.join(profiles[i])
-                    if i in pins:
+                    if i == caller and continuation is not None:
+                        row = (3, 1, 100+i, *continuation, 2, 2, 0, 0)
+                        body = bytes(len(body))
+                    elif i in pins:
                         row = (2, 1, 100+i, *pins[i], 2, 2, 0, 0)
                         body = bytes(len(body))
                     else:
@@ -132,6 +135,15 @@ def channel_checks(out):
             contact = (6, 7, 1)
             beside_contact = exchange(7, 1, starts=(contact, START[1]))
             holding, = struct.unpack_from('<I', channel, GROUP_HEADER.size-4)
+            # Both actors can advance on the same enemy. Retain exact goals
+            # on later calls from closer positions and exclude the other pin.
+            resumed_first = exchange(8, 0, [(1, second[1:4])],
+                                     starts=((3, 4, 1), START[1]), continuation=first[1:4])
+            resumed_second = exchange(9, 1, [(0, first[1:4])],
+                                      starts=(START[0], (4, 3, 1)), continuation=second[1:4])
+            pinned_block = exchange(10, 1, [(0, conflict)], continuation=second[1:4])
+            target_block = exchange(11, 1, continuation=TARGET)
+            stale_continuation = exchange(12, 1, malformed=True, continuation=second[1:4])
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -140,8 +152,14 @@ def channel_checks(out):
     require(holding == 1 and not occupied(contact) & occupied(beside_contact[1:4]),
             'Protect the peer already at contact')
     require(refused == (0, 0, 0, 0, 0, 0) and recovered == after_pin, 'Bad binding leaked an old reply')
+    require(resumed_first[:4] == first[:4] and resumed_second[:4] == second[:4] and
+            min(resumed_first[5], resumed_second[5]) >= 2,
+            'A continuation must certify the same goal from the updated position')
+    require(pinned_block[0] == target_block[0] == stale_continuation[0] == 0,
+            'A blocked or stale continuation must decline')
     return dict(first=list(first), second=list(second), pinned=list(after_pin), shifted=list(shifted),
                 nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
+                continuations=[list(resumed_first), list(resumed_second)], unsafe_continuations_declined=True,
                 worker_sha256=metadata['combat_approach']['worker_sha256'])
 
 

@@ -199101,6 +199101,113 @@
         "Performance estimates apply to the measured FEX host and saved route.",
         "Replay compares bounded observed state, ordered raster data and native pixels for the opening World. Independent original completed pixels and other caller domains remain separate."
       ]
+    },
+    {
+      "id": "NP.combat-approach-stability",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Keep a certified combat goal across local route segments",
+      "scope": "Selected V2 campaign Attack. At an original 0x51a038 (1,1) mode refresh of the same grounded attacker and stationary enemy identity, recheck the already applied engine goal, footprint and accepted order. Recertify only that destination on the fresh World with bounded standing, reach, route and peer pin checks. Forward exact coordinates only on success. Original CALL and later behavior remain owned by the engine.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-approach-stability.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/campaign_gameplay.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CSTABLE.channel-20261126",
+        "CSTABLE.ordinary-continuation-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Moving targets, generalized stability, default idle yielding and performance remain outside this scope."
+      ]
     }
   ],
   "evidence": [
@@ -456889,6 +456996,60 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CSTABLE.channel-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-approach-stability-controls-checked-20261126.json",
+      "scope": "Focused current combat route continuation and refusal proofs",
+      "sha256": "a135164ee53dfcc803a18cd908b5bfbb25aeff87b2a4f29be459b653341e1d36",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/unsafe_continuations_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CSTABLE.ordinary-continuation-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-approach-stability-qualified-live-20261126.json",
+      "scope": "Focused current combat route continuation and refusal proofs",
+      "sha256": "278ae123cc14fac31a064e4a4ba10e75545aa34a1e42c80cdf363939b74777c1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/continuation_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -494559,6 +494720,34 @@
         "TPAL.latest-20261126",
         "TPAL.latest-replay-20261126"
       ]
+    },
+    {
+      "id": "combat.approach-stability-channel",
+      "level": "headless",
+      "scope": "Two moving actors with disjoint complete destinations. Exact continuations from updated starts and declines for blocking footprints, occupied hostile tile and mismatching bindings.",
+      "behaviors": [
+        "NP.combat-approach-stability"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CSTABLE.channel-20261126"
+      ]
+    },
+    {
+      "id": "combat.approach-stability-ordinary",
+      "level": "live_observation",
+      "scope": "Join accepted ordinary Attack, initial route receipt and freshly certified original route refresh for the same actor and stationary hostile.",
+      "behaviors": [
+        "NP.combat-approach-stability"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CSTABLE.ordinary-continuation-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -496386,8 +496575,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bcbdc2cf62270d2cd641f44523079c9db1447736bd7cc9ff8dc19eaa5826fa5c.json",
-    "sha256": "bcbdc2cf62270d2cd641f44523079c9db1447736bd7cc9ff8dc19eaa5826fa5c"
+    "path": "research/runtime/coverage/source-index-04014984199fe5525b632261a8eeee6cbba023247a3710a0183caeef33500c8d.json",
+    "sha256": "04014984199fe5525b632261a8eeee6cbba023247a3710a0183caeef33500c8d"
   },
   "evidence_applicability": [
     {
@@ -496432,7 +496621,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8fbf80dd688dc75a8945a4cd4b0e0d1e915558f5b6ad76c063ce3312cb99fbad.json",
-    "sha256": "8fbf80dd688dc75a8945a4cd4b0e0d1e915558f5b6ad76c063ce3312cb99fbad"
+    "path": "research/runtime/coverage/evidence-dependencies-2f86f2d6d894f6604865e972335f03b1f56c4ccd3c823f2a13817b9beaa543a4.json",
+    "sha256": "2f86f2d6d894f6604865e972335f03b1f56c4ccd3c823f2a13817b9beaa543a4"
   }
 }

@@ -33570,3 +33570,13 @@ The latest combined checkout repeats the paired saved battle and the default
 first-World replay after the independent held-movement change.
 [Combined timing](terrain-palette-latest-paired-20261126.json) ·
 [Combined replay](terrain-palette-latest-replay-check-20261126.json)
+
+### Stable group combat route refreshes
+
+The opted-in V2 combat adapter recertifies an applied destination at a
+supported original route refresh. It binds the current engine destination,
+accepted Attack, actor/target lifetime and stationary enemy pose. The
+native worker checks exact standing, reach, complete path and peer pins.
+The original engine owns the route call and its fallback. Fresh ordinary
+input installed one route and four same-goal refreshes before the attacker
+reached its planned cell. [Route refresh scope](combat-approach-stability.md)

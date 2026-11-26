@@ -7,6 +7,7 @@
 #include <csignal>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
@@ -70,6 +71,27 @@ bool overlaps(cp::Cell cell, cp::Footprint shape, const ReservedFootprint& pin, 
     return axis(cell.x, pin.cell.x, dims.x) && axis(cell.y, pin.cell.y, dims.y);
 }
 
+void continue_approach(unsigned* words, const mnm::reconstruction::RouteWorldSnapshot& primary,
+                       const legacy::TargetSample& target, const ReservedFootprint& resume,
+                       const std::vector<ReservedFootprint>& pins, cp::Cell dims) {
+    const auto actor = attacker(primary, words[MNM_CR_ACTOR], words[MNM_CR_ACTOR_GENERATION],
+                                words[MNM_CR_ORDER]);
+    if (!(actor.footprint == resume.shape) || actor.position == resume.cell ||
+        std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+            return overlaps(resume.cell, actor.footprint, pin, dims);
+        })) return;
+    const legacy::Provider provider(primary, actor, target);
+    const auto services = provider.services();
+    if (services.attackReach(actor, target.target, actor.position) ||
+        !services.standing(actor, target.target, resume.cell) ||
+        !services.attackReach(actor, target.target, resume.cell)) return;
+    const auto route = services.approach(actor, target.target, resume.cell, MNM_CR_GROUP_BUDGET);
+    words[MNM_CR_WORK] = route.work;
+    if (route.verdict == ca::Verdict::reachable)
+        publish(words, {actor.identity, actor.order, ca::Phase::approaching, resume.cell},
+                provider, actor, route.work);
+}
+
 void group_plan(unsigned* words, unsigned sequence,
                 const mnm::reconstruction::RouteWorldSnapshot& primary,
                 const std::byte* profiles, const legacy::TargetSample& target) {
@@ -80,6 +102,7 @@ void group_plan(unsigned* words, unsigned sequence,
     std::vector<legacy::Provider> providers;
     std::vector<ca::Services> services;
     std::vector<ReservedFootprint> pins;
+    std::optional<ReservedFootprint> resume;
     for (unsigned i = 0; i < words[MNM_CR_GROUP_COUNT]; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
         const auto* row = words + MNM_CR_GROUP_ROWS + i*MNM_CR_GROUP_ROW_WORDS;
@@ -97,9 +120,16 @@ void group_plan(unsigned* words, unsigned sequence,
             row[MNM_CR_GROUP_Z] + row[MNM_CR_GROUP_HEIGHT] > unsigned(dims.z)) return;
         const cp::Cell cell{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
         const cp::Footprint shape{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
-        if (kind == MNM_CR_GROUP_PIN) {
-            if (slot == words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_TOKEN]) return;
-            pins.push_back({cell, shape});
+        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE) {
+            if (row[MNM_CR_GROUP_TOKEN]) return;
+            if (kind == MNM_CR_GROUP_CONTINUE) {
+                if (slot != words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_GENERATION] != words[MNM_CR_ACTOR_GENERATION] ||
+                    row[MNM_CR_GROUP_ORDER] != words[MNM_CR_ORDER]) return;
+                resume = ReservedFootprint{cell, shape};
+            } else {
+                if (slot == words[MNM_CR_ACTOR]) return;
+                pins.push_back({cell, shape});
+            }
             continue;
         }
         if (kind != MNM_CR_GROUP_PEER || !row[MNM_CR_GROUP_TOKEN]) return;
@@ -124,6 +154,10 @@ void group_plan(unsigned* words, unsigned sequence,
         actors.push_back(actor);
         providers.emplace_back(std::move(world), actor, target);
         services.push_back(providers.back().services());
+    }
+    if (resume) {
+        if (!actors.empty() || !pins.empty()) continue_approach(words, primary, target, *resume, pins, dims);
+        return;
     }
     const auto selected = std::find_if(actors.begin(), actors.end(), [&](const auto& a) {
         return a.identity.slot == words[MNM_CR_ACTOR];
