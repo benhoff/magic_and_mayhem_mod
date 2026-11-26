@@ -1,6 +1,6 @@
 #include "../runtime/shadow/win32_min.h"
-static u32 sleeps,clock_calls;
-static void test_sleep(u32 ms){if(ms!=0||GetLastError()!=0x77)ExitProcess(11);++sleeps;SetLastError(0x99);}
+static u32 sleeps,clock_calls,sleep_amount;
+static void test_sleep(u32 ms){if(ms!=sleep_amount||GetLastError()!=(ms?0x88:0x77))ExitProcess(11);++sleeps;SetLastError(0x99);}
 static u32 WIN test_tick(void){if(GetLastError()!=0x77)ExitProcess(12);++clock_calls;SetLastError(0x88);return 0xabcdef01;}
 static u32 observations;
 static void WIN test_observe(u32 caller,u32 tick){if((caller!=0x4e3f59&&caller!=0x4e3f97)||tick!=0xabcdef01||GetLastError()!=0x88)ExitProcess(13);++observations;SetLastError(0x55);}
@@ -9,6 +9,12 @@ static int same(const void* a,const void* b,u32 n){const u8* x=a;const u8* y=b;w
 #define PACER_FIRST_YIELD(caller) ((void)(caller))
 #define Sleep test_sleep
 #include "../runtime/render/pacer_yield.h"
+#include "../runtime/render/pacer_deadline.h"
+static u32 WIN test_deadline_clock(void){
+    if(GetLastError()!=0x77)ExitProcess(19);
+    SetLastError(0x88);
+    return ++clock_calls==1?130:150;
+}
 void start(void){
     u8 load[6]={0x8b,0x35,0x64,0x51,0x5c,0};
     u8 loop[12]={0xff,0xd6,0x2b,0x05,0x00,0x81,0x6e,0x00,0x3b,0xc7,0x72,0xf4};
@@ -30,5 +36,21 @@ void start(void){
     pacer_enabled=0;pacer_observe=test_observe;
     const u32 callers[4]={0x4e3f59,0x4e3f97,0x4e3f8b,0x4e3f59};
     for(u32 i=0;i<4;++i){SetLastError(0x77);if(pacer_read(callers[i],i!=3)!=0xabcdef01||GetLastError()!=0x88)ExitProcess(17);}
-    if(observations!=2||clock_calls!=8||sleeps!=1)ExitProcess(18);ExitProcess(0);
+    if(observations!=2||clock_calls!=8||sleeps!=1)ExitProcess(18);
+    if(pacer_deadline_sleep_ms(130,100,50)!=17 || pacer_deadline_sleep_ms(147,100,50) ||
+       pacer_deadline_sleep_ms(150,100,50) || pacer_deadline_sleep_ms(151,100,50) ||
+       pacer_deadline_sleep_ms(130,100,40) || pacer_deadline_sleep_ms(99,100,50) ||
+       pacer_deadline_sleep_ms(4,0xfffffffau,50)!=37)ExitProcess(20);
+    u32 counters[8]={0};
+    pacer_original_tick=test_deadline_clock;
+    clock_calls=0;
+    sleep_amount=17;
+    SetLastError(0x77);
+    if(pacer_deadline_read(100,50,counters)!=150 || GetLastError()!=0x88 || clock_calls!=2 ||
+       sleeps!=2 || counters[5]!=1 || counters[6]!=17)ExitProcess(21);
+    clock_calls=0;
+    SetLastError(0x77);
+    if(pacer_deadline_read(100,40,counters)!=130 || GetLastError()!=0x88 || clock_calls!=1 ||
+       sleeps!=2 || counters[5]!=1 || counters[6]!=17)ExitProcess(22);
+    ExitProcess(0);
 }

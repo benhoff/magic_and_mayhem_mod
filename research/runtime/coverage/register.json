@@ -198137,6 +198137,56 @@
         "Retained first-World replay covers the queue and its known exit fields. Independent original output pixels and complete simulation state remain outside scope.",
         "Independent resident coverage is bounded to recorded host and game scenarios. Synchronous rendering requires explicit opt-in. Larger populations and crowd recovery have separate acceptance."
       ]
+    },
+    {
+      "id": "HOST.native-pacer-deadline",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Optional deadline sleep in the original 50 ms clock loop",
+      "scope": "Opt-in byte-guarded sleep on the resident No-CD clock polling continuation. Reads original elapsed-time base and EDI period. Preserves real clock contract and further original instructions. One paired saved battle bounds the timings.",
+      "original": [],
+      "implementation": [
+        "runtime/render/pacer_deadline.h",
+        "runtime/render/pacer_yield.h",
+        "runtime/render/bridge.c",
+        "protocols/include/mnm/pacer_deadline_v1.h",
+        "tools/menu-game-runner.py",
+        "tools/pacer_deadline.py"
+      ],
+      "tests": [
+        "tests/campaign-pacer-reference.c",
+        "tools/test-native-pacer.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "runtime/render/precise_clock.h",
+        "tools/build-render-bridge.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/navigation_fixture.py",
+        "tests/fixtures/navigation-active-route.json"
+      ],
+      "documents": [
+        "research/runtime/pacer-deadline-wait.md"
+      ],
+      "evidence": [
+        "PDEAD.abba02-20261126",
+        "PDEAD.controls-20261126"
+      ],
+      "confidence": "provisional",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Higher tail counts and polling control variation retain opt-in policy.",
+        "Bounded one-route measurements do not provide broad gameplay, navigation or machine equivalence.",
+        "Other periods and original pacer branches are outside sleep admission."
+      ]
     }
   ],
   "evidence": [
@@ -453482,6 +453532,58 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "PDEAD.abba02-20261126",
+      "kind": "live_observation",
+      "scope": "Same-process protected saved-battle comparison with exact native PE32, host and saved input. Four fully partitioned epochs and counters bind the fixed 50 ms loop and actual sleeps. Direct pacer CPU reduction in this session. Interval tails and general applicability remain open.",
+      "record": "research/runtime/pacer-deadline-abba02-20261126.json",
+      "sha256": "a313678607fb2b13f934ff53465be10db45c8922d81cc537f0b842bfd9b71241",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/pacing_gate_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/windows/1/sleeps",
+          "equals": 182
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/windows/2/sleeps",
+          "equals": 192
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.controls-20261126",
+      "kind": "native_integration",
+      "scope": "PE32 clock/LastError, byte and callsite guards and native sleep policy arithmetic including DWORD wrap. Real fixture runs under private Wine.",
+      "record": "research/runtime/pacer-deadline-controls-20261126.json",
+      "sha256": "ae6f6330ebb22db9c2b106be5ffa2a4bdd470c2b2525f68be247a988c0dda7c0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_unchanged",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490789,6 +490891,24 @@
       "evidence": [
         "CREACH.cohort-controls-20261126"
       ]
+    },
+    {
+      "id": "rendering.pacer-deadline-saved-battle",
+      "level": "live_observation",
+      "scope": "Four marked poll/sleep/sleep/poll epochs with the same two ordinary orders, fixed twelve sampled actors, and actual 50 ms pacer clock counters.",
+      "behaviors": [
+        "HOST.native-pacer-deadline"
+      ],
+      "tests": [
+        "tests/campaign-pacer-reference.c",
+        "tools/test-native-pacer.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "PDEAD.abba02-20261126",
+        "PDEAD.controls-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -492616,8 +492736,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5966c358c332ff98c090f5eb641451ed5ae5b82b34066d793db4bea14d1998d9.json",
-    "sha256": "5966c358c332ff98c090f5eb641451ed5ae5b82b34066d793db4bea14d1998d9"
+    "path": "research/runtime/coverage/source-index-825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c.json",
+    "sha256": "825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c"
   },
   "evidence_applicability": [
     {
@@ -492662,7 +492782,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f566be76d589e1d85c25b08239803b411c5422a03d4831a71544aa8e6153aa71.json",
-    "sha256": "f566be76d589e1d85c25b08239803b411c5422a03d4831a71544aa8e6153aa71"
+    "path": "research/runtime/coverage/evidence-dependencies-b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9.json",
+    "sha256": "b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9"
   }
 }
