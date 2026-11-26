@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #endif
 #include "../runtime/rts-controls/bridge.c"
-static unsigned perf_requested,perf_clock,perf_control_requested;
+static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested;
 static u8 perf_trace_bytes[64+32768*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[32768][24];
@@ -39,6 +39,9 @@ int WIN GetThreadTimes(HANDLE h,void* c,void* e,void* k,void* u){
     (void)h;memset(c,0,8);memset(e,0,8);memset(k,0,8);memset(u,0,8);*(u32*)u=perf_clock*10;return 1;
 }
 u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
+    if(!strcmp(name,"MNM_NAV_PERFORMANCE_STAGES_ACTIVE")){
+        if(!perf_stage_requested)return 0;if(size<2)return 2;value[0]='1';value[1]=0;return 1;
+    }
     if(!strcmp(name,"MNM_NAV_PERFORMANCE_CONTROL_ACTIVE")){
         if(!perf_control_requested)return 0;if(size<2)return 2;value[0]='1';value[1]=0;return 1;
     }

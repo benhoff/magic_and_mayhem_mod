@@ -1,0 +1,49 @@
+"""Coarse boundary CPU/wall attribution and within-session observer controls."""
+from navigation_performance import markers,summarize,distribution
+
+
+def cpu(row):return row[8]+(row[9]<<32)+row[10]+(row[11]<<32)
+def clock(row):return row[4]+(row[5]<<32)
+
+
+def stages(trace,rows,warmup=20):
+    points=[i for i,r in enumerate(rows)if r[1]==3];parts={name:dict(cpu=[],wall=[])for name in ['accepted_to_ani','ani_to_queue','queue_to_pacer','pacer_to_accepted']};excluded=0;complete=0
+    for ia,ib in zip(points,points[1:]):
+        a,b=rows[ia],rows[ib]
+        if not a[21]&b[21]&16 or (b[2]-a[2])%2**32!=1 or (b[20]-a[20])%2**32!=1:excluded+=1;continue
+        selected=[r for r in rows[ia+1:ib]if r[1]in (6,7,8)]
+        if [r[1]for r in selected]!=[6,7,8]or any(not r[21]&32 for r in [a,b,*selected]):excluded+=1;continue
+        if warmup:warmup-=1;continue
+        chain=[a,*selected,b];complete+=1
+        for name,x,y in zip(parts,chain,chain[1:]):
+            parts[name]['cpu'].append((cpu(y)-cpu(x))/10000)
+            parts[name]['wall'].append((clock(y)-clock(x))*1000/trace['frequency'])
+    totals={name:dict(mean_cpu_ms=sum(p['cpu'])/complete if complete else None,wall_ms=distribution(p['wall']))for name,p in parts.items()}
+    return dict(complete_updates=complete,excluded_updates=excluded,parts=totals,
+        scope='Disjoint boundary-to-boundary engine-thread CPU and wall spans include observer bookkeeping and all nested original work. CPU clock quantization precludes individual-call CPU tail claims. accepted_to_ani includes creature maintenance and other pre-ANI work; queue_to_pacer includes World production and later caller work. Not exclusive function self time.')
+
+
+def analyze(trace):
+    if trace.get('version')!=2:raise ValueError('Require the explicit version2 stage profile')
+    rows=trace['rows'];points=[i for i,r in enumerate(rows)if r[1]==5]
+    if len(points)<4 or len(points)%2:raise ValueError('Require paired repeated-window markers')
+    windows=[]
+    for ia,ib in zip(points[::2],points[1::2]):
+        subset=rows[ia:ib+1];active=bool(subset[0][21]&32)
+        if any(bool(r[21]&32)!=active or r[1]==9 for r in subset):raise ValueError('Stage mode changed within a measurement window')
+        if any(r[19]!=12 for r in subset if r[21]&16):raise ValueError('Baseline population changed within marker window')
+        view=dict(trace,rows=subset);measurement=markers(view)
+        summary=summarize(view,min_updates=500,clock_window=measurement['clock_window'])
+        if summary['minimum_population']!=12 or summary['maximum_population']!=12:raise ValueError('Baseline fixture population changed')
+        windows.append(dict(stages_active=active,measurement=measurement,summary=summary,stages=stages(trace,subset)if active else None))
+    if [w['stages_active']for w in windows]!=[False,True,True,False]:raise ValueError('Require off/on/on/off recording controls')
+    controls=[w['measurement']for w in windows if not w['stages_active']]
+    hz=[c['advancing_hz']for c in controls];cpus=[c['engine_thread_cpu_ms_per_update']for c in controls]
+    stable=max(hz)/min(hz)<=1.02 and max(cpus)-min(cpus)<=.5
+    active=[w for w in windows if w['stages_active']]
+    overhead=dict(cadence_pass=min(w['measurement']['advancing_hz']for w in active)>=max(hz)/1.02,cpu_pass=max(w['measurement']['engine_thread_cpu_ms_per_update']for w in active)<=min(cpus)+.5)
+    return dict(windows=windows,controls_consistent=stable,control_cadence_ratio=max(hz)/min(hz),control_cpu_range_ms=max(cpus)-min(cpus),stage_observer_budget=overhead,
+        baseline_stable=stable and all(overhead.values())and all(w['measurement']['advancing_hz']>=19 and w['summary']['sufficient_updates']for w in windows),
+        source_attribution_qualified=stable and all(overhead.values())and all(w['stages']['complete_updates']>=100 for w in active),
+        performance_pass=False,large_scale_verified=False,
+        scope='Same-process repeated saved-input baseline observation. Controls retain installed inactive call thunks and the common navigation timer; not uninstrumented cost. No causal engine fix, exclusive function profile, statistical confidence or scale promotion.')

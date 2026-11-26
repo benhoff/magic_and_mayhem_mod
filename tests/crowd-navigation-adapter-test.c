@@ -417,5 +417,40 @@ static void performance_tests(void){
     CHECK(key((void*)0x6cbb78,0,0x101,122,0)==1&&nav_perf_count==1);
     CHECK(key((void*)0x6cbb78,0,0x100,122,0x40000000)==1&&nav_perf_count==1);
     nav_perf_close();perf_requested=perf_control_requested=nav_perf_control=0;
+    /* Optional stage observer: guards, exact tail forwarding/return PC and
+     * full independent-original CPU state in both active/fast paths. */
+    perf_requested=perf_stage_requested=1;perf_control_requested=0;nav_perf_control=0;
+    perf_trace_size=nav_perf_count=nav_perf_owner=nav_perf_failed=0;
+    for(u32 i=0;i<4;++i)copy((void*)nav_stage_sites[i].site,nav_stage_sites[i].bytes,5);
+    for(u32 i=0;i<4;++i)for(u32 j=0;j<5;++j){
+        *(u8*)(nav_stage_sites[i].site+j)^=1;CHECK(!nav_perf_configure());*(u8*)(nav_stage_sites[i].site+j)^=1;
+    }
+    CHECK(nav_perf_configure()&&nav_perf_stages&&get(perf_trace_bytes+8)==2&&get(perf_trace_bytes+28)==8);
+    extern void nav_stage_fixture_peer(void);extern u32 nav_stage_fixture_pc,nav_stage_fixture_calls;
+    void(*entries[])(void)={nav_entry_animation,nav_entry_queue,nav_entry_pacer};
+    u32 targets[]={0x464ec0,0x5002a0,0x4e3e40};
+    for(u32 i=0;i<3;++i){
+        jump_peer(targets[i],nav_stage_fixture_peer);
+        for(u32 mode=0;mode<2;++mode){
+            nav_perf_stage_active=mode;u32 before=nav_perf_count,calls=nav_stage_fixture_calls;
+            SetLastError(0xabc);nav_perf_fixture_invoke((void*)targets[i],baseline);u32 pc=nav_stage_fixture_pc;
+            nav_perf_fixture_invoke(entries[i],observed);
+            CHECK(nav_stage_fixture_calls==calls+2&&nav_stage_fixture_pc==pc&&GetLastError()==0xabc);
+            CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+            CHECK(nav_perf_count==before+mode);
+            if(mode)CHECK(nav_perf_rows[before][1]==i+6&&nav_perf_rows[before][21]==56&&nav_perf_rows[before][10]);
+        }
+    }
+    nav_perf_stage_active=0;u32 before=nav_perf_count;
+    CHECK(key((void*)0x6cbb78,0,0x100,123,0)==1&&nav_perf_stage_active&&nav_perf_rows[before][1]==9);
+    CHECK(key((void*)0x6cbb78,0,0x101,123,0)==1&&nav_perf_count==before+1);
+    CHECK(key((void*)0x6cbb78,0,0x100,123,0x40000000)==1&&nav_perf_count==before+1);
+    CHECK(key((void*)0x6cbb78,0,0x100,123,0)==1&&!nav_perf_stage_active);
+    nav_perf_close();perf_trace_size=nav_perf_count=nav_perf_owner=0;
+    for(u32 i=0;i<4;++i)copy((void*)nav_stage_sites[i].site,nav_stage_sites[i].bytes,5);
+    copy((void*)0x46b45f,marker,6);copy((void*)0x46b496,store,5);key_installed=0;anchors();protect_calls=0;
+    CHECK(install()&&nav_perf_stages);
+    for(u32 i=0;i<4;++i)CHECK(*(u8*)nav_stage_sites[i].site==0xe8&&get((void*)(nav_stage_sites[i].site+1))!=(u32)(nav_stage_sites[i].target-nav_stage_sites[i].site-5));
+    nav_perf_close();perf_requested=perf_stage_requested=nav_perf_stages=nav_perf_stage_active=0;
     jump_peer(0x46b496,&crowd_tick_entry); /* Restore the tick fixture for following yield tests. */
 }

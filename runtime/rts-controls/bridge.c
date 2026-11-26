@@ -248,14 +248,16 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
     u32 error=GetLastError();
     click_valid=click_released=0;
     if(selection_only){SetLastError(error);return original_key(object,window,message,vk,lp);}
-    /* F11 is reserved only in explicit measurement sessions, including key-up.
+    /* F11 markers and optional F12 stage toggles are reserved only in explicit
+     * measurement sessions, including key-up.
      * Input-only control sessions use these two CPU/counter boundary samples. */
-    if(nav_perf_file&&vk==122&&object==(void*)0x6cbb78&&world()&&owned_thread()&&
+    if(nav_perf_file&&(vk==122||(nav_perf_stages&&vk==123))&&object==(void*)0x6cbb78&&world()&&owned_thread()&&
        (message==0x100||message==0x101||message==0x104||message==0x105)){
         KeyStateFn polling=(KeyStateFn)get((void*)0x5c5290);
         if(polling(16)>=0&&polling(17)>=0&&polling(18)>=0){
             if((message==0x100||message==0x104)&&!(lp&0x40000000u)){
-                u32 start[2];if(nav_perf_clock(start))nav_perf_record(5,start);
+                u32 start[2];if(vk==123)nav_perf_stage_active^=1;
+                if(nav_perf_clock(start))nav_perf_record(vk==123?9:5,start);
             }
             SetLastError(error);return 1;
         }
@@ -395,8 +397,8 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f},sizes[]={4,4,7,5,5,6};
-    u32 old[6],restore,total=6,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled,nav_perf_file&&!nav_perf_control};
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403},sizes[]={4,4,7,5,5,6,5,5,5,5};
+    u32 old[10],restore,total=10,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages};
     for(u32 i=0;i<total;++i)if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],0x40,old+i)) {
         for(u32 j=0;j<i;++j)if(active[j])VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
         return 0;
@@ -408,14 +410,18 @@ static int install(void) {
     if(active[3]){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
     if(yield_enabled){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
     if(active[5]){*(u8*)sites[5]=0xe9;put((void*)(sites[5]+1),(u32)&nav_perf_sequence_entry-sites[5]-5);*(u8*)(sites[5]+5)=0x90;}
+    void(*stage_entries[])(void)={nav_entry_animation,nav_entry_queue,nav_entry_queue,nav_entry_pacer};
+    if(nav_perf_stages)for(u32 i=0;i<4;++i){*(u8*)sites[6+i]=0xe8;put((void*)(sites[6+i]+1),(u32)stage_entries[i]-sites[6+i]-5);}
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
         (!active[3]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
         (!yield_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
         (!active[5]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6));
+    if(nav_perf_stages)for(u32 i=0;i<4;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],5))ok=0;
     if(!ok) {
         if(yield_enabled){const u8 bytes[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)sites[4],bytes,5);
             FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5);}
         if(active[5]){const u8 bytes[]={0x89,0xbe,0x62,0xfd,0,0};copy((void*)sites[5],bytes,6);FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6);}
+        if(nav_perf_stages)for(u32 i=0;i<4;++i){copy((void*)sites[6+i],nav_stage_sites[i].bytes,5);FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],5);}
         put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
         if(active[3]){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);

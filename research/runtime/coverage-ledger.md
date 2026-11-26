@@ -32860,3 +32860,56 @@ and ASan/UBSan provider controls (40 checks), CTest and retained target-brackete
 replay on the combined tree. Both modes agree on planning0/1 and75-node exhaustion
 at4096. No original, live-identity, arbitrary-height, dynamic-travel or engine-thread
 integration limitation is promoted.
+
+
+
+### Navigation: same-session coarse CPU boundaries and baseline repeatability (2026-11-25)
+
+Added explicit opt-in version2 bounded profiling with guarded original-return-PC
+forwarding at the first global ANI, World queue and primary pacer call sites,
+composed with the existing navigation observer. Default gameplay activation and
+pacing are unchanged. F12 switches coarse sampling; F11 retains measurement
+markers. Version1 remains readable, and ordinary scale analysis still requires
+its single marker pair. These are inclusive CPU/wall boundaries, not exclusive
+original-function or independent simulation timing.
+
+[The fresh capture](navigation-baseline-live02-20261125.json) reloads the exact
+original-created twelve-actor seed four times in one process and repeats the
+same input route with coarse sampling off/on/on/off. All four epochs advance,
+all sampled World populations stay twelve, and sources/originals/footers verify.
+Active windows contain 965/971 complete post-warmup partitions with zero excluded
+updates. [Exact retained analysis](navigation-baseline-analysis02-20261125.json)
+verifies the current source closure, host, DLL, seed and controller inputs.
+
+Whole-window cadence is 19.951/19.749/19.879/19.372Hz; thread CPU averages
+48.452/48.529/48.558/48.399ms per advancing update. Active sampling passes the
+existing 0.5 ms/1.02 observer limits. The control CPU range is 0.0535 ms, but the
+1.02992 cadence ratio fails the unchanged 1.02 repeatability gate. Therefore
+baseline_stable/source_attribution_qualified/performance_pass/large_scale_verified
+remain false. No status, live equivalence or replacement promotion is made.
+
+The largest inclusive stage is queue→pacer, 28.083/29.320ms CPU/update; pacer→next
+accepted update contributes 13.648/12.461ms. These are leads for separating World
+production/native adapter work and the pacer body, not proof of exclusive costs
+or busy waiting. The prior slower cross-process measurement has a different
+host/source identity and cannot establish a speedup from these diagnostics.
+
+[The rejected initial capture](navigation-baseline-live01-20261125.json) retains
+all eight markers but no toggles/stage rows: the Qt FPS control consumes F10.
+The analyzer refused that sequence; F12 avoids the collision. Earlier native
+checks retain their actual pre-correction sources/contracts.
+[Final focused checks](navigation-baseline-controls03-20261125.json) pass native,
+sanitized and i386 policy 17878 each, idle-yield 11995 each, adapter 2387+108 and
+original-helper 587+108 checks, including twenty mutated call bytes, inactive/
+active CPU-state and LastError preservation, exact original return-PC forwarding
+and decoder/control-quality refusals. Tested DLL SHA-256 is
+919b691d3b483e41eca4f818c04b747048e23472fe3a2fe45d80c53f1a8b472a.
+Independent FNSAVE/FRSTOR witnesses pass; the existing ARM/FEX FXSAVE roundtrip
+limitation remains explicit. Original manifests verify before/after consumers.
+
+[Method and reproduction](navigation-baseline.md) retain installed inactive-hook
+cost, CPU quantization, single-block uncertainty, failed repeatability and
+pending higher populations, multiple groups, congestion/recovery and matched
+original/spread/yield budgets. No affinity, priority, governor or actor-state
+policy changes were made. Historical applicability lookup failed archive-hash
+verification; no unchanged-parent proof or whole-corpus audit is claimed.
