@@ -45,18 +45,21 @@ std::shared_ptr<RouteWorldSnapshot> read_route_world(const std::string& path) {
     return decode_route_world(bytes);
 }
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::vector<std::byte>& bytes) {
-    require(bytes.size()>=92 && bytes.size()<=64*1024*1024,"snapshot file size invalid");
-    require(std::memcmp(bytes.data(),"MNMWLD01",8)==0,"unsupported route snapshot format");
-    const auto u=[&](unsigned i) { return load<std::uint32_t>(bytes.data(),8+i*4); };
-    const auto i=[&](unsigned n) { return load<std::int32_t>(bytes.data(),8+n*4); };
+    return decode_route_world(bytes.data(), bytes.size());
+}
+std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, std::size_t size) {
+    require(size>=92 && size<=64*1024*1024,"snapshot file size invalid");
+    require(std::memcmp(bytes,"MNMWLD01",8)==0,"unsupported route snapshot format");
+    const auto u=[&](unsigned i) { return load<std::uint32_t>(bytes,8+i*4); };
+    const auto i=[&](unsigned n) { return load<std::int32_t>(bytes,8+n*4); };
     auto s=std::make_shared<RouteWorldSnapshot>();
     s->object_token=u(0); s->dimensions={i(1),i(2),i(3)}; s->plane_stride=i(4);
     s->boundary=i(5); s->budget=i(6); s->unknown_argument=u(7); s->target={i(8),i(9),i(10)};
-    s->default_scalar=u(11); s->slope_global=load<float>(bytes.data(),8+12*4); s->cell_base=u(13);
+    s->default_scalar=u(11); s->slope_global=load<float>(bytes,8+12*4); s->cell_base=u(13);
     std::size_t cursor=92;
     const auto block=[&](unsigned n,void* destination,std::size_t expected) {
-        require(u(14+n)==expected && expected<=bytes.size()-cursor,"snapshot block size mismatch");
-        std::memcpy(destination,bytes.data()+cursor,expected); cursor+=expected;
+        require(u(14+n)==expected && expected<=size-cursor,"snapshot block size mismatch");
+        std::memcpy(destination,bytes+cursor,expected); cursor+=expected;
     };
     require(s->dimensions.y>0 && s->dimensions.y<=1024 && s->dimensions.z>0 && s->dimensions.z<=32,
         "snapshot table dimensions invalid");
@@ -64,22 +67,30 @@ std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::vector<std::by
     block(0,s->rows.data(),s->rows.size()*4); block(1,s->layers.data(),s->layers.size()*4);
     require(u(16)%12==0 && u(17)%0x164==0 && u(16)>0 && u(17)>0,
         "snapshot record strides invalid");
-    require(u(16)<=bytes.size()-cursor,"snapshot cells truncated");
+    require(u(16)<=size-cursor,"snapshot cells truncated");
     s->cells.resize(u(16)/12); block(2,s->cells.data(),s->cells.size()*12);
-    require(u(17)<=bytes.size()-cursor,"snapshot terrain truncated");
+    require(u(17)<=size-cursor,"snapshot terrain truncated");
     s->terrain.resize(u(17)/0x164); block(3,s->terrain.data(),s->terrain.size()*0x164);
     block(4,&s->object,sizeof(s->object)); block(5,s->scalar_type.data(),s->scalar_type.size());
     block(6,s->generator_type.data(),s->generator_type.size());
-    require(cursor==bytes.size(),"snapshot trailing bytes"); validate(*s); return s;
+    require(cursor==size,"snapshot trailing bytes"); validate(*s); return s;
 }
 NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) {
     require(bool(s),"snapshot owner required"); validate(*s);
     const auto dims=s->dimensions;
-    auto inverse=std::make_shared<std::unordered_map<NodeId,Coordinates>>();
-    for(int z=0;z<dims.z;++z) for(int y=0;y<dims.y;++y) for(int x=0;x<dims.x;++x) {
-        const Coordinates p{x,y,z}; const auto n=index(*s,p);
-        const auto token=static_cast<NodeId>(s->cell_base+n*12);
-        require(inverse->emplace(token,p).second,"snapshot coordinate tables alias cells");
+    const int plane=dims.x*dims.y;
+    const auto count=static_cast<std::size_t>(plane)*dims.z;
+    bool canonical=count<=s->cells.size();
+    for(int y=0;y<dims.y;++y) canonical=canonical&&s->rows[y]==y*dims.x;
+    for(int z=0;z<dims.z;++z) canonical=canonical&&s->layers[z]==z*plane;
+    std::shared_ptr<std::unordered_map<NodeId,Coordinates>> inverse;
+    if(!canonical) {
+        inverse=std::make_shared<std::unordered_map<NodeId,Coordinates>>();
+        for(int z=0;z<dims.z;++z) for(int y=0;y<dims.y;++y) for(int x=0;x<dims.x;++x) {
+            const Coordinates p{x,y,z}; const auto n=index(*s,p);
+            const auto token=static_cast<NodeId>(s->cell_base+n*12);
+            require(inverse->emplace(token,p).second,"snapshot coordinate tables alias cells");
+        }
     }
     const OccupancyMapView map{dims,s->cells.data(),s->cells.size(),s->rows.data(),s->rows.size(),
         s->layers.data(),s->layers.size(),s->plane_stride,dims.z};
@@ -105,7 +116,13 @@ NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) 
     acceptance=with_cell_test(acceptance,with_occupancy_test(cells,map));
     NeighborHelpers n; n.dimensions=dims;
     n.node_at=[s](Coordinates p) { return static_cast<NodeId>(s->cell_base+index(*s,p)*12); };
-    n.coordinates=[inverse,s](NodeId token) { (void)s; return inverse->at(token); };
+    if(inverse) n.coordinates=[inverse](NodeId token) { return inverse->at(token); };
+    else n.coordinates=[base=s->cell_base,count,plane,width=dims.x](NodeId token) {
+        if(token<base || (token-base)%12 || (token-base)/12>=count)
+            throw std::out_of_range("invalid snapshot coordinate token");
+        const int offset=static_cast<int>((token-base)/12);
+        return Coordinates{offset%width,(offset%plane)/width,offset/plane};
+    };
     n.cell=[s](NodeId token) {
         require(token>=s->cell_base && (token-s->cell_base)%12==0,"invalid snapshot cell token");
         const auto& cell=s->cells.at((token-s->cell_base)/12);

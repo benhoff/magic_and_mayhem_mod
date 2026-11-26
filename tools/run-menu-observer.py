@@ -56,7 +56,8 @@ def main():
         if args.seconds:command+=['--seconds',str(args.seconds)]
         command+=launch_arguments(env)
         from terrain_light_session import supervise as lighting_session
-        with lighting_session(root,metadata,env):
+        from combat_approach_launch import supervise as combat_approach_session
+        with lighting_session(root,metadata,env), combat_approach_session(root,metadata,env):
             result=subprocess.run(command,env=env)
         if metadata.get('directplay_dx6') is not None:
             from directplay_dx6_launch import check as check_directplay,check_prefix

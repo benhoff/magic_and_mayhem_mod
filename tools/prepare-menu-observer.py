@@ -19,6 +19,8 @@ def module(name,path):
     spec=importlib.util.spec_from_file_location(name,REPO/path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 def prepare(actions=False,experimental_mini=False,preferences_store=None,campaign_observe=False,native_render=False,native_draw=False,resident_world=False,native_voices=False,source_game=None,native_media=False,native_music=False,music_assets=None,skip_movies=False,grimoire_observe=False,original_gameplay=False,persistent=False,combat_trace=False):
     from rts_controls_launch import enabled_from_environment as rts_enabled,stage as stage_rts,crowd_from_environment
+    from combat_approach_launch import selection as combat_approach_slot, stage as stage_combat_approach
+    approach_slot=combat_approach_slot(os.environ)
     rts_controls=rts_enabled(os.environ)
     crowd_from_environment(os.environ)
     if rts_controls and original_gameplay:
@@ -192,6 +194,7 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(minimap_metadata)
     metadata.update(borrowed_metadata)
     metadata.update(rts_metadata)
+    metadata.update(stage_combat_approach(root,metadata,approach_slot))
     metadata.update(lighting_metadata)
     metadata.update(native_voices=native_voices,native_initial_silence=native_voices,native_audio_profiles=native_voices,native_audio_file_sizes=native_voices,audio_dll_sha256=hashlib.sha256(audio_dll.read_bytes()).hexdigest() if audio_dll else None,
                     native_wave_loading=native_voices,

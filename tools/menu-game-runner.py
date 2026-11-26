@@ -31,6 +31,8 @@ from pixel_backend_launch import authorize as authorize_pixels
 authorize_pixels(root,metadata,os.environ)
 from rts_controls_launch import authorize as authorize_rts
 authorize_rts(root,metadata,os.environ)
+from combat_approach_launch import authorize as authorize_combat_approach
+authorize_combat_approach(root,metadata,os.environ)
 from jpeg_backend_launch import authorize as authorize_jpeg
 authorize_jpeg(root,metadata,os.environ)
 from minimap_backend_launch import authorize as authorize_minimap

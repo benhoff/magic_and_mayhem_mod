@@ -198460,6 +198460,110 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.combat-route-session",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Opt-in single-unit combat route application in native play",
+      "scope": "Explicit single-slot native-resident single-player combat approach for one ordinary player-owned ground type17 with an accepted attack on a supported stationary hostile. At original CALL 0x51a038, capture the current bounded canonical World and source/target poses; qualify a complete native melee approach and recheck unchanged bytes, command and lifetimes. A successful request forwards three proposed coordinates once per order with the other arguments and original callee preserved. The original maintains travel, contact, command overrides, and holding. Unavailable, unsupported, late or changed requests retain the original arguments.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-route-session.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v1.h",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/combat_approach_launch.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "tests": [
+        "tools/test-combat-route-session.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "evidence": [
+        "CROUTE.session-channel-20261126",
+        "CROUTE.ordinary-attack-20261126",
+        "CROUTE.session-channel-master-20261126",
+        "CROUTE.ordinary-attack-master-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Multi-attacker coordination, moving targets, other creature profiles, and coexistence with crowd travel remain open.",
+        "The original engine may issue further requests or replace the installed path. Sustained flitting and timing comparisons remain open."
+      ]
     }
   ],
   "evidence": [
@@ -455310,6 +455414,156 @@
         }
       ],
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROUTE.session-channel-20261126",
+      "kind": "native_integration",
+      "scope": "Default launcher bypass, admitted channel ownership, retained complete route over the production mailbox, malformed inputs, repeat sequence, and worker shutdown.",
+      "record": "research/runtime/combat-route-session-controls06-20261126.json",
+      "sha256": "c298bdba1b95616601fa66d3c6c1db9766247a6c3fedc6c202d6549f2759370e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/default_off",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/worker_reaped",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/route",
+          "equals": [
+            1,
+            77,
+            24,
+            6,
+            396,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CROUTE.ordinary-attack-20261126",
+      "kind": "live_observation",
+      "scope": "One admitted combat CALL under normal opt-in using current World bytes, with original ready, arrival and melee.",
+      "record": "research/runtime/combat-route-session-accepted06c-20261126.json",
+      "sha256": "c481aac5053bfff0fde6aa3ff03381efdccd03e52ef422ba4284737839e2bf79",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/first_application/applied",
+          "equals": 1
+        },
+        {
+          "pointer": "/first_application/return_code",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "CROUTE.session-channel-master-20261126",
+      "kind": "native_integration",
+      "scope": "Default launcher bypass, admitted channel ownership, retained complete route over the production mailbox, malformed inputs, repeat sequence, and worker shutdown.",
+      "record": "research/runtime/combat-route-session-controls-master-20261126.json",
+      "sha256": "5180f1e8b273360df73f810f0ea2d71a5b6b560164c64d867096aa78d168dc51",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/default_off",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/worker_reaped",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/route",
+          "equals": [
+            1,
+            77,
+            24,
+            6,
+            396,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CROUTE.ordinary-attack-master-20261126",
+      "kind": "live_observation",
+      "scope": "One admitted combat CALL under normal opt-in using current World bytes, with original ready, arrival and melee.",
+      "record": "research/runtime/combat-route-session-accepted08b-20261126.json",
+      "sha256": "ac7ea2ed4bcb994322133be779157670bb48151dbdfe563d1a0b05e38cfcd993",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/first_application/applied",
+          "equals": 1
+        },
+        {
+          "pointer": "/first_application/return_code",
+          "equals": 1
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -492793,6 +493047,36 @@
         "CROWD.completed-move-hold-policy-20261126",
         "CROWD.completed-move-hold-combined-policy-20261126"
       ]
+    },
+    {
+      "id": "combat.route-session-channel",
+      "level": "headless",
+      "scope": "Default launcher bypass, admitted channel ownership, retained complete route over the production mailbox, malformed inputs, repeat sequence, and worker shutdown.",
+      "behaviors": [
+        "NP.combat-route-session"
+      ],
+      "tests": [
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CROUTE.session-channel-20261126",
+        "CROUTE.session-channel-master-20261126"
+      ]
+    },
+    {
+      "id": "combat.route-session-ordinary-attack",
+      "level": "live_observation",
+      "scope": "One guarded original CALL substitution in an isolated native single-player battle following ordinary input. Verify original completion, five arguments, same attack identity, and attributable contact. Original search and movement continue; no comparative improvement claim.",
+      "behaviors": [
+        "NP.combat-route-session"
+      ],
+      "tests": [
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CROUTE.ordinary-attack-20261126",
+        "CROUTE.ordinary-attack-master-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -494620,8 +494904,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7c8828b65719e0f2525a5f277474b29ae621912de2a9241fcb6b696ca2ce8324.json",
-    "sha256": "7c8828b65719e0f2525a5f277474b29ae621912de2a9241fcb6b696ca2ce8324"
+    "path": "research/runtime/coverage/source-index-9ff6c40234094b081f348245c89a90dac32aa32b3ed3b3a3b92b9d40f2d88829.json",
+    "sha256": "9ff6c40234094b081f348245c89a90dac32aa32b3ed3b3a3b92b9d40f2d88829"
   },
   "evidence_applicability": [
     {
@@ -494666,7 +494950,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6052c0d78012af98d557b829879fa2e5a4111193cd5d8431a6a5b9f4023e190d.json",
-    "sha256": "6052c0d78012af98d557b829879fa2e5a4111193cd5d8431a6a5b9f4023e190d"
+    "path": "research/runtime/coverage/evidence-dependencies-dc79176ea6b1a5468bdcc1a6008cd7b0ebe2c4f06a4d3eb9ee835907dd261744.json",
+    "sha256": "dc79176ea6b1a5468bdcc1a6008cd7b0ebe2c4f06a4d3eb9ee835907dd261744"
   }
 }

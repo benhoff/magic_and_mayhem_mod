@@ -9,6 +9,7 @@ static unsigned combat_live_rows[128][128],combat_live_rts[MNM_RTS_IDENTITY_WORD
 static unsigned char* combat_live_buffer;
 static unsigned combat_live_used,combat_live_inputs,combat_live_payload,combat_live_previous_order;
 static unsigned combat_live_bindings[256][6];
+static unsigned combat_live_route_tracking;
 typedef unsigned (WIN *CombatRtsIdentity)(unsigned*,unsigned);
 static CombatRtsIdentity combat_live_peer;
 static unsigned combat_live_hash(const void* data,unsigned bytes){const unsigned char* p=data;unsigned h=2166136261u;for(unsigned i=0;i<bytes;++i)h=(h^p[i])*16777619u;return h;}
@@ -33,6 +34,7 @@ static int combat_live_slot_at(unsigned address,unsigned* slot){
     if(n>=capacity||!readable((void*)address,0xe4b)||get((void*)address)!=n)return 0;*slot=n;return 1;
 }
 static unsigned* combat_live_row(unsigned kind,unsigned slot){
+    if(!combat_live_file)return 0;
     if(combat_live_count>=128||combat_live_total>=8192){++combat_live_overflow;return 0;}
     unsigned* r=combat_live_rows[combat_live_count++];for(unsigned i=0;i<128;++i)r[i]=0;
     const MnmLiveActor* a=combat_live_identity.actors+slot;
@@ -48,7 +50,7 @@ static unsigned* combat_live_row(unsigned kind,unsigned slot){
 }
 static void combat_live_seal(unsigned* r){if(r)r[127]=combat_live_hash(r,127*4);}
 void combat_live_observe(unsigned kind,const unsigned* regs){
-    if(!combat_live_file)return;const unsigned error=GetLastError();
+    if(!combat_live_file&&!combat_live_route_tracking)return;const unsigned error=GetLastError();
     if(!combat_live_sync()){SetLastError(error);return;}
     unsigned slot=0,xyz[3]={0,0,0},target=0;unsigned* r=0;
     if(kind==3){

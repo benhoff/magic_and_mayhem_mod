@@ -33381,3 +33381,13 @@ hold, a new Move began, and Stop during that move settled the zombie at the
 issued cell. The final combined native and i386 adapter checks passed
 after the test fixture learned the incoming World probe setting.
 [Combined replay and regression evidence](completed-move-hold-combined-policy-20261126.json)
+
+### Single-unit combat approach session
+
+Native play can explicitly select one eligible attacker slot. The guarded
+original combat route request captures a bounded current World and can use one
+complete native melee approach per accepted player attack. Identical provider
+inputs and the same live order and lifetimes are required at application.
+Refusals, holding and later requests retain original behavior. Crowd travel,
+multiple-attacker allocation, moving-hostile pursuit and default activation
+remain separate work. [Session scope and launch](combat-route-session.md)
