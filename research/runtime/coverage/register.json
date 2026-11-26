@@ -138773,7 +138773,8 @@
         }
       ],
       "implementation": [
-        "reconstruction/rendering/world_special.hpp"
+        "reconstruction/rendering/world_special.hpp",
+        "reconstruction/rendering/world_opaque.hpp"
       ],
       "tests": [
         "tests/world-special-composition.cpp",
@@ -196992,6 +196993,66 @@
         "Bounded current native-only warm-process entry, Save/Load and two restarts pass. Earlier runs with an open Hermes dialogue hit the Mini-input retry bound; the OCR-selected trial lacked tesseract. Those diagnostics remain retained and grant no complete-route credit.",
         "Historical original allocator internals, arbitrary exceptional/nonfinite profiles and floating status/condition flags outside the C ABI remain outside the parent cache claim.",
         "Original loader boundaries exclude final pixels/scanout and disk restore before map selection. No hardware, normal-Quit, multi-map distribution or whole-player acceptance."
+      ]
+    },
+    {
+      "id": "HOST.world-queue-attribution",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "Bounded World queue replay witness and timing attribution",
+      "scope": "Opt-in resident No-CD World consumer observation at existing queue and producer entry/return boundaries. Bounded owned source IDs, ordered entry rows and selected exit state, directly observed raster arguments with low AX, and disjoint engine-thread CPU/wall boundaries through pack, publish, acknowledgement and return. Native replay of supplied backend results covers only admitted direct calls and caller-visible queue/clip state. No original call replacement, new binary mapping or general frame-performance claim.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_queue_probe.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/observer.c",
+        "tools/world_queue_probe.py",
+        "tools/replay-world-queue.py",
+        "tools/analyze-world-queue-probe.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/CMakeLists.txt",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-scene-observer.py",
+        "reconstruction/rendering/world_mutable_consumer.hpp",
+        "reconstruction/rendering/world_consumer.hpp",
+        "reconstruction/rendering/world_dispatch.hpp",
+        "reconstruction/rendering/world_opaque.hpp",
+        "reconstruction/rendering/world_special.hpp",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/resident_capture.py",
+        "tools/inspect-canvas-producers.py",
+        "tests/fixtures/navigation-active-route.json"
+      ],
+      "evidence": [
+        "WQUEUE.capture-20261125",
+        "WQUEUE.timing-20261125",
+        "WQUEUE.replay-20261125",
+        "WQUEUE.controls-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Virtual object, trail, finalizer and mutating callback paths need separately bound inputs and effects.",
+        "A state and operations comparison with supplied AX cannot establish original pixel or backend equivalence.",
+        "Quantized thread CPU and elapsed ACK timing include nested work and observer cost. A matched optimization and repeated controls are required for a speedup claim."
       ]
     }
   ],
@@ -451192,6 +451253,118 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "WQUEUE.capture-20261125",
+      "kind": "live_observation",
+      "scope": "One ordinary resident No-CD World call with numbered entry rows, original raster arguments and low AX, clip changes and bounded exit state. Captures mode 2 and a two-World source prefix.",
+      "record": "research/runtime/world-queue-replay-live05-20261125.json",
+      "sha256": "6b7a16dbc2f4dbd621579d312720e10dbdf7109f810202480eb92c99894a73f8",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WQUEUE.timing-20261125",
+      "kind": "live_observation",
+      "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
+      "record": "research/runtime/world-queue-timing-live03-20261125.json",
+      "sha256": "45abed1711153a2cb12c6d09040554ff661ab0d7dd0cc606947d3289b3616caf",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WQUEUE.replay-20261125",
+      "kind": "native_integration",
+      "scope": "Current walker matches captured rows, raster arguments and interleaved clip and exit witnesses using supplied backend AX. Native CPU and software GL independently replay the same RGB565 source request. Timing analysis is confined to the retained marked window.",
+      "record": "research/runtime/world-queue-result01-20261125.json",
+      "sha256": "c9610b6412c02be49b7884fe9e8b7aa38014b1863fe69ee67020e37a8abb3f3b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/queue_replay/rows_compared",
+          "equals": 3123
+        },
+        {
+          "pointer": "/queue_replay/direct_draws_compared",
+          "equals": 3732
+        },
+        {
+          "pointer": "/queue_replay/native_clip_calls",
+          "equals": 24
+        },
+        {
+          "pointer": "/pixels/words_compared",
+          "equals": 480000
+        },
+        {
+          "pointer": "/pixels/original_pixels_compared",
+          "equals": false
+        },
+        {
+          "pointer": "/queue_timing/queues",
+          "equals": 471
+        },
+        {
+          "pointer": "/accepted_spans/complete_updates",
+          "equals": 459
+        },
+        {
+          "pointer": "/advancing_over_50ms",
+          "equals": 479
+        }
+      ]
+    },
+    {
+      "id": "WQUEUE.controls-20261125",
+      "kind": "native_integration",
+      "scope": "Current native walker and PE32 observer builds, strict parser and timing arithmetic, successful bounded replay and mutated-command refusal.",
+      "record": "research/runtime/world-queue-controls-20261125.json",
+      "sha256": "e0dd1d1082d0cfe5757809bff24ca496923f266b249ffd733562ddf83dff71f2",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490162,8 +490335,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a16a8a70bdc88ff4601afe8aeabc66878706a2620050f5ed08ad32a6c8542b11.json",
-    "sha256": "a16a8a70bdc88ff4601afe8aeabc66878706a2620050f5ed08ad32a6c8542b11"
+    "path": "research/runtime/coverage/source-index-707d2a3e6ede6d4fc34bf4e427510f18184462a66dbb3bee50a798c50693bd8e.json",
+    "sha256": "707d2a3e6ede6d4fc34bf4e427510f18184462a66dbb3bee50a798c50693bd8e"
   },
   "evidence_applicability": [
     {
@@ -490208,7 +490381,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fc869452af678ca37f65738f3930e48cac77ba8bd0a8072c739f355e6eb37431.json",
-    "sha256": "fc869452af678ca37f65738f3930e48cac77ba8bd0a8072c739f355e6eb37431"
+    "path": "research/runtime/coverage/evidence-dependencies-babce2d1aa0d483f4e6ad3a5eb1a3f458074798f26c6b5e2e836c25a08b1cb85.json",
+    "sha256": "babce2d1aa0d483f4e6ad3a5eb1a3f458074798f26c6b5e2e836c25a08b1cb85"
   }
 }

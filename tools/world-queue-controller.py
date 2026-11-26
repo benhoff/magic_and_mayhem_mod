@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Drive the calibrated ordinary route after a verified campaign save load."""
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import struct
+import time
+
+from navigation_fixture import load, verify_seed, legs
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--seconds', type=int, required=True)
+    p.add_argument('--fixture', type=Path, required=True)
+    p.add_argument('--call-stages', action='store_true')
+    p.add_argument('--capture-only', action='store_true')
+    args = p.parse_args()
+    database = args.output/'control.sqlite3'
+
+    def state():
+        with sqlite3.connect(database) as connection:
+            return {key: json.loads(value) for key, value in connection.execute('SELECT key,value FROM state')}
+
+    def record(key, value):
+        with sqlite3.connect(database) as connection:
+            connection.execute('CREATE TABLE IF NOT EXISTS scenario(key TEXT PRIMARY KEY,value TEXT)')
+            connection.execute('INSERT OR REPLACE INTO scenario VALUES(?,?)', (key, json.dumps(value)))
+
+    def wait(predicate, timeout):
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            values = state()
+            if predicate(values):
+                return
+            if values.get('complete'):
+                break
+            time.sleep(.1)
+        raise ValueError('Private campaign state deadline')
+
+    def send(kind, **body):
+        with sqlite3.connect(database) as connection:
+            request = connection.execute('INSERT INTO commands(kind,payload) VALUES(?,?)',
+                                         (kind, json.dumps(body))).lastrowid
+        until = time.monotonic()+15
+        while time.monotonic() < until:
+            with sqlite3.connect(database) as connection:
+                result = connection.execute('SELECT done,result FROM commands WHERE id=?',
+                                            (request,)).fetchone()
+            if result and result[0]:
+                return json.loads(result[1])
+            time.sleep(.05)
+        raise ValueError('Private input acknowledgement deadline')
+
+    def world(values):
+        if not values.get('session'):
+            return None
+        path = Path(values['session'])/'channel.bin.gameplay'
+        try:
+            raw = path.read_bytes()
+            if raw != path.read_bytes() or len(raw) != 32:
+                return None
+        except OSError:
+            return None
+        words = struct.unpack('<8I', raw)
+        if words[:4] == (0x474d4e4d, 0x31535046, 1, 32) and not words[4]&1 and words[7] == 1:
+            return words[5:7]
+        return None
+
+    try:
+        fixture = load(args.fixture)
+        verify_seed(fixture, args.output/'saves/navigation.sav')
+        route = legs(fixture, args.seconds)
+        wait(lambda values: values.get('menu', [0]*4)[2:4] == [3, 1], 150)
+        send('click', x=550, y=540)
+        send('wait', seconds=2)
+        send('key', keysym=65293)
+        wait(lambda values: (world(values) or (0, 0))[1] > 0, 50)
+        send('click', x=550, y=400)
+        first = world(state())
+        if not first:
+            raise ValueError('Missing first stable World counter')
+        wait(lambda values: (current := world(values)) and current[0] == first[0]
+             and current[1] > first[1], 10)
+        if args.capture_only:
+            send('wait', seconds=1)
+            record('loaded', world(state()))
+            return 0
+        send('key', keysym=48+fixture['group'])
+        if fixture['focus_group']:
+            send('key', keysym=65473)
+        send('wait', seconds=2)
+        if args.call_stages:
+            send('key', keysym=65481)
+        send('key', keysym=65480)
+        first = world(state())
+        for x, y in route:
+            send('key', keysym=48+fixture['group'])
+            send('click', x=x, y=y, button=3, settle_ms=100)
+            send('wait', seconds=fixture['leg_seconds'])
+        send('key', keysym=65480)
+        final = world(state())
+        if not first or not final or final[0] != first[0] or final[1] <= first[1]:
+            raise ValueError('The saved World stopped advancing')
+        record('measurement', {'fixture': fixture['id'], 'start': first, 'end': final,
+                               'route': route})
+        return 0
+    except (OSError, ValueError, sqlite3.Error) as error:
+        record('error', str(error))
+        return 1
+    finally:
+        try:
+            send('finish')
+        except (OSError, ValueError, sqlite3.Error):
+            pass
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

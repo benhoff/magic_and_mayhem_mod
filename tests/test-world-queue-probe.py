@@ -1,0 +1,84 @@
+import importlib.util
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+import world_queue_probe as probe
+
+spec = importlib.util.spec_from_file_location('replay_queue', ROOT/'tools/replay-world-queue.py')
+replay = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(replay)
+
+
+def trace(mode, turns=(), rows=(), calls=(), states=(), final=()):
+    header = probe.HEADER.pack(b'MNMNWQ01', 3, mode, len(turns), len(rows), len(calls),
+                              0, 10000000, 0, int(mode == 2), 0, int(mode == 2),
+                              probe.TURN.size, probe.ROW.size, probe.CALL.size)
+    return b''.join((header,
+        *(probe.TURN.pack(*turn) for turn in turns),
+        *(probe.STATE.pack(*state) for state in (states or ((0,) * 17,) * 2)),
+        *(probe.FINAL.pack(*args) for args in (final or ((0,) * 3,) * 2)),
+        *(probe.ROW.pack(*row) for row in rows),
+        *(probe.CALL.pack(*call) for call in calls),
+        probe.FOOTER.pack(b'MNMNQEND', len(turns), int(mode == 2))))
+
+
+def turn(generation, elapsed=0):
+    start = 1000000 + elapsed
+    stamps = tuple(field for delta in (0, 1, 7, 9, 13, 14)
+                   for field in (start + delta * 10000, 80000, 40000 + delta * 10000))
+    return (generation, 0, generation, generation+11, 0x4FD559, 0, 4500, 88,
+            *stamps, 0, 0, 0, 0, 0)
+
+
+class WorldQueueProbe(unittest.TestCase):
+    def test_partition_and_deadline(self):
+        capture = probe.decode(trace(1, turns=(turn(48), turn(49, 510000), turn(51, 1000000))))
+        result = probe.timing_summary(capture)
+        self.assertEqual(result['mean_engine_thread_cpu_ms']['whole'], 14)
+        self.assertEqual(result['mean_engine_thread_cpu_ms']['traversal_and_callbacks'], 6)
+        self.assertEqual(result['mean_wall_ms']['request_to_ack'], 4)
+        self.assertEqual(result['advancing_intervals_over_50ms'], 1)
+        self.assertEqual(result['consecutive_advancing_intervals'], 1)
+
+    def test_refuse_order_tamper(self):
+        capture = probe.decode(trace(1, turns=(turn(48), turn(47, 510000))))
+        with self.assertRaisesRegex(ValueError, 'ordering'):
+            probe.timing_summary(capture)
+        words = list(turn(48))
+        words[11] = 999
+        capture = probe.decode(trace(1, turns=(words,)))
+        with self.assertRaisesRegex(ValueError, 'clock boundaries'):
+            probe.timing_summary(capture)
+
+    def test_refuse_extent_footer_and_flag_tamper(self):
+        valid = trace(1, turns=(turn(48),))
+        for data in (valid[:-1], valid[:-16]+bytes(16), valid+bytes(1)):
+            with self.subTest(length=len(data)), self.assertRaises(ValueError):
+                probe.decode(data)
+        invalid = bytearray(valid)
+        struct.pack_into('<I', invalid, 28, 1)
+        with self.assertRaisesRegex(ValueError, 'header'):
+            probe.decode(invalid)
+
+    def test_native_queue_replay(self):
+        walker = ROOT/'working/build/world-queue-probe/replay'
+        self.assertTrue(walker.is_file(), 'Compile the walker before executing the replay check')
+        state = (1, 1, 0, 1, 1, 0, 0, 0, 0, 800, 600, 0, 0, 800, 600, 36, 0)
+        row = (9, 1, 12, 13, 0, 33, 0x8AD08AD0, 0, 16, 4, 1, 13, 0x8AD0, 0, 0, 0, 0, 0)
+        observed = (15, 0x5003C9, 1, 12, 13, 0, 2, 0, 3, 0, 0, 800, 600)
+        capture = probe.decode(trace(2, rows=(row,), calls=(observed,), states=(state, state)))
+        self.assertEqual(replay.replay(capture, walker)['direct_draws_compared'], 1)
+        for column in (0, 2, 3, 6, 7):
+            wrong = list(observed)
+            wrong[column] ^= 1
+            capture = probe.decode(trace(2, rows=(row,), calls=(wrong,), states=(state, state)))
+            with self.subTest(column=column), self.assertRaises(ValueError):
+                replay.replay(capture, walker)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -203,8 +203,14 @@ static int continuous_finish(struct Surface *s, const u32 *request) {
   put(slot + 28, mnm_cont_crc32c(wire, request_n));
   put(slot+84,continuous_region_queries);
   put(slot + 52, continuous_time());
+  if(queue_probe_turn){
+    queue_probe_turn->source_bytes=bytes;queue_probe_turn->request_bytes=request_n;
+    queue_probe_mark(PROBE_PUBLISH);
+  }
   continuous_store(slot, 0, MNM_CONT_REQUEST);
-  if (!continuous_wait(slot, 0, MNM_CONT_REPLY) ||
+  const int completed=continuous_wait(slot, 0, MNM_CONT_REPLY);
+  queue_probe_mark(PROBE_ACK);
+  if (!completed ||
       get(slot + 8) != continuous_generation_low ||
       get(slot + 12) != continuous_generation_high ||
       get(slot + 40) != (continuous_resident ? MNM_CONT_ACK_BYTES : MNM_CONT_REPLY_BYTES))

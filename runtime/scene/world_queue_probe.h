@@ -1,0 +1,210 @@
+/* Opt-in diagnostics for the installed continuous World producer. All
+ * addresses are read on its owning thread; the trace uses local source IDs. */
+API HANDLE WIN GetCurrentThread(void);
+API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
+
+enum { QUEUE_PROBE_TIMING_CAP=512, QUEUE_PROBE_ROWS=12320,
+       QUEUE_PROBE_CALLS=24576, QUEUE_PROBE_FIRST=48 };
+enum { PROBE_ENTER, PROBE_WALK, PROBE_RETURN, PROBE_PUBLISH, PROBE_ACK, PROBE_DONE,
+       PROBE_STAGES };
+struct QueueProbeClock { unsigned long long wall, kernel, user; };
+struct QueueProbeTurn {
+    u32 generation[2], tick, sequence, caller, flags, source_bytes, request_bytes;
+    struct QueueProbeClock stage[PROBE_STAGES];
+    struct QueueProbeClock adapters;
+    u32 adapter_calls, reserved;
+};
+struct QueueProbeRow {
+    u32 depth, source, x, y, offsets, kind, markers, tail;
+    u32 height, origin, indexed, after_y, after_markers, changed;
+    u32 packed_mask, packed_sources[3];
+};
+struct QueueProbeCall {
+    u32 tag, caller, source, x, y, shade, ordinal, ax, record;
+    u32 left, top, right, bottom;
+};
+static struct QueueProbeTurn queue_probe_turns[QUEUE_PROBE_TIMING_CAP];
+static struct QueueProbeTurn* queue_probe_turn;
+static struct QueueProbeRow queue_probe_rows[QUEUE_PROBE_ROWS];
+static struct QueueProbeCall queue_probe_calls[QUEUE_PROBE_CALLS];
+static u32 queue_probe_sources[65536], queue_probe_ids[65536];
+static u32 queue_probe_mode, queue_probe_count, queue_probe_errors, queue_probe_owner;
+static u32 queue_probe_capture, queue_probe_receiver, queue_probe_backing, queue_probe_row_count;
+static u32 queue_probe_call_count, queue_probe_source_count, queue_probe_state[2][17];
+static unsigned long long queue_probe_frequency;
+static HANDLE queue_probe_file;
+
+static int queue_probe_open(void) {
+    char mode[8];
+    u32 length=GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",mode,sizeof(mode));
+    if(!length)return 1;
+    if(length==1 && mode[0]>='1' && mode[0]<='3')queue_probe_mode=mode[0]-'0';
+    if(!queue_probe_mode || !continuous_map || !continuous_resident ||
+       !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
+    char name[260];
+    u32 i=0;
+    while(directory[i]){name[i]=directory[i];++i;}
+    const char* suffix="\\world-queue-probe.bin";
+    while(*suffix)name[i++]=*suffix++;
+    name[i]=0;
+    queue_probe_file=CreateFileA(name,0x40000000,0,0,1,0x80,0);
+    if(queue_probe_file==(HANDLE)-1){queue_probe_file=0;return 0;}
+    return 1;
+}
+static int queue_probe_clock(struct QueueProbeClock* value) {
+    unsigned long long created, ended;
+    if(QueryPerformanceCounter(&value->wall) &&
+       GetThreadTimes(GetCurrentThread(),&created,&ended,&value->kernel,&value->user))return 1;
+    ++queue_probe_errors;
+    return 0;
+}
+static void queue_probe_mark(u32 phase) {
+    if(queue_probe_turn)queue_probe_clock(&queue_probe_turn->stage[phase]);
+}
+static int queue_probe_adapter_begin(struct QueueProbeClock* start) {
+    return queue_probe_mode==3 && queue_probe_turn &&
+        GetCurrentThreadId()==queue_probe_owner && queue_probe_clock(start);
+}
+static void queue_probe_adapter_end(const struct QueueProbeClock* start) {
+    struct QueueProbeClock end;
+    if(queue_probe_clock(&end)){
+        queue_probe_turn->adapters.wall+=end.wall-start->wall;
+        queue_probe_turn->adapters.kernel+=end.kernel-start->kernel;
+        queue_probe_turn->adapters.user+=end.user-start->user;
+        ++queue_probe_turn->adapter_calls;
+    }
+}
+static u32 queue_probe_source(u32 address,int create) {
+    if(!address)return 0;
+    u32 i=(address*0x9e3779b1u>>16);
+    while(queue_probe_sources[i] && queue_probe_sources[i]!=address)i=(i+1)&65535u;
+    if(!queue_probe_sources[i] && create){
+        queue_probe_sources[i]=address;
+        queue_probe_ids[i]=++queue_probe_source_count;
+    }
+    return queue_probe_ids[i];
+}
+static void queue_probe_state_read(u32* out,u32 receiver) {
+    out[0]=get((void*)(receiver+8));
+    out[1]=get((void*)(receiver+12));
+    out[2]=get((void*)(receiver+20));
+    out[3]=!!get((void*)0x5e1404);
+    out[4]=!!get((void*)0x6de6d5);
+    out[5]=!!get((void*)0x6e1f24);
+    out[6]=get((void*)0x6e1f70);
+    u32 clip=get((void*)0x6c482c);
+    if(!readable(clip,16)){++queue_probe_errors;return;}
+    for(u32 i=0;i<4;++i)out[7+i]=get((void*)(clip+4*i));
+    out[11]=get((void*)0x6e0008);out[12]=get((void*)0x6cbb6c);
+    out[13]=get((void*)0x6a49b8);out[14]=get((void*)0x656618);
+    out[15]=get((void*)(receiver+4))-get((void*)receiver);
+    out[16]=!!get((void*)0x6de6e1);
+}
+static u32 queue_probe_final[2][3];
+static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
+    if(!queue_probe_mode || high || (regs[9]!=0x4fd4b0 && regs[9]!=0x4fd559))return;
+    if(generation<(queue_probe_mode==2?1u:QUEUE_PROBE_FIRST))return;
+    u32 thread=GetCurrentThreadId();
+    if(!queue_probe_owner)queue_probe_owner=thread;
+    if(queue_probe_owner!=thread || queue_probe_turn){++queue_probe_errors;return;}
+    if(queue_probe_mode!=2){
+        if(queue_probe_count==QUEUE_PROBE_TIMING_CAP)return;
+        queue_probe_turn=queue_probe_turns+queue_probe_count;
+        queue_probe_turn->generation[0]=generation;
+        queue_probe_turn->tick=get((void*)0x6c4830);
+        queue_probe_turn->sequence=get((void*)(0x6cbb78+0xfd62));
+        queue_probe_turn->caller=regs[9];
+        queue_probe_mark(PROBE_ENTER);
+        return;
+    }
+    if(queue_probe_capture || queue_probe_row_count || queue_probe_errors)return;
+    u32 receiver=regs[6];
+    if(!readable(receiver,24)){++queue_probe_errors;return;}
+    u32 count=get((void*)(receiver+8)),base=get((void*)receiver);
+    if(!count || count>QUEUE_PROBE_ROWS || count>get((void*)(receiver+12)) ||
+       !readable(base,count*36)){++queue_probe_errors;return;}
+    queue_probe_state_read(queue_probe_state[0],receiver);
+    for(u32 j=0;j<3;++j)queue_probe_final[0][j]=get((void*)(0x6e8db0+4*j));
+    for(u32 i=0;i<count;++i){
+        u32 row=base+i*36;
+        struct QueueProbeRow* out=queue_probe_rows+i;
+        u32 source=get((void*)(row+4));
+        out->depth=get((void*)row);out->source=queue_probe_source(source,1);
+        out->x=get((void*)(row+8));out->y=get((void*)(row+12));out->offsets=get((void*)(row+16));
+        out->kind=get((void*)(row+24));out->markers=get((void*)(row+28));out->tail=get((void*)(row+32));
+        if(source && readable(source,32)){
+            out->height=get((void*)(source+8));out->origin=get((void*)(source+16));
+            out->indexed=get((void*)(source+28))!=0xffffffffu;
+            if(out->kind==2){
+                u32 frame=source, frames=queue_probe_state[0][16]?4:2;
+                for(u32 j=1;j<frames;++j){
+                    u32 length=get((void*)frame);
+                    if(length<40 || length>1048576 || length>~0u-frame ||
+                       !readable(frame+length,32)){++queue_probe_errors;return;}
+                    frame+=length;
+                    out->packed_sources[j-1]=queue_probe_source(frame,1);
+                    if(get((void*)(frame+28))==0xffffffffu)out->packed_mask|=1u<<j;
+                }
+            }
+        } else if(out->kind<=34){++queue_probe_errors;return;}
+    }
+    queue_probe_receiver=receiver;queue_probe_backing=base;queue_probe_row_count=count;
+    queue_probe_capture=generation;
+}
+static void queue_probe_call(u32 tag,u32 caller,u32 address,u32 x,u32 y,u32 shade,u32 ordinal,
+        u32 ax,u32 record,const u32* clip) {
+    if(!queue_probe_capture || GetCurrentThreadId()!=queue_probe_owner)return;
+    if(queue_probe_call_count==QUEUE_PROBE_CALLS){++queue_probe_errors;return;}
+    struct QueueProbeCall* call=queue_probe_calls+queue_probe_call_count++;
+    *call=(struct QueueProbeCall){tag,caller,queue_probe_source(address,0),
+        x,y,shade,ordinal,ax,record,clip[0],clip[1],clip[2],clip[3]};
+}
+static void queue_probe_at_return(u32 receiver) {
+    queue_probe_mark(PROBE_RETURN);
+    if(!queue_probe_capture)return;
+    if(receiver!=queue_probe_receiver || !readable(receiver,24) ||
+       get((void*)receiver)!=queue_probe_backing ||
+       !readable(queue_probe_backing,queue_probe_row_count*36)){++queue_probe_errors;queue_probe_capture=0;return;}
+    queue_probe_state_read(queue_probe_state[1],receiver);
+    for(u32 j=0;j<3;++j)queue_probe_final[1][j]=get((void*)(0x6e8db0+4*j));
+    for(u32 i=0;i<queue_probe_row_count;++i){
+        u32 row=queue_probe_backing+i*36;
+        struct QueueProbeRow* out=queue_probe_rows+i;
+        out->after_y=get((void*)(row+12));out->after_markers=get((void*)(row+28));
+        out->changed=(out->depth!=get((void*)row))|
+                     ((out->source!=queue_probe_source(get((void*)(row+4)),0))<<1)|
+                     ((out->x!=get((void*)(row+8)))<<2)|
+                     ((out->offsets!=get((void*)(row+16)))<<3)|
+                     ((out->kind!=get((void*)(row+24)))<<4)|
+                     ((out->tail!=get((void*)(row+32)))<<5);
+    }
+}
+static u32 queue_probe_completed_capture;
+static void queue_probe_done(void) {
+    if(queue_probe_turn){
+        queue_probe_mark(PROBE_DONE);
+        ++queue_probe_count;
+        queue_probe_turn=0;
+    }
+    if(queue_probe_capture){
+        queue_probe_completed_capture=queue_probe_capture;
+        queue_probe_capture=0;
+    }
+}
+void canvas_queue_probe_close(void) {
+    if(!queue_probe_file)return;
+    u32 header[16]={0x4e4d4e4du,0x31305157u,3,queue_probe_mode,queue_probe_count,
+        queue_probe_row_count,queue_probe_call_count,queue_probe_errors,
+        (u32)queue_probe_frequency,(u32)(queue_probe_frequency>>32),
+        queue_probe_completed_capture,!!queue_probe_turn,queue_probe_source_count,
+        sizeof(struct QueueProbeTurn),sizeof(struct QueueProbeRow),sizeof(struct QueueProbeCall)};
+    const u32 footer[4]={0x4e4d4e4du,0x444e4551u,header[4],header[10]};
+    if(write(queue_probe_file,header,sizeof(header)) &&
+       write(queue_probe_file,queue_probe_turns,queue_probe_count*sizeof(*queue_probe_turns)) &&
+       write(queue_probe_file,queue_probe_state,sizeof(queue_probe_state)) &&
+       write(queue_probe_file,queue_probe_final,sizeof(queue_probe_final)) &&
+       write(queue_probe_file,queue_probe_rows,queue_probe_row_count*sizeof(*queue_probe_rows)) &&
+       write(queue_probe_file,queue_probe_calls,queue_probe_call_count*sizeof(*queue_probe_calls)))
+        write(queue_probe_file,footer,sizeof(footer));
+    CloseHandle(queue_probe_file);queue_probe_file=0;
+}
