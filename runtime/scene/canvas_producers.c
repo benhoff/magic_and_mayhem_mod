@@ -503,6 +503,7 @@ static void frame_enter(u32* registers,u32 tag){
  for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;return;}
  if(f.record)HeapFree(producer_heap(),0,f.record);fail(16,tag);canvas_producers_close();
 }
+static int continuous_packet_sse2;
 #include "world_queue_probe.h"
 #include "world_producer_bypass.c"
 #include "drawing_caller_state.h"
@@ -520,7 +521,7 @@ static void producer_source_region_end(void){
 #include "drawing_update_points.h"
 #include "whole_update_capture.h"
 #include "owned_initial_history.h"
-static int producer_enter_inner(u32* registers,u32 tag,u8* fx){
+static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProbeSample* terrain){
  u32 error=GetLastError();
  if(tag==10)font_trace_glyph(registers[6],registers[5],registers[10],registers[9],queue,sequence);
  if(tag==10 && glyph_live_active()){
@@ -574,7 +575,9 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx){
    }
    if(continuous_map)while(__sync_lock_test_and_set(&continuous_raster_lock,1))Sleep(0);
    struct Frame f={0};f.scratch=continuous_map!=0;u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
+   terrain_probe_mark(terrain,0);
    u8* data=request(&f);if(!data){fail(40,tag);ExitProcess(95);}
+   terrain_probe_mark(terrain,1);
    u32* r=(u32*)data;struct Surface* s=bound();
    if(r[2]!=MNM_PRODUCER_RASTER||(!raster_active()&&(r[14]||r[15]!=1||!r[17]))||!s||r[3]!=s->id){raster_release(data);fail(41,tag);ExitProcess(95);}
    if(!raster_active()){
@@ -613,6 +616,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx){
    r[1]=sequence+1;
    if(!batch_enabled&&!bypass_notify(r,hooks[tag].address)){raster_release(data);fail(42,tag);ExitProcess(95);}
    const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
+   terrain_probe_mark(terrain,2);
    emit(r,data+96,r[18]);
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}
    ++s->dirty;
@@ -624,16 +628,17 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx){
     queue_probe_call(tag,f.caller,probe_source,r[8],r[9],r[16],
        stack_frame?f.args[4]:f.args[2],registers[7]&0xffff,r[1],r+10);
    }
+   terrain_probe_mark(terrain,3);
    raster_release(data);SetLastError(error);return 1;
   }
   frame_enter(registers,tag);
  }
  SetLastError(error);return 0;
 }
-static int producer_enter_with_state(u32* registers,u32 tag,u8* fx){
- if(!caller_state_file)return producer_enter_inner(registers,tag,fx);
+static int producer_enter_with_state(u32* registers,u32 tag,u8* fx,struct TerrainProbeSample* terrain){
+ if(!caller_state_file)return producer_enter_inner(registers,tag,fx,terrain);
  const u32 incoming=GetLastError(),token=caller_state_begin(registers,tag,fx,incoming);
- SetLastError(incoming);const int handled=producer_enter_inner(registers,tag,fx);const u32 outgoing=GetLastError();
+ SetLastError(incoming);const int handled=producer_enter_inner(registers,tag,fx,terrain);const u32 outgoing=GetLastError();
  if(token&&handled){
   if(tag==10)caller_states[token-1].native_return=1;
   else caller_state_finish(token,MNM_CALLER_STATE_NATIVE,registers,fx,outgoing);
@@ -648,22 +653,26 @@ int producer_enter_observe(u32* registers,u32 tag,u8* fx){
   const int admitted=queue_probe_sample_enter(sample_mask);
   unsigned long long start=0,end=0;
   const int timed=admitted==2&&queue_probe_sample_clock(&start);
+  struct TerrainProbeSample terrain;
+  struct TerrainProbeSample* split=timed&&tag==16?&terrain:0;
+  if(split)split->observed=0;
   SetLastError(incoming);
-  const int handled=producer_enter_with_state(registers,tag,fx);
+  const int handled=producer_enter_with_state(registers,tag,fx,split);
   if(admitted){
    const u32 outgoing=GetLastError();
    if(timed&&queue_probe_sample_clock(&end))queue_probe_sample_leave(end,start,handled);
+   if(split)terrain_probe_finish(split);
    queue_probe_sample_depth=0;
    SetLastError(outgoing);
   }
   return handled;
  }
- if(queue_probe_mode!=3)return producer_enter_with_state(registers,tag,fx);
+ if(queue_probe_mode!=3)return producer_enter_with_state(registers,tag,fx,0);
  const u32 incoming=GetLastError();
  struct QueueProbeClock start;
  const int timed=queue_probe_adapter_begin(&start);
  SetLastError(incoming);
- const int handled=producer_enter_with_state(registers,tag,fx);
+ const int handled=producer_enter_with_state(registers,tag,fx,0);
  if(timed){const u32 outgoing=GetLastError();queue_probe_adapter_end(&start);SetLastError(outgoing);}
  return handled;
 }

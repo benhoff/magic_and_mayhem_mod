@@ -198111,6 +198111,68 @@
       ]
     },
     {
+      "id": "HOST.terrain-packet-publish",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Sampled terrain packet publishing and exact SSE2 source equality",
+      "scope": "Sampled No-CD resident callback intervals at 0x59603e for packet preparation, caller-state reconstruction and publication. Exact comparison on already owned source bytes, with a CPU-capability guarded wide loop and same scalar short-span fallback. Per-World diagnostic can balance both methods while preserving renderer protocol and original caller behavior. Production path automatically selects the comparator.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_packet_equal.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_queue_probe.h",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/scene/canvas_producers.c",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-packet-equal-test.c",
+        "tools/test-world-packet-equal.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tools/replay-world-queue.py",
+        "tools/world-queue-controller.py",
+        "tools/build-scene-observer.py",
+        "tools/navigation_performance.py",
+        "tools/navigation_baseline.py",
+        "tools/resident_capture.py",
+        "tools/inspect-canvas-producers.py",
+        "tests/rts-controls-freestanding32.h",
+        "tests/fixtures/world-reply-wake-route.json",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/world_raster_batch.c",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp",
+        "reconstruction/rendering/world_mutable_consumer.hpp"
+      ],
+      "evidence": [
+        "TPUB.paired-20261126",
+        "TPUB.equality-20261126",
+        "TPUB.replay-20261126",
+        "TPUB.combined-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The comparative engine CPU saving and 50 ms observations apply to the recorded hardware and saved battle.",
+        "Sampled phase durations are elapsed estimates that exclude surrounding traversal and assembly work.",
+        "Native rendering parity uses supplied raster AX and owned payloads, with scoped observed state. Independent original completed pixels and unobserved caller domains remain separate."
+      ]
+    },
+    {
       "id": "HOST.world-span-breakdown",
       "subsystem": "rendering",
       "kind": "native_policy",
@@ -453890,6 +453952,98 @@
       ]
     },
     {
+      "id": "TPUB.paired-20261126",
+      "kind": "live_observation",
+      "scope": "Private same-process 12-actor No-CD route with balanced scalar and SSE2 per-World observation at both sampling rates; comparative accepted-update CPU, deadline counts and sampled phase durations. Default signalled reply engaged.",
+      "record": "research/runtime/terrain-callback-paired-20261126.json",
+      "sha256": "ef7e381be4934f3923711aeb1152d9007946ca8e89079d74deba1bab83956f49",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPUB.equality-20261126",
+      "kind": "native_integration",
+      "scope": "Freestanding actual i386/FEX replay of the recorded first-World terrain packet comparison choices and guarded-byte tails. All source identity decisions match across the scalar and SSE2 functions.",
+      "record": "research/runtime/terrain-callback-equality-20261126.json",
+      "sha256": "5154a165f957997529c5e0087e355f2c6078805bfeeeb2dab91db962746ad374",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/input/packet_count",
+          "equals": 2258
+        }
+      ]
+    },
+    {
+      "id": "TPUB.combined-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh combined default-navigation saved-battle validation after independent command ownership integration. Same original route and retained host, exact scene writer, scalar/SSE2 interleaved update profiles.",
+      "record": "research/runtime/terrain-callback-combined-validation-20261126.json",
+      "sha256": "85c17ae69c41e84d3e677244bd0b95f821d9449094f9fd409e4e660fca4dd78c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPUB.replay-20261126",
+      "kind": "live_observation",
+      "scope": "Fresh default-path first World and retained scalar producer input. Whole in-order raster payload equality and normalized entry/exit, positions, AX and clip values with explicit separate tag-25 shades. Native CPU and software OpenGL agree on both complete planes.",
+      "record": "research/runtime/terrain-callback-replay-check-20261126.json",
+      "sha256": "7ca6f116bf06150647fbb17738f0ec61ea950f92277a1771cfe3e373f8d0596f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/ordered_packets",
+          "equals": 3732
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -493361,6 +493515,26 @@
       ]
     },
     {
+      "id": "rendering.terrain-packet-publish",
+      "level": "live_observation",
+      "scope": "Bounded saved-battle per-World selection of both comparators plus fresh default SSE2 capture and exact first-World replay witnesses.",
+      "behaviors": [
+        "HOST.terrain-packet-publish"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-packet-equal-test.c",
+        "tools/test-world-packet-equal.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TPUB.paired-20261126",
+        "TPUB.replay-20261126",
+        "TPUB.combined-20261126"
+      ]
+    },
+    {
       "id": "navigation.same-session-baseline",
       "level": "live_observation",
       "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
@@ -495605,8 +495779,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b3f5a4db8ad7c85ba325fa044362d27f89bea63e17a2a57416af3180f29189e2.json",
-    "sha256": "b3f5a4db8ad7c85ba325fa044362d27f89bea63e17a2a57416af3180f29189e2"
+    "path": "research/runtime/coverage/source-index-4df1ff7065e6350b4c533e5f773476959cf30b973769962f7abd0c9b3b943c69.json",
+    "sha256": "4df1ff7065e6350b4c533e5f773476959cf30b973769962f7abd0c9b3b943c69"
   },
   "evidence_applicability": [
     {
@@ -495651,7 +495825,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7d66a694071eba9e8326ca497d5c5dbde945e94170553353775f67286dd7ac4e.json",
-    "sha256": "7d66a694071eba9e8326ca497d5c5dbde945e94170553353775f67286dd7ac4e"
+    "path": "research/runtime/coverage/evidence-dependencies-6f90769eb9d682dd130bb1773565b235ff5c6f25b2e908825fa5833ab68f90ee.json",
+    "sha256": "6f90769eb9d682dd130bb1773565b235ff5c6f25b2e908825fa5833ab68f90ee"
   }
 }
