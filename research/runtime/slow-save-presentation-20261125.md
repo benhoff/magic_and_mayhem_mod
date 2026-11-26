@@ -109,3 +109,66 @@ receipt ID collision preserved identical byte pairs but different explanatory
 labels: the [manual resolution](slow-save-presentation-20261125/combined-receipt-resolution01.json)
 retains both original accepted bodies, keeps the exact master record canonical
 and adds an explicitly pending custody alias, with no execution credit.
+
+## Sprite-batch snapshot follow-up
+
+The two most recent completed incident sessions at review time had 24 distinct
+retained native World updates over 30 ms. Scene submission was the largest
+phase in 23. Generation 1060 in the later session spent 37.15 ms of 44.54 ms
+in scene submission, with 356 GL draws and 1,253,303 pixels copied into
+snapshots. The historical incident rows record an aggregate snapshot count.
+The caller breakdown below comes from the separate retained blue-effect replay.
+
+On the Apple M1, the replay attributed every scene snapshot pixel to a caller.
+Small-sprite batches accounted for 26,922,423 of 31,757,985 pixels across all
+64 Worlds (84.8%), including all 26,699,970 pixels in the first five. The
+small-colour rectangle path accounted for the remaining 4,835,562. The
+attribution counted pixels passed through the shared scratch snapshot operation
+and reconciled the caller totals against the scene counter for each World.
+
+The tile experiments grouped pixel chains into occupied tiles and took a tight
+snapshot of each tile's written extent. All RGB565 words matched. Each tile
+size took longer to submit Worlds 2–5 in its paired run. The unpartitioned
+batch used 1,013 GL draws and copied 19,107,126 pixels in those Worlds.
+
+| Tile pixels per side | Scene pixels copied in Worlds 2–5 | GL draws in Worlds 2–5 | Scene submission, baseline → tiled |
+| ---: | ---: | ---: | ---: |
+| 64 | 4,223,650 | 2,501 | 77.17 → 281.56 ms |
+| 128 | 3,974,562 | 2,065 | 81.31 → 216.96 ms |
+| 256 | 7,710,082 | 1,454 | 70.18 → 125.55 ms |
+
+The production change uses the renderer's existing OpenGL texture-barrier path
+for small-sprite chains. Each emitted fragment samples its own destination texel
+once and computes that texel's final word in operation order. The barrier orders
+preceding writes before the batch reads the attached texture. Software rasterizers
+and contexts without the capability use the rectangle snapshot. The separate
+small-colour rectangle entry point uses its existing snapshot.
+
+The initial llvmpipe trial with feedback enabled matched every word but took
+806.23 → 921.76 ms to submit Worlds 2–5. The final llvmpipe control confirms
+the software renderer uses the original snapshot counts and matches the pixels.
+[Initial software feedback trial](slow-save-presentation-20261125/sprite-snapshot-feedback01.json).
+
+Six paired M1 runs, evenly split between baseline-first and candidate-first,
+compared the existing rectangle snapshot to ordered feedback with sprite
+batching active on both sides. Each pair matched all 64 RGB565 frames word for
+word and matched the prior combined replay's hashes. The first five Worlds
+dropped from 26,699,970 scene snapshot pixels to zero with the same 1,350 GL
+draws. Across all 64 Worlds, scene snapshot pixels fell from 31,757,985 to
+4,835,562 and GL draws held at 5,300. The median summed scene submission for
+dense Worlds 2–5 fell from 81.94 to 66.08 ms, with each pair faster and a median
+paired reduction of 21.89 ms. World 1 is reported separately because it includes
+cold setup. The paired measurements for Worlds 6–64 were close.
+
+The M1 no-barrier control reproduced the snapshot counts and all pixel words.
+The llvmpipe replay, the serial sprite replay and the focused small-sprite,
+small-colour and scene fixtures also passed. The timing is CPU wall time spent
+in the scene submission phase and includes driver/scheduling waits. Diagnostic
+readbacks are outside timing. The result covers this retained source prefix and
+does not measure a new live campaign session.
+[Caller attribution, failed tile trials, paired measurements and source identities](slow-save-presentation-20261125/sprite-snapshot-feedback02.json).
+
+Run `small-sprite-capture-test FLAT_PREFIX ASSETS --snapshot-baseline` with the
+same verified inputs to reproduce the snapshot comparison. Add
+`--candidate-first` for reversed order. `MNM_WORLD_SPRITE_SNAPSHOT_BASELINE=1`
+enables the old sprite-batch snapshot path when the renderer is created.

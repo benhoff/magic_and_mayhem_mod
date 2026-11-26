@@ -346,6 +346,7 @@ struct GlBlitter::Impl {
     CopyImage copyImage=nullptr;
     using TextureBarrier=void(QOPENGLF_APIENTRYP)();
     TextureBarrier textureBarrier=nullptr;
+    const bool smallSpriteSnapshotBaseline=qEnvironmentVariableIntValue("MNM_WORLD_SPRITE_SNAPSHOT_BASELINE")==1;
     std::unique_ptr<QOpenGLShaderProgram> program,presentation,compositing,copying,importing,coordinateProgram,mappedWorldProgram,smallColour,keyedChain,blending;
     GLuint vao=0,fbo=0,scratch=0,copyBuffer=0,paletteBank=0,colourBuffer=0,colourOperations=0;
     int scratchWidth=0,scratchHeight=0;
@@ -403,6 +404,7 @@ struct GlBlitter::Impl {
     std::optional<std::array<std::uint16_t,256>> copyPalette,compositePalette;
     GLint maxTexture=0;
     Driver info;
+    bool softwareRasterizer=false;
     RenderStats counters;
     std::unordered_map<SurfaceId,Surface> surfaces;
     std::vector<std::weak_ptr<GpuFrame::Data>> frames;
@@ -440,6 +442,9 @@ struct GlBlitter::Impl {
         if(!gl.initializeOpenGLFunctions())throw std::runtime_error("OpenGL 3.3 functions are unavailable");
         const auto string=[this](GLenum which){const auto* value=gl.glGetString(which);return value?std::string(reinterpret_cast<const char*>(value)):std::string{};};
         info={string(GL_VENDOR),string(GL_RENDERER),string(GL_VERSION)};
+        const auto& name=info.renderer;
+        softwareRasterizer=name.find("llvmpipe")!=std::string::npos||name.find("softpipe")!=std::string::npos||
+            name.find("Software Rasterizer")!=std::string::npos||name.find("SWR")!=std::string::npos;
         const auto shader=[](const char* fragment,const char* vertex=vertexSource){
             auto result=std::make_unique<QOpenGLShaderProgram>();
             if(!result->addShaderFromSourceCode(QOpenGLShader::Vertex,vertex) ||
@@ -1284,13 +1289,13 @@ void GlBlitter::colourRect(SurfaceId destination,const Image& pixels,Rect source
     }catch(...){if(mask)destroy(mask);if(colour)destroy(colour);throw;}
 }
 void GlBlitter::smallColourRects(SurfaceId destination,const std::vector<SmallColourDraw>& writes){
-    smallColourRectBatch(destination,writes,512,__func__);
+    smallColourRectBatch(destination,writes,512,false,__func__);
 }
 void GlBlitter::smallSpriteRects(SurfaceId destination,const std::vector<SmallColourDraw>& writes){
     if(isolated_)throw std::invalid_argument("Small sprite batches require direct rendering");
-    smallColourRectBatch(destination,writes,4096,__func__);
+    smallColourRectBatch(destination,writes,4096,true,__func__);
 }
-void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<SmallColourDraw>& writes,std::size_t limit,const char* operation){
+void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<SmallColourDraw>& writes,std::size_t limit,bool allowFeedback,const char* operation){
     DiagnosticCall diagnostic(operation,{std::uint64_t(destination),std::uint64_t(writes.size())});
     if(writes.size()>limit)throw std::invalid_argument("Small colour write budget exceeded");
     // Validate the complete input before any pixel mutation, including the
@@ -1326,8 +1331,8 @@ void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<Sma
         p.smallColour=std::move(shader);
     }
     // These blends read only their own destination pixel. Partition into pixel
-    // chains, retaining the exact input order within each chain. Unlike a shared
-    // snapshot per nonoverlapping group, one snapshot now also handles overlaps.
+    // chains, retaining the exact input order within each chain. Each chain
+    // computes its final native word in one fragment, including overlaps.
     // The colour API retains512 writes; sprite expansion permits4096*4
     // pixels. No destination readback or colour folding.
     struct Operation {int pixel;GLuint packed;};
@@ -1346,10 +1351,15 @@ void GlBlitter::smallColourRectBatch(SurfaceId destination,const std::vector<Sma
         do{words.push_back(operations[i++].packed);}while(i<operations.size()&&operations[i].pixel==pixel);
         instances.push_back({pixel%dst.width,pixel/dst.width,GLint(first),GLint(i-first)});
     }
-    const auto frozen=p.snapshot(dst,area);p.damage(dst,area);p.setScissor(false);p.useProgram(p.smallColour->programId());
+    auto oldRegion=area;
+    // Sprite batches emit one fragment per destination pixel. Its whole chain
+    // reads that texel once, which permits ordered feedback on this canvas.
+    const bool feedback=allowFeedback&&!p.softwareRasterizer&&!p.smallSpriteSnapshotBaseline;
+    const auto frozen=p.blendInput(dst,oldRegion,feedback);
+    p.damage(dst,area);p.setScissor(false);p.useProgram(p.smallColour->programId());
     g.glActiveTexture(GL_TEXTURE2);g.glBindTexture(GL_TEXTURE_2D,frozen);
     g.glUniform1i(p.smallColour->uniformLocation("oldPixels"),2);
-    g.glUniform2i(p.smallColour->uniformLocation("oldOrigin"),area.left,area.top);
+    g.glUniform2i(p.smallColour->uniformLocation("oldOrigin"),oldRegion.left,oldRegion.top);
     g.glUniform2i(p.smallColour->uniformLocation("canvasSize"),dst.width,dst.height);
     g.glUniform1ui(p.smallColour->uniformLocation("blendMask"),rgb555?0x3defu:0x7befu);
     if(!p.colourBuffer)g.glGenBuffers(1,&p.colourBuffer);
@@ -1372,9 +1382,7 @@ bool GlBlitter::canBatchDestinationSamples() const {
     if(isolated_)return false;
     // Many short spans help the hardware driver but cost more than ordinary
     // sprites in software rasterizers. Preserve their established serial path.
-    const auto& name=impl_->info.renderer;
-    return name.find("llvmpipe")==std::string::npos&&name.find("softpipe")==std::string::npos&&
-           name.find("Software Rasterizer")==std::string::npos&&name.find("SWR")==std::string::npos;
+    return !impl_->softwareRasterizer;
 }
 void GlBlitter::sampleDestination(SurfaceId destination,const std::vector<DestinationSample>& spans){
     DiagnosticCall diagnostic(__func__,{std::uint64_t(destination),std::uint64_t(spans.size())});
