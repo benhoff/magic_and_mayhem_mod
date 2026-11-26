@@ -125,3 +125,53 @@ The independent queue and pacer probes supply the entered update windows needed
 for CPU outside the pacer. Elapsed World-to-World timing includes pacing and
 scheduling. CPU and wall metrics are reported separately. Sample means don't
 establish individual-call CPU tails, whole-game performance or a causal speedup.
+
+## PE32 source checksum
+
+The continuous producer scans the owned source bytes before publishing their
+slot. On PE32 with SSE4.2 it computes CRC-32C over three adjacent 2 KiB
+chunks at a time, then joins their states using the reflected Castagnoli
+recurrence. This lets independent CRC instructions overlap. The short tail
+uses the existing serial instructions. The same published digest, prefix
+identity and receiver validation apply. The portable fallback and x86-64 and
+ARM64 implementations keep their existing paths.
+
+The focused PE32 fixture compares the initial captured source, a synthetic
+4,842,819-byte payload, individual state-transform bits, unaligned starts
+and lengths spanning the first two lane boundaries with the portable
+recurrence. It times the old and new hardware loops in alternating order.
+To reproduce it with local evidence, run
+
+```sh
+python3 tools/test-world-queue-crc.py \
+  --archive research/runtime/world-queue-replay-live05-20261125-artifact-45.bin \
+  --output working/tests/world-queue-crc-controls \
+  --report research/runtime/world-queue-crc-controls-new.json
+```
+
+Live timing uses the shorter [signalled-reply fixture](../../tests/fixtures/world-reply-wake-route.json)
+and mode 1 with call stages. The three launches bind the same host, seed and
+scene inputs. The scene DLL changes only with the checksum header. The
+comparison uses the first common number of queue samples inside the two
+engine-clock markers. Accepted update cadence and CPU outside the pacer use
+the full marked windows.
+
+[Matched live results](world-queue-crc-comparison-20261126.json) cover 777
+queue samples per launch. Mean source size was 4.82–4.84 MB. Milliseconds
+are per World on the engine thread, except the last column.
+
+| Launch | Pack and checksum CPU | Walk and callback CPU | Whole queue CPU | Advancing Hz |
+| --- | ---: | ---: | ---: | ---: |
+| Opening serial control | 1.38 | 9.73 | 11.43 | 19.96 |
+| Parallel PE32 checksum | 0.72 | 10.14 | 11.22 | 19.58 |
+| Closing serial control | 1.74 | 10.68 | 12.84 | 19.00 |
+
+The scoped mean savings are 0.84 ms of CPU and 0.74 ms of elapsed time in
+packing and checksum. The controls differed substantially in full-frame
+cost and late updates. These runs establish the packing-stage gain on the
+recorded route. Whole-frame speedup and tail improvements remain unqualified.
+
+The [focused PE32 controls](world-queue-crc-controls-20261126.json) matched the
+portable CRC over 5,938,235 captured World-source bytes. The synthetic
+4.84 MB benchmark took 1.23 ms with the serial loop and 0.45 ms with three
+lanes. Both ARM64 dispatch controls and the five queue-probe tests passed.

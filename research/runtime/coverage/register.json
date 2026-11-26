@@ -198252,6 +198252,50 @@
         "Continuous route application, dynamic invalidation and new/lost target handling remain open.",
         "Normal play, unsupported actor profiles, cohort movement and crowd travel need separate qualification."
       ]
+    },
+    {
+      "id": "NP.world-pe32-crc32c-throughput",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Independent PE32 CRC-32C lanes for large World source blocks",
+      "scope": "The existing resident original World route uses longer PE32 inputs on SSE4.2 guests. Publish the same reflected Castagnoli CRC-32C and retain the existing request, prefix, reply and portable validation contracts. The scoped live controls isolate the new scene header SHA and test CPU through the source publication stage.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/world_continuous_checksum.h"
+      ],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "tests": [
+        "tests/world-continuous-crc-i386-test.c",
+        "tools/test-world-queue-crc.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_continuous.c",
+        "tools/build-scene-observer.py",
+        "tools/world_queue_probe.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WCRC.controls-20261126",
+        "WCRC.baseline-open-20261126",
+        "WCRC.parallel-20261126",
+        "WCRC.baseline-close-20261126",
+        "WCRC.comparison-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live timing covers one Wine/FEX host and an ordinary saved battle. Queue traversal and callback cost are outside the optimization. Broader tail and cadence improvements remain unqualified."
+      ]
     }
   ],
   "evidence": [
@@ -454112,6 +454156,112 @@
           "equals": 100
         }
       ]
+    },
+    {
+      "id": "WCRC.controls-20261126",
+      "kind": "native_integration",
+      "scope": "Focused Wine PE32 checksum equality with the portable oracle over the retained source, synthetic queue-size payload and lane/data boundaries. Includes alternating serial and parallel hardware timing.",
+      "record": "research/runtime/world-queue-crc-controls-20261126.json",
+      "sha256": "fdc0ffae1db01ab41e6d41a97ec4c0c809d241e004809a5779d07381238c4e85",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WCRC.baseline-open-20261126",
+      "kind": "live_observation",
+      "scope": "Opening saved-battle control on the prior serial PE32 CRC path with the default signalled World reply.",
+      "record": "research/runtime/world-queue-crc-baseline-open-20261126.json",
+      "sha256": "e734724cf9fa631f1690c9e14cff87e11921e7fc5cebc82c2cd8cbf33e10fcba",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WCRC.parallel-20261126",
+      "kind": "live_observation",
+      "scope": "Matched saved-battle launch with the three-lane PE32 CRC producer and default signalled World replies.",
+      "record": "research/runtime/world-queue-crc-parallel-20261126.json",
+      "sha256": "a2609b132c0a0659c1bd5b1616897818443b305d1bbcd033e49e0e743ed28332",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WCRC.baseline-close-20261126",
+      "kind": "live_observation",
+      "scope": "Closing saved-battle repeat on the same serial PE32 DLL as the opening control.",
+      "record": "research/runtime/world-queue-crc-baseline-close-20261126.json",
+      "sha256": "94295a9276ebfa4fc5d8d63a5d8a1057f3f6af12569714a4279868c005b5d8ad",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WCRC.comparison-20261126",
+      "kind": "live_observation",
+      "scope": "Exact PE32 build and launch binding and raw marked-queue clocks. Partitioned source packing and checksum savings on a single host and ordinary saved route.",
+      "record": "research/runtime/world-queue-crc-comparison-20261126.json",
+      "sha256": "1215e8e963e8b99b6c4267b085f27f9834c984455fab532fdcb40bf4d21949df",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/cpu_pack_improves_both",
+          "equals": true
+        },
+        {
+          "pointer": "/payload_sizes_within_2_percent",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -491497,6 +491647,27 @@
         "PDEAD.guarded-poll-load-20261126",
         "PDEAD.guarded-sleep-load-20261126"
       ]
+    },
+    {
+      "id": "rendering.world-pe32-checksum-ordinary",
+      "level": "live_observation",
+      "scope": "Exact captured source bytes and alternating PE32 microbenchmark. Original saved-battle timing in serial, parallel and serial order with the same pinned host and source inputs.",
+      "behaviors": [
+        "NP.world-pe32-crc32c-throughput"
+      ],
+      "tests": [
+        "tests/world-continuous-crc-i386-test.c",
+        "tools/test-world-queue-crc.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "WCRC.controls-20261126",
+        "WCRC.baseline-open-20261126",
+        "WCRC.parallel-20261126",
+        "WCRC.baseline-close-20261126",
+        "WCRC.comparison-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -493324,8 +493495,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-64892b78f019f9f03f4534d6225574fd23df807f4d979e1d55fe0ad0c69813bc.json",
-    "sha256": "64892b78f019f9f03f4534d6225574fd23df807f4d979e1d55fe0ad0c69813bc"
+    "path": "research/runtime/coverage/source-index-d0e1a2abdab6f06480747f4fdb2967658847b1971a058842c64d07fa5e41c1d0.json",
+    "sha256": "d0e1a2abdab6f06480747f4fdb2967658847b1971a058842c64d07fa5e41c1d0"
   },
   "evidence_applicability": [
     {
@@ -493370,7 +493541,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7c1ad642ee73818cfef7368101cba683ac5c796a8c16d5994df8f19eefcf0795.json",
-    "sha256": "7c1ad642ee73818cfef7368101cba683ac5c796a8c16d5994df8f19eefcf0795"
+    "path": "research/runtime/coverage/evidence-dependencies-822494e78109ebe2c55064abd757327a8264262c15f25e1fe1e0174129f268d1.json",
+    "sha256": "822494e78109ebe2c55064abd757327a8264262c15f25e1fe1e0174129f268d1"
   }
 }
