@@ -33522,3 +33522,27 @@ and 4, with 13 route-cursor resets and 3 next-footprint ally contacts in
 both arms. The pair keeps the sub-tile start difference and stationary
 comparison denominators visible. This adds a scoped descriptive observation
 of ordinary play. [Play comparison](combat-cohort-play-comparison.md)
+
+### Clearing a held creature from an approaching route (2026-11-26)
+
+A confirmed completed Move hold can yield to another group before impact. The
+adapter scans at most four contiguous points from the original mover route.
+Each step advances one horizontal cell in either axis and may change one Z
+layer. The first occupied footprint must name one current held, friendly, idle
+ally outside the group. An earlier ambiguous or unrelated occupant prevents
+this approach path.
+
+The sidestep stays on the blocker’s current layer and avoids the entire
+inspected prefix as well as the mover and cohort goals. Immediately before the
+original append, the adapter rechecks the route, earlier clear footprints,
+blocker occupancy and the hold. The cap on provider calls, attempts, and
+cooldown remains in force. Ordinary idle yielding keeps its ten-tick stability
+check.
+
+The temple replay recorded one original sidestep command for the zombie at (21,
+46, 4). It walked to (22, 46, 4) and settled before the crocodile reached (20,
+45, 4). The other zombie kept its held cell. The crocodile reached the
+inspected waypoint after 45 World updates in this replay and 50 in the matched
+baseline. This is one campaign crossing. Performance at scale, active player
+interruption and general passage recovery remain pending.
+[Route and movement evidence](crowd-blocker-analysis-20261126.json) · [Bounded tests](crowd-blocker-combined-20261126.json)

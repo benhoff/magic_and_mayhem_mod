@@ -103,26 +103,11 @@ static int crowd_configure(void) {
     if(n&&(n!=1||(active[0]!='0'&&active[0]!='1')))return 0;
     crowd_stream_input=n&&active[0]=='1';return 1;
 }
-/* At most20 footprint cells per actor. These are observed route-point
- * occupancy conflicts, not inferred deadlock or permission to move a peer. */
-static void crowd_contact(u32* row,u8* actor,u32 slot) {
+/* Scan at most 20 original footprint cells and certify a unique live token. */
+static void crowd_occupants(u32* row,u32 slot,MnmCrowdCell q,MnmCrowdCell d,u32 width,u32 height) {
     row[32]=3;row[37]=UINT32_MAX;
-    u32 cursor=get(actor+0x977),count=get(actor+0x97b);row[33]=cursor;
-    if(!count){row[32]=1;return;}
-    if(count>16||cursor>=count)return;
-    MnmCrowdCell q=crowd_cell(actor+0x97f+cursor*28),d;
-    copy(row+34,&q,12);
-    if(!crowd_map(&d)||!crowd_equal(d,crowd_last_request.dimensions)||
-       q.x<0||q.x>=d.x||q.y<0||q.y>=d.y||q.z<0||q.z>=d.z)return;
-    MnmCrowdCell from=crowd_cell(actor+8);
-    if(from.x<0||from.x>=d.x||from.y<0||from.y>=d.y||from.z<0||from.z>=d.z)return;
-    int dx=q.x-from.x,dy=q.y-from.y;if(dx<0)dx=-dx;if(dy<0)dy=-dy;
-    if(dx>d.x-dx)dx=d.x-dx;if(dy>d.y-dy)dy=d.y-dy;
-    if(dx>1||dy>1||q.z!=from.z||(!dx&&!dy)){row[32]=2;return;}
-    u8 parameters[22];if(!crowd_profile(actor,parameters))return;
-    u32 width=get(parameters+4),height=get(parameters),cells=get((void*)0x6c54dc);
     if(q.z+(int)height>d.z)return;
-    u32 found=UINT32_MAX;
+    u32 cells=get((void*)0x6c54dc),found=UINT32_MAX;
     for(u32 z=0;z<height;++z)for(u32 y=0;y<width;++y)for(u32 x=0;x<width;++x) {
         int cx=(q.x+(int)x)%d.x,cy=(q.y+(int)y)%d.y,cz=q.z+(int)z;
         u8* cell=(void*)(cells+12*(cx+cy*d.x+cz*d.x*d.y));
@@ -147,6 +132,25 @@ static void crowd_contact(u32* row,u8* actor,u32 slot) {
     row[32]=5;row[37]=found;row[38]=a->generation;row[39]=a->owner;
     row[40]=a->idle;row[41]=get(peer+0x5ec);copy(row+42,peer+8,12);
     row[45]=get(pp+4);row[46]=get(pp);
+}
+/* At most20 footprint cells per actor. These are observed route-point
+ * occupancy conflicts, not inferred deadlock or permission to move a peer. */
+static void crowd_contact(u32* row,u8* actor,u32 slot) {
+    row[32]=3;row[37]=UINT32_MAX;
+    u32 cursor=get(actor+0x977),count=get(actor+0x97b);row[33]=cursor;
+    if(!count){row[32]=1;return;}
+    if(count>16||cursor>=count)return;
+    MnmCrowdCell q=crowd_cell(actor+0x97f+cursor*28),d;
+    copy(row+34,&q,12);
+    if(!crowd_map(&d)||!crowd_equal(d,crowd_last_request.dimensions)||
+       q.x<0||q.x>=d.x||q.y<0||q.y>=d.y||q.z<0||q.z>=d.z)return;
+    MnmCrowdCell from=crowd_cell(actor+8);
+    if(from.x<0||from.x>=d.x||from.y<0||from.y>=d.y||from.z<0||from.z>=d.z)return;
+    int dx=q.x-from.x,dy=q.y-from.y;if(dx<0)dx=-dx;if(dy<0)dy=-dy;
+    if(dx>d.x-dx)dx=d.x-dx;if(dy>d.y-dy)dy=d.y-dy;
+    if(dx>1||dy>1||q.z!=from.z||(!dx&&!dy)){row[32]=2;return;}
+    u8 parameters[22];if(!crowd_profile(actor,parameters))return;
+    crowd_occupants(row,slot,q,d,get(parameters+4),get(parameters));
 }
 #include "hold.h"
 #include "yield.h"
@@ -226,6 +230,8 @@ static void crowd_sample(void) {
     if(tick>=crowd_last_sample&&tick-crowd_last_sample<5)return;
     crowd_last_sample=tick;
     u32 yield_seen=0;
+    int watch_holds=yield_enabled&&hold_has_arrivals(),approach_map_checked=0;
+    MnmCrowdCell approach_dimensions;
     for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_progress[i].order) {
         u32 slot=crowd_last_request.actors[i].slot,result=MNM_CROWD_IDENTITY_CHANGED;
         if(slot<snapshot.count&&snapshot.actors[slot].active&&snapshot.actors[slot].health>0&&
@@ -240,9 +246,13 @@ static void crowd_sample(void) {
             result=mnm_crowd_observe(crowd_progress+i,session,generations[slot],tick,
                 crowd_cell(p+20),crowd_cell(p+8),crowd_cell(p+0x96b));
         }
-        if(yield_enabled&&!yield_seen&&result==MNM_CROWD_QUIET){
-            u32 contact[CROWD_WORDS];yield_zero(contact,sizeof(contact));u8* p=(void*)(pool+slot*0xe4b);
-            crowd_contact(contact,p,slot);yield_seen=yield_consider(i,p,contact);
+        if(yield_enabled&&!yield_seen&&(result==MNM_CROWD_MOVED||result==MNM_CROWD_QUIET)){
+            u8* p=(void*)(pool+slot*0xe4b);
+            if(watch_holds)yield_seen=yield_held_approach(i,p,&approach_dimensions,&approach_map_checked);
+            if(!yield_seen&&result==MNM_CROWD_QUIET){
+                u32 contact[CROWD_WORDS];yield_zero(contact,sizeof(contact));
+                crowd_contact(contact,p,slot);yield_seen=yield_consider(i,p,contact,0,0,0);
+            }
         }
         crowd_log(2,i,result);
         if(result==MNM_CROWD_REPLACED||result==MNM_CROWD_IDENTITY_CHANGED||result==MNM_CROWD_ARRIVED)

@@ -25,7 +25,35 @@ static MnmIdleYieldPlan run(MnmIdleYieldState* s,MnmIdleYieldRequest* r){
 static MnmIdleYieldPlan settle(MnmIdleYieldState* s,MnmIdleYieldRequest* r){
     CHECK(!run(s,r).ready);r->tick+=5;CHECK(!run(s,r).ready);r->tick+=5;return run(s,r);
 }
+static void held_approach_tests(void){
+    for(unsigned fault=0;fault<7;++fault){
+        MnmIdleYieldState state={0};
+        MnmIdleYieldRequest r=fixture();
+        r.approach_count=4;r.blocked_step=2;
+        r.approach[0]=(MnmCrowdCell){5,6,3};
+        r.approach[1]=(MnmCrowdCell){6,6,2};
+        r.approach[2]=r.next=r.blocker.position=(MnmCrowdCell){7,6,2};
+        r.approach[3]=(MnmCrowdCell){8,6,3};
+        if(fault==1)r.approach_count++;
+        if(fault==2)r.approach[1].x=9;
+        if(fault==3)r.approach[0].z=5;
+        if(fault==4)r.blocked_step=4;
+        if(fault==5)r.approach[3].z=2147483647;
+        if(fault==6)r.blocker.position.y=9;
+        calls=0;
+        MnmIdleYieldPlan plan=run(&state,&r);
+        if(fault){CHECK(!plan.ready&&calls==0);continue;}
+        CHECK(plan.ready&&calls==1&&plan.goal.y==5&&plan.goal.z==2);
+        for(unsigned i=0;i<r.approach_count;++i)
+            CHECK(!mnm_crowd_overlap(plan.goal,1,2,r.approach[i],1,2,r.dimensions));
+        r.tick+=100;
+        CHECK(!run(&state,&r).ready&&calls==1);
+    }
+    calls=0;
+}
+
 int main(void){
+    held_approach_tests();
     MnmIdleYieldState s={0};MnmIdleYieldRequest r=fixture();MnmIdleYieldPlan p=settle(&s,&r);
     CHECK(p.ready&&calls==1&&p.goal.x==5&&p.goal.y==5&&s.attempts==1);
     r.tick+=100;CHECK(!run(&s,&r).ready&&calls==1); /* Same peer never moved twice per order. */

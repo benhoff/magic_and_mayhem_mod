@@ -11,6 +11,7 @@ _Static_assert(sizeof(CrowdHold)==64&&HOLD_MOVING==2,"hold entry slot layout");
 static CrowdHold crowd_holds[256] __asm__("mnm_hold_slots") __attribute__((used));
 static u32 hold_count,hold_overflow;
 static u32 hold_pending,hold_last_sample;
+static u32 hold_arrived_slots[8],hold_arrival_session;
 static u32 hold_rows[256][8];
 static const u8 hold_call_bytes[]={0xe8,0xa6,0x55,0,0,0x85,0xc0,0x74,0x09};
 static const u32 hold_original __asm__("mnm_hold_original") __attribute__((used))=0x51db30;
@@ -22,10 +23,21 @@ static void hold_record(u32 event,u32 slot,const CrowdHold* h) {
     r[5]=(u32)h->goal.x;r[6]=(u32)h->goal.y;r[7]=(u32)h->goal.z;
 }
 
+static void hold_disarm(u32 slot) {
+    crowd_holds[slot].state=0;
+    hold_arrived_slots[slot/32]&=~(1u<<(slot%32));
+}
+
+static int hold_has_arrivals(void) {
+    if(!hold_enabled||hold_arrival_session!=session)return 0;
+    for(u32 i=0;i<8;++i)if(hold_arrived_slots[i])return 1;
+    return 0;
+}
+
 static void hold_invalidate(u32 slot) {
     CrowdHold* h=crowd_holds+slot;
     if(h->state==HOLD_ARRIVED)hold_record(2,slot,h);
-    h->state=0;
+    hold_disarm(slot);
 }
 
 static void hold_command(const u8* command) {
@@ -47,6 +59,7 @@ static void hold_arm(const CrowdFrame* f,u32 index,MnmCrowdCell goal,u32 tick) {
     if(!hold_enabled||crowd_equal(a->position,goal))return;
     u32 type=snapshot.actors[a->slot].type;
     if(!type||type>=24)return;
+    hold_disarm(a->slot);
     crowd_holds[a->slot]=(CrowdHold){HOLD_PENDING,session,a->generation,f->request.order,
         tick,f->pool,f->owner,type,f->profiles[index],f->cells,f->terrain,
         a->width,a->height,goal};
@@ -96,15 +109,22 @@ static int hold_check(u32 slot,const u8* actor) {
        !crowd_equal(crowd_cell(actor+8),h->goal)||
        !crowd_equal(crowd_cell(actor+0x96b),h->goal)||
        !crowd_equal(crowd_cell(actor+0xbc3),h->goal)){
-        h->state=0;return 0;
+        hold_disarm(slot);return 0;
     }
     const u8* queue=(void*)get(actor+0x8f9);
     if(get(actor+0x5ec)!=1||get(actor+0xfc)||get(actor+0x906)!=UINT32_MAX||
        get(actor+0x64c)!=UINT32_MAX||get(actor+0x6a8)!=UINT32_MAX||
        !readable(queue,12)||get(queue+8)){
-        h->state=0;return 0;
+        hold_disarm(slot);return 0;
     }
-    if(h->state!=HOLD_ARRIVED){h->state=HOLD_ARRIVED;hold_record(1,slot,h);}
+    if(h->state!=HOLD_ARRIVED){
+        if(hold_arrival_session!=session){
+            for(u32 i=0;i<8;++i)hold_arrived_slots[i]=0;
+            hold_arrival_session=session;
+        }
+        hold_arrived_slots[slot/32]|=1u<<(slot%32);
+        h->state=HOLD_ARRIVED;hold_record(1,slot,h);
+    }
     return 1;
 }
 

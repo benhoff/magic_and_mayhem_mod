@@ -50,12 +50,36 @@ clock as passive GP samples;24..31 remain zero. Version1 has23..31 zero. The
 command prefix remains zero; this clock exists only in the diagnostic row. Trace failure does not change policy.
 A command append establishes neither delivery nor successful movement.
 
-Live movement validation is pending. The private campaign harness uses a cloned stopped Wine
+Live movement evidence is scoped to the held-blocker crossing below. The private campaign harness uses a cloned stopped Wine
 prefix, retained save copy and independent desktop. It never writes simulation
 memory or user saves. The baseline input-observer configuration exposed a shared
 mouse callback conflict and refused DLL initialization; the probe now runs those
 observers separately. No live navigation benefit is claimed from a loaded world
 or unverified input. Native host binary provenance is recorded independently.
+
+### Clearing a held creature from an approaching route
+
+A confirmed completed Move hold can yield to another group before impact. The
+adapter scans at most four contiguous points from the original mover route.
+Each step advances one horizontal cell in either axis and may change one Z
+layer. The first occupied footprint must name one current held, friendly, idle
+ally outside the group. An earlier ambiguous or unrelated occupant prevents
+this approach path.
+
+The sidestep stays on the blocker’s current layer and avoids the entire
+inspected prefix as well as the mover and cohort goals. Immediately before the
+original append, the adapter rechecks the route, earlier clear footprints,
+blocker occupancy and the hold. The cap on provider calls, attempts, and
+cooldown remains in force. Ordinary idle yielding keeps its ten-tick stability
+check.
+
+The temple replay recorded one original sidestep command for the zombie at (21,
+46, 4). It walked to (22, 46, 4) and settled before the crocodile reached (20,
+45, 4). The other zombie kept its held cell. The crocodile reached the
+inspected waypoint after 45 World updates in this replay and 50 in the matched
+baseline. This is one campaign crossing. Performance at scale, active player
+interruption and general passage recovery remain pending.
+[Route and movement evidence](crowd-blocker-analysis-20261126.json) · [Bounded tests](crowd-blocker-combined-20261126.json)
 
 ## Current checks and remaining limits
 

@@ -192982,7 +192982,8 @@
         "CROWD.completed-move-default-final-bounded-20261126",
         "CROWD.completed-move-default-rollout-review-20261126",
         "CROWD.hold-command-final-checked-20261126",
-        "CROWD.hold-command-final-crossing-20261126"
+        "CROWD.hold-command-final-crossing-20261126",
+        "CROWD.held-blocker-combined-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -193581,7 +193582,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded local sidestep policy for stable friendly idle contacts",
-      "scope": "Intentional policy over numeric toroidal actor snapshots. Stable unmoving mover/blocker identity and intent for10 ticks; radius2same-layer candidates exclude mover current,next,goal and up to32cohort goals. At most24provider calls, two attempts per cohort,40tick cooldown, one successful sidestep per blocker per cohort. No original algorithm equivalence, queue ownership, repeated pushing or home restoration.",
+      "scope": "Intentional policy over numeric toroidal actor snapshots. Ordinary idle yielding requires stable unmoving mover and blocker identity and intent for 10 ticks. A confirmed held blocker can use up to four contiguous original route steps, each horizontally adjacent with at most one Z layer of change. Same-layer sidestep candidates within radius two avoid the complete supplied prefix, mover start and goal, and up to 32 cohort goals. At most24provider calls, two attempts per cohort,40tick cooldown, one successful sidestep per blocker per cohort. No original algorithm equivalence, queue ownership, repeated pushing or home restoration.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -193663,7 +193664,8 @@
         "NAVACTIVE.controls01-20261125",
         "NAVACTIVE.controls02-20261125",
         "NAVPACE.combined-native-20261126",
-        "NAVPACE.combined-queue-native-20261126"
+        "NAVPACE.combined-queue-native-20261126",
+        "CROWD.held-blocker-combined-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -193678,7 +193680,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded idle-creature yield through original campaign command producer",
-      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Offline synthetic and authored-map original helpers/producer only; live benefit,movement completion,opposing traffic and gameplay equivalence pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Retained campaign observations demonstrate only sampled group placement/progress; yielding recovery and interruption by player orders remain unverified. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. With completed Move hold explicitly enabled, the first unique occupied step of the short original route prefix can certify an already held ally before contact. Route bytes, current hold eligibility, and the first original occupancy witness are checked again before append. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Synthetic and authored-map original helper and producer checks plus a bounded live held-blocker crossing. Wider recovery, active player interruption, opposing traffic and original gameplay equivalence remain pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Earlier campaign captures preserve separately scoped placement, progress and negative yielding outcomes. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -193841,7 +193843,11 @@
         "CROWD.completed-move-default-rollout-review-20261126",
         "CROWD.hold-command-final-checked-20261126",
         "CROWD.hold-command-final-crossing-20261126",
-        "CROWD.hold-command-review-20261126"
+        "CROWD.hold-command-review-20261126",
+        "CROWD.held-blocker-route-diagnostic-20261126",
+        "CROWD.held-blocker-combined-20261126",
+        "CROWD.held-blocker-approach-final-20261126",
+        "CROWD.held-blocker-analysis-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -198591,7 +198597,8 @@
         "CROWD.hold-command-diagnostic-20261126",
         "CROWD.hold-command-final-checked-20261126",
         "CROWD.hold-command-final-crossing-20261126",
-        "CROWD.hold-command-review-20261126"
+        "CROWD.hold-command-review-20261126",
+        "CROWD.held-blocker-analysis-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -456600,6 +456607,104 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.held-blocker-route-diagnostic-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/crowd-blocker-route-diagnostic-20261126.json",
+      "sha256": "f33287af8584ab950b77a051ee3cf4cfd83d145ae230adb82e341572cc0694bc",
+      "scope": "Original No-CD temple crossing with temporary read-only route and hold snapshots. A held friendly footprint intersects an upcoming original route point before contact. No yield was emitted in this baseline.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-combined-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/crowd-blocker-combined-20261126.json",
+      "sha256": "ef8f876b075ec2ed7197257f8fc8aede6da01f5c6788134a2c0e549069d83d6c",
+      "scope": "Exact native, sanitizer and i386 adapter checks including the original producer/helper paths. Cover slope-local prefixes, same-layer escapes, replaced route bytes, unknown occupancy, selected and queued actors and exact append/hold release.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.held-blocker-approach-final-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/crowd-blocker-approach-final-20261126.json",
+      "sha256": "401677fff429981a1c84d89893acede053293f0a8b0c6ba84491a2e4fc0a0fa2",
+      "scope": "Selection-mode original temple replay with both policies staged. Preserve complete command and original gameplay pose streams for the joined held-blocker witness.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-analysis-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/crowd-blocker-analysis-20261126.json",
+      "sha256": "35ec11c7a57f1ad6b53a460f8517bbbadad093addb3facec6f29c6f36cf09d71",
+      "scope": "Exact joined before/after crossing. Verified original producer append, only the addressed hold releases, original blocker walks to its side cell and settles before the mover passes. The other held creature stays.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/append/blocker",
+          "equals": 19
+        },
+        {
+          "pointer": "/append/mover",
+          "equals": 1
+        },
+        {
+          "pointer": "/walking/behavior",
+          "equals": 2
+        },
+        {
+          "pointer": "/settled/behavior",
+          "equals": 1
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "classifications": [],
@@ -493200,7 +493305,8 @@
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
         "CROWD.completed-move-default-final-bounded-20261126",
-        "CROWD.hold-command-final-checked-20261126"
+        "CROWD.hold-command-final-checked-20261126",
+        "CROWD.held-blocker-combined-20261126"
       ]
     },
     {
@@ -493344,7 +493450,7 @@
     {
       "id": "navigation.idle-yield-bounded",
       "level": "headless",
-      "scope": "Native sidestep bounds and stable contacts; actual i386 guarded adapter and original command producer on authored address space. No live benefit or delivery claim.",
+      "scope": "Native sidestep bounds, stable ordinary contacts, and held-blocker route prefix and refusal controls; actual i386 guarded adapter and original command producer on authored address space. No live benefit or delivery claim.",
       "behaviors": [
         "NP.crowd-idle-yield",
         "HOST.crowd-idle-yield"
@@ -493365,7 +493471,8 @@
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
         "CROWD.completed-move-default-final-bounded-20261126",
-        "CROWD.hold-command-final-checked-20261126"
+        "CROWD.hold-command-final-checked-20261126",
+        "CROWD.held-blocker-combined-20261126"
       ]
     },
     {
@@ -494230,6 +494337,22 @@
       ],
       "evidence": [
         "CCPLAY.paired-campaign-20261126"
+      ]
+    },
+    {
+      "id": "navigation.held-blocker-approach",
+      "level": "live_observation",
+      "scope": "Original private temple campaign golden crossing. Selected ground movers pass a previously held friendly footprint after the verified native ordinary command. Original poses show the blocker walking to its intended side cell before the mover reaches the blocked waypoint. The other completed hold remains in place. No army-scale, general traffic or active player-interruption claim.",
+      "behaviors": [
+        "HOST.crowd-idle-yield",
+        "HOST.crowd-completed-move-hold"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "CROWD.held-blocker-analysis-20261126"
       ]
     }
   ],
@@ -496058,8 +496181,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88.json",
-    "sha256": "cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88"
+    "path": "research/runtime/coverage/source-index-3dca77378a9233d915ae73f60192a4467d5f2fa9f253e641d64c6e6c26dbe6e3.json",
+    "sha256": "3dca77378a9233d915ae73f60192a4467d5f2fa9f253e641d64c6e6c26dbe6e3"
   },
   "evidence_applicability": [
     {
@@ -496104,7 +496227,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd.json",
-    "sha256": "fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd"
+    "path": "research/runtime/coverage/evidence-dependencies-b8d6875261d8cadddd3c631d5464a4dda1116b4630d73430fe25c86aa476049b.json",
+    "sha256": "b8d6875261d8cadddd3c631d5464a4dda1116b4630d73430fe25c86aa476049b"
   }
 }

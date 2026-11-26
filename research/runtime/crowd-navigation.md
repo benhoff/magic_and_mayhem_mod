@@ -129,6 +129,16 @@ are recorded separately. Rollout timing remains unqualified. Army-scale timing
 remains open.
 [Rollout analysis](hold-command-review-20261126.json)
 
+### Clearing a held creature from an approaching route
+
+The temple replay recorded one original sidestep command for the zombie at (21,
+46, 4). It walked to (22, 46, 4) and settled before the crocodile reached (20,
+45, 4). The other zombie kept its held cell. The crocodile reached the
+inspected waypoint after 45 World updates in this replay and 50 in the matched
+baseline. This is one campaign crossing. Performance at scale, active player
+interruption and general passage recovery remain pending.
+[Yield policy and replay](idle-yield.md#clearing-a-held-creature-from-an-approaching-route)
+
 ## Reusable policy and diagnostics
 
 `game/navigation/crowd_navigation.*` owns allocation and progress observation

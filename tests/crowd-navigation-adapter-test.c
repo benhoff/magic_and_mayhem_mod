@@ -90,6 +90,7 @@ static u32 click(unsigned shift,unsigned control,unsigned alt) {
 }
 static void tick_tests(void);
 static void yield_tests(void);
+static void held_approach_tests(void);
 static void hold_tests(void);
 static void hold_rapid_groups(void);
 static void performance_tests(void);
@@ -175,6 +176,7 @@ int main(void) {
     tick_tests();
     performance_tests();
     yield_tests();
+    held_approach_tests();
     hold_tests();
     hold_rapid_groups();
 #ifdef MNM_CROWD_ORIGINAL_HELPERS
@@ -394,6 +396,52 @@ static void yield_tests(void){
     CHECK(yield_records==64&&crowd_trace_size==bytes);yield_close();
     CHECK(crowd_trace_size==16+64*128+16&&memcmp(crowd_trace_bytes+16+64*128,"MNMEND01",8)==0);
     yield_trace_requested=yield_enabled=0;yield_activation_mode=crowd_activation_mode="";
+}
+
+static void held_approach_tests(void){
+    for(u32 fault=0;fault<8;++fault){
+#ifdef MNM_CROWD_ORIGINAL_HELPERS
+        if(fault==6)continue;
+#endif
+        yield_fixture();
+        hold_enabled=1;hold_count=0;
+        const MnmCrowdCell goal={4,2,2};
+        u8* blocker=actor(1);
+        copy(blocker+8,&goal,12);copy(blocker+0x96b,&goal,12);copy(blocker+0xbc3,&goal,12);
+        put(blocker+20,4*32);
+        CrowdHold* h=crowd_holds+1;
+        *h=(CrowdHold){.state=HOLD_MOVING,.session=session,.generation=generations[1],
+            .order=301,.tick=100,.pool=get((void*)0x6def58),.owner=0,.type=14,
+            .profile=get(blocker+0xac),.cells=get((void*)0x6c54dc),
+            .terrain=get((void*)0x65660c),.width=1,.height=2,.goal=goal};
+        CHECK(hold_check(1,blocker)&&hold_has_arrivals());
+        u8* prior=(void*)(0x7a0000+12*(3+2*16+2*256));
+        u8* occupied=prior+12;
+        prior[10]=0;occupied[10]=1;put16(occupied+4,1);
+        u8* mover=actor(0);
+        MnmCrowdCell route[]={{3,2,3},{4,2,2},{5,2,3}};
+        put(mover+0x97b,3);
+        for(u32 i=0;i<3;++i)copy(mover+0x97f+i*28,route+i,12);
+        if(fault==1)hold_disarm(1);
+        if(fault==2)put(blocker+0x68,1);
+        if(fault==3)put(mover+0x97f,7);
+        if(fault==4)put(blocker+0xbc3,5);
+        if(fault==5){u8* blocked=prior+12*256;blocked[10]=1;put16(blocked+4,250);}
+        if(fault==7)put((void*)0x762008,1);
+        if(fault==6)batch_mode=16; /* The original helper peer changes the route. */
+        jump_peer(0x537bd0,&yield_command_entry);
+        u32 before=get((void*)0x776010);
+        tick(105);
+        CHECK(get((void*)0x776010)==before+(fault==0));
+        if(!fault){
+            const u8* command=(void*)(get((void*)0x775008)-21);
+            CHECK(command[12]==1&&get(command+4)==5&&word16(command+13)==4&&word16(command+15)!=2);
+            CHECK(!hold_has_arrivals()&&!h->state&&hold_count==2&&hold_rows[1][0]==2);
+            tick(110);
+            CHECK(get((void*)0x776010)==before+1);
+        }
+        hold_disarm(1);hold_enabled=0;yield_enabled=0;batch_mode=0;
+    }
 }
 
 extern void nav_perf_fixture_original(void),nav_perf_fixture_invoke(void*,void*);

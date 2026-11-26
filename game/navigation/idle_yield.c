@@ -3,10 +3,23 @@ static int equal(MnmCrowdCell a,MnmCrowdCell b){return a.x==b.x&&a.y==b.y&&a.z==
 static int valid(MnmCrowdActor a,MnmCrowdCell d){
     return a.slot<256&&a.generation&&a.width>=1&&a.width<=2&&a.height>=1&&a.height<=5&&
         a.position.x>=0&&a.position.x<d.x&&a.position.y>=0&&a.position.y<d.y&&
-        a.position.z>=0&&a.position.z+(int)a.height<=d.z;
+        a.position.z>=0&&a.position.z<d.z&&a.position.z+(int)a.height<=d.z;
 }
 static int overlap(MnmCrowdCell p,MnmCrowdActor a,MnmCrowdActor b,MnmCrowdCell d){
     return mnm_crowd_overlap(p,a.width,a.height,b.position,b.width,b.height,d);
+}
+static int local_delta(int a,int b,int size){
+    int d=a-b;
+    if(d>size/2)d-=size;
+    if(d< -size/2)d+=size;
+    return d;
+}
+int mnm_idle_yield_step(MnmCrowdCell from,MnmCrowdCell to,MnmCrowdCell d){
+    if(d.x<4||d.x>256||d.y<4||d.y>256||d.z<2||d.z>32||
+       from.x<0||from.x>=d.x||from.y<0||from.y>=d.y||from.z<0||from.z>=d.z||
+       to.x<0||to.x>=d.x||to.y<0||to.y>=d.y||to.z<0||to.z>=d.z)return 0;
+    int dx=local_delta(to.x,from.x,d.x),dy=local_delta(to.y,from.y,d.y),dz=to.z-from.z;
+    return dx>=-1&&dx<=1&&dy>=-1&&dy<=1&&(dx||dy)&&dz>=-1&&dz<=1;
 }
 void mnm_idle_yield_plan(MnmIdleYieldState* s,const MnmIdleYieldRequest* r,
                           MnmCrowdAdmit admit,void* context,MnmIdleYieldPlan* p){
@@ -27,22 +40,33 @@ void mnm_idle_yield_plan(MnmIdleYieldState* s,const MnmIdleYieldRequest* r,
     MnmCrowdActor next=r->mover;next.position=r->next;
     MnmCrowdActor goal=r->mover;goal.position=r->mover.original_goal;
     if(!valid(next,d)||!valid(goal,d)||!overlap(r->next,r->mover,r->blocker,d)||
-       r->next.z!=r->mover.position.z){s->watching=0;return;}
-    int dx=r->next.x-r->mover.position.x,dy=r->next.y-r->mover.position.y;
-    if(dx>d.x/2)dx-=d.x;if(dx< -d.x/2)dx+=d.x;
-    if(dy>d.y/2)dy-=d.y;if(dy< -d.y/2)dy+=d.y;
-    if(dx< -1||dx>1||dy< -1||dy>1||(!dx&&!dy)){s->watching=0;return;}
-    if(!s->watching||s->mover!=r->mover.slot||s->mover_generation!=r->mover.generation||
-       s->blocker!=r->blocker.slot||s->blocker_generation!=r->blocker.generation||
-       s->intent!=r->intent||!equal(s->mover_fine,r->mover_fine)||
-       !equal(s->blocker_fine,r->blocker_fine)||!equal(s->next,r->next)||
-       !equal(s->goal,r->mover.original_goal)||!equal(s->dimensions,d)){
-        s->watching=1;s->since=r->tick;s->mover=r->mover.slot;s->mover_generation=r->mover.generation;
-        s->blocker=r->blocker.slot;s->blocker_generation=r->blocker.generation;s->intent=r->intent;
-        s->mover_fine=r->mover_fine;s->blocker_fine=r->blocker_fine;
-        s->next=r->next;s->goal=r->mover.original_goal;s->dimensions=d;return;
+       r->approach_count>MNM_YIELD_ROUTE_PREFIX){s->watching=0;return;}
+    MnmCrowdCell from=r->mover.position;
+    if(r->approach_count){
+        if(r->blocked_step>=r->approach_count||!equal(r->next,r->approach[r->blocked_step])||
+           overlap(r->mover.position,r->mover,r->blocker,d)){s->watching=0;return;}
+        MnmCrowdActor step=r->mover;
+        for(uint32_t i=0;i<r->approach_count;++i){
+            step.position=r->approach[i];
+            if(!valid(step,d)||!mnm_idle_yield_step(from,step.position,d)){s->watching=0;return;}
+            from=step.position;
+        }
+        from=r->blocked_step?r->approach[r->blocked_step-1]:r->mover.position;
+    }else{
+        if(r->next.z!=from.z||!mnm_idle_yield_step(from,r->next,d)){s->watching=0;return;}
+        if(!s->watching||s->mover!=r->mover.slot||s->mover_generation!=r->mover.generation||
+           s->blocker!=r->blocker.slot||s->blocker_generation!=r->blocker.generation||
+           s->intent!=r->intent||!equal(s->mover_fine,r->mover_fine)||
+           !equal(s->blocker_fine,r->blocker_fine)||!equal(s->next,r->next)||
+           !equal(s->goal,r->mover.original_goal)||!equal(s->dimensions,d)){
+            s->watching=1;s->since=r->tick;s->mover=r->mover.slot;s->mover_generation=r->mover.generation;
+            s->blocker=r->blocker.slot;s->blocker_generation=r->blocker.generation;s->intent=r->intent;
+            s->mover_fine=r->mover_fine;s->blocker_fine=r->blocker_fine;
+            s->next=r->next;s->goal=r->mover.original_goal;s->dimensions=d;return;
+        }
+        if(r->tick==previous||r->tick-s->since<10)return;
     }
-    if(r->tick==previous||r->tick-s->since<10)return;
+    int dx=local_delta(r->next.x,from.x,d.x),dy=local_delta(r->next.y,from.y,d.y);
     MnmCrowdCell tried[MNM_YIELD_MAX_PROBES];uint32_t count=0;
     /* Two-cell square, preferring steps perpendicular to the observed route.
      * Width-two actors can clear an adjacent footprint in the second ring. */
@@ -56,6 +80,12 @@ void mnm_idle_yield_plan(MnmIdleYieldState* s,const MnmIdleYieldRequest* r,
         if(i<count||equal(q,r->blocker.position))continue;
         tried[count++]=q;
         if(overlap(q,r->blocker,r->mover,d)||overlap(q,r->blocker,next,d)||overlap(q,r->blocker,goal,d))continue;
+        for(i=0;i<r->approach_count;++i){
+            MnmCrowdActor step=r->mover;
+            step.position=r->approach[i];
+            if(overlap(q,r->blocker,step,d))break;
+        }
+        if(i<r->approach_count)continue;
         for(i=0;i<r->forbidden_count;++i)if(overlap(q,r->blocker,r->forbidden[i],d))break;
         if(i<r->forbidden_count)continue;
         ++p->probes;int ok=admit(context,0,q);if(ok<0)goto exhausted;if(!ok)continue;

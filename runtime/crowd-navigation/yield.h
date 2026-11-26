@@ -90,20 +90,48 @@ static int yield_submit(u32 slot,MnmCrowdCell q) {
     else if(nav_perf_file)++nav_perf_calls[3];
     return ok;
 }
-static int yield_consider(u32 index,u8* mover,const u32* contact) {
+static int yield_held_blocker(u32 slot,u32 pool) {
+    return hold_enabled&&crowd_holds[slot].state==HOLD_ARRIVED&&
+           hold_check(slot,(const u8*)(pool+slot*0xe4b));
+}
+
+static int yield_route_unchanged(const u8* mover,const MnmIdleYieldRequest* r,u32 cursor) {
+    u32 count=get(mover+0x97b),now=get(mover+0x977);
+    if(count>16||now>=count)return 0;
+    if(!r->approach_count)return crowd_equal(crowd_cell(mover+0x97f+now*28),r->next);
+    if(now!=cursor||r->approach_count>count-now)return 0;
+    for(u32 i=0;i<r->approach_count;++i)
+        if(!crowd_equal(crowd_cell(mover+0x97f+(now+i)*28),r->approach[i]))return 0;
+    for(u32 i=0;i<=r->blocked_step;++i){
+        u32 contact[CROWD_WORDS];
+        crowd_occupants(contact,r->mover.slot,r->approach[i],r->dimensions,r->mover.width,r->mover.height);
+        if(i<r->blocked_step&&contact[32]!=4)return 0;
+        if(i==r->blocked_step&&(contact[32]!=5||contact[37]!=r->blocker.slot))return 0;
+    }
+    return 1;
+}
+
+static int yield_consider(u32 index,u8* mover,const u32* contact,
+                          const MnmCrowdCell* approach,u32 count,u32 blocked) {
     if(!yield_enabled||contact[32]!=5||contact[39]!=snapshot.owner)return 0;
     u32 slot=contact[37],tick=get((void*)0x6c4830);
     if(!yield_idle(slot)||tick<yield_intent_tick[slot]||tick-yield_intent_tick[slot]<10)return 0;
+    if(count&&yield_state.session==session&&yield_state.order==crowd_last_request.order&&
+       tick>=yield_state.tick&&(yield_state.used[slot/32]&(1u<<(slot%32))))return 0;
     for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_last_request.actors[i].slot==slot)return 0;
     if(get(mover+0x5ec)!=2)return 0;
     u8* blocker=(void*)(get((void*)0x6def58)+slot*0xe4b);
     u32 pool=get((void*)0x6def58),profile=get(blocker+0xac),mover_profile=get(mover+0xac);
+    u32 cursor=get(mover+0x977);
+    if(count&&!yield_held_blocker(slot,pool))return 0;
     YieldProvider provider={0};provider.slot=slot;provider.from=crowd_cell(blocker+8);
     if(!crowd_profile(blocker,provider.parameters))return 0;
     MnmIdleYieldRequest r;yield_zero(&r,sizeof(r));r.session=session;r.order=crowd_last_request.order;r.tick=tick;
     r.eligible=1;r.intent=yield_intent[slot]^yield_global_intent;r.dimensions=crowd_last_request.dimensions;
     r.mover=crowd_last_request.actors[index];r.mover.position=crowd_cell(mover+8);
-    r.mover.original_goal=crowd_last_plan.goals[index];r.next=crowd_cell(mover+0x97f+get(mover+0x977)*28);
+    r.mover.original_goal=crowd_last_plan.goals[index];r.next=crowd_cell((const u8*)(contact+34));
+    r.approach_count=count;r.blocked_step=blocked;
+    for(u32 i=0;i<count;++i)r.approach[i]=approach[i];
     r.blocker=(MnmCrowdActor){slot,generations[slot],get(provider.parameters+4),get(provider.parameters),provider.from,provider.from};
     r.mover_fine=crowd_cell(mover+20);r.blocker_fine=crowd_cell(blocker+20);
     r.forbidden_count=crowd_last_request.count;
@@ -123,11 +151,11 @@ static int yield_consider(u32 index,u8* mover,const u32* contact) {
            !crowd_equal(dimensions,r.dimensions)||get(blocker+0xac)!=profile||
            get(mover+0xac)!=mover_profile||generations[r.mover.slot]!=r.mover.generation||
            !crowd_equal(crowd_cell(mover+20),r.mover_fine)||
-           !crowd_equal(crowd_cell(mover+8),r.mover.position)||get(mover+0x97b)>16||
-           get(mover+0x977)>=get(mover+0x97b)||
-           !crowd_equal(crowd_cell(mover+0x97f+get(mover+0x977)*28),r.next)||
+           !crowd_equal(crowd_cell(mover+8),r.mover.position)||
+           !yield_route_unchanged(mover,&r,cursor)||
            !crowd_equal(crowd_cell(mover+0x96b),r.mover.original_goal)||get(mover+0x5ec)!=2||
            !yield_idle(slot)||generations[slot]!=r.blocker.generation||
+           (count&&!yield_held_blocker(slot,pool))||
            (yield_intent[slot]^yield_global_intent)!=r.intent||!crowd_profile(blocker,parameters)||
            !crowd_equal(crowd_cell(blocker+8),provider.from)||
            !crowd_equal(crowd_cell(blocker+20),r.blocker_fine))return 1;
@@ -138,4 +166,35 @@ static int yield_consider(u32 index,u8* mover,const u32* contact) {
     }
     if(!plan.ready&&candidate.attempts!=yield_state.attempts)yield_log(3,&r,&plan,candidate.attempts);
     copy(&yield_state,&candidate,sizeof(candidate));return 1;
+}
+
+
+/* Only an already held ally can step aside for an approaching group. A
+ * different or ambiguous occupant ends the scan at the first blocked point. */
+static int yield_held_approach(u32 index,u8* mover,MnmCrowdCell* dimensions,int* map_checked) {
+    if(get(mover+0x5ec)!=2)return 0;
+    u32 cursor=get(mover+0x977),count=get(mover+0x97b);
+    if(count>16||cursor>=count)return 0;
+    if(!*map_checked)
+        *map_checked=crowd_map(dimensions)&&crowd_equal(*dimensions,crowd_last_request.dimensions)?1:-1;
+    if(*map_checked<0)return 0;
+    const MnmCrowdCell d=*dimensions;
+    const MnmCrowdActor* actor=crowd_last_request.actors+index;
+    MnmCrowdCell points[MNM_YIELD_ROUTE_PREFIX],from=crowd_cell(mover+8);
+    u32 length=0;
+    while(length<MNM_YIELD_ROUTE_PREFIX&&cursor+length<count){
+        MnmCrowdCell next=crowd_cell(mover+0x97f+(cursor+length)*28);
+        if(!mnm_idle_yield_step(from,next,d)||next.z+(int)actor->height>d.z)break;
+        points[length++]=next;
+        from=next;
+    }
+    for(u32 i=0;i<length;++i){
+        u32 contact[CROWD_WORDS];
+        crowd_occupants(contact,actor->slot,points[i],d,actor->width,actor->height);
+        if(contact[32]==4)continue;
+        if(contact[32]!=5)return 0;
+        copy(contact+34,points+i,12);
+        return yield_consider(index,mover,contact,points,length,i);
+    }
+    return 0;
 }
