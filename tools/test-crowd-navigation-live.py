@@ -32,6 +32,30 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def completed_move_trace(raw):
+    header = struct.Struct('<8sII')
+    if len(raw) < 32 or header.unpack_from(raw) != (b'MNMHOLD1', 1, 32):
+        raise ValueError('Invalid completed Move hold header')
+    tag, count, overflow = header.unpack_from(raw, len(raw)-16)
+    if tag != b'MNMEND01' or overflow or count > 256 or len(raw) != 32+32*count:
+        raise ValueError('Incomplete or overflowing completed Move hold trace')
+    events = []
+    active = set()
+    for event, session, order, tick, slot, x, y, z in struct.iter_unpack('<8I', raw[16:-16]):
+        identity = (session, order, slot, x, y, z)
+        if not session or not order or slot >= 256 or max(x,y,z) > 65535:
+            raise ValueError('Invalid completed Move identity')
+        if event == 1 and identity not in active:
+            active.add(identity)
+        elif event == 2 and identity in active:
+            active.remove(identity)
+        else:
+            raise ValueError('Unexpected completed Move hold event')
+        events.append(dict(event='hold' if event == 1 else 'command', session=session,
+                           order=order, tick=tick, slot=slot, goal=[x,y,z]))
+    return events
+
+
 def private_display_number(output):
     """Keep this diagnostic out of the concurrent low-number display pool."""
     digest = hashlib.sha256(os.fsencode(output)).digest()
@@ -43,11 +67,12 @@ def private_display_number(output):
     raise RuntimeError('No free private diagnostic display number')
 
 
-def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False):
+def probe_environment(root, main_root, save, yielding, navigation=True, profiling=False, holding=False):
     """Pin both arms independently of public defaults and inherited options."""
     return dict(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',
         MNM_NAV_PERFORMANCE=str(profiling)if profiling in ('control','stages')else '1' if profiling else '0',
         MNM_CROWD_NAVIGATION='1' if navigation else '0',MNM_CROWD_YIELD='1' if yielding else '0',
+        MNM_CROWD_HOLD_MOVE='1' if holding else '0',
         MNM_CROWD_TRACE_INPUT='0' if profiling else '1',
         MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',
         MNM_WORLD_IMAGE_REUSE='1',MNM_WORLD_FIRST_SEAL_BASELINE='1',MNM_MENU_DIRECTPLAY_DX6='1',
@@ -137,6 +162,7 @@ def main():
     p.add_argument('--report', type=Path, required=True)
     p.add_argument('--seconds', type=int, default=600)
     p.add_argument('--yielding', action='store_true')
+    p.add_argument('--hold-completed-move', action='store_true')
     p.add_argument('--seed-save',type=Path,help='Previously prepared private .sav with .mnm/.mnt companions under this checkout working/')
     p.add_argument('--shell',type=Path,help='Exact owned host binary to copy and retain instead of the main checkout build')
     p.add_argument('--prefix-template',type=Path,help='Stopped verified prefix template inside this checkout working/')
@@ -185,6 +211,8 @@ def main():
         a.profile=True
     profiling='stages'if a.profile_stages else 'control' if a.profile_control else a.profile
     navigation=a.arm!='original'
+    if a.hold_completed_move and (not navigation or a.profile or not a.controller):
+        p.error('Completed Move hold requires crowd navigation and an unprofiled controller')
     out=a.output.resolve();main_root=a.main_root.resolve()
     template=(a.prefix_template.resolve() if a.prefix_template is not None else
               main_root/'working/worktrees/native-player-launch-20261111/working/native-player/wineprefix')
@@ -200,6 +228,8 @@ def main():
         'tools/run-native-owned.py','tools/native_output_owner.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
+    if a.hold_completed_move:
+        paths.update(('runtime/crowd-navigation/hold.h', 'tools/rts_controls_launch.py'))
     if a.world_queue_probe:
         paths.update(('tools/world_queue_probe.py', 'tools/build-scene-observer.py',
                       'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
@@ -228,7 +258,7 @@ def main():
         scope='Private live loaded campaign input/progress probe. No simulation writes by the driver. '
               'Only actual recorded scenarios count; no host-source, whole-game graphics, timing, '
               'causal blocker, original-equivalence or broad live integration claim.',
-        simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,
+        simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,holding=a.hold_completed_move,
         movement_recovery_verified=False,presentation='independent',actions=[])
     db=sqlite3.connect(out/'control.sqlite3',timeout=10)
     db.executescript('CREATE TABLE commands(id INTEGER PRIMARY KEY,kind TEXT,payload TEXT,done INTEGER DEFAULT 0,result TEXT);'
@@ -299,7 +329,7 @@ def main():
         host_record=a.report.as_posix().removesuffix('.json')+'-host.bin'
         if write_report(ROOT,host_record,binary.read_bytes())!=host_hash:raise ValueError('Host binary copy changed')
         report['host_binary']=dict(path=str(source_binary),launched_path=str(binary),sha256=host_hash,record=host_record,source_build_equivalence_claim=False)
-        activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling)
+        activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling,a.hold_completed_move)
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pacer_deadline:
@@ -400,8 +430,8 @@ raise SystemExit(owned.main())
                 metadata=session/'manifest.json'
                 if metadata.exists() and 'staged_activation' not in report:
                     staged=json.loads(metadata.read_text())
-                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','navigation_performance','navigation_performance_control','navigation_performance_stages')}
-                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('navigation_performance',False) is not a.profile or staged.get('navigation_performance_control',False) is not a.profile_control or staged.get('navigation_performance_stages',False) is not a.profile_stages:
+                    report['staged_activation']={key:staged.get(key) for key in ('rts_controls','rts_controls_mode','crowd_navigation','crowd_yield','crowd_hold_move','navigation_performance','navigation_performance_control','navigation_performance_stages')}
+                    if staged.get('crowd_navigation') is not navigation or staged.get('crowd_yield') is not a.yielding or staged.get('crowd_hold_move',False) is not a.hold_completed_move or staged.get('navigation_performance',False) is not a.profile or staged.get('navigation_performance_control',False) is not a.profile_control or staged.get('navigation_performance_stages',False) is not a.profile_stages:
                         raise ValueError('Staged navigation activation differs from the requested arm')
                     state('activation',report['staged_activation'])
                 ch=session/'channel.bin'
@@ -473,6 +503,7 @@ raise SystemExit(owned.main())
                 while time.monotonic()<deadline:
                     expected=[]
                     if navigation:expected.append(('crowd-navigation.bin',16,b'MNMEND02'))
+                    if a.hold_completed_move:expected.append(('crowd-hold.bin',16,b'MNMEND01'))
                     if a.yielding:expected.append(('crowd-yield.bin',16,b'MNMEND01'))
                     if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
@@ -513,6 +544,12 @@ raise SystemExit(owned.main())
                 report['observation_success']=bool(trace['plan_results']and trace['observations'])and report.get('original_unchanged',False)and report['sources_stable']
                 report['success']=report['observation_success'] and not report.get('error')
             except ValueError as e:report['trace_error']=str(e)
+        if a.hold_completed_move:
+            try:
+                report['hold_events']=completed_move_trace((session/'crowd-hold.bin').read_bytes()) if session else []
+                report['success'] &= bool(report['hold_events']) and report.get('controller_exit')==0
+            except (OSError,ValueError) as e:
+                report['hold_trace_error']=str(e);report['success']=False
         if session and(session/'crowd-yield.bin').exists():
             try:
                 from crowd_yield_trace import inspect as inspect_yield
@@ -604,7 +641,7 @@ raise SystemExit(owned.main())
             if wake:inputs.append(wake_file)
             if a.reply_wake=='poll' and wake:
                 report.update(success=False,error='Polling opt-out created a reply notification sidecar')
-            inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
+            inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.

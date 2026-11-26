@@ -383,6 +383,7 @@ static int install(void) {
     };
     for(u32 i=0;i<sizeof(guards)/sizeof(*guards);++i)
         if(!same(guards[i].at,guards[i].bytes,guards[i].size))return 0;
+    if(hold_enabled&&!same(0x518585,hold_call_bytes,sizeof(hold_call_bytes)))return 0;
     if(!readable((void*)0x5c5dec,4))return 0;
     u32 previous_key=get((void*)0x5c5dec);
     if(previous_key!=0x46c070){
@@ -397,15 +398,15 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6};
-    u32 old[13+NAV_DETAIL_COUNT],restore,total=13,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages};
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5};
+    u32 old[14+NAV_DETAIL_COUNT],restore,total=14,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled};
     if(nav_perf_detail)total+=NAV_DETAIL_COUNT;
     for(u32 i=0;i<total;++i){
-        u32 address=i<13?sites[i]:nav_detail_sites[i-13].site;
-        u32 extent=i<13?sizes[i]:nav_detail_sites[i-13].size;
-        if((i>=13||active[i])&&!VirtualProtect((void*)address,extent,0x40,old+i)){
+        u32 address=i<14?sites[i]:nav_detail_sites[i-14].site;
+        u32 extent=i<14?sizes[i]:nav_detail_sites[i-14].size;
+        if((i>=14||active[i])&&!VirtualProtect((void*)address,extent,0x40,old+i)){
             for(u32 j=i;j--;){
-                if(j>=13)VirtualProtect((void*)nav_detail_sites[j-13].site,nav_detail_sites[j-13].size,old[j],&restore);
+                if(j>=14)VirtualProtect((void*)nav_detail_sites[j-14].site,nav_detail_sites[j-14].size,old[j],&restore);
                 else if(active[j])VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
             }
             return 0;
@@ -416,7 +417,8 @@ static int install(void) {
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
     if(active[3]){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
-    if(yield_enabled){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
+    if(active[4]){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
+    if(active[13])put((void*)(sites[13]+1),(u32)&hold_entry-sites[13]-5);
     if(active[5]){*(u8*)sites[5]=0xe9;put((void*)(sites[5]+1),(u32)&nav_perf_sequence_entry-sites[5]-5);*(u8*)(sites[5]+5)=0x90;}
     void(*stage_entries[])(void)={nav_entry_animation,nav_entry_queue,nav_entry_queue,nav_entry_pacer,nav_entry_queue_return,nav_entry_queue_alternate_return,nav_entry_pacer_return};
     if(nav_perf_stages)for(u32 i=0;i<7;++i){*(u8*)sites[6+i]=i<4?0xe8:0xe9;put((void*)(sites[6+i]+1),(u32)stage_entries[i]-sites[6+i]-5);if(sizes[6+i]==6)*(u8*)(sites[6+i]+5)=0x90;}
@@ -428,7 +430,8 @@ static int install(void) {
     }
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
         (!active[3]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
-        (!yield_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
+        (!active[4]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
+        (!active[13]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[13],5))&&
         (!active[5]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6));
     if(nav_perf_stages)for(u32 i=0;i<7;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],sizes[6+i]))ok=0;
     if(nav_perf_detail)for(u32 i=0;i<NAV_DETAIL_COUNT;++i)
@@ -438,8 +441,9 @@ static int install(void) {
             const u32 site=nav_detail_sites[i].site,size=nav_detail_sites[i].size;
             copy((void*)site,nav_detail_sites[i].bytes,size);FlushInstructionCache(GetCurrentProcess(),(void*)site,size);
         }
-        if(yield_enabled){const u8 bytes[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)sites[4],bytes,5);
+        if(active[4]){const u8 bytes[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)sites[4],bytes,5);
             FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5);}
+        if(active[13]){copy((void*)sites[13],hold_call_bytes,5);FlushInstructionCache(GetCurrentProcess(),(void*)sites[13],5);}
         if(active[5]){const u8 bytes[]={0x89,0xbe,0x62,0xfd,0,0};copy((void*)sites[5],bytes,6);FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6);}
         if(nav_perf_stages)for(u32 i=0;i<7;++i){copy((void*)sites[6+i],i<4?nav_stage_sites[i].bytes:nav_stage_returns[i-4].bytes,sizes[6+i]);FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],sizes[6+i]);}
         put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
@@ -451,8 +455,8 @@ static int install(void) {
     int restored=1;
     /* Overlapping sites can share a page: unwind nested protections in reverse. */
     for(u32 i=total;i--;){
-        if(i>=13){
-            if(!VirtualProtect((void*)nav_detail_sites[i-13].site,nav_detail_sites[i-13].size,old[i],&restore))restored=0;
+        if(i>=14){
+            if(!VirtualProtect((void*)nav_detail_sites[i-14].site,nav_detail_sites[i-14].size,old[i],&restore))restored=0;
         }else if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     }
     enabled=ok&&restored;

@@ -27,9 +27,12 @@ static void __attribute__((naked)) yield_command_entry(void) {
 }
 static void yield_command(void* manager,const void* value) {
     u32 error=GetLastError();const u8* c=value;
-    if(yield_enabled&&owner_thread&&manager==(void*)0x6a2898&&owner_thread!=GetCurrentThreadId()){
+    if((yield_enabled||hold_enabled)&&owner_thread&&manager==(void*)0x6a2898&&owner_thread!=GetCurrentThreadId()){
+        __sync_lock_test_and_set(&hold_enabled,0);
         __sync_lock_test_and_set(&yield_enabled,0);SetLastError(error);return;
     }
+    if(hold_enabled&&manager==(void*)0x6a2898&&owner_thread==GetCurrentThreadId())
+        hold_command(c);
     if(yield_enabled&&value!=yield_own_command&&manager==(void*)0x6a2898&&
        owner_thread==GetCurrentThreadId()) {
         if(!readable(c,13)||get(c+8)<13||get(c+8)>1048576)++yield_global_intent;

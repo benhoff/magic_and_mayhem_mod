@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import sys
+import struct
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
@@ -47,6 +48,27 @@ class Activation(unittest.TestCase):
                 self.assertEqual(environment['MNM_MENU_SAVE_STORE'],str(ROOT/'working/private saves'))
                 self.assertEqual(environment['MNM_RENDER_SESSION_ARCHIVE'],'0')
                 self.assertEqual(environment['MNM_CAMPAIGN_ORDER_ADMISSION'],'0')
+
+    def test_completed_move_hold_is_explicit(self):
+        from rts_controls_launch import hold_from_environment
+        environment = driver.probe_environment(ROOT, ROOT, ROOT/'working/save', False)
+        self.assertFalse(hold_from_environment(environment))
+        environment['MNM_CROWD_HOLD_MOVE'] = '1'
+        self.assertTrue(hold_from_environment(environment))
+        for invalid in ({'MNM_CROWD_NAVIGATION':'0'}, {'MNM_CAMPAIGN_ORDER_ADMISSION':'1'}):
+            with self.assertRaises(ValueError):
+                hold_from_environment(environment | invalid)
+
+    def test_completed_move_hold_requires_a_complete_trace(self):
+        start = struct.pack('<8sII',b'MNMHOLD1',1,32)
+        row = struct.pack('<8I',1,3,1,17681,20,22,45,4)
+        clear = struct.pack('<8I',2,3,1,17861,20,22,45,4)
+        end = struct.pack('<8sII',b'MNMEND01',2,0)
+        raw = start+row+clear+end
+        self.assertEqual([r['event'] for r in driver.completed_move_trace(raw)], ['hold','command'])
+        for broken in (raw[:-1], start+clear+row+end, raw[:-1]+b'\x01'):
+            with self.assertRaises(ValueError):
+                driver.completed_move_trace(broken)
 
     def test_three_arms_and_lightweight_profiling(self):
         from rts_controls_launch import performance_from_environment
