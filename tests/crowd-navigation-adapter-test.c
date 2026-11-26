@@ -186,11 +186,11 @@ int main(void) {
     return 0;
 }
 
-extern void crowd_fixture_invoke(void*,void*,u32),crowd_fixture_store(void),crowd_fixture_roundtrip(void),crowd_fixture_fxroundtrip(void);
+extern void crowd_fixture_invoke(void*,void*,u32,u32),crowd_fixture_store(void),crowd_fixture_roundtrip(void),crowd_fixture_fxroundtrip(void);
 static u8 baseline[576] __attribute__((aligned(16)));
 static u8 observed[576] __attribute__((aligned(16)));
 static void tick(u32 n) {
-    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,n);
+    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,n,0x11223344);
     CHECK(get((void*)0x6c4830)==n&&GetLastError()==0x123456);
 }
 static void goals_delivered(void) {
@@ -224,13 +224,13 @@ static void tick_tests(void) {
         copy((void*)original_crowd_parts[i].address,original_crowd_parts[i].bytes,original_crowd_parts[i].size);
 #endif
     fresh_tracking();
-    SetLastError(0x123456);crowd_fixture_invoke(&crowd_fixture_store,baseline,105);
-    crowd_fixture_invoke(&crowd_fixture_roundtrip,observed,105);
+    SetLastError(0x123456);crowd_fixture_invoke(&crowd_fixture_store,baseline,105,0x11223344);
+    crowd_fixture_invoke(&crowd_fixture_roundtrip,observed,105,0x11223344);
     CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
-    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,105);
+    SetLastError(0x123456);crowd_fixture_invoke((void*)0x46b496,observed,105,0x11223344);
     CHECK(GetLastError()==0x123456&&get((void*)0x6c4830)==105);
     CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
-    crowd_fixture_invoke(&crowd_fixture_fxroundtrip,observed,105);
+    crowd_fixture_invoke(&crowd_fixture_fxroundtrip,observed,105,0x11223344);
     fxsave_equal=memcmp(baseline+48,observed+48,512)==0;
     CHECK(crowd_progress[0].delivered&&crowd_records==8&&crowd_rows[4][31]==1);
     CHECK(crowd_rows[4][23]==MNM_CROWD_QUIET&&crowd_rows[4][32]==1);
@@ -555,16 +555,37 @@ static void hold_tests(void){
     hold_count=hold_overflow=0;
     hold_arm(&f,0,goal,100);
     CHECK(crowd_holds[2].state==HOLD_PENDING&&invoke(p)==17&&hold_original_slot==2&&hold_original_calls==1);
-    u8 resume[12]={0};put(resume+4,27);put(resume+8,12);
-    command_readable=resume;yield_command((void*)0x6a2898,resume);command_readable=0;
-    CHECK(crowd_holds[2].state==HOLD_PENDING);
+    u8 world_control[12]={0};put(world_control+8,12);
+    for(u32 opcode=26;opcode<=27;++opcode){
+        put(world_control+4,opcode);
+        command_readable=world_control;
+        yield_command((void*)0x6a2898,world_control);
+        command_readable=0;
+        CHECK(crowd_holds[2].state==HOLD_PENDING);
+    }
     put(p+0x5ec,2);
     hold_sample(f.pool,110);
     CHECK(crowd_holds[2].state==HOLD_MOVING);
+    /* The entry must forward exact registers and FX state without touching a
+     * pointer outside the pool, an unarmed slot or a non-slot pool address. */
+    static u8 baseline[560] __attribute__((aligned(16))),observed[560] __attribute__((aligned(16)));
+    *(u8*)0x51db30=0xc3;
+    const u32 excluded[]={0x11223344,(u32)actor(0),(u32)p+1};
+    for(u32 i=0;i<sizeof(excluded)/sizeof(*excluded);++i){
+        crowd_fixture_invoke((void*)0x51db30,baseline,17,excluded[i]);
+        crowd_fixture_invoke(&hold_entry,observed,17,excluded[i]);
+        CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    }
+    jump_peer(0x51db30,&hold_original_peer);
     put(p+0x5ec,1);
     SetLastError(0x172);
     CHECK(!invoke(p)&&GetLastError()==0x172&&hold_original_calls==1&&hold_count==1);
     CHECK(!invoke(p)&&hold_count==1&&hold_rows[0][2]==37&&hold_rows[0][4]==2);
+    put(world_control+4,26);
+    command_readable=world_control;
+    yield_command((void*)0x6a2898,world_control);
+    command_readable=0;
+    CHECK(!invoke(p)&&hold_count==1);
     u8 c[21]={0};put(c+4,5);put(c+8,21);c[12]=2;command_readable=c;
     yield_command((void*)0x6a2898,c);command_readable=0;
     CHECK(invoke(p)==17&&hold_count==2&&hold_rows[1][0]==2);
@@ -582,6 +603,13 @@ static void hold_tests(void){
         put(p+0x906,UINT32_MAX);put((void*)0x762008,0);put(p+0xfc,0);put(p+0xa8,14);
         put(p+0xbc3,(u32)goal.x);put((void*)0x65660c,f.terrain);
     }
+    hold_arm(&f,0,goal,100);
+    crowd_holds[2].state=HOLD_ARRIVED;
+    put(world_control,1);
+    command_readable=world_control;
+    yield_command((void*)0x6a2898,world_control);
+    command_readable=0;
+    CHECK(!crowd_holds[2].state&&hold_count==3);
     copy((void*)0x537bd0,original_crowd_parts[4].bytes,original_crowd_parts[4].size);
     hold_activation_mode=crowd_activation_mode="";hold_enabled=0;
 }

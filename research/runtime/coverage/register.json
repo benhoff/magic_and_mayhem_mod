@@ -192980,7 +192980,9 @@
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
         "CROWD.completed-move-default-final-bounded-20261126",
-        "CROWD.completed-move-default-rollout-review-20261126"
+        "CROWD.completed-move-default-rollout-review-20261126",
+        "CROWD.hold-command-final-checked-20261126",
+        "CROWD.hold-command-final-crossing-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -193836,7 +193838,10 @@
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
         "CROWD.completed-move-default-final-bounded-20261126",
-        "CROWD.completed-move-default-rollout-review-20261126"
+        "CROWD.completed-move-default-rollout-review-20261126",
+        "CROWD.hold-command-final-checked-20261126",
+        "CROWD.hold-command-final-crossing-20261126",
+        "CROWD.hold-command-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -196019,7 +196024,8 @@
         "NAVPACE.checks02-20261126",
         "NAVPACE.combined-native-20261126",
         "NAVPACE.combined-queue-native-20261126",
-        "CROWD.completed-move-default-rollout-review-20261126"
+        "CROWD.completed-move-default-rollout-review-20261126",
+        "CROWD.hold-command-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -198542,7 +198548,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Opt-in hold at a completed campaign group Move destination",
-      "scope": "Optional campaign policy for guarded ordinary 2..32-actor Move batches. Independent per-actor movement confirmation spans successive groups and refused right-clicks, and checks the original assigned destination, live World, generation, and footprint. The same actor must be idle with matching cell, move goal and home at arrival. The guarded 518585 call can return zero for the original world-object selector 51db30 while the hold is eligible. Later 537bd0 actor commands release it, including ordinary Move and Stop. The exact header-only opcode27 resume does not replace orders. No policy for wizards, special actors or single orders. Existing route solver, motion and earlier autonomy producers execute normally. Default off.",
+      "scope": "Optional campaign policy for guarded ordinary 2..32-actor Move batches. Independent per-actor movement confirmation spans successive groups and refused right-clicks, and checks the original assigned destination, live World, generation, and footprint. The same actor must be idle with matching cell, move goal and home at arrival. The guarded 518585 call can return zero for the original world-object selector 51db30 while the hold is eligible. Later 537bd0 actor commands release it, including ordinary Move and Stop. Tag-zero header-only World pause opcode26 and resume opcode27 preserve actor orders. The selector forwards ineligible actor slots without calling the guarded policy. No policy for wizards, special actors or single orders. Existing route solver, motion and earlier autonomy producers execute normally. Default off.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -198581,7 +198587,11 @@
         "CROWD.completed-move-default-original-producer-20261126",
         "CROWD.completed-move-default-final-bounded-20261126",
         "CROWD.completed-move-default-final-contact-20261126",
-        "CROWD.completed-move-default-rollout-review-20261126"
+        "CROWD.completed-move-default-rollout-review-20261126",
+        "CROWD.hold-command-diagnostic-20261126",
+        "CROWD.hold-command-final-checked-20261126",
+        "CROWD.hold-command-final-crossing-20261126",
+        "CROWD.hold-command-review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -198902,7 +198912,8 @@
       ],
       "evidence": [
         "CHANDOFF.controls-20261126",
-        "CHANDOFF.ordinary-play-20261126"
+        "CHANDOFF.ordinary-play-20261126",
+        "CROWD.hold-command-combined-handoff-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -456340,6 +456351,118 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.hold-command-diagnostic-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-command-diagnostic-20261126.json",
+      "sha256": "5b4c054dd0ca83fce37e1254a5b576a014330b17768a89ea84faf9d14bde0759",
+      "scope": "Temporary bounded command observer in the original No-CD Region producer. A tag-zero opcode 26 record of 12 bytes releases both holds before the later crocodile opcode 5 commands. Historical source fingerprints include the temporary instrument.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-command-final-checked-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-command-final-checked-20261126.json",
+      "sha256": "09bf0afa5fd17f347c7deca59b059384c7e17fb1bc129c51f0857659b57f6de5",
+      "scope": "Exact combined native and i386 checks cover pause and resume before and after arrival, preserved fail-open handling of a nonzero header tag, exact forwarding of ineligible slots and original yield/command controls.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.hold-command-combined-handoff-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-command-combined-handoff-20261126.json",
+      "sha256": "4b1049b94a9f4fa8c2af155920d3443720ab3498332f3a81098b3956a5cfea0d",
+      "scope": "Focused unchanged shared-producer combat-to-Move ownership controls on the combined checkout.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "CROWD.hold-command-final-crossing-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-command-final-crossing-20261126.json",
+      "sha256": "06f768627ad4c68040ecfaeb98f723a003265b45990a31dcf0820cc29afa4b5f",
+      "scope": "Exact selection-mode original No-CD temple replay, with group hold and idle yielding active. Preserves the controller, admitted cohort, hold records and original contact outcomes.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-command-review-20261126",
+      "kind": "static",
+      "record": "research/runtime/hold-command-review-20261126.json",
+      "sha256": "f7644949f0cd8169fe8c03d5059d8235eaade537167280d68dcf51563c6ebef6",
+      "scope": "Identity-bound analysis of the original pause record, the checked hold fix, bounded original bridge checks, and matched hold on/off timing. Live append, actual departure and repeatability are scored independently.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/pause_cause_confirmed",
+          "equals": true
+        },
+        {
+          "pointer": "/live_pause_fix",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -492939,7 +493062,8 @@
         "NAVPACE.combined-queue-native-20261126",
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
-        "CROWD.completed-move-default-final-bounded-20261126"
+        "CROWD.completed-move-default-final-bounded-20261126",
+        "CROWD.hold-command-final-checked-20261126"
       ]
     },
     {
@@ -493103,7 +493227,8 @@
         "NAVPACE.combined-queue-native-20261126",
         "CROWD.completed-move-hold-bounded-20261126",
         "CROWD.completed-move-hold-combined-bounded-checks-20261126",
-        "CROWD.completed-move-default-final-bounded-20261126"
+        "CROWD.completed-move-default-final-bounded-20261126",
+        "CROWD.hold-command-final-checked-20261126"
       ]
     },
     {
@@ -493862,7 +493987,9 @@
         "CROWD.completed-move-hold-policy-20261126",
         "CROWD.completed-move-hold-combined-policy-20261126",
         "CROWD.completed-move-default-final-contact-20261126",
-        "CROWD.completed-move-default-rollout-review-20261126"
+        "CROWD.completed-move-default-rollout-review-20261126",
+        "CROWD.hold-command-final-crossing-20261126",
+        "CROWD.hold-command-review-20261126"
       ]
     },
     {
@@ -493935,7 +494062,8 @@
         "tools/test-combat-crowd-handoff.py"
       ],
       "evidence": [
-        "CHANDOFF.controls-20261126"
+        "CHANDOFF.controls-20261126",
+        "CROWD.hold-command-combined-handoff-20261126"
       ]
     },
     {
@@ -495779,8 +495907,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4df1ff7065e6350b4c533e5f773476959cf30b973769962f7abd0c9b3b943c69.json",
-    "sha256": "4df1ff7065e6350b4c533e5f773476959cf30b973769962f7abd0c9b3b943c69"
+    "path": "research/runtime/coverage/source-index-fdec6ab55ed48b22437999f51b0086ecf95de5d51879861961dd4f10980a348f.json",
+    "sha256": "fdec6ab55ed48b22437999f51b0086ecf95de5d51879861961dd4f10980a348f"
   },
   "evidence_applicability": [
     {
@@ -495825,7 +495953,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6f90769eb9d682dd130bb1773565b235ff5c6f25b2e908825fa5833ab68f90ee.json",
-    "sha256": "6f90769eb9d682dd130bb1773565b235ff5c6f25b2e908825fa5833ab68f90ee"
+    "path": "research/runtime/coverage/evidence-dependencies-48849619ffcf3dd53a22fe300d412d4571afa02f7871ebbf473bb7f1b66f3a86.json",
+    "sha256": "48849619ffcf3dd53a22fe300d412d4571afa02f7871ebbf473bb7f1b66f3a86"
   }
 }

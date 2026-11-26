@@ -73,6 +73,7 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
         if(size<sizeof(path))return sizeof(path);
         memcpy(value,path,sizeof(path));return sizeof(path)-1;
     }
+    if(!strcmp(name,MNM_COMBAT_CROWD_ENV))return 0;
     CHECK(!strcmp(name,"MNM_RTS_CONTROLS_ACTIVE")&&size>=10);
     unsigned n=0;do{value[n]=activation_mode[n];}while(activation_mode[n++]);return n-1;
 }

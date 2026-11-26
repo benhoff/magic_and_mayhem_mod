@@ -33483,3 +33483,31 @@ Software GPU and native CPU replay match the same final RGB565 plane.
 [Method and comparison limits](world-queue-attribution.md#terrain-callback-publishing-2026-11-26) ·
 [Paired live evidence](terrain-callback-paired-20261126.json) ·
 [First-World replay](terrain-callback-replay-check-20261126.json)
+
+### World pause and completed Move hold dispatch (2026-11-26)
+
+The original producer trace identifies World pause as the source of the two
+releases. The call at `0x46ee4e` submits a zero-tag opcode 26 with a 12-byte
+header. The following opcode 5 records target only the two crocodiles. The hold
+now preserves this exact pause record and the existing opcode 27 resume record.
+Player actor orders and unrecognized headers retain their release behavior.
+[Original producer trace](hold-command-diagnostic-20261126.json)
+
+The selector checks the actor pointer against the original pool and the slot’s
+hold state before saving floating-point state. Ineligible slots take the
+original path. Eligible slots still pass through the original guarded state
+preservation and World checks.
+[Combined adapter checks](hold-command-final-checked-20261126.json)
+
+The combined temple replay kept both holds across pause and the unrelated
+crocodile order. One zombie remained at its held destination. The original
+engine relocated the other during the crossing. The replay recorded no verified
+native sidestep by a held blocker.
+[Combined temple replay](hold-command-final-crossing-20261126.json)
+
+The matched timing runs used 12 creatures, eight group orders and idle yielding
+in each arm. The pairs measured 20.00 to 20.00 Hz and +2.40 ms outside-pacer
+CPU per World update. The earlier counterbalanced series and the current pair
+are recorded separately. Rollout timing remains unqualified. Army-scale timing
+remains open.
+[Rollout analysis](hold-command-review-20261126.json)

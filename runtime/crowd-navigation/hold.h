@@ -5,7 +5,10 @@ typedef struct {
     u32 width, height;
     MnmCrowdCell goal;
 } CrowdHold;
-static CrowdHold crowd_holds[256];
+/* The entry prefilter checks only slot state. The C guard still validates
+ * the actor pointer and complete live World identity before suppression. */
+_Static_assert(sizeof(CrowdHold)==64&&HOLD_MOVING==2,"hold entry slot layout");
+static CrowdHold crowd_holds[256] __asm__("mnm_hold_slots") __attribute__((used));
 static u32 hold_count,hold_overflow;
 static u32 hold_pending,hold_last_sample;
 static u32 hold_rows[256][8];
@@ -28,9 +31,9 @@ static void hold_invalidate(u32 slot) {
 static void hold_command(const u8* command) {
     if(readable(command,12)){
         u32 op=get(command+4), size=get(command+8);
-        /* Original World resume (46cf5a -> 537bd0) is a header-only control
-         * record. It does not replace the orders buffered while paused. */
-        if(op==27&&size==12&&!get(command))return;
+        /* The original Region producer receives header-only World pause and
+         * resume records. Actor orders and other records still invalidate. */
+        if((op==26||op==27)&&size==12&&!get(command))return;
         if(size>=13&&size<=1048576&&readable(command,13)&&
            (op==5||op==6||op==7||op==10||op==11||op==12||op==13)){
             hold_invalidate(command[12]);return;
@@ -122,12 +125,21 @@ static int hold_select(const u8* actor) {
  * On suppression only EAX becomes zero for the following TEST instruction. */
 static void __attribute__((naked)) hold_entry(void) {
     __asm__ volatile(
+        /* Avoid the host call and floating-point save for ineligible slots.
+         * ECX is the original actor pointer. The pool value is read without
+         * touching the actor until the full guarded path below. */
+        "pushfl\n pushl %eax\n pushl %edx\n pushl %ebx\n"
+        "movl %ecx,%eax\n subl 0x6def58,%eax\n cmpl $0xe4b00,%eax\n jae 2f\n"
+        "xorl %edx,%edx\n movl $0xe4b,%ebx\n divl %ebx\n testl %edx,%edx\n jnz 2f\n"
+        "shll $6,%eax\n cmpl $2,mnm_hold_slots(%eax)\n jb 2f\n"
+        "popl %ebx\n popl %edx\n popl %eax\n popfl\n"
         "pushfl\n pushal\n movl %esp,%ebx\n subl $655,%esp\n andl $-16,%esp\n"
         "fnsave 512(%esp)\n fxsave (%esp)\n cld\n"
         "subl $12,%esp\n pushl 24(%ebx)\n call mnm_hold_select\n addl $16,%esp\n"
         "fxrstor (%esp)\n frstor 512(%esp)\n movl %ebx,%esp\n"
         "testl %eax,%eax\n jnz 1f\n popal\n popfl\n jmp *mnm_hold_original\n"
-        "1: movl $0,28(%esp)\n popal\n popfl\n ret\n");
+        "1: movl $0,28(%esp)\n popal\n popfl\n ret\n"
+        "2: popl %ebx\n popl %edx\n popl %eax\n popfl\n jmp *mnm_hold_original\n");
 }
 
 static void hold_close(void) {

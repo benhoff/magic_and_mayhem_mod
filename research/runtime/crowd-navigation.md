@@ -68,8 +68,8 @@ toward its assigned destination. On arrival the actor's cell, route destination
 and home must all agree. The adapter then declines the original world-object
 pursuit call at `0x518585` for that idle actor. Earlier autonomy checks and
 original route execution still run. Later actor commands, including the Move
-and Stop inputs, release the hold. The original header-only resume record
-preserves buffered Move orders. World, generation, owner, profile, eligibility
+and Stop inputs, release the hold. The original header-only pause and resume
+records preserve buffered and completed Move orders. World, generation, owner, profile, eligibility
 and goal checks constrain the hold to the live actor and its current order.
 
 The hold defaults off. The launch above reproduces the full controls and
@@ -88,9 +88,9 @@ A selection-only replay with both policies enabled held the two destinations
 through 260 World updates. Ordinary replacement Move records released the
 earlier holds, and the zombies moved to their new goals. An earlier full-
 controls replay also exercised Stop. In the calibrated crossing the two
-crocodiles received their original ground Moves and both zombie holds released
-at input. The trace recorded no native sidestep. The command responsible for
-the broad release remains unidentified. The hold stays opt-in.
+crocodiles received their original ground Moves. Both zombie holds released
+before that order. The producer trace below identifies the intervening pause.
+The hold stays opt-in.
 [Selection replay](completed-move-default-final-contact-20261126.json) · [Ground crossing trial](completed-move-default-final-ground-crossing-20261126.json)
 
 The earlier paired profiles had inconsistent hold-off cadence and CPU. The
@@ -100,6 +100,34 @@ with the hold off and 19.87 Hz with the hold on. Mean outside-pacer CPU changed
 by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
 mean update interval changed by +0.46%. Army-scale timing remains open.
 [Rollout analysis](completed-move-default-rollout-review-20261126.json)
+
+### Pause handling and hold dispatch
+
+The original producer trace identifies World pause as the source of the two
+releases. The call at `0x46ee4e` submits a zero-tag opcode 26 with a 12-byte
+header. The following opcode 5 records target only the two crocodiles. The hold
+now preserves this exact pause record and the existing opcode 27 resume record.
+Player actor orders and unrecognized headers retain their release behavior.
+[Original producer trace](hold-command-diagnostic-20261126.json)
+
+The selector checks the actor pointer against the original pool and the slot’s
+hold state before saving floating-point state. Ineligible slots take the
+original path. Eligible slots still pass through the original guarded state
+preservation and World checks.
+[Combined adapter checks](hold-command-final-checked-20261126.json)
+
+The combined temple replay kept both holds across pause and the unrelated
+crocodile order. One zombie remained at its held destination. The original
+engine relocated the other during the crossing. The replay recorded no verified
+native sidestep by a held blocker.
+[Combined temple replay](hold-command-final-crossing-20261126.json)
+
+The matched timing runs used 12 creatures, eight group orders and idle yielding
+in each arm. The pairs measured 20.00 to 20.00 Hz and +2.40 ms outside-pacer
+CPU per World update. The earlier counterbalanced series and the current pair
+are recorded separately. Rollout timing remains unqualified. Army-scale timing
+remains open.
+[Rollout analysis](hold-command-review-20261126.json)
 
 ## Reusable policy and diagnostics
 

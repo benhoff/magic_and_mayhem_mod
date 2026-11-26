@@ -37,7 +37,7 @@ crowd_fixture_invoke:
     movaps %xmm1,%xmm5
     movaps %xmm0,%xmm6
     movaps %xmm1,%xmm7
-    movl $0x11223344,%ecx
+    movl 40(%esp),%ecx
     movl $0x55667788,%edx
     movl $0x12345678,%ebx
     movl $0x23456789,%esi
