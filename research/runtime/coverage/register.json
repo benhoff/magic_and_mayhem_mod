@@ -199036,6 +199036,62 @@
         "One saved encounter; repeated, moving-target, mixed-profile and multiplayer trials remain open.",
         "No wall-clock performance or general causal claim."
       ]
+    },
+    {
+      "id": "HOST.world-terrain-palette-packing",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "Exact terrain palette packing in continuous World",
+      "scope": "Indexed tag 16 callback at No-CD 0x59603e, as mapped by RS.world-raster-queue-replacement. Copies the low WORD of each of 256 live DWORD palette entries under the existing span guard. SSE2 processes eight entries per iteration with a scalar capability fallback. The opt-in v7 probe splits preparation and balances both choices in the same saved-battle process.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_palette_pack.h",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-palette-pack-test.c",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/world_packet_equal.h",
+        "runtime/scene/world_raster_batch.c",
+        "tools/world-queue-controller.py",
+        "tools/build-scene-observer.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "tools/inspect-canvas-producers.py",
+        "tools/resident_capture.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "evidence": [
+        "TPAL.paired-20261126",
+        "TPAL.i386-20261126",
+        "TPAL.replay-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Performance estimates apply to the measured FEX host and saved route.",
+        "Replay compares bounded observed state, ordered raster data and native pixels for the opening World. Independent original completed pixels and other caller domains remain separate."
+      ]
     }
   ],
   "evidence": [
@@ -456600,6 +456656,80 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "TPAL.paired-20261126",
+      "kind": "live_observation",
+      "scope": "Balanced saved-battle same-process scalar and SSE2 terrain palette pack timings. Preserves per-stage trace data, CPU outside pacer and accepted-update deadlines.",
+      "record": "research/runtime/terrain-palette-paired-20261126.json",
+      "sha256": "88ffca154621370952b780e6b80e4350539a298b25ecf6817c5f795943c6669e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPAL.i386-20261126",
+      "kind": "native_integration",
+      "scope": "i386/FEX guard-page, low WORD exhaustion, unaligned and same-address edit controls.",
+      "record": "research/runtime/terrain-palette-i386-20261126.json",
+      "sha256": "1badc16146522afda1d4bd47c8a3e7f09582234b5b88aae6a4a2d35bcf8e3e50",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/low_words",
+          "equals": 65536
+        }
+      ]
+    },
+    {
+      "id": "TPAL.replay-20261126",
+      "kind": "native_integration",
+      "scope": "Independent ordered terrain replay and live normalized state and payload comparisons, with exact native CPU and software GL pixel planes for both inputs.",
+      "record": "research/runtime/terrain-palette-replay-check-20261126.json",
+      "sha256": "3c948fc49ba900c006af8549965cc86aaf4539388ba7480b6a0ece409f779ded",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -494231,6 +494361,25 @@
       "evidence": [
         "CCPLAY.paired-campaign-20261126"
       ]
+    },
+    {
+      "id": "rendering.terrain-palette-packing",
+      "level": "live_observation",
+      "scope": "Balanced scalar and SSE2 Worlds within the same original saved route, and an exact default-path first-World replay.",
+      "behaviors": [
+        "HOST.world-terrain-palette-packing"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-palette-pack-test.c",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TPAL.paired-20261126",
+        "TPAL.i386-20261126",
+        "TPAL.replay-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -496058,8 +496207,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88.json",
-    "sha256": "cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88"
+    "path": "research/runtime/coverage/source-index-7be4114305ce0d9eccc030bec3a9e206d5d627870f8985fd114442a4a3b5b5b7.json",
+    "sha256": "7be4114305ce0d9eccc030bec3a9e206d5d627870f8985fd114442a4a3b5b5b7"
   },
   "evidence_applicability": [
     {
@@ -496104,7 +496253,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd.json",
-    "sha256": "fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd"
+    "path": "research/runtime/coverage/evidence-dependencies-dc91fa0dde6898b1c1ba82e51fefd24005cde363eb9f7769cb31a776dd492f04.json",
+    "sha256": "dc91fa0dde6898b1c1ba82e51fefd24005cde363eb9f7769cb31a776dd492f04"
   }
 }
