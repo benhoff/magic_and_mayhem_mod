@@ -33,6 +33,9 @@ static MnmCombatCapture combat_discovery_state;
 static HANDLE combat_discovery_file,combat_context_file;
 static u32 combat_discovery_next;
 static void combat_discovery_close(u32 reason);
+static int combat_live_open(void);
+static void combat_live_close(unsigned reason);
+static void combat_live_sample(unsigned main_sequence);
 static int combat_trace_read(void* unused,u32 address,void* output,u32 bytes) {
     (void)unused;
     if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
@@ -47,6 +50,7 @@ static int combat_trace_write(const u32* words,u32 count) {
     }return 1;
 }
 static void combat_trace_close(u32 reason) {
+    combat_live_close(reason);
     combat_search_close(reason);
     combat_decisions_close(reason);
     combat_geometry_close(reason);
@@ -89,7 +93,7 @@ static int combat_trace_open(void) {
         u32 geometry_header[16]={0x434d4e4d,0x31304d47,1,16,8,12,0x164,0x40209ca7,64,32,0,0,0,0,0,0};
         if(!combat_discovery_write(&combat_geometry_file,geometry_header,16))return 0;
     }
-    if(!combat_decisions_open()||!combat_search_open())return 0;
+    if(!combat_decisions_open()||!combat_search_open()||!combat_live_open())return 0;
     combat_discovery_state.started=1;return 1;
 }
 static int combat_discovery_write(HANDLE* file,const u32* words,u32 count) {
@@ -154,6 +158,7 @@ static void combat_trace_sample(void* object) {
     }
     unsigned count=mnm_combat_capture(&combat_capture_state,combat_trace_read,0,thread,GetTickCount());
     if(count){combat_trace_write(combat_capture_state.words,count);combat_geometry_sample(combat_capture_state.words);}
+    combat_live_sample(count?combat_capture_state.frames:0);
     combat_decisions_end(count?combat_capture_state.frames:0);
     combat_search_end(count?combat_capture_state.frames:0);
     combat_discovery_sample(thread);
@@ -162,3 +167,4 @@ static void combat_trace_sample(void* object) {
 
 #include "decisions_adapter.h"
 #include "search_adapter.h"
+#include "live_adapter.h"

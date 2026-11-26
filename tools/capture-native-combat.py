@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import sqlite3
 import struct
+import subprocess
 import time
 from combat_capture_driver import discovery,choose_scenario,selected_group,captured_case
 from combat_trace import read_trace,analyze
@@ -74,9 +75,12 @@ def main():
     p.add_argument('--session-output',required=True,type=Path)
     p.add_argument('--report',required=True,type=Path)
     p.add_argument('--world-ready',action='store_true',help='Attach to an already loaded private World')
+    p.add_argument('--exercise-intent',action='store_true',help='With live observation, issue S then reattack through ordinary input')
+    p.add_argument('--shadow-replay',type=Path,help='Run this native read-only consumer before closing the private game')
     a=p.parse_args();out=a.session_output.resolve();report_path=(ROOT/a.report).resolve()
     if not out.is_relative_to(ROOT/'working') or not (out/'control.sqlite3').is_file():p.error('Require an owned capture-session directory')
     if report_path.exists() or not report_path.is_relative_to(ROOT/'research/runtime'):p.error('Require a fresh research/runtime report')
+    if a.shadow_replay and(not a.exercise_intent or not a.shadow_replay.is_file()):p.error('Shadow replay requires intent exercise and an existing tested executable')
     inputs=PrivateInput(out);session=None;case=None
     report=dict(schema=1,success=False,simulation_writes=False,shadow_allocation_executed=False,
                 scope='Ordinary native RTS input and strict observed large-unit single-enemy capture qualification; no causal, route legality, timing, lifetime or movement improvement claim')
@@ -162,9 +166,44 @@ def main():
         if not selected_group(f,case):raise RuntimeError('Group changed before attack input')
         report['hover_witness']=witness;report['attack_input_point']=aim
         point_at(*aim,button=3) # Exactly one ordinary attack request.
+        if a.exercise_intent:
+            # Streaming prefixes drive input timing only. Completed strict
+            # decode and native shadow analysis qualify the final evidence.
+            def live_rows():
+                from combat_live import fnv
+                raw=(session/'combat-live.bin').read_bytes()
+                if raw[:8]!=b'MNMLIV01':raise ValueError('Live input-timing header')
+                rows=[]
+                for at in range(64,len(raw)-511,512):
+                    r=struct.unpack_from('<128I',raw,at)
+                    if r[0]!=1:break
+                    if fnv(raw[at:at+508])!=r[127]:raise ValueError('Live timing prefix checksum')
+                    rows.append(r)
+                return rows
+            selected=struct.unpack_from('<I',(session/'combat-live.bin').read_bytes(),20)[0]
+            first=wait_for(lambda:next((r for r in reversed(live_rows())if r[5]==selected and r[4]==1 and r[113]and r[112]),None),12,'No first accepted attack world input')
+            inputs.key(ord('s')) # Existing S policy submits move-to-current-cell.
+            move=wait_for(lambda:next((r for r in reversed(live_rows())if r[5]==selected and r[4]==5 and r[11]>first[11]),None),12,'S was not observed at move commit')
+            wait_for(lambda:next((r for r in reversed(live_rows())if r[5]==selected and r[4]==1 and r[11]==move[11]and r[12]==2 and not r[113]),None),8,'Committed move did not cancel shadow admission')
+            point_at(*aim)
+            wait_for(lambda:hover(session,case['target'],aim),5,'Target hover changed before reattack')
+            point_at(*aim,button=3)
+            again=wait_for(lambda:next((r for r in reversed(live_rows())if r[5]==selected and r[4]==1 and r[113]and r[112]and r[11]>move[11]),None),12,'No new accepted attack world input')
+            report['intent_exercise']=dict(slot=selected,first_sequence=first[1],first_order=first[11],stop_move_sequence=move[1],stop_move_order=move[11],reattack_sequence=again[1],reattack_order=again[11],scope='Timing witnesses only until strict completed decode; S is move-to-current, not a distinct recovered Stop opcode')
         trace=wait_for(lambda:read_trace(session/'combat-trace.bin'),100,'No complete bounded combat trace')
         report['case']=captured_case(trace,case);report['analysis']=analyze(trace)
         if not report['case']['qualified']:raise RuntimeError('Completed trace does not establish the requested large-unit stationary-target case')
+        if a.shadow_replay:
+            from combat_live import decode_live,timeline
+            raw=(session/'combat-live-world.bin').read_bytes();decoded=decode_live((session/'combat-live.bin').read_bytes(),raw)
+            normalized=timeline(decoded,raw,out/'shadow-inputs')
+            result=subprocess.run([str(a.shadow_replay.resolve()),str(normalized)],capture_output=True,timeout=30)
+            (out/'shadow-replay.log').write_bytes(result.stdout+result.stderr)
+            if result.returncode:raise RuntimeError('Native shadow replay failed: '+result.stderr.decode(errors='replace')[-1000:])
+            evaluated=[json.loads(v)for v in result.stdout.splitlines()]
+            report['shadow_allocation_executed']=True
+            report['scope']='Ordinary private native RTS input with completed accepted-order/cancellation witnesses and read-only frozen-world native approach evaluation; no movement orders or improvement claim'
+            report['shadow']=dict(executable_sha256=hashlib.sha256(a.shadow_replay.read_bytes()).hexdigest(),world_inputs=len(decoded['worlds']),snapshot_evaluations=sum(v['state']=='frozen_snapshot'for v in evaluated),cleared=sum(v['state']=='cleared'for v in evaluated),private_game_open=not bool(inputs.state().get('complete')),scope='Read-only frozen inputs evaluated while the private original session remains open; outputs never submitted as orders')
         report['success']=True
     except (OSError,ValueError,RuntimeError,sqlite3.Error) as error:report['error']=str(error)
     finally:

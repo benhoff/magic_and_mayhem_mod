@@ -5,7 +5,7 @@ def authorize(root, metadata, environment):
     enabled = metadata.get('combat_trace', False)
     if type(enabled) is not bool:
         raise ValueError('Invalid combat trace policy')
-    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS','MNM_COMBAT_SEARCH','MNM_COMBAT_SEARCH_WORLD')):
+    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS','MNM_COMBAT_SEARCH','MNM_COMBAT_SEARCH_WORLD','MNM_COMBAT_LIVE','MNM_COMBAT_LIVE_WORLD')):
         raise ValueError('Combat trace output must be assigned by the launcher')
     geometry = environment.get('MNM_COMBAT_GEOMETRY_ACTIVE')
     if geometry not in (None, '1') or (geometry is not None and not enabled):
@@ -16,6 +16,11 @@ def authorize(root, metadata, environment):
     search=environment.get('MNM_COMBAT_SEARCH_ACTIVE');slot=environment.get('MNM_COMBAT_SEARCH_SLOT')
     if search not in(None,'1')or (search=='1'and(decisions!='1'or slot is None))or(search is None and slot is not None):raise ValueError('Search tracing requires decision tracing and one explicit slot')
     if search=='1'and(not slot or any(c not in '0123456789'for c in slot)or not 0<=int(slot)<256):raise ValueError('Invalid search slot')
+    live=environment.get('MNM_COMBAT_LIVE_ACTIVE');live_slot=environment.get('MNM_COMBAT_LIVE_SLOT')
+    if live not in(None,'1')or(live=='1'and(not enabled or live_slot is None))or(live is None and live_slot is not None):raise ValueError('Live observation requires staged tracing and one explicit slot')
+    if live=='1':
+        if not live_slot or any(c not in '0123456789'for c in live_slot)or len(live_slot)>3 or not 0<=int(live_slot)<256:raise ValueError('Invalid live slot')
+        if metadata.get('rts_controls')is not True or metadata.get('crowd_navigation',False)or metadata.get('crowd_yield',False)or metadata.get('navigation_performance',False):raise ValueError('Live observation requires RTS identity tracking with crowd travel/yield and navigation profiling off')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')
@@ -35,6 +40,7 @@ def authorize(root, metadata, environment):
     if geometry == '1':outputs['MNM_COMBAT_GEOMETRY'] = 'combat-geometry.bin'
     if decisions == '1':outputs['MNM_COMBAT_DECISIONS'] = 'combat-decisions.bin'
     if search=='1':outputs.update(MNM_COMBAT_SEARCH='combat-search.bin',MNM_COMBAT_SEARCH_WORLD='combat-search-world.bin')
+    if live=='1':outputs.update(MNM_COMBAT_LIVE='combat-live.bin',MNM_COMBAT_LIVE_WORLD='combat-live-world.bin')
     for name in outputs.values():
         target = root / name
         if target.exists() or target.is_symlink():raise ValueError('Refusing stale combat observation')

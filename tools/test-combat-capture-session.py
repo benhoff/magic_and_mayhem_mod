@@ -67,6 +67,7 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--report', type=Path, required=True)
     p.add_argument('--search-slot',type=int,help='Capture lower search calls/worlds for one observed actor slot')
+    p.add_argument('--live-slot',type=int,help='Observe accepted orders/lifecycles and bounded frozen worlds for one slot')
     p.add_argument('--decisions',action='store_true',help='Observe bounded original combat request/reset CALL sites')
     p.add_argument('--geometry',action='store_true',help='Capture bounded frozen geometry alongside combat records')
     p.add_argument('--seconds', type=int, default=600)
@@ -74,6 +75,7 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or not 60<=a.seconds<=900 or (ROOT/a.report).exists():
         p.error('Require fresh owned output/report and60..900 seconds')
     if a.search_slot is not None and(not a.decisions or not 0<=a.search_slot<256):p.error('Search requires decisions and slot0..255')
+    if a.live_slot is not None and not 0<=a.live_slot<256:p.error('Live slot must be0..255')
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
@@ -81,6 +83,7 @@ def main():
     if a.geometry:bs += [b for b in register['behaviors']if b['id']=='NP.combat-geometry-replay']
     if a.search_slot is not None:bs += [b for b in register['behaviors']if b['id']=='NP.combat-search-diagnostics']
     if a.decisions:bs += [b for b in register['behaviors']if b['id']=='NP.combat-route-decisions']
+    if a.live_slot is not None:bs += [b for b in register['behaviors']if b['id']=='NP.combat-live-shadow']
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-combat-capture-session.py'}
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     # Exact hashes and retained committed source; no duplicate source archive.
@@ -96,7 +99,7 @@ def main():
             if f.is_file() and f.is_relative_to(ROOT) and not f.is_relative_to(ROOT/'working'):
                 sources[f.relative_to(ROOT).as_posix()]=sha(f)
     report=dict(schema=1,success=False,sources=sources,claims=[],
-        search_slot=a.search_slot,search_requested=a.search_slot is not None,decisions_requested=a.decisions,geometry_requested=a.geometry,component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
+        live_slot=a.live_slot,live_requested=a.live_slot is not None,search_slot=a.search_slot,search_requested=a.search_slot is not None,decisions_requested=a.decisions,geometry_requested=a.geometry,component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
         scope='Private native RTS combat capture with ordinary physical input. Only actual qualified records count; no simulation writes, causal, timing, full graphics or shadow allocation claim.',
         simulation_writes=False,original_game_executed=False,crowd_navigation=False,actions=[])
     db=sqlite3.connect(out/'control.sqlite3',timeout=10)
@@ -154,6 +157,8 @@ with sqlite3.connect(out/'desktop.sqlite3')as db:
   if k in os.environ:db.execute('INSERT INTO desktop VALUES(?,?)',(k,os.environ[k]))
 os.environ.update(QT_QPA_PLATFORM='xcb',MNM_AUTO_LAUNCH='1',MNM_RTS_CONTROLS='1',MNM_CROWD_NAVIGATION='0',MNM_COMBAT_TRACE_ACTIVE='1',MNM_COMBAT_DECISIONS_ACTIVE='''+repr('1' if a.decisions else '')+''',MNM_CROWD_YIELD='0',MNM_COMBAT_GEOMETRY_ACTIVE='''+repr('1' if a.geometry else '')+''',MNM_GLYPH_BACKEND='takeover',MNM_CACHE_ADAPTERS='1',MNM_TERRAIN_LIGHTING='original',MNM_WORLD_IMAGE_REUSE='1',MNM_WORLD_FIRST_SEAL_BASELINE='1',MNM_MENU_DIRECTPLAY_DX6='1',MNM_MENU_SAVE_STORE=str(out/'saves'),MNM_CAMPAIGN_CASTING_COMBAT='1',MNM_CAMPAIGN_INPUT_ADMISSION='0',MNM_CAMPAIGN_ORDER_ADMISSION='0',MNM_PERFORMANCE_RECORDING='0',MNM_VERIFY_ORIGINALS='1',MNM_WORKING_STORAGE_POLICY='''+repr(str(main_root/'working/storage-policy-local.json'))+''')
 os.environ.update(MNM_COMBAT_SEARCH_ACTIVE='''+repr('1'if a.search_slot is not None else '')+''',MNM_COMBAT_SEARCH_SLOT='''+repr(str(a.search_slot)if a.search_slot is not None else '')+''')
+os.environ.update(MNM_COMBAT_LIVE_ACTIVE='''+repr('1'if a.live_slot is not None else '')+''',MNM_COMBAT_LIVE_SLOT='''+repr(str(a.live_slot)if a.live_slot is not None else '')+''')
+if not os.environ.get('MNM_COMBAT_LIVE_ACTIVE'):os.environ.pop('MNM_COMBAT_LIVE_ACTIVE',None);os.environ.pop('MNM_COMBAT_LIVE_SLOT',None)
 if not os.environ.get('MNM_COMBAT_SEARCH_ACTIVE'):os.environ.pop('MNM_COMBAT_SEARCH_ACTIVE',None);os.environ.pop('MNM_COMBAT_SEARCH_SLOT',None)
 if not os.environ.get('MNM_COMBAT_DECISIONS_ACTIVE'):os.environ.pop('MNM_COMBAT_DECISIONS_ACTIVE',None)
 if not os.environ.get('MNM_COMBAT_GEOMETRY_ACTIVE'):os.environ.pop('MNM_COMBAT_GEOMETRY_ACTIVE',None)
@@ -298,13 +303,17 @@ raise SystemExit(owned.main())
                     from combat_search import decode_search,search_cases
                     lower=decode_search((session/'combat-search.bin').read_bytes(),(session/'combat-search-world.bin').read_bytes(),(session/'combat-trace.bin').read_bytes())
                     report['search_summary']=dict(slot=lower['slot'],world_inputs=len(lower['worlds']),failed_cases=search_cases(lower))
+                if a.live_slot is not None:
+                    from combat_live import decode_live
+                    live=decode_live((session/'combat-live.bin').read_bytes(),(session/'combat-live-world.bin').read_bytes())
+                    report['live_summary']=dict(slot=live['slot'],world_inputs=len(live['worlds']),records=len(live['records']),commits=[{k:e[k]for k in('sequence','world','kind','slot','generation','epoch','order','intent','pending')}for e in live['records']if e['kind']in(2,4,5,6,8)])
             except (OSError,ValueError) as error:report['trace_error']=str(error);report['success']=False
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         if session:
-            inputs += [session/n for n in('combat-trace.bin','combat-decisions.bin','combat-search.bin','combat-search-world.bin','combat-geometry.bin','combat-discovery.bin','combat-context.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls-build.json','native-only-session.json')if(session/n).is_file()]
-            inputs += [session/'game/MnmMenu.dll']
+            inputs += [session/n for n in('combat-trace.bin','combat-decisions.bin','combat-search.bin','combat-search-world.bin','combat-live.bin','combat-live-world.bin','combat-geometry.bin','combat-discovery.bin','combat-context.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls-build.json','native-only-session.json')if(session/n).is_file()]
+            inputs += [session/'game/MnmMenu.dll',session/'game/MnmRtsControls.dll']
         for index,path in enumerate(inputs):
             if not path.is_file():continue
             raw=path.read_bytes();name=a.report.as_posix().removesuffix('.json')+'-artifact-'+str(index)+'.bin'
