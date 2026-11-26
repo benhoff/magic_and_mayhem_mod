@@ -641,6 +641,23 @@ static int producer_enter_with_state(u32* registers,u32 tag,u8* fx){
  SetLastError(outgoing);return handled;
 }
 int producer_enter_observe(u32* registers,u32 tag,u8* fx){
+ const u32 sample_mask=queue_probe_mode==4?
+     __atomic_load_n(&queue_probe_sample_mask,__ATOMIC_ACQUIRE):0;
+ if(sample_mask){
+  const u32 incoming=GetLastError();
+  const int admitted=queue_probe_sample_enter(sample_mask);
+  unsigned long long start=0,end=0;
+  const int timed=admitted==2&&queue_probe_sample_clock(&start);
+  SetLastError(incoming);
+  const int handled=producer_enter_with_state(registers,tag,fx);
+  if(admitted){
+   const u32 outgoing=GetLastError();
+   if(timed&&queue_probe_sample_clock(&end))queue_probe_sample_leave(end,start,handled);
+   queue_probe_sample_depth=0;
+   SetLastError(outgoing);
+  }
+  return handled;
+ }
  if(queue_probe_mode!=3)return producer_enter_with_state(registers,tag,fx);
  const u32 incoming=GetLastError();
  struct QueueProbeClock start;
@@ -653,7 +670,7 @@ int producer_enter_observe(u32* registers,u32 tag,u8* fx){
 void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);continuous_mark_entry();raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
 /* Activate only after all entry observers have finished their snapshots and
  * freed temporary process-heap buffers, immediately before original traversal. */
-void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_mark(PROBE_WALK);SetLastError(error);}
+void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_walk();SetLastError(error);}
 void producer_leave_observe(u32* registers){
  u32 error=GetLastError(),sp=(u32)registers+40;
  PRODUCER_TRACE_SCOPE;

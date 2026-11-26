@@ -9,7 +9,7 @@ def clock(row):return row[4]+(row[5]<<32)
 
 
 def stages(trace,rows,warmup=20):
-    bodies=trace.get('version')==3
+    bodies=trace.get('version',0)>=3
     expected=[6,7,10,8,11]if bodies else[6,7,8]
     names=['accepted_to_ani','ani_to_queue','queue_call','queue_return_to_pacer','pacer_call','pacer_return_to_accepted']if bodies else['accepted_to_ani','ani_to_queue','queue_to_pacer','pacer_to_accepted']
     points=[i for i,r in enumerate(rows)if r[1]==3];parts={name:dict(cpu=[],wall=[])for name in names};excluded=0;complete=0

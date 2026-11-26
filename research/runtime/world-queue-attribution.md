@@ -175,3 +175,88 @@ The [focused PE32 controls](world-queue-crc-controls-20261126.json) matched the
 portable CRC over 5,938,235 captured World-source bytes. The synthetic
 4.84 MB benchmark took 1.23 ms with the serial loop and 0.45 ms with three
 lanes. Both ARM64 dispatch controls and the five queue-probe tests passed.
+
+## From World queue return to the pacer
+
+Three saved-battle sessions used the same signalled resident World fixture and
+12 living actors. They recorded 756, 803 and 757 complete updates inside the
+paired F11 markers, with zero excluded intervals. Engine thread CPU uses
+`GetThreadTimes`. Each mean includes nested work and observation overhead.
+Individual updates are too coarsely quantized for per-call CPU percentiles.
+
+| Work after the queue returns | Final CPU per update | Range across three launches |
+| --- | ---: | ---: |
+| Scene surface and overlay cleanup | 1.28 ms | 1.13–1.28 ms |
+| Finish the main scene method | 0.04 ms | 0.02–0.04 ms |
+| Scene caller follow-up at `0x46ec30` | 13.22 ms | 10.66–13.22 ms |
+| Remaining message dispatch and pacer entry | 0.17 ms | 0.14–0.27 ms |
+| **Total** | **14.72 ms** | **11.96–14.72 ms** |
+
+The whole-screen copy at `0x46b9fc → 0x58bf40` ran earlier in every
+update and averaged 0.04–0.08 ms CPU. The final launch split `0x46ec30`:
+
+| Work inside the scene follow-up | Final CPU per update |
+| --- | ---: |
+| First conditional interface group | 1.65 ms |
+| Minimap update and draw at `0x555990` | 11.27 ms |
+| Adjacent conditional call at `0x4dac90` | 0.08 ms |
+| Other setup, interface calls, tooltip, overlay and copy drain | 0.22 ms |
+
+The minimap call includes the known [orientation dispatch and overlay
+writers](native-minimap-live.md). Its caller transfers at `0x46edc4` and returns
+at `0x46edc9`. In the second run the two adjacent branches were timed together
+at 9.08 ms CPU. In the final run the minimap window alone contained roughly 77%
+of the measured time from queue return to pacing. The [native pixel
+counters](world-spans-minimap-counter-summary-20261126.json) show 850 terrain, 9,350
+cell, 4,250 creature and 850 view-zero camera native admissions in the final
+session with zero forwards across those seven hooked routes. These counters
+include startup outside the measured window. Original minimap preparation,
+composition and lifecycle still run around the active native pixel writers.
+A follow-up can split terrain input preparation and paint from cell/creature
+overlays, composition and locking before choosing a cache or a narrower change.
+
+## World traversal callback share
+
+Mode 4 samples the elapsed duration of outer producer C bodies during the
+walk on the owning thread. Half of the World generations run without
+per-callback clocks. The other generations interleave pseudo-random 1/32 and
+1/64 cohorts. Each estimate subtracts a measured empty clock pair and weights
+the selected sum by its inverse selection rate. In the final session about
+3,890 outer callback entries were eligible per World. There were 23,015 timed
+calls in the 1/32 cohort and 11,376 in the 1/64 cohort.
+
+| Launch | Walk elapsed and estimated C bodies at 1/32 | Walk elapsed and estimated C bodies at 1/64 | Walk CPU without per-callback timing |
+| --- | ---: | ---: | ---: |
+| First | 13.37 / 12.80 ms | 12.94 / 12.38 ms | 12.30 ms |
+| Follow-up | 10.34 / 10.01 ms | 10.46 / 9.85 ms | 10.02 ms |
+| Final | 13.15 / 12.95 ms | 13.17 / 12.70 ms | 12.35 ms |
+
+The sampled bodies account for about 94–99% of their cohort's elapsed walk.
+The remaining 0.2–0.6 ms includes traversal, assembly entry and return work,
+unhooked helpers, original forwarded bodies and sampling effects. This residual
+is approximate. The measurement provides no exact walker-only CPU total and
+does not predict a port's speedup. A walker swap retaining the same callbacks
+has a small measured target here. Reducing repeated callback preparation or
+the number of C crossings has more room within the queue. The minimap is the
+strongest separately measured optimization boundary on this route.
+
+[First launch](world-spans-first-20261126.json) ·
+[Follow-up](world-spans-followup-20261126.json) ·
+[Individually timed minimap and adjacent call](world-spans-final-20261126.json).
+The launches pin their own diagnostic source versions. They reproduced a
+similar distribution with different aggregate frame cost.
+
+To reproduce the final diagnostic in an owned checkout with the retained host
+and seed, including its two sidecars, run:
+
+```sh
+python3 tools/test-crowd-navigation-live.py \
+  --main-root /path/to/main \
+  --output working/tests/world-spans-new \
+  --report research/runtime/world-spans-new.json \
+  --shell working/inputs/mnm-qt-shell \
+  --seed-save working/inputs/navigation.sav \
+  --arm original --profile-stages --world-queue-probe 4 \
+  --controller tools/world-queue-controller.py \
+  --controller-fixture tests/fixtures/world-reply-wake-route.json --seconds 180
+```

@@ -145,7 +145,7 @@ def main():
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
-    p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
+    p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
                    choices=('compare','reverse','poll-load','sleep-load'),
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
@@ -159,6 +159,8 @@ def main():
         if a.yielding:p.error('Choose explicit arm or --yielding')
         a.yielding=a.arm=='yield'
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
+    if a.world_queue_probe == 4 and (not a.profile_stages or not a.controller_fixture):
+        p.error('Sampled World spans require call stages and a verified route fixture')
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
     pacer_load=a.pacer_deadline in ('poll-load','sleep-load')
@@ -202,6 +204,11 @@ def main():
         paths.update(('tools/world_queue_probe.py', 'tools/build-scene-observer.py',
                       'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
                       'runtime/scene/observer.c', 'runtime/scene/world_continuous.c'))
+    if a.world_queue_probe == 4:
+        paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
+                      'runtime/rts-controls/bridge.c','tools/world_span_attribution.py',
+                      'tools/world-queue-controller.py','tools/navigation_baseline.py',
+                      'tools/navigation_performance.py'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -544,7 +551,7 @@ raise SystemExit(owned.main())
                     measurement=report['stage_window']['measurement']
                 elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
-                    if decoded['version']!=3:raise ValueError('Require version 3 queue timing baseline')
+                    if decoded['version']!=(6 if a.world_queue_probe==4 else 3):raise ValueError('Queue timing trace version differs')
                     measurement=markers(decoded)
                     marks=[i for i,row in enumerate(decoded['rows']) if row[1]==5]
                     spans=stages(decoded,decoded['rows'][marks[0]:marks[-1]+1])
@@ -580,6 +587,9 @@ raise SystemExit(owned.main())
                 if trace.mode!=a.world_queue_probe:raise ValueError('Queue probe mode differs')
                 report['world_queue_probe']=timing_summary(trace) if trace.mode!=2 else dict(
                     generation=trace.generation, rows=len(trace.rows), calls=len(trace.calls))
+                if trace.mode==4 and report['success']:
+                    from world_span_attribution import analyze
+                    report['world_span_attribution']=analyze(decoded,trace)
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False
