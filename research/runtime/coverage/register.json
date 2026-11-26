@@ -193104,7 +193104,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "title": "Batch dense small-sprite effects with ordered native pixel chains",
-      "scope": "Native World opts into bounded batching of owned SPR frames at most 32x32 in scenes containing at least 64 visible half/quarter blend commands. Expand only covered source pixels using canonical native palette/mask preparation, preserve origins and clipping with wide-coordinate intersection, and execute copy/half/quarter-source/quarter-destination writes in exact per-destination-pixel input order through the existing integer colour-chain kernel. Pack at most 4096 owned 2x2 writes per direct-renderer submission; the existing colour API keeps its 512-write bound. Larger sprites, other effects, ordering barriers, sparse scenes and isolated rendering retain their established paths. Original source draw/import order, clocks, source credits, pixels and gameplay rules are unchanged. This is a native submission optimization, not a recovered timing equivalence or interpolation claim.",
+      "scope": "Native World opts into bounded batching of owned SPR frames at most 32x32 in scenes containing at least 64 visible half/quarter blend commands. Expand only covered source pixels using canonical native palette/mask preparation, preserve origins and clipping with wide-coordinate intersection, and execute copy/half/quarter-source/quarter-destination writes in exact per-destination-pixel input order through the existing integer colour-chain kernel. Pack at most 4096 owned 2x2 writes per direct-renderer submission. Each sprite-chain fragment reads and writes only its own destination texel once, so the existing OpenGL texture barrier can order feedback without a rectangle snapshot. The sprite path uses a snapshot on software rasterizers and when the barrier is unavailable or explicitly disabled. The colour API keeps its snapshot and 512-write bound. Larger sprites, other effects, ordering barriers, sparse scenes and isolated rendering retain their established paths. Original source draw/import order, clocks, source credits, pixels and gameplay rules are unchanged. This is a native submission optimization, not a recovered timing equivalence or interpolation claim.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -193160,7 +193160,9 @@
       "evidence": [
         "NR.ordered-small-sprite-batches.software01-20261125",
         "NR.ordered-small-sprite-batches.hardware01-20261125",
-        "NR.ordered-small-sprite-batches.combined01-20261125"
+        "NR.ordered-small-sprite-batches.combined01-20261125",
+        "NR.ordered-small-sprite-batches.snapshot-feedback02-20261125",
+        "NR.ordered-small-sprite-batches.snapshot-feedback-combined01-20261125"
       ],
       "remaining_gaps": [
         "Same-input native pixel comparison is independent of live event performance; no full original-destination, physics, full-game or scanout equivalence claim.",
@@ -451192,6 +451194,52 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.snapshot-feedback02-20261125",
+      "kind": "native_integration",
+      "scope": "Exact RGB565 comparison of 64 retained native Worlds, repeated paired Apple M1 scene submission, snapshot and GL draw counts, software and no-barrier snapshot fallback, and focused renderer fixtures.",
+      "record": "research/runtime/slow-save-presentation-20261125/sprite-snapshot-feedback02.json",
+      "sha256": "113da2e90b43faf44e30a6e4d2c2bc03b0c1129703ba91b7d61c97aa9c98550f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/matches_prior_native_word_hashes",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.snapshot-feedback-combined01-20261125",
+      "kind": "native_integration",
+      "scope": "Exact combined-tree Apple M1 render of the verified 64-World prefix with source hashes, complete RGB565 comparisons, and scene snapshot and draw counts.",
+      "record": "research/runtime/slow-save-presentation-20261125/sprite-snapshot-feedback-combined01.json",
+      "sha256": "5ddeb511bc40445df0fd1379f8887b7a88d86fee4d0d0f6a6970fa5b9794c749",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/matches_prior_native_word_hashes",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -487841,7 +487889,9 @@
       "evidence": [
         "NR.ordered-small-sprite-batches.software01-20261125",
         "NR.ordered-small-sprite-batches.hardware01-20261125",
-        "NR.ordered-small-sprite-batches.combined01-20261125"
+        "NR.ordered-small-sprite-batches.combined01-20261125",
+        "NR.ordered-small-sprite-batches.snapshot-feedback02-20261125",
+        "NR.ordered-small-sprite-batches.snapshot-feedback-combined01-20261125"
       ]
     },
     {
@@ -488334,6 +488384,21 @@
       "evidence": [
         "NAVCALL.live01-20261125",
         "NAVCALL.analysis-20261125"
+      ]
+    },
+    {
+      "id": "NR.ordered-small-sprite-batches.snapshot-feedback",
+      "level": "headless",
+      "scope": "Retained 64-World early blue-effect prefix with the same sprite batching in both renderers. Compare all RGB565 words, scene snapshots and GL draw counts against the ordered rectangle snapshot. Run both execution orders on Apple M1 and exercise the no-barrier fallback and llvmpipe controls.",
+      "behaviors": [
+        "NR.ordered-small-sprite-batches"
+      ],
+      "tests": [
+        "tests/small-sprite-capture-test.cpp"
+      ],
+      "evidence": [
+        "NR.ordered-small-sprite-batches.snapshot-feedback02-20261125",
+        "NR.ordered-small-sprite-batches.snapshot-feedback-combined01-20261125"
       ]
     }
   ],
@@ -490162,8 +490227,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a16a8a70bdc88ff4601afe8aeabc66878706a2620050f5ed08ad32a6c8542b11.json",
-    "sha256": "a16a8a70bdc88ff4601afe8aeabc66878706a2620050f5ed08ad32a6c8542b11"
+    "path": "research/runtime/coverage/source-index-ae2ad78bd0b385601ddb4f166368335f8e45e2590d0e495cf0725c0df367a3d1.json",
+    "sha256": "ae2ad78bd0b385601ddb4f166368335f8e45e2590d0e495cf0725c0df367a3d1"
   },
   "evidence_applicability": [
     {
@@ -490208,7 +490273,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fc869452af678ca37f65738f3930e48cac77ba8bd0a8072c739f355e6eb37431.json",
-    "sha256": "fc869452af678ca37f65738f3930e48cac77ba8bd0a8072c739f355e6eb37431"
+    "path": "research/runtime/coverage/evidence-dependencies-fa0f9ef56f2968e9228b707129f17ed4ad2ebcce743af973698e04b3c5a86911.json",
+    "sha256": "fa0f9ef56f2968e9228b707129f17ed4ad2ebcce743af973698e04b3c5a86911"
   }
 }

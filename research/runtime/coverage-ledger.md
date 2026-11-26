@@ -31649,6 +31649,15 @@ explicit original-game smoke limitations are in the
 observed separately; Bury is an inference from installed spell definitions.
 Historical shared-file validation retains its hashes and pending source drift.
 
+[Snapshot follow-up](slow-save-presentation-20261125.md#sprite-batch-snapshot-follow-up)
+attributes 84.8% of replay scene snapshot pixels to small-sprite batches.
+Occupied tiles preserve the RGB565 outputs but add draws and submission time.
+The ordered OpenGL feedback path removes those sprite-batch copies and preserves
+the draw count, per-pixel blend order and snapshot fallback. Six paired M1 runs
+match all 64 Worlds and reduce the median submission sum for Worlds 2–5 from
+81.94 to 66.08 ms. The fallback and software fixtures passed. Live campaign
+performance remains unmeasured for this change.
+
 
 
 

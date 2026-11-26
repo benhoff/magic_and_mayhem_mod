@@ -211,7 +211,7 @@ public:
     bool restorePlatformTargetForDeletion();
     static bool isolatedRecoveryEnabled();
 private:
-    void smallColourRectBatch(SurfaceId,const std::vector<SmallColourDraw>&,std::size_t,const char*);
+    void smallColourRectBatch(SurfaceId,const std::vector<SmallColourDraw>&,std::size_t,bool allowFeedback,const char*);
     QByteArray saveIsolatedState();
     void loadIsolatedState(const QByteArray&);
     std::unique_ptr<IsolatedRenderer> isolated_;
