@@ -7,3 +7,10 @@
 #define MNM_RTS_IDENTITY_BYTES (MNM_RTS_IDENTITY_WORDS*4u)
 #define MNM_RTS_IDENTITY_MAGIC0 0x494d4e4du
 #define MNM_RTS_IDENTITY_MAGIC1 0x31304452u
+
+/* Optional same-thread PE32 command observation between the RTS and Menu
+ * adapters. Both command records are borrowed for the duration of the call.
+ * A non-null second record is a verified rewrite of an already queued Move. */
+#define MNM_COMBAT_CROWD_ENV "MNM_COMBAT_CROWD_HANDOFF"
+#define MNM_COMBAT_SUBMIT_OWNER "RtsCombatSubmitOwnerV1"
+#define MNM_COMBAT_ORDER_OBSERVER "MenuCombatOrderObserveV1"

@@ -5,14 +5,14 @@ for a single-player campaign battle. The slot selects which player-owned unit
 may receive an approach proposal. Issue an ordinary attack order in the game.
 
 ```sh
-MNM_COMBAT_APPROACH_SLOT=11 ./tools/run-native-game.py
+MNM_CROWD_YIELD=0 MNM_COMBAT_APPROACH_SLOT=11 ./run-native.sh
 ```
 
 Choose the slot for the current battle. This initial scope covers living
 ordinary ground type-17 creatures and supported stationary hostiles. Staging
 requires the native resident World and the RTS controls identity bridge.
-The option is off when the environment variable is absent. It requires crowd
-travel, idle yielding and navigation profiling to be disabled.
+The option is off when the environment variable is absent. Idle yielding and
+navigation profiling require separate runs. [Combined crowd play](combat-crowd-handoff.md)
 
 The verified combat CALL at `0x51a038` takes a current canonical World snapshot,
 source and enemy poses, and the accepted player attack identity. A session

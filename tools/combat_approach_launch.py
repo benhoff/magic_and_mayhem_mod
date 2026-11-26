@@ -16,6 +16,7 @@ VERSION = 1
 HEADER = struct.Struct('<32I')
 SIZE = HEADER.size + 4 * 1024 * 1024
 CHANNEL_ENV = 'MNM_COMBAT_ROUTE_CHANNEL'
+HANDOFF_ENV = 'MNM_COMBAT_CROWD_HANDOFF'
 SLOT_ENV = 'MNM_COMBAT_APPROACH_SLOT'
 GROUP_ENV = 'MNM_COMBAT_APPROACH_SLOTS'
 MAX_GROUP = 5
@@ -60,9 +61,9 @@ def fresh_header(version, header, size, actor, roster, ready):
 
 def check_mode(metadata):
     if (metadata['origin'] != 'menu_action_bridge' or not metadata.get('resident_world')
-            or not metadata.get('rts_controls') or metadata.get('crowd_navigation')
+            or not metadata.get('rts_controls')
             or metadata.get('crowd_yield') or metadata.get('navigation_performance')):
-        raise ValueError('Combat approach requires native resident gameplay and RTS controls with crowd travel and navigation profiling disabled')
+        raise ValueError('Combat approach requires native resident gameplay and RTS controls with idle yielding and navigation profiling disabled')
 
 
 def stage(root, metadata, slot):
@@ -117,14 +118,18 @@ def validate(root, metadata, environment, ready):
 
 def authorize(root, metadata, environment):
     environment.pop(CHANNEL_ENV, None)
+    environment.pop(HANDOFF_ENV, None)
     paths = validate(root, metadata, environment, 1)
     if paths is not None:
         environment[CHANNEL_ENV] = 'Z:' + str(paths[1]).replace('/', chr(92))
+        if metadata.get('crowd_navigation'):
+            environment[HANDOFF_ENV] = '1'
 
 
 @contextmanager
 def supervise(root, metadata, environment):
     environment.pop(CHANNEL_ENV, None)
+    environment.pop(HANDOFF_ENV, None)
     paths = validate(root, metadata, environment, 0)
     if paths is None:
         yield

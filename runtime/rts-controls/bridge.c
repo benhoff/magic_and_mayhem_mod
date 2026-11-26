@@ -399,7 +399,7 @@ static int install(void) {
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
     const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5};
-    u32 old[14+NAV_DETAIL_COUNT],restore,total=14,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled};
+    u32 old[14+NAV_DETAIL_COUNT],restore,total=14,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled};
     if(nav_perf_detail)total+=NAV_DETAIL_COUNT;
     for(u32 i=0;i<total;++i){
         u32 address=i<14?sites[i]:nav_detail_sites[i-14].site;
@@ -480,6 +480,20 @@ __declspec(dllexport) u32 WIN RtsIdentityObservationV1(u32* out,u32 bytes) {
     out[4]=1;out[5]=session;out[6]=owner_thread;out[7]=pool;out[8]=get((void*)0x6c4830);
     out[9]=capacity;out[10]=bound;for(u32 i=0;i<256;++i)out[16+i]=generations[i];
     SetLastError(error);return bytes;
+}
+/* The menu can use the installed submit thunk after both DLLs initialize.
+ * Verify the exact owned jump before admitting the peer. */
+__declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
+    u32 error=GetLastError(),ok=0;
+    const u8* site=(void*)0x537bd0;
+    if(crowd_combat_handoff&&enabled&&key_installed&&readable(site,5)&&
+       site[0]==0xe9&&0x537bd5+get(site+1)==(u32)&yield_command_entry) {
+        void* menu=GetModuleHandleA("MnmMenu.dll");
+        if(menu)crowd_combat_observer=(CrowdCombatOrderObserver)GetProcAddress(menu,MNM_COMBAT_ORDER_OBSERVER);
+        ok=crowd_combat_observer!=0;
+    }
+    SetLastError(error);
+    return ok;
 }
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {

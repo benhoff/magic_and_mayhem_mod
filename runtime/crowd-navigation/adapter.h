@@ -1,6 +1,7 @@
 /* Included by the guarded controls bridge. All original addresses stay here;
  * game/navigation is an independent native policy over numeric snapshots. */
 #include "../../game/navigation/crowd_navigation.h"
+#include "../../protocols/include/mnm/rts_identity_v1.h"
 typedef struct {
     u32 node, header, write, used, commands, size, cursor, table;
 } CrowdBuffer;
@@ -10,6 +11,9 @@ typedef struct {
     u32 pool, owner, cells, terrain, profiles[MNM_CROWD_MAX_ACTORS];
     u8 parameters[MNM_CROWD_MAX_ACTORS][22];
 } CrowdFrame;
+typedef void (WIN *CrowdCombatOrderObserver)(const void*,const void*,const void*);
+static CrowdCombatOrderObserver crowd_combat_observer;
+static u32 crowd_combat_handoff;
 static u32 yield_enabled,hold_enabled;
 static u32 crowd_enabled,crowd_order,crowd_trace_started,crowd_records,crowd_last_sample;
 static u32 crowd_stream_input,crowd_flushed;
@@ -89,6 +93,9 @@ static int crowd_configure(void) {
     n=GetEnvironmentVariableA("MNM_CROWD_YIELD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'))return 0;
     yield_enabled=n==1;
+    n=GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,active,sizeof(active));
+    if(n&&(n!=1||active[0]!='1'||yield_enabled))return 0;
+    crowd_combat_handoff=n==1;
     n=GetEnvironmentVariableA("MNM_CROWD_HOLD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'||!(d&(1u<<24))))return 0;
     hold_enabled=n==1;
@@ -339,6 +346,8 @@ static void crowd_finish(CrowdFrame* f) {
         u8* command=(void*)(f->before.write+offsets[i]);MnmCrowdCell p=plan.goals[i];
         command[13]=(u8)p.x;command[14]=(u8)(p.x>>8);command[15]=(u8)p.y;
         command[16]=(u8)(p.y>>8);command[17]=(u8)p.z;command[18]=(u8)(p.z>>8);
+        if(crowd_combat_observer&&!crowd_equal(p,f->request.actors[i].original_goal))
+            crowd_combat_observer((void*)0x6a2898,original+offsets[i],command);
     }
     copy(&crowd_last_request,&f->request,sizeof(f->request));copy(&crowd_last_plan,&plan,sizeof(plan));
     crowd_tracking=1;crowd_last_owner=f->owner;crowd_last_cells=f->cells;crowd_last_terrain=f->terrain;

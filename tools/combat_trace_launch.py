@@ -1,4 +1,5 @@
 """Admission for optional passive combat telemetry; no inherited output paths."""
+from combat_approach_launch import HANDOFF_ENV
 
 def authorize(root, metadata, environment):
     requested = environment.get('MNM_COMBAT_TRACE_ACTIVE')
@@ -20,7 +21,10 @@ def authorize(root, metadata, environment):
     if live not in(None,'1')or(live=='1'and(not enabled or live_slot is None))or(live is None and live_slot is not None):raise ValueError('Live observation requires staged tracing and one explicit slot')
     if live=='1':
         if not live_slot or any(c not in '0123456789'for c in live_slot)or len(live_slot)>3 or not 0<=int(live_slot)<256:raise ValueError('Invalid live slot')
-        if metadata.get('rts_controls')is not True or metadata.get('crowd_navigation',False)or metadata.get('crowd_yield',False)or metadata.get('navigation_performance',False):raise ValueError('Live observation requires RTS identity tracking with crowd travel/yield and navigation profiling off')
+        shared = environment.get(HANDOFF_ENV) == '1' and metadata.get('combat_approach')
+        if (metadata.get('rts_controls') is not True or metadata.get('crowd_yield')
+                or metadata.get('navigation_performance') or (metadata.get('crowd_navigation') and not shared)):
+            raise ValueError('Live observation requires RTS identity tracking and guarded crowd handoff when spreading moves')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')

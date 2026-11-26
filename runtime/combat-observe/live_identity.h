@@ -32,6 +32,17 @@ static void mnm_live_submit(MnmLiveIdentity* s,unsigned slot,unsigned kind,unsig
     MnmLiveActor* a=s->actors+slot;a->pending=serial;a->pending_kind=kind;a->pending_target=target;
     for(unsigned i=0;i<3;++i)a->pending_xyz[i]=xyz?xyz[i]:0;
 }
+/* Crowd spreading changes an already submitted Move inside its checked
+ * queue span. It must never replace the identity or intent of a newer order. */
+static inline int mnm_live_rewrite_move(MnmLiveIdentity* s,unsigned slot,
+                                        const unsigned before[3],const unsigned after[3]){
+    if(slot>=256||s->failed)return 0;
+    MnmLiveActor* a=s->actors+slot;
+    if(!a->pending||a->pending_kind!=2)return 0;
+    for(unsigned i=0;i<3;++i)if(a->pending_xyz[i]!=before[i])return 0;
+    for(unsigned i=0;i<3;++i)a->pending_xyz[i]=after[i];
+    return 1;
+}
 static void mnm_live_commit(MnmLiveIdentity* s,unsigned slot,unsigned kind,unsigned target,const unsigned* xyz){
     if(slot>=256||kind<1||kind>3||(kind==1&&target>=256)){s->failed=1;return;}
     MnmLiveActor* a=s->actors+slot;unsigned match=a->pending_kind==kind;

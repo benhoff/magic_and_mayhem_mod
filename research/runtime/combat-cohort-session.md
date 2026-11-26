@@ -5,13 +5,13 @@ combat approach planner. Select those units in the battle and issue an ordinary
 attack on one enemy.
 
 ```sh
-MNM_COMBAT_APPROACH_SLOTS=9,11 ./tools/run-native-game.py
+MNM_CROWD_YIELD=0 MNM_COMBAT_APPROACH_SLOTS=9,11 ./run-native.sh
 ```
 
 Choose slots for the current battle. This mode applies to ordinary player-owned
 ground type-17 creatures and supported stationary hostiles. Use a single
-selection option per launch. Both options are off by default and require crowd
-travel, yielding and navigation profiling to be disabled.
+selection option per launch. Both options are off by default. Idle yielding
+and navigation profiling require separate runs. [Combined crowd play](combat-crowd-handoff.md)
 [Single-slot launch](combat-route-session.md)
 
 At each eligible original route request, the current World and the configured

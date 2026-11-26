@@ -49,6 +49,49 @@ static unsigned* combat_live_row(unsigned kind,unsigned slot){
     return r;
 }
 static void combat_live_seal(unsigned* r){if(r)r[127]=combat_live_hash(r,127*4);}
+static void combat_live_xyz(const unsigned char* command,unsigned xyz[3]){
+    for(unsigned i=0;i<3;++i)
+        xyz[i]=(unsigned)(int)(short)(command[13+i*2]|(unsigned)command[14+i*2]<<8);
+}
+
+static void combat_live_command(const unsigned char* c){
+    unsigned op=0,size=0,mode=0,slot=256,target=0,xyz[3]={0,0,0};
+    if(readable(c,12)){op=get(c+4);size=get(c+8);}
+    if(size>=13&&size<=21&&readable(c,size)){
+        slot=c[12];
+        if(op==7&&size==14){mode=1;target=c[13];}
+        if((op==5||op==12)&&size==21){mode=2;combat_live_xyz(c,xyz);}
+        if(op==10&&size==19){mode=3;combat_live_xyz(c,xyz);}
+    }
+    mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
+    unsigned* r=combat_live_row(3,slot<256?slot:combat_live_slot);
+    if(r){r[117]=op;r[118]=size;r[119]=mode;combat_live_seal(r);}
+}
+
+static int combat_live_shared_submit(void){
+    char flag[2];
+    return GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,flag,sizeof(flag))==1&&flag[0]=='1';
+}
+
+void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void* queued){
+    if(manager!=(void*)0x6a2898||!combat_live_installed||
+       (!combat_live_file&&!combat_live_route_tracking))return;
+    const unsigned error=GetLastError();
+    if(combat_live_sync()){
+        const unsigned char* before=raw;
+        const unsigned char* after=queued;
+        if(!after)combat_live_command(before);
+        else if(readable(before,21)&&readable(after,21)&&get(before+4)==5&&get(before+8)==21&&
+                equal(before,after,13)&&equal(before+19,after+19,2)){
+            unsigned old[3],goal[3];
+            combat_live_xyz(before,old);
+            combat_live_xyz(after,goal);
+            mnm_live_rewrite_move(&combat_live_identity,before[12],old,goal);
+        }
+    }
+    SetLastError(error);
+}
+
 void combat_live_observe(unsigned kind,const unsigned* regs){
     if(!combat_live_file&&!combat_live_route_tracking)return;const unsigned error=GetLastError();
     if(!combat_live_sync()){SetLastError(error);return;}
@@ -56,17 +99,7 @@ void combat_live_observe(unsigned kind,const unsigned* regs){
     if(kind==3){
         if(regs[6]!=0x6a2898){SetLastError(error);return;}
         unsigned pointer=0;if(!combat_trace_read(0,regs[3]+8,&pointer,4)){++combat_live_error;SetLastError(error);return;}
-        unsigned op=0,size=0,mode=0;
-        if(readable((void*)pointer,12)){op=get((void*)(pointer+4));size=get((void*)(pointer+8));}
-        slot=256;
-        if(size>=13&&size<=21&&readable((void*)pointer,size)){
-            const unsigned char* c=(void*)pointer;slot=c[12];
-            if(op==7&&size==14){mode=1;target=c[13];}
-            if((op==5||op==12)&&size==21){mode=2;for(unsigned i=0;i<3;++i)xyz[i]=(unsigned)(int)(short)(c[13+i*2]|(unsigned)c[14+i*2]<<8);}
-            if(op==10&&size==19){mode=3;for(unsigned i=0;i<3;++i)xyz[i]=(unsigned)(int)(short)(c[13+i*2]|(unsigned)c[14+i*2]<<8);}
-        }
-        mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
-        r=combat_live_row(kind,slot<256?slot:combat_live_slot);if(r){r[117]=op;r[118]=size;r[119]=mode;}
+        combat_live_command((const unsigned char*)pointer);
     }else{
         const unsigned address=kind==8?regs[6]:regs[1];
         if(!combat_live_slot_at(address,&slot)){++combat_live_error;SetLastError(error);return;}
@@ -95,7 +128,7 @@ static int combat_live_open(void){
     char path[2048];unsigned n=GetEnvironmentVariableA("MNM_COMBAT_LIVE",path,sizeof(path));if(!n)return 1;if(n>=sizeof(path))return 0;
     char selected[16];unsigned len=GetEnvironmentVariableA("MNM_COMBAT_LIVE_SLOT",selected,sizeof(selected)),slot=0;
     if(!len||len>=sizeof(selected))return 0;for(unsigned i=0;i<len;++i){if(selected[i]<'0'||selected[i]>'9')return 0;slot=slot*10+selected[i]-'0';if(slot>=256)return 0;}combat_live_slot=slot;
-    for(unsigned i=0;i<8;++i){const MnmLiveSite* s=combat_live_sites+i;if(!readable((void*)s->address,s->length)||!equal((void*)s->address,s->bytes,s->length))return 0;}
+    for(unsigned i=0;i<8;++i){if(i==6&&combat_live_shared_submit())continue;const MnmLiveSite* s=combat_live_sites+i;if(!readable((void*)s->address,s->length)||!equal((void*)s->address,s->bytes,s->length))return 0;}
     combat_live_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);if(combat_live_file==(HANDLE)-1){combat_live_file=0;return 0;}
     n=GetEnvironmentVariableA("MNM_COMBAT_LIVE_WORLD",path,sizeof(path));if(!n||n>=sizeof(path))goto fail;
     combat_live_world_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);if(combat_live_world_file==(HANDLE)-1){combat_live_world_file=0;goto fail;}
@@ -110,14 +143,24 @@ fail:++combat_live_error;combat_live_close(3);return 0;
  * adapter must finish its original-byte command guard before we own that site.
  * No pre-World intent/lifecycle observation is claimed. Recheck every site now. */
 static int combat_live_install(void){
-    for(unsigned i=0;i<8;++i){const MnmLiveSite* s=combat_live_sites+i;
+    const int shared=combat_live_shared_submit();
+    if(shared){
+        typedef unsigned (WIN *SubmitOwner)(void);
+        void* peer=GetModuleHandleA("MnmRtsControls.dll");
+        SubmitOwner owner=peer?(SubmitOwner)GetProcAddress(peer,MNM_COMBAT_SUBMIT_OWNER):0;
+        if(!owner||!owner())goto fail;
+    }
+    for(unsigned i=0;i<8;++i){
+        if(i==6&&shared)continue;
+        const MnmLiveSite* s=combat_live_sites+i;
         if(!readable((void*)s->address,s->length)||!equal((void*)s->address,s->bytes,s->length))goto fail;
     }
     const unsigned pages[]={0x506000,0x50a000,0x50c000,0x50f000,0x537000};unsigned old[5],restore,acquired=0;int ok=1;
-    for(;acquired<5;++acquired)if(!VirtualProtect((void*)pages[acquired],4096,0x40,old+acquired)){ok=0;break;}
-    if(ok){for(unsigned i=0;i<8;++i){const MnmLiveSite* s=combat_live_sites+i;*(u8*)s->address=i==1?0xe8:0xe9;put((void*)(s->address+1),s->target-s->address-5);for(unsigned j=5;j<s->length;++j)*(u8*)(s->address+j)=0x90;}
-        for(unsigned i=0;i<5;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096))ok=0;
-        if(!ok){for(unsigned i=0;i<8;++i)copy((void*)combat_live_sites[i].address,combat_live_sites[i].bytes,combat_live_sites[i].length);for(unsigned i=0;i<5;++i)FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096);}
+    const unsigned page_count=shared?4:5;
+    for(;acquired<page_count;++acquired)if(!VirtualProtect((void*)pages[acquired],4096,0x40,old+acquired)){ok=0;break;}
+    if(ok){for(unsigned i=0;i<8;++i){if(i==6&&shared)continue;const MnmLiveSite* s=combat_live_sites+i;*(u8*)s->address=i==1?0xe8:0xe9;put((void*)(s->address+1),s->target-s->address-5);for(unsigned j=5;j<s->length;++j)*(u8*)(s->address+j)=0x90;}
+        for(unsigned i=0;i<page_count;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096))ok=0;
+        if(!ok){for(unsigned i=0;i<8;++i)if(i!=6||!shared)copy((void*)combat_live_sites[i].address,combat_live_sites[i].bytes,combat_live_sites[i].length);for(unsigned i=0;i<page_count;++i)FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096);}
     }
     while(acquired){--acquired;if(!VirtualProtect((void*)pages[acquired],4096,old[acquired],&restore))ok=0;}
     if(!ok)goto fail;combat_live_installed=1;return 1;

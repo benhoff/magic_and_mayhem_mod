@@ -64,7 +64,7 @@ def check_launch(out, packet):
         except ValueError:
             continue
         raise ValueError('Invalid slot accepted: ' + bad)
-    for feature in ('crowd_navigation', 'crowd_yield', 'navigation_performance'):
+    for feature in ('crowd_yield', 'navigation_performance'):
         try:
             stage(out, dict(metadata, **{feature: True}), 11)
         except ValueError:

@@ -198736,6 +198736,123 @@
         "An original route may choose another endpoint or contend after an ordinary fallback.",
         "Moving targets, unconfigured creatures, per-tick flitting and crowd travel coexistence remain open."
       ]
+    },
+    {
+      "id": "NP.combat-crowd-handoff",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Combined crowd Move and combat command handoff",
+      "scope": "Guarded same-thread PE32 sharing of original submission 0x537bd0 when opt-in combat approaches and crowd ground Move spreading coexist. Completed Move hold may also be enabled. RTS owns the one verified submit hook and observes raw original submissions. Verified rewritten coordinates update the matching pending Move without a new submission. Original Move commit retires combat intent, and a later accepted Attack can acquire a fresh combat route. The original producers and route executors continue. Idle yielding and navigation profiling require separate runs.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-crowd-handoff.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/rts_identity_v1.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_trace_launch.py"
+      ],
+      "tests": [
+        "tests/combat-crowd-handoff-test.c",
+        "tools/test-combat-crowd-handoff.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "apps/combat-approach-replay/session_main.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/crowd_navigation_trace.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CHANDOFF.controls-20261126",
+        "CHANDOFF.ordinary-play-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Idle yielding and navigation profiling remain separate.",
+        "Repeated handoffs, multiplayer, moving targets and group-wide flitting and timing remain open."
+      ]
     }
   ],
   "evidence": [
@@ -456003,6 +456120,72 @@
         }
       ],
       "sources_pointer": "/gameplay_trials/final-contact/sources"
+    },
+    {
+      "id": "CHANDOFF.controls-20261126",
+      "kind": "native_integration",
+      "scope": "Current strict and sanitized controls and scoped launch",
+      "record": "research/runtime/combat-handoff-controls-final-20261126.json",
+      "sha256": "0455482d6bc519ddecce04ca838b0b6d58e51d95e86654d2f9d3c8a5fffbb565",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/handoff/original_move_rewrite_keeps_serial",
+          "equals": true
+        },
+        {
+          "pointer": "/handoff/canceled_approach_stays_retired",
+          "equals": true
+        },
+        {
+          "pointer": "/single/default_off",
+          "equals": true
+        },
+        {
+          "pointer": "/group/nonoverlapping",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CHANDOFF.ordinary-play-20261126",
+      "kind": "live_observation",
+      "scope": "One original native Attack, rewritten group Move and renewed Attack on the same actor",
+      "record": "research/runtime/combat-handoff-qualified06-20261126.json",
+      "sha256": "6b7f4997aba85ad9a56c6d8e2fc6b5ec06ea22078cf3335be39bc7dfb91483c6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/handoff_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -493565,6 +493748,36 @@
       "evidence": [
         "CCOHORT.ordinary-attack-current-20261126"
       ]
+    },
+    {
+      "id": "combat.crowd-handoff-controls",
+      "level": "headless",
+      "scope": "Strict and sanitized command identity and stale ticket controls, gated shared owner launch, and single/group channel compatibility.",
+      "behaviors": [
+        "NP.combat-crowd-handoff"
+      ],
+      "tests": [
+        "tests/combat-crowd-handoff-test.c",
+        "tools/test-combat-crowd-handoff.py"
+      ],
+      "evidence": [
+        "CHANDOFF.controls-20261126"
+      ]
+    },
+    {
+      "id": "combat.crowd-handoff-ordinary-play",
+      "level": "live_observation",
+      "scope": "Ordinary native Attack, spread ground Move and renewed Attack on the same actor with completed Move hold enabled. Join the accepted command records, rewritten Move destination and guarded combat route call.",
+      "behaviors": [
+        "NP.combat-crowd-handoff"
+      ],
+      "tests": [
+        "tests/combat-crowd-handoff-test.c",
+        "tools/test-combat-crowd-handoff.py"
+      ],
+      "evidence": [
+        "CHANDOFF.ordinary-play-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -495392,8 +495605,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c9ed48cdd00c26521a5a4392276cc7261c43656a2e7b13a64924abbf3acc06de.json",
-    "sha256": "c9ed48cdd00c26521a5a4392276cc7261c43656a2e7b13a64924abbf3acc06de"
+    "path": "research/runtime/coverage/source-index-b3f5a4db8ad7c85ba325fa044362d27f89bea63e17a2a57416af3180f29189e2.json",
+    "sha256": "b3f5a4db8ad7c85ba325fa044362d27f89bea63e17a2a57416af3180f29189e2"
   },
   "evidence_applicability": [
     {
@@ -495438,7 +495651,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2e9dbed9dabd57e6fd2c65c56fc13b5a5497d1b5ea8ec66ff5415ed7fac8384f.json",
-    "sha256": "2e9dbed9dabd57e6fd2c65c56fc13b5a5497d1b5ea8ec66ff5415ed7fac8384f"
+    "path": "research/runtime/coverage/evidence-dependencies-7d66a694071eba9e8326ca497d5c5dbde945e94170553353775f67286dd7ac4e.json",
+    "sha256": "7d66a694071eba9e8326ca497d5c5dbde945e94170553353775f67286dd7ac4e"
   }
 }

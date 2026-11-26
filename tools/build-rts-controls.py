@@ -40,7 +40,7 @@ def build(output=None, config=DEFAULT):
         objects.append(obj)
     dll = output/'MnmRtsControls.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib',
-                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1','/export:RtsIdleFeedbackV1=_RtsIdleFeedbackV1@8','/export:RtsIdentityObservationV1=_RtsIdentityObservationV1@8',
+                    '/timestamp:0',f'/out:{dll}','/export:RtsControlsAnchor','/export:RtsControlsWorldKeyV1','/export:RtsIdleFeedbackV1=_RtsIdleFeedbackV1@8','/export:RtsIdentityObservationV1=_RtsIdentityObservationV1@8','/export:RtsCombatSubmitOwnerV1=_RtsCombatSubmitOwnerV1@0',
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
     sources += ['runtime/rts-controls/idle_creatures.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',

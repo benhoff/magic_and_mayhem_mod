@@ -18,7 +18,7 @@ static unsigned GetEnvironmentVariableA(const char* key,char* out,unsigned n){
     if(!enabled)return 0;const char* value="fixture";
     if(!strcmp(key,"MNM_COMBAT_LIVE_SLOT"))value="5";
     if(!strcmp(key,"MNM_COMBAT_LIVE_WORLD")&&missing_world)return 0;
-    unsigned size=0;while(value[size])++size;assert(size+1<n);memcpy(out,value,size+1);return size;
+    unsigned size=0;while(value[size])++size;if(size>=n)return size+1;memcpy(out,value,size+1);return size;
 }
 static HANDLE CreateFileA(const char* p,unsigned a,unsigned b,void* c,unsigned d,unsigned e,HANDLE f){(void)p;(void)a;(void)b;(void)c;(void)d;(void)e;(void)f;++opens;return opens==fail_open?(HANDLE)-1:(HANDLE)opens;}
 static int CloseHandle(HANDLE h){assert(h==(HANDLE)1||h==(HANDLE)2);++closes;return 1;}

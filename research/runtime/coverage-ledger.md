@@ -33452,3 +33452,17 @@ with the hold off and 19.87 Hz with the hold on. Mean outside-pacer CPU changed
 by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
 mean update interval changed by +0.46%. Army-scale timing remains open.
 [Exact timing and input review](completed-move-default-rollout-review-20261126.json)
+
+### Combat and crowd command handoff
+
+In the combined opt-in, the guarded RTS submit hook observes original Move
+and Attack submissions for both adapters. A verified spread updates the
+matching pending Move coordinates without creating an order or changing its
+serial. A pending Move interrupts combat before the original commit. The
+later Attack can acquire a fresh combat route ticket. Completed Move hold
+shares the same observation boundary. Idle yielding, profiling and
+group-wide flitting measurements remain outside this check. Ordinary campaign
+input reproduced the accepted Attack, rewritten Move and renewed Attack on
+the same actor with the independent completed-Move hold fix present.
+[Session scope and launch](combat-crowd-handoff.md) ·
+[Combined campaign check](combat-handoff-qualified06-20261126.json)

@@ -27,6 +27,8 @@ static void __attribute__((naked)) yield_command_entry(void) {
 }
 static void yield_command(void* manager,const void* value) {
     u32 error=GetLastError();const u8* c=value;
+    if(crowd_combat_observer&&manager==(void*)0x6a2898)
+        crowd_combat_observer(manager,value,0);
     if((yield_enabled||hold_enabled)&&owner_thread&&manager==(void*)0x6a2898&&owner_thread!=GetCurrentThreadId()){
         __sync_lock_test_and_set(&hold_enabled,0);
         __sync_lock_test_and_set(&yield_enabled,0);SetLastError(error);return;
