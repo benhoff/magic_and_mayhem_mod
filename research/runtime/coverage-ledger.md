@@ -33248,3 +33248,14 @@ windows. Cadence remains near 20 Hz. The sleep arm recorded more intervals
 over 51 ms and the polling controls had different wall tails. The
 [methods and controls](pacer-deadline-wait.md) retain the opt-in choice and
 the limits of the observation.
+
+### Guarded pacer sleep and late arrivals (2026-11-26)
+
+The 5 ms wait candidate takes at most one sleep per original 50 ms update.
+It temporarily polls under repeated late arrivals and falls back to polling
+for the session if three of 32 wakes cross the game deadline. The v2 clock
+observations separate late arrivals from late wakes. The two guarded
+saved-battle comparisons saved 2.96 and 3.46 ms of mean pacer CPU per update.
+One comparison improved the over-51-ms share and the reversed one regressed
+it. None of their marked-window sleeps woke after the deadline. Polling
+remains the default. [Method, captures and limits](pacer-deadline-wait.md)

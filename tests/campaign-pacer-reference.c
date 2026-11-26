@@ -1,5 +1,5 @@
 #include "../runtime/shadow/win32_min.h"
-static u32 sleeps,clock_calls,sleep_amount;
+static u32 sleeps,clock_calls,sleep_amount,deadline_wake;
 static void test_sleep(u32 ms){if(ms!=sleep_amount||GetLastError()!=(ms?0x88:0x77))ExitProcess(11);++sleeps;SetLastError(0x99);}
 static u32 WIN test_tick(void){if(GetLastError()!=0x77)ExitProcess(12);++clock_calls;SetLastError(0x88);return 0xabcdef01;}
 static u32 observations;
@@ -13,7 +13,7 @@ static int same(const void* a,const void* b,u32 n){const u8* x=a;const u8* y=b;w
 static u32 WIN test_deadline_clock(void){
     if(GetLastError()!=0x77)ExitProcess(19);
     SetLastError(0x88);
-    return ++clock_calls==1?130:150;
+    return ++clock_calls==1?130:deadline_wake;
 }
 void start(void){
     u8 load[6]={0x8b,0x35,0x64,0x51,0x5c,0};
@@ -37,20 +37,49 @@ void start(void){
     const u32 callers[4]={0x4e3f59,0x4e3f97,0x4e3f8b,0x4e3f59};
     for(u32 i=0;i<4;++i){SetLastError(0x77);if(pacer_read(callers[i],i!=3)!=0xabcdef01||GetLastError()!=0x88)ExitProcess(17);}
     if(observations!=2||clock_calls!=8||sleeps!=1)ExitProcess(18);
-    if(pacer_deadline_sleep_ms(130,100,50)!=17 || pacer_deadline_sleep_ms(147,100,50) ||
+    if(pacer_deadline_sleep_ms(130,100,50)!=15 || pacer_deadline_sleep_ms(145,100,50) ||
        pacer_deadline_sleep_ms(150,100,50) || pacer_deadline_sleep_ms(151,100,50) ||
        pacer_deadline_sleep_ms(130,100,40) || pacer_deadline_sleep_ms(99,100,50) ||
-       pacer_deadline_sleep_ms(4,0xfffffffau,50)!=37)ExitProcess(20);
-    u32 counters[8]={0};
+       pacer_deadline_sleep_ms(4,0xfffffffau,50)!=35)ExitProcess(20);
+    static u32 control[MNM_PACER_DEADLINE_BYTES / 4];
+    PacerDeadline state={0};
     pacer_original_tick=test_deadline_clock;
+    sleep_amount=15;
+    const u32 wakes[]={150,151,145,156,148,153};
+    for(u32 i=0;i<6;++i){
+        clock_calls=0;
+        deadline_wake=wakes[i];
+        SetLastError(0x77);
+        const u32 result=pacer_deadline_read(&state,100,50,control);
+        const u32 *observation=control+MNM_PACER_DEADLINE_HEADER_WORDS+i*MNM_PACER_DEADLINE_SAMPLE_WORDS;
+        if(result!=deadline_wake || GetLastError()!=0x88 || clock_calls!=2 || !state.attempted ||
+           control[MNM_PACER_DEADLINE_SLEEPS]!=i+1 || state.polling!=(i==5) ||
+           observation[0]!=145 || observation[1]!=deadline_wake || observation[2]!=150)ExitProcess(21);
+    }
     clock_calls=0;
-    sleep_amount=17;
+    state.attempted=0;
     SetLastError(0x77);
-    if(pacer_deadline_read(100,50,counters)!=150 || GetLastError()!=0x88 || clock_calls!=2 ||
-       sleeps!=2 || counters[5]!=1 || counters[6]!=17)ExitProcess(21);
+    if(pacer_deadline_read(&state,100,40,control)!=130 || GetLastError()!=0x88 || clock_calls!=1 ||
+       sleeps!=7 || control[MNM_PACER_DEADLINE_SLEEPS]!=6 || !state.attempted)ExitProcess(22);
+    /* A late wake 32 sleeps ago is outside the fallback window. */
+    state=(PacerDeadline){.late_wakes=0x80000001};
     clock_calls=0;
     SetLastError(0x77);
-    if(pacer_deadline_read(100,40,counters)!=130 || GetLastError()!=0x88 || clock_calls!=1 ||
-       sleeps!=2 || counters[5]!=1 || counters[6]!=17)ExitProcess(22);
+    if(pacer_deadline_read(&state,100,50,0)!=153 || state.polling || state.late_wakes!=3)ExitProcess(23);
+    state.attempted=1;
+    pacer_deadline_begin(&state,1);
+    if(!pacer_deadline_allowed(&state))ExitProcess(24);
+    pacer_deadline_begin(&state,0);
+    pacer_deadline_begin(&state,1);
+    if(pacer_deadline_allowed(&state))ExitProcess(25);
+    for(u32 i=0;i<PACER_DEADLINE_POLL_UPDATES;++i){
+        pacer_deadline_begin(&state,0);
+        if(pacer_deadline_allowed(&state))ExitProcess(26);
+    }
+    for(u32 i=0;i<8;++i)pacer_deadline_begin(&state,0);
+    if(!pacer_deadline_allowed(&state))ExitProcess(27);
+    state.polling=1;
+    pacer_deadline_begin(&state,0);
+    if(pacer_deadline_allowed(&state))ExitProcess(28);
     ExitProcess(0);
 }

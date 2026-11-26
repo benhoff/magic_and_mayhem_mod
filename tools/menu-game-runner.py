@@ -187,13 +187,20 @@ if os.environ.get('MNM_MENU_NATIVE_RENDER')=='1':
     for key,name in paths.items():os.environ[key]='Z:'+str(root/name).replace('/','\\')
     os.environ.pop('MNM_RENDER_PACER_DEADLINE',None)
     deadline=os.environ.get('MNM_CAMPAIGN_PACER_DEADLINE')
-    if deadline is not None:
-        if deadline not in ('1','compare') or not metadata.get('resident_world'):
+    if deadline not in (None,'0','1','auto','compare'):
+        raise ValueError('Invalid pacer deadline policy')
+    if deadline in ('1','compare'):
+        if not metadata.get('resident_world'):
             raise ValueError('Pacer deadline wait requires the resident World route')
-        path=root/'pacer-deadline-v1.bin'
+        from pacer_deadline import FILE, control_bytes
+        path=root/FILE
         with path.open('xb') as output:
-            output.write(struct.pack('<8s6I',b'MNMPDW01',1,32,int(deadline=='1'),0,0,0))
+            output.write(control_bytes(int(deadline=='1')))
         os.environ['MNM_RENDER_PACER_DEADLINE']='Z:'+str(path).replace('/',chr(92))
+    elif (deadline=='auto' and metadata.get('resident_world') and
+          os.environ.get('MNM_CAMPAIGN_PACER_YIELD','0')!='1' and
+          os.environ.get('MNM_CAMPAIGN_PRECISE_CLOCK','1')=='1'):
+        os.environ['MNM_RENDER_PACER_DEADLINE']='auto'
     if os.environ.get('MNM_CAMPAIGN_PACER_YIELD','0')=='1':os.environ['MNM_RENDER_PACER_YIELD']='1'
     if os.environ.get('MNM_CAMPAIGN_PRECISE_CLOCK','1')=='1':os.environ['MNM_RENDER_PRECISE_CLOCK']='1'
     os.environ.update(MNM_RENDER_CONTINUOUS='1',MNM_RENDER_PALETTE_RESOURCES='1',MNM_RENDER_OWNED_SESSION='1',MNM_RENDER_NO_READBACK='1',MNM_RENDER_ORDERED_COPIES='1')

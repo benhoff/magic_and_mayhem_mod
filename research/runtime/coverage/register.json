@@ -198142,14 +198142,14 @@
       "id": "HOST.native-pacer-deadline",
       "kind": "native_policy",
       "subsystem": "rendering",
-      "title": "Optional deadline sleep in the original 50 ms clock loop",
-      "scope": "Opt-in byte-guarded sleep on the resident No-CD clock polling continuation. Reads original elapsed-time base and EDI period. Preserves real clock contract and further original instructions. One paired saved battle bounds the timings.",
+      "title": "Deadline sleep with runtime polling fallback in the original 50 ms clock loop",
+      "scope": "Byte-guarded resident No-CD timing policy. Make at most one sleep attempt per update when more than 5 ms remain, return the real clock, and latch polling after three late wakes within 32 sleeps. Startup and repeated late arrivals also defer sleeps temporarily. A bounded v2 diagnostic records actual wakes and separate late-entry counts. Uses the existing nocd-40209ca7 pacer mapping from HOST.native-pacer-yield at 0x4e3e40. The automatic policy is a default candidate.",
       "original": [],
       "implementation": [
         "runtime/render/pacer_deadline.h",
         "runtime/render/pacer_yield.h",
         "runtime/render/bridge.c",
-        "protocols/include/mnm/pacer_deadline_v1.h",
+        "protocols/include/mnm/pacer_deadline_v2.h",
         "tools/menu-game-runner.py",
         "tools/pacer_deadline.py"
       ],
@@ -198172,7 +198172,17 @@
       ],
       "evidence": [
         "PDEAD.abba02-20261126",
-        "PDEAD.controls-20261126"
+        "PDEAD.controls-20261126",
+        "PDEAD.automatic-controls-20261126",
+        "PDEAD.automatic-ordinary03-20261126",
+        "PDEAD.automatic-reverse-20261126",
+        "PDEAD.automatic-poll-load-20261126",
+        "PDEAD.automatic-sleep-load-20261126",
+        "PDEAD.guarded-controls-20261126",
+        "PDEAD.guarded-compare-20261126",
+        "PDEAD.guarded-reverse-20261126",
+        "PDEAD.guarded-poll-load-20261126",
+        "PDEAD.guarded-sleep-load-20261126"
       ],
       "confidence": "provisional",
       "status": {
@@ -198183,8 +198193,8 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Higher tail counts and polling control variation retain opt-in policy.",
-        "Bounded one-route measurements do not provide broad gameplay, navigation or machine equivalence.",
+        "Repeated timing comparisons saw a heavier update tail in some sleep windows despite timely wakes. Default selection remains polling.",
+        "The ordinary route and dense spell-effect load are bounded observations on one host. Broader workloads and machines remain unqualified.",
         "Other periods and original pacer branches are outside sleep admission."
       ]
     }
@@ -453584,6 +453594,250 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "PDEAD.automatic-controls-20261126",
+      "kind": "native_integration",
+      "scope": "PE32 guarded wait, real clock and LastError forwarding, 5 ms wake target, DWORD wrap, requested/actual/deadline ticks and rolling fallback.",
+      "record": "research/runtime/pacer-automatic-controls-20261126.json",
+      "sha256": "40534071022f4e49fdb6dcafabfa528c9cfad504a8c81ed31c57fbfe1992c594",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.automatic-ordinary03-20261126",
+      "kind": "live_observation",
+      "scope": "Initial paired 5 ms wait test with the same twelve-actor save and a bounded wake ring. No measured timed wakes passed the deadline. The interval tail exceeded the proposed default threshold. This is the initial analyzer and controller revision.",
+      "record": "research/runtime/pacer-automatic-ordinary03-20261126.json",
+      "sha256": "266d8d3fccbbff354539551d6460af6bedba965ac9026025a269256ebfdd2fae",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/pacing_gate_passed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.automatic-reverse-20261126",
+      "kind": "live_observation",
+      "scope": "Reversed wake-only 5 ms experiment. Separate arrival observations and the late-update tail, with no late wakes in the marked windows.",
+      "record": "research/runtime/pacer-automatic-reverse-20261126.json",
+      "sha256": "9415da268ea36b3db3e1a51f7933946fff01e875df96a1fe9a4d71e37736650f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/pacing_gate_passed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.automatic-poll-load-20261126",
+      "kind": "live_observation",
+      "scope": "Cold dense spell-effect save polling control, first 100 accepted World intervals.",
+      "record": "research/runtime/pacer-automatic-poll-load-20261126.json",
+      "sha256": "68c79376b62e039e5276df933bc6b9fd0bd886c55c5088641e6059135903b02c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_load/advancing_wall_ms/samples",
+          "equals": 100
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.automatic-sleep-load-20261126",
+      "kind": "live_observation",
+      "scope": "Cold dense spell-effect save wake-only 5 ms comparison, first 100 accepted World intervals and actual process wake records.",
+      "record": "research/runtime/pacer-automatic-sleep-load-20261126.json",
+      "sha256": "a46c1ffe4b4e5b575e7791d456f1a944674e3c1a5bb81d4fa81fd87f6d640f2f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_load/advancing_wall_ms/samples",
+          "equals": 100
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.guarded-controls-20261126",
+      "kind": "native_integration",
+      "scope": "Fresh PE32 clock, deadline, wrap, wake and startup/late-arrival polling guard controls under private Wine.",
+      "record": "research/runtime/pacer-guarded-controls-20261126.json",
+      "sha256": "7ebda4345f8269af2b1f65a92301b4844d82012755e1dce56acd3a3a687005bd",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.guarded-compare-20261126",
+      "kind": "live_observation",
+      "scope": "Arrival and late-wake guards in poll/sleep/sleep/poll fixed-population saved-battle comparison.",
+      "record": "research/runtime/pacer-guarded-compare-20261126.json",
+      "sha256": "15bc91dcb1c8f30c012f20e3f3d0b7149771fc46d4c0cb63d5505072b15eb66b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/pacing_gate_passed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.guarded-reverse-20261126",
+      "kind": "live_observation",
+      "scope": "Arrival and late-wake guards in sleep/poll/poll/sleep fixed-population saved-battle comparison.",
+      "record": "research/runtime/pacer-guarded-reverse-20261126.json",
+      "sha256": "323cac19adf926b355b402fb1c824ac79ab154f5428a0421c56159801b72912a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_comparison/pacing_gate_passed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.guarded-poll-load-20261126",
+      "kind": "live_observation",
+      "scope": "Cold dense spell-effect save polling reference with the arrival-guard implementation.",
+      "record": "research/runtime/pacer-guarded-poll-load-20261126.json",
+      "sha256": "aede85c2e201ca947ea6156cc422b7e57389b3b934a0858f745f8006696dd03a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_load/advancing_wall_ms/samples",
+          "equals": 100
+        }
+      ]
+    },
+    {
+      "id": "PDEAD.guarded-sleep-load-20261126",
+      "kind": "live_observation",
+      "scope": "Cold dense spell-effect save sleep observation with the arrival-guard implementation.",
+      "record": "research/runtime/pacer-guarded-sleep-load-20261126.json",
+      "sha256": "960332dffad52713fa5410aad8033cc7ddbdf3ec01e68f0087e692b8f0e6014c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pacer_deadline_load/advancing_wall_ms/samples",
+          "equals": 100
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490907,7 +491161,29 @@
       ],
       "evidence": [
         "PDEAD.abba02-20261126",
-        "PDEAD.controls-20261126"
+        "PDEAD.controls-20261126",
+        "PDEAD.automatic-ordinary03-20261126",
+        "PDEAD.automatic-reverse-20261126",
+        "PDEAD.guarded-compare-20261126",
+        "PDEAD.guarded-reverse-20261126"
+      ]
+    },
+    {
+      "id": "rendering.pacer-deadline-dense-save",
+      "level": "live_observation",
+      "scope": "Independent cold loads of the exact retained spell-effect save, first 100 consecutive accepted World intervals and actual session wake samples. CPU covers the original engine thread.",
+      "behaviors": [
+        "HOST.native-pacer-deadline"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "PDEAD.automatic-poll-load-20261126",
+        "PDEAD.automatic-sleep-load-20261126",
+        "PDEAD.guarded-poll-load-20261126",
+        "PDEAD.guarded-sleep-load-20261126"
       ]
     }
   ],
@@ -492736,8 +493012,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c.json",
-    "sha256": "825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c"
+    "path": "research/runtime/coverage/source-index-46af3e85c95b094d69991d8264591db30c034df9d92578eb77ae59e983aa4da4.json",
+    "sha256": "46af3e85c95b094d69991d8264591db30c034df9d92578eb77ae59e983aa4da4"
   },
   "evidence_applicability": [
     {
@@ -492782,7 +493058,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9.json",
-    "sha256": "b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9"
+    "path": "research/runtime/coverage/evidence-dependencies-ca7b77123063df1a18728edf56ad5e8260ebfef690d656899bf57e1690f09ce4.json",
+    "sha256": "ca7b77123063df1a18728edf56ad5e8260ebfef690d656899bf57e1690f09ce4"
   }
 }
