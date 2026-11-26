@@ -108,8 +108,24 @@ class AttributionTests(unittest.TestCase):
         a = list(queue.turns[0])
         a[5] ^= 8
         corrupt = (tuple(a), *queue.turns[1:])
-        with self.assertRaisesRegex(ValueError, 'Unbalanced comparator assignment'):
+        with self.assertRaisesRegex(ValueError, 'Unbalanced terrain control assignment'):
             compare_terrain_equal(nav, replace(queue, turns=corrupt))
+
+    def test_palette_control_checks_identity_and_corrects_request_overhead(self):
+        nav, queue = fixture(version=6, updates=256, controlled=True)
+        turns = tuple((*t[:5], t[5] | 16, *t[6:]) for t in queue.turns)
+        terrain = tuple((140,60,80,10,0,20,30,40,10,10) if t[0]&1 else (0,)*10
+                        for t in turns)
+        queue = replace(queue, version=7, turns=turns, terrain=terrain)
+        with self.assertRaisesRegex(ValueError, 'Unbalanced terrain control assignment'):
+            compare_terrain_equal(nav, queue)
+        arms = compare_terrain_equal(nav, queue, palette=True)['arms']
+        for arm in arms.values():
+            for rate in (32, 64):
+                result = arm['terrain_by_rate'][str(rate)]
+                self.assertAlmostEqual(result['elapsed_ms_per_world']['request'], 80 * rate / 1000)
+                for phase, ticks in (('sprite_copy', 10), ('palette_lookup', 20), ('palette_pack', 30)):
+                    self.assertAlmostEqual(result['request_detail_ms_per_world'][phase], ticks * rate / 1000)
 
     def test_incomplete_copy_and_wrong_clock_refuse(self):
         nav, queue = fixture()

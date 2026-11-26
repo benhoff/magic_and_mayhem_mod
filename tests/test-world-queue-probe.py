@@ -19,7 +19,7 @@ def trace(mode, turns=(), rows=(), calls=(), states=(), final=(), version=3, ter
                               probe.TURN.size, probe.ROW.size, probe.CALL.size)
     return b''.join((header,
         *(probe.TURN.pack(*turn) for turn in turns),
-        *(probe.TERRAIN.pack(*row) for row in terrain),
+        *((probe.TERRAIN_V7 if version == 7 else probe.TERRAIN).pack(*row) for row in terrain),
         *(probe.STATE.pack(*state) for state in (states or ((0,) * 17,) * 2)),
         *(probe.FINAL.pack(*args) for args in (final or ((0,) * 3,) * 2)),
         *(probe.ROW.pack(*row) for row in rows),
@@ -84,6 +84,25 @@ class WorldQueueProbe(unittest.TestCase):
         for invalid in ((3, 3, 3, 0, 0), (3, 3, 3, 1, 1)):
             with self.subTest(terrain=invalid), self.assertRaisesRegex(ValueError,'subdivision'):
                 probe.decode(trace(4, turns=(row,), terrain=(invalid,), version=6))
+
+    def test_terrain_request_detail_is_bounded_by_outer_sample(self):
+        row = list(turn(49))
+        row[5] = 23
+        row[26:] = [100, 1, 100, 1, 32]
+        detail = (70, 5, 5, 1, 0, 15, 20, 25, 1, 1)
+        valid = trace(4, turns=(row,), terrain=(detail,), version=7)
+        capture = probe.decode(valid)
+        self.assertEqual(capture.terrain, (detail,))
+        probe.timing_summary(capture)
+        for column, value in ((8, 2), (9, 0), (8, 0), (7, 40)):
+            bad = list(detail)
+            bad[column] = value
+            with self.subTest(column=column), self.assertRaisesRegex(ValueError, 'request subdivision'):
+                probe.decode(trace(4, turns=(row,), terrain=(bad,), version=7))
+        with self.assertRaisesRegex(ValueError, 'extent'):
+            probe.decode(valid[:-1])
+        with self.assertRaisesRegex(ValueError, 'ordering'):
+            probe.timing_summary(probe.decode(trace(4, turns=(row,), terrain=(detail[:5],), version=6)))
 
     def test_native_queue_replay(self):
         walker = ROOT/'working/build/world-queue-probe/replay'

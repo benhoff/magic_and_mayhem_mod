@@ -10,6 +10,7 @@ import struct
 HEADER = struct.Struct('<8s14I')
 TURN = struct.Struct('<8I21Q2I')
 TERRAIN = struct.Struct('<3Q2I')
+TERRAIN_V7 = struct.Struct('<3Q2I3Q2I')
 ROW_V2 = struct.Struct('<14I')
 ROW = struct.Struct('<18I')
 CALL = struct.Struct('<13I')
@@ -44,14 +45,16 @@ def decode(data):
      call_size) = HEADER.unpack_from(data)
     frequency = frequency_low | frequency_high << 32
     row_layout, state_layout = (ROW, STATE) if version >= 3 else (ROW_V2, STATE_V2)
-    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4, 5, 6) or mode not in (1, 2, 3, 4) or
+    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4, 5, 6, 7) or mode not in (1, 2, 3, 4) or
             ((version >= 5) != (mode == 4)) or
             (version == 4 and mode != 1) or
             (turn_size, row_size, call_size) != (TURN.size, row_layout.size, CALL.size) or
             not frequency or turns > (4096 if version >= 4 else 512) or rows > 12320 or calls > 24576 or
             sources > rows * (4 if version >= 3 else 1) or failed or pending):
         raise ValueError('Invalid, failed, or incomplete World queue trace header')
-    expected = (HEADER.size + turns * (TURN.size + (TERRAIN.size if version == 6 else 0)) + 2 * (state_layout.size + FINAL.size) +
+    terrain_layout = {6: TERRAIN, 7: TERRAIN_V7}.get(version)
+    terrain_size = terrain_layout.size if terrain_layout else 0
+    expected = (HEADER.size + turns * (TURN.size + terrain_size) + 2 * (state_layout.size + FINAL.size) +
                 rows * row_layout.size + calls * CALL.size + FOOTER.size)
     if len(data) != expected or FOOTER.unpack_from(data, expected - FOOTER.size) != (
             b'MNMNQEND', turns, generation):
@@ -71,12 +74,15 @@ def decode(data):
         return result
 
     turn_rows = read(TURN, turns)
-    terrain_rows = read(TERRAIN, turns) if version == 6 else ()
+    terrain_rows = read(terrain_layout, turns) if terrain_layout else ()
     result = Trace(version, mode, generation, frequency, turn_rows, read(state_layout, 2),
                    read(FINAL, 2), read(row_layout, rows), read(CALL, calls), terrain_rows)
     if any(t[3] + t[4] > row[29] or (not t[3] and any(t[:3]))
            for row, t in zip(turn_rows, terrain_rows)):
         raise ValueError('Invalid terrain callback subdivision')
+    if version == 7 and any(not t[3] >= t[8] >= t[9] or (not t[8] and t[5]) or
+                            (not t[9] and any(t[6:8])) or sum(t[5:8]) > t[0] for t in terrain_rows):
+        raise ValueError('Invalid terrain request subdivision')
     if any(row[1] > sources or row[10] > 1 or row[13] & ~63 for row in result.rows):
         raise ValueError('Invalid queue source identity or row state')
     if version >= 3 and (any(state[16] > 1 for state in result.states) or
@@ -103,7 +109,8 @@ def timing_summary(trace):
         generation, high, tick, counter, caller, flags, source, request = turn[:8]
         wake_flags = flags & 7 if trace.version >= 6 else flags
         allowed_flags = (0, 1, 3, 7) if trace.version >= 4 else (0,)
-        if (not generation or high or caller not in CALLERS or wake_flags not in allowed_flags or flags & ~15 or
+        flag_mask = 31 if trace.version >= 7 else 15
+        if (not generation or high or caller not in CALLERS or wake_flags not in allowed_flags or flags & ~flag_mask or
                 not source or not request or (trace.mode != 4 and turn[-1]) or (last and generation <= last[0])):
             raise ValueError('Queue timing identity, stage, or ordering differs')
         stamps = [turn[i:i + 3] for i in range(8, 26, 3)]
