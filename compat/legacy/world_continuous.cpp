@@ -1,5 +1,9 @@
 #include "world_continuous.hpp"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
+#include "../../protocols/include/mnm/world_reply_wake_v1.h"
+#include <QDir>
+#include <cerrno>
+#include <unistd.h>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -59,7 +63,7 @@ void WorldContinuousChannel::create(const QString &path, std::uint64_t nonce,
   put(p, 13, unsigned(target >> 32));
   require(f.unmap(p), "Cannot release initialized mapping");
 }
-WorldContinuousChannel::WorldContinuousChannel(const QString &path)
+WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake)
     : file_(path) {
   require(file_.open(QIODevice::ReadWrite) && file_.size() == MNM_CONT_BYTES,
           "Continuous channel extent");
@@ -81,6 +85,21 @@ WorldContinuousChannel::WorldContinuousChannel(const QString &path)
     for (unsigned i = 14; i < 32; ++i)
       require(word(map_, i) == 0, "Continuous header reserved");
     require(!cancelled() && !finished(), "Terminal continuous session");
+    if (replyWake) {
+      require(resident_, "Reply notification requires a resident World");
+      const QString directory = path + MNM_REPLY_WAKE_SUFFIX;
+      require(QDir().mkdir(directory), "Existing World reply notification directory");
+      replyWake_.setFileName(QDir(directory).filePath(MNM_REPLY_WAKE_FILE));
+      require(replyWake_.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Unbuffered),
+              "Cannot open World reply notification");
+      std::uint8_t header[MNM_REPLY_WAKE_BYTES] = {};
+      std::memcpy(header, MNM_REPLY_WAKE_MAGIC, 8);
+      put(header, MNM_REPLY_WAKE_MODE / 4, MNM_REPLY_WAKE_BLOCK);
+      require(replyWake_.write(reinterpret_cast<const char *>(header), sizeof(header)) == qint64(sizeof(header)),
+              "Cannot initialize World reply notification");
+      replyWakeFd_ = replyWake_.handle();
+      require(replyWakeFd_ >= 0, "World reply notification descriptor unavailable");
+    }
     unsigned expected = 0;
     require(__atomic_compare_exchange_n(reinterpret_cast<unsigned *>(map_ + 32),
                                         &expected, 1, false, __ATOMIC_ACQ_REL,
@@ -104,7 +123,20 @@ bool WorldContinuousChannel::cancelled() const { return load(map_, 10) != 0; }
 bool WorldContinuousChannel::finished() const { return load(map_, 11) != 0; }
 std::uint64_t WorldContinuousChannel::target() const { return wide(map_, 12); }
 std::uint64_t WorldContinuousChannel::nonce() const { return wide(map_, 6); }
-void WorldContinuousChannel::cancel() { store(map_, 10, 1); }
+bool WorldContinuousChannel::notifyReply() noexcept {
+  if (replyWakeFd_ < 0)
+    return true;
+  const char notification = 1;
+  ssize_t size;
+  do {
+    size = ::pwrite(replyWakeFd_, &notification, 1, MNM_REPLY_WAKE_BYTE);
+  } while (size < 0 && errno == EINTR);
+  return size == 1;
+}
+void WorldContinuousChannel::cancel() {
+  store(map_, 10, 1);
+  notifyReply();
+}
 bool WorldContinuousChannel::poll(Block &b) {
   validate();
   require(!cancelled(), "Continuous session cancelled");
@@ -155,6 +187,10 @@ void WorldContinuousChannel::reply(std::uint64_t g,
   put(s, 10, unsigned(bytes.size()));
   put(s, 11, checksum(bytes.data(), bytes.size()));
   store(s, 0, MNM_CONT_REPLY);
+  if (!notifyReply()) {
+    store(map_, 10, 1);
+    throw std::runtime_error("World reply notification write failed");
+  }
 }
 bool WorldContinuousChannel::returned(std::uint64_t g,
                                       std::vector<std::uint8_t> &bytes) {

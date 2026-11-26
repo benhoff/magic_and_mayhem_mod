@@ -198057,6 +198057,64 @@
         "A state and operations comparison with supplied AX cannot establish original pixel or backend equivalence.",
         "Quantized thread CPU and elapsed ACK timing include nested work and observer cost. A matched optimization and repeated controls are required for a speedup claim."
       ]
+    },
+    {
+      "id": "HOST.world-reply-wake",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Optional World reply notification and same-process timing",
+      "scope": "The Linux-hosted resident World producer uses a versioned session sidecar for an optional file-change wait across the existing Wine isolation. Original slot admission, completion validation and timeout govern both modes. Production polling remains the default. Timing and replay cover one authored saved battle and its first World.",
+      "confidence": "provisional",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/world_reply_wake_v1.h",
+        "runtime/scene/world_reply_wake.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/observer.c",
+        "runtime/scene/world_queue_probe.h",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "tools/world_reply_wake.py",
+        "tools/world_queue_probe.py",
+        "apps/world-queue-replay/pixels.cpp",
+        "tools/compare-world-reply-wake.py",
+        "tools/analyze-world-queue-probe.py"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-scene-observer.py",
+        "tools/replay-world-queue.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tests/fixtures/navigation-active-route.json",
+        "runtime/scene/canvas_producers.c"
+      ],
+      "documents": [
+        "research/runtime/world-reply-wake.md"
+      ],
+      "evidence": [
+        "WREP.abba-20261126",
+        "WREP.replay-20261126",
+        "WREP.controls-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Whole-update CPU controls varied. Cadence gains and an overall speedup remain unestablished.",
+        "Replay covers the first queue and its known exit fields. Independent original output pixels and complete simulation state are outside scope.",
+        "Other resident environments and broader load, cancellation and scheduling cases need live evidence."
+      ]
     }
   ],
   "evidence": [
@@ -453046,6 +453104,88 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WREP.abba-20261126",
+      "kind": "live_observation",
+      "scope": "One protected resident saved battle with four paired timing epochs and actual Wine file notification witnesses. Clock and wait comparison stays inside those epochs. Polling CPU controls varied.",
+      "record": "research/runtime/world-reply-wake-abba01-20261126.json",
+      "sha256": "73ff30d17b886e449a8c913ddcb5b05f7f890bc13033047f1133bb92e193c2ef",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/reply_wake_comparison/windows/1/signalled_queues",
+          "equals": 491
+        },
+        {
+          "pointer": "/reply_wake_comparison/windows/2/signalled_queues",
+          "equals": 483
+        },
+        {
+          "pointer": "/reply_wake_comparison/polling_controls_stable",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "WREP.replay-20261126",
+      "kind": "native_integration",
+      "scope": "Two first-World acquisitions use one No-CD host, scene DLL and saved input. Relative journal order and actual command fields match. Two captured unused stack words on one drawing path are outside its argument list. Independent native CPU and OpenGL replay matches complete RGB565 planes.",
+      "record": "research/runtime/world-reply-wake-result02-20261126.json",
+      "sha256": "97e4110086a8d1a84b8d02d3e2a7d2a6c35ff8c73e58c6ba251871b3deb0ad51",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/agreement/entry_and_exit_rows",
+          "equals": true
+        },
+        {
+          "pointer": "/agreement/interleaved_commands_and_clip",
+          "equals": true
+        },
+        {
+          "pointer": "/agreement/queue_state",
+          "equals": true
+        },
+        {
+          "pointer": "/agreement/native_rgb565_bytes",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WREP.controls-20261126",
+      "kind": "native_integration",
+      "scope": "Current native channel/control binary and PE32 observer selftest compile. Tests cover version-specific trace flags, rejection of invalid flags and notification byte publication on cancellation.",
+      "record": "research/runtime/world-reply-wake-controls-20261126.json",
+      "sha256": "fc2c36bb3c787213775e404d1b03d84c2554d03ec1e25e7da3d41a1f2932952e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490295,6 +490435,25 @@
         "NAVPACE.block05-20261126",
         "NAVPACE.checks02-20261126"
       ]
+    },
+    {
+      "id": "rendering.world-reply-wake-saved-battle",
+      "level": "live_observation",
+      "scope": "One paired protected resident save route with both reply modes and the same host/witness build. First-World render and return witnesses run separately.",
+      "behaviors": [
+        "HOST.world-reply-wake"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
+      ],
+      "evidence": [
+        "WREP.abba-20261126",
+        "WREP.replay-20261126",
+        "WREP.controls-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -492122,8 +492281,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bd2653000b85b0b792577bfe08175da101b650c1dfe9e612130d8dda5db0c586.json",
-    "sha256": "bd2653000b85b0b792577bfe08175da101b650c1dfe9e612130d8dda5db0c586"
+    "path": "research/runtime/coverage/source-index-b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1.json",
+    "sha256": "b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1"
   },
   "evidence_applicability": [
     {
@@ -492168,7 +492327,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5af54d001dace87466355e9bacbb88a8564890e9b035bc2a5ca9d0477d243310.json",
-    "sha256": "5af54d001dace87466355e9bacbb88a8564890e9b035bc2a5ca9d0477d243310"
+    "path": "research/runtime/coverage/evidence-dependencies-579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de.json",
+    "sha256": "579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de"
   }
 }

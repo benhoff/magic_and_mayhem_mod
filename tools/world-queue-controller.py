@@ -2,6 +2,7 @@
 """Drive the calibrated ordinary route after a verified campaign save load."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sqlite3
 import struct
@@ -17,6 +18,7 @@ def main():
     p.add_argument('--fixture', type=Path, required=True)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
+    p.add_argument('--reply-wake-abba', action='store_true')
     args = p.parse_args()
     database = args.output/'control.sqlite3'
 
@@ -94,18 +96,32 @@ def main():
         send('wait', seconds=2)
         if args.call_stages:
             send('key', keysym=65481)
-        send('key', keysym=65480)
-        first = world(state())
-        for x, y in route:
-            send('key', keysym=48+fixture['group'])
-            send('click', x=x, y=y, button=3, settle_ms=100)
-            send('wait', seconds=fixture['leg_seconds'])
-        send('key', keysym=65480)
-        final = world(state())
-        if not first or not final or final[0] != first[0] or final[1] <= first[1]:
-            raise ValueError('The saved World stopped advancing')
-        record('measurement', {'fixture': fixture['id'], 'start': first, 'end': final,
-                               'route': route})
+        modes = (0, 1, 1, 0) if args.reply_wake_abba else (None,)
+        if args.reply_wake_abba:
+            route = route[:4]
+        for epoch, mode in enumerate(modes):
+            if mode is not None:
+                session = Path(state()['session'])
+                path = session/'world-continuous.bin.reply-wake-v1'/'notify'
+                with path.open('r+b', buffering=0) as transport:
+                    if transport.read(8) != b'MNMACK01' or os.fstat(transport.fileno()).st_size != 16:
+                        raise ValueError('Invalid shared World reply wake sidecar')
+                    if os.pwrite(transport.fileno(), struct.pack('<I', mode), 8) != 4:
+                        raise ValueError('Incomplete reply mode update')
+                send('wait', seconds=1)
+            send('key', keysym=65480)
+            first = world(state())
+            for x, y in route:
+                send('key', keysym=48+fixture['group'])
+                send('click', x=x, y=y, button=3, settle_ms=100)
+                send('wait', seconds=fixture['leg_seconds'])
+            send('key', keysym=65480)
+            final = world(state())
+            if not first or not final or final[0] != first[0] or final[1] <= first[1]:
+                raise ValueError('The saved World stopped advancing')
+            key = 'measurement' if mode is None else f'wake_epoch_{epoch}'
+            record(key, {'fixture': fixture['id'], 'start': first, 'end': final,
+                         'mode': mode, 'route': route})
         return 0
     except (OSError, ValueError, sqlite3.Error) as error:
         record('error', str(error))

@@ -41,11 +41,12 @@ def decode(data):
      frequency_high, generation, pending, sources, turn_size, row_size,
      call_size) = HEADER.unpack_from(data)
     frequency = frequency_low | frequency_high << 32
-    row_layout, state_layout = (ROW, STATE) if version == 3 else (ROW_V2, STATE_V2)
-    if (magic != b'MNMNWQ01' or version not in (1, 2, 3) or mode not in (1, 2, 3) or
+    row_layout, state_layout = (ROW, STATE) if version >= 3 else (ROW_V2, STATE_V2)
+    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4) or mode not in (1, 2, 3) or
+            (version == 4 and mode != 1) or
             (turn_size, row_size, call_size) != (TURN.size, row_layout.size, CALL.size) or
-            not frequency or turns > 512 or rows > 12320 or calls > 24576 or
-            sources > rows * (4 if version == 3 else 1) or failed or pending):
+            not frequency or turns > (4096 if version == 4 else 512) or rows > 12320 or calls > 24576 or
+            sources > rows * (4 if version >= 3 else 1) or failed or pending):
         raise ValueError('Invalid, failed, or incomplete World queue trace header')
     expected = (HEADER.size + turns * TURN.size + 2 * (state_layout.size + FINAL.size) +
                 rows * row_layout.size + calls * CALL.size + FOOTER.size)
@@ -70,7 +71,7 @@ def decode(data):
                    read(FINAL, 2), read(row_layout, rows), read(CALL, calls))
     if any(row[1] > sources or row[10] > 1 or row[13] & ~63 for row in result.rows):
         raise ValueError('Invalid queue source identity or row state')
-    if version == 3 and (any(state[16] > 1 for state in result.states) or
+    if version >= 3 and (any(state[16] > 1 for state in result.states) or
             any(row[14] & ~14 or any(source > sources for source in row[15:])
                 for row in result.rows)):
         raise ValueError('Invalid packed sprite input')
@@ -92,7 +93,8 @@ def timing_summary(trace):
     last = None
     for turn in trace.turns:
         generation, high, tick, counter, caller, flags, source, request = turn[:8]
-        if (not generation or high or caller not in CALLERS or flags or
+        allowed_flags = (0, 1, 3, 7) if trace.version == 4 else (0,)
+        if (not generation or high or caller not in CALLERS or flags not in allowed_flags or
                 not source or not request or turn[-1] or (last and generation <= last[0])):
             raise ValueError('Queue timing identity, stage, or ordering differs')
         stamps = [turn[i:i + 3] for i in range(8, 26, 3)]

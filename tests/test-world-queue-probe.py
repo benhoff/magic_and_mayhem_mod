@@ -13,8 +13,8 @@ replay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(replay)
 
 
-def trace(mode, turns=(), rows=(), calls=(), states=(), final=()):
-    header = probe.HEADER.pack(b'MNMNWQ01', 3, mode, len(turns), len(rows), len(calls),
+def trace(mode, turns=(), rows=(), calls=(), states=(), final=(), version=3):
+    header = probe.HEADER.pack(b'MNMNWQ01', version, mode, len(turns), len(rows), len(calls),
                               0, 10000000, 0, int(mode == 2), 0, int(mode == 2),
                               probe.TURN.size, probe.ROW.size, probe.CALL.size)
     return b''.join((header,
@@ -63,6 +63,16 @@ class WorldQueueProbe(unittest.TestCase):
         struct.pack_into('<I', invalid, 28, 1)
         with self.assertRaisesRegex(ValueError, 'header'):
             probe.decode(invalid)
+
+    def test_reply_wake_flags_are_scoped_to_coarse_v4(self):
+        row = list(turn(48))
+        row[5] = 7
+        result = probe.timing_summary(probe.decode(trace(1, turns=(row,), version=4)))
+        self.assertEqual(result['mean_engine_thread_cpu_ms']['request_to_ack'], 4)
+        for version, flags in ((3, 7), (4, 4), (4, 15)):
+            with self.subTest(version=version, flags=flags), self.assertRaises(ValueError):
+                row[5] = flags
+                probe.timing_summary(probe.decode(trace(1, turns=(row,), version=version)))
 
     def test_native_queue_replay(self):
         walker = ROOT/'working/build/world-queue-probe/replay'

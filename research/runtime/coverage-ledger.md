@@ -33154,3 +33154,20 @@ NAVPACE.combined-queue-native-20261126 reran the native, i386 and host
 controls after combining with the World queue diagnostic. The shared driver
 keeps single active-window, repeated-stage and World queue reporting paths.
 The original live measurements retain their original driver and DLL hashes.
+
+
+### Optional World reply notification (2026-11-26)
+
+The native owner can signal a versioned session sidecar after publishing its
+World reply. The original engine rechecks the same authoritative slot and
+keeps the existing timeout and validation. The [saved-battle ABBA
+run](world-reply-wake-abba01-20261126.json) observes 974 delivered notifications
+in 974 signal-arm queues. Mean wait CPU falls from 6.80 to 0.05 ms. Cadence and
+the share of advances over 50 ms remain similar. The polling controls varied
+by 3.36 ms CPU per update outside the pacer, so the change remains an opt-in
+CPU observation with no general performance promotion.
+
+The [paired first-World replay](world-reply-wake-result02-20261126.json) agrees
+on captured ordered calls, clip and queue exit fields, and the complete native
+RGB565 plane. The [method](world-reply-wake.md) records the unused stack and
+archive-ordinal differences and the limits of the comparison.

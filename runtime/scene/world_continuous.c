@@ -56,6 +56,8 @@ static int continuous_wait(u8 *p, u32 n, u32 value) {
   }
   return !continuous_load(continuous_map, 10);
 }
+#include "world_reply_wake.h"
+void canvas_reply_wake_close(void) { reply_wake_close(); }
 static void continuous_cancel(void) {
   if (continuous_map)
     continuous_store(continuous_map, 10, 1);
@@ -164,7 +166,7 @@ static int continuous_init(void) {
     HANDLE module=GetModuleHandleA("MnmRender.dll");
     if(!module || !(continuous_public_bind=(ResidentWorldBind)GetProcAddress(module,"RenderResidentWorldV1")))return 0;
   }
-  if(continuous_prefixes && !continuous_public_bind)return 0;
+  if((continuous_prefixes && !continuous_public_bind) || !reply_wake_open(name))return 0;
   return continuous_clock_install() && continuous_next();
 }
 static int continuous_write(const void *p, u32 n) {
@@ -208,7 +210,7 @@ static int continuous_finish(struct Surface *s, const u32 *request) {
     queue_probe_mark(PROBE_PUBLISH);
   }
   continuous_store(slot, 0, MNM_CONT_REQUEST);
-  const int completed=continuous_wait(slot, 0, MNM_CONT_REPLY);
+  const int completed=continuous_reply_wait(slot);
   queue_probe_mark(PROBE_ACK);
   if (!completed ||
       get(slot + 8) != continuous_generation_low ||

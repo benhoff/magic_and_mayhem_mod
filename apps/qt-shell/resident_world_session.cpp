@@ -34,7 +34,7 @@ CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
 }
 }
 ResidentWorldSession::ResidentWorldSession(GlViewport& viewport,const QString& path,const QString& game,bool independent):ResidentWorldSession(viewportRenderTarget(viewport),path,game,independent){}
-ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent)),game_(game),independent_(independent){
+ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),qEnvironmentVariable("MNM_WORLD_REPLY_WAKE")=="1"),game_(game),independent_(independent){
     stageProfile_=qEnvironmentVariableIsSet("MNM_RESIDENT_STAGE_PROFILE");profileClock_.start();
     const auto capture=capturePath(path);
     if(!capture.isEmpty()){

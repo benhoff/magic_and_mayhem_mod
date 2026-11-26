@@ -3,7 +3,7 @@
 API HANDLE WIN GetCurrentThread(void);
 API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
 
-enum { QUEUE_PROBE_TIMING_CAP=512, QUEUE_PROBE_ROWS=12320,
+enum { QUEUE_PROBE_TIMING_CAP=512, QUEUE_PROBE_WAKE_CAP=4096, QUEUE_PROBE_ROWS=12320,
        QUEUE_PROBE_CALLS=24576, QUEUE_PROBE_FIRST=48 };
 enum { PROBE_ENTER, PROBE_WALK, PROBE_RETURN, PROBE_PUBLISH, PROBE_ACK, PROBE_DONE,
        PROBE_STAGES };
@@ -23,12 +23,12 @@ struct QueueProbeCall {
     u32 tag, caller, source, x, y, shade, ordinal, ax, record;
     u32 left, top, right, bottom;
 };
-static struct QueueProbeTurn queue_probe_turns[QUEUE_PROBE_TIMING_CAP];
+static struct QueueProbeTurn queue_probe_turns[QUEUE_PROBE_WAKE_CAP];
 static struct QueueProbeTurn* queue_probe_turn;
 static struct QueueProbeRow queue_probe_rows[QUEUE_PROBE_ROWS];
 static struct QueueProbeCall queue_probe_calls[QUEUE_PROBE_CALLS];
 static u32 queue_probe_sources[65536], queue_probe_ids[65536];
-static u32 queue_probe_mode, queue_probe_count, queue_probe_errors, queue_probe_owner;
+static u32 queue_probe_wake, queue_probe_mode, queue_probe_count, queue_probe_errors, queue_probe_owner;
 static u32 queue_probe_capture, queue_probe_receiver, queue_probe_backing, queue_probe_row_count;
 static u32 queue_probe_call_count, queue_probe_source_count, queue_probe_state[2][17];
 static unsigned long long queue_probe_frequency;
@@ -39,6 +39,7 @@ static int queue_probe_open(void) {
     u32 length=GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",mode,sizeof(mode));
     if(!length)return 1;
     if(length==1 && mode[0]>='1' && mode[0]<='3')queue_probe_mode=mode[0]-'0';
+    queue_probe_wake=queue_probe_mode==1 && GetEnvironmentVariableA("MNM_WORLD_REPLY_WAKE",mode,sizeof(mode))==1 && mode[0]=='1';
     if(!queue_probe_mode || !continuous_map || !continuous_resident ||
        !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
     char name[260];
@@ -108,7 +109,7 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
     if(!queue_probe_owner)queue_probe_owner=thread;
     if(queue_probe_owner!=thread || queue_probe_turn){++queue_probe_errors;return;}
     if(queue_probe_mode!=2){
-        if(queue_probe_count==QUEUE_PROBE_TIMING_CAP)return;
+        if(queue_probe_count==(queue_probe_wake?QUEUE_PROBE_WAKE_CAP:QUEUE_PROBE_TIMING_CAP))return;
         queue_probe_turn=queue_probe_turns+queue_probe_count;
         queue_probe_turn->generation[0]=generation;
         queue_probe_turn->tick=get((void*)0x6c4830);
@@ -193,7 +194,7 @@ static void queue_probe_done(void) {
 }
 void canvas_queue_probe_close(void) {
     if(!queue_probe_file)return;
-    u32 header[16]={0x4e4d4e4du,0x31305157u,3,queue_probe_mode,queue_probe_count,
+    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
         queue_probe_row_count,queue_probe_call_count,queue_probe_errors,
         (u32)queue_probe_frequency,(u32)(queue_probe_frequency>>32),
         queue_probe_completed_capture,!!queue_probe_turn,queue_probe_source_count,

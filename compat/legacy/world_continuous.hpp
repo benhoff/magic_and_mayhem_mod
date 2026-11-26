@@ -14,7 +14,7 @@ public:
   };
   static void create(const QString &, std::uint64_t nonce,
                      std::uint64_t target, bool resident = false, bool snapshot = false, bool prefixes = false);
-  explicit WorldContinuousChannel(const QString &);
+  explicit WorldContinuousChannel(const QString &, bool replyWake = false);
   ~WorldContinuousChannel();
   WorldContinuousChannel(const WorldContinuousChannel &) = delete;
   bool resident() const { return resident_; }
@@ -36,7 +36,9 @@ public:
   std::array<std::uint32_t, 10> ticks(std::uint64_t) const;
 
 private:
-  QFile file_;
+  QFile file_, replyWake_;
+  bool notifyReply() noexcept;
+  int replyWakeFd_ = -1;
   std::uint8_t *map_ = nullptr;
   std::uint64_t expected_ = 1, nonce_ = 0, target_ = 0;
   bool resident_ = false, snapshot_ = false, prefixes_ = false;

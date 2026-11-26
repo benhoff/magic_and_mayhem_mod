@@ -1,5 +1,6 @@
 #include "../../compat/legacy/world_rolling_handoff.hpp"
 #include "../../compat/legacy/world_rolling_session.hpp"
+#include <QCryptographicHash>
 #include <QFile>
 #include <QGuiApplication>
 #include <iostream>
@@ -42,9 +43,13 @@ int main(int argc, char** argv) try {
     require(!expected.pixels.empty() && actual.width == expected.width &&
             actual.height == expected.height && actual.pixels == expected.pixels,
             "Complete native GPU and CPU World planes differ");
+    const QByteArrayView words(reinterpret_cast<const char *>(actual.pixels.data()),
+                               qsizetype(actual.pixels.size() * sizeof(actual.pixels.front())));
+    const auto digest = QCryptographicHash::hash(words, QCryptographicHash::Sha256).toHex();
     std::cout << "{\"success\":true,\"width\":" << actual.width << ",\"height\":"
               << actual.height << ",\"words_compared\":" << actual.pixels.size()
-              << ",\"original_pixels_compared\":false}\n";
+              << ",\"rgb565_sha256\":\"" << digest.constData()
+              << "\",\"original_pixels_compared\":false}\n";
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

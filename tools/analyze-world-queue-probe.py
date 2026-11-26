@@ -24,7 +24,9 @@ SOURCE_FILES = (
     'runtime/scene/observer.c', 'runtime/scene/world_continuous.c', 'runtime/scene/world_queue_probe.h',
     'tools/analyze-world-queue-probe.py', 'tools/inspect-canvas-producers.py',
     'tools/navigation_baseline.py', 'tools/navigation_performance.py', 'tools/replay-world-queue.py',
-    'tools/resident_capture.py', 'tools/world_queue_probe.py',
+    'tools/resident_capture.py', 'tools/world_queue_probe.py', 'runtime/scene/world_reply_wake.h',
+    'protocols/include/mnm/world_reply_wake_v1.h', 'compat/legacy/world_continuous.cpp',
+    'compat/legacy/world_continuous.hpp', 'apps/qt-shell/resident_world_session.cpp',
 )
 
 
@@ -54,8 +56,12 @@ def acquisition(path, mode):
     build = json.loads(checked(report, 'scene-bridge-build.json'))
     if sha(scene) != staged['resident_scene_sha256'] or sha(scene) != build['sha256']:
         raise ValueError('Staged scene DLL does not match its build')
-    for name in ('runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
-                 'runtime/scene/world_continuous.c', 'runtime/scene/observer.c'):
+    bound_sources = ['runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
+                     'runtime/scene/world_continuous.c', 'runtime/scene/observer.c']
+    if report['requested_activation'].get('MNM_WORLD_REPLY_WAKE') == '1':
+        bound_sources.extend(('runtime/scene/world_reply_wake.h',
+                              'protocols/include/mnm/world_reply_wake_v1.h'))
+    for name in bound_sources:
         if build['sources'][name] != sha((ROOT/name).read_bytes()):
             raise ValueError('Native acquisition source changed: ' + name)
     return report, {'record': str(path.relative_to(ROOT)), 'sha256': sha(raw),

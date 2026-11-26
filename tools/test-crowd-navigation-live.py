@@ -145,6 +145,7 @@ def main():
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3),help='Record coarse timings, one replay input, or detailed timings')
+    p.add_argument('--reply-wake',choices=('compare','capture'),help='Use the optional resident reply notification')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
@@ -156,6 +157,10 @@ def main():
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
+    if a.reply_wake=='compare' and (not a.profile_stages or a.world_queue_probe!=1 or not a.controller_fixture):
+        p.error('Reply wake comparison requires the coarse World probe, call stages and the route fixture')
+    if a.reply_wake=='capture' and (a.world_queue_probe!=2 or a.profile or a.profile_stages or a.profile_control or a.profile_stage_window):
+        p.error('Reply wake capture requires the one-queue capture without navigation timing')
     if sum((a.profile,a.profile_control,a.profile_stages,a.profile_stage_window))>1:
         p.error('Choose one profiling mode')
     if a.profile_control:
@@ -182,6 +187,10 @@ def main():
         paths.update(('tools/world_queue_probe.py', 'tools/build-scene-observer.py',
                       'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
                       'runtime/scene/observer.c', 'runtime/scene/world_continuous.c'))
+    if a.reply_wake:
+        paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
+                      'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
+                      'runtime/scene/world_reply_wake.h','protocols/include/mnm/world_reply_wake_v1.h'))
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -267,6 +276,8 @@ def main():
         activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling)
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
+        if a.reply_wake:
+            activation['MNM_WORLD_REPLY_WAKE']='1'
         if a.world_queue_probe==2:
             activation.update(MNM_RESIDENT_STAGE_PROFILE='1',
                               MNM_RESIDENT_PROFILE_CAPTURE=str(out/'world-source.bin'),
@@ -319,6 +330,7 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if a.world_queue_probe and a.profile_stages:controller_command+=['--call-stages']
+            if a.reply_wake=='compare':controller_command+=['--reply-wake-abba']
             if a.world_queue_probe==2 and not a.profile:controller_command+=['--capture-only']
             controller=subprocess.Popen(controller_command,stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
         start=time.monotonic();last_session=None
@@ -479,7 +491,14 @@ raise SystemExit(owned.main())
             from navigation_performance import decode,summarize,markers
             try:
                 decoded=decode((session/'navigation-performance.bin').read_bytes())
-                if a.profile_stage_window:
+                if a.reply_wake=='compare':
+                    from navigation_fixture import load
+                    from world_queue_probe import decode as decode_queue
+                    from world_reply_wake import compare
+                    queued=decode_queue((session/'resident-world/world-queue-probe.bin').read_bytes())
+                    report['reply_wake_comparison']=compare(decoded,queued,load(a.controller_fixture)['population'])
+                    measurement=dict(ticks=sum(w['measurement']['ticks'] for w in report['reply_wake_comparison']['windows']))
+                elif a.profile_stage_window:
                     from navigation_baseline import active_window
                     report['stage_window']=active_window(decoded)
                     measurement=report['stage_window']['measurement']
@@ -500,7 +519,9 @@ raise SystemExit(owned.main())
                 else:measurement=markers(decoded)
                 report['measurement']=measurement
                 report['original_game_executed']=True
-                if a.profile_stages and not a.profile_stage_window and not a.world_queue_probe:
+                if a.reply_wake=='compare':
+                    report['navigation_performance']=dict(sufficient_updates=True)
+                elif a.profile_stages and not a.profile_stage_window and not a.world_queue_probe:
                     report['navigation_performance']=dict(sufficient_updates=all(
                         w['measurement']['ticks']>=100 and (not w['stages_active'] or w['stages']['complete_updates']>=100)
                         for w in report['baseline_profile']['windows']))
@@ -509,7 +530,7 @@ raise SystemExit(owned.main())
                 else:
                     report['navigation_performance']=summarize(decoded,clock_window=measurement['clock_window'])
                 report['success']=report['navigation_performance']['sufficient_updates'] and report['original_unchanged'] and report['sources_stable'] and not report.get('error') and report.get('controller_exit',0)==0
-            except ValueError as e:report['performance_error']=str(e);report['success']=False
+            except (OSError,ValueError) as e:report['performance_error']=str(e);report['success']=False
         if not a.profile and a.controller and not navigation:
             report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
         if a.world_queue_probe and session:

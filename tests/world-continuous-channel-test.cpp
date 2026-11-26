@@ -1,5 +1,6 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
+#include "../protocols/include/mnm/world_reply_wake_v1.h"
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstring>
@@ -124,6 +125,17 @@ int main() {
   WorldContinuousChannel::create(fresh, 103, 0);
   WorldContinuousChannel recovered(fresh);
   assert(!recovered.cancelled() && recovered.target() == 0);
+  const auto signalled = dir.filePath("signalled");
+  WorldContinuousChannel::create(signalled, 105, 0, true);
+  WorldContinuousChannel wake(signalled, true);
+  QFile notified(signalled + MNM_REPLY_WAKE_SUFFIX "/" MNM_REPLY_WAKE_FILE);
+  assert(notified.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+  auto header = notified.readAll();
+  assert(header.size() == MNM_REPLY_WAKE_BYTES);
+  assert(header.startsWith(MNM_REPLY_WAKE_MAGIC));
+  assert(header[MNM_REPLY_WAKE_MODE] == MNM_REPLY_WAKE_BLOCK && !header[MNM_REPLY_WAKE_BYTE]);
+  wake.cancel();
+  assert(wake.cancelled() && notified.seek(MNM_REPLY_WAKE_BYTE) && notified.read(1) == QByteArray(1, 1));
   const auto legacy=dir.filePath("legacy");
   WorldContinuousChannel::create(legacy,104,0);
   QFile old(legacy);assert(old.open(QIODevice::ReadWrite));
