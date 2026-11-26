@@ -31666,6 +31666,15 @@ for the remaining snapshots and the separate residual profile measures their
 CPU-side share. This records bounded performance observations at the tested
 source identity. Coverage stages retain their existing scope.
 
+[Scene and frame-lease attribution](slow-save-presentation-20261125.md#scene-submission-and-frame-lease-2026-11-26)
+partitioned the dense scene submission path with temporary wall-clock probes.
+In two 64-World save loads, sprite preparation and destination acquisition
+accounted for over half the matched Worlds 2–5 submission time. Synchronous
+presentation and resident frame assignment were measured separately after
+submission. The 64-World replay matched every RGB565 word in five pairs.
+Warm updates stayed below 30 ms in both live windows. Attribution of the
+earlier hitches remains pending.
+
 
 
 
