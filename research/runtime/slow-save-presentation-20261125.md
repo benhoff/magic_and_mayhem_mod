@@ -172,3 +172,81 @@ Run `small-sprite-capture-test FLAT_PREFIX ASSETS --snapshot-baseline` with the
 same verified inputs to reproduce the snapshot comparison. Add
 `--candidate-first` for reversed order. `MNM_WORLD_SPRITE_SNAPSHOT_BASELINE=1`
 enables the old sprite-batch snapshot path when the renderer is created.
+
+
+## Live campaign A/B, 2026-11-26
+
+Four pairs used the pinned `slow.sav`, the Apple M1 driver Mesa 26.2.7, and the
+same instrumented host binary built from `11c5e30bb`. Each arm
+started a private original game process from a fresh clone of the same Wine
+prefix. The operator automation opened Load and pressed Return, then supplied
+no camera or gameplay input through World 256. The snapshot baseline and
+default feedback alternated in AB, BA, AB, BA order. Worlds 2–5 matched
+source-record, visible-draw and GL-draw counts in all eight arms. World 1
+matched visible and GL draws, with variable startup source-record counts.
+The later Worlds progressed independently in live play. Exact visible-draw
+counts matched for 126–140 of the 255 warm Worlds
+per pair.
+
+| Path | Worlds over 30 ms | Native p95 (ms) | Native peak (ms) | Scene p95 (ms) | Scene p99 (ms) | Scene peak (ms) | Scene snapshot pixels | GL draws |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rectangle snapshot | 13 | 19.35 | 60.04 | 10.23 | 20.56 | 37.77 | 169,253,823 | 70,293 |
+| Texture feedback | 21 | 23.54 | 71.61 | 13.15 | 20.99 | 51.21 | 78,577,412 | 66,611 |
+
+Each row covers 1,020 Worlds from generations 2–256. Cold World 1 ranged
+from 178.83 to 283.09 ms with snapshots and
+147.26 to 356.45 ms with feedback. Feedback removed all
+26,699,970 snapshot pixels from the first five Worlds in each pair and
+kept their 1,350 GL draws. Across the warm window it removed all sprite-batch
+copies. Small-colour rectangle batches accounted for every remaining snapshot
+pixel, including all 1,199,243 pixels
+in the feedback arm's slow updates.
+
+| Pair | Snapshot Worlds over 30 ms | Feedback Worlds over 30 ms | Snapshot scene submission, Worlds 2–5 (ms) | Feedback scene submission, Worlds 2–5 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 6 | 9 | 76.62 | 82.84 |
+| 2 | 2 | 11 | 98.74 | 143.92 |
+| 3 | 2 | 1 | 65.81 | 46.57 |
+| 4 | 3 | 0 | 90.59 | 50.14 |
+
+The warm slow-update count increased overall and went in both directions across
+pairs. The matched opening also went in both directions. Summed over the 16
+matched warm opening Worlds per arm, the sprite destination-acquisition bracket
+was 67.96 ms with snapshots and
+73.77 ms with feedback. Sprite
+buffer setup, upload and draw calls fell from
+64.51 to
+27.54 ms. Brackets report CPU
+wall time and include driver and scheduler effects. Scene submission was
+the largest phase in 17 of the
+21 slow feedback Worlds. The copy saving reproduced in live play. A reduction in frame hitches remains
+unconfirmed.
+[Paired live measurements, source identities and raw artifacts](slow-save-presentation-20261125/sprite-snapshot-live01.json).
+
+Two startup attempts produced zero measured Worlds. One lost its private X11
+socket before original launch admission and the other timed out at the menu.
+The remaining pairs used reserved high-numbered private displays and confirmed
+the menu transition before proceeding. Samples stop before the diagnostic
+shutdown controls. Original files and the seeded save were verified throughout.
+[Socket admission failure](slow-save-presentation-20261125/sprite-snapshot-live-launch-negative01.json).
+[Menu selection timeout](slow-save-presentation-20261125/sprite-snapshot-live-launch-negative02.json).
+
+A separate default-feedback run split the remaining scene work with a second
+instrumented binary. Across its 4 submission-dominant Worlds over 30 ms,
+the scene submission total was 155.41 ms. Small-colour
+batches used 0.00 ms including 0.00 ms
+in destination snapshots. Regular copy and masked-blend flushes used
+19.18 ms. Small-sprite batch packing, destination acquisition and
+submission used 60.59 ms. The remaining untimed scene
+work took 75.64 ms. Of the timed small-colour
+snapshot, small-colour upload/draw and copy/blend flush calls,
+9.85 ms elapsed outside render-thread CPU time. That
+difference includes blocking and scheduler delay.
+
+The slowest 13 Worlds from generation 7 onward used
+21.94 ms in small-colour snapshots out
+of 128.45 ms of scene submission. Small-colour copying
+is a measurable post-effect cost. The separate submission-dominant
+dense-opening hitches ran without small-colour batches. GPU completion and
+scanout remain outside the scope.
+[Residual scene profile and per-World timing](slow-save-presentation-20261125/sprite-snapshot-live-residual01.json).
