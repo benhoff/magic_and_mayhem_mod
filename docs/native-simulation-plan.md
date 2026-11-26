@@ -228,3 +228,14 @@ CAPP.offline-20261125 records normal and sanitized authored-provider tests only.
 This advances the native policy foundation; authoritative live identities/orders,
 environment revisions, cross-layer providers and an intent-preserving adapter
 remain outstanding. It closes no live campaign or complete-simulation stage.
+
+The [frozen-map combat approach provider](../apps/combat-approach-replay/README.md)
+now composes actual recovered support, clearance, full occupancy, movement and
+melee reach with a bounded resumable native feasibility search. Explicit
+cross-layer mode admits other starting heights while new fighting endpoints stay
+at target Z; usable current-height contact can be held. A retained layer1-to-layer6
+case admits five standing/melee candidates but exhausts its conservative graph
+without a path. Budget-limited work stays pending. Authored stair fixtures admit
+small and large actors. This is headless provider/controller validation only,
+separate from original weighted-search equivalence, dynamic travel or live fixes.
+Live identity/order/environment ownership and the engine-thread adapter remain open.

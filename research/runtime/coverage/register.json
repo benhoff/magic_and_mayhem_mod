@@ -193173,7 +193173,7 @@
       "subsystem": "combat",
       "kind": "native_policy",
       "title": "Stable footprint-aware stationary melee position allocation",
-      "scope": "Intentional offline policy for1..32 same-layer stationary-target ground snapshots on canonical4..256XY/1..32Z toroidal maps; widths1/2,heights1..5. Enumerate full attacker-sized perimeter, preserve admitted current contact and compatible prior assignments, greedily allocate non-overlapping fighting footprints or explicit waiting. Deterministic width/height/slot priority and nearest-anchor ties; bounded pure standing/reach/approach providers. Session/target/map/actor/order/profile invalidation and atomic budget/provider failure. No maximum-packing or route-crossing guarantee, clocks, movement commands, waiting-area movement, damage, live pursuit or crowd-travel changes.",
+      "scope": "Intentional offline policy for1..32 same-layer by default, explicitly opt-in cross-layer-start stationary-target ground snapshots on canonical4..256XY/1..32Z toroidal maps; widths1/2,heights1..5. Enumerate full attacker-sized perimeter, preserve admitted current contact and compatible prior assignments, greedily allocate non-overlapping fighting footprints or explicit waiting. Deterministic width/height/slot priority and nearest-anchor ties; bounded pure standing/reach/approach providers. Session/target/map/actor/order/profile invalidation and atomic budget/provider failure. No maximum-packing or route-crossing guarantee, clocks, movement commands, waiting-area movement, damage, live pursuit or crowd-travel changes. Cross-layer mode keeps new endpoints at target Z and can hold an already valid current-height contact; providers remain mandatory, at most17 candidates per actor.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -193195,7 +193195,10 @@
         "tools/coverage_evidence.py"
       ],
       "evidence": [
-        "CPOS.offline-20261125"
+        "CPOS.offline-20261125",
+        "CSNAP.offline-20261125",
+        "CPOS.routes-offline-20261125",
+        "CSNAP.combined-offline-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -194761,7 +194764,8 @@
         "CGEOM.combined-native-replay-sanitized-20261125",
         "CGEOM.combined-controls-20261125",
         "CGEOM.reset-controls-20261125",
-        "CGEOM.search-controls-20261125"
+        "CGEOM.search-controls-20261125",
+        "CGEOM.routes-controls-20261125"
       ],
       "status": {
         "understanding": "partial",
@@ -196697,7 +196701,7 @@
       "subsystem": "combat",
       "kind": "native_policy",
       "title": "Persistent stationary combat approach intent with bounded route certificates",
-      "scope": "Owned headless controller over the existing1..32 same-layer stationary-target ground allocation domain: preserve enemy/order intent through blocked, fighting-space waiting and unfinished planning; destinations only for admitted contact or complete positive routes. Shared0..4096 charged route-work allowance and existing provider-call cap. Reuse private completed plans only for identical full session/map/target/cohort/lifetime/order/pose/profile/budget bindings and a caller-owned semantic environment revision; changes trigger fresh checks and compatible position retention. Pending work never proves blockage; invalid inputs/provider accounting, exceptions and allocator exhaustion commit no state. Clear cancels owned state. No clocks, engine writes, actual route provider, authoritative live identity, cross-layer pursuit, travel scheduling, live improvement or original equivalence.",
+      "scope": "Owned headless controller over the existing1..32 same-layer-default/opt-in-cross-layer-start stationary-target ground allocation domain: preserve enemy/order intent through blocked, fighting-space waiting and unfinished planning; destinations only for admitted contact or complete positive routes. Shared0..4096 charged route-work allowance and existing provider-call cap. Reuse private completed plans only for identical full session/map/target/cohort/lifetime/order/pose/profile/budget bindings and a caller-owned semantic environment revision; changes trigger fresh checks and compatible position retention. Pending work never proves blockage; invalid inputs/provider accounting, exceptions and allocator exhaustion commit no state. Clear cancels owned state. Cross-layer option is a cache binding. No clocks, engine writes, live route provider, authoritative live identity, cross-layer pursuit, travel scheduling, live improvement or original equivalence.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -196720,7 +196724,10 @@
       ],
       "evidence": [
         "CAPP.offline-20261125",
-        "CAPP.combined-offline-20261125"
+        "CAPP.combined-offline-20261125",
+        "CSNAP.offline-20261125",
+        "CAPP.routes-offline-20261125",
+        "CSNAP.combined-offline-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -196731,8 +196738,8 @@
       },
       "remaining_gaps": [
         "Authoritative live identities/order serials, environment revision and intent-preserving engine-thread adapter are unavailable.",
-        "Same-layer stationary allocator domain excludes the captured original layer1-to-layer6 approach; no live improvement is claimed.",
-        "Actual providers and multi-actor travel progress/fairness remain unvalidated."
+        "Opt-in cross-layer starts are admitted with target-layer endpoints; arbitrary-height pursuit remains absent.",
+        "Frozen single-actor provider is separate headless integration; multi-actor travel and live progress remain unvalidated."
       ]
     },
     {
@@ -196774,6 +196781,88 @@
       "remaining_gaps": [
         "Original allocator internals and arbitrary exceptional/nonfinite profiles remain outside the cache acceptance claim; aliasing and unmasked exceptions take the original path. No floating-status/condition-flag identity outside the C caller ABI is claimed.",
         "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run."
+      ]
+    },
+    {
+      "id": "NP.combat-snapshot-approach",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Frozen legacy-map complete-route certificates for native combat approaches",
+      "scope": "Owned single-actor ordinary living ground type17 MNMWLD01 provider on canonical4..256XY/1..32Z maps capped262144 cells, widths1/2 heights1..5, plus separately qualified stationary target. Deep-owned map/profile/target and caller lifetime/order bindings; recovered movement/support/clearance/full occupancy at all edges and endpoints, explicit target-volume exclusion and recovered melee reach with source-to-target diagonal check. Goal-independent native26-neighbor BFS keeps bounded continuation, charges completed expansions, certifies only full reachable paths, returns pending before exhaustion and blocked only for exhausted conservative frozen graph. New endpoints at target Z and opt-in cross-layer starts/current-contact retention. Refuse unsupported maps/profiles/bindings; computation failure invalidates provider. No original weighted-search/temporary-peer/global-unreachability equivalence, real live IDs/orders, crowd travel, dynamic pursuit or live movement improvement.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "apps/combat-approach-replay/README.md"
+      ],
+      "implementation": [
+        "compat/legacy/combat_approach.hpp",
+        "compat/legacy/combat_approach.cpp",
+        "apps/combat-approach-replay/main.cpp",
+        "apps/combat-approach-replay/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/combat-snapshot-approach-test.cpp",
+        "tools/test-combat-snapshot-approach.py"
+      ],
+      "validation_dependencies": [
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "tools/combat_trace.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py"
+      ],
+      "evidence": [
+        "CSNAP.offline-20261125",
+        "CSNAP.combined-offline-20261125"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Frozen single-actor input and bracketed target pose only; no authoritative original lifetime/order identity or mid-World target atomicity.",
+        "Native BFS with conservative full occupancy is not the original weighted search or a global/dynamic unreachability proof.",
+        "Target-layer new endpoints only; arbitrary melee-height enumeration, moving-target pursuit, multi-actor scheduling and live adapter remain pending."
       ]
     }
   ],
@@ -450557,6 +450646,121 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CSNAP.offline-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh normal/sanitized40 real-map fixture checks, CTest and exact compiler dependency review. Large/small stair routes, continued single-expansion budgets, full footprint occupancy/clearance, complete certificates, malformed binding/storage bounds and invalidated-provider refusal. Retained original packet18 with target pose bracket78/79 yields planning at budgets0/1 and blocked after75 expanded/discovered nodes at4096; five legal/reachable-in-melee target-layer anchors have no conservative frozen path. No original execution/equivalence or dynamic/live improvement.",
+      "record": "research/runtime/combat-routes-controls02-20261125.json",
+      "sha256": "33555f732368b0b8a616ede1a1fe234a26a2c3c0946ac472ef25bd7d65663c7e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CPOS.routes-offline-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh normal/sanitized5330 allocator checks: unchanged default same-layer behavior, explicit cross-layer starts/current-contact retention and bounds. Authored providers and existing recovered melee reach; no live behavior.",
+      "record": "research/runtime/combat-routes-positions01-20261125.json",
+      "sha256": "cba761205a57192fb1c401b346244be87bc9b6499d9004a7b91a685d7b1d39d9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CAPP.routes-offline-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh normal/sanitized1055 persistent intent checks after adding the cross-layer flag to cache identity. Same authored graph and atomic/budget/identity coverage; no live behavior.",
+      "record": "research/runtime/combat-routes-intent01-20261125.json",
+      "sha256": "6ba1179e294bf7f4df58e464b3ffc1badec7f413b6b0dd29e487943b36fb34e9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CGEOM.routes-controls-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh affected normal/sanitized collector, strict parser, actual recovered geometry provider/allocator and launcher controls with default same-layer requests. No original verdict comparison or fresh game execution.",
+      "record": "research/runtime/combat-routes-geometry01-20261125.json",
+      "sha256": "079be1db950ee8d0e58f01009eab3284e4f2a14472ba70472b1b90fe61e982ad",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CSNAP.combined-offline-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh combined normal/sanitized provider builds,40 real-map fixture checks, CTest, exact compiler closure and retained target-bracketed replay. The complete actual source closure is identical to accepted feature bytes. Budgets0/1 remain planning;4096 exhausts75 nodes without reaching five standing/melee-admitted anchors. Conservative frozen native feasibility only, without original or live movement equivalence.",
+      "record": "research/runtime/combat-routes-combined-controls01-20261125.json",
+      "sha256": "3e96fbf51f53ee897e216dabd3b592df84fbbc3fbc97e54230598c3b525567b1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -487236,7 +487440,8 @@
         "tools/test-combat-positioning.py"
       ],
       "evidence": [
-        "CPOS.offline-20261125"
+        "CPOS.offline-20261125",
+        "CPOS.routes-offline-20261125"
       ]
     },
     {
@@ -487421,7 +487626,8 @@
         "CGEOM.combined-native-replay-sanitized-20261125",
         "CGEOM.combined-controls-20261125",
         "CGEOM.reset-controls-20261125",
-        "CGEOM.search-controls-20261125"
+        "CGEOM.search-controls-20261125",
+        "CGEOM.routes-controls-20261125"
       ]
     },
     {
@@ -487568,7 +487774,8 @@
       ],
       "evidence": [
         "CAPP.offline-20261125",
-        "CAPP.combined-offline-20261125"
+        "CAPP.combined-offline-20261125",
+        "CAPP.routes-offline-20261125"
       ]
     },
     {
@@ -487618,6 +487825,24 @@
       "evidence": [
         "NP.palette-build-cache.feature-integration-20261125",
         "NP.palette-build-cache.combined-20261125"
+      ]
+    },
+    {
+      "id": "combat.snapshot-approach",
+      "level": "headless",
+      "scope": "Recovered-map authored stairs for widths1/2, real occupancy/clearance failures, continuation/work and bound-input/ownership tests; retained original failure packet with target pose bracket and budgets0/1/4096. No new original execution/equivalence or live improvement.",
+      "behaviors": [
+        "NP.combat-snapshot-approach",
+        "NP.combat-approach-intent",
+        "NP.combat-position-allocation"
+      ],
+      "tests": [
+        "tests/combat-snapshot-approach-test.cpp",
+        "tools/test-combat-snapshot-approach.py"
+      ],
+      "evidence": [
+        "CSNAP.offline-20261125",
+        "CSNAP.combined-offline-20261125"
       ]
     }
   ],
@@ -489446,8 +489671,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b.json",
-    "sha256": "6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b"
+    "path": "research/runtime/coverage/source-index-98ca02a8d117bccb282dc9fc41d0f6aedfd0959a37142947a56e14a0028f3281.json",
+    "sha256": "98ca02a8d117bccb282dc9fc41d0f6aedfd0959a37142947a56e14a0028f3281"
   },
   "evidence_applicability": [
     {
@@ -489492,7 +489717,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d.json",
-    "sha256": "0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d"
+    "path": "research/runtime/coverage/evidence-dependencies-ff5a239fd2d793502f93d721eab5f13ea4f8c868765a1d75c338b8b4a9393606.json",
+    "sha256": "ff5a239fd2d793502f93d721eab5f13ea4f8c868765a1d75c338b8b4a9393606"
   }
 }

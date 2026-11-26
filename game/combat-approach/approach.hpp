@@ -42,7 +42,7 @@ struct Result {
 };
 class Controller {
 public:
-    // One coherent same-layer stationary-target cohort, as admitted by positions.
+    // One coherent stationary-target cohort, as admitted by positions.
     // Explicit calls only: no timers, orders, engine writes or travel scheduling.
     // Exceptions and invalid provider accounting leave the previous state intact.
     Result update(const Request&, const Services&);

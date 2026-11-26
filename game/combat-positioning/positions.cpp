@@ -58,7 +58,8 @@ void validate(const Request& r, const Services& s) {
     for (unsigned i = 0; i < r.attackers.size(); ++i) {
         const auto& a = r.attackers[i];
         if (!a.identity.generation || !a.order || a.identity.slot == r.target.identity.slot ||
-            !canonical(a.position, a.footprint, r.dimensions) || a.position.z != r.target.position.z ||
+            !canonical(a.position, a.footprint, r.dimensions) ||
+            (!r.crossLayerApproach && a.position.z != r.target.position.z) ||
             overlap(a.position, a.footprint, r.target.position, r.target.footprint, r.dimensions))
             throw std::invalid_argument("unsupported combat attacker snapshot");
         for (unsigned j = 0; j < i; ++j)
@@ -78,6 +79,12 @@ Plan allocate(const Request& r, const Services& services, const Plan* previous) 
     std::vector<std::vector<int>> admitted;
     for (const auto& a : r.attackers) {
         candidates.push_back(perimeter(a, r.target, r.dimensions));
+        // Retain an already usable current contact at another height. This is
+        // not a new unchecked endpoint; all standing/reach checks still apply.
+        if (r.crossLayerApproach && a.position.z != r.target.position.z) {
+            Cell projected{a.position.x, a.position.y, r.target.position.z};
+            if (contains(candidates.back(), projected)) candidates.back().push_back(a.position);
+        }
         admitted.emplace_back(candidates.back().size(), -1);
         result.assignments.push_back({a.identity, a.order, a.footprint, Status::waiting,
                                       WaitReason::noAdmittedPosition, {}});

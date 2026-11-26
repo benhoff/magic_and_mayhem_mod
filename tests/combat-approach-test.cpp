@@ -177,6 +177,7 @@ void invalidationAndRetention() {
     change([](auto& n) { --n.positions.attackers[0].position.y; });
     change([](auto& n) { n.positions.attackers[0].footprint.height = 3; });
     change([](auto& n) { --n.positions.providerBudget; }); change([](auto& n) { --n.routeBudget; });
+    change([](auto& n) { n.positions.crossLayerApproach=true; });
     auto permutation = change([](auto& n) { std::reverse(n.positions.attackers.begin(), n.positions.attackers.end()); });
     require(permutation.first.intents[0].destination == permutation.second.intents[1].destination,
             "input permutation keeps valid identity-bound endpoints");

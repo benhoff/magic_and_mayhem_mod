@@ -1,0 +1,27 @@
+#pragma once
+#include "../../game/combat-approach/approach.hpp"
+#include "../../reconstruction/pathfinding/route_world.hpp"
+#include <memory>
+
+namespace mnm::legacy::combat_approach {
+namespace cp = game::combat_positioning;
+namespace ca = game::combat_approach;
+struct TargetSample { cp::Target target; int fineHeight = 0; };
+// Immutable MNMWLD01 actor/map plus separately qualified stationary enemy.
+// Identities/orders belong to the caller, not the legacy capture. Native BFS
+// uses recovered movement/occupancy; it is not the original weighted search.
+class Provider {
+public:
+    static constexpr std::size_t maxCells = 262144;
+    Provider(reconstruction::RouteWorldSnapshot, cp::Attacker, TargetSample);
+    ca::Services services() const;
+    ca::Request request(std::uint64_t session, std::uint64_t environment,
+                        unsigned routeBudget = ca::maxRouteWork) const;
+    std::vector<cp::Cell> path(cp::Cell goal) const;
+    std::size_t discovered() const;
+    unsigned expanded() const;
+private:
+    struct Impl;
+    std::shared_ptr<Impl> impl_;
+};
+}
