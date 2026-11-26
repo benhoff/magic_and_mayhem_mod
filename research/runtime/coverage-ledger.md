@@ -33293,3 +33293,17 @@ saved-battle comparisons saved 2.96 and 3.46 ms of mean pacer CPU per update.
 One comparison improved the over-51-ms share and the reversed one regressed
 it. None of their marked-window sleeps woke after the deadline. Polling
 remains the default. [Method, captures and limits](pacer-deadline-wait.md)
+
+### Original post-arrival world-object pursuit (2026-11-26)
+
+An opt-in private single-slot probe traced zombie 20 after the temple
+crossing. The original world-object selector `51db30` selected
+`(19,42,5)` and the controller called `51c3a0` for substate 9 from
+`518592`. The zombie was idle at its ordered goal with home set to
+that same cell when the call entered. Its movement destination changed
+to the chosen cell on the following World tick. An independent fresh
+solo replay reproduced the same transition with the crocodile parked.
+Both ran with native yielding disabled. The cause of the earlier solo
+leg's different result, object instance eligibility and any gameplay
+policy change remain open.
+[Retained traces, private probe and original branches](goal-departure-analysis-20261126.json)
