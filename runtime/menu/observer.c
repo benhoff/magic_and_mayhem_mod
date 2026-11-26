@@ -309,7 +309,7 @@ __declspec(dllexport) int WIN MenuInstallForTest(void){u32 error=GetLastError();
 #endif
 #include "palette_cache.h"
 static void palette_cache_timing(u32 seq){
- if(!load_timing_file)return;u32 stats[8]={seq,0xfffffffe,palette_cache_hits,palette_cache_misses,seq,0xfffffffd,palette_cache_bytes,palette_cache_evictions},written=0;WriteFile(load_timing_file,stats,32,&written,0);
+ if(!load_timing_file)return;u32 stats[12]={seq,0xfffffffe,palette_cache_hits,palette_cache_misses,seq,0xfffffffd,palette_cache_bytes,palette_cache_evictions,seq,0xfffffffc,palette_disk_loaded,palette_disk_writes},written=0;WriteFile(load_timing_file,stats,sizeof(stats),&written,0);
 }
 int WIN DllMain(void* dll,u32 reason,void* reserved){
     (void)dll;(void)reserved;
@@ -320,9 +320,9 @@ int WIN DllMain(void* dll,u32 reason,void* reserved){
        u32 length=GetEnvironmentVariableA("MNM_MENU_OBSERVE",timing,sizeof(timing));
        if(length&&length+8<sizeof(timing)){copy(timing+length,".timing",8);load_timing_file=CreateFileA(timing,0x40000000,1,0,1,0x80,0);
         if(load_timing_file==(HANDLE)-1)load_timing_file=0;
-        if(load_timing_file){const u32 header[8]={0x4d4d4e4d,0x3130504c,1,16,0,0,GetTickCount(),applied};u32 written=0;WriteFile(load_timing_file,header,32,&written,0);}}
+        if(load_timing_file){const u32 header[8]={0x4d4d4e4d,0x3130504c,2,16,0,0,GetTickCount(),applied};u32 written=0;WriteFile(load_timing_file,header,32,&written,0);}}
       }SetLastError(error);}
 
 #endif
-    if(reason==0){if(load_timing_file){u32 stats[8]={0,0xfffffffe,palette_cache_hits,palette_cache_misses,0,0xfffffffd,palette_cache_bytes,palette_cache_evictions},written=0;WriteFile(load_timing_file,stats,32,&written,0);CloseHandle(load_timing_file);}palette_cache_close();combat_trace_close(2);map_resource_close();ui_acceptance_close();if(campaign_restart_fault_file)CloseHandle(campaign_restart_fault_file);if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
+    if(reason==0){if(load_timing_file){palette_cache_timing(0);CloseHandle(load_timing_file);}palette_cache_close();combat_trace_close(2);map_resource_close();ui_acceptance_close();if(campaign_restart_fault_file)CloseHandle(campaign_restart_fault_file);if(checkpoint_file)CloseHandle(checkpoint_file);frame_input_close();semantic_state_close();hud_state_close();region_input_close();admission_close();order_close();latch_close();if(gameplay_follow_file)CloseHandle(gameplay_follow_file);if(grimoire_log)CloseHandle(grimoire_log);if(campaign_log)CloseHandle(campaign_log);if(log_file)CloseHandle(log_file);if(menu_admission_trace)CloseHandle(menu_admission_trace);if(menu_words)UnmapViewOfFile(menu_words);}return 1;
 }

@@ -196757,11 +196757,13 @@
       ],
       "validation_dependencies": [
         "runtime/shadow/win32_min.h",
-        "tools/build-menu-observer.py"
+        "tools/build-menu-observer.py",
+        "runtime/menu/palette_cache_store.h"
       ],
       "evidence": [
         "NP.palette-build-cache.feature-integration-20261125",
-        "NP.palette-build-cache.combined-20261125"
+        "NP.palette-build-cache.combined-20261125",
+        "NP.palette-cache-persistence.feature-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -196773,7 +196775,53 @@
       "confidence": "high_within_scope",
       "remaining_gaps": [
         "Original allocator internals and arbitrary exceptional/nonfinite profiles remain outside the cache acceptance claim; aliasing and unmasked exceptions take the original path. No floating-status/condition-flag identity outside the C caller ABI is claimed.",
-        "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run."
+        "Virtual-display native-only timing is diagnostic: no final-frame/scanout, hardware rendering, normal-Quit or whole-player acceptance. Restart checkpoint readiness has also failed on an uncached run.",
+        "Persistent reuse is accounted separately by NP.palette-cache-persistence; historical same-session proof keeps its original source identities. Fresh parent-cache and persistence controls are required for the changed native headers."
+      ]
+    },
+    {
+      "id": "NP.palette-cache-persistence",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "title": "Build-bound exact-byte palette cache across native player launches",
+      "scope": "Native-only disk persistence of NP.palette-build-cache slots under an application-authorized owned path. Explicit MNMPLC01 version1 bytes, exact original-build/staged-executable/adapter identity, per-slot build-bound CRC32, bounded key/count/CW/payload/extent validation, publish-last replacement and fresh original allocation. Optional unavailable/stale/damaged/locked cache falls back without changing original constructor arithmetic. No new original discovery, arbitrary exceptional profiles, authenticity against local tampering, crash durability, final scanout or whole-player equivalence.",
+      "original": [],
+      "documents": [
+        "research/runtime/palette-cache-persistence-20261125.md"
+      ],
+      "implementation": [
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/palette_cache_store.h",
+        "runtime/menu/observer.c",
+        "tools/palette_cache_launch.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tests/test-palette-cache-launch.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "NP.palette-cache-persistence.feature-20261125"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope",
+      "remaining_gaps": [
+        "Bounded current native-only warm-process entry, Save/Load and two restarts pass. Earlier runs with an open Hermes dialogue hit the Mini-input retry bound; the OCR-selected trial lacked tesseract. Those diagnostics remain retained and grant no complete-route credit.",
+        "Historical original allocator internals, arbitrary exceptional/nonfinite profiles and floating status/condition flags outside the C ABI remain outside the parent cache claim.",
+        "Original loader boundaries exclude final pixels/scanout and disk restore before map selection. No hardware, normal-Quit, multi-map distribution or whole-player acceptance."
       ]
     }
   ],
@@ -450557,6 +450605,25 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NP.palette-cache-persistence.feature-20261125",
+      "kind": "native_integration",
+      "scope": "Fresh bounded current-source four-constructor allocation controls, separate-process persistence/invalid-file controls, eight launcher/timing controls and native-only warm-process entry, original Save/Load and two restarts. No normal Quit, final pixels/scanout, hardware or whole-player equivalence.",
+      "record": "research/runtime/palette-persistence-20261125/feature-acceptance01.json",
+      "sha256": "c89ad1bbf75372654ad32a7c4e3a415799d56135ea76e81cd586b39666345bba",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -487617,7 +487684,26 @@
       ],
       "evidence": [
         "NP.palette-build-cache.feature-integration-20261125",
-        "NP.palette-build-cache.combined-20261125"
+        "NP.palette-build-cache.combined-20261125",
+        "NP.palette-cache-persistence.feature-20261125"
+      ]
+    },
+    {
+      "id": "NP.palette-cache-persistence.processes",
+      "level": "headless",
+      "behaviors": [
+        "NP.palette-cache-persistence"
+      ],
+      "scope": "Fresh PE32 processes seed and reuse all four constructors; invalid records, build changes, partial publication, locks and unavailable output retain original allocation bytes. Bounded private native-only entry/Save/Load/restarts are separate observations.",
+      "tests": [
+        "tests/palette-cache-reference.c",
+        "tools/test-palette-cache.py",
+        "tests/test-palette-cache-launch.py",
+        "tools/profile-map-load.py",
+        "apps/qt-shell/campaign_restart_test.cpp"
+      ],
+      "evidence": [
+        "NP.palette-cache-persistence.feature-20261125"
       ]
     }
   ],
@@ -489446,8 +489532,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b.json",
-    "sha256": "6de741d1ed9f950449fce908cc4368b4647157415d8cac2f8d74e5361c1a2f4b"
+    "path": "research/runtime/coverage/source-index-e5ba4910b792ed166c3590a47cd85c2b677f19283099060793164f6a21d326b8.json",
+    "sha256": "e5ba4910b792ed166c3590a47cd85c2b677f19283099060793164f6a21d326b8"
   },
   "evidence_applicability": [
     {
@@ -489492,7 +489578,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d.json",
-    "sha256": "0dfe05e7dac1ce2816fae5d1d705ab823d7ec6d2c18e35a13a242fc0253de78d"
+    "path": "research/runtime/coverage/evidence-dependencies-1b42860d28172bb1678ce90ab6cffa956a0761c5a32f30a8680993373f2f2dea.json",
+    "sha256": "1b42860d28172bb1678ce90ab6cffa956a0761c5a32f30a8680993373f2f2dea"
   }
 }

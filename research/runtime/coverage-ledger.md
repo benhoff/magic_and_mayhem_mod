@@ -1030,7 +1030,7 @@ remain immutable when shared build dependencies change.
 Recovered no-evasion/no-charge type17 melee arithmetic, exact damage/conditional
 stun/cooldown draw ordering, selected main-action events and installed Crocodile
 ANI24..31 forward timing. Isolated unchanged original bodies match8,448 numerical
-cases,4,368 action/exchange cases,18,432 animation ticks and262,144 RNG words.
+cases,4,368 action/exchange cases, 18,432 animation ticks and262,144 RNG words.
 The composed animation → melee → defended health → ordinary lethal projection
 includes complete object-write and callback/RNG guards, with supplied helper
 returns explicitly bounded. A missing Ghidra action-body inventory link remains
@@ -3205,7 +3205,7 @@ equivalence remain pending. See [copy ordering](opengl-copy-order.md).
 
 ## Indexed palette retention and explicit surface reload — 2026-10-06
 
-Serialized real Wine11.16 indexed8 API evidence covers GetPalette loss refusal, post-Restore within-run identity/entry retention, shared partial palette updates during loss, explicit full index writes, full palette updates and rebind without index mutation.8233 ordered rows/6656 palette entries verify offline;9 refusal tests pass. Nine native API compositions pass45 unknown guards,18 index comparisons and864 input-derived RGB pixels. No original game/asset reloader is executed and no driver RGB display equivalence is claimed. Original asset/sentinel reloaders, actual-lost-draw wrapper composition and live recovery remain pending. See [palette recovery findings](surface-palette-restore.md).
+Serialized real Wine11.16 indexed8 API evidence covers GetPalette loss refusal, post-Restore within-run identity/entry retention, shared partial palette updates during loss, explicit full index writes, full palette updates and rebind without index mutation.8233 ordered rows/6656 palette entries verify offline;9 refusal tests pass. Nine native API compositions pass45 unknown guards, 18 index comparisons and864 input-derived RGB pixels. No original game/asset reloader is executed and no driver RGB display equivalence is claimed. Original asset/sentinel reloaders, actual-lost-draw wrapper composition and live recovery remain pending. See [palette recovery findings](surface-palette-restore.md).
 
 Final-source repetition confirms the original summon/native control region, then
 refuses at497 frames through pixel-tracker contention. Its bounded trace contains
@@ -3871,7 +3871,7 @@ partial frames are never presented. Failure, resize and close release the viewpo
 lease before scene storage. The opt-in launcher is `tools/run-native-world.py`;
 menus and battle input remain in the original window, and original drawing runs.
 
-Current execution records65 passing native CTests,18 independent six-mode
+Current execution records65 passing native CTests, 18 independent six-mode
 original/native composition fixtures and4 focused World/scene CTests. The current
 ordinary live run presents24 owned native World frames with0 CPU pixel readbacks,
 0 viewport image uploads and0 remaining surfaces;53 publication attempts are dropped
@@ -4525,7 +4525,7 @@ but failed only on the diagnostic ImageMagick root screenshot.
 `run-_g_wjtth` exhausted the1GiB diagnostic oracle budget before World entry.
 The public startup route now skips desktop screenshots and explicitly requests
 3072MiB of original-oracle storage; ordinary research captures retain1024MiB.
-Record/stream/oracle-count limits,180-second worker deadline, contiguous queues,
+Record/stream/oracle-count limits, 180-second worker deadline, contiguous queues,
 complete output identity/hash/GPU checks and exact every-canvas comparisons stay
 enforced. This is native diagnostic policy, not recovered original-engine
 budget behavior. The49-entry actual PE32 synthetic fixture passes, including
@@ -6309,7 +6309,7 @@ zero native resources. Current World4096/fault revalidation remains pending.
 
 Current source-bound4096 TITAN World delivery after the diagnostic-file fix passes
 all unchanged19FPS/resource gates at19.9697 original/19.9731 painted FPS,cold459.699ms,
-4033 warm World samples median35/p9540/max60ms,RSS growth11,182,080 bytes. All4096
+4033 warm World samples median35/p9540/max60ms,RSS growth11, 182,080 bytes. All4096
 returns/completions/paints,zero coalescing/World readbacks/pixel replies/writeback/
 native GPU teardown surfaces and real ddraw disabled/absent are checked. Both
 current producer/consumer deaths refuse at generation34; a subsequent fresh128
@@ -7076,7 +7076,7 @@ There are 514 passive creature samples and 12 spell rows, each checked for
 framing/sequences and retained at its recorded hash. Their formats lack terminal
 and loss counters, so no all-tick/callback/lifetime claim is made.
 
-The drawing journal retains 4,184,314 events / 2,092,157 paired calls, zero
+The drawing journal retains 4, 184,314 events / 2,092,157 paired calls, zero
 loss/open calls, stable staged binaries/sources and normal original exit. It
 nearly reaches the fixed 4,194,304-record cap; any overflow remains invalid.
 Original campaign Mini/Preferences/World/Quit/defeat/Main/shutdown follows the
@@ -7364,7 +7364,7 @@ DRAW-01 caller review now preserves physical PCs while admitting exact relocated
 original CALLs and separately recording same-thread/same-return-slot inherited
 continuations. Fourteen synthetic guards pass. Current native replay of the
 unchanged 42,021-pair original menu journal resolves eight relocated Lock calls
-and 17,182 original direct calls; 24,831 call-flow pairs remain explicit, including
+and 17, 182 original direct calls; 24,831 call-flow pairs remain explicit, including
 24,825 raster indirect continuations and six destruction continuations. No new
 original execution, semantic transfer edge, scenario or dispatch closure is
 claimed. The prior original binding cohort and all historical hashes are retained.
@@ -9340,7 +9340,7 @@ remains opt-in and does not promote a complete native gameplay engine.
 `NR.native-draw-cost-profiling.baseline-titan-20261012` passes128TITANEGLWorlds,
 256baseline-restored redraws, all selected diagnostic native pixel comparisons,
 bounded timestamp/overflow/refusal controls and source/input/original integrity.
-Warm extra redraw median3.0219ms,189textureuploads/571232bytes and75draws perframe.
+Warm extra redraw median3.0219ms, 189textureuploads/571232bytes and75draws perframe.
 Repeated colour-rectangle source allocation/upload is the measured optimization
 candidate. NativeGPU timeline is not busytime; EGL and publiczink workloads are
 not a causal pair. Failed preflights and the historical source journey stay
@@ -9471,7 +9471,7 @@ claims. Both parent journals/evidence are retained exactly.
 
 `NR.native-colour-rectangle-cache.final-paired-titan-20261012` refreshes exact
 final merged-code128World/256redraw checkpoint/throughput equality: extraCPU
-median3.0856to1.4300ms,GPUtimeline2.551264to0.64088ms,189to12textureuploads,
+median3.0856to1.4300ms,GPUtimeline2.551264to0.64088ms, 189to12textureuploads,
 unchanged75native draws. Source/input/original integrity, query retirement and
 zero ordinaryreadbacks pass. Full current public native journey independently
 passes4612balanced returns and19.5966Hzsource, while World48.9985/paint57.3311
@@ -10222,7 +10222,7 @@ Next advances two leaves,so native preview pages do not establish original
 spread layout. Full font wrapping,drawing and live integration remain pending.
 
 `UI74.grimoire-dynamic-comparison` validates the recovered pure C++ descriptor
-model against468 unchanged original parser/constructor cases,18 omissions,
+model against468 unchanged original parser/constructor cases, 18 omissions,
 constructor defaults,legacy unknown-property behavior and original ABI/SEH
 restoration. Allocator/CRT/combat backends are explicit fixture stubs;template
 values/maxima are authored. `UI76.grimoire-dynamic-guards` separately validates
@@ -11559,7 +11559,7 @@ and later-step closure remains open.
 
 DRAW-02 step 2 storage review: the exact-entry pinned static export resolves
 an alignment limitation in the separately retained broad release window.
-Existing 5,184-cell original release-client evidence already covers selected
+Existing 5, 184-cell original release-client evidence already covers selected
 scripted ordering/state, including the shared cap; it does not establish real
 COM ownership. Lock can return cached storage after auxiliary Unlock and its
 shared result does not carry the retried Lock result. Next observe explicit
@@ -11582,7 +11582,7 @@ or all routes/actions/full DRAW-02 closure.
 
 DRAW-02 step2 storage transition journal: six-invocation PE32 fixture and
 standard observer build pass. Original01 closes884observed invocations:
-60creates15releases809Lock returns119numerical address identities,18unknown
+60creates15releases809Lock returns119numerical address identities, 18unknown
 caller rows. Fresh offline binding validates1687known81unknown cache points at
 exact producer prefixes, versus668source lock checkpoints. Numerical address15
 appears on canvases7/8/9/13; shared backing versus allocation reuse remains
@@ -13100,7 +13100,7 @@ startup diagnostics. See [admission policy and evidence](menu-startup-admission.
 Normal and held-odd PE32 controls pass, including300 original ticks without early
 publication and all existing callback guards; four startup refusal controls retain
 unchanged engine ownership. Three separate fresh-prefix Initiate Save/Load/Quit
-journeys pass:2,180 balanced Worlds and23,585 optional native calls in total, zero
+journeys pass:2, 180 balanced Worlds and23,585 optional native calls in total, zero
 forwards/history refusals and normal cleanup. These are live observations, with
 comparison/replacement still none. The historical startup failure's exact cause
 remains unknown; all three fresh launches admitted without a transient retry.
@@ -16049,7 +16049,7 @@ Commit 0107fe2c applies the authorized worktree1392 GiB cap and retains the four
 with zero history gaps. Physical free-space protection remains independent.
 
 Offline lifetime analysis of the pinned current auxiliary-disabled120-update
-original capture retains74 successful query links,1804 matched CPU/DC leases,
+original capture retains74 successful query links, 1804 matched CPU/DC leases,
 zero lease gaps/remaining leases and139 observed zero-reference retirements.
 Of859 physical witnesses,468 overlap another observed open lease and none overlap
 a lease on a query-linked source/destination.570 overlap a conservative mutator.
@@ -16747,7 +16747,7 @@ gaps. This history review asserts no new execution or past gate result.
 
 Whole509e50 now has a separate prospectively bound contribution comparison:
 8,192 original32/native64/ASan+UBSan+LSan64 cases,2,275 paired grants/account
-calls,3,187 blocked deadlines and820 duplicate-root fixtures. Unsigned high-byte
+calls,3, 187 blocked deadlines and820 duplicate-root fixtures. Unsigned high-byte
 snapshots, wrapped grant/42-entry inventory aggregation, signed truncation and
 float delta, controller gate and both ancestry counter2f credits match. Callback
 changes to inventory/source type are read at the original points. Full actor,
@@ -16811,7 +16811,7 @@ The model retains class0/24/25/26's reciprocal quantity calculation with profile
 capacity square; other classes use28-pair wrapped sum, unsigned average/product
 and capacity division. The first profile accessor gives source kinds8/20 fixed10;
 otherwise both accessors use target/source58 flags for signed truncation bythree.
-Pinned numeric constants1,180000,30,1000000 and double0.999999 preserve original
+Pinned numeric constants1, 180000,30,1000000 and double0.999999 preserve original
 roles. Both conversions retain the signed64 low word and intermediate signed-word
 interpretation. No scoring/veterancy interpretation or balance change is added.
 
@@ -17471,7 +17471,7 @@ composition and live replacement are not promoted. Primitive comparisons,
 headless installed integration and original replay have separate behavior IDs.
 
 Fresh neighboring original regressions retain historical hashes and compare10,240
-melee formula,4,368 main-action,18,432 ANI timing,8,622 health,29,178 reach,1,454
+melee formula,4,368 main-action, 18,432 ANI timing,8,622 health,29,178 reach,1,454
 stun and57,344 complete motion cases. Macro hygiene supports reused isolated
 fixtures without changing their original helper scope. Incoming NS67 hashes and
 exact receipts were reviewed with zero unresolved committed-history transitions.
@@ -17976,7 +17976,7 @@ without refreshing their hashes. The component records assert protected target
 text and the actual compared state, not whole-object memory-write coverage.
 
 The native64 and ASan/UBSan/LSan integration passes1050 planner checks,
-128 restore checkpoints,18 refusals and an inference-failure rollback witness.
+128 restore checkpoints, 18 refusals and an inference-failure rollback witness.
 Both seeds exercise34 active-task frames and496 selection frames combined;
 1024 frames retain enemy memory. Five mid-selection/active/late checkpoints and
 one public CLI split restore in fresh processes (PATH unavailable) match final
@@ -23071,7 +23071,7 @@ retains unrelated historical staleness and incomplete dispatch frontiers.
 Recovery b6a69d45 is combined with completed master integration d306d926,
 including cursor evidence storage and commit-tooling improvements. Historical
 evidence and exact receipts are preserved by stable ID. Fresh SSR1.master
-compares192 selection,9984 cursor,18432 control and110 tick-transition cases;
+compares192 selection,9984 cursor, 18432 control and110 tick-transition cases;
 SSR2.master compares4608 class11 lifetime cases,each in optimized32,sanitized32
 and sanitized64 configurations with identical checksums and verified original
 manifests. The22-table47-store132-target census remains static.
@@ -25041,7 +25041,7 @@ is observed, then waits for release before later actions, with a 3s admission
 bound and no retry or producer-lease renewal. Optimized/sanitized delayed-peer,
 identity/partial/stale and missing-peer controls pass. Current intro03 observes
 all four original transitions and normal Quit; 92 swaps match 64 independent
-original/history Worlds and 147,273,180 pixels, with zero mismatches. Both movies
+original/history Worlds and 147,273, 180 pixels, with zero mismatches. Both movies
 complete 1,777/1,004 video frames without producer cancellation. Integration is
 scoped diagnostic observation; original comparison/replacement dimensions and
 all nominal acceptance leaves remain unpromoted.
@@ -25421,7 +25421,7 @@ final checkpoint; exact menu-action/clock correspondence remains unproved.
 
 Fresh bounded isolated GL fixtures reconstruct input states from retained owned
 history and independent original oracle Worlds. All 613 full native destinations,
-159,181,280 WORDs, match; an omitted-draw control is rejected and nine join controls
+159, 181,280 WORDs, match; an omitted-draw control is rejected and nine join controls
 pass. No game/original executable is run or live pixels recovered. Only the new
 offline tooling policy gains scoped implementation/headless support. Original
 diagnostic cap/failure, 613 missing actual-run outputs, all 36 whole-operation
@@ -25442,7 +25442,7 @@ The separate offline harness replays 73,615 V5 commands and 1,041 source-only
 native Worlds. All 8,805 COPY destinations / 2,151,556,376 pixels match the
 independent expectation, as do all 8,192 captured source/before/actual/expected
 hash anchors and all 61 complete CPU-read replies. The additional 613 checks
-cover 159,181,280 destination pixels. Only the offline observer uses a 16,384
+cover 159, 181,280 destination pixels. Only the offline observer uses a 16,384
 count ceiling and bounded sink waits; production sources/deadlines remain
 unchanged, readbacks remain bounded to 32 GiB and FIFO memory to 512 MiB. Exact
 binary/link map, 136 source fingerprints, 14 refusal/identity controls, three
@@ -25539,7 +25539,7 @@ whole-COPY validator compares all1002outputs (900CPU,369CPU-keyed,102GPU);
 output. END/normalQuit/zeroowners and2927original-manifest bookends pass.
 
 Nineteen context refusals,9actual production PE32 thunk checks,15caller-reader
-tests,18GPUbranch tests and14-site native resolver/publication controls pass.
+tests, 18GPUbranch tests and14-site native resolver/publication controls pass.
 The thunk probe consumes no original image. The new run has no missing outputs;
 old V2 fingerprints and99omitted comparisons remain unchanged. The V3 policy is
 finite diagnostic observation, not a refreshed broad cursor lifetime/driver
@@ -25750,7 +25750,7 @@ are executing independently; no result or acceptance is inferred from launch.
 
 Diagnostic28's independent original-history retry now passes all15,347leased
 native Qt swaps/15,292World swaps across3,670original World render generations:13,420,951,500pixels,
-zero differences,18GPU-to-CPU returns and zero remaining command surfaces.
+zero differences, 18GPU-to-CPU returns and zero remaining command surfaces.
 Original manifests pass; exact oracle binaries and the prior300second timeout
 remain retained in SQLite. This is the exact skip-intro780second player phase
 with900second verification compute allowance,not nominal acceptance or populated
@@ -25891,7 +25891,7 @@ scope are in the [closeout](campaign-approach-20261103.md).
 
 CPK03 provides the original No-CD `checkpoint-camulos-05.sav`, SHA256
 `9ec512d4c05a75c20e7cc7befec8398e112c2ca700917f34e93f5501099ee7c1`,
-356531bytes:CF52PoP(23,57,6),184HP/50mana,one living owned Zombie and living
+356531bytes:CF52PoP(23,57,6), 184HP/50mana,one living owned Zombie and living
 Camulos. Explicit retained-seed Load/new Save/Load and fresh-process Main Load
 match all five active creatures' slot/type/owner/active/HP/position/mana at
 original +43completion0to1 boundaries. Independent software640comparison covers
@@ -26280,7 +26280,7 @@ campaign storage/Quick Battle executions, each at both actual frame sizes for
 the default and explicit software profiles. Enabled intros/native lighting,
 source/configuration/binary stability, independent full presented history and
 CPU replies, original callbacks, normal Quit/zero graphics owners/forwarding
-all pass. All100 controls pass (57 Python,25 Qt menu,18 capture);4,282 complete presented Worlds,
+all pass. All100 controls pass (57 Python,25 Qt menu, 18 capture);4,282 complete presented Worlds,
 4,243,578,160 pixels and222 full CPU replies compare with zero
 pixel differences. Storage aggregate original completion joins are separate
 from unproved per-caller semantics. Both display rebuilds and exact private-input
@@ -27382,7 +27382,7 @@ Both actual800 default/software public Campaign Mini terminal-fault cases pass:
 real drained-ring INVALID, nine native owner/frame/timer/input retirement
 predicates, stable terminal samples, physical public Hard Restart, different
 runner/channel/World identities, fresh positive input and ordinary Campaign/Main
-Quit. Independent original/command replay checks5,182,287,000pixel values with
+Quit. Independent original/command replay checks5, 182,287,000pixel values with
 zero differences. One unpresented failed software World earns no output credit;
 failed generations receive no nominal acceptance.
 
@@ -27397,7 +27397,7 @@ decisions remain unchanged; later master rows retain their separate admissions.
 
 Opt-in per-channel World capture, actual command producer bindings and terminal
 state observations enable two-generation evidence without changing rendering or
-simulation.28native writer cases,9reader guards,18native fault cases,17Python
+simulation.28native writer cases,9reader guards, 18native fault cases,17Python
 terminal/epoch/budget tests,3confirmation tests and2archive controls pass. Exact
 source phases, negative admissions, raw capture flags and uncredited tails stay
 visible. See [the partial recovery review](rendering-transition-recovery-20261107.md)
@@ -29551,7 +29551,7 @@ within the unchanged112additional/120combined ceiling; no failure, local budget,
 reservation or historical hash is refunded or refreshed. Execution queues are
 sequential and stop at the first refusal/failure.
 
-Zero-game planning resolves all94historical primaries,184journey attachments and
+Zero-game planning resolves all94historical primaries, 184journey attachments and
 110operation attachments without acceptance credit. Nine join controls reject
 missing/duplicate/foreign rows, changed historical identities, stale/unadmitted
 or mixed-profile cases, selected-plane/failed-epoch journey credit and natural
@@ -31394,7 +31394,7 @@ or fresh New Game. This corrects a validation gap: the earlier playable fixture
 first authored region2 ownership and did not prove untouched starter access.
 
 [Bounded acceptance](blank-celtic-20261123/acceptance-02.json) joins 95 byte-mutation
-refusals (all hook sites stay untouched), 29,184 internal-frame cases, unchanged
+refusals (all hook sites stay untouched), 29, 184 internal-frame cases, unchanged
 Ben's original first mission through World20 and production native-only physical
 flag selection/mission entry. Complete current primary/controller/globals,
 XP8/ingredient703 and the unowned Celtic starting state remain exact. Historical
@@ -31545,7 +31545,7 @@ support future blocker/yielding work without introducing Qt or executable offset
 into `game/navigation`. See [contract and reproduction](crowd-navigation.md).
 
 `CROWD.final-bounded-20261125` records17517 checks on each native/sanitized/i386
-policy build,760 synthetic adapter checks,187 unchanged-original-map-helper
+policy build,760 synthetic adapter checks, 187 unchanged-original-map-helper
 adapter checks,104 existing controls checks in each adapter process, standalone
 CTest, configuration/trace/public-launch regressions and guarded PE32 staging.
 All source fingerprints and immutable originals verify unchanged. The first
@@ -32103,7 +32103,7 @@ others approached from farther away; this is not a dense large-army stress case.
 [HOST.combat-native-fresh-input-20261125](combat-native-fresh-input-20261125.json)
 repeats the qualified512-update case with a fresh per-session save copy and748
 pinned capture sources:460 stationary intervals, no target-reference changes,
-seven chosen-destination changes (five with a stationary target),18 cursor resets
+seven chosen-destination changes (five with a stationary target), 18 cursor resets
 and512 contact samples. Counters differ across live runs; no deterministic timing
 or exact-counter regression assertion is made. Both acquisition reports and
 retained-data per-unit analyses preserve their own identities. The target moved
@@ -32588,7 +32588,7 @@ actual RTS source closure and verifies the staged manifest and DLL at acquisitio
 Fresh CSL.combined-controls-20261125, CDR.search-combined-controls-20261125 and
 HOST.search-combined-controls-20261125 pass. CSL.combined-live-20261125 captures
 five attackers over512 updates (413 stationary-target intervals); searches9,10,
-17,18 match all131 route DWORDs and budget/flag/best-node/heuristic/priority/stop.
+17, 18 match all131 route DWORDs and budget/flag/best-node/heuristic/priority/stop.
 Slot5 again reaches request0, queue-empty and idle at79 with its enemy alive and
 23 global budget remaining. Retained sanitized replay matches normal exactly.
 The feature capture's offline occupancy/budget/perimeter probes remain separate
@@ -32808,3 +32808,25 @@ archive failures grant no current preservation/full-audit credit; fresh
 bounded constructor and composed-runtime controls support only the native
 cache policy. See the combined acceptance and measurement review in
 `map-load-performance-20261125/`.
+
+
+## 2026-11-25: build-bound palette cache across native-player launches
+
+`NP.palette-cache-persistence` adds a bounded versioned disk cache inside the
+already writable owned Wine prefix. It reuses exact original table bytes with
+fresh original allocations; original arithmetic and address mappings stay
+unchanged. Pinned original/staged executable/adapter identities, build-bound
+slot checksums, explicit endian serialization, extent/key validation and
+publish-last replacement handle stale/damaged/unavailable files as cache misses.
+Normal native launch enables persistence; memory-only and original-path
+comparison opt-outs remain available. No writable output boundary is widened.
+
+Fresh 256-case/16,588,800-byte constructor controls, 18 persistence scenarios,
+three eviction/extent controls and eight launch/timing controls pass. A new
+current-source native-only process restored 62 entries with 125 hits/zero misses
+and passed original Save/Load and two restarts. First-map loader boundaries were
+6.787s on fill and 3.598s with disk reuse; they exclude final rendering/scanout
+and pre-selection disk restoration. Earlier dialogue/input/OCR and rejected
+read-only-location diagnostics remain explicit. [Definition and proof](palette-cache-persistence-20261125.md).
+Native policy accounting reuses existing constructor anchors and grants no new
+original discovery, arbitrary-profile, normal-Quit or whole-player validation.

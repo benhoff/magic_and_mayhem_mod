@@ -217,6 +217,8 @@ with (root/'native-audio-launch-policy.json').open('x') as policy:
                    native_media_startup_probe=metadata.get('native_media_startup_probe',False),
                    wine_directsound_disabled=directsound_disabled(os.environ)),policy,indent=2)
     policy.write('\n')
+from palette_cache_launch import authorize as authorize_palette_cache
+authorize_palette_cache(root,metadata,os.environ)
 os.chdir(game)
 if metadata.get('directplay_dx6') is not None:
     from directplay_dx6_launch import launch as launch_directplay
