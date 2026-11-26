@@ -48,6 +48,8 @@ avoids an earlier reservation even when the anchors differ.
 [Live capture and qualification](combat-cohort-session-qualified03-20261126.json)
 [Channel controls](combat-cohort-session-controls02-20261126.json)
 
-The live replay covers one holding creature and one approach. Several
-simultaneous live approaches, moving targets and group-wide flitting
-measurements remain open.
+The live replay covers one holding creature and one approach. A paired
+campaign run measured route churn with all five attackers opted in. It
+witnessed one applied approach. Several simultaneous live approaches,
+moving targets and repeatability remain open.
+[Paired play comparison](combat-cohort-play-comparison.md)

@@ -33511,3 +33511,14 @@ CPU per World update. The earlier counterbalanced series and the current pair
 are recorded separately. Rollout timing remains unqualified. Army-scale timing
 remains open.
 [Rollout analysis](hold-command-review-20261126.json)
+
+### Paired combat cohort play
+
+The same saved encounter was sampled with the combat planner off and with
+all five selected attackers opted in. The planner arm witnessed one ready
+original approach with a distinct standing cell. First-32-tick counters
+matched. During 360 ticks, observed movement destination changes were 7
+and 4, with 13 route-cursor resets and 3 next-footprint ally contacts in
+both arms. The pair keeps the sub-tile start difference and stationary
+comparison denominators visible. This adds a scoped descriptive observation
+of ordinary play. [Play comparison](combat-cohort-play-comparison.md)

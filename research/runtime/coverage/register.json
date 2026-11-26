@@ -198926,6 +198926,116 @@
         "Idle yielding and navigation profiling remain separate.",
         "Repeated handoffs, multiplayer, moving targets and group-wide flitting and timing remain open."
       ]
+    },
+    {
+      "id": "NP.combat-cohort-play-comparison",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Paired campaign combat cohort observation",
+      "scope": "Same saved native campaign encounter with the combat approach planner off and then applied to the whole selected group. Accepted attack batches align the first 32 and 360 World ticks. Report observed attacker route changes and contact, positive original melee callbacks and any measured differences before the attack.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-cohort-play-comparison.md"
+      ],
+      "implementation": [
+        "tools/compare-combat-cohort-play.py"
+      ],
+      "tests": [
+        "tests/test-combat-cohort-play-comparison.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "apps/combat-approach-replay/session_main.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/campaign_gameplay.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_capture_driver.py",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CCPLAY.paired-campaign-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "One saved encounter; repeated, moving-target, mixed-profile and multiplayer trials remain open.",
+        "No wall-clock performance or general causal claim."
+      ]
     }
   ],
   "evidence": [
@@ -456463,6 +456573,33 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CCPLAY.paired-campaign-20261126",
+      "kind": "live_observation",
+      "scope": "Paired original campaign samples and current exact analysis",
+      "record": "research/runtime/combat-cohort-comparison-paired-20261126.json",
+      "sha256": "ec43dc10222835e68646fd50daa3407d7928e5e7ce0ccae7b490ee594681761c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -494080,6 +494217,20 @@
       "evidence": [
         "CHANDOFF.ordinary-play-20261126"
       ]
+    },
+    {
+      "id": "combat.cohort-play-comparison",
+      "level": "live_observation",
+      "scope": "Matching native build, saved encounter, selected attacker cohort and hostile. One ordinary attack per arm with planner off or with witnessed application for the selected cohort; equal tick windows and explicit preattack observations.",
+      "behaviors": [
+        "NP.combat-cohort-play-comparison"
+      ],
+      "tests": [
+        "tests/test-combat-cohort-play-comparison.py"
+      ],
+      "evidence": [
+        "CCPLAY.paired-campaign-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -495907,8 +496058,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fdec6ab55ed48b22437999f51b0086ecf95de5d51879861961dd4f10980a348f.json",
-    "sha256": "fdec6ab55ed48b22437999f51b0086ecf95de5d51879861961dd4f10980a348f"
+    "path": "research/runtime/coverage/source-index-cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88.json",
+    "sha256": "cc6dc7a1a0bba4ee663fea6aeae661cf56423b4c2f6bb95e46239188982b4f88"
   },
   "evidence_applicability": [
     {
@@ -495953,7 +496104,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-48849619ffcf3dd53a22fe300d412d4571afa02f7871ebbf473bb7f1b66f3a86.json",
-    "sha256": "48849619ffcf3dd53a22fe300d412d4571afa02f7871ebbf473bb7f1b66f3a86"
+    "path": "research/runtime/coverage/evidence-dependencies-fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd.json",
+    "sha256": "fa3df2b40853c6bbabc2b4567b24edd4d3567d04123f63a51e4fd7cc603ac3dd"
   }
 }
