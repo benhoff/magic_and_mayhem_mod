@@ -192729,7 +192729,8 @@
         "NAVPERF.controls04-20261125",
         "NAVPERF.controls05-20261125",
         "NAVACTIVE.controls01-20261125",
-        "NAVACTIVE.controls02-20261125"
+        "NAVACTIVE.controls02-20261125",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -192887,7 +192888,8 @@
         "NAVACTIVE.matrix01-03-yield-20261125",
         "NAVACTIVE.matrix01-04-observer-off-20261125",
         "NAVACTIVE.matrix01-20261125",
-        "NAVACTIVE.analysis-20261125"
+        "NAVACTIVE.analysis-20261125",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -193566,7 +193568,8 @@
         "NAVPERF.controls04-20261125",
         "NAVPERF.controls05-20261125",
         "NAVACTIVE.controls01-20261125",
-        "NAVACTIVE.controls02-20261125"
+        "NAVACTIVE.controls02-20261125",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -193719,7 +193722,8 @@
         "NAVACTIVE.matrix01-03-yield-20261125",
         "NAVACTIVE.matrix01-04-observer-off-20261125",
         "NAVACTIVE.matrix01-20261125",
-        "NAVACTIVE.analysis-20261125"
+        "NAVACTIVE.analysis-20261125",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -195777,7 +195781,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. Optional version2/3 coarse stages and repeated marker pairs are diagnostic only; existing single-window scale gates refuse multi-window traces.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -195785,7 +195789,8 @@
         "research/runtime/engine-cadence.md",
         "research/runtime/navigation-active-fixture.md",
         "research/runtime/navigation-baseline.md",
-        "research/runtime/navigation-call-bodies.md"
+        "research/runtime/navigation-call-bodies.md",
+        "research/runtime/navigation-pacer-matrix.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/performance.h",
@@ -195828,6 +195833,10 @@
         "tests/test-navigation-fixture.py",
         "tests/fixtures/navigation-active-route.json",
         "runtime/crowd-navigation/stages.h",
+        "tools/navigation_baseline.py",
+        "tests/test-navigation-baseline.py",
+        "tools/run-native-owned.py",
+        "tools/native_output_owner.py",
         "protocols/include/mnm/rts_identity_v1.h"
       ],
       "evidence": [
@@ -195875,7 +195884,27 @@
         "NAVCALL.controls02-20261125",
         "NAVCALL.controls03-20261125",
         "NAVCALL.live01-20261125",
-        "NAVCALL.analysis-20261125"
+        "NAVCALL.analysis-20261125",
+        "NAVPACE.block01-case00-20261125",
+        "NAVPACE.block01-20261125",
+        "NAVPACE.block02-case00-20261125",
+        "NAVPACE.block02-20261125",
+        "NAVPACE.block03-case00-20261125",
+        "NAVPACE.block03-case01-20261125",
+        "NAVPACE.block03-20261125",
+        "NAVPACE.block04-case00-20261125",
+        "NAVPACE.block04-case01-20261125",
+        "NAVPACE.block04-20261125",
+        "NAVPACE.block04-interrupted-spread-20261125",
+        "NAVPACE.checks-20261125",
+        "NAVPACE.block05-case00-20261126",
+        "NAVPACE.block05-case01-20261126",
+        "NAVPACE.block05-case02-20261126",
+        "NAVPACE.block05-case03-20261126",
+        "NAVPACE.block05-case04-20261126",
+        "NAVPACE.block05-20261126",
+        "NAVPACE.checks02-20261126",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -197001,7 +197030,12 @@
         "NAVCALL.controls02-20261125",
         "NAVCALL.controls03-20261125",
         "NAVCALL.live01-20261125",
-        "NAVCALL.analysis-20261125"
+        "NAVCALL.analysis-20261125",
+        "NAVPACE.block04-20261125",
+        "NAVPACE.checks-20261125",
+        "NAVPACE.block05-20261126",
+        "NAVPACE.checks02-20261126",
+        "NAVPACE.combined-native-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -452405,6 +452439,411 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NAVPACE.block01-case00-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison observer-off acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix01-20261125-case-00-observer-off.json",
+      "sha256": "ed36190d3d3ba76e532f542c684f32213c7e9c7a884b8829db27b5bec95179b0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block01-20261125",
+      "kind": "static",
+      "scope": "Exact retained case analysis of the attempted bracketed twelve-actor timing comparison. Includes case outcome, observer drift and added CPU budgets. No comparison/integration/replacement stage promotion, causal benefit, crowd recovery or wider scale proof.",
+      "record": "research/runtime/navigation-pacer-matrix01-20261125.json",
+      "sha256": "dff3fb01a2a16137f9f31a5b263f86c6a3c173a04a09d8f3ca75bdafe5d75612",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block02-case00-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison observer-off acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix02-20261125-case-00-observer-off.json",
+      "sha256": "4f7688ce009dbc241ab11597fef13cf2ac56b99098cfa50136f82b57a2652870",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block02-20261125",
+      "kind": "static",
+      "scope": "Exact retained case analysis of the attempted bracketed twelve-actor timing comparison. Includes case outcome, observer drift and added CPU budgets. No comparison/integration/replacement stage promotion, causal benefit, crowd recovery or wider scale proof.",
+      "record": "research/runtime/navigation-pacer-matrix02-20261125.json",
+      "sha256": "a1230fe903df4639351dda8d902bf46ad6bed92dff38b9f670d85dbdb104c256",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block03-case00-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison observer-off acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix03-20261125-case-00-observer-off.json",
+      "sha256": "86e9f80b5ac776d42c52ef30e6df9f4033e5ceaf09248c36d3dd29b4ae11f036",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block03-case01-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison original acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix03-20261125-case-01-original.json",
+      "sha256": "35b8ccbb841b338400265e1e70613f4b3f205be6393f9d7f987f4674fa8eced1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block03-20261125",
+      "kind": "static",
+      "scope": "Exact retained case analysis of the attempted bracketed twelve-actor timing comparison. Includes case outcome, observer drift and added CPU budgets. No comparison/integration/replacement stage promotion, causal benefit, crowd recovery or wider scale proof.",
+      "record": "research/runtime/navigation-pacer-matrix03-20261125.json",
+      "sha256": "77fcbbb88105640311d525fb1771336eb321a1cee1ac72334e88e4a5a0ef9d82",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block04-case00-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison observer-off acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix04-20261125-case-00-observer-off.json",
+      "sha256": "caa63ee3f111c4abc94b7ce23b8d12a92253d9d2c7908079ed9afc3705897959",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block04-case01-20261125",
+      "kind": "live_observation",
+      "scope": "Owned twelve-actor comparison original acquisition. Exact private fixture, controller, observation mode, source and host identities. Acquisition success is separate from performance or recovery qualification.",
+      "record": "research/runtime/navigation-pacer-matrix04-20261125-case-01-original.json",
+      "sha256": "e283dff688e9625ec3bd8f84f1b35bfbd7421ae0abf451f0d2b221359d8e24cc",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block04-20261125",
+      "kind": "static",
+      "scope": "Exact retained case analysis of the attempted bracketed twelve-actor timing comparison. Includes case outcome, observer drift and added CPU budgets. No comparison/integration/replacement stage promotion, causal benefit, crowd recovery or wider scale proof.",
+      "record": "research/runtime/navigation-pacer-matrix04-20261125.json",
+      "sha256": "372334a6c5d70fac178aebc39ee7e1b5997d2116f32a2301478c3816bef0bf3c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block04-interrupted-spread-20261125",
+      "kind": "live_observation",
+      "scope": "Interrupted spread capture and owned shutdown after the end-marker input queue deadline. Incomplete partial trace. No performance, recovery or scale claim.",
+      "record": "research/runtime/navigation-pacer-matrix04-interrupted-spread.json",
+      "sha256": "53161f9fd7fa8379c17f0ad2c6abb6ff111ac8b6a2a8a9b795330e01778a599a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.checks-20261125",
+      "kind": "static",
+      "scope": "Focused Python controls for single active-window identity and movement, retained legacy analyzers, diagnostic-only input normalization and independent CPU budget. Confirms same DLL hash across actual live captures. No additional native execution or coverage promotion.",
+      "record": "research/runtime/navigation-pacer-matrix-checks-20261125.json",
+      "sha256": "5421efc12596116879f5c61d898f97f464dbe3eaea6f9117c131593734399268",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-case00-20261126",
+      "kind": "live_observation",
+      "scope": "Private twelve-actor observer-off attempt after workstation recovery. Exact fixture and owned-source trace. Capture status is distinct from budget and gameplay qualification.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126-case-00-observer-off.json",
+      "sha256": "b02f6341c623d595dd747d48becac9da6c62c85408258b9aad5c5396c234a260",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-case01-20261126",
+      "kind": "live_observation",
+      "scope": "Private twelve-actor original attempt after workstation recovery. Exact fixture and owned-source trace. Capture status is distinct from budget and gameplay qualification.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126-case-01-original.json",
+      "sha256": "5d2b0e1833318beb9697ff84fbf8aaa0b1ccd9b4633089f6a04cc29cf441fc9c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-case02-20261126",
+      "kind": "live_observation",
+      "scope": "Private twelve-actor spread attempt after workstation recovery. Exact fixture and owned-source trace. Capture status is distinct from budget and gameplay qualification.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126-case-02-spread.json",
+      "sha256": "26d4dc3aa535e189d8d0492531bc127b1d8b41eeb500e3101894fda167040194",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-case03-20261126",
+      "kind": "live_observation",
+      "scope": "Private twelve-actor yield attempt after workstation recovery. Exact fixture and owned-source trace. Capture status is distinct from budget and gameplay qualification.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126-case-03-yield.json",
+      "sha256": "4385e09f1f42f7f48c02af13e0106bc85f406fe0587a3c3d6f6f606e68a9b41c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-case04-20261126",
+      "kind": "live_observation",
+      "scope": "Private twelve-actor observer-off attempt after workstation recovery. Exact fixture and owned-source trace. Capture status is distinct from budget and gameplay qualification.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126-case-04-observer-off.json",
+      "sha256": "ea95dbbcd12523efff7670842c027122aae3653390b6c13db7ab92decaebaa1f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.block05-20261126",
+      "kind": "static",
+      "scope": "Recorded repeat of the bracketed twelve-actor comparison with current pause settling, separate whole-thread and outside-primary-pacer budget domains and exact control checks. Evidence covers only the recorded cases and result. Narrow-passage recovery, greater scale and replacement remain unvalidated.",
+      "record": "research/runtime/navigation-pacer-matrix05-20261126.json",
+      "sha256": "552645e60f5c1163f13e3b907bff60d1a8361cab10ca0c95a42d8c93e355da7d",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.checks02-20261126",
+      "kind": "static",
+      "scope": "Current-source focused Python suites, exact retained v2/v3 replay and matching tested native control DLL hash. No fresh native check or engine validation status promotion.",
+      "record": "research/runtime/navigation-pacer-matrix-checks02-20261126.json",
+      "sha256": "5fa75b73ccfe35bf2f90df1bff86b726cce7a6b80bfbbaa3b86b537a0cb0a239",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPACE.combined-native-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/navigation-pacer-matrix-combined-native-20261126.json",
+      "sha256": "10a61e6f78d6dc9ad3820a463842d8f1b03371a564b3068ce01c1745b8f77e1e",
+      "scope": "Fresh combined-tree native and sanitized policy, i386 adapter and bounded original-helper checks, focused Python controls and guarded PE32 staging after the read-only identity bridge landed. The twelve-creature performance matrix keeps its original profiled DLL identity and failed qualification. No fresh live timing or gameplay claim.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -488999,7 +489438,8 @@
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
         "CROWD.slope-bounded-20261125",
-        "CROWD.fixture-bounded-20261125"
+        "CROWD.fixture-bounded-20261125",
+        "NAVPACE.combined-native-20261126"
       ]
     },
     {
@@ -489158,7 +489598,8 @@
         "CROWD.idle-combined-bounded-20261125",
         "CROWD.idle-combined-v2-bounded-20261125",
         "CROWD.slope-bounded-20261125",
-        "CROWD.fixture-bounded-20261125"
+        "CROWD.fixture-bounded-20261125",
+        "NAVPACE.combined-native-20261126"
       ]
     },
     {
@@ -489612,6 +490053,43 @@
       "evidence": [
         "CLIVE.live-20261125",
         "CLIVE.combined-live-20261126"
+      ]
+    },
+    {
+      "id": "navigation.pacer-budget-comparison",
+      "level": "live_observation",
+      "scope": "Exact twelve-actor open shuttle with bracketed input-only controls and version3 original/spread/yield arms. Measures accepted cadence, total CPU and complete accepted-update CPU outside primary pacing. Missing spans or unstable controls refuse performance credit. Recovery, higher populations and simultaneous groups are separate validation.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.navigation-baseline"
+      ],
+      "tests": [
+        "tools/run-navigation-scale.py",
+        "tools/navigation-scale-controller.py",
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-navigation-performance.py",
+        "tests/test-navigation-baseline.py"
+      ],
+      "evidence": [
+        "NAVPACE.block01-case00-20261125",
+        "NAVPACE.block01-20261125",
+        "NAVPACE.block02-case00-20261125",
+        "NAVPACE.block02-20261125",
+        "NAVPACE.block03-case00-20261125",
+        "NAVPACE.block03-case01-20261125",
+        "NAVPACE.block03-20261125",
+        "NAVPACE.block04-case00-20261125",
+        "NAVPACE.block04-case01-20261125",
+        "NAVPACE.block04-20261125",
+        "NAVPACE.block04-interrupted-spread-20261125",
+        "NAVPACE.checks-20261125",
+        "NAVPACE.block05-case00-20261126",
+        "NAVPACE.block05-case01-20261126",
+        "NAVPACE.block05-case02-20261126",
+        "NAVPACE.block05-case03-20261126",
+        "NAVPACE.block05-case04-20261126",
+        "NAVPACE.block05-20261126",
+        "NAVPACE.checks02-20261126"
       ]
     }
   ],
@@ -491440,8 +491918,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b81921fb6942c31888c08035d95ae3c4c4cc7f5aa4fdefb72a8eed188879cbf3.json",
-    "sha256": "b81921fb6942c31888c08035d95ae3c4c4cc7f5aa4fdefb72a8eed188879cbf3"
+    "path": "research/runtime/coverage/source-index-c7170244010bb22ca4b237e6fa390e9890a795f4ecffe23b40549937941441b2.json",
+    "sha256": "c7170244010bb22ca4b237e6fa390e9890a795f4ecffe23b40549937941441b2"
   },
   "evidence_applicability": [
     {
@@ -491486,7 +491964,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-41be9fea4b31e807f63928773c8100d2b864e533b200209c54708bacecd120a5.json",
-    "sha256": "41be9fea4b31e807f63928773c8100d2b864e533b200209c54708bacecd120a5"
+    "path": "research/runtime/coverage/evidence-dependencies-8531c8b8f9703bef964b1641dbf30516dbd33b31a84c817cb1490857daf47642.json",
+    "sha256": "8531c8b8f9703bef964b1641dbf30516dbd33b31a84c817cb1490857daf47642"
   }
 }

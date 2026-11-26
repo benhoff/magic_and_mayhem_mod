@@ -2,6 +2,7 @@
   "schema": 1,
   "navigation_body_p99_ms": 1.0,
   "added_mean_engine_thread_cpu_ms": 1.0,
+  "added_mean_outside_pacer_cpu_ms": 1.0,
   "mean_interval_ratio": 1.02,
   "observer_interval_ratio": 1.02,
   "minimum_advancing_hz": 19.0,
