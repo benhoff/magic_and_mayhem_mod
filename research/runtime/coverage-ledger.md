@@ -33171,3 +33171,21 @@ The [paired first-World replay](world-reply-wake-result02-20261126.json) agrees
 on captured ordered calls, clip and queue exit fields, and the complete native
 RGB565 plane. The [method](world-reply-wake.md) records the unused stack and
 archive-ordinal differences and the limits of the comparison.
+
+### Default independent resident World reply wake (2026-11-26)
+
+The independent native resident route enables the versioned sidecar by
+default. The explicit polling opt-out advances the saved World. Unavailable
+notification setup, host writes and guest waits fall back to polling under
+the authoritative slot checks and original deadline. Forced setup and write
+failures preserve the acknowledgement.
+
+[The default acceptance](world-reply-default-acceptance-20261126.json) records
+live Save/Load, injected producer failure and restart, and original normal
+Quit on the dedicated worker. The paired cold launches match the build,
+installation, twelve-actor save, prefix and ordinary inputs. Opening and
+closing polling controls run at 19.82 and 19.88 Hz. The signalled default
+runs at 19.88 Hz and delivers 467 notifications. The matched reply wait
+averages 5.782 ms of CPU with polling and 0.043 ms with signalling.
+The longer and under-floor mid-process captures remain retained. This
+observation is scoped to the tested Linux/FEX route.

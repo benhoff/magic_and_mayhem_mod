@@ -198062,8 +198062,8 @@
       "id": "HOST.world-reply-wake",
       "kind": "native_policy",
       "subsystem": "rendering",
-      "title": "Optional World reply notification and same-process timing",
-      "scope": "The Linux-hosted resident World producer uses a versioned session sidecar for an optional file-change wait across the existing Wine isolation. Original slot admission, completion validation and timeout govern both modes. Production polling remains the default. Timing and replay cover one authored saved battle and its first World.",
+      "title": "Resident World reply notification and polling fallback",
+      "scope": "The Linux-hosted independent resident World uses a versioned session sidecar for file-change waits across the existing Wine isolation. The native host enables signalling by default on that route and supports an explicit polling opt-out. Setup, notification write, wait and rearm failures preserve the authoritative slot protocol and fall back to polling. Transfer sequencing, cancellation and the original deadline apply to both modes. Timing and lifecycle evidence identify their native host, No-CD build, owned scenario and transport.",
       "confidence": "provisional",
       "original": [],
       "implementation": [
@@ -198085,7 +198085,8 @@
         "tests/test-world-queue-probe.py",
         "tests/world-continuous-channel-test.cpp",
         "tools/test-crowd-navigation-live.py",
-        "tools/world-queue-controller.py"
+        "tools/world-queue-controller.py",
+        "tools/test-native-owned-campaign.py"
       ],
       "validation_dependencies": [
         "tools/build-scene-observer.py",
@@ -198093,7 +198094,10 @@
         "tools/navigation_baseline.py",
         "tools/navigation_performance.py",
         "tests/fixtures/navigation-active-route.json",
-        "runtime/scene/canvas_producers.c"
+        "runtime/scene/canvas_producers.c",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/campaign_storage.py",
+        "tools/test_native_restart_support.py"
       ],
       "documents": [
         "research/runtime/world-reply-wake.md"
@@ -198101,7 +198105,8 @@
       "evidence": [
         "WREP.abba-20261126",
         "WREP.replay-20261126",
-        "WREP.controls-20261126"
+        "WREP.controls-20261126",
+        "WREP.default-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -198111,9 +198116,9 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Whole-update CPU controls varied. Cadence gains and an overall speedup remain unestablished.",
-        "Replay covers the first queue and its known exit fields. Independent original output pixels and complete simulation state are outside scope.",
-        "Other resident environments and broader load, cancellation and scheduling cases need live evidence."
+        "The original prototype polling controls varied. Separately bound measurements determine supported timing and cadence claims.",
+        "Retained first-World replay covers the queue and its known exit fields. Independent original output pixels and complete simulation state remain outside scope.",
+        "Independent resident coverage is bounded to recorded host and game scenarios. Synchronous rendering requires explicit opt-in. Larger populations and crowd recovery have separate acceptance."
       ]
     }
   ],
@@ -453186,6 +453191,32 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WREP.default-20261126",
+      "kind": "live_observation",
+      "scope": "One local Linux/FEX No-CD dedicated resident World route. Native controls force optional setup and notification write failures and validate the surviving reply. Live default Save/Load, restart and normal Quit, explicit polling opt-out and matched startup cadence cover the recorded journeys. In-process timing includes two rejected cadence comparisons. Broader devices, simulation and crowd scale are outside scope.",
+      "record": "research/runtime/world-reply-default-acceptance-20261126.json",
+      "sha256": "46b56918bc6735f7967c57d0b13a139ec1271ea75ae3eda3cada46fa07270fe1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/cadence_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/polling_opt_out",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -492281,8 +492312,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1.json",
-    "sha256": "b280123c1f99db8234bbaddefdfb304615b807924f7a8c9f555036d1e7c8fae1"
+    "path": "research/runtime/coverage/source-index-eea21175dc95a116b8f466ce6e7f1d24b28230115e1e9c6f7e0005d57be140b4.json",
+    "sha256": "eea21175dc95a116b8f466ce6e7f1d24b28230115e1e9c6f7e0005d57be140b4"
   },
   "evidence_applicability": [
     {
@@ -492327,7 +492358,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de.json",
-    "sha256": "579f97709dc8110d05c1e419e85e2b460ba82b918e55774580679e44495e50de"
+    "path": "research/runtime/coverage/evidence-dependencies-5820e730b47788c107ce46729cb455a34a3e711b86a1041b8fe96907c549a2dc.json",
+    "sha256": "5820e730b47788c107ce46729cb455a34a3e711b86a1041b8fe96907c549a2dc"
   }
 }

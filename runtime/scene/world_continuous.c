@@ -45,8 +45,7 @@ static void continuous_failure(u32 reason,u32 detail) {
   HANDLE f=CreateFileA(name,0x40000000,0,0,1,0x80,0);
   if(f!=(HANDLE)-1){write(f,diagnostic,sizeof(diagnostic));CloseHandle(f);}
 }
-static int continuous_wait(u8 *p, u32 n, u32 value) {
-  u32 start = GetTickCount();
+static int continuous_wait_since(u8 *p, u32 n, u32 value, u32 start) {
   while (continuous_load(p, n) != value) {
     if (continuous_load(continuous_map, 10) ||
         (u32)(GetTickCount() - start) >= MNM_WORLD_BYPASS_TIMEOUT){
@@ -55,6 +54,9 @@ static int continuous_wait(u8 *p, u32 n, u32 value) {
     Sleep(0);
   }
   return !continuous_load(continuous_map, 10);
+}
+static int continuous_wait(u8 *p, u32 n, u32 value) {
+  return continuous_wait_since(p, n, value, GetTickCount());
 }
 #include "world_reply_wake.h"
 void canvas_reply_wake_close(void) { reply_wake_close(); }
@@ -166,7 +168,8 @@ static int continuous_init(void) {
     HANDLE module=GetModuleHandleA("MnmRender.dll");
     if(!module || !(continuous_public_bind=(ResidentWorldBind)GetProcAddress(module,"RenderResidentWorldV1")))return 0;
   }
-  if((continuous_prefixes && !continuous_public_bind) || !reply_wake_open(name))return 0;
+  if(continuous_prefixes && !continuous_public_bind)return 0;
+  reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }
 static int continuous_write(const void *p, u32 n) {

@@ -34,12 +34,14 @@ static u32 queue_probe_call_count, queue_probe_source_count, queue_probe_state[2
 static unsigned long long queue_probe_frequency;
 static HANDLE queue_probe_file;
 
+static int reply_wake_available(void);
+
 static int queue_probe_open(void) {
     char mode[8];
     u32 length=GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",mode,sizeof(mode));
     if(!length)return 1;
     if(length==1 && mode[0]>='1' && mode[0]<='3')queue_probe_mode=mode[0]-'0';
-    queue_probe_wake=queue_probe_mode==1 && GetEnvironmentVariableA("MNM_WORLD_REPLY_WAKE",mode,sizeof(mode))==1 && mode[0]=='1';
+    queue_probe_wake=queue_probe_mode==1 && reply_wake_available();
     if(!queue_probe_mode || !continuous_map || !continuous_resident ||
        !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
     char name[260];

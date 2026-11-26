@@ -1,21 +1,55 @@
 # Blocking World reply wait
 
-The optional `MNM_WORLD_REPLY_WAKE=1` route waits for file-change notifications
-from the native owner. The resident channel creates a fresh versioned sidecar
-inside the existing shared session directory. The native owner writes its
-notification byte after release-publishing a reply or cancellation. Wine's
-directory notification can cross the existing bind mount with the private
-network, PID and IPC namespaces intact.
+The Linux native-only launcher enables file-change notifications on its
+independent resident World path. Set `MNM_WORLD_REPLY_WAKE=0` to use polling.
+Set `MNM_WORLD_REPLY_WAKE=1` to request signalling explicitly. The native
+owner creates a versioned sidecar in the shared session directory and writes
+a byte after publishing the reply or cancellation. Wine notifications cross
+the existing bind mount with the private network, PID and IPC namespaces.
 
-The original engine uses the notification only to recheck the acquired slot
-state. Rearming precedes that check. The original generation, extent, nonce,
-checksum and backing checks still decide whether the reply is usable. A 20 ms
-bounded wait slice preserves cancellation checks and the original overall
-deadline even if no notification arrives. The existing source-chunk and
-slot-reuse waits continue to use their existing paths. Polling is the default
-when the sidecar is absent.
+Both transports validate the slot generation, extent, nonce, checksum and
+backing. If the sidecar or watcher cannot be opened, the engine uses polling.
+A failed native notification write publishes polling mode. The guest rechecks
+that mode within a 20 ms wait slice. Wait and rearm failures also resume
+polling within the original overall deadline. Source chunks and slot reuse
+use their existing wait paths.
 
-## Saved battle timing
+## Default-on acceptance
+
+[The November 26 startup comparison](world-reply-default-acceptance-20261126.json)
+uses the same Qt and scene binaries, No-CD installation, save companions,
+Wine template and input sequence across three fresh launches. The
+[fixture](../../tests/fixtures/world-reply-wake-route.json) keeps all twelve
+actors and uses three-second waits between orders.
+
+| Launch | Advancing Hz | Reply CPU ms | Reply wall p95 ms |
+| --- | ---: | ---: | ---: |
+| Opening polling control | 19.82 | 5.782 | 12.18 |
+| Signalling by default | 19.88 | 0.043 | 10.53 |
+| Closing polling control | 19.88 | 5.782 | 12.95 |
+
+Cadence uses each full marked window. Reply figures use the first 467
+matched queue samples in each window. The default run received all 467
+notifications. The polling endpoints stayed within the 2% cadence control
+limit. Two mid-process comparisons had first signalling epochs below
+19 Hz. The first longer attempt rejected the changed actor population.
+Those results stay recorded. The stable startup comparison supports the
+scoped default and does not establish a universal CPU or cadence gain.
+
+The paired focused controls force optional sidecar setup and notification
+write failures. The successful live Save/Load journey resumed World play
+and verified the owned save. The restart journey recovered from an injected
+producer failure. Both used the dedicated render owner, processed World
+notifications and completed original normal Quit. The explicit polling
+override loaded and advanced the saved game without a sidecar.
+
+For a fixed-mode comparison, omit `--reply-wake` to exercise the default or
+pass `--reply-wake poll` to select polling from startup. Use
+`--profile-stages --world-queue-probe 1` with the shorter fixture above. A
+verified stopped template under the owned checkout can be passed with
+`--prefix-template`.
+
+## Prototype saved battle timing
 
 The [timing run](world-reply-wake-abba01-20261126.json) used one No-CD process,
 the twelve-actor saved battle, the same Qt host and PE32 observer, and four
@@ -69,8 +103,8 @@ navigation harness. Supply the retained save and companion bytes pinned by
 `--arm original --profile-stages --world-queue-probe 1 --reply-wake compare`
 with `tools/world-queue-controller.py` and that fixture. Use separate output and
 SQLite report paths for the bounded first-World captures. Both captures use
-`--arm original --world-queue-probe 2`, and the signalled capture also uses
-`--reply-wake capture`. The [queue replay instructions](world-queue-attribution.md)
+`--arm original --world-queue-probe 2`. Use `--reply-wake poll` for the
+polling capture and `--reply-wake capture` for the signalled capture. The [queue replay instructions](world-queue-attribution.md)
 apply to both captures. Build the optional native pixel target and use
 `tools/analyze-world-queue-probe.py` for each arm, then join them with the timing
 run using `tools/compare-world-reply-wake.py`.

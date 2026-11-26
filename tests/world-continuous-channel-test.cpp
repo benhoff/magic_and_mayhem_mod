@@ -1,9 +1,12 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
+#include <QDir>
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstring>
+#include <csignal>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 using namespace mnm::legacy;
@@ -28,6 +31,67 @@ template <class F> void refuses(F f) {
     rejected = true;
   }
   assert(rejected);
+}
+void replyWakeFailure(const QTemporaryDir &dir) {
+  const auto blocked = dir.filePath("blocked");
+  WorldContinuousChannel::create(blocked, 106, 0, true);
+  assert(QDir().mkdir(blocked + MNM_REPLY_WAKE_SUFFIX));
+  WorldContinuousChannel fallback(blocked, true);
+  assert(fallback.resident() && !fallback.cancelled());
+  assert(!QFile::exists(blocked + MNM_REPLY_WAKE_SUFFIX "/" MNM_REPLY_WAKE_FILE));
+
+  const auto disabled = dir.filePath("disabled");
+  WorldContinuousChannel::create(disabled, 107, 0, true);
+  WorldContinuousChannel polling(disabled, false);
+  assert(polling.resident() && !QFile::exists(disabled + MNM_REPLY_WAKE_SUFFIX));
+
+  const auto path = dir.filePath("failed-notification");
+  WorldContinuousChannel::create(path, 108, 0, true);
+  WorldContinuousChannel native(path, true);
+  QFile file(path);
+  assert(file.open(QIODevice::ReadWrite));
+  auto *m = file.map(0, MNM_CONT_BYTES);
+  assert(m);
+  auto *s = m + MNM_CONT_HEADER;
+  auto *source = s + MNM_CONT_SLOT_HEADER;
+  auto *request = source + MNM_CONT_SOURCE_BYTES;
+  put(m, 9, 1);
+  put(s, 2, 1);
+  put(s, 4, 64);
+  put(s, 5, 64);
+  put(s, 6, fnv(source, 64));
+  put(s, 7, fnv(request, 64));
+  state(s, MNM_CONT_REQUEST);
+  WorldContinuousChannel::Block block;
+  assert(native.poll(block));
+
+  // A process-local file size limit makes pwrite fail beyond the mode word.
+  // The reply slot and the mode were already mapped before imposing it.
+  const auto child = fork();
+  assert(child >= 0);
+  if (!child) {
+    assert(std::signal(SIGXFSZ, SIG_IGN) != SIG_ERR);
+    struct rlimit limit {};
+    assert(getrlimit(RLIMIT_FSIZE, &limit) == 0);
+    limit.rlim_cur = MNM_REPLY_WAKE_BYTE;
+    assert(setrlimit(RLIMIT_FSIZE, &limit) == 0);
+    std::vector<std::uint8_t> ack(MNM_CONT_ACK_BYTES);
+    mnm_ack_encode(ack.data(), block.request.data(), 1, 0, 108, 0);
+    native.reply(1, ack);
+    _exit(native.cancelled() ? 1 : 0);
+  }
+  int status = 0;
+  assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  assert(load(s) == MNM_CONT_REPLY && !native.cancelled());
+  const auto *reply = request + MNM_CONT_REQUEST_BYTES;
+  assert(mnm_ack_valid(reply, MNM_CONT_ACK_BYTES, request, 1, 0, 108, 0));
+  assert(fnv(reply, MNM_CONT_ACK_BYTES) == load(s + 44));
+  QFile notify(path + MNM_REPLY_WAKE_SUFFIX "/" MNM_REPLY_WAKE_FILE);
+  assert(notify.open(QIODevice::ReadOnly | QIODevice::Unbuffered));
+  const auto header = notify.readAll();
+  assert(header.size() == MNM_REPLY_WAKE_BYTES);
+  assert(header[MNM_REPLY_WAKE_MODE] == MNM_REPLY_WAKE_POLL && !header[MNM_REPLY_WAKE_BYTE]);
+  assert(file.unmap(m));
 }
 } // namespace
 int main() {
@@ -136,6 +200,7 @@ int main() {
   assert(header[MNM_REPLY_WAKE_MODE] == MNM_REPLY_WAKE_BLOCK && !header[MNM_REPLY_WAKE_BYTE]);
   wake.cancel();
   assert(wake.cancelled() && notified.seek(MNM_REPLY_WAKE_BYTE) && notified.read(1) == QByteArray(1, 1));
+  replyWakeFailure(dir);
   const auto legacy=dir.filePath("legacy");
   WorldContinuousChannel::create(legacy,104,0);
   QFile old(legacy);assert(old.open(QIODevice::ReadWrite));
