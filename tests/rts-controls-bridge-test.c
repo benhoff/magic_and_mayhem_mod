@@ -219,6 +219,22 @@ int MNM_RTS_TEST_MAIN(void){
     put((void*)0x6f34e0,0x6cbb78);put((void*)0x6cbb7c,2);put((void*)0x689920,5);
     put((void*)0x5c5290,(u32)&polling);put((void*)0x6def58,0x720000);
     put((void*)0x6def5c,6);put((void*)0x6df180,6);
+    /* The exported peer is observational, including before owner adoption and
+     * reset-counter initialization. Refusal never changes caller output. */
+    u32 identity[MNM_RTS_IDENTITY_WORDS],saved_counters[256];
+    memcpy(saved_counters,generations,sizeof(generations));
+    u32 saved_session=session,saved_owner=owner_thread,saved_pool=last_pool,saved_tick=last_tick;
+    error_value=0x123456;
+    CHECK(RtsIdentityObservationV1(identity,sizeof(identity))==sizeof(identity));
+    CHECK(identity[0]==MNM_RTS_IDENTITY_MAGIC0&&identity[1]==MNM_RTS_IDENTITY_MAGIC1&&identity[2]==1&&identity[3]==sizeof(identity));
+    CHECK(identity[4]==1&&identity[5]==session&&identity[6]==saved_owner&&identity[7]==0x720000&&identity[9]==6&&identity[10]==6);
+    for(unsigned i=11;i<16;++i)CHECK(identity[i]==0);
+    CHECK(!memcmp(identity+16,generations,sizeof(generations))&&!memcmp(saved_counters,generations,sizeof(generations)));
+    CHECK(owner_thread==saved_owner&&last_pool==saved_pool&&last_tick==saved_tick&&session==saved_session&&error_value==0x123456);
+    CHECK(!RtsIdentityObservationV1(identity,sizeof(identity)-4)&&!RtsIdentityObservationV1(0,sizeof(identity)));
+    owner_thread=thread_id+1;CHECK(!RtsIdentityObservationV1(identity,sizeof(identity)));owner_thread=saved_owner;
+    put((void*)0x6def5c,257);CHECK(!RtsIdentityObservationV1(identity,sizeof(identity)));put((void*)0x6def5c,6);
+    CHECK(error_value==0x123456);
     put((void*)0x689955,0x770000);put((void*)0x770004,16);put((void*)0x770008,16);put((void*)0x77000c,4);
     put((void*)0x6c5494,16);put((void*)0x6c5498,16);
     for(unsigned i=0;i<6;++i){

@@ -32913,3 +32913,34 @@ pending higher populations, multiple groups, congestion/recovery and matched
 original/spread/yield budgets. No affinity, priority, governor or actor-state
 policy changes were made. Historical applicability lookup failed archive-hash
 verification; no unchanged-parent proof or whole-corpus audit is claimed.
+
+
+### 2026-11-25 — read-only combat accepted-intent/shadow bridge
+
+NP.combat-live-shadow adds a fixed read-only RTS reset query and eight guarded
+No-CD checkpoints for activation, successful target/move/coordinate commits,
+producer attempts and conservative death/cleanup cancellation. Hook publication
+waits until the first verified World after DLL initialization. Owned generations,
+epochs and accepted-order serials fence stale certificates; pending submissions
+never establish delivery. S remains the existing move-to-current-cell policy.
+The strict completed paired protocol and native frozen-map consumer submit no
+orders and reject changed input bytes under a reused semantic revision.
+
+CLIVE.controls-20261125 records fresh normal/sanitized identity, provider and wire
+controls plus actual i386 ABI/installer/RTS getter execution; default native
+capture is checked separately by CLIVE.host-controls-20261125. CLIVE.live-20261125
+records a fresh original 512-update five-large-attacker encounter with selected
+slot5 attack4 → accepted S move9 → fresh attack18, 751 live records and fifteen
+frozen inputs evaluated while the private original session stays open. Normal
+and sanitized retained replays match: all fifteen frozen graphs are blocked
+after75 expansions with no destination. Positive stair certificates remain
+authored fixtures, not a successful original route or gameplay improvement.
+
+Integration accounting remains headless for the native bridge/consumer scope;
+the separately retained original observation does not promote universal lifecycle
+coverage or live replacement. Death/reuse/load-intent cancellation is synthetic
+here, pre-World orders are outside publication, and atomicity of all map writers,
+moving targets, multi-actor scheduling and an opt-in movement adapter remain open.
+No crowd-travel policy or semantic original mapping is added. The loader-negative
+and preparation-timeout attempts remain negative evidence, with originals verified
+unchanged before/after. See [the bridge account](combat-live-shadow.md).

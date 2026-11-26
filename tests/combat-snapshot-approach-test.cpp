@@ -50,6 +50,11 @@ void paths(){
 }
 void refusals(){
  auto s=world(2,2,false);auto a=actor();auto t=enemy(1);
+ auto idle=world();write(&idle.object,0x5ec,1);
+ invalid([&]{legacy::Provider p(idle,a,enemy());});
+ legacy::Provider retained(idle,a,enemy(),true);ca::Controller shadow;
+ require(shadow.update(retained.request(1,1),retained.services()).intents[0].destination.has_value(),"explicit observed attack intent survives original idle fallback");
+ write(&idle.object,0x5ec,2);invalid([&]{legacy::Provider p(idle,a,enemy(),true);});
  // Impassable two-column toroidal wall bands divide the flat surface.
  for(int y=0;y<8;++y)for(int x:{0,4})s.cells[64+y*8+x].flags_0a=0x20;
  legacy::Provider blocked(s,a,t);auto services=blocked.services();ca::Controller c;auto r=blocked.request(1,1);

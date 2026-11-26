@@ -437,6 +437,21 @@ static int install(void) {
     return ok;
 }
 #include "idle_creatures.h"
+#include "../../protocols/include/mnm/rts_identity_v1.h"
+/* Read-only access to the existing reset counters. No capture(), owner/thread
+ * adoption, generation initialization, helper calls or simulation writes. */
+__declspec(dllexport) u32 WIN RtsIdentityObservationV1(u32* out,u32 bytes) {
+    u32 error=GetLastError(),tid=GetCurrentThreadId();
+    if(!out||bytes!=MNM_RTS_IDENTITY_BYTES||!key_installed||!enabled||
+       (owner_thread&&owner_thread!=tid)){SetLastError(error);return 0;}
+    u32 pool=get((void*)0x6def58),capacity=get((void*)0x6def5c),bound=get((void*)0x6df180);
+    if(!pool||!capacity||capacity>256||bound>capacity){SetLastError(error);return 0;}
+    for(u32 i=0;i<MNM_RTS_IDENTITY_WORDS;++i)out[i]=0;
+    out[0]=MNM_RTS_IDENTITY_MAGIC0;out[1]=MNM_RTS_IDENTITY_MAGIC1;out[2]=1;out[3]=bytes;
+    out[4]=1;out[5]=session;out[6]=owner_thread;out[7]=pool;out[8]=get((void*)0x6c4830);
+    out[9]=capacity;out[10]=bound;for(u32 i=0;i<256;++i)out[16+i]=generations[i];
+    SetLastError(error);return bytes;
+}
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();

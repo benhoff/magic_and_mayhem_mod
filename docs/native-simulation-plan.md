@@ -239,3 +239,15 @@ without a path. Budget-limited work stays pending. Authored stair fixtures admit
 small and large actors. This is headless provider/controller validation only,
 separate from original weighted-search equivalence, dynamic travel or live fixes.
 Live identity/order/environment ownership and the engine-thread adapter remain open.
+
+The [read-only combat shadow bridge](../research/runtime/combat-live-shadow.md)
+now observes accepted low-level orders separately from producer attempts and
+combines RTS reset counters with activation checkpoints and conservative lifecycle
+fences. It installs after DLL initialization, invalidates stale attack certificates
+on cancellation/context changes, and evaluates bounded frozen-map inputs without
+issuing orders. Explicit retained attack intent may survive original idle fallback;
+move-to-current-cell S cancels it. Synthetic lifecycle, ABI, installer, wire and
+native replay validation are distinct from events actually witnessed in a private
+original session. Universal lifetime coverage and an opt-in movement adapter
+remain open, as do multi-actor scheduling and moving-target pursuit. This work
+does not modify crowd travel or establish a gameplay improvement.

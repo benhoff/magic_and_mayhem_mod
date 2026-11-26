@@ -91,7 +91,7 @@ struct Provider::Impl {
         return {parent[end]>=0 ? ca::Verdict::reachable : head==queue.size() ? ca::Verdict::blocked : ca::Verdict::pending, used};
     }
 };
-Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetSample enemy) {
+Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetSample enemy, bool retainedAttackIntent) {
     const auto d=snapshot.dimensions;
     require(d.x>=4 && d.x<=256 && d.y>=4 && d.y<=256 && d.z>=1 && d.z<=32 &&
             std::uint64_t(d.x)*d.y*d.z<=maxCells, "snapshot map outside bounded provider domain");
@@ -104,7 +104,8 @@ Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetS
             actor.identity.slot==load<std::uint32_t>(o,0) && load<int>(o,0xa8)==17 &&
             load<unsigned>(o,4) && load<int>(o,0xe4)>0 &&
             !load<int>(o,0x104) && !load<std::uint8_t>(o,0x723) && !load<int>(o,0x798) &&
-            load<int>(o,0x5ec)==3 && !load<int>(t,0x3c) && load<unsigned>(t,0x44)<=3 &&
+            (load<int>(o,0x5ec)==3 || (retainedAttackIntent && load<int>(o,0x5ec)==1)) &&
+            !load<int>(t,0x3c) && load<unsigned>(t,0x44)<=3 &&
             int(actor.footprint.width)==load<int>(t,8) && int(actor.footprint.height)==load<int>(t,12) &&
             actor.position==cp::Cell{load<int>(o,8),load<int>(o,12),load<int>(o,16)}, "unsupported snapshot actor/profile");
     auto p=std::make_shared<Impl>(); p->world=std::make_shared<const rec::RouteWorldSnapshot>(std::move(snapshot));

@@ -13,7 +13,11 @@ struct TargetSample { cp::Target target; int fineHeight = 0; };
 class Provider {
 public:
     static constexpr std::size_t maxCells = 262144;
-    Provider(reconstruction::RouteWorldSnapshot, cp::Attacker, TargetSample);
+    // The default requires original attack behavior. A read-only shadow caller
+    // may explicitly supply an independently observed accepted attack intent
+    // when the original approach has fallen back to idle behavior 1.
+    Provider(reconstruction::RouteWorldSnapshot, cp::Attacker, TargetSample,
+             bool retainedAttackIntent = false);
     ca::Services services() const;
     ca::Request request(std::uint64_t session, std::uint64_t environment,
                         unsigned routeBudget = ca::maxRouteWork) const;
