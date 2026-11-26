@@ -33264,3 +33264,19 @@ Continuous route revalidation, gameplay enablement, and crowd travel
 coexistence remain open.
 [Qualification and retained artifacts](combat-route-application-pilot-result-20261126.json) ·
 [Method](combat-route-application.md)
+
+### Opposing traffic in the Greek Plains temple (2026-11-26)
+
+Solo controls reached both sets of floor goals with the other side
+stationary. Two independent restores matched the three starting cells
+and ordinary commands. One crocodile and two zombies moved in
+opposite directions on the same lane. All three reached their goals
+with native yielding off and on. In both arms zombie 20 then left
+its goal for the upper dais without a new player move. Five sampling
+passes per arm show active movement in both directions inside the
+strip. The route traces contain zero occupied-point samples. The
+yielding-on trace contains zero native appends. The post-arrival
+departure is repeatable in this fixture. Its cause, sustained
+blocking recovery and active-yield interruption remain open.
+[Replay instructions](crowd-checkpoint.md) ·
+[Retained comparison](opposition-analysis-20261126.json)

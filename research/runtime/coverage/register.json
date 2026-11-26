@@ -192868,6 +192868,14 @@
         "CROWD.narrow-mouth-off-20261126",
         "CROWD.narrow-mouth-on-20261126",
         "CROWD.narrow-analysis-20261126",
+        "CROWD.opposition-calibrate-20261126",
+        "CROWD.opposition-calibrate-refused-20261126",
+        "CROWD.opposition-off-20261126",
+        "CROWD.opposition-off02-20261126",
+        "CROWD.opposition-off03-20261126",
+        "CROWD.opposition-paired-off-20261126",
+        "CROWD.opposition-paired-on-20261126",
+        "CROWD.opposition-analysis-20261126",
         "CROWD.narrow-reverse-off-20261126",
         "NAVPERF.controls01-20261125",
         "NAVPERF.controls02-20261125",
@@ -193711,6 +193719,14 @@
         "CROWD.narrow-mouth-off-20261126",
         "CROWD.narrow-mouth-on-20261126",
         "CROWD.narrow-analysis-20261126",
+        "CROWD.opposition-calibrate-20261126",
+        "CROWD.opposition-calibrate-refused-20261126",
+        "CROWD.opposition-off-20261126",
+        "CROWD.opposition-off02-20261126",
+        "CROWD.opposition-off03-20261126",
+        "CROWD.opposition-paired-off-20261126",
+        "CROWD.opposition-paired-on-20261126",
+        "CROWD.opposition-analysis-20261126",
         "CROWD.narrow-reverse-off-20261126",
         "NAVPERF.controls01-20261125",
         "NAVPERF.controls02-20261125",
@@ -450767,6 +450783,194 @@
       ]
     },
     {
+      "id": "CROWD.opposition-calibrate-20261126",
+      "kind": "live_observation",
+      "scope": "The optional order-observer combination refused before gameplay.",
+      "record": "research/runtime/opposition-calibrate-20261126.json",
+      "sha256": "35fe7d4db6a1a1a1a2bd963441a13019a3e6f04fc365f5c98ea2e518dea8c8c2",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-calibrate-refused-20261126",
+      "kind": "static",
+      "scope": "Sideband Wine and original-process evidence for the optional observer startup refusal. No gameplay or causal hook claim.",
+      "record": "research/runtime/opposition-calibrate-refused-20261126.json",
+      "sha256": "b3237258522228c1967401001bd93899d992cd809b38c1d0dc4df8e68dbcf395",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-off-20261126",
+      "kind": "live_observation",
+      "scope": "First yielding-off calibration reached the lower dais at elevation five and refused the floor-only starting gate.",
+      "record": "research/runtime/opposition-off-20261126.json",
+      "sha256": "30d7c76bd4bbe95f61f4bbacb8abe728813ab6925bdedfef0547af90c676dc57",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-off02-20261126",
+      "kind": "live_observation",
+      "scope": "Second yielding-off preparation reached the lower dais and rejected an unsettled upper-slot assumption. Slot 19 moved onto the upper dais before any paired order.",
+      "record": "research/runtime/opposition-off02-20261126.json",
+      "sha256": "c68cfc91b7d4091bf7a6d13404ad8e82019be07a7255d5ec79a29af9e91dbff1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-off03-20261126",
+      "kind": "live_observation",
+      "scope": "Both directions complete with one active side and the other stationary. Return staging failed after the solo legs, so paired traffic was exercised in independent restores.",
+      "record": "research/runtime/opposition-off03-20261126.json",
+      "sha256": "6c84e72de2eca4c332bf6f0fed3862d7b9287fea9bda77df76d1947e050dd327",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-paired-off-20261126",
+      "kind": "live_observation",
+      "scope": "Independently restored Greek Plains opposing orders with native yielding disabled. Same halted World counter before motion and matched solo coarse cells and goals.",
+      "record": "research/runtime/opposition-paired-off-20261126.json",
+      "sha256": "e5cb0eb6710ec0b6fbc9ba69bf83d167a5f983b6994d76ec1b5e523e2cf9b21c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-paired-on-20261126",
+      "kind": "live_observation",
+      "scope": "Matched ordinary commands, geometry and coarse starts with native yielding enabled. Completed route, yield and passive actor observations.",
+      "record": "research/runtime/opposition-paired-on-20261126.json",
+      "sha256": "0c6f64f3b55d1043a3c815b66b1d49d700f276f5eeb3f0e89759043a6423d771",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.opposition-analysis-20261126",
+      "kind": "static",
+      "scope": "Verified original solo controls and matched opposing play, with actual concurrent movement through the floor strip. Separate arrival, final pose, contact and native sidestep observations.",
+      "record": "research/runtime/opposition-analysis-20261126.json",
+      "sha256": "560fe6cf61935218e47f263519600125bc2be19d7ed1a43e55d5b1f332d31f3c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/solo_controls_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/opposing_movement_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/all_opposing_actors_arrived",
+          "equals": true
+        },
+        {
+          "pointer": "/all_opposing_actors_settled_at_goals",
+          "equals": false
+        },
+        {
+          "pointer": "/occupied_contact_sampled_off",
+          "equals": false
+        },
+        {
+          "pointer": "/native_yield_append_observed",
+          "equals": false
+        },
+        {
+          "pointer": "/active_yield_interruption_verified",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "CROWD.narrow-reverse-off-20261126",
       "kind": "live_observation",
       "scope": "After the forward crossing, the reverse setup parked the crocodile but slot 20 shifted from its waiting cell. The controller rejected before issuing the reverse move. The retained success flag refers to the completed forward observation.",
@@ -490573,6 +490777,30 @@
       ]
     },
     {
+      "id": "navigation.crowd-opposing-observation",
+      "level": "live_observation",
+      "scope": "Greek Plains temple No-CD solo controls and matching opposing travel between one crocodile and two zombies. Ordinary commands are issued before the same paused World counter resumes. Limited actor count, fixed route and passive sampling. No recovery or software-scale promotion.",
+      "behaviors": [
+        "HOST.crowd-navigation",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py"
+      ],
+      "evidence": [
+        "CROWD.opposition-calibrate-20261126",
+        "CROWD.opposition-calibrate-refused-20261126",
+        "CROWD.opposition-off-20261126",
+        "CROWD.opposition-off02-20261126",
+        "CROWD.opposition-off03-20261126",
+        "CROWD.opposition-paired-off-20261126",
+        "CROWD.opposition-paired-on-20261126",
+        "CROWD.opposition-analysis-20261126"
+      ]
+    },
+    {
       "id": "combat.route-decisions-controls",
       "scope": "Normal/sanitized synthetic collector and strict paired parser; original i386 forwarding ABI for0/1/2 and production installer guard/rollback; supplied-service recovered request result dispatch. No original execution.",
       "level": "headless",
@@ -492866,7 +493094,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-637c03542936af4d4cc07da4611735fef98d0c2d3fb2952acb5ceb7a9b82a462.json",
-    "sha256": "637c03542936af4d4cc07da4611735fef98d0c2d3fb2952acb5ceb7a9b82a462"
+    "path": "research/runtime/coverage/evidence-dependencies-beda4111ae53e2a4d4557c2199c72f31939a6216acf28e97a8a1175be52d2b3c.json",
+    "sha256": "beda4111ae53e2a4d4557c2199c72f31939a6216acf28e97a8a1175be52d2b3c"
   }
 }

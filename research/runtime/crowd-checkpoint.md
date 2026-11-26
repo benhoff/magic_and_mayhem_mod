@@ -115,5 +115,49 @@ completed normally. [Reverse setup](navigation-narrow-reverse-off-20261126.json)
 
 A live recovery comparison still needs a yielding-off route that sustains
 contact with one eligible idle outsider. That setup would also allow a
-player Stop during an observed native sidestep. Opposing traffic remains
-an independent test.
+player Stop during an observed native sidestep.
+
+## Opposing traffic through the temple
+
+One crocodile moved north while two zombies moved south. Each direction
+first reached its goals with the other side parked. The paired captures
+started in separate restores with the same settled cells, seed, host and
+ordinary input. The controller issued both orders before resuming the
+same paused World counter in each capture.
+
+| Actor | Paired starting cell | Solo goal | Final pose in both paired arms |
+| --- | --- | --- | --- |
+| Crocodile 1 | `(20,47,5)` | `(20,39,4)` | Idle at goal |
+| Zombie 19 | `(19,42,5)` | `(21,46,4)` | Idle at goal |
+| Zombie 20 | `(22,38,4)` | `(22,45,4)` | Idle at `(19,42,5)` after reaching its goal |
+
+In both arms there were five sampling passes with active movement in
+both directions inside the floor strip. All three creatures reached their
+goals. Zombie 20 reached its goal in idle behavior, then left without a
+further player movement order and settled on the dais. The paired
+zombie route traces report zero occupied-point samples. The enabled
+arm recorded zero native sidestep appends. The cause of the
+post-arrival departure remains unverified.
+[Solo controls](opposition-off03-20261126.json) ·
+[Yielding off](opposition-paired-off-20261126.json) ·
+[Yielding on](opposition-paired-on-20261126.json) ·
+[Paired analysis](opposition-analysis-20261126.json)
+
+For replay, use the original seed companions and retained `controller.py`
+from either paired report with `tools/test-crowd-navigation-live.py`.
+Use `--arm spread` or `--arm yield` and the same 1100×850 viewport.
+After the original camera setup, park the crocodile with `(735,265)`
+and stage the upper pair with `(385,435)`. The measured commands are
+`(430,467)` for group 1 and `(675,290)` for group 2. The crocodile's
+destination is verified by solo replay and gameplay poses. The route
+observer traces the two-member zombie group.
+
+The paired runs restored the seed again because the return leg after
+the solo controls failed to restore both starting positions. The earlier
+floor-only and unsettled-start attempts were
+stopped before opposing travel. The optional order-observer combination
+refused at Wine startup with an RTS DLL initialization failure, so the
+valid captures use the established route and gameplay observers.
+[Setup attempt 1](opposition-off-20261126.json) ·
+[Setup attempt 2](opposition-off02-20261126.json) ·
+[Startup refusal](opposition-calibrate-refused-20261126.json)
