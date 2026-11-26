@@ -33248,3 +33248,19 @@ windows. Cadence remains near 20 Hz. The sleep arm recorded more intervals
 over 51 ms and the polling controls had different wall tails. The
 [methods and controls](pacer-deadline-wait.md) retain the opt-in choice and
 the limits of the observation.
+
+
+### Private application of one melee destination (2026-11-26)
+
+CAPPLY.pilot-20261126 uses the guarded original combat route CALL for one
+player-owned attack. The frozen provider chose `(77, 24, 6)` and certified a
+twelve-node approach. The private variant supplied that tile once. The
+original route request returned ready and installed the first leg. Original
+route refreshes then continued under the same accepted order. Slot 11 reached
+the destination and delivered eight attributed melee hits to slot 2 without
+another attack click. The exact i386 forwarding control and both frozen
+combat tests passed. This qualifies a prepared single-unit application.
+Continuous route revalidation, gameplay enablement, and crowd travel
+coexistence remain open.
+[Qualification and retained artifacts](combat-route-application-pilot-result-20261126.json) ·
+[Method](combat-route-application.md)

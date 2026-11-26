@@ -198187,6 +198187,45 @@
         "Bounded one-route measurements do not provide broad gameplay, navigation or machine equivalence.",
         "Other periods and original pacer branches are outside sleep admission."
       ]
+    },
+    {
+      "id": "NP.combat-route-application-pilot",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Single accepted attack route application pilot",
+      "scope": "Guarded private No-CD pilot for a single accepted attack. Substitute a certified fighting coordinate at the original synchronous behavior-3 route request, observe the original execution and attributed melee against the same target, and retain the observed order/lifetime binding. Scope is a prepared frozen route and one selected attacker. Live replacement, automatic planning and gameplay default remain pending.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-route-application.md"
+      ],
+      "implementation": [
+        "tests/combat-route-application-probe.h"
+      ],
+      "tests": [
+        "tools/qualify-combat-route-application.py"
+      ],
+      "validation_dependencies": [
+        "runtime/combat-observe/decision_entry.S",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/campaign_gameplay.py"
+      ],
+      "evidence": [
+        "CAPPLY.pilot-20261126"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The pilot is compiled separately with a pinned replay fixture and single-use call guard.",
+        "Continuous route application, dynamic invalidation and new/lost target handling remain open.",
+        "Normal play, unsupported actor profiles, cohort movement and crowd travel need separate qualification."
+      ]
     }
   ],
   "evidence": [
@@ -453584,6 +453623,37 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CAPPLY.pilot-20261126",
+      "kind": "live_observation",
+      "scope": "Guarded private No-CD pilot for a single accepted attack. Substitute a certified fighting coordinate at the original synchronous behavior-3 route request, observe the original execution and attributed melee against the same target, and retain the observed order/lifetime binding. Scope is a prepared frozen route and one selected attacker. Live replacement, automatic planning and gameplay default remain pending.",
+      "record": "research/runtime/combat-route-application-pilot-result-20261126.json",
+      "sha256": "084a50040474f071bc40375c38ca57aa91388800410ec2062f81075ad21c8adc",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -490909,6 +490979,20 @@
         "PDEAD.abba02-20261126",
         "PDEAD.controls-20261126"
       ]
+    },
+    {
+      "id": "combat.apply-one-certified-fighting-position",
+      "level": "live_observation",
+      "scope": "Guarded private No-CD pilot for a single accepted attack. Substitute a certified fighting coordinate at the original synchronous behavior-3 route request, observe the original execution and attributed melee against the same target, and retain the observed order/lifetime binding. Scope is a prepared frozen route and one selected attacker. Live replacement, automatic planning and gameplay default remain pending.",
+      "behaviors": [
+        "NP.combat-route-application-pilot"
+      ],
+      "tests": [
+        "tools/qualify-combat-route-application.py"
+      ],
+      "evidence": [
+        "CAPPLY.pilot-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -492736,8 +492820,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c.json",
-    "sha256": "825cb20748c5c355f04d08c88ce61e56fd9e5853c257cf0115a0ae21611b896c"
+    "path": "research/runtime/coverage/source-index-ba700739fb37fb9457d55abfff267fc8d47ba8b5e44c726f5fb193201a50942a.json",
+    "sha256": "ba700739fb37fb9457d55abfff267fc8d47ba8b5e44c726f5fb193201a50942a"
   },
   "evidence_applicability": [
     {
@@ -492782,7 +492866,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9.json",
-    "sha256": "b3392eb0f405934aafe14750d54b6788129271e23c2eb1fa11d9a9c8aeddfda9"
+    "path": "research/runtime/coverage/evidence-dependencies-637c03542936af4d4cc07da4611735fef98d0c2d3fb2952acb5ceb7a9b82a462.json",
+    "sha256": "637c03542936af4d4cc07da4611735fef98d0c2d3fb2952acb5ceb7a9b82a462"
   }
 }
