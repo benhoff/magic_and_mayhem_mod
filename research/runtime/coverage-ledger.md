@@ -32913,3 +32913,70 @@ pending higher populations, multiple groups, congestion/recovery and matched
 original/spread/yield budgets. No affinity, priority, governor or actor-state
 policy changes were made. Historical applicability lookup failed archive-hash
 verification; no unchanged-parent proof or whole-corpus audit is claimed.
+
+### Navigation: queue/pacer call bodies and first qualified baseline block (2026-11-25)
+
+Extended the optional bounded trace to version3 with original caller-continuation
+observations after both admitted World queue calls and the primary pacer. Original
+CALL return PCs remain intact; displaced MOVs execute once. Existing pre-call
+thunks still tail-forward once. Active/inactive continuation paths preserve all
+other CPU/flags and LastError. Default gameplay pacing and actor policy are
+unchanged. Seven sites/36 bytes are guarded before publication; current live
+admission requires v3, matching control/stage mode and 100 complete samples per
+active window. Versions1/2 remain readable.
+
+Return and pre-call hooks share executable pages. Protection acquisitions now
+unwind in reverse on refusal and normal restoration; forward restoration could
+leave an overlapping page writable. The RX synthetic model denies each of twelve
+active acquisitions and checks no hook publication and complete policy restoration.
+Independent original-MOV/continuation snapshots also cover both sampling paths.
+[Static guards](navigation-call-bodies-static-20261125.json) verify exact No-CD
+bytes and original manifests without adding original mappings or range claims.
+
+[The fresh capture](navigation-call-bodies-live01-20261125.json) repeats the same
+route through four reloads of the exact prior seed in one process, with the exact
+prior host executable and unchanged controller/fixture. Twelve sampled living
+actors remain throughout, all epochs advance, sources/originals/footers verify,
+and 962/975 post-warmup active intervals have all six spans and zero exclusions.
+Both original counters are checked: the accepted store precedes the World-counter
+store, so selected calls use the opening accepted sequence and next World counter.
+Missing/duplicate/reordered/World-mismatched/skipped-call events earn no credit.
+
+Cadence is 19.681/19.680/19.956/19.943Hz and whole engine-thread CPU averages
+48.563/47.070/48.424/48.554ms per update. The unchanged control cadence ratio
+1.01331 and CPU range 0.00847 ms satisfy 1.02/0.5 ms; both active windows pass the
+observer budgets. All four exceed 19 Hz and 500 post-warmup intervals. Thus this
+specific block qualifies baseline_stable, source_attribution_qualified and
+body_attribution_qualified. These are diagnostic quality conditions, with no
+coverage-status or general stability promotion.
+
+Queue body CPU averages 17.443/17.097ms per matched interval, and later caller work
+before pacer entry adds 11.933/11.108ms. Pacer body CPU is 10.322/14.185ms, versus
+wall means 10.849/14.354ms; remaining work after pacer return is 0.083/0.092ms CPU.
+The original pacer contains a clock-polling loop, but call brackets neither isolate
+that loop nor identify its selected runtime branch. Outside-pacer CPU remains
+36.726/34.236ms and includes rendering, input, original/native work and observers.
+Whole-thread CPU includes substantial pacing; added navigation work could consume
+pacing budget while leaving that total nearly unchanged. Future scale budgets need
+outside-pacer CPU alongside advancing cadence and actual gameplay recovery.
+
+[Final exact-source controls](navigation-call-bodies-controls03-20261125.json)
+pass native/sanitized/i386 policy 17878 each, idle 11995 each, adapter 2756+108 and
+original-helper 956+108 checks, seven baseline Python tests, nine performance tests
+and three live-admission tests. Tested DLL SHA-256 is
+11e2e16381fb627f5d2f756374c8f765be1a12120d0c47f3ffde53e41846df00.
+Independent FNSAVE/FRSTOR snapshots pass; the prior ARM/FEX FXSAVE roundtrip
+limitation remains explicit. Earlier controls retain their actual analyzer/driver/
+test identities. [Retained analysis](navigation-call-bodies-analysis-20261125.json)
+verifies current bindings and reproduces the prior v2 trace's 965/971 complete
+partitions using current decoding, without recollection or hash refresh.
+
+[Method and limits](navigation-call-bodies.md) retain quantization, installed
+inactive forwarding/common-observer cost, short repeated windows and non-exclusive
+nested work. Separate processes/native DLL changes establish no causal speedup.
+No larger population, simultaneous groups, navigation-arm budget, opposing traffic
+or blocked-off/recovery-on witness ran: performance_pass/large_scale_verified
+remain false and original comparison/integration/replacement statuses stay separate.
+Historical applicability lookup again failed archive-hash verification; verified
+retained raw inputs supply targeted analysis, not accepted-parent equivalence or
+a whole-corpus audit. No affinity, priority, power or pacing policy changed.

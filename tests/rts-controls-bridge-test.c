@@ -87,9 +87,16 @@ u32 WIN VirtualQuery(const void* p,void* out,u32 size){
     struct Region value={(void*)0x400000,(void*)0x400000,0x40,0x400000,0x1000,0x40,0};
     memcpy(out,&value,sizeof(value));return sizeof(value);
 }
+static u32 track_protections,protection_pages[32],protection_values[32],protection_count;
 int WIN VirtualProtect(void* p,u32 size,u32 protection,u32* old){
-    (void)p;(void)size;(void)protection;*old=0x40;
-    return ++protect_calls!=deny_protect;
+    (void)size;if(++protect_calls==deny_protect)return 0;
+    *old=0x40;
+    if(track_protections){
+        u32 page=(u32)p&~4095u,i=0;while(i<protection_count&&protection_pages[i]!=page)++i;
+        CHECK(i<32);if(i==protection_count){protection_pages[i]=page;protection_values[i]=0x20;++protection_count;}
+        *old=protection_values[i];protection_values[i]=protection;
+    }
+    return 1;
 }
 void* WIN VirtualAlloc(void* address,u32 size,u32 allocation,u32 protection){
     (void)address;(void)allocation;(void)protection;if(size==sizeof(perf_memory))return perf_memory;CHECK(size==12);return (void*)0x790000;

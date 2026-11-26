@@ -36,6 +36,10 @@ context, not engine-thread CPU placement or proof of a particular host cause.
 
 ## Measurement contract
 
+Current stage captures emit [version3 call-body observations](navigation-call-bodies.md),
+which add queue/pacer continuations and preserve the limits below. The v2
+format and its first result remain readable historical observations.
+
 Version 2 retains the bounded 96-byte row and adds kinds 6–8 before the first global
 ANI call, World queue call and primary pacer call. Kind9 records mode changes.
 Version 1 traces remain strict and readable. Normal two-marker scale analysis

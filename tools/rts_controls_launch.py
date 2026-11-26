@@ -23,7 +23,7 @@ POLICY_SOURCES = ('game/input/rts_controls.c', 'game/input/rts_controls.h',
                   'game/navigation/idle_yield.c', 'game/navigation/idle_yield.h')
 
 
-STAGE_GUARDS={0x46b74f:'e86c97ffff',0x4fd4ab:'e8f02d0000',0x4fd554:'e8472d0000',0x557403:'e838caf8ff'}
+STAGE_GUARDS={0x46b74f:'e86c97ffff',0x4fd4ab:'e8f02d0000',0x4fd554:'e8472d0000',0x557403:'e838caf8ff',0x4fd4b0:'b9e0496a00',0x4fd559:'a12c486c00',0x557408:'8b0de0346f00'}
 PERFORMANCE_GUARDS={0x46b45f:'89be62fd0000',0x46b496:'a330486c00'}
 def performance_from_environment(environment):
     value=environment.get('MNM_NAV_PERFORMANCE','0')

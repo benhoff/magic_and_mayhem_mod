@@ -195720,14 +195720,15 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. Optional version2 coarse stages and repeated marker pairs are diagnostic only; existing single-window scale gates refuse multi-window traces.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. Optional version2/3 coarse stages and repeated marker pairs are diagnostic only; existing single-window scale gates refuse multi-window traces.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/navigation-performance.md",
         "research/runtime/engine-cadence.md",
         "research/runtime/navigation-active-fixture.md",
-        "research/runtime/navigation-baseline.md"
+        "research/runtime/navigation-baseline.md",
+        "research/runtime/navigation-call-bodies.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/performance.h",
@@ -195810,7 +195811,13 @@
         "NAVBASE.controls03-20261125",
         "NAVBASE.live01-20261125",
         "NAVBASE.live02-20261125",
-        "NAVBASE.analysis-20261125"
+        "NAVBASE.analysis-20261125",
+        "NAVCALL.static-20261125",
+        "NAVCALL.controls01-20261125",
+        "NAVCALL.controls02-20261125",
+        "NAVCALL.controls03-20261125",
+        "NAVCALL.live01-20261125",
+        "NAVCALL.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -196878,12 +196885,13 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Optional coarse engine CPU boundaries and same-session baseline controls",
-      "scope": "Opt-in version2 navigation trace adds guarded no-stack-argument call-site boundaries before first global ANI, World queue and primary pacer. Tail-forward original callee once with original return PC and preserved GPR/flags/x87/SSE/MXCSR/LastError; no pacing or actor-state writes. F12 toggles recording only within explicit stage sessions, enabling same-process reloaded A/A controls. Boundary CPU includes observer and all nested original work, never exclusive function self time. Version1 remains readable. No speedup, independent simulation timing, baseline stability, causal navigation overhead, large-scale or gameplay replacement promotion.",
+      "scope": "Opt-in version3 navigation trace retains guarded call-site boundaries before first global ANI, World queue and primary pacer, adding observations at their original queue/pacer caller continuations. Tail-forward original callees once with original return PCs; replay displaced MOVs once while preserving other GPR/flags/x87/SSE/MXCSR/LastError. Reverse-unwind overlapping page protections on admission failure and normal restoration. No pacing or actor-state writes. F12 toggles recording only within explicit stage sessions, enabling same-process reloaded A/A controls. Strict six-span partition excludes missing/duplicate/skipped/counter-mismatched return paths; call-body attribution additionally requires zero excluded windows and unchanged control/observer limits. Boundary CPU includes observer and nested original/native work, never exclusive function self time or independent simulation CPU. Versions1/2 remain readable. No speedup, general baseline stability, causal navigation overhead, large-scale or gameplay replacement promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/navigation-baseline.md",
-        "research/runtime/engine-cadence.md"
+        "research/runtime/engine-cadence.md",
+        "research/runtime/navigation-call-bodies.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/stages.h",
@@ -196915,7 +196923,13 @@
         "NAVBASE.controls03-20261125",
         "NAVBASE.live01-20261125",
         "NAVBASE.live02-20261125",
-        "NAVBASE.analysis-20261125"
+        "NAVBASE.analysis-20261125",
+        "NAVCALL.static-20261125",
+        "NAVCALL.controls01-20261125",
+        "NAVCALL.controls02-20261125",
+        "NAVCALL.controls03-20261125",
+        "NAVCALL.live01-20261125",
+        "NAVCALL.analysis-20261125"
       ],
       "status": {
         "understanding": "scoped",
@@ -450953,6 +450967,143 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "NAVCALL.static-20261125",
+      "kind": "static",
+      "scope": "Read-only verified No-CD caller-continuation bytes and existing pacer/scene ranges, with original manifests before/after. Repeated clock polling is a static finding. No execution, selected-branch self time, original mapping/range or validation promotion.",
+      "record": "research/runtime/navigation-call-bodies-static-20261125.json",
+      "sha256": "f25a7eaa84359fd2d5946d11a3310f2a4fb35b01381ccb354d07259bb7a921c9",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/source_sha256"
+    },
+    {
+      "id": "NAVCALL.controls01-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/i386 bounded policy and synthetic adapter/original-helper checks. V3 guarded caller continuations replay MOVs and preserve CPU/LastError/original return PCs; all twelve acquisition failures and successful overlapping-page restoration preserve prior policy. Actual source/contract identities remain pinned; earlier analyzer/driver/test drift stays historical. No live execution, exclusive loop timing, performance, scale or replacement claim from these checks.",
+      "record": "research/runtime/navigation-call-bodies-controls01-20261125.json",
+      "sha256": "78b3be564dd3fc46effdf2b84d9d81280e3a2dbb1a29444a8df16e8f8546d90a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVCALL.controls02-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/i386 bounded policy and synthetic adapter/original-helper checks. V3 guarded caller continuations replay MOVs and preserve CPU/LastError/original return PCs; all twelve acquisition failures and successful overlapping-page restoration preserve prior policy. Actual source/contract identities remain pinned; earlier analyzer/driver/test drift stays historical. No live execution, exclusive loop timing, performance, scale or replacement claim from these checks.",
+      "record": "research/runtime/navigation-call-bodies-controls02-20261125.json",
+      "sha256": "6d3d574deaf52eb6034ed49cac59e9632b86133808cc6fbe69850e0643611102",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVCALL.controls03-20261125",
+      "kind": "native_integration",
+      "scope": "Native/sanitized/i386 bounded policy and synthetic adapter/original-helper checks. V3 guarded caller continuations replay MOVs and preserve CPU/LastError/original return PCs; all twelve acquisition failures and successful overlapping-page restoration preserve prior policy. Actual source/contract identities remain pinned; earlier analyzer/driver/test drift stays historical. No live execution, exclusive loop timing, performance, scale or replacement claim from these checks.",
+      "record": "research/runtime/navigation-call-bodies-controls03-20261125.json",
+      "sha256": "3de284a2817a401a77eba909a8a337ba0f703eae949819c064af9e44d4664ae4",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NAVCALL.live01-20261125",
+      "kind": "live_observation",
+      "scope": "Fresh v3 original-navigation off/on/on/off same-process twelve-actor saved-input block. Four epochs, ordered/counter-bound complete queue/pacer intervals, unchanged sources/originals and baseline/observer limits verify. Qualifies this diagnostic block only, retaining all nested original/native work and observer cost. No general stability, exclusive function/loop self time, causal speedup, larger population, navigation-arm, recovery or replacement claim.",
+      "record": "research/runtime/navigation-call-bodies-live01-20261125.json",
+      "sha256": "2ff2c8d0373155308350bce1c23d3d0fa4d8e1e87b5eea08b7468d5cfb172524",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline_profile/body_attribution_qualified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVCALL.analysis-20261125",
+      "kind": "static",
+      "scope": "Current-source static analysis of exact fresh v3 capture and native/host/DLL/seed/controller bindings; verifies prior v2 readability against original raw bytes while naming historical source drift. Reports disjoint inclusive spans and CPU outside the primary pacer, which still includes rendering/input/observer work. No new native execution, exclusive function/loop self time, simulation-only CPU, causal speedup, statistical confidence, navigation-scale or replacement promotion.",
+      "record": "research/runtime/navigation-call-bodies-analysis-20261125.json",
+      "sha256": "a804a3cc6f1f35c8e1d86de0ddeca500b8df2a9c06a8a91c4e9f99ee3105e84a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/unchanged_live_inputs_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/same_prior_host_seed_controller_and_fixture_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/profile/body_attribution_qualified",
+          "equals": true
+        },
+        {
+          "pointer": "/performance_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -488056,6 +488207,25 @@
         "NAVBASE.live02-20261125",
         "NAVBASE.analysis-20261125"
       ]
+    },
+    {
+      "id": "navigation.call-body-baseline",
+      "level": "live_observation",
+      "scope": "One v3 same-process twelve-actor original-navigation off/on/on/off block with four fresh saved epochs and the exact prior host/seed/controller/fixture. All measured call-body intervals are ordered/counter-bound and complete; unchanged baseline/observer limits qualify this diagnostic block. No general stability, exclusive loop timing, causal speedup, navigation-scale or recovery claim.",
+      "behaviors": [
+        "HOST.navigation-baseline",
+        "HOST.navigation-performance"
+      ],
+      "tests": [
+        "tools/navigation-baseline-controller.py",
+        "tools/navigation_baseline.py",
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-navigation-baseline.py"
+      ],
+      "evidence": [
+        "NAVCALL.live01-20261125",
+        "NAVCALL.analysis-20261125"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -489883,8 +490053,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b35b473406cebb8a3dd38f56a382b0e7d57e03ab21d37ac12a43a502920ce330.json",
-    "sha256": "b35b473406cebb8a3dd38f56a382b0e7d57e03ab21d37ac12a43a502920ce330"
+    "path": "research/runtime/coverage/source-index-af778a0b52e2f4222297ab695d30ad196b96e3dbd2a23c3cbf4b8ee49afa0377.json",
+    "sha256": "af778a0b52e2f4222297ab695d30ad196b96e3dbd2a23c3cbf4b8ee49afa0377"
   },
   "evidence_applicability": [
     {
@@ -489929,7 +490099,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-832e37f61e8a3b1a4c69ea01c0c8b3006e1e68b8d77158ff25503064f9004dbf.json",
-    "sha256": "832e37f61e8a3b1a4c69ea01c0c8b3006e1e68b8d77158ff25503064f9004dbf"
+    "path": "research/runtime/coverage/evidence-dependencies-629537b13a71d9d111f10f0b47d12cea8242affcd7680febe786f37990705cfe.json",
+    "sha256": "629537b13a71d9d111f10f0b47d12cea8242affcd7680febe786f37990705cfe"
   }
 }
