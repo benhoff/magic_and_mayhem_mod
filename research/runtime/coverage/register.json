@@ -199043,6 +199043,64 @@
         "One saved encounter; repeated, moving-target, mixed-profile and multiplayer trials remain open.",
         "No wall-clock performance or general causal claim."
       ]
+    },
+    {
+      "id": "HOST.world-terrain-palette-packing",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "Exact terrain palette packing in continuous World",
+      "scope": "Indexed tag 16 callback at No-CD 0x59603e, as mapped by RS.world-raster-queue-replacement. Copies the low WORD of each of 256 live DWORD palette entries under the existing span guard. SSE2 processes eight entries per iteration with a scalar capability fallback. The opt-in v7 probe splits preparation and balances both choices in the same saved-battle process.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_palette_pack.h",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-palette-pack-test.c",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/world_packet_equal.h",
+        "runtime/scene/world_raster_batch.c",
+        "tools/world-queue-controller.py",
+        "tools/build-scene-observer.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "tools/inspect-canvas-producers.py",
+        "tools/resident_capture.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "evidence": [
+        "TPAL.paired-20261126",
+        "TPAL.i386-20261126",
+        "TPAL.replay-20261126",
+        "TPAL.latest-20261126",
+        "TPAL.latest-replay-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Performance estimates apply to the measured FEX host and saved route.",
+        "Replay compares bounded observed state, ordered raster data and native pixels for the opening World. Independent original completed pixels and other caller domains remain separate."
+      ]
     }
   ],
   "evidence": [
@@ -454172,6 +454230,58 @@
       ]
     },
     {
+      "id": "TPAL.latest-20261126",
+      "kind": "live_observation",
+      "scope": "Exact combined runtime saved-battle timing after the separate held-movement update. Both scalar and SSE2 terrain packers ran in one engine process with balanced marker cohorts.",
+      "record": "research/runtime/terrain-palette-latest-paired-20261126.json",
+      "sha256": "55bc686d7cf62b5cdd5ce567545b0c79220a0cc7990645f4c6552ebd5a1a179e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPAL.latest-replay-20261126",
+      "kind": "native_integration",
+      "scope": "Fresh default-path World replay on the same combined scene, with exact normalized state, palette payloads and native RGB565 replay planes.",
+      "record": "research/runtime/terrain-palette-latest-replay-check-20261126.json",
+      "sha256": "70ab38c8a31fca59cfd104eed88df15450b3b69994a32dff007eebea0503eea2",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -456705,6 +456815,80 @@
         }
       ],
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "TPAL.paired-20261126",
+      "kind": "live_observation",
+      "scope": "Balanced saved-battle same-process scalar and SSE2 terrain palette pack timings. Preserves per-stage trace data, CPU outside pacer and accepted-update deadlines.",
+      "record": "research/runtime/terrain-palette-paired-20261126.json",
+      "sha256": "88ffca154621370952b780e6b80e4350539a298b25ecf6817c5f795943c6669e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPAL.i386-20261126",
+      "kind": "native_integration",
+      "scope": "i386/FEX guard-page, low WORD exhaustion, unaligned and same-address edit controls.",
+      "record": "research/runtime/terrain-palette-i386-20261126.json",
+      "sha256": "1badc16146522afda1d4bd47c8a3e7f09582234b5b88aae6a4a2d35bcf8e3e50",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/low_words",
+          "equals": 65536
+        }
+      ]
+    },
+    {
+      "id": "TPAL.replay-20261126",
+      "kind": "native_integration",
+      "scope": "Independent ordered terrain replay and live normalized state and payload comparisons, with exact native CPU and software GL pixel planes for both inputs.",
+      "record": "research/runtime/terrain-palette-replay-check-20261126.json",
+      "sha256": "3c948fc49ba900c006af8549965cc86aaf4539388ba7480b6a0ece409f779ded",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -494354,6 +494538,27 @@
       "evidence": [
         "CROWD.held-blocker-analysis-20261126"
       ]
+    },
+    {
+      "id": "rendering.terrain-palette-packing",
+      "level": "live_observation",
+      "scope": "Balanced scalar and SSE2 Worlds within the same original saved route, and an exact default-path first-World replay.",
+      "behaviors": [
+        "HOST.world-terrain-palette-packing"
+      ],
+      "tests": [
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tests/world-palette-pack-test.c",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TPAL.paired-20261126",
+        "TPAL.i386-20261126",
+        "TPAL.replay-20261126",
+        "TPAL.latest-20261126",
+        "TPAL.latest-replay-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -496181,8 +496386,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3dca77378a9233d915ae73f60192a4467d5f2fa9f253e641d64c6e6c26dbe6e3.json",
-    "sha256": "3dca77378a9233d915ae73f60192a4467d5f2fa9f253e641d64c6e6c26dbe6e3"
+    "path": "research/runtime/coverage/source-index-bcbdc2cf62270d2cd641f44523079c9db1447736bd7cc9ff8dc19eaa5826fa5c.json",
+    "sha256": "bcbdc2cf62270d2cd641f44523079c9db1447736bd7cc9ff8dc19eaa5826fa5c"
   },
   "evidence_applicability": [
     {
@@ -496227,7 +496432,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b8d6875261d8cadddd3c631d5464a4dda1116b4630d73430fe25c86aa476049b.json",
-    "sha256": "b8d6875261d8cadddd3c631d5464a4dda1116b4630d73430fe25c86aa476049b"
+    "path": "research/runtime/coverage/evidence-dependencies-8fbf80dd688dc75a8945a4cd4b0e0d1e915558f5b6ad76c063ce3312cb99fbad.json",
+    "sha256": "8fbf80dd688dc75a8945a4cd4b0e0d1e915558f5b6ad76c063ce3312cb99fbad"
   }
 }

@@ -33546,3 +33546,27 @@ inspected waypoint after 45 World updates in this replay and 50 in the matched
 baseline. This is one campaign crossing. Performance at scale, active player
 interruption and general passage recovery remain pending.
 [Route and movement evidence](crowd-blocker-analysis-20261126.json) · [Bounded tests](crowd-blocker-combined-20261126.json)
+
+
+
+### Terrain palette packing (2026-11-26)
+
+Continuous indexed terrain at `0x59603e` packs the selected live palette with
+SSE2 on capable hosts. The i386 control covers every low WORD, guarded
+extents, unaligned buffers and same-address edits. The saved-battle comparison
+measured a 0.77–0.85 ms palette-packing improvement per World and 0.83 ms
+less engine CPU per update outside the pacer. The counts over 50 ms were
+215/384 and 218/384.
+[Method and scope](world-queue-attribution.md#terrain-palette-packing-2026-11-26) ·
+[Paired live evidence](terrain-palette-paired-20261126.json) ·
+[Guarded i386 check](terrain-palette-i386-20261126.json)
+
+The default-path replay matches the retained first World's 3,123 rows,
+3,732 ordered raster payloads, recorded AX and clip and queue return state.
+Native CPU and software GL complete planes have the same RGB565 digest.
+[Replay and scope](terrain-palette-replay-check-20261126.json)
+
+The latest combined checkout repeats the paired saved battle and the default
+first-World replay after the independent held-movement change.
+[Combined timing](terrain-palette-latest-paired-20261126.json) ·
+[Combined replay](terrain-palette-latest-replay-check-20261126.json)

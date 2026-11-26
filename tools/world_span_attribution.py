@@ -40,7 +40,7 @@ def cpu_ms(a, b):
 
 
 def analyze(nav, queue):
-    require(nav['version'] in (4, 5, 6) and queue.version in (5, 6) and queue.mode == 4 and
+    require(nav['version'] in (4, 5, 6) and queue.version in (5, 6, 7) and queue.mode == 4 and
             queue.frequency == nav['frequency'], 'Require matched detailed engine and World traces')
     followup_spans = FOLLOWUP
     if nav['version'] == 6:
@@ -142,16 +142,29 @@ def terrain_samples(queue, terrain, group, rate):
         name:(sum(t[i] for t in detail) - empty * complete) * multiplier
         for i,name in enumerate(('request', 'caller_state', 'publish'))
     }
-    # The enclosing adapter duration includes four extra clocks for each
-    # selected terrain draw. Correct for their measured approximate overhead.
-    return dict(samples=complete, estimated_calls_per_world=complete*rate/len(group),
-                elapsed_ms_per_world=phases), 4 * empty * complete * multiplier
+    measurements = dict(samples=complete, estimated_calls_per_world=complete*rate/len(group),
+                        elapsed_ms_per_world=phases)
+    request_clocks = 0
+    if queue.version >= 7:
+        sprite = sum(t[8] for t in detail)
+        palette = sum(t[9] for t in detail)
+        request_clocks = 2 * sprite + 3 * palette
+        phases['request'] -= empty * request_clocks * multiplier
+        measurements['request_detail_ms_per_world'] = {
+            name:(sum(t[i] for t in detail) - empty * count) * multiplier
+            for i,(name,count) in enumerate(
+                (('sprite_copy',sprite),('palette_lookup',palette),('palette_pack',palette)),start=5)
+        }
+        measurements['request_samples'] = dict(sprite=sprite,palette=palette)
+    # Estimate the added cost from all stamps inside the observed adapter.
+    return measurements, (4 * complete + request_clocks) * empty * multiplier
 
 
-def compare_terrain_equal(nav, queue):
-    """Pair each accepted update with its own controlled packet comparator."""
-    require(nav['version']==6 and queue.version==6 and nav['frequency']==queue.frequency,
-            'Require the current World comparison wire and clock')
+def compare_terrain_equal(nav, queue, *, palette=False):
+    """Pair each accepted update with its own controlled terrain path."""
+    versions = (7,) if palette else (6, 7)
+    require(nav['version']==6 and queue.version in versions and nav['frequency']==queue.frequency,
+            'Require the matching World comparison wire and clock')
     rows = nav['rows']
     start, end = (i for i,r in enumerate(rows) if r[1]==5)
     rows = rows[start:end+1]
@@ -175,7 +188,8 @@ def compare_terrain_equal(nav, queue):
         require(clock(queue_entry)<=turn[8]<=clock(queue_return) and turn[5]&1
                 and a[19]==b[19]==12, 'Inconsistent comparator route')
         scalar = ((turn[0]>>2)^(turn[0]>>3)^(turn[0]>>5))&1
-        require(bool(turn[5]&8)==bool(scalar), 'Unbalanced comparator assignment')
+        require(bool(turn[5]&16)==palette and bool(turn[5]&8)==bool(scalar),
+                'Unbalanced terrain control assignment')
         elapsed_ms = elapsed(a,b,queue.frequency)
         outcomes['scalar' if scalar else 'wide'].append((
             turn, cpu_ms(a,b)-cpu_ms(pacer,returned), cpu_ms(queue_entry,queue_return), elapsed_ms))

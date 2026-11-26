@@ -176,7 +176,9 @@ def main():
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
                    choices=('compare','reverse','poll-load','sleep-load'),
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
-    p.add_argument('--world-equal-control',action='store_true',help='Interleave both World packet comparators in the sampled fixture')
+    world_control=p.add_mutually_exclusive_group()
+    world_control.add_argument('--world-equal-control',action='store_true',help='Interleave both World packet comparators in the sampled fixture')
+    world_control.add_argument('--world-palette-control',action='store_true',help='Interleave scalar and SSE2 terrain palette packing')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
@@ -189,7 +191,8 @@ def main():
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
     if a.world_queue_probe == 4 and (not a.profile_stages or not a.controller_fixture):
         p.error('Sampled World spans require call stages and a verified route fixture')
-    if a.world_equal_control and a.world_queue_probe!=4:p.error('Equality control requires sampled World spans')
+    if (a.world_equal_control or a.world_palette_control) and a.world_queue_probe!=4:
+        p.error('Terrain controls require sampled World spans')
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
     pacer_load=a.pacer_deadline in ('poll-load','sleep-load')
@@ -243,7 +246,8 @@ def main():
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
                       'runtime/rts-controls/bridge.c','tools/world_span_attribution.py',
                       'tools/world-queue-controller.py','tools/navigation_baseline.py',
-                      'tools/navigation_performance.py','runtime/scene/world_packet_equal.h'))
+                      'tools/navigation_performance.py','runtime/scene/world_packet_equal.h',
+                      'runtime/scene/world_palette_pack.h'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -338,6 +342,7 @@ def main():
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.world_equal_control:activation['MNM_WORLD_EQUAL_CONTROL']='1'
+        if a.world_palette_control:activation['MNM_WORLD_PALETTE_CONTROL']='1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
                               MNM_CAMPAIGN_PRECISE_CLOCK='1',MNM_WORLD_REPLY_WAKE='1')
@@ -633,9 +638,10 @@ raise SystemExit(owned.main())
                 if trace.mode==4 and report['success']:
                     from world_span_attribution import analyze
                     report['world_span_attribution']=analyze(decoded,trace)
-                    if a.world_equal_control:
+                    if a.world_equal_control or a.world_palette_control:
                         from world_span_attribution import compare_terrain_equal
-                        report['terrain_equal_control']=compare_terrain_equal(decoded,trace)
+                        key='terrain_palette_control' if a.world_palette_control else 'terrain_equal_control'
+                        report[key]=compare_terrain_equal(decoded,trace,palette=a.world_palette_control)
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False

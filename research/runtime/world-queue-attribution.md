@@ -335,3 +335,64 @@ and 408 SSE2 updates averaged 11.55 and
 Engine CPU outside the pacer was 24.40 and
 23.70 ms. The counts over 50 ms were
 211 and 212.
+
+## Terrain palette packing (2026-11-26)
+
+The continuous World adapter for the indexed terrain callback at `0x59603e`
+selects a live lighting palette and copies the low 16 bits of each of its 256
+DWORD entries into the raster request. SSE2 packs eight entries at a time
+after the existing full-span check. CPU capability selects the method at
+startup. The scalar fallback reads the same current palette bytes.
+
+World probe mode 4 now writes v7. The inclusive request timing contains
+separate samples of sprite copy, palette lookup and palette packing. The
+analyzer adjusts for the additional clocks using empty-pair calibration.
+The [same-process saved-battle comparison](terrain-palette-paired-20261126.json)
+uses `--world-palette-control` and keeps the SSE2 packet comparator enabled
+in both arms.
+
+| Measured value | Scalar | SSE2 |
+| --- | ---: | ---: |
+| Complete accepted updates | 384 | 384 |
+| Palette packing elapsed per World, 1/32 sample | 0.99 ms | 0.22 ms |
+| Palette packing elapsed per World, 1/64 sample | 1.09 ms | 0.24 ms |
+| Sprite copy elapsed per World, across sampling rates | 2.28–2.34 ms | 2.32–2.33 ms |
+| Palette lookup elapsed per World, across sampling rates | 0.44–0.56 ms | 0.45–0.51 ms |
+| World queue engine CPU per update | 14.61 ms | 13.49 ms |
+| Engine CPU per update outside the pacer | 30.05 ms | 29.22 ms |
+| Accepted updates over 50 ms | 215/384 | 218/384 |
+
+Palette packing saved 0.77–0.85 ms of estimated elapsed work per World.
+The inclusive request estimate in the SSE2 1/64 sample arm contains a
+20.11 ms sampled request outlier at World generation 123. Its three
+measured request subintervals total only 0.22 ms. The report preserves the
+outlier and the full accepted-update CPU and deadline counts.
+
+The [i386 control](terrain-palette-i386-20261126.json) exercises all 65,536
+low WORDs, varied high WORDs, unaligned buffers and edits at a reused palette
+address. It checks exact output and runs with unreadable pages immediately
+after the 1,024 input and 512 output bytes. Its report retains the compile
+command and FEX launcher.
+
+The [default-path first-World replay](terrain-palette-replay-check-20261126.json)
+matches all 3,123 queue rows and 3,732 ordered raster payloads from the
+previous capture after normalizing publication sequence IDs. It also matches
+the recorded caller AX and clip fields, queue return state and 24 interleaved
+clip calls. Independent native CPU and software GL replays match all 480,000
+RGB565 words from each capture. Original completed pixels remain outside
+this replay's scope.
+
+The [latest combined run](terrain-palette-latest-paired-20261126.json) repeats
+the controlled window after the independent held-movement change. Scalar and
+SSE2 sample estimates were 0.76 and 0.18 ms per World
+at 1/32. The sparse SSE2 arm has a clock-calibration outlier at World 719.
+The [calibration sensitivity check](terrain-palette-latest-calibration-20261126.json)
+uses the median World calibration and estimates 0.74 ms for scalar and
+0.14 ms for SSE2 at 1/64. The live report retains the pooled estimate
+and all accepted updates.
+Queue CPU averaged 10.71 and 9.80 ms per
+update, and CPU outside the pacer averaged 22.83 and
+21.76 ms. The counts over 50 ms were
+202/406 and 206/408.
+The [fresh combined replay](terrain-palette-latest-replay-check-20261126.json)
+verifies the same first-World payloads, observed state and native RGB565 digest.

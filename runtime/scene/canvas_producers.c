@@ -2,6 +2,7 @@ extern void boundary_trace_world(unsigned,unsigned,unsigned,unsigned,unsigned);
 /* Bounded closed producer inputs. Original destination bytes are oracle files. */
 #include "../shadow/win32_min.h"
 #include "glyph_live.h"
+#include "world_palette_pack.h"
 extern void font_trace_glyph(u32,u32,u32,u32,u32,u32);
 #include "../../protocols/include/mnm/canvas_producers_v2.h"
 #include "../../protocols/include/mnm/canvas_producers_v3.h"
@@ -313,7 +314,13 @@ static void raster_release(u8* p){
  if(p==continuous_raster_scratch){__sync_lock_release(&continuous_raster_lock);return;}
  HeapFree(producer_heap(),0,p);
 }
-static u8* request(const struct Frame* f){
+struct TerrainProbeSample;
+enum { TERRAIN_REQUEST, TERRAIN_REQUEST_END, TERRAIN_EMIT, TERRAIN_DONE,
+       TERRAIN_SPRITE, TERRAIN_SPRITE_END, TERRAIN_LOOKUP, TERRAIN_PACK, TERRAIN_PACK_END,
+       TERRAIN_MARKS };
+static inline void terrain_probe_mark(struct TerrainProbeSample* sample,u32 mark);
+static int continuous_palette_sse2;
+static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
  u32 r[24]={0};r[22]=f->caller;u32 tag=f->tag;
  if(tag>=46 && tag<=51)return minimap_owned?owned_map_overlay(f):map_points(f);
  if(tag==3){r[2]=MNM_PRODUCER_BIND;struct Surface* s=0;for(u32 i=0;i<MAX_SURFACES;++i)if(surfaces[i].object&&surfaces[i].pixels==f->ecx){s=surfaces+i;break;}if(!s){fail(1,f->caller);return 0;}extent(r,s);r[7]=f->edx;r[14]=f->args[0];}
@@ -423,12 +430,17 @@ static u8* request(const struct Frame* f){
    }
    out=continuous_raster_scratch;
   }else out=HeapAlloc(producer_heap(),0,allocation);
-  if(!out){fail(7,tag);return 0;}r[0]=total;r[18]=size+r[20];copy(out,r,96);copy(out+96,(void*)frame,size);put(out+96+28,0);if(continuous_map)put(out+total,frame);
+  if(!out){fail(7,tag);return 0;}r[0]=total;r[18]=size+r[20];copy(out,r,96);
+  terrain_probe_mark(terrain,TERRAIN_SPRITE);
+  copy(out+96,(void*)frame,size);
+  terrain_probe_mark(terrain,TERRAIN_SPRITE_END);
+  put(out+96+28,0);if(continuous_map)put(out+total,frame);
   u8* colours=out+96+size;
   if(tag==10){put(out+15*4,shade);put(out+16*4,ordinal);put(out+17*4,f->args[3]);}
   else if(r[20]==512||producer==15||producer==16){
    if(producer==0||producer==10)zero(colours,512);
    else{
+    terrain_probe_mark(terrain,TERRAIN_LOOKUP);
     u32 node=get((void*)(frame+28)),node_base=frame_base,node_end=frame_through;
     if(ordinal>18)goto palette_fail;
     for(u32 i=0;i<=ordinal;++i){
@@ -448,8 +460,15 @@ static u8* request(const struct Frame* f){
     if(offset>~0u-node)goto palette_fail;
     u32 palette=node+offset;
     if(!(continuous_map?mnm_readable_in_window(palette,256*step,node_base,node_end):readable(palette,256*step)))goto palette_fail;
+    terrain_probe_mark(terrain,TERRAIN_PACK);
     if(continuous_map&&step==2)copy(colours,(void*)palette,512);
+    else if(continuous_map&&tag==16&&step==4){
+     if(__atomic_load_n(&continuous_palette_sse2,__ATOMIC_ACQUIRE))
+      mnm_world_palette_pack_sse2(colours,(const u8*)palette);
+     else mnm_world_palette_pack_scalar(colours,(const u8*)palette);
+    }
     else for(u32 i=0;i<256;++i){colours[i*2]=*(u8*)(palette+i*step);colours[i*2+1]=*(u8*)(palette+1+i*step);}
+    terrain_probe_mark(terrain,TERRAIN_PACK_END);
     pal_bind(frame,get((void*)(frame+28)),node,ordinal,(u32)table,(const u32*)out,out+96);
    }
   }
@@ -497,7 +516,7 @@ static void frame_enter(u32* registers,u32 tag){
  if(tag==7&&f.caller==0x46ba01)continuous_mark_screen(1);
  if(producer_trace_mode&&(tag==53||tag==55))bar_source_enter(&f);
  if(tag<=2)storage_transition_record(&f,1,0);
- if(tag!=100){f.primitive=tag==10||hooks[tag].raster>=0;if(!f.primitive||!*nesting)f.record=tag==54?bar_draw_request(&f):request(&f);if(f.primitive)++*nesting;}
+ if(tag!=100){f.primitive=tag==10||hooks[tag].raster>=0;if(!f.primitive||!*nesting)f.record=tag==54?bar_draw_request(&f):request(&f,0);if(f.primitive)++*nesting;}
  primitive_lifetime_record(&f,2,0,0,0);
  copy_order_record(&f,1);
  for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;return;}
@@ -549,7 +568,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    if(GetCurrentThreadId()!=batch_owner || !raster_caller((registers+9)[0],tag,registers+9)){fail(43,tag);ExitProcess(95);}
    struct Frame f={0};f.tag=tag;f.caller=(registers+9)[0];f.ecx=registers[6];f.edx=registers[5];
    for(u32 i=0;i<6;++i)f.args[i]=(registers+9)[i+1];
-   u8* data=request(&f);if(!data && tag==52 && readable(f.ecx,22) && (get((void*)f.ecx)>3 || (i32)get((void*)(f.ecx+4))<=0 || (i32)get((void*)(f.ecx+8))<=0)){registers[7]=0;SetLastError(error);return 1;}if(!data || ((u32*)data)[2]!=(tag==26?MNM_PRODUCER_RGB_ADD:MNM_PRODUCER_COLOUR_RECT) || ((u32*)data)[3]!=batch_surface->id){fail(40,tag);ExitProcess(95);}
+   u8* data=request(&f,0);if(!data && tag==52 && readable(f.ecx,22) && (get((void*)f.ecx)>3 || (i32)get((void*)(f.ecx+4))<=0 || (i32)get((void*)(f.ecx+8))<=0)){registers[7]=0;SetLastError(error);return 1;}if(!data || ((u32*)data)[2]!=(tag==26?MNM_PRODUCER_RGB_ADD:MNM_PRODUCER_COLOUR_RECT) || ((u32*)data)[3]!=batch_surface->id){fail(40,tag);ExitProcess(95);}
    MnmWorldAddState add_state;
    if(tag==26){
     const u32* r=(const u32*)data;
@@ -575,9 +594,9 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    }
    if(continuous_map)while(__sync_lock_test_and_set(&continuous_raster_lock,1))Sleep(0);
    struct Frame f={0};f.scratch=continuous_map!=0;u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
-   terrain_probe_mark(terrain,0);
-   u8* data=request(&f);if(!data){fail(40,tag);ExitProcess(95);}
-   terrain_probe_mark(terrain,1);
+   terrain_probe_mark(terrain,TERRAIN_REQUEST);
+   u8* data=request(&f,terrain);if(!data){fail(40,tag);ExitProcess(95);}
+   terrain_probe_mark(terrain,TERRAIN_REQUEST_END);
    u32* r=(u32*)data;struct Surface* s=bound();
    if(r[2]!=MNM_PRODUCER_RASTER||(!raster_active()&&(r[14]||r[15]!=1||!r[17]))||!s||r[3]!=s->id){raster_release(data);fail(41,tag);ExitProcess(95);}
    if(!raster_active()){
@@ -616,7 +635,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    r[1]=sequence+1;
    if(!batch_enabled&&!bypass_notify(r,hooks[tag].address)){raster_release(data);fail(42,tag);ExitProcess(95);}
    const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
-   terrain_probe_mark(terrain,2);
+   terrain_probe_mark(terrain,TERRAIN_EMIT);
    emit(r,data+96,r[18]);
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}
    ++s->dirty;
@@ -628,7 +647,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
     queue_probe_call(tag,f.caller,probe_source,r[8],r[9],r[16],
        stack_frame?f.args[4]:f.args[2],registers[7]&0xffff,r[1],r+10);
    }
-   terrain_probe_mark(terrain,3);
+   terrain_probe_mark(terrain,TERRAIN_DONE);
    raster_release(data);SetLastError(error);return 1;
   }
   frame_enter(registers,tag);
