@@ -159,6 +159,11 @@ int main(int argc, char** argv) try {
         if (words[i]) throw std::invalid_argument("ordinary route channel was already used");
     Pending pending;
     if (automatic) {
+        // Fault the read side of the shared payload before publishing readiness.
+        const auto* payload = static_cast<const volatile std::byte*>(data) + MNM_OR_WORLD_OFFSET;
+        for (Word offset = 0; offset < MNM_OR_WORLD_CAP; offset += 4096)
+            static_cast<void>(payload[offset]);
+        static_cast<void>(payload[MNM_OR_WORLD_CAP - 1]);
         for (auto& slot : pending.storage) {
             slot = std::make_shared<r::RouteWorldSnapshot>();
             // Allocate and touch the normal World storage before starting the game.

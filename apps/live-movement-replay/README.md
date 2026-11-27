@@ -212,3 +212,6 @@ in the matched report, then pass `--controls-mode selection --arm yield
 original picker before each Move and records creature positions and
 World cadence. The report includes the handoff counters for each leg.
 [Matched selection-control observations](../../research/runtime/ordinary-selection-route-20261127.json)
+The follow-up measures startup page preparation and the wide byte copy
+with the same save, and records the native deliveries and fallback.
+[Snapshot copy benchmark and matched campaign](../../research/runtime/ordinary-route-latency-20261127.json)

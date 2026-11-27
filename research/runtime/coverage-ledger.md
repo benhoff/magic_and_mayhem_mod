@@ -34277,6 +34277,61 @@ floor and pending-route interruption and reload checks.
 
 [Matched selection-control observations](ordinary-selection-route-20261127.json).
 
+### Lower snapshot copy costs in automatic ordinary Move
+
+The automatic adapter copies the same wrapped World packet with unaligned
+SSE2 transfers. Both owners touch their mapped payload before the first Move.
+The 1,237,424-byte retained packet replay under i386 FEX measures median
+copy times of 397 and 79 microseconds for the
+prior and new paths. The copy check covers every length from zero through
+256 bytes across 16 skews and against inaccessible guard pages.
+
+The matched six-order second-save test confirms two native routes copied by
+the original caller. The return to (78,30,6) totals 3.492 ms for
+capture, reply wait and World recheck. The next leg to (74,25,4) totals
+1.934 ms. The final order uses original search after one deadline
+miss and the candidate remains active. Four orders reach matching sampled
+destinations from the same starting cells. The candidate measures
+14.922 updates/s over 853 updates and the original measures
+14.360 updates/s over 817 updates.
+
+Default-on still needs the 19 Hz cadence pass, live terminal delivery after a
+full first slice, and pending-route Stop and reload checks.
+
+[Copy benchmark and matched campaign](ordinary-route-latency-20261127.json).
+
+The second pair uses the merged minimap traversal. It reproduces 4
+matching arrivals. Two 53-expansion replies arrive after the deadline and original
+search owns the route. The guard retires automatic delivery for that
+session. The native candidate measures 16.987 updates/s over
+959 updates and the original measures 14.783 over
+842 updates.
+[Paired minimap recheck](ordinary-route-latency-combined-20261127.json).
+
+The updated RTS bridge recorded three native copies and one fallback with
+enemy task selection disabled.
+[RTS bridge smoke](ordinary-route-latency-current-20261127.json).
+
+The shared ARM64 checksum was updated before integration. The rebuilt
+worker passed retained route and stale-reply tests. A fresh live arm with
+the pinned host verifies all six ground clicks and records
+0 native copies, 2
+deadline misses and 1058 advancing World updates.
+[Current checksum and live smoke](ordinary-route-latency-checksum-20261127.json).
+
+The final V4-combined pair verifies all six original ground clicks with
+the pinned host binary. The native arm copies 3
+routes with 1 deadline misses. Both arms reach
+4 matching destinations, including
+3 with native copies. The candidate and
+original advance at 19.511 and 16.911 updates/s
+over 1096 and 965 updates. The pair falls short of the cadence gate.
+[Combined V4 paired campaign](ordinary-route-latency-v4-paired-20261127.json).
+
+Finish releases the completed review snapshot before opening the normal
+staged hook. Acceptance retains the verified payload identities and the
+limitations used after the hook.
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours
