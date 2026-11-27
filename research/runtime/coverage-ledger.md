@@ -34753,3 +34753,26 @@ state, allocation and reachability order across 1,024 cases, including
 461 native merges. The Griffin battle recorded 7 admitted cache builds, 14 native merges, 670 forwarded loop entries, 10 successful preparations and 9 candidate completions across 824 advancing World updates. The game shut down normally.
 Campaign-wide equivalence and performance remain open.
 [Implementation and evidence](hostile-memory-grouping-pe32.md)
+
+### Bounded V4 wait for a fighting reservation (2026-11-27)
+
+`NP.combat-capacity-wait` lets a stationary phase-1 attacker wait after
+the worker completes its free-position checks and certifies a route to
+a peer-reserved fighting position. The request retains the same Attack
+and uses the original `0x51a571` cooldown epilogue. The adapter rechecks
+the visible enemy, order, argument frame, reservations and World before
+taking the epilogue. One accepted Attack gets up to six ten-World waits.
+
+The worker published a wait for a full read-only ring of four reserved
+footprints. Releasing one reservation produced a complete three-node
+route. Earlier wire modes declined the wait. The i386 fixture exercised
+41 checks, including the wait cap, release, pending Stop, lost sight,
+changed target generation, stale peer reservation, malformed reply and
+timeout. The dispatcher fixture checked the stack and register handoff,
+and the PE32 build verified the guarded epilogue. A live wait followed
+by a successful approach remains open. [Exact controls](combat-capacity-wait-verified-controls-20261127.json)
+
+The native saved-battle regression stopped at the workstation's 10 GiB
+storage floor before the original Attack input. The original manifest
+verified before and after the attempt. Current coverage stays headless.
+[Campaign stop](combat-capacity-wait-campaign-storage-stop-20261127.json)

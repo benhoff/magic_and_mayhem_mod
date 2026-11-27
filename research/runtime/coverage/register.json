@@ -203422,6 +203422,57 @@
       "remaining_gaps": [
         "Campaign-wide equivalence and performance remain open."
       ]
+    },
+    {
+      "id": "NP.combat-capacity-wait",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Bounded wait for an existing V4 fighting reservation",
+      "scope": "For one accepted automatic No-CD V4 group Attack at phase-1 CALL 0x51a038, a fresh worker result can attest to a reachable but peer-reserved fighting anchor after completing the free-position checks. The owning thread revalidates the world, request, enemy and cohort bindings, then takes the original post-request epilogue at 0x51a571 on an eligible stationary actor. Each wait keeps the order and uses the original ten-World cooldown. Recheck on the next eligible request. Limit to six waits for one accepted Attack. Unavailable or stale results and other phases or wire modes use the ordinary call.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "runtime/combat-observe/decisions-README.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/route_adapter.h"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tests/combat-decision-abi.c",
+        "tests/combat-decision-abi.S",
+        "tests/combat-decision-install-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "validation_dependencies": [
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/live_identity.h",
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py"
+      ],
+      "evidence": [
+        "CW01.capacity-wait-controls-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "No positive capacity wait and later arrival have been observed in the original campaign.",
+        "Capacity requires a live peer reservation and an independently certified standing and route candidate. Physically occupied endpoints that fail standing, waiting-area movement, passage scheduling and cross-order contention remain separate."
+      ]
     }
   ],
   "evidence": [
@@ -467865,6 +467916,29 @@
           "equals": 824
         }
       ]
+    },
+    {
+      "id": "CW01.capacity-wait-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-capacity-wait-verified-controls-20261127.json",
+      "sha256": "0cd981a3f3520bd8b7a1752a8f9fb4d7c5bae10100b907bd6a8b1c45cf44f155",
+      "scope": "Worker channel and i386 authored fixture, with compiled PE32 adapter and live recovery forwarding controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 41
+        },
+        {
+          "pointer": "/legacy_wait_declined",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506781,6 +506855,26 @@
       "evidence": [
         "AIHG.griffin-cache-miss"
       ]
+    },
+    {
+      "id": "combat.v4-capacity-wait-controls",
+      "level": "headless",
+      "scope": "Production worker over an authored full ring of reservations and released space. Execute the production capacity admission, ABI dispatch, original epilogue byte check and interruption guards with an authored PE32 World.",
+      "behaviors": [
+        "NP.combat-capacity-wait"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tests/combat-decision-abi.c",
+        "tests/combat-decision-abi.S",
+        "tests/combat-decision-install-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "evidence": [
+        "CW01.capacity-wait-controls-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -508608,8 +508702,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1.json",
-    "sha256": "5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1"
+    "path": "research/runtime/coverage/source-index-1cd576f8d91790349022bd02a357b2facd20d74f615a380e77e9ae26e01a103f.json",
+    "sha256": "1cd576f8d91790349022bd02a357b2facd20d74f615a380e77e9ae26e01a103f"
   },
   "evidence_applicability": [
     {
@@ -508654,7 +508748,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105.json",
-    "sha256": "849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105"
+    "path": "research/runtime/coverage/evidence-dependencies-d0ba245ed43d5fe363757e25cc4ea5ef097f7b10aaee4d7d62c0e9c36e467e7d.json",
+    "sha256": "d0ba245ed43d5fe363757e25cc4ea5ef097f7b10aaee4d7d62c0e9c36e467e7d"
   }
 }

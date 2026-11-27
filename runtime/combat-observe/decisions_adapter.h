@@ -2,7 +2,7 @@
 static MnmDecisionState combat_decision_state;
 static HANDLE combat_decision_file;
 static unsigned combat_decision_failed;
-static void (*combat_decision_route_request)(const unsigned*);
+static int (*combat_decision_route_request)(const unsigned*);
 static int (*combat_decision_route_recover)(const unsigned*);
 static void (*combat_decision_lower_observe)(unsigned,const unsigned*);
 unsigned combat_decision_request_target=0x5128a0,combat_decision_request_continue=0x51a042;
@@ -10,14 +10,18 @@ unsigned combat_decision_reset_target=0x50ab30,combat_decision_reset_continue=0x
 unsigned combat_decision_failure_continue=0x51a3f9,combat_decision_ready_continue=0x51a066;
 extern void combat_decision_failure(void);
 extern void combat_decision_request_entry(void),combat_decision_request_leave(void),combat_decision_reset_entry(void),combat_decision_reset_leave(void);
-void combat_decision_observe(unsigned kind,const unsigned* registers){
+int combat_decision_observe(unsigned kind,const unsigned* registers){
     if((!combat_decision_file||!combat_decision_state.phase)&&!combat_decision_lower_observe&&
-       (kind!=1||!combat_decision_route_request))return;
+       (kind!=1||!combat_decision_route_request))return 0;
     u32 error=GetLastError();
-    if(kind==1&&combat_decision_route_request)combat_decision_route_request(registers);
+    if(kind==1&&combat_decision_route_request&&combat_decision_route_request(registers)){
+        SetLastError(error);
+        return 1;
+    }
     if(combat_decision_lower_observe)combat_decision_lower_observe(kind,registers);
     if(combat_decision_file&&combat_decision_state.phase)mnm_decision_observe(&combat_decision_state,combat_trace_read,0,GetCurrentThreadId(),kind,registers);
     SetLastError(error);
+    return 0;
 }
 int combat_decision_recover(const unsigned* registers){
     if(!combat_decision_route_recover||registers[7])return 0;
@@ -45,6 +49,15 @@ static int combat_decisions_open(void){
         {0xe8,0x30,0x07,0xff,0xff},{0xe9,0x6c,0x01,0,0},{0x0f,0x85,0x93,0x03,0,0}};
     const unsigned lengths[]={5,5,5,5,6};
     const unsigned mask=(n?15:1)|(combat_decision_route_recover?16:0);
+    const unsigned char wait_epilogue[]={
+        0x8b,0x85,0x88,0x06,0,0,0xc7,0x85,0x94,0x06,0,0,0,0,0,0,
+        0x85,0xc0,0x74,0x27,0x8b,0x4c,0x24,0x30,0x3b,0xc8,0x74,0x05,
+        0x83,0xf9,0x02,0x75,0x1a,0xc7,0x85,0x6c,0x06,0,0,0x0a,0,0,0,
+        0x33,0xc0,0x5f,0x5e,0x5d,0x5b,0x83,0xc4,0x6c,0xc3
+    };
+    if(combat_decision_route_recover&&
+       (!readable((void*)0x51a571,sizeof(wait_epilogue))||
+        !equal((void*)0x51a571,wait_epilogue,sizeof(wait_epilogue))))return 0;
     for(unsigned i=0;i<5;++i)if((mask&(1u<<i))&&
         (!readable((void*)sites[i],lengths[i])||!equal((void*)sites[i],expected[i],lengths[i])))return 0;
     if(n){

@@ -199,6 +199,11 @@ void group_plan(unsigned* words, unsigned sequence,
     // Bound each peer's share as well as the total. One unreachable peer
     // cannot consume the work needed to evaluate the calling creature.
     std::vector<unsigned> remaining(actors.size(), MNM_CR_GROUP_BUDGET/actors.size());
+    const auto reserved = [&](const auto& actor, auto goal) {
+        return std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+            return overlaps(goal, actor.footprint, pin, dims);
+        });
+    };
     const ca::Services group{
         [&](const auto& actor, const auto& enemy, auto goal) {
             // A creature already in contact can hold its occupied cell.
@@ -206,9 +211,7 @@ void group_plan(unsigned* words, unsigned sequence,
             if (goal != actor.position) {
                 if (failed_goal && actor.identity.slot == words[MNM_CR_ACTOR] && goal == *failed_goal)
                     return false;
-                if (std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
-                    return overlaps(goal, actor.footprint, pin, dims);
-                })) return false;
+                if (reserved(actor, goal)) return false;
             }
             return services[index(actor)].standing(actor, enemy, goal);
         },
@@ -232,7 +235,30 @@ void group_plan(unsigned* words, unsigned sequence,
         if (entry != roster+count) words[layout.holding] |= 1u << (entry-roster);
     }
     const auto current = selected - actors.begin();
-    publish(words, result.intents[current], providers[current], *selected, result.routeWork);
+    const auto& intent = result.intents[current];
+    publish(words, intent, providers[current], *selected, result.routeWork);
+    if (layout.capacity != MNM_CR_MAX_LARGE_GROUP || intent.phase != ca::Phase::blocked ||
+        pins.empty() || !remaining[current] || result.providerCalls == request.positions.providerBudget)
+        return;
+
+    // Check only accepted peer reservations. Provisional assignments, pending
+    // searches and terrain refusals cannot authorize waiting. Reuse the same
+    // snapshot provider and spend only what remains of both original budgets.
+    request.positions.attackers = {*selected};
+    request.positions.providerBudget -= result.providerCalls;
+    request.routeBudget = remaining[current];
+    const auto& calling = services[current];
+    const ca::Services capacity{
+        [&](const auto& actor, const auto& enemy, auto goal) {
+            return goal != actor.position && (!failed_goal || goal != *failed_goal) &&
+                reserved(actor, goal) && calling.standing(actor, enemy, goal);
+        },
+        calling.attackReach, calling.approach
+    };
+    const auto certificate = ca::Controller{}.update(request, capacity);
+    words[MNM_CR_WORK] += certificate.routeWork;
+    if (certificate.intents.front().phase == ca::Phase::approaching)
+        words[MNM_CR_RESULT] = MNM_CR_WAIT_SPACE;
 }
 
 bool valid_roster(const unsigned* words, unsigned capacity) {

@@ -32,9 +32,15 @@ static int combat_trace_read(void* context,unsigned at,void* out,unsigned n){(vo
 void combat_decision_request_entry(void){}void combat_decision_request_leave(void){}
 void combat_decision_reset_entry(void){}void combat_decision_reset_leave(void){}
 void combat_decision_failure(void){}
-static void route_request(const unsigned* registers){(void)registers;}
+static int route_request(const unsigned* registers){return registers[2]==3;}
 static int route_recover(const unsigned* registers){return registers[2]==7;}
 static const unsigned char failure_branch[]={0x0f,0x85,0x93,0x03,0,0};
+static const unsigned char wait_end[]={
+    0x8b,0x85,0x88,0x06,0,0,0xc7,0x85,0x94,0x06,0,0,0,0,0,0,
+    0x85,0xc0,0x74,0x27,0x8b,0x4c,0x24,0x30,0x3b,0xc8,0x74,0x05,
+    0x83,0xf9,0x02,0x75,0x1a,0xc7,0x85,0x6c,0x06,0,0,0x0a,0,0,0,
+    0x33,0xc0,0x5f,0x5e,0x5d,0x5b,0x83,0xc4,0x6c,0xc3
+};
 
 static const unsigned sites[]={0x51a038,0x51a03d,0x51a3fb,0x51a400};
 static const unsigned char original[4][5]={{0xe8,0x63,0x88,0xff,0xff},{0x33,0xc9,0x83,0xf8,2},{0xe8,0x30,7,0xff,0xff},{0xe9,0x6c,1,0,0}};
@@ -45,6 +51,7 @@ static void setup(unsigned fail){
     combat_decision_route_request=0;combat_decision_route_recover=0;
     for(unsigned i=0;i<4;++i)memcpy((void*)sites[i],original[i],5);
     memcpy((void*)0x51a060,failure_branch,sizeof(failure_branch));
+    memcpy((void*)0x51a571,wait_end,sizeof(wait_end));
 }
 static void unchanged(void){for(unsigned i=0;i<4;++i)CHECK(!memcmp((void*)sites[i],original[i],5));}
 int main(void){
@@ -75,6 +82,13 @@ int main(void){
     unsigned registers[8]={0,0,7};
     CHECK(combat_decision_recover(registers)&&GetLastError()==91);
     registers[7]=1;CHECK(!combat_decision_recover(registers));
+    registers[2]=3;
+    CHECK(combat_decision_observe(1,registers)&&GetLastError()==91);
+    CHECK(!combat_decision_observe(2,registers)&&GetLastError()==91);
+    setup(0);
+    combat_decision_route_request=route_request;combat_decision_route_recover=route_recover;
+    *(u8*)0x51a593=0x90;
+    CHECK(!combat_decisions_open()&&protects==0&&opens==0);unchanged();
     setup(0);
     combat_decision_route_request=route_request;combat_decision_route_recover=route_recover;
     *(u8*)0x51a065=1;

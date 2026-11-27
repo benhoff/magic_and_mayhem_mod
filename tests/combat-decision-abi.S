@@ -164,6 +164,45 @@ verify_recovery:
     jb recovery_iteration
     cmpl $2,recovery_calls
     jne failed
+    movl $space_wait_epilogue,_combat_decision_reset_continue
+    movl $1,wait_case
+    pushl $1
+    pushl $1
+    pushl $7
+    pushl $6
+    pushl $5
+    movl $0x11223344,%ecx
+    movl $0x12345678,%edx
+    movl $0x44332211,%eax
+    pushl $0x447
+    popfl
+    pushfl
+    popl expected_recovery_flags
+    call _combat_decision_request_entry
+    jmp failed
+space_wait_epilogue:
+    pushfl
+    popl output_flags
+    cmpl $0x44332211,%eax
+    jne failed
+    movl output_flags,%eax
+    cmpl expected_recovery_flags,%eax
+    jne failed
+    cmpl $0x11223344,%ecx
+    jne failed
+    cmpl $0x12345678,%edx
+    jne failed
+    cmpl $0x55667788,%ebp
+    jne failed
+    cmpl initial_stack,%esp
+    jne failed
+    cmpl $3,request_calls
+    jne failed
+    cmpl $3,reset_calls
+    jne failed
+    cmpl $13,callback_count
+    jne failed
+    call verify_request_fp
     movl $1,%eax
     xorl %ebx,%ebx
     int $0x80
@@ -276,4 +315,6 @@ before_fp:.skip 512
 output_fp:.skip 512
 .globl callback_count
 callback_count:.skip 4
+.globl wait_case
+wait_case:.skip 4
 .section .note.GNU-stack,"",@progbits

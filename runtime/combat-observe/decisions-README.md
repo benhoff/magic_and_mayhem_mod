@@ -113,3 +113,19 @@ enemy is visible. The worker can keep existing melee contact or certify
 a different fighting position while honoring other attackers' reservations.
 The original route call still owns installation, including the fallback
 when the worker declines or times out.
+
+## V4 waits for reserved fighting space
+
+When the V4 planner completes its free-position checks and finds a
+reachable position covered by a peer's existing reservation, it can
+reply with a capacity wait. It uses the remaining route and provider
+work allowance to certify that position. Unfinished checks, terrain
+refusals and uncommitted peer allocations follow the normal route call.
+
+An eligible stationary phase-1 attacker can keep its position and Attack
+for ten World updates. The adapter rechecks the accepted Attack, visible
+target, peer reservations, arguments and captured World before taking the
+verified original epilogue at `0x51a571`. Each wait needs a fresh reply,
+and the same Attack gets at most six waits. A freed position can produce a
+new approach on the next call. A changed order, expired reply or exhausted
+wait budget returns control to the original route call.
