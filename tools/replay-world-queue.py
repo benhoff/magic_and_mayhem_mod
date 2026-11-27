@@ -57,7 +57,8 @@ def bind_archive(trace, archive):
             continue
         _, stream = module.decode(source, complete=False)
         header = struct.unpack_from('<16I', request)
-        require(request[:8] == b'MNMWBQ03' and header[2:7] == (5, 64, 1, 1, len(stream))
+        require(request[:8] == b'MNMWBQ03' and header[2] in (5, 6)
+                and header[3:7] == (64, 1, 1, len(stream))
                 and header[11] == len(request) - 64, 'Resident request identity or extent differs')
         digest = 2166136261
         for byte in request[64:]:

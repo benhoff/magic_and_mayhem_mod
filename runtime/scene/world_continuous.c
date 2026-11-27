@@ -1,13 +1,14 @@
 /* Included after world_raster_batch.c. Pointer-free fixed storage shared with
  * the native owner. The original destination stays NOACCESS while waiting. */
 #include "../../protocols/include/mnm/world_continuous_v7.h"
+#include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
 API HANDLE WIN CreateFileMappingA(HANDLE, void *, u32, u32, u32, const char *);
 API void *WIN MapViewOfFile(HANDLE, u32, u32, u32, u32);
 API i32 WIN UnmapViewOfFile(void *);
 static HANDLE continuous_file, continuous_mapping;
 static u32 continuous_prefixes, continuous_source_low=1, continuous_source_high;
 static u32 continuous_snapshot, continuous_nonce_low, continuous_nonce_high;
-static int descriptor_crc_compare;
+static int descriptor_crc_negotiated, descriptor_crc_compare;
 API void* WIN GetProcAddress(HANDLE,const char*);
 API u32 WIN GetCurrentThreadId(void);
 typedef int (WIN *ResidentWorldBind)(u32,u32,u32,u32,u32,u32,u32,u32);
@@ -104,8 +105,8 @@ static int continuous_next(void) {
   // Fix the lookup policy before the first definition enters this slot.
   continuous_palette_index = !continuous_palette_index_compare ||
                              !mnm_world_previous_packet_lookup(continuous_generation_low);
-  batch_descriptor_crc = descriptor_crc_compare &&
-                         mnm_world_previous_packet_lookup(continuous_generation_low);
+  batch_descriptor_crc = descriptor_crc_compare
+      ? mnm_world_previous_packet_lookup(continuous_generation_low) : descriptor_crc_negotiated;
   source_packet_count = source_packet_bytes = 0;
   sequence = oracle = oracle_bytes = queue = bypass_completed =
       batch_transfers = raster_preparations = 0;
@@ -128,6 +129,26 @@ static int continuous_next(void) {
 #include "world_continuous_clock.c"
 static u32 continuous_time(void) { return pacer_precise_tick ? continuous_clock_read() : GetTickCount(); }
 #include "world_packet_equal.h"
+
+static int descriptor_crc_offered(const char *channel, u32 length) {
+  char path[260];
+  if (length > sizeof(path) - sizeof(MNM_WORLD_DESCRIPTOR_CAP_SUFFIX))
+    return 0;
+  copy(path, channel, length);
+  copy(path + length, MNM_WORLD_DESCRIPTOR_CAP_SUFFIX,
+       sizeof(MNM_WORLD_DESCRIPTOR_CAP_SUFFIX));
+  HANDLE file = CreateFileA(path, 0x80000000, 3, 0, 3, 0x80, 0);
+  if (file == (HANDLE)-1)
+    return 0;
+  u8 bytes[MNM_WORLD_DESCRIPTOR_CAP_BYTES];
+  u32 high = 0;
+  const int valid = GetFileSize(file, &high) == sizeof(bytes) && !high &&
+      bypass_read(file, bytes, sizeof(bytes)) &&
+      mnm_world_descriptor_cap_valid(bytes, sizeof(bytes),
+                                     continuous_nonce_low, continuous_nonce_high);
+  CloseHandle(file);
+  return valid;
+}
 
 static int continuous_init(void) {
   char name[260];
@@ -187,8 +208,11 @@ static int continuous_init(void) {
       GetEnvironmentVariableA("MNM_WORLD_EQUAL_CONTROL",equal_mode,2)==1&&equal_mode[0]=='2'&&
       GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",probe_mode,2)==1&&probe_mode[0]=='4';
   char ack_compare[2];
-  descriptor_crc_compare = continuous_snapshot &&
-      GetEnvironmentVariableA("MNM_WORLD_ACK_COMPARE",ack_compare,2)==1 && ack_compare[0]=='3';
+  const u32 ack_mode = GetEnvironmentVariableA("MNM_WORLD_ACK_COMPARE",
+                                              ack_compare, sizeof(ack_compare));
+  descriptor_crc_compare = continuous_snapshot && ack_mode == 1 && ack_compare[0] == '3';
+  descriptor_crc_negotiated = continuous_snapshot && !ack_mode &&
+      mnm_cont_crc32c_accelerated() && descriptor_crc_offered(name,n);
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }

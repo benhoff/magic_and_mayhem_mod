@@ -1,6 +1,7 @@
 #include "world_continuous.hpp"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
 #include "../../protocols/include/mnm/world_reply_wake_v1.h"
+#include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
 #include <cerrno>
 #include <unistd.h>
@@ -62,6 +63,18 @@ void WorldContinuousChannel::create(const QString &path, std::uint64_t nonce,
   put(p, 12, unsigned(target));
   put(p, 13, unsigned(target >> 32));
   require(f.unmap(p), "Cannot release initialized mapping");
+  if (snapshot && mnm_cont_crc32c_accelerated()) {
+    // The offer is complete before the constructor publishes the native role.
+    // A pre-existing path or a failed write leaves the older selection usable.
+    QFile offer(path + MNM_WORLD_DESCRIPTOR_CAP_SUFFIX);
+    if (offer.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+      unsigned char bytes[MNM_WORLD_DESCRIPTOR_CAP_BYTES];
+      mnm_world_descriptor_cap_encode(bytes, unsigned(nonce), unsigned(nonce >> 32));
+      if (offer.write(reinterpret_cast<const char *>(bytes), sizeof(bytes)) != qint64(sizeof(bytes)) ||
+          !offer.flush())
+        offer.remove();
+    }
+  }
 }
 WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake)
     : file_(path) {

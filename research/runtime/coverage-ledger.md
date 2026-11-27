@@ -34419,3 +34419,19 @@ case. The earlier V3 and pacing evidence keeps its recorded scope.
 
 [Default-launch replay](combat-v4-default-qualified-campaign-combined-20261127.json) ·
 [Launch and override controls](combat-v4-default-controls-combined-20261127.json).
+
+### Automatic World descriptor version selection (2026-11-27)
+
+`HOST.world-descriptor-negotiation` enables version 6 CRC-32C in normal
+owned World sessions when both peers support accelerated validation.
+Version 5 remains available to older builds. The nonce-bound host offer
+uses a separate file and leaves the shared mapping compatible with
+older peers.
+
+Two pairs of launches of the same No-CD saved battle used identical
+PE32 guest bytes. The first two requests in each launch used version 6
+with the current host and version 5 with the retained older host.
+The repeat verified 41 returns with the current host and 35 with the
+older host. Native fixtures exercised both versions and rejected invalid
+offers and corrupted descriptors. The saved-battle captures qualify
+version selection on ARM64/FEX. [Validation and controls](world-descriptor-negotiation-confirmed-20261127.json).

@@ -269,3 +269,31 @@ before the measured window. The comparison stays opt-in. Use
 [Completed timing comparison](world-descriptor-crc-measured-analysis-20261127.json)
 · [First launch](world-descriptor-crc-paired-20261127.json)
 · [Guarded retry](world-descriptor-crc-confirm-20261127.json).
+
+## Automatic World descriptor version selection (2026-11-27)
+
+At startup, an accelerated native host offers CRC-32C for an owned World
+channel by writing a 24-byte `.descriptor-crc-v1` file next to the mapping.
+It contains the `MNMDCR01` marker, batch version 6, its length and the
+mapping's session nonce. The host finishes the offer before publishing its
+role in the existing channel header.
+
+An accelerated guest checks the offer once while opening the channel and
+confirms support by submitting version 6 batches. Both peers check the
+same descriptor digest on each World. A missing, malformed or stale offer
+leaves the guest on version 5. An older guest ignores the offer and can
+submit version 5 to a newer host. The session uses version 5 if either
+peer lacks CRC acceleration. The alternating measurement mode still
+requires explicit activation.
+
+The same PE32 guest used version 6 with the current host and version 5
+with the retained older host in both test pairs. Each launch captured
+the first two World requests. The first pair verified 43 acknowledged
+returns per launch. The repeat verified 41 with the current host and
+35 with the older host. Replay matched 3,732 ordered draw calls,
+including recorded AX, and the queue and clip state in the first World
+of each launch. Native controls also exercised mixed versions, stale
+offers and corrupted descriptors. These checks cover the saved-battle
+launch on ARM64/FEX.
+[Initial pair](world-descriptor-negotiation-validation-20261127.json) ·
+[Confirmed result and source fingerprints](world-descriptor-negotiation-confirmed-20261127.json).

@@ -112,7 +112,7 @@ static inline unsigned mnm_cont_crc32c_hardware(const unsigned char *p,
   return ~h;
 }
 #endif
-static inline unsigned mnm_cont_crc32c(const unsigned char *p, unsigned n) {
+static inline int mnm_cont_crc32c_accelerated(void) {
 #if defined(__i386__) || defined(__x86_64__)
   static unsigned capability;
   unsigned ready = __atomic_load_n(&capability, __ATOMIC_ACQUIRE);
@@ -122,8 +122,7 @@ static inline unsigned mnm_cont_crc32c(const unsigned char *p, unsigned n) {
     ready = c & (1u << 20) ? 2u : 1u;
     __atomic_store_n(&capability, ready, __ATOMIC_RELEASE);
   }
-  if (ready == 2)
-    return mnm_cont_crc32c_hardware(p, n);
+  return ready == 2;
 #elif defined(__aarch64__) && defined(__linux__) && \
     __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
   static unsigned capability;
@@ -132,7 +131,19 @@ static inline unsigned mnm_cont_crc32c(const unsigned char *p, unsigned n) {
     ready = getauxval(AT_HWCAP) & HWCAP_CRC32 ? 2u : 1u;
     __atomic_store_n(&capability, ready, __ATOMIC_RELEASE);
   }
-  if (ready == 2)
+  return ready == 2;
+#else
+  return 0;
+#endif
+}
+
+static inline unsigned mnm_cont_crc32c(const unsigned char *p, unsigned n) {
+#if defined(__i386__) || defined(__x86_64__)
+  if (mnm_cont_crc32c_accelerated())
+    return mnm_cont_crc32c_hardware(p, n);
+#elif defined(__aarch64__) && defined(__linux__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  if (mnm_cont_crc32c_accelerated())
     return mnm_cont_crc32c_arm64(p, n);
 #endif
   return mnm_cont_crc32c_portable(p, n);

@@ -1,6 +1,7 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
+#include "../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
 #include <QTemporaryDir>
 #include <cassert>
@@ -31,6 +32,49 @@ template <class F> void refuses(F f) {
     rejected = true;
   }
   assert(rejected);
+}
+void descriptorCapability(const QTemporaryDir &dir) {
+  constexpr unsigned nonceLow = 0x12345678, nonceHigh = 0x9abcdef0;
+  constexpr auto nonce = (std::uint64_t(nonceHigh) << 32) | nonceLow;
+  unsigned char bytes[MNM_WORLD_DESCRIPTOR_CAP_BYTES];
+  mnm_world_descriptor_cap_encode(bytes, nonceLow, nonceHigh);
+  assert(mnm_world_descriptor_cap_valid(bytes, sizeof(bytes), nonceLow, nonceHigh));
+  assert(!mnm_world_descriptor_cap_valid(bytes, sizeof(bytes) - 1, nonceLow, nonceHigh));
+  assert(!mnm_world_descriptor_cap_valid(bytes, sizeof(bytes) + 1, nonceLow, nonceHigh));
+  assert(!mnm_world_descriptor_cap_valid(bytes, sizeof(bytes), nonceLow + 1, nonceHigh));
+  assert(!mnm_world_descriptor_cap_valid(bytes, sizeof(bytes), nonceLow, nonceHigh + 1));
+  for (auto &byte : bytes) {
+    byte ^= 1;
+    assert(!mnm_world_descriptor_cap_valid(bytes, sizeof(bytes), nonceLow, nonceHigh));
+    byte ^= 1;
+  }
+  const QByteArray expected(reinterpret_cast<const char *>(bytes), sizeof(bytes));
+
+  const auto resident = dir.filePath("non-owned-resident");
+  WorldContinuousChannel::create(resident, nonce, 0, true);
+  assert(!QFile::exists(resident + MNM_WORLD_DESCRIPTOR_CAP_SUFFIX));
+  for (bool prefixes : {false, true}) {
+    const auto path = dir.filePath(prefixes ? "owned-prefixes" : "owned-snapshot");
+    WorldContinuousChannel::create(path, nonce, 0, true, true, prefixes);
+    WorldContinuousChannel native(path);
+    assert(native.nonce() == nonce);
+    QFile offer(path + MNM_WORLD_DESCRIPTOR_CAP_SUFFIX);
+    if (mnm_cont_crc32c_accelerated()) {
+      assert(offer.open(QIODevice::ReadOnly));
+      assert(offer.readAll() == expected);
+    } else {
+      assert(!offer.exists());
+    }
+  }
+
+  const auto path = dir.filePath("stale-offer");
+  QFile stale(path + MNM_WORLD_DESCRIPTOR_CAP_SUFFIX);
+  assert(stale.open(QIODevice::ReadWrite | QIODevice::NewOnly));
+  assert(stale.write(expected) == expected.size() && stale.flush());
+  WorldContinuousChannel::create(path, nonce + 1, 0, true, true);
+  WorldContinuousChannel native(path);
+  assert(native.nonce() == nonce + 1);
+  assert(stale.seek(0) && stale.readAll() == expected);
 }
 void replyWakeFailure(const QTemporaryDir &dir) {
   const auto blocked = dir.filePath("blocked");
@@ -106,6 +150,7 @@ int main() {
              mnm_cont_crc32c_portable(data + offset, n));
   QTemporaryDir dir;
   assert(dir.isValid());
+  descriptorCapability(dir);
   const auto path = dir.filePath("channel");
   refuses([&] { WorldContinuousChannel::create(path, 0, 0); });
   WorldContinuousChannel::create(path, 101, 64);

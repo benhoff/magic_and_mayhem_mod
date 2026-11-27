@@ -195,7 +195,59 @@
       },
       "remaining_gaps": [
         "Native benchmark covers two captured Worlds. One complete twelve-actor saved-battle capture on ARM64/FEX. Two older starts stopped under the disk guard.",
-        "The diagnostic is opt-in. Production selection, wider platform timing and other render routes remain open."
+        "The alternating diagnostic requires explicit activation. Normal selection is tracked by HOST.world-descriptor-negotiation. Wider platform timing and other render routes remain open."
+      ]
+    },
+    {
+      "id": "HOST.world-descriptor-negotiation",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "title": "Automatic version negotiation for owned World descriptor checksums",
+      "scope": "The native host writes a nonce-bound version 6 offer before claiming an owned World channel. An accelerated PE32 guest accepts the offer by submitting version 6 CRC-32C descriptors. A legacy peer, missing or invalid offer, or unavailable CRC acceleration retains version 5. The shared mapping, descriptor validation, and explicit comparison modes keep their existing contracts.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-reply-wake.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/world_descriptor_capability_v1.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "compat/legacy/world_continuous.cpp",
+        "runtime/scene/world_continuous.c",
+        "tools/build-scene-observer.py"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-continuous-crc-test.cpp",
+        "tests/world-continuous-hash-test.cpp",
+        "tests/world-snapshot-queue-test.cpp",
+        "tools/replay-world-queue.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/world_raster_descriptor_crc.h",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "runtime/scene/world_raster_batch.c",
+        "tools/resident_capture.py",
+        "tools/world_queue_probe.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WDNEG.saved-battle-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live negotiation covers an ARM64 native host and i386 Wine/FEX guest on one No-CD saved-battle fixture. Older-guest packets and invalid offers use native controls.",
+        "The startup captures verify version selection, queue state and acknowledged returns. Wider platform checks and timing remain open."
       ]
     },
     {
@@ -203131,6 +203183,53 @@
         {
           "pointer": "/world_ack_comparison/arms/optimized/updates",
           "equals": 388
+        }
+      ]
+    },
+    {
+      "id": "WDNEG.saved-battle-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/world-descriptor-negotiation-confirmed-20261127.json",
+      "sha256": "925b0be6948a8b2c7c539491e0cb570f151832b361d6b8b595fe6702bf2b3ac9",
+      "scope": "The acquired World requests use version 6 with the current host and version 5 with the retained older host. Both private launches use the same PE32 guest without a comparison override. The first World in each arm reproduces original draw arguments, clip order and queue state. Native controls exercise legacy peer submissions, stale offers and digest corruption.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/current_host/first_worlds/0/version",
+          "equals": 6
+        },
+        {
+          "pointer": "/current_host/first_worlds/1/version",
+          "equals": 6
+        },
+        {
+          "pointer": "/legacy_host/first_worlds/0/version",
+          "equals": 5
+        },
+        {
+          "pointer": "/legacy_host/first_worlds/1/version",
+          "equals": 5
+        },
+        {
+          "pointer": "/mixed_version_controls/ingestion_parity",
+          "equals": true
         }
       ]
     },
@@ -476582,6 +476681,23 @@
       ]
     },
     {
+      "id": "rendering.world-descriptor-negotiation-saved-route",
+      "level": "live_observation",
+      "scope": "Two short launches of the same No-CD saved battle check owned World requests and host acknowledgements with an accelerated current host and a retained older host.",
+      "behaviors": [
+        "HOST.world-descriptor-negotiation"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tools/replay-world-queue.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WDNEG.saved-battle-20261127"
+      ]
+    },
+    {
       "id": "rendering.world-descriptor-crc-saved-route",
       "level": "live_observation",
       "scope": "Same-process V5 and V6 batch descriptor validation on the bounded original saved route.",
@@ -506210,8 +506326,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b6b017268886a7b14874bbdc1c3464dcb6341912a0a1f847b90ca7e85bf54779.json",
-    "sha256": "b6b017268886a7b14874bbdc1c3464dcb6341912a0a1f847b90ca7e85bf54779"
+    "path": "research/runtime/coverage/source-index-ec1c4427cea795b222ec0463524e3359b994f291c5c8ac1609add4143a660b20.json",
+    "sha256": "ec1c4427cea795b222ec0463524e3359b994f291c5c8ac1609add4143a660b20"
   },
   "evidence_applicability": [
     {
@@ -506256,7 +506372,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ac98279d7b4f6639ffae38b564821c14bf50fe6955a2026b7440fcf79528495a.json",
-    "sha256": "ac98279d7b4f6639ffae38b564821c14bf50fe6955a2026b7440fcf79528495a"
+    "path": "research/runtime/coverage/evidence-dependencies-403455fbb18ad056af42923916cfe2676105433d4e9771cea6211a59a5bbb4dc.json",
+    "sha256": "403455fbb18ad056af42923916cfe2676105433d4e9771cea6211a59a5bbb4dc"
   }
 }
