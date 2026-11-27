@@ -140,6 +140,24 @@ the stages listed. Existing applicable proof should supply inputs whenever possi
 | S7 Original campaign and Quick Battle | Compose S5/S6 with original scenario initialization, objectives, scripts, rewards, transitions and native campaign persistence. | New-game paths through campaign completion plus defeat/retry and all required Quick Battle configurations. Missions and unique branch families are individually accounted for; one complete playthrough cannot cover every branch. Cold resumes work before/after settlement and map transitions without duplicate rewards. |
 | S8 Supported native player acceptance | Join S7 with current rendering/input/audio/menu evidence and backend routing. | Complete single-player journeys, practical responsiveness, bounded storage/memory, normal and failed-session retirement, content coverage and no original gameplay calls. Verify legacy multiplayer selection still routes to its existing backend. Publish the separate simulation, player and Wine-dependency verdicts. |
 
+### Ordinary movement replacement
+
+1. Build and validate the native tile planner over a stable, directed movement
+   graph. Compare against an independent shortest-path oracle and verify that
+   splitting a search across ticks preserves its route and work.
+2. Connect it to the native Move and Stop lifecycle. Supply terrain/profile
+   legality through the navigation provider. Bind pending search to the actor
+   generation, accepted order and terrain revision. Checkpoint in-progress
+   work, and use current occupancy and reservations to admit each step.
+3. Use the terrain-derived regional graph to choose corridors for long trips.
+   Refine local segments with the tile planner and repair affected connections
+   after terrain edits. Widen the tile search when a corridor cannot be refined.
+4. Drive one supported ground creature on installed Celtic Plains terrain
+   through ordinary input. Cover a slope, narrow passage, new blocker, Stop,
+   replacement Move and cold resume while planning or moving. Record
+   command-to-first-step latency, arrival and planner work per tick before
+   widening creature and map coverage.
+
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
 not just allocation of generation handles. Native rollback protects internal

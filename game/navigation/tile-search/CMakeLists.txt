@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.16)
+project(mnm_tile_search LANGUAGES CXX)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(mnm-tile-search STATIC tile_search.cpp)
+target_include_directories(mnm-tile-search PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_compile_features(mnm-tile-search PUBLIC cxx_std_17)
+target_compile_options(mnm-tile-search PRIVATE -Wall -Wextra -Werror -pedantic)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(native-tile-search-test ../../../tests/native-tile-search-test.cpp)
+    target_link_libraries(native-tile-search-test PRIVATE mnm-tile-search)
+    target_compile_options(native-tile-search-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME native-tile-search COMMAND native-tile-search-test)
+endif()
