@@ -14,7 +14,14 @@ from original_x86 import PE32
 from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
-BEHAVIOR = 'AI.live-hostile-candidate'
+STAGES = {
+    'candidate': ('AI.live-hostile-candidate',
+                  'Isolated i386 candidate completion and fallback with supplied inference and allocator'),
+    'preparation': ('AI.live-hostile-preparation',
+                    'Isolated i386 preparation and fallback with supplied special-cell, distress and memory group services'),
+    'grouping': ('AI.live-hostile-grouping',
+                 'Isolated i386 full builder and clone with guarded cache-miss merging, supplied allocator and reachability'),
+}
 
 
 def digest(path):
@@ -27,23 +34,25 @@ def main():
     parser.add_argument('--original-root', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
-    parser.add_argument('--preparation', action='store_true',
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--preparation', action='store_true',
                         help='Compare the kind 6 preparation slot instead of candidate completion')
+    choice.add_argument('--grouping', action='store_true',
+                        help='Compare the kind 6 hostile cache-miss grouping detour')
     args = parser.parse_args()
+    stage = 'grouping' if args.grouping else 'preparation' if args.preparation else 'candidate'
+    behavior_id, scope = STAGES[stage]
     output = args.output.resolve()
     if (output.exists() or not output.is_relative_to(ROOT / 'working')
             or (ROOT / args.report).exists()):
         parser.error('Use fresh owned output and report paths')
     register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
-    behavior_id = 'AI.live-hostile-preparation' if args.preparation else BEHAVIOR
     behavior = next(b for b in register['behaviors'] if b['id'] == behavior_id)
     sources = {path: digest(ROOT / path) for path in sorted(required_sources(behavior))}
     report = dict(success=False, sources=sources, original_sha256=HASH, commands=[],
                   claims=[dict(behavior=behavior_id, scenarios={}, contract_sha256=behavior_contract(
                       behavior, {b['id']: b for b in register['builds']}))],
-                  scope=('Isolated i386 preparation and fallback with supplied special-cell, distress and memory group services'
-                         if args.preparation else
-                         'Isolated i386 candidate completion and fallback with supplied inference and allocator'))
+                  scope=scope)
     output.mkdir()
 
     def run(label, command):
@@ -73,7 +82,6 @@ def main():
             'extern const unsigned char original_bytes[];\n'
             'static const struct {unsigned address, offset, size;} original_sections[] = {\n'
             + sections + '\n};\n')
-        stage = 'preparation' if args.preparation else 'candidate'
         binary = output / stage
         report['compiler'] = run('compiler', ['clang', '--version']).splitlines()[0]
         run('build', ['clang', '--target=i386-linux-gnu', '-std=c11', '-O2', '-Wall', '-Wextra',

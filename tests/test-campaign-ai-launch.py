@@ -6,7 +6,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
-                                 authorize_hostile_candidate, authorize_hostile_preparation)
+                                 authorize_hostile_candidate, authorize_hostile_grouping,
+                                 authorize_hostile_preparation)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -139,6 +140,28 @@ class HostilePreparationLaunch(unittest.TestCase):
             authorize_hostile_preparation(root, metadata, environment)
             self.assertNotIn('MNM_HOSTILE_PREPARATION_ACTIVE', environment)
             self.assertNotIn('MNM_HOSTILE_PREPARATION_RESULT', environment)
+
+
+class HostileGroupingLaunch(unittest.TestCase):
+    def test_grouping_has_independent_opt_in_and_clears_inherited_activation(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_HOSTILE_GROUPING': '1',
+                       'MNM_HOSTILE_GROUPING_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_hostile_grouping(root, metadata, environment)
+            self.assertEqual(environment['MNM_HOSTILE_GROUPING_ACTIVE'], '1')
+            self.assertNotIn('MNM_HOSTILE_PREPARATION_ACTIVE', environment)
+            result = root / 'hostile-grouping.bin'
+            self.assertEqual(environment['MNM_HOSTILE_GROUPING_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_hostile_grouping(root, metadata, environment)
+            environment['MNM_HOSTILE_GROUPING'] = '0'
+            authorize_hostile_grouping(root, metadata, environment)
+            self.assertNotIn('MNM_HOSTILE_GROUPING_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_GROUPING_RESULT', environment)
 
 
 if __name__ == '__main__':

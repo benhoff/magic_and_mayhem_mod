@@ -34739,3 +34739,17 @@ calls. [Scope and comparison](hostile-preparation-pe32.md).
 The saved Griffin battle saw eight successful native preparations and eight
 native candidate completions across 401 advancing World updates, then shut
 down normally. [Live evidence](hostile-preparation-pe32-live.json).
+
+### Opt-in PE32 hostile-memory grouping
+
+The No-CD kind 6 grouping detour at `0x41357e` runs the fresh-cache
+closest reachable pair scan and merge for count-mode living hostile
+singleton sources. It calls the original iterator, reachability and
+child mutation services, then rejoins the original clone call. The
+engine constructs wrappers, serves cache hits and owns cache lifetime.
+
+The full-builder i386 comparison matched cache and clone bytes, iterator
+state, allocation and reachability order across 1,024 cases, including
+461 native merges. The Griffin battle recorded 7 admitted cache builds, 14 native merges, 670 forwarded loop entries, 10 successful preparations and 9 candidate completions across 824 advancing World updates. The game shut down normally.
+Campaign-wide equivalence and performance remain open.
+[Implementation and evidence](hostile-memory-grouping-pe32.md)

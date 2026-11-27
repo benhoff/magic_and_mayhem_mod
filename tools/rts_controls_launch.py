@@ -306,6 +306,10 @@ def authorize_hostile_preparation(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment, 'MNM_HOSTILE_PREPARATION', 'hostile-preparation.bin')
 
 
+def authorize_hostile_grouping(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment, 'MNM_HOSTILE_GROUPING', 'hostile-grouping.bin')
+
+
 def _authorize_hostile_stage(root, metadata, environment, option, filename):
     active = option + '_ACTIVE'
     result_key = option + '_RESULT'

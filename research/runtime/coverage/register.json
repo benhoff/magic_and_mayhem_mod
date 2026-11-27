@@ -203364,7 +203364,8 @@
       ],
       "evidence": [
         "AIHP.isolated-preparation",
-        "AIHP.griffin-preparation-live"
+        "AIHP.griffin-preparation-live",
+        "AIHG.griffin-cache-miss"
       ],
       "status": {
         "understanding": "scoped",
@@ -203376,6 +203377,50 @@
       "remaining_gaps": [
         "Original grouping and regional probing remain separate routines.",
         "Broader campaign equivalence and speed impact remain pending."
+      ]
+    },
+    {
+      "id": "AI.live-hostile-grouping",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded PE32 hostile-memory cache-miss grouping",
+      "scope": "Opt-in No-CD campaign detour at 0x41357e in original 0x413330 (AI.owner-memory-grouping) after cache-miss observation filtering and singleton wrapper creation. Admit count-mode living hostile singleton sources and bounded map/child geometry. PE32 selects the first closest reachable same-movement pair and merges through the engine child helpers with original iterator order, threshold and wrapped midpoint. Construction, cache hits, clone ownership and invalidation stay with the engine. Unadmitted calls rejoin the original loop before changing the forest.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-memory-grouping-pe32.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-grouping-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_preparation.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIHG.isolated-cache-miss",
+        "AIHG.griffin-cache-miss"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Campaign-wide equivalence and performance remain open."
       ]
     }
   ],
@@ -467720,6 +467765,106 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "AIHG.isolated-cache-miss",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-memory-grouping-pe32-compare-final.json",
+      "sha256": "cb33ddc9ad243251ee87d993765346253cf4ab05b534db436cd63929875133ca",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Identical 1,024 fixtures through the pinned full builder, installed detour and original clone call with supplied allocator and reachability. Compare packed cache/clone bytes, allocation/release sequence, cache hits, iterator state and ordered reachability.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/cache_hits",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 1947
+        },
+        {
+          "pointer": "/comparison/merges",
+          "equals": 461
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHG.griffin-cache-miss",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-memory-grouping-pe32-live-final.json",
+      "sha256": "4c1a0a0be69acb486def8e9f23abf25664851861fcdb8324946990ed646b2c20",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Saved No-CD Griffin battle with all three hostile hooks enabled. The Griffin battle recorded 7 admitted cache builds, 14 native merges, 670 forwarded loop entries, 10 successful preparations and 9 candidate completions across 824 advancing World updates. The game shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_grouping/applied",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_grouping/forwarded",
+          "equals": 670
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 10
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 824
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506618,7 +506763,23 @@
         "tools/navigation-scale-controller.py"
       ],
       "evidence": [
-        "AIHP.griffin-preparation-live"
+        "AIHP.griffin-preparation-live",
+        "AIHG.griffin-cache-miss"
+      ]
+    },
+    {
+      "id": "ai.hostile-grouping-griffin",
+      "scope": "Private No-CD saved battle with a living hostile Griffin. Load using normal menu input, observe native cache-miss grouping and at least 100 advancing World updates, and shut down normally.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-grouping"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHG.griffin-cache-miss"
       ]
     }
   ],
@@ -508447,8 +508608,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fd16220adcb15234f4ed3ac270c7b88ea2ba7cfc701dc9767a65d5fde0c91aa2.json",
-    "sha256": "fd16220adcb15234f4ed3ac270c7b88ea2ba7cfc701dc9767a65d5fde0c91aa2"
+    "path": "research/runtime/coverage/source-index-5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1.json",
+    "sha256": "5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1"
   },
   "evidence_applicability": [
     {
@@ -508493,7 +508654,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6aac820ae4e443ba8685e56be58a2f5cdaad9fd0d12f84f568fdfe1e3bf32ddd.json",
-    "sha256": "6aac820ae4e443ba8685e56be58a2f5cdaad9fd0d12f84f568fdfe1e3bf32ddd"
+    "path": "research/runtime/coverage/evidence-dependencies-849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105.json",
+    "sha256": "849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105"
   }
 }
