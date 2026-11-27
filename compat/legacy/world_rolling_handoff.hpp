@@ -18,7 +18,8 @@ RollingHandoff prepareRollingHandoff(
     WorldBatchSourcePolicy policy = WorldBatchSourcePolicy::canonicalV3,
     bool encode = true);
 RollingHandoff prepareOwnedRollingHandoff(CanvasProducerStream &&,
-                                         const std::vector<std::uint8_t> &request);
+                                         const std::vector<std::uint8_t> &request,
+                                         bool indexSourceChecksums = true);
 std::vector<std::uint8_t> rollingHandoffReply(const RollingHandoff &,
                                               const RollingCompletion &);
 void verifyRollingHandoffReturn(const RollingHandoff &,

@@ -31,7 +31,7 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
     else if (entry) {
       if (r[2] == 9)
         rasters.push_back(&c);
-      else if (r[2] != 4 && r[2] != 25 && !(policy==WorldBatchSourcePolicy::ownedV5 && (r[2]==14 || r[2]==26) && r[3]==entry->fields[3]))
+      else if (r[2] != 4 && r[2] != 25 && !(policy!=WorldBatchSourcePolicy::canonicalV3 && (r[2]==14 || r[2]==26) && r[3]==entry->fields[3]))
         throw std::invalid_argument("Rolling handoff unexpected World writer");
     }
     if (!ownedOperations) {
@@ -44,7 +44,7 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
   // Finite captures name four-digit oracle files. Owned V5 checkpoints have
   // no such files: their identifiers count checkpoints within this bounded
   // packet, including native menu work preceding the next World entry.
-  const bool exhaustedOracle = policy == WorldBatchSourcePolicy::ownedV5
+  const bool exhaustedOracle = policy != WorldBatchSourcePolicy::canonicalV3
                                    ? lastOracle > stream.operations.size()
                                    : lastOracle >= 9999;
   if (!entry || exhaustedOracle || stream.operations.size() > 131070)
@@ -102,9 +102,11 @@ RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream, std::si
   return prepareHandoff(stream, cursor, request, ordinal, priorRasters, policy, encode, nullptr);
 }
 RollingHandoff prepareOwnedRollingHandoff(CanvasProducerStream &&stream,
-                                         const std::vector<std::uint8_t> &request) {
-  return prepareHandoff(stream, 0, request, 1, 0, WorldBatchSourcePolicy::ownedV5, false,
-                        &stream.operations);
+                                         const std::vector<std::uint8_t> &request,
+                                         bool indexSourceChecksums) {
+  const auto policy = indexSourceChecksums ? WorldBatchSourcePolicy::indexedV5
+                                          : WorldBatchSourcePolicy::ownedV5;
+  return prepareHandoff(stream, 0, request, 1, 0, policy, false, &stream.operations);
 }
 std::vector<std::uint8_t>
 rollingHandoffReply(const RollingHandoff &handoff,

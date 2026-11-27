@@ -187,6 +187,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       if (r[18] || !source || source->fields[14]!=r[2] ||
           source->fields[17]!=r[17] || source->fields[19]!=r[19] || source->fields[20]!=r[20])
         throw std::invalid_argument("Invalid producer owned-source reference");
+      if constexpr (ownedWorld) c.sourceSequence = r[4];
       c.ownedPayload=source->ownedPayload;r[4]=0;r[18]=c.bytes().size();r[0]=96+r[18];
     }
     if (r[2]==MNM_PRODUCER_PAYLOAD_SOURCE) {

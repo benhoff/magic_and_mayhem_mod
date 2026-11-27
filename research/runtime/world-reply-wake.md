@@ -167,3 +167,54 @@ The native controls compared the two ingestion outputs and exercised
 queue limits, altered requests, refusal and legacy decoder paths.
 [Default replay](world-ack-default-replay-20261127.json)
 · [Native controls](world-ack-controls-20261127.json).
+
+## Source-indexed checksum validation (2026-11-27)
+
+The owned World decoder retains the checked source-definition sequence in
+private native metadata. During batch validation, a bounded array caches
+CRC-32C by that sequence. Inline rasters compute their own checksum. The
+descriptor checksum and each draw's sequence, extent, backend, AX and
+payload checksum are verified before ACK publication. The original return
+and import credit checks still apply.
+
+The retained first World produces identical ordered operations, payloads and
+batch descriptors with both checksum lookups. Both refuse a changed source
+digest even when the enclosing descriptor-table checksum is recalculated.
+Three same-process component runs compared 64 handoffs per arm after warm-up.
+The two lower-latency runs measured median handoff time of 1.25 to 1.14 ms
+and 1.22 to 1.10 ms. The other run measured 2.08 to 1.12 ms.
+[Native controls](world-ack-source-index-controls-20261127.json)
+
+The saved twelve-actor battle used the owned decoder in both arms and
+alternated the cache implementation in balanced eight-generation blocks.
+The successful run used the signalled resident route on ARM64/FEX under
+substantial workstation load. This table reports wall time.
+
+| Metric | Pointer map | Source index |
+| --- | ---: | ---: |
+| Complete updates | 172 | 168 |
+| Mean native handoff | 7.63 ms | 6.55 ms |
+| Mean request to ACK | 17.45 ms | 17.02 ms |
+| Request to ACK p95 | 30.80 ms | 31.16 ms |
+| Pre-pacer p95 | 192.39 ms | 194.71 ms |
+| Full updates over 51 ms | 171 of 172 | 167 of 168 |
+
+The measured gain covers the handoff and mean ACK in this run. The update
+tail remains unqualified. Two other attempts ended before the controller
+obtained a complete World timing window. Reproduce the comparison with
+`--arm original --world-queue-probe 1 --profile-stages --world-ack-compare
+source-index` and the existing saved-battle controller and fixture.
+[Completed comparison](world-ack-source-index-confirm-20261127.json) ·
+[Startup deadline](world-ack-source-index-paired-20261127.json) ·
+[Incomplete repeat](world-ack-source-index-repeat-20261127.json).
+
+The combined candidate reproduced the retained timing analysis and snapshot
+controls with the same host binary after the launcher enabled Move holds for
+normal play. The diagnostic launcher ran the host directly with holds off.
+The retained capture keeps its original source hashes.
+[Combined check](world-ack-source-index-combined-20261127.json)
+
+The resumed-route candidate repeats the checks with the same host.
+The recorded manifest has no ordinary-route worker or budget fixture,
+and the disabled staging path returns the input image byte for byte.
+[Resumed-route combined check](world-ack-source-index-combined-resumed-20261127.json)

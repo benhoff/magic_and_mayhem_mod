@@ -1,3 +1,4 @@
+#include "../../protocols/include/mnm/canvas_producers_v3.h"
 #include "../../protocols/include/mnm/world_effect_raster_v1.h"
 #include "../../reconstruction/rendering/effect_raster_return.hpp"
 #include "world_raster_batch.hpp"
@@ -69,7 +70,7 @@ WorldRasterBatch validateWorldRasterBatch(
   for (unsigned i = 0; i < 16; ++i)
     b.header[i] = word(request, i * 4);
   const auto &h = b.header;
-  if (h[2] != (policy == WorldBatchSourcePolicy::ownedV5 ? 5u : 3u) ||
+  if (h[2] != (policy == WorldBatchSourcePolicy::canonicalV3 ? 3u : 5u) ||
       h[3] != 64 || h[4] != ordinal || h[5] != queue || h[6] != sequence ||
       h[7] != canvas || h[8] != width || h[9] != height || h[10] != width ||
       !mnm_world_batch_extent(width, height, h[10]) || h[13] != 1 || !h[14] ||
@@ -79,24 +80,47 @@ WorldRasterBatch validateWorldRasterBatch(
     throw std::invalid_argument("World batch identity/count/guard");
   if (worldBatchHash({request.begin() + 64, request.end()}) != h[12])
     throw std::invalid_argument("World batch descriptor checksum");
-  std::unordered_map<const std::vector<std::uint8_t> *, std::uint32_t>
-      payloadHashes;
+  const bool indexed = policy == WorldBatchSourcePolicy::indexedV5;
+  if (indexed && sequence > MNM_PRODUCER_V3_MAX_RECORDS)
+    throw std::invalid_argument("World batch source index extent");
+  struct PayloadDigest {
+    const std::vector<std::uint8_t> *source = nullptr;
+    std::uint32_t crc = 0;
+  };
+  std::vector<PayloadDigest> indexedHashes(indexed ? sequence : 0);
+  std::unordered_map<const std::vector<std::uint8_t> *, std::uint32_t> payloadHashes;
   auto sourceHash = [&](const CanvasProducer &c) {
     if (policy == WorldBatchSourcePolicy::canonicalV3)
       return worldRasterSourceHash(c);
     const auto *source = &c.bytes();
-    auto found = payloadHashes.find(source);
-    if (found == payloadHashes.end())
-      found = payloadHashes
-                  .emplace(source, mnm_cont_crc32c(source->data(),
-                                                   unsigned(source->size())))
-                  .first;
+    const auto compute = [source] {
+      return mnm_cont_crc32c(source->data(), unsigned(source->size()));
+    };
+    std::uint32_t crc;
+    if (indexed && c.sourceSequence) {
+      // The decoder checked that this is an earlier definition in this packet.
+      if (!c.ownedPayload || c.sourceSequence >= c.fields[1])
+        throw std::invalid_argument("World batch raster source index");
+      auto &cached = indexedHashes[c.sourceSequence - 1];
+      if (!cached.source)
+        cached = {source, compute()};
+      if (cached.source != source)
+        throw std::invalid_argument("World batch raster source changed");
+      crc = cached.crc;
+    } else if (indexed) {
+      crc = compute(); // Inline payloads belong to just this draw.
+    } else {
+      auto found = payloadHashes.find(source);
+      if (found == payloadHashes.end())
+        found = payloadHashes.emplace(source, compute()).first;
+      crc = found->second;
+    }
     std::uint32_t h = 2166136261u;
     for (auto w : c.fields)
       for (unsigned k = 0; k < 4; ++k)
         h = (h ^ std::uint8_t(w >> (k * 8))) * 16777619u;
     for (unsigned k = 0; k < 4; ++k)
-      h = (h ^ std::uint8_t(found->second >> (k * 8))) * 16777619u;
+      h = (h ^ std::uint8_t(crc >> (k * 8))) * 16777619u;
     return h;
   };
   unsigned previous = 0;

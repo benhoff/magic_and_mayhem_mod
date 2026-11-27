@@ -11,6 +11,62 @@
   ],
   "behaviors": [
     {
+      "id": "HOST.world-ack-source-index",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "title": "Owned World source checksum lookup by decoded record number",
+      "scope": "The owned World decoder keeps the sequence of each checked packet-local source reference in private native metadata. Before acknowledging the request, the batch validator caches the existing CRC-32C by that sequence. Inline payloads remain individually checked. Original AX, descriptor hashes, wire format, queue closure, source ownership and original return verification continue to apply. The live diagnostic compares this lookup with the previous pointer map on the same decoder path.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-reply-wake.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_raster_batch.hpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_rolling_handoff.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "tests": [
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/world-continuous-hash-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-gpu-ack-test.cpp",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_packet.cpp",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "tools/world_ack_timing.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WACKIDX.controls-20261127",
+        "WACKIDX.confirm-20261127",
+        "WACKIDX.combined-20261127",
+        "WACKIDX.combined-resumed-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Bounded timing on a twelve-actor saved battle on ARM64/FEX. Other routes and hosts remain open.",
+        "The compared handoff precedes rasterization. Handoff acceptance controls cover packets and descriptors."
+      ]
+    },
+    {
       "id": "NP.live-ordinary-resumed-delivery",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -202596,6 +202652,130 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WACKIDX.controls-20261127",
+      "kind": "native_integration",
+      "scope": "Exact descriptor, ordered operation and shared payload parity on a retained original World. Both modes reject a descriptor hash mismatch after the descriptor-table checksum is repaired. Includes the native snapshot controls and paired component timings.",
+      "record": "research/runtime/world-ack-source-index-controls-20261127.json",
+      "sha256": "ee521cf3f9690fd6001f6654bc14668c925e64d0b860de97415f986237433551",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/checksum_methods_match",
+          "equals": true
+        },
+        {
+          "pointer": "/invalid_descriptor_refused",
+          "equals": true
+        },
+        {
+          "pointer": "/queue_controls/ingestion_parity",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WACKIDX.confirm-20261127",
+      "kind": "live_observation",
+      "scope": "One saved twelve-actor battle with the owned World decoder in both arms. The host alternates pointer-map and source-index checksum validation, verifies original returns and drains both import credits.",
+      "record": "research/runtime/world-ack-source-index-confirm-20261127.json",
+      "sha256": "7607f2f7e7087ebec208f41f96b6097aaad27328a4e881f188b38814db4167b9",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/requested_activation/MNM_WORLD_ACK_COMPARE",
+          "equals": "2"
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/world_ack_comparison/arms/previous/updates",
+          "equals": 172
+        },
+        {
+          "pointer": "/world_ack_comparison/arms/optimized/updates",
+          "equals": 168
+        }
+      ]
+    },
+    {
+      "id": "WACKIDX.combined-20261127",
+      "kind": "native_integration",
+      "scope": "Combined tree retains the exact captured host and reproduces the ordered snapshot controls and live timing from retained raw observations. The two public-launcher path changes are outside the measured harness.",
+      "record": "research/runtime/world-ack-source-index-combined-20261127.json",
+      "sha256": "4539bff26c9bb4bfcb070d9f53c7ede664be09a9940a920a4b9a23b9f4b8b685",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/checks_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/live_measurements_reproduced",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WACKIDX.combined-resumed-20261127",
+      "kind": "native_integration",
+      "scope": "Checked retained host and raw timing on the resumed-route base, including the inactive optional stage in the original timing harness.",
+      "record": "research/runtime/world-ack-source-index-combined-resumed-20261127.json",
+      "sha256": "c6edd01bced811f282df72cfd11534c57450e5246566e8a50279129273cb9cd7",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/checks_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/live_measurements_reproduced",
+          "equals": true
+        },
+        {
+          "pointer": "/resumed_route_disabled",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "WMOVE.ordinary-resumed-delivery-20261127",
       "kind": "live_observation",
@@ -475343,6 +475523,24 @@
   ],
   "scenarios": [
     {
+      "id": "rendering.world-ack-source-index-saved-route",
+      "level": "live_observation",
+      "scope": "Same-process pointer-map and source-index selection on a fixed No-CD saved campaign.",
+      "behaviors": [
+        "HOST.world-ack-source-index"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WACKIDX.confirm-20261127",
+        "WACKIDX.combined-20261127",
+        "WACKIDX.combined-resumed-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-resumed-delivery",
       "level": "live_observation",
       "scope": "Private original No-CD campaign using a five-expansion scheduler fixture in its byte-verified staged executable. A selected Crocodile accepts a Move, original work confirms the exhausted native prefix and the same cached request consumes a completed native route after resumption. Exact two-build replay, caller debits, byte copy and movement.",
@@ -504827,8 +505025,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f4602c733e3063ae988010f22aa85fde188e0856753a3e6ec53dc00cb82179a5.json",
-    "sha256": "f4602c733e3063ae988010f22aa85fde188e0856753a3e6ec53dc00cb82179a5"
+    "path": "research/runtime/coverage/source-index-f7550dd8ea1e1d91b087adb43208b318548df5fe862aae5d976ecc7258c7e597.json",
+    "sha256": "f7550dd8ea1e1d91b087adb43208b318548df5fe862aae5d976ecc7258c7e597"
   },
   "evidence_applicability": [
     {
@@ -504873,7 +505071,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ecc8f4c15b5d2f4f73d38d751546cfaa391c385ac880fbde8eb22385bf8bf441.json",
-    "sha256": "ecc8f4c15b5d2f4f73d38d751546cfaa391c385ac880fbde8eb22385bf8bf441"
+    "path": "research/runtime/coverage/evidence-dependencies-426ffe56ba85be7a599983d01944d5ad477e8809f4742cd3d343b1d483a9106b.json",
+    "sha256": "426ffe56ba85be7a599983d01944d5ad477e8809f4742cd3d343b1d483a9106b"
   }
 }

@@ -1,7 +1,7 @@
 #pragma once
 #include "canvas_producers.hpp"
 namespace mnm::legacy {
-enum class WorldBatchSourcePolicy { canonicalV3, ownedV5 };
+enum class WorldBatchSourcePolicy { canonicalV3, ownedV5, indexedV5 };
 struct WorldRasterBatch {
   std::array<std::uint32_t, 16> header;
   std::vector<std::array<std::uint32_t, 4>> descriptors;

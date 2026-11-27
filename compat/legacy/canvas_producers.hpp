@@ -11,6 +11,8 @@ struct CanvasProducer {
   std::array<std::uint32_t, 24> fields;
   std::vector<std::uint8_t> payload;
   std::shared_ptr<const std::vector<std::uint8_t>> ownedPayload = {};
+  // Packet-local definition checked by the owned World decoder.
+  unsigned sourceSequence = 0;
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {

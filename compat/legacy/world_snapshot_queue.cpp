@@ -16,7 +16,7 @@ CanvasProducer closing(const std::array<std::uint8_t,192>& bytes,unsigned offset
 WorldSnapshotQueue::WorldSnapshotQueue(WorldContinuousChannel& channel,bool retainWire,bool trace,AckMode ackMode)
  :channel_(channel),retainWire_(retainWire),trace_(trace),ackMode_(ackMode){
  if(!channel.snapshot())throw std::invalid_argument("Snapshot queue requires explicit owned delivery");
- if(ackMode_==AckMode::Compare)ackTimings_.reserve(4096);
+ if(ackMode_!=AckMode::Normal)ackTimings_.reserve(4096);
  owner_=std::thread([this]{capture();});
 }
 WorldSnapshotQueue::~WorldSnapshotQueue(){stop();}
@@ -93,7 +93,7 @@ void WorldSnapshotQueue::capture(){
     {std::lock_guard<std::mutex> lock(mutex_);++state_.sourceChunks;state_.sourceRecords+=records;source_.reset();}
     active=false;continue;
    }
-   const bool compareAck=ackMode_==AckMode::Compare;
+   const bool compareAck=ackMode_!=AckMode::Normal;
    const auto acquireStart=compareAck?Clock::now():Clock::time_point{};
    if(!channel_.poll(block)){
     std::unique_lock<std::mutex> lock(mutex_);progress_.wait_for(lock,std::chrono::milliseconds(1));continue;
@@ -108,13 +108,16 @@ void WorldSnapshotQueue::capture(){
    if(trace_)snapshot.acquiredAt=Clock::now();
    const auto g=block.generation;
    // Cover both paths in each eight-generation block and vary their order.
-   const bool optimized=!compareAck || (((g>>2)^(g>>3)^(g>>5))&1);
+   const bool selected=((g>>2)^(g>>3)^(g>>5))&1;
+   const bool optimized=ackMode_!=AckMode::Compare || selected;
+   const bool indexSourceChecksums=ackMode_==AckMode::Normal ||
+       (ackMode_==AckMode::CompareSourceChecksums && selected);
    auto start=Clock::now();
    auto stream=optimized?decodeOwnedWorldSources(block.source,mnm_ack_word(block.request.data(),6))
                         :decodeCanvasProducers(block.source,false);
    snapshot.decodeMs=ms(start);
    start=Clock::now();
-   snapshot.handoff=optimized?prepareOwnedRollingHandoff(std::move(stream),block.request)
+   snapshot.handoff=optimized?prepareOwnedRollingHandoff(std::move(stream),block.request,indexSourceChecksums)
                              :prepareRollingHandoff(stream,0,block.request,1,0,WorldBatchSourcePolicy::ownedV5,false);
    snapshot.prepareMs=ms(start);
    const auto publishStart=compareAck?Clock::now():Clock::time_point{};
@@ -125,7 +128,7 @@ void WorldSnapshotQueue::capture(){
    {
     std::lock_guard<std::mutex> lock(mutex_);++state_.accepted;
     if(compareAck && ackTimings_.size()<4096)
-     ackTimings_.push_back({g,optimized,acquireMs,snapshot.decodeMs,snapshot.prepareMs,publishMs});
+     ackTimings_.push_back({g,selected,acquireMs,snapshot.decodeMs,snapshot.prepareMs,publishMs});
    }
    std::array<std::uint8_t,192> actual{};start=Clock::now();
    while(!channel_.returnRecords(block.generation,block.source,actual)){

@@ -24,7 +24,18 @@ void compareIngestion(const std::vector<unsigned char>& source,
      request, 1, 0, WorldBatchSourcePolicy::ownedV5, false);
  auto decoded = decodeOwnedWorldSources(source, get(request.data(), 6));
  const auto* storage = decoded.operations.data();
+ const auto previous = prepareOwnedRollingHandoff(CanvasProducerStream(decoded), request, false);
+ unsigned indexedRasters = 0;
+ for (const auto& record : decoded.operations) {
+  if (record.fields[2] != 9 || !record.sourceSequence) continue;
+  const auto& definition = decoded.operations.at(record.sourceSequence - 1);
+  assert(record.sourceSequence < record.fields[1]);
+  assert(definition.fields[2] == 25 && record.ownedPayload == definition.ownedPayload);
+  ++indexedRasters;
+ }
+ assert(indexedRasters);
  const auto candidate = prepareOwnedRollingHandoff(std::move(decoded), request);
+ assert(candidate.batch.descriptors == previous.batch.descriptors);
  assert(candidate.stream.operations.data() == storage);
  assert(candidate.batch.header == reference.batch.header);
  assert(candidate.batch.descriptors == reference.batch.descriptors);
@@ -35,6 +46,13 @@ void compareIngestion(const std::vector<unsigned char>& source,
   assert(candidate.stream.operations[i].fields == reference.stream.operations[i].fields);
   assert(candidate.stream.operations[i].bytes() == reference.stream.operations[i].bytes());
  }
+
+ auto badDescriptor = request;
+ badDescriptor.at(64 + 12) ^= 1;
+ put(badDescriptor.data(), 12, worldBatchHash({badDescriptor.begin() + 64, badDescriptor.end()}));
+ for (bool indexed : {false, true})
+  refuses([&]{prepareOwnedRollingHandoff(decodeOwnedWorldSources(source, get(request.data(), 6)),
+                                         badDescriptor, indexed);});
 
  std::size_t referenceOffset = 0, ordinarySequence = 0;
  for (std::size_t at = 64; at < source.size(); at += get(source.data() + at, 0)) {
@@ -56,6 +74,23 @@ void compareIngestion(const std::vector<unsigned char>& source,
  malformed = source;
  malformed.resize(malformed.size() - 1);
  refuses([&]{decodeOwnedWorldSources(malformed, get(request.data(), 6));});
+}
+void benchmarkSourceIndex(const std::vector<unsigned char>& source,
+                          const std::vector<unsigned char>& request) {
+ std::array<std::vector<double>,2> timings;
+ for (unsigned i=0;i<136;++i) {
+  const bool indexed = (i ^ (i >> 1)) & 1;
+  auto decoded = decodeOwnedWorldSources(source, get(request.data(), 6));
+  const auto start = Clock::now();
+  const auto handoff = prepareOwnedRollingHandoff(std::move(decoded), request, indexed);
+  const auto elapsed = std::chrono::duration<double,std::milli>(Clock::now() - start).count();
+  assert(handoff.batch.descriptors.size() == get(request.data(), 14));
+  if (i >= 8) timings[indexed].push_back(elapsed);
+ }
+ for (auto& samples : timings) std::sort(samples.begin(), samples.end());
+ std::cout << "{\"samples_per_arm\":" << timings[0].size()
+           << ",\"previous_p50_ms\":" << timings[0][timings[0].size()/2]
+           << ",\"indexed_p50_ms\":" << timings[1][timings[1].size()/2] << "}\n";
 }
 struct Peer {
  QFile file;unsigned char* map;std::vector<unsigned char> source,request;unsigned closes=0,oracle=0;
@@ -90,7 +125,11 @@ struct Peer {
 };
 }
 int main(int argc,char** argv){
- QCoreApplication app(argc,argv);assert(argc==3);auto source=read(argv[1]),request=read(argv[2]);QTemporaryDir temp;assert(temp.isValid());
+ QCoreApplication app(argc,argv);
+ assert(argc==3 || (argc==4 && std::strcmp(argv[3],"--benchmark-source-index")==0));
+ auto source=read(argv[1]),request=read(argv[2]);
+ if(argc==4){benchmarkSourceIndex(source,request);return 0;}
+ QTemporaryDir temp;assert(temp.isValid());
  compareIngestion(source, request);
  {
   auto path=temp.filePath("owned");WorldContinuousChannel::create(path,0x100000007ULL,0,true,true);WorldContinuousChannel channel(path);assert(channel.snapshot()&&channel.resident());Peer peer(path,source,request);WorldSnapshotQueue q(channel,true,true);

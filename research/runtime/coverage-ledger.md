@@ -34275,3 +34275,14 @@ remain open.
 [Default-launch temple replay](hold-rollout-crossing-20261127.json) ·
 [Startup deadline refusal](hold-rollout-live-20261127.json) ·
 [Matched timing](hold-budget-entry-comparison-20261127.json).
+
+### Source-indexed World acknowledgement validation (2026-11-27)
+
+`HOST.world-ack-source-index` carries the checked source definition number
+from owned World decoding into descriptor validation. Both native paths match
+the retained original first World's ordered records and descriptors and refuse
+an altered source digest. In the completed twelve-actor saved battle, mean
+handoff elapsed falls from 7.63 to 6.55 ms and mean ACK elapsed from 17.45 to
+17.02 ms. Pre-pacer p95 rises from 192.39 to 194.71 ms during heavy workstation
+load. Two incomplete runs remain available. The result supports the scoped
+validation optimization. [Implementation and measurements](world-reply-wake.md#source-indexed-checksum-validation-2026-11-27)

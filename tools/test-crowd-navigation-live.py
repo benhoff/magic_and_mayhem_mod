@@ -179,7 +179,8 @@ def main():
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
-    p.add_argument('--world-ack-compare',action='store_true',help='Compare native acknowledgement paths')
+    p.add_argument('--world-ack-compare', nargs='?', const='ingestion',
+                   choices=('ingestion', 'source-index'), help='Compare native acknowledgement paths')
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
                    choices=('compare','reverse','poll-load','sleep-load'),
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
@@ -340,7 +341,7 @@ def main():
                       'compat/legacy/world_rolling_handoff.cpp','compat/legacy/world_rolling_handoff.hpp',
                       'compat/legacy/canvas_producers.cpp','compat/legacy/canvas_producers.hpp',
                       'compat/legacy/world_continuous.cpp','compat/legacy/world_raster_batch.cpp',
-                      'compat/legacy/world_rolling_packet.cpp','apps/qt-shell/native_render_worker.cpp',
+                      'compat/legacy/world_raster_batch.hpp','compat/legacy/world_rolling_packet.cpp','apps/qt-shell/native_render_worker.cpp',
                       'apps/qt-shell/resident_world_session.cpp','apps/qt-shell/resident_world_session.hpp'))
     if a.pacer_deadline:
         paths.update(('tools/pacer_deadline.py','tools/menu-game-runner.py','tools/world-queue-controller.py',
@@ -435,7 +436,8 @@ def main():
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.minimap_batch_control:activation['MNM_MINIMAP_BATCH_STORES']='compare'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
-        if a.world_ack_compare:activation['MNM_WORLD_ACK_COMPARE']='1'
+        if a.world_ack_compare:
+            activation['MNM_WORLD_ACK_COMPARE']='2' if a.world_ack_compare=='source-index' else '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
