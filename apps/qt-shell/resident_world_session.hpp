@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QJsonArray>
 #include <optional>
 #include <future>
 class GlViewport;
@@ -48,6 +49,7 @@ public:
         return {s.accepted,s.returned,s.outstanding,s.ready,p.submitted,p.produced,p.taken,p.outstanding};
     }
     void saveReport(const QString&);
+    QJsonArray ackTimingReport() const;
 private:
     static bool productionRetired(bool asynchronous,std::uint64_t completed,const mnm::render::GpuProductionQueue::Stats& p){
         return !asynchronous || (p.error.empty() && p.submitted==completed && p.produced==completed && p.taken==completed && !p.outstanding);

@@ -5,6 +5,7 @@
 #include "resident_profile_capture.hpp"
 #include "gl_viewport.hpp"
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QSaveFile>
 #include <QFileInfo>
 #include <QDir>
@@ -53,7 +54,11 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         throw std::invalid_argument("Async World requires independent retained images and a dedicated platform target; stage capture profiling is separate");
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
-    if(independent_)snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_);
+    if(independent_){
+        const auto ackMode=qEnvironmentVariableIntValue("MNM_WORLD_ACK_COMPARE")==1
+            ?WorldSnapshotQueue::AckMode::Compare:WorldSnapshotQueue::AckMode::Normal;
+        snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode);
+    }
 }
 void ResidentWorldSession::collectGpuTimings(){
     if(!stageProfile_ || !renderer_)return;
@@ -423,5 +428,17 @@ void ResidentWorldSession::queueReport(const QString& path){
 }
 void ResidentWorldSession::saveReport(const QString& path){
     if(reportWork_.valid())reportWork_.get();
-    latestReport_.reset();publishReport(path,QJsonDocument(report()).toJson());
+    latestReport_.reset();
+    auto result=report();
+    const auto rows=ackTimingReport();
+    if(!rows.isEmpty())result["world_ack_comparison"]=rows;
+    publishReport(path,QJsonDocument(result).toJson());
+}
+QJsonArray ResidentWorldSession::ackTimingReport() const{
+    QJsonArray rows;
+    if(snapshotQueue_)
+        for(const auto& sample:snapshotQueue_->ackTimings())
+            rows.append(QJsonArray{double(sample.generation),sample.optimized,sample.acquireMs,
+                                   sample.decodeMs,sample.prepareMs,sample.publishMs});
+    return rows;
 }

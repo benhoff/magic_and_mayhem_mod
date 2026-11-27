@@ -1,12 +1,12 @@
 #include "world_rolling_handoff.hpp"
 #include <algorithm>
 namespace mnm::legacy {
-RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream,
+static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
                                      std::size_t cursor,
                                      const std::vector<std::uint8_t> &request,
                                      unsigned ordinal, unsigned priorRasters,
                                      WorldBatchSourcePolicy policy,
-                                     bool encode) {
+                                     bool encode, std::vector<CanvasProducer> *ownedOperations) {
   if (stream.version != 3 || ordinal < 1 || ordinal > 32 ||
       cursor >= stream.operations.size())
     throw std::invalid_argument(
@@ -34,11 +34,12 @@ RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream,
       else if (r[2] != 4 && r[2] != 25 && !(policy==WorldBatchSourcePolicy::ownedV5 && (r[2]==14 || r[2]==26) && r[3]==entry->fields[3]))
         throw std::invalid_argument("Rolling handoff unexpected World writer");
     }
-    operations.push_back(c);
-    // Preserve original checkpoint identity independently of packet-local
-    // order.
-    if (r[2] == 10)
-      operations.back().fields[16] = r[1];
+    if (!ownedOperations) {
+      operations.push_back(c);
+      // Preserve original checkpoint identity independently of packet-local order.
+      if (r[2] == 10)
+        operations.back().fields[16] = r[1];
+    }
   }
   // Finite captures name four-digit oracle files. Owned V5 checkpoints have
   // no such files: their identifiers count checkpoints within this bounded
@@ -67,6 +68,12 @@ RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream,
   checkpoint.fields[16] = checkpoint.fields[1];
   result.checkpointSequence = checkpoint.fields[1];
   result.checkpointOracle = checkpoint.fields[14];
+  if (ownedOperations) {
+    operations = std::move(*ownedOperations);
+    for (auto &record : operations)
+      if (record.fields[2] == 10)
+        record.fields[16] = record.fields[1];
+  }
   operations.push_back(checkpoint);
   CanvasProducer returned{};
   returned.fields = checkpoint.fields;
@@ -88,6 +95,16 @@ RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream,
     validateRollingQueue(result.stream);
   }
   return result;
+}
+RollingHandoff prepareRollingHandoff(const CanvasProducerStream &stream, std::size_t cursor,
+                                     const std::vector<std::uint8_t> &request, unsigned ordinal,
+                                     unsigned priorRasters, WorldBatchSourcePolicy policy, bool encode) {
+  return prepareHandoff(stream, cursor, request, ordinal, priorRasters, policy, encode, nullptr);
+}
+RollingHandoff prepareOwnedRollingHandoff(CanvasProducerStream &&stream,
+                                         const std::vector<std::uint8_t> &request) {
+  return prepareHandoff(stream, 0, request, 1, 0, WorldBatchSourcePolicy::ownedV5, false,
+                        &stream.operations);
 }
 std::vector<std::uint8_t>
 rollingHandoffReply(const RollingHandoff &handoff,

@@ -108,7 +108,10 @@ std::shared_ptr<const assets::SpriteFrame> CanvasFrameCache::frame(const CanvasP
   stats_.bytes += bytes; stats_.frames = entries_.size();
   return decoded;
 }
-void appendCanvasProducers(CanvasProducerStream &result,const std::vector<std::uint8_t> &b, bool complete) {
+template<bool ownedWorld>
+static void appendCanvasProducersImpl(CanvasProducerStream &result,
+                                      const std::vector<std::uint8_t> &b,
+                                      bool complete, unsigned recordHint) {
   if (b.size()<64)throw std::invalid_argument("Invalid producer envelope");
   const bool sessionInput=!std::memcmp(b.data(),"MNMPRO05",8);
   const bool wholeUpdate=!std::memcmp(b.data(),MNM_PRODUCER_V4_MAGIC,8);
@@ -132,14 +135,34 @@ void appendCanvasProducers(CanvasProducerStream &result,const std::vector<std::u
   if(result.queues && result.queues!=word(b,24))throw std::invalid_argument("Producer append changed queue envelope");
   result.queues=word(b,24);
   unsigned entered = 0, returned = 0,ended=0;
-  for(const auto& c:result.operations){if(c.fields[2]==11)++entered;if(c.fields[2]==12)++returned;if(c.fields[2]==27)++ended;}
+  std::size_t sourceCount = result.ownedPayloads.size();
+  if constexpr (ownedWorld) {
+    if (result.version != 3)
+      throw std::invalid_argument("Owned World requires a V3 producer envelope");
+    if (recordHint <= (b.size() - 64) / 96 && recordHint <= MNM_PRODUCER_V3_MAX_RECORDS - 2)
+      result.operations.reserve(recordHint + 2);
+  } else {
+    for(const auto& c:result.operations){if(c.fields[2]==11)++entered;if(c.fields[2]==12)++returned;if(c.fields[2]==27)++ended;}
+  }
+  const auto recordLimit = word(b, 20);
   for (std::size_t at = 64; at < b.size();) {
     if(ended)throw std::invalid_argument("Producer data after update closure");
     CanvasProducer c;
-    for (unsigned k = 0; k < 24; ++k)
-      c.fields[k] = word(b, at + k * 4);
+    if constexpr (ownedWorld) {
+      if (b.size() - at < 96)
+        throw std::invalid_argument("Truncated producer input");
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+      std::memcpy(c.fields.data(), b.data() + at, 96);
+#else
+      for (unsigned k = 0; k < 24; ++k)
+        c.fields[k] = word(b, at + k * 4);
+#endif
+    } else {
+      for (unsigned k = 0; k < 24; ++k)
+        c.fields[k] = word(b, at + k * 4);
+    }
     auto &r = c.fields;
-    if (result.operations.size() >= word(b, 20) ||
+    if (result.operations.size() >= recordLimit ||
         r[18] > byteBudget - 96 || r[0] != 96 + r[18] ||
         r[0] > b.size() - at || r[1] != result.operations.size() + 1 ||
         r[2] < 1 || r[2] > (wholeUpdate?27u:extendedWorld ? 26u : ownedMinimap ? 24u : 23u) || (r[2]==24 && !ownedMinimap && !extendedWorld) ||
@@ -148,21 +171,36 @@ void appendCanvasProducers(CanvasProducerStream &result,const std::vector<std::u
     c.payload.assign(b.begin() + at + 96, b.begin() + at + r[0]);
     const auto wireSize = r[0];
     if (extendedWorld && (r[2]==8 || r[2]==9) && r[4]) {
-      const auto found=result.ownedPayloads.find(r[4]);
-      if (r[18] || found==result.ownedPayloads.end() || found->second.fields[14]!=r[2] ||
-          found->second.fields[17]!=r[17] || found->second.fields[19]!=r[19] || found->second.fields[20]!=r[20])
+      const CanvasProducer *source = nullptr;
+      if constexpr (ownedWorld) {
+        // Sequence numbers have already been checked against the record index.
+        if (r[4] <= result.operations.size()) {
+          const auto &definition = result.operations[r[4] - 1];
+          if (definition.fields[2] == MNM_PRODUCER_PAYLOAD_SOURCE)
+            source = &definition;
+        }
+      } else {
+        const auto found = result.ownedPayloads.find(r[4]);
+        if (found != result.ownedPayloads.end())
+          source = &found->second;
+      }
+      if (r[18] || !source || source->fields[14]!=r[2] ||
+          source->fields[17]!=r[17] || source->fields[19]!=r[19] || source->fields[20]!=r[20])
         throw std::invalid_argument("Invalid producer owned-source reference");
-      c.ownedPayload=found->second.ownedPayload;r[4]=0;r[18]=c.bytes().size();r[0]=96+r[18];
+      c.ownedPayload=source->ownedPayload;r[4]=0;r[18]=c.bytes().size();r[0]=96+r[18];
     }
     if (r[2]==MNM_PRODUCER_PAYLOAD_SOURCE) {
       if (!extendedWorld || (r[14]!=8 && r[14]!=9) || r[19]<40 || r[19]>1048576 ||
           r[18]!=r[19]+r[20] || word(c.bytes(),0)!=r[19] || word(c.bytes(),28) ||
           (r[14]==8 ? r[20]!=272 : r[17]>1 || !mnm_world_effect_source(r[17],word(c.bytes(),8),r[20])) ||
-          result.ownedPayloads.size()>=((sessionInput||wholeUpdate)?MNM_PRODUCER_V4_SOURCES:MNM_PRODUCER_V3_SOURCES) ||
+          sourceCount>=((sessionInput||wholeUpdate)?MNM_PRODUCER_V4_SOURCES:MNM_PRODUCER_V3_SOURCES) ||
           c.bytes().size()>MNM_PRODUCER_V3_SOURCE_BYTES-result.ownedPayloadBytes)
         throw std::invalid_argument("Invalid producer owned-source definition");
       c.ownedPayload=std::make_shared<const std::vector<std::uint8_t>>(std::move(c.payload));
-      result.ownedPayloadBytes+=c.bytes().size();result.ownedPayloads.emplace(r[1],c);
+      result.ownedPayloadBytes += c.bytes().size();
+      ++sourceCount;
+      if constexpr (!ownedWorld)
+        result.ownedPayloads.emplace(r[1],c);
     } else if (r[2] == 8 || r[2] == 9) {
       if (r[19] < 40 || r[19] > 1048576 || r[18] != r[19] + r[20] ||
           word(c.bytes(), 0) != r[19] || word(c.bytes(), 28))
@@ -231,6 +269,14 @@ void appendCanvasProducers(CanvasProducerStream &result,const std::vector<std::u
   if (complete && (entered != result.queues || returned != result.queues ||
       result.operations.empty() || result.operations.back().fields[2] != (wholeUpdate?MNM_PRODUCER_UPDATE_END:12u) || (wholeUpdate&&!ended)))
     throw std::invalid_argument("Incomplete producer queue prefix");
+}
+void appendCanvasProducers(CanvasProducerStream &result, const std::vector<std::uint8_t> &bytes, bool complete) {
+  appendCanvasProducersImpl<false>(result, bytes, complete, 0);
+}
+CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &bytes, unsigned recordHint) {
+  CanvasProducerStream result{0,{}};
+  appendCanvasProducersImpl<true>(result, bytes, false, recordHint);
+  return result;
 }
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &b,bool complete){
  CanvasProducerStream result{0,{}};appendCanvasProducers(result,b,complete);return result;

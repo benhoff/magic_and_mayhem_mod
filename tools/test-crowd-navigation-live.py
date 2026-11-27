@@ -179,6 +179,7 @@ def main():
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
+    p.add_argument('--world-ack-compare',action='store_true',help='Compare native acknowledgement paths')
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
                    choices=('compare','reverse','poll-load','sleep-load'),
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
@@ -202,6 +203,8 @@ def main():
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
     if a.world_state_load and (not (a.world_state_control or a.world_validation_cache_control) or a.seed_save is not None or a.controller_fixture):
         p.error('Caller-state load uses the retained dense save without an ordinary input route')
+    if a.world_ack_compare and (a.world_queue_probe!=1 or not a.profile_stages or not a.controller_fixture or a.reply_wake):
+        p.error('ACK comparison requires signalled coarse World timings and a saved route')
     if a.world_queue_probe == 4 and (not a.profile_stages or not (a.controller_fixture or a.world_state_load)):
         p.error('Sampled World spans require call stages and a verified route fixture')
     terrain_controls={
@@ -314,6 +317,15 @@ def main():
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
                       'runtime/scene/world_reply_wake.h','protocols/include/mnm/world_reply_wake_v1.h'))
+    if a.world_ack_compare:
+        paths.update(('tools/world_ack_timing.py','tools/world-queue-controller.py',
+                      'tools/navigation_baseline.py','tools/navigation_performance.py',
+                      'compat/legacy/world_snapshot_queue.cpp','compat/legacy/world_snapshot_queue.hpp',
+                      'compat/legacy/world_rolling_handoff.cpp','compat/legacy/world_rolling_handoff.hpp',
+                      'compat/legacy/canvas_producers.cpp','compat/legacy/canvas_producers.hpp',
+                      'compat/legacy/world_continuous.cpp','compat/legacy/world_raster_batch.cpp',
+                      'compat/legacy/world_rolling_packet.cpp','apps/qt-shell/native_render_worker.cpp',
+                      'apps/qt-shell/resident_world_session.cpp','apps/qt-shell/resident_world_session.hpp'))
     if a.pacer_deadline:
         paths.update(('tools/pacer_deadline.py','tools/menu-game-runner.py','tools/world-queue-controller.py',
                       'runtime/render/pacer_yield.h','runtime/render/pacer_deadline.h',
@@ -406,6 +418,7 @@ def main():
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
+        if a.world_ack_compare:activation['MNM_WORLD_ACK_COMPARE']='1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -775,6 +788,14 @@ raise SystemExit(owned.main())
                 if trace.mode!=a.world_queue_probe:raise ValueError('Queue probe mode differs')
                 report['world_queue_probe']=timing_summary(trace) if trace.mode!=2 else dict(
                     generation=trace.generation, rows=len(trace.rows), calls=len(trace.calls))
+                if a.world_ack_compare and report['success']:
+                    from navigation_fixture import load
+                    from world_ack_timing import compare
+                    terminal=json.loads((session/'resident-world-report.json').read_bytes())
+                    report['world_ack_comparison']=compare(
+                        decoded,trace,terminal,load(a.controller_fixture)['population'],
+                        diagnostic_close=report.get('controller_exit')==0
+                        and report.get('normal_close_request',{}).get('requested') is True)
                 if trace.mode==4 and report['success']:
                     from world_span_attribution import analyze
                     population=None if a.world_state_load else 12

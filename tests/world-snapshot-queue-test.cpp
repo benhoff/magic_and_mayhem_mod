@@ -18,6 +18,45 @@ void store(unsigned char* p,unsigned n){__atomic_store_n(reinterpret_cast<unsign
 template<class F> void wait(F f){auto start=Clock::now();while(!f()){assert(Clock::now()-start<std::chrono::seconds(10));std::this_thread::sleep_for(std::chrono::milliseconds(1));}}
 template<class F> void refuses(F f){bool caught=false;try{f();}catch(const std::exception&){caught=true;}assert(caught);}
 std::vector<unsigned char> read(const char* path){QFile f(QString::fromLocal8Bit(path));assert(f.open(QIODevice::ReadOnly));auto b=f.readAll();return {b.begin(),b.end()};}
+void compareIngestion(const std::vector<unsigned char>& source,
+                      const std::vector<unsigned char>& request) {
+ const auto reference = prepareRollingHandoff(decodeCanvasProducers(source, false), 0,
+     request, 1, 0, WorldBatchSourcePolicy::ownedV5, false);
+ auto decoded = decodeOwnedWorldSources(source, get(request.data(), 6));
+ const auto* storage = decoded.operations.data();
+ const auto candidate = prepareOwnedRollingHandoff(std::move(decoded), request);
+ assert(candidate.stream.operations.data() == storage);
+ assert(candidate.batch.header == reference.batch.header);
+ assert(candidate.batch.descriptors == reference.batch.descriptors);
+ assert(candidate.checkpointSequence == reference.checkpointSequence);
+ assert(candidate.checkpointOracle == reference.checkpointOracle);
+ assert(candidate.stream.operations.size() == reference.stream.operations.size());
+ for (std::size_t i = 0; i < candidate.stream.operations.size(); ++i) {
+  assert(candidate.stream.operations[i].fields == reference.stream.operations[i].fields);
+  assert(candidate.stream.operations[i].bytes() == reference.stream.operations[i].bytes());
+ }
+
+ std::size_t referenceOffset = 0, ordinarySequence = 0;
+ for (std::size_t at = 64; at < source.size(); at += get(source.data() + at, 0)) {
+  const auto* record = source.data() + at;
+  const auto type = get(record, 2);
+  if (type != 25 && !ordinarySequence) ordinarySequence = get(record, 1);
+  if ((type == 8 || type == 9) && get(record, 4)) {
+   referenceOffset = at;
+   break;
+  }
+ }
+ assert(referenceOffset && ordinarySequence);
+ auto malformed = source;
+ put(malformed.data() + referenceOffset, 4, unsigned(ordinarySequence));
+ refuses([&]{decodeCanvasProducers(malformed, false);});
+ refuses([&]{decodeOwnedWorldSources(malformed, get(request.data(), 6));});
+ put(malformed.data() + referenceOffset, 4, get(malformed.data() + referenceOffset, 1));
+ refuses([&]{decodeOwnedWorldSources(malformed, get(request.data(), 6));});
+ malformed = source;
+ malformed.resize(malformed.size() - 1);
+ refuses([&]{decodeOwnedWorldSources(malformed, get(request.data(), 6));});
+}
 struct Peer {
  QFile file;unsigned char* map;std::vector<unsigned char> source,request;unsigned closes=0,oracle=0;
  Peer(const QString& path,const std::vector<unsigned char>& s,const std::vector<unsigned char>& r):file(path),source(s),request(r){
@@ -52,6 +91,7 @@ struct Peer {
 }
 int main(int argc,char** argv){
  QCoreApplication app(argc,argv);assert(argc==3);auto source=read(argv[1]),request=read(argv[2]);QTemporaryDir temp;assert(temp.isValid());
+ compareIngestion(source, request);
  {
   auto path=temp.filePath("owned");WorldContinuousChannel::create(path,0x100000007ULL,0,true,true);WorldContinuousChannel channel(path);assert(channel.snapshot()&&channel.resident());Peer peer(path,source,request);WorldSnapshotQueue q(channel,true,true);
   peer.publish(1);peer.returned(1);wait([&]{return q.stats().returned==1;});peer.publish(2);peer.returned(2);wait([&]{return q.stats().returned==2;});
@@ -130,5 +170,5 @@ int main(int argc,char** argv){
  {
   auto path=temp.filePath("legacy");WorldContinuousChannel::create(path,11,0,true);WorldContinuousChannel channel(path);refuses([&]{WorldSnapshotQueue q(channel);});
  }
- std::cout<<"{\"source_records_before_world\":278528,\"source_ack_after_apply\":true,\"source_stop_joined\":true,\"owned_before_render\":2,\"backpressure\":true,\"source_overwrite_safe\":true,\"ordered_imports\":3,\"failure_cases\":16,\"stop_phases\":2,\"retained_wire_owned\":true,\"legacy_refused\":true,\"cancellation_joined\":true}\n";
+ std::cout<<"{\"ingestion_parity\":true,\"source_records_before_world\":278528,\"source_ack_after_apply\":true,\"source_stop_joined\":true,\"owned_before_render\":2,\"backpressure\":true,\"source_overwrite_safe\":true,\"ordered_imports\":3,\"failure_cases\":16,\"stop_phases\":2,\"retained_wire_owned\":true,\"legacy_refused\":true,\"cancellation_joined\":true}\n";
 }

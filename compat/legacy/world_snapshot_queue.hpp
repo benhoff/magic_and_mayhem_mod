@@ -36,7 +36,14 @@ public:
     std::uint64_t sourceChunks=0,sourceRecords=0;
     std::string error;
   };
-  explicit WorldSnapshotQueue(WorldContinuousChannel&,bool retainWire=false,bool trace=false);
+  enum class AckMode { Normal, Compare };
+  struct AckTiming {
+    std::uint64_t generation;
+    bool optimized;
+    double acquireMs,decodeMs,prepareMs,publishMs;
+  };
+  explicit WorldSnapshotQueue(WorldContinuousChannel&,bool retainWire=false,bool trace=false,
+                              AckMode ackMode=AckMode::Normal);
   ~WorldSnapshotQueue();
   WorldSnapshotQueue(const WorldSnapshotQueue&)=delete;
   bool take(OwnedWorldSnapshot&);
@@ -44,6 +51,7 @@ public:
   void appliedSource(std::uint64_t ordinal);
   void imported(std::uint64_t);
   Stats stats() const;
+  std::vector<AckTiming> ackTimings() const;
   void stop();
 private:
   friend struct WorldSnapshotQueueTestAccess; // authored post-verification host fixtures
@@ -51,6 +59,8 @@ private:
   WorldContinuousChannel& channel_;
   bool retainWire_=false;
   bool trace_=false;
+  AckMode ackMode_;
+  std::vector<AckTiming> ackTimings_;
   mutable std::mutex mutex_;
   std::condition_variable progress_;
   std::deque<OwnedWorldSnapshot> ready_;

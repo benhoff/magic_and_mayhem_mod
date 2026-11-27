@@ -241,6 +241,8 @@ void NativeRenderWorker::run(){
     auto save=[&]{
         world_->saveReport(reportPath_);
         QJsonObject report;{std::lock_guard<std::mutex> lock(mutex_);report=published_.report;report["frame_trace"]=frameTrace_.report();}
+        const auto acknowledgement=world_->ackTimingReport();
+        if(!acknowledgement.isEmpty())report["world_ack_comparison"]=acknowledgement;
         QSaveFile file(reportPath_);const auto bytes=QJsonDocument(report).toJson();
         if(!file.open(QIODevice::WriteOnly)||file.write(bytes)!=bytes.size()||!file.commit())throw std::runtime_error("Render owner report publication");
         // The resident session's teardown report has a narrower schema. Keep

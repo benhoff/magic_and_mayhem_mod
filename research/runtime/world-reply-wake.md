@@ -108,3 +108,62 @@ polling capture and `--reply-wake capture` for the signalled capture. The [queue
 apply to both captures. Build the optional native pixel target and use
 `tools/analyze-world-queue-probe.py` for each arm, then join them with the timing
 run using `tools/compare-world-reply-wake.py`.
+
+## Native ingestion before the acknowledgement (2026-11-27)
+
+The owned V5 snapshot path now decodes the single producer envelope directly
+into the records that the render owner will consume. Each packet-local
+source reference indexes an earlier record only after its sequence and
+definition type have been checked. The decoder reads each complete
+little-endian record header as one block and reserves bounded space using
+the request's record-count hint. It checks the actual record sequence and
+the request's count independently.
+
+The handoff moves the owned record vector into the validated stream and
+appends the same checkpoint and return records. Snapshot ownership, payload
+extents, descriptor and source checksums, observed AX, order and slot
+return checks still apply. The ACK is still published after those admission
+checks and before rendering. Source-only chunks and incremental producer
+streams keep the existing decoder and source map.
+
+The comparison interleaves the two ingestion paths in balanced
+eight-generation blocks in one saved battle. Host timestamps split successful
+slot acquisition, decoding, handoff preparation and reply publication.
+The engine clocks measure request-to-reply elapsed time and the full accepted
+update. Join the two traces by World generation. Time while the native owner
+is waiting for a request or for a free import credit lies outside the host
+acquisition timestamp. Reply publication includes writing the wake
+notification.
+
+The combined-source live test supplied 383 previous-path updates and
+380 optimized updates. The queue probe starts at World 48, so the analysis
+excludes the seven leading updates that precede it. The host imported all
+819 accepted snapshots in order before the harness closed its window.
+Values are milliseconds.
+
+| Timing | Previous | Optimized |
+| --- | ---: | ---: |
+| Native slot acquire, mean | 1.90 | 1.90 |
+| Native decode, mean | 2.51 | 1.36 |
+| Native handoff preparation, mean | 3.32 | 2.86 |
+| Native reply publication, mean | 0.05 | 0.06 |
+| Engine request-to-reply elapsed, mean | 8.71 | 7.33 |
+| Engine request-to-reply elapsed, p95 | 14.78 | 12.03 |
+| Engine elapsed before pacer, mean | 40.82 | 39.11 |
+| Engine elapsed before pacer, p95 | 70.69 | 66.98 |
+
+The earlier run on the same route measured 10.23 to 8.95 ms mean ACK elapsed,
+with pre-pacer mean near 50.5 ms in each arm. The ACK improvement repeated
+across both captures. The full-update timing varied between runs. Both
+reports preserve the host-window close and raw engine and host timestamps.
+[Combined timing](world-ack-combined-analysis-20261127.json)
+· [Earlier timing](world-ack-paired-analysis-20261127.json).
+
+The default-path capture produced one World archive after the original
+return. Against the retained baseline it matched 3,123 normalized rows,
+3,732 ordered raster payloads and the recorded caller AX and clip.
+Native CPU and software OpenGL replays matched all 480,000 RGB565 words.
+The native controls compared the two ingestion outputs and exercised
+queue limits, altered requests, refusal and legacy decoder paths.
+[Default replay](world-ack-default-replay-20261127.json)
+· [Native controls](world-ack-controls-20261127.json).

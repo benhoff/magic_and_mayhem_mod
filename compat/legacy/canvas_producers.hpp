@@ -22,6 +22,9 @@ struct CanvasProducerStream {
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true);
+// Single V3 envelope with packet-local source definitions. The result is
+// consumed as one handoff and does not build an incremental source map.
+CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint);
 struct CanvasFrameCacheLimits {
   std::size_t frames = 4096, bytes = 64 * 1024 * 1024;
 };

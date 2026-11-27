@@ -34030,3 +34030,17 @@ group Moves and both arrivals on every leg. The first fixed-wait repeat below
 crowd recovery throughput and matched navigation CPU cost remain open.
 
 [Production cadence evidence](navigation-performance.md#gameplay-cadence-with-the-production-ai-path)
+
+### Native World acknowledgement ingestion (2026-11-27)
+
+`HOST.world-ack-ingestion` resolves packet-local definitions by validated
+record index and moves the owned operation vector into the World handoff.
+The ACK still follows descriptor and source validation. Original return
+verification and native import preserve the existing sequence and credits.
+
+The combined saved-battle A/B run measured 8.71 to 7.33 ms mean
+request-to-ACK elapsed and 14.78 to 12.03 ms p95 on ARM64/FEX. The earlier
+capture measured 10.23 to 8.95 ms mean ACK time. The default-path opening
+World matched the retained draw payloads and caller state. Independent
+native CPU and software OpenGL replay matched every output word.
+[Method and evidence](world-reply-wake.md#native-ingestion-before-the-acknowledgement-2026-11-27)
