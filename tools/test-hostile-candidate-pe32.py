@@ -27,18 +27,23 @@ def main():
     parser.add_argument('--original-root', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--preparation', action='store_true',
+                        help='Compare the kind 6 preparation slot instead of candidate completion')
     args = parser.parse_args()
     output = args.output.resolve()
     if (output.exists() or not output.is_relative_to(ROOT / 'working')
             or (ROOT / args.report).exists()):
         parser.error('Use fresh owned output and report paths')
     register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
-    behavior = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
+    behavior_id = 'AI.live-hostile-preparation' if args.preparation else BEHAVIOR
+    behavior = next(b for b in register['behaviors'] if b['id'] == behavior_id)
     sources = {path: digest(ROOT / path) for path in sorted(required_sources(behavior))}
     report = dict(success=False, sources=sources, original_sha256=HASH, commands=[],
-                  claims=[dict(behavior=BEHAVIOR, scenarios={}, contract_sha256=behavior_contract(
+                  claims=[dict(behavior=behavior_id, scenarios={}, contract_sha256=behavior_contract(
                       behavior, {b['id']: b for b in register['builds']}))],
-                  scope='Isolated i386 candidate completion and fallback with supplied inference and allocator')
+                  scope=('Isolated i386 preparation and fallback with supplied special-cell, distress and memory group services'
+                         if args.preparation else
+                         'Isolated i386 candidate completion and fallback with supplied inference and allocator'))
     output.mkdir()
 
     def run(label, command):
@@ -68,13 +73,14 @@ def main():
             'extern const unsigned char original_bytes[];\n'
             'static const struct {unsigned address, offset, size;} original_sections[] = {\n'
             + sections + '\n};\n')
-        binary = output / 'candidate'
+        stage = 'preparation' if args.preparation else 'candidate'
+        binary = output / stage
         report['compiler'] = run('compiler', ['clang', '--version']).splitlines()[0]
         run('build', ['clang', '--target=i386-linux-gnu', '-std=c11', '-O2', '-Wall', '-Wextra',
                       '-Werror', '-Wno-unused-function', '-mno-sse', '-mno-mmx', '-ffreestanding',
                       '-fno-builtin', '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static',
                       '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000', '-I', output,
-                      'tests/hostile-candidate-pe32-test.c', output / 'original.S', '-o', binary])
+                      f'tests/hostile-{stage}-pe32-test.c', output / 'original.S', '-o', binary])
         report['binary_sha256'] = digest(binary)
         if platform.machine() == 'aarch64':
             log = output / 'guest.log'

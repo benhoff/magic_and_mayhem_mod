@@ -299,19 +299,27 @@ def authorize_enemy_task_selection(root, metadata, environment):
 
 
 def authorize_hostile_candidate(root, metadata, environment):
-    active = 'MNM_HOSTILE_CANDIDATE_ACTIVE'
-    result_key = 'MNM_HOSTILE_CANDIDATE_RESULT'
+    _authorize_hostile_stage(root, metadata, environment, 'MNM_HOSTILE_CANDIDATE', 'hostile-candidate.bin')
+
+
+def authorize_hostile_preparation(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment, 'MNM_HOSTILE_PREPARATION', 'hostile-preparation.bin')
+
+
+def _authorize_hostile_stage(root, metadata, environment, option, filename):
+    active = option + '_ACTIVE'
+    result_key = option + '_RESULT'
     environment.pop(active, None)
     environment.pop(result_key, None)
-    if (environment.get('MNM_HOSTILE_CANDIDATE') != '1'
+    if (environment.get(option) != '1'
             or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
             or not metadata.get('resident_world')
             or not metadata.get('native_render')
             or environment.get('MNM_NAV_PERFORMANCE_TRACE')):
         return
-    if environment.get('MNM_HOSTILE_CANDIDATE_OBSERVE') == '1':
-        result = root / 'hostile-candidate.bin'
+    if environment.get(option + '_OBSERVE') == '1':
+        result = root / filename
         if result.exists() or result.is_symlink():
-            raise ValueError('Stale hostile candidate result')
+            raise ValueError(f'Stale result for {option}')
         environment[result_key] = 'Z:' + str(result).replace('/', chr(92))
     environment[active] = '1'
