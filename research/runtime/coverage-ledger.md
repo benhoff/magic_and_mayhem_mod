@@ -34277,6 +34277,29 @@ floor and pending-route interruption and reload checks.
 
 [Matched selection-control observations](ordinary-selection-route-20261127.json).
 
+### Lower snapshot copy costs in automatic ordinary Move
+
+The automatic adapter copies the same wrapped World packet with unaligned
+SSE2 transfers. Both owners touch their mapped payload before the first Move.
+The 1,237,424-byte retained packet replay under i386 FEX measures median
+copy times of 397 and 79 microseconds for the
+prior and new paths. The copy check covers every length from zero through
+256 bytes across 16 skews and against inaccessible guard pages.
+
+The matched six-order second-save test confirms two native routes copied by
+the original caller. The return to (78,30,6) totals 3.492 ms for
+capture, reply wait and World recheck. The next leg to (74,25,4) totals
+1.934 ms. The final order uses original search after one deadline
+miss and the candidate remains active. Four orders reach matching sampled
+destinations from the same starting cells. The candidate measures
+14.922 updates/s over 853 updates and the original measures
+14.360 updates/s over 817 updates.
+
+Default-on still needs the 19 Hz cadence pass, live terminal delivery after a
+full first slice, and pending-route Stop and reload checks.
+
+[Copy benchmark and matched campaign](ordinary-route-latency-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

@@ -299,7 +299,8 @@ def main():
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
                       'tools/run-menu-observer.py','tools/run-qt-shell.sh','tools/build-menu-observer.py',
-                      'runtime/combat-observe/ordinary_route.h','runtime/combat-observe/live_adapter.h',
+                      'runtime/combat-observe/ordinary_route.h','runtime/combat-observe/ordinary_snapshot_copy.h',
+                      'runtime/combat-observe/live_adapter.h',
                       'runtime/combat-observe/menu_adapter.h','runtime/crowd-navigation/adapter.h',
                       'apps/live-movement-replay/ordinary_worker.cpp',
                       'protocols/include/mnm/ordinary_route_v1.h',

@@ -2,7 +2,7 @@
  * copy and markers. A declined request takes the same original CALL path. */
 #include "../../protocols/include/mnm/ordinary_route_v1.h"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
-#include "../scene/world_packet_equal.h"
+#include "ordinary_snapshot_copy.h"
 API int WIN QueryPerformanceCounter(void*);
 API int WIN QueryPerformanceFrequency(void*);
 
@@ -45,15 +45,10 @@ static void ordinary_miss(void){
     ordinary_add(OR_MISSES,1);
     if(++ordinary_missed>=MNM_OR_MISS_LIMIT)ordinary_retire();
 }
-static void ordinary_copy_bytes(void* output,const void* source,u32 bytes){
-    unsigned words=bytes/4;
-    __asm__ volatile("rep movsl":"+S"(source),"+D"(output),"+c"(words)::"memory");
-    copy(output,source,bytes%4);
-}
 static int ordinary_route_read(void* context,u32 address,void* output,u32 bytes){
     (void)context;
     if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
-    ordinary_copy_bytes(output,(void*)address,bytes);
+    mnm_ordinary_snapshot_copy(output,(void*)address,bytes);
     return 1;
 }
 static int ordinary_window_cells(unsigned address,u8* output,const unsigned* start,int compare){
@@ -69,8 +64,8 @@ static int ordinary_window_cells(unsigned address,u8* output,const unsigned* sta
             if(!mnm_world_packet_equal_sse2(source+left*12,output,first*12)||
                (tail&&!mnm_world_packet_equal_sse2(source,output+first*12,tail*12)))return 0;
         }else{
-            ordinary_copy_bytes(output,source+left*12,first*12);
-            if(tail)ordinary_copy_bytes(output+first*12,source,tail*12);
+            mnm_ordinary_snapshot_copy(output,source+left*12,first*12);
+            if(tail)mnm_ordinary_snapshot_copy(output+first*12,source,tail*12);
         }
         output+=side*12;
     }
@@ -498,6 +493,12 @@ static int ordinary_route_open(void){
     }
     n=GetEnvironmentVariableA("MNM_ORDINARY_ROUTE_LOG",path,sizeof(path));
     if(ordinary_auto()&&!n){
+        /* Fault the writable payload pages in before the first order. The
+         * worker still waits for a ticket and only the game writes this span. */
+        volatile u8* payload=(volatile u8*)ordinary_channel+MNM_OR_WORLD_OFFSET;
+        for(unsigned offset=0;offset<MNM_OR_WORLD_CAP;offset+=4096)
+            payload[offset]=payload[offset];
+        payload[MNM_OR_WORLD_CAP-1]=payload[MNM_OR_WORLD_CAP-1];
         ordinary_channel[OR_GAME_CLOCK]=ordinary_frequency;
         ordinary_channel[OR_GAME_STATUS]=OR_MAPPED;
         combat_live_ordinary_tracking=1;
