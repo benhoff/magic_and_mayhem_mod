@@ -197251,7 +197251,8 @@
         "CDR.search-fpu-controls-20261125",
         "CSL.live-20261125",
         "CDR.search-combined-controls-20261125",
-        "CSL.combined-live-20261125"
+        "CSL.combined-live-20261125",
+        "CDR.attack-recovery-controls-20261127"
       ],
       "status": {
         "understanding": "partial",
@@ -203159,6 +203160,48 @@
         "Grouped roots, other call sites, old-task filtering, candidate generation, installation and scheduler remain original.",
         "The guarded replay reached both Move goals once. Longer and repeated runs can miss arrival deadlines. Broader mixed gameplay and cadence qualification remain open.",
         "The repeat binds current selector use and implementation only. Current combined scenario and replacement milestones remain pending."
+      ]
+    },
+    {
+      "id": "NP.combat-attack-recovery",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Bounded V4 recovery of accepted Attack orders",
+      "scope": "An accepted automatic V4 group Attack by a supported living player ground creature can survive a zero result at the original phase-1 continuation (0x51a038 through 0x51a060 in nocd-40209ca7). The original continuation epilogue delays each fresh request by ten World updates. Recheck original owned World, accepted order, both generations, current hostility, placement and route state. When sight is lost, the original can retry its last known destination. The V4 standing-position planner still requires current sight. Stop deferring after three attempts for the same order. Revoke the failed V4 standing position for the next search. Retain the AI.route-continuation original mapping.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "runtime/combat-observe/decisions-README.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/route_adapter.h"
+      ],
+      "tests": [
+        "tests/combat-decision-abi.S",
+        "tests/combat-decision-install-test.c"
+      ],
+      "validation_dependencies": [
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/capture.h",
+        "tools/combat_approach_launch.py"
+      ],
+      "evidence": [
+        "CREC.phase1-native-replay-20261127",
+        "CREC.phase1-native-current-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The original live regression covers a type17 Crocodile in one eight-creature campaign group. Different terrain and creature profiles require their own replay evidence.",
+        "The bounded retry does not establish reachability of the observed target or validate large-group pacing."
       ]
     }
   ],
@@ -466507,6 +466550,95 @@
           "equals": 18
         }
       ]
+    },
+    {
+      "id": "CDR.attack-recovery-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-attack-recovery-controls-final-20261127.json",
+      "sha256": "c61b9c8b267fb694d4314f3343be695d5ffcf85fba580625d311c7392ae5bfbc",
+      "scope": "Fresh exact-source decision observer, supplied-service outcome, i386 success and failure branch ABI, installer byte guard and rollback controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CREC.phase1-native-replay-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-attack-recovery-witness-20261127.json",
+      "sha256": "02e6aa858432a929e159f6cda39233d0762677200ae17c9535f74f0a26c4b89e",
+      "scope": "Physical original-group Attack in the saved dispersed eight-attacker No-CD encounter. Observe a zero route result, same living hostile target, retained phase and original cooldown, and the next original request or reset.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/v4_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/bridge_sources_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CREC.phase1-native-current-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-attack-recovery-current-witness-20261127.json",
+      "sha256": "5a79f6d37d046714e0ea344992987ee453006555708b34029bf53be402b6e438",
+      "scope": "Fresh original campaign replay with the combined current RTS identity bridge, automatic V4, crowd navigation and completed Move holds. Same accepted Crocodile Attack retains the hostile target through three original route failures and observes the original reset after the cap.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/v4_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/bridge_sources_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -503786,7 +503918,8 @@
         "CDR.native-controls-20261125",
         "CDR.combined-controls-20261125",
         "CDR.search-fpu-controls-20261125",
-        "CDR.search-combined-controls-20261125"
+        "CDR.search-combined-controls-20261125",
+        "CDR.attack-recovery-controls-20261127"
       ]
     },
     {
@@ -505199,6 +505332,21 @@
         "CROWD.detail-post-queue-profile-20261127"
       ],
       "level": "live_observation"
+    },
+    {
+      "id": "combat.v4-attack-recovery",
+      "level": "live_observation",
+      "scope": "Physical original-group Attack in the saved dispersed eight-attacker No-CD encounter. Observe a zero route result, same living hostile target, retained phase and original cooldown, and the next original request or reset.",
+      "behaviors": [
+        "NP.combat-attack-recovery"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py"
+      ],
+      "evidence": [
+        "CREC.phase1-native-replay-20261127",
+        "CREC.phase1-native-current-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -507026,8 +507174,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e.json",
-    "sha256": "696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e"
+    "path": "research/runtime/coverage/source-index-cf8f01aa197134683130d04ae5acb56f24242573b230d443da76c9bb044ca8a8.json",
+    "sha256": "cf8f01aa197134683130d04ae5acb56f24242573b230d443da76c9bb044ca8a8"
   },
   "evidence_applicability": [
     {
@@ -507072,7 +507220,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602.json",
-    "sha256": "91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602"
+    "path": "research/runtime/coverage/evidence-dependencies-23e113e2bdcec2508d2aee26cea9c142d9a00362f89747894a597f4592f6365b.json",
+    "sha256": "23e113e2bdcec2508d2aee26cea9c142d9a00362f89747894a597f4592f6365b"
   }
 }

@@ -31,13 +31,20 @@ static int combat_trace_read(void* context,unsigned at,void* out,unsigned n){(vo
 #include "../runtime/combat-observe/decisions_adapter.h"
 void combat_decision_request_entry(void){}void combat_decision_request_leave(void){}
 void combat_decision_reset_entry(void){}void combat_decision_reset_leave(void){}
+void combat_decision_failure(void){}
+static void route_request(const unsigned* registers){(void)registers;}
+static int route_recover(const unsigned* registers){return registers[2]==7;}
+static const unsigned char failure_branch[]={0x0f,0x85,0x93,0x03,0,0};
+
 static const unsigned sites[]={0x51a038,0x51a03d,0x51a3fb,0x51a400};
 static const unsigned char original[4][5]={{0xe8,0x63,0x88,0xff,0xff},{0x33,0xc9,0x83,0xf8,2},{0xe8,0x30,7,0xff,0xff},{0xe9,0x6c,1,0,0}};
 static unsigned checks;
 #define CHECK(x) do{++checks;assert(x);}while(0)
 static void setup(unsigned fail){
     enabled=1;fail_mode=fail;protects=flushes=opens=writes=closes=0;protection=0x20;combat_decision_file=0;combat_decision_failed=0;
+    combat_decision_route_request=0;combat_decision_route_recover=0;
     for(unsigned i=0;i<4;++i)memcpy((void*)sites[i],original[i],5);
+    memcpy((void*)0x51a060,failure_branch,sizeof(failure_branch));
 }
 static void unchanged(void){for(unsigned i=0;i<4;++i)CHECK(!memcmp((void*)sites[i],original[i],5));}
 int main(void){
@@ -56,5 +63,25 @@ int main(void){
         if(failure==6)CHECK(combat_decision_failed&&protects==2);
         if(failure==7||failure==8)CHECK(protects==0);
     }
+    setup(0);enabled=0;
+    combat_decision_route_request=route_request;
+    CHECK(combat_decisions_open()&&*(u8*)0x51a038==0xe8&&opens==0);
+    CHECK(!memcmp((void*)0x51a060,failure_branch,sizeof(failure_branch)));
+    setup(0);enabled=0;
+    combat_decision_route_request=route_request;combat_decision_route_recover=route_recover;
+    CHECK(combat_decisions_open()&&opens==0);
+    CHECK(*(u8*)0x51a060==0xe9&&*(u8*)0x51a065==0x90&&
+          0x51a065+get((void*)0x51a061)==(unsigned)&combat_decision_failure);
+    unsigned registers[8]={0,0,7};
+    CHECK(combat_decision_recover(registers)&&GetLastError()==91);
+    registers[7]=1;CHECK(!combat_decision_recover(registers));
+    setup(0);
+    combat_decision_route_request=route_request;combat_decision_route_recover=route_recover;
+    *(u8*)0x51a065=1;
+    CHECK(!combat_decisions_open()&&protects==0&&opens==0);unchanged();
+    setup(5);
+    combat_decision_route_request=route_request;combat_decision_route_recover=route_recover;
+    CHECK(!combat_decisions_open());unchanged();
+    CHECK(!memcmp((void*)0x51a060,failure_branch,sizeof(failure_branch)));
     printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);return 0;
 }
