@@ -413,3 +413,62 @@ and no order recorded all seven arrivals. Some endpoint allocations returned
 `no_space`. This establishes cadence for the actual exploratory session.
 Qualification of a sustained seven-mover workload remains open.
 [Seven-mover replay and grading](navigation-closeout-seven-review-20261127.json)
+
+### Holds-on profile of an 18-creature battle (2026-11-27)
+
+The 18-creature temple-floor fixture ran with two active movers, full RTS
+diagnostic controls, destination spreading, idle yield and completed Move
+holds. The 50.068-second measurement recorded 922 advancing updates
+(**18.415 updates/s**) against the 19 updates/s target. It recorded all eight
+group Moves and both arrivals on each. The hold trace recorded 16 holds and
+14 later command releases. The original media verified before and after the
+normally closed run.
+[Live profile and input receipts](busy-battle-detail-20261127.json).
+
+| Engine span | Mean CPU ms/update |
+| --- | ---: |
+| Accepted update to first animation call | 2.90 |
+| Animation to World queue entry | 2.42 |
+| World queue call | 12.61 |
+| World queue return to pacer | 8.55 |
+| Pacer return to next accepted update | 0.21 |
+| **Total outside the pacer** | **26.68** |
+
+The table uses 901 complete update partitions after discarding the first 20.
+Of those, 234 (26.0%) took over 51 ms, and the accepted-update interval p95 was
+76.12 ms. The World queue and post-queue work accounted for 79% of the engine
+CPU outside the pacer. The World queue also had the largest wall-time increase
+between the on-time and late cohorts, at 12.21 ms per late update.
+
+Inside the marked window the World walk and callbacks averaged 10.51 ms of
+engine CPU. Packaging and checksums took 1.37 ms. The request-to-acknowledgment
+CPU span averaged 0.08 ms. The two callback sample rates estimated 5.96 and
+6.08 ms of elapsed time per World for terrain publishing. Each estimated
+roughly 3,700 terrain callbacks per World. The next optimization target is
+repeated source lookup and raster emission within that publishing interval.
+Time those steps separately on the same route, then compare a batching or
+reuse candidate against the current publisher with identical source bytes,
+draw order and caller state.
+
+The minimap call at `0x555990` averaged 3.03 ms engine CPU. The first
+conditional interface group averaged 2.95 ms. Both are secondary targets.
+Existing minimap terrain batching is active in the profile. Its remaining
+preparation, lock and overlay costs need their own breakdown before selecting
+a change. The navigation tick C-body p99 was 0.067 ms. This timing applies to the tick C body alone.
+
+On the separate retained 18-creature hillside route with seven selected
+movers, the holds-on capture recorded 17.295 updates/s and 35.02 ms mean
+engine CPU outside the pacer. The same two broad rendering spans accounted
+for about 79% of that CPU. The route admitted seven of eight attempted Moves
+and recorded zero complete seven-mover arrivals. The two routes and host
+builds differ. Use each for attribution within its own window.
+
+[Stage and deadline analysis](busy-battle-attribution-20261127.json) includes
+the exact host, route, probe and retained-input identities. The live capture
+uses the retained checksum-index Qt host and the PE32 sources at `961710657`.
+The combined decoder re-read the immutable v6 profile after the independent
+v13 animation diagnostic landed. Timing applies to this instrumented route.
+The two initial attempts stopped at the storage floor before gameplay.
+The completed run cloned the stopped, already-updated private Wine prefix.
+[First interruption](busy-battle-temple-18-20261127.json) ·
+[Second interruption](busy-battle-temple-retry-20261127.json).

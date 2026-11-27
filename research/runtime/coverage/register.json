@@ -197077,7 +197077,11 @@
         "CROWD.hold-budget-live-off-disk-20261127",
         "CROWD.hold-budget-live-off-final-20261127",
         "CROWD.hold-budget-live-on-disk-20261127",
-        "CROWD.hold-budget-live-on-repeat-20261127"
+        "CROWD.hold-budget-live-on-repeat-20261127",
+        "CROWD.busy-battle-detail-20261127",
+        "CROWD.busy-battle-attribution-20261127",
+        "CROWD.busy-battle-temple-18-20261127",
+        "CROWD.busy-battle-temple-retry-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -198311,7 +198315,9 @@
         "CROWD.held-blocker-timing-active-off-repeat-20261126",
         "CROWD.held-blocker-timing-active-on-repeat-20261126",
         "CROWD.held-blocker-timing-temple-20261126",
-        "CROWD.held-blocker-timing-review-20261126"
+        "CROWD.held-blocker-timing-review-20261126",
+        "CROWD.busy-battle-detail-20261127",
+        "CROWD.busy-battle-attribution-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -199488,7 +199494,9 @@
         "WSPAN.first-20261126",
         "WSPAN.followup-20261126",
         "WSPAN.final-20261126",
-        "WSPAN.minimap-producers-20261126"
+        "WSPAN.minimap-producers-20261126",
+        "CROWD.busy-battle-detail-20261127",
+        "CROWD.busy-battle-attribution-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -199936,7 +199944,9 @@
         "CROWD.hold-budget-live-on-repeat-20261127",
         "CROWD.hold-rollout-controls-20261127",
         "CROWD.hold-rollout-live-20261127",
-        "CROWD.hold-rollout-crossing-20261127"
+        "CROWD.hold-rollout-crossing-20261127",
+        "CROWD.busy-battle-detail-20261127",
+        "CROWD.busy-battle-attribution-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -464874,6 +464884,269 @@
         "tools/test-crowd-navigation-live.py": "tools/test-crowd-navigation-live.py",
         "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
       }
+    },
+    {
+      "id": "CROWD.busy-battle-temple-18-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/busy-battle-temple-18-20261127.json",
+      "scope": "Private saved 18-creature campaign profile stopped by the storage guard during startup. Original media verification passed.",
+      "sha256": "46b65e3a12151c3edc127a11a05d418e296428785e2d8fe708c3205e627e5b1f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.busy-battle-temple-retry-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/busy-battle-temple-retry-20261127.json",
+      "scope": "Private saved 18-creature campaign profile stopped by the storage guard during startup. Original media verification passed.",
+      "sha256": "e48bae26469d38cac4845a8a181a0f49cca38c0783162dba531d4524678e53ad",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.busy-battle-detail-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/busy-battle-detail-20261127.json",
+      "scope": "Exact 961710657 PE32 v6 sampled World profile with the retained checksum-index Qt host. Original 18-creature temple-floor route, two movers, held destinations, 922 advancing updates and unchanged originals. Instrumented workload scoped to the measured host and route.",
+      "sha256": "2a078b78f4be165df8cf2d85d0affee212cf4fff6c597a48844e833198991e20",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance_stages",
+          "equals": true
+        },
+        {
+          "pointer": "/measurement/minimum_endpoint_population",
+          "equals": 18
+        },
+        {
+          "pointer": "/measurement/ticks",
+          "equals": 922
+        },
+        {
+          "pointer": "/world_span_attribution/complete_post_updates",
+          "equals": 921
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/canvas-writers/raster_workspace.h": "runtime/canvas-writers/raster_workspace.h",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h": "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/drawing_region_input.h": "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/scene/canvas_producers.c": "runtime/scene/canvas_producers.c",
+        "runtime/scene/observer.c": "runtime/scene/observer.c",
+        "runtime/scene/world_continuous.c": "runtime/scene/world_continuous.c",
+        "runtime/scene/world_generic_state.h": "runtime/scene/world_generic_state.h",
+        "runtime/scene/world_packet_equal.h": "runtime/scene/world_packet_equal.h",
+        "runtime/scene/world_packet_palette_index.h": "runtime/scene/world_packet_palette_index.h",
+        "runtime/scene/world_palette_pack.h": "runtime/scene/world_palette_pack.h",
+        "runtime/scene/world_queue_probe.h": "runtime/scene/world_queue_probe.h",
+        "runtime/scene/world_terrain_sprite_copy.h": "runtime/scene/world_terrain_sprite_copy.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route-18-selection.json": "tests/fixtures/navigation-active-route-18-selection.json",
+        "tests/fixtures/navigation-active-route-18.json": "tests/fixtures/navigation-active-route-18.json",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-navigation-production.py": "tests/test-navigation-production.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/build-scene-observer.py": "tools/build-scene-observer.py",
+        "tools/campaign_input_admission.py": "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py": "tools/campaign_input_observation.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/navigation_production.py": "tools/navigation_production.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation-live.py": "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py",
+        "tools/world-queue-controller.py": "tools/world-queue-controller.py",
+        "tools/world_queue_probe.py": "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py": "tools/world_span_attribution.py"
+      }
+    },
+    {
+      "id": "CROWD.busy-battle-attribution-20261127",
+      "kind": "static",
+      "record": "research/runtime/busy-battle-attribution-20261127.json",
+      "scope": "Fresh replay of the retained v6 engine and World counters and earlier v3 18-creature captures using the combined decoder. Disjoint stage attribution, deadline cohorts, eight group arrivals, recorded scope and preserved raw timings.",
+      "sha256": "66637c74778e09eac2985e47874edadb4c0628177d003826a6e7c34a9d6f10f7",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/current_live_capture",
+          "equals": true
+        },
+        {
+          "pointer": "/current/holding",
+          "equals": true
+        },
+        {
+          "pointer": "/current/sample_count",
+          "equals": 901
+        },
+        {
+          "pointer": "/current/fixture/fixture_qualified",
+          "equals": true
+        },
+        {
+          "pointer": "/current/both_arrived",
+          "equals": 8
+        },
+        {
+          "pointer": "/current/timing/over_51_ms/interval/samples",
+          "equals": 234
+        }
+      ],
+      "source_bindings": {
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/world_queue_probe.py": "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py": "tools/world_span_attribution.py",
+        "tests/fixtures/navigation-active-route-18.json": "tests/fixtures/navigation-active-route-18.json",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-world-queue-probe.py": "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py": "tests/test-world-span-attribution.py"
+      }
     }
   ],
   "classifications": [],
@@ -503375,6 +503648,31 @@
         "CROWD.hold-rollout-live-20261127",
         "CROWD.hold-rollout-crossing-20261127"
       ]
+    },
+    {
+      "id": "navigation.completed-hold-busy-battle-attribution",
+      "level": "live_observation",
+      "scope": "Instrumented 18-creature saved campaign battle with two active movers and completed Move holds. Original updated World, group arrivals, disjoint CPU boundaries and sampled terrain publishing are observed together. Earlier hillside profiles and startup failures retain separate scope.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.navigation-baseline",
+        "HOST.crowd-completed-move-hold",
+        "HOST.world-span-breakdown"
+      ],
+      "tests": [
+        "tests/test-navigation-performance.py",
+        "tests/test-navigation-fixture.py",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py"
+      ],
+      "evidence": [
+        "CROWD.busy-battle-detail-20261127",
+        "CROWD.busy-battle-attribution-20261127",
+        "CROWD.busy-battle-temple-18-20261127",
+        "CROWD.busy-battle-temple-retry-20261127",
+        "CROWD.held-blocker-scale-profile-on-b-20261126",
+        "CROWD.held-blocker-scale-profile-off-b-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -505248,7 +505546,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b8e852d183f746e8d56e924904f7bb8ad1cb062aa65ef522aaf9791bfcb1fcc0.json",
-    "sha256": "b8e852d183f746e8d56e924904f7bb8ad1cb062aa65ef522aaf9791bfcb1fcc0"
+    "path": "research/runtime/coverage/evidence-dependencies-8a0d85e91103ece15a571498796c0659fb8b4c5da1bc86d21ddfd58707ff7792.json",
+    "sha256": "8a0d85e91103ece15a571498796c0659fb8b4c5da1bc86d21ddfd58707ff7792"
   }
 }

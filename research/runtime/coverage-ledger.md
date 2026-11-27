@@ -34297,3 +34297,20 @@ was 1.28 ms in the on-time cohort and 6.21 ms in the late cohort. The largest
 CPU interval was scene setup at 1.31 ms, including 0.77 ms for the view build
 at `0x4fcf50`. One successful route supplies these observations.
 [Profile and evidence](world-queue-attribution.md#animation-and-setup-before-world-queue-entry-2026-11-27).
+
+### Holds-on 18-creature battle profile (2026-11-27)
+
+The 18-creature temple-floor route used full RTS diagnostic controls and
+completed Move holds. It advanced at 18.415 updates/s and recorded both
+arrivals on all eight Moves. The World queue and post-queue work consumed
+12.61 and 8.55 ms mean engine CPU, respectively, out of 26.68 ms outside
+the pacer. The two terrain-publishing samples estimate approximately 6 ms
+elapsed per World. The minimap and first interface group each consume
+about 3 ms mean engine CPU.
+
+The retained seven-mover hillside capture has a similar broad rendering
+share but different route and host conditions. Source-bound timing remains
+specific to each capture. The v6 trace also decodes through the combined
+tree's v13-compatible decoder. This entry records performance observations
+for the existing policies.
+[Measurement, attribution and optimization order](navigation-performance.md#holds-on-profile-of-an-18-creature-battle-2026-11-27)
