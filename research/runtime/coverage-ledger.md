@@ -34515,3 +34515,14 @@ integrity and mixed-version snapshot controls pass. The rebuilt PE32 scene
 DLL matches the retained descriptor negotiation build byte for byte. The
 performance result covers the host checksum component.
 [Timing and scope](world-reply-wake.md#arm64-world-envelope-checksum).
+
+### Shared main-surface Unlock (2026-11-27)
+
+Both post-queue callers reached `live_ns_unlock` on the same 800×600
+RGB565 surface. The command session accounted for most sampled engine
+CPU inside the wrapper. An interleaved private replay of the packed dirty
+bitmap and row-copy prototype reduced the two wrappers' summed mean
+engine CPU from 4.40 to 2.70 ms. Same-input controls matched rectangle
+order, per-pixel dirty flags and packed payloads in their respective
+tests. Production contract and broader rendering checks remain pending.
+[Scoped evidence and timings](navigation-performance.md#shared-main-surface-unlock).
