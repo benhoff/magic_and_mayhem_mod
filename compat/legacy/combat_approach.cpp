@@ -20,6 +20,16 @@ bool sameTarget(const cp::Target& a, const cp::Target& b) {
     return a.identity == b.identity && a.position == b.position && a.footprint == b.footprint;
 }
 }
+bool supports_ground_attacker(const void* object, const void* profile, MnmCombatAttackerScope scope,
+                              bool retainedAttackIntent) {
+    const auto behavior = load<int>(object, 0x5ec);
+    return load<unsigned>(object, 4) && load<int>(object, 0xe4) > 0 &&
+        !load<int>(object, 0x104) && !load<std::uint8_t>(object, 0x723) && !load<int>(object, 0x798) &&
+        (behavior == 3 || (retainedAttackIntent && behavior == 1)) &&
+        mnm_combat_ground_profile_supported(scope, {load<unsigned>(object, 0xa8),
+            load<unsigned>(profile, 8), load<unsigned>(profile, 12),
+            load<unsigned>(profile, 0x3c), load<unsigned>(profile, 0x44)});
+}
 struct Provider::Impl {
     std::shared_ptr<const rec::RouteWorldSnapshot> world;
     cp::Attacker actor;
@@ -103,11 +113,7 @@ Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetS
     const auto* o=&snapshot.object; const auto* t=snapshot.scalar_type.data();
     require(actor.identity.generation && actor.order && actor.identity.slot<256 &&
             actor.identity.slot==load<std::uint32_t>(o,0) &&
-            mnm_combat_attacker_type(load<unsigned>(o,0xa8),attackerScope) &&
-            load<unsigned>(o,4) && load<int>(o,0xe4)>0 &&
-            !load<int>(o,0x104) && !load<std::uint8_t>(o,0x723) && !load<int>(o,0x798) &&
-            (load<int>(o,0x5ec)==3 || (retainedAttackIntent && load<int>(o,0x5ec)==1)) &&
-            !load<int>(t,0x3c) && load<unsigned>(t,0x44)<=3 &&
+            supports_ground_attacker(o,t,attackerScope,retainedAttackIntent) &&
             int(actor.footprint.width)==load<int>(t,8) && int(actor.footprint.height)==load<int>(t,12) &&
             actor.position==cp::Cell{load<int>(o,8),load<int>(o,12),load<int>(o,16)}, "unsupported snapshot actor/profile");
     auto p=std::make_shared<Impl>(); p->world=std::make_shared<const rec::RouteWorldSnapshot>(std::move(snapshot));

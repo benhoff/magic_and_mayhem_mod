@@ -201350,6 +201350,213 @@
       "remaining_gaps": [
         "Live route installation for expanded types, live Redcap and mixed-cohort admission, other profiles and pacing remain unverified."
       ]
+    },
+    {
+      "id": "NP.combat-ordinary-ground-attackers",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "confidence": "provisional",
+      "original": [],
+      "title": "Opt-in automatic melee approaches for ordinary ground attackers",
+      "scope": "V4 admits live ordinary creature classes with supported current ground profiles to the existing original Attack approach request. The PE32 hook and native worker share the profile check. Each attacker keeps its own movement and full footprint. Arrival cells require standing, melee reach and a complete route. Larger rosters validate every sampled profile and search for the caller within the existing budget. V1 through V3 retain the Crocodile scope.",
+      "documents": [
+        "research/runtime/combat-auto-cohort.md",
+        "research/runtime/creature-services.md",
+        "research/runtime/combat-route-application.md"
+      ],
+      "implementation": [
+        "game/combat-approach/attacker_scope.h",
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tests/combat-auto-cohort-test.c",
+        "tests/combat-snapshot-approach-test.cpp",
+        "tests/combat-snapshot-cohort-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/creature_hover_v1.h",
+        "protocols/include/mnm/dialogue_card_v1.h",
+        "protocols/include/mnm/gameplay_fps_v1.h",
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v10.h",
+        "protocols/include/mnm/menu_v11.h",
+        "protocols/include/mnm/menu_v12.h",
+        "protocols/include/mnm/menu_v13.h",
+        "protocols/include/mnm/menu_v14.h",
+        "protocols/include/mnm/menu_v15.h",
+        "protocols/include/mnm/menu_v16.h",
+        "protocols/include/mnm/menu_v17.h",
+        "protocols/include/mnm/menu_v18.h",
+        "protocols/include/mnm/menu_v19.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v20.h",
+        "protocols/include/mnm/menu_v21.h",
+        "protocols/include/mnm/menu_v22.h",
+        "protocols/include/mnm/menu_v23.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/include/mnm/menu_v7.h",
+        "protocols/include/mnm/menu_v8.h",
+        "protocols/include/mnm/menu_v9.h",
+        "protocols/include/mnm/order_lines_v1.h",
+        "protocols/include/mnm/order_lines_v3.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/geometry.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/drawing-api-census/exception_i386.h",
+        "runtime/menu/battle.h",
+        "runtime/menu/campaign_checkpoint_observe.h",
+        "runtime/menu/campaign_defeat.h",
+        "runtime/menu/campaign_follow_observe.h",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_history.h",
+        "runtime/menu/campaign_history_io.h",
+        "runtime/menu/campaign_history_policy.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_restart.h",
+        "runtime/menu/campaign_restart_fault.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/menu/campaign_travel.h",
+        "runtime/menu/campaign_ui_clock.h",
+        "runtime/menu/campaign_ui_entry.S",
+        "runtime/menu/campaign_ui_policy.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/character.h",
+        "runtime/menu/creature_hover.h",
+        "runtime/menu/dialogue_card.h",
+        "runtime/menu/dialogue_skip.h",
+        "runtime/menu/dialogue_skip_policy.h",
+        "runtime/menu/drawing_action.h",
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/drawing_frame_input.h",
+        "runtime/menu/drawing_hud_state.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/menu/drawing_region_tracked_actor.h",
+        "runtime/menu/drawing_semantic_state.h",
+        "runtime/menu/gameplay_fps.h",
+        "runtime/menu/grimoire.h",
+        "runtime/menu/grimoire_campaign.h",
+        "runtime/menu/grimoire_observe.h",
+        "runtime/menu/hud_acceptance.h",
+        "runtime/menu/idle_creatures.h",
+        "runtime/menu/lobby.h",
+        "runtime/menu/map_resource_boundaries.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/multiplayer.h",
+        "runtime/menu/native_panel_boundary.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/order_lines.h",
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/palette_cache_store.h",
+        "runtime/menu/preferences.h",
+        "runtime/menu/preferences_display.h",
+        "runtime/menu/realm.h",
+        "runtime/menu/realm_diagnostic.h",
+        "runtime/menu/region_diagnostic.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/region_entry_observe.h",
+        "runtime/menu/results.h",
+        "runtime/menu/sessions.h",
+        "runtime/menu/spell_campaign.h",
+        "runtime/menu/spells.h",
+        "runtime/menu/startup_admission.h",
+        "runtime/menu/storage.h",
+        "runtime/rts-controls/bridge.c",
+        "runtime/shadow/win32_min.h",
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CGROUND.profile-controls-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Original campaign installation and pacing for newly admitted profiles remain unverified."
+      ]
     }
   ],
   "evidence": [
@@ -460867,6 +461074,29 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CGROUND.profile-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-ground-profile-controls-20261127.json",
+      "sha256": "2fb9b222a38111c5347432ffe63811c911a3026647c992fb4ab52f4ea2ce28de",
+      "scope": "Exact-source staged worker and launcher controls, native provider controls and PE32 build. No original game execution.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/ordinary_ground_attacker_controls",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -499003,6 +499233,24 @@
       "evidence": [
         "CPROFILE.zombie-campaign-20261126"
       ]
+    },
+    {
+      "id": "combat.ordinary-ground-controls",
+      "level": "headless",
+      "behaviors": [
+        "NP.combat-ordinary-ground-attackers"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tests/combat-auto-cohort-test.c",
+        "tests/combat-snapshot-approach-test.cpp",
+        "tests/combat-snapshot-cohort-test.cpp"
+      ],
+      "evidence": [
+        "CGROUND.profile-controls-20261127"
+      ],
+      "scope": "Exercise newly admitted narrow and wide ground attacker profiles around one raised enemy, separated body reservations, a mixed six-attacker selection, current airborne-state rejection, special class and profile refusals, and earlier channel compatibility."
     }
   ],
   "recovered_ranges": [
@@ -500830,8 +501078,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6921a9ddb63a5e062ecccd7b450c3c6218e429bbda30aef1a5f98a1f404c1156.json",
-    "sha256": "6921a9ddb63a5e062ecccd7b450c3c6218e429bbda30aef1a5f98a1f404c1156"
+    "path": "research/runtime/coverage/source-index-5858c41125f91ad46f39161706ac51eaa4e274e1398b04e3f3d3e57a09b3ca3f.json",
+    "sha256": "5858c41125f91ad46f39161706ac51eaa4e274e1398b04e3f3d3e57a09b3ca3f"
   },
   "evidence_applicability": [
     {
@@ -500876,7 +501124,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bc371e94f672ef508207fff89a165606968dc2f3e3f489a65ec31ca4197bf5b3.json",
-    "sha256": "bc371e94f672ef508207fff89a165606968dc2f3e3f489a65ec31ca4197bf5b3"
+    "path": "research/runtime/coverage/evidence-dependencies-453ea28afbf26e214671f44d438d5db93d23db9b895dbd1c542c0fda4bca7bf8.json",
+    "sha256": "453ea28afbf26e214671f44d438d5db93d23db9b895dbd1c542c0fda4bca7bf8"
   }
 }

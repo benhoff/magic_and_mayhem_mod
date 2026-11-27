@@ -203,3 +203,28 @@ new creature types remains unverified.
 
 [Worker controls](combat-more-creatures-controls-20261126.json) ·
 [Campaign admission](combat-more-creatures-zombie-qualified-20261126.json)
+
+## Ordinary ground melee attackers
+
+The V4 automatic Attack policy in `MNM_COMBAT_APPROACH=large ./run-native.sh`
+uses each attacker’s current ground profile. Creatures with supported
+footprints can use the same approach planner across a mixed selection.
+The route hook requires a live actor in the original Attack behavior and
+the existing original approach request. The planner certifies standing,
+melee reach and a complete route against the same target before an arrival
+cell can be used. Each reservation covers the attacker’s full footprint.
+
+The hook and worker share the profile check. Wizard classes, flying
+profiles, active special movement and the special water-transition profile
+remain on original routing. Ordinary movement refuses type 22, and type
+27 has separate handling. Amphibious ground attackers such as Crocodiles
+retain their supported profile. Normal play uses the existing V3 scope.
+
+Staged tests cover a newly eligible 2×2 attacker and 1×1 attacker reaching
+distinct positions around a raised enemy, a mixed six-attacker selection,
+and refusal of unsupported profiles and earlier wire versions. The PE32
+hook builds with the shared check. Campaign route installation for the
+newly eligible profiles and its effect on pacing remain unverified.
+
+[Profile and channel controls](combat-ground-profile-controls-20261127.json) ·
+[Recovered wizard classes](creature-services.md#ownership-transfer-and-leaf-comparisons-ns45ns46)
