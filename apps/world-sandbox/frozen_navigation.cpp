@@ -338,7 +338,9 @@ public:
         return acceptsSnapshot(*state.slots.at(self.slot).entity,waypoint,snapshot);
     }
     g::TileSteps tileSteps(const g::Entity& entity) const override {
-        if(!multiMovement_ || !entity.motion || entity.motion->sampleMotion ||
+        if(!multiMovement_ || !entity.motion ||
+           (entity.motion->sampleMotion && (!animation_ || entity.type!=10 ||
+               !entity.motion->terrainMotion || !entity.motion->continuousMotion)) ||
            read<std::uint8_t>(&frozen_->object,0x722)!=0 ||
            read<std::int32_t>(&frozen_->object,0x108)!=0)
             throw std::invalid_argument("native tile planning requires a bounded ground occupancy profile");
@@ -391,17 +393,24 @@ game::AnimationBinding loadMovementAnimation(const std::string& path,std::uint32
     f.seekg(0);game::AnimationBinding binding;binding.data.resize(static_cast<std::size_t>(size));binding.sequenceBase=sequenceBase;
     f.read(reinterpret_cast<char*>(binding.data.data()),size);if(!f) throw std::runtime_error("cannot read movement ANI");return binding;
 }
-std::shared_ptr<const game::Navigation> loadFrozenNavigation(const std::string& path,const std::optional<game::AnimationBinding>& animation,bool stationaryOccupancy,bool multiMovement) {
+std::vector<std::byte> readFrozenNavigationBytes(const std::string& path) {
     if(path.find('\0')!=std::string::npos) throw std::invalid_argument("map path contains NUL");
     std::ifstream f(path,std::ios::binary|std::ios::ate);if(!f) throw std::runtime_error("cannot open frozen movement map");
     const auto size=f.tellg();if(size<92 || size>64*1024*1024) throw std::invalid_argument("invalid frozen map size");
     f.seekg(0);std::vector<std::byte> bytes(static_cast<std::size_t>(size));
     f.read(reinterpret_cast<char*>(bytes.data()),size);if(!f) throw std::runtime_error("cannot read frozen movement map");
-    return loadFrozenNavigationBytes(bytes,animation,stationaryOccupancy,multiMovement);
+    return bytes;
 }
-std::shared_ptr<const game::Navigation> loadFrozenNavigationBytes(const std::vector<std::byte>& bytes,const std::optional<game::AnimationBinding>& animation,bool stationaryOccupancy,bool multiMovement) {
+std::uint64_t frozenNavigationFingerprint(const std::vector<std::byte>& bytes) {
     std::uint64_t hash=14695981039346656037ULL;
     for(auto byte:bytes) {hash^=std::to_integer<std::uint8_t>(byte);hash*=1099511628211ULL;}
-    return std::make_shared<FrozenNavigation>(reconstruction::decode_route_world(bytes),hash,animation,stationaryOccupancy,multiMovement);
+    return hash;
+}
+std::shared_ptr<const game::Navigation> loadFrozenNavigation(const std::string& path,const std::optional<game::AnimationBinding>& animation,bool stationaryOccupancy,bool multiMovement) {
+    return loadFrozenNavigationBytes(readFrozenNavigationBytes(path),animation,stationaryOccupancy,multiMovement);
+}
+std::shared_ptr<const game::Navigation> loadFrozenNavigationBytes(const std::vector<std::byte>& bytes,const std::optional<game::AnimationBinding>& animation,bool stationaryOccupancy,bool multiMovement) {
+    return std::make_shared<FrozenNavigation>(reconstruction::decode_route_world(bytes),frozenNavigationFingerprint(bytes),
+        animation,stationaryOccupancy,multiMovement);
 }
 }

@@ -200007,7 +200007,9 @@
         "NTILE.component-20261126",
         "NTILEMOVE.controls-20261126",
         "NREGTILE.controls-20261126",
-        "NREGTILE.combined-20261126-84910b0e3"
+        "NREGTILE.combined-20261126-84910b0e3",
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
       ],
       "status": {
         "understanding": "scoped",
@@ -200051,7 +200053,9 @@
       "evidence": [
         "NTILEMOVE.controls-20261126",
         "NREGTILE.controls-20261126",
-        "NREGTILE.combined-20261126-84910b0e3"
+        "NREGTILE.combined-20261126-84910b0e3",
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
       ],
       "validation_dependencies": [
         "apps/world-sandbox/frozen_navigation.hpp",
@@ -200333,7 +200337,9 @@
       ],
       "evidence": [
         "NREGTILE.controls-20261126",
-        "NREGTILE.combined-20261126-84910b0e3"
+        "NREGTILE.combined-20261126-84910b0e3",
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
       ],
       "validation_dependencies": [
         "apps/world-sandbox/frozen_navigation.cpp",
@@ -200440,6 +200446,313 @@
         "implementation": "scoped",
         "comparison": "none",
         "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope"
+    },
+    {
+      "id": "NP.native-installed-redcap-movement",
+      "kind": "native_policy",
+      "subsystem": "native_world",
+      "title": "Installed Celtic Plains animated native Redcap movement",
+      "scope": "Opt-in Qt scene preview for installed Celtic Plains CPsec01, sealed 9x9 crop at 14,30 and configured ground type 10 Redcap. Existing selected-sprite and terrain-pixel input queues ordinary Move and Stop; native tile routing drives installed ANI over a slope and narrow passage. Live placement of a new creature blocks execution, Stop retires the order, and a replacement Move arrives. Owned v9 animation and motion resume in a fresh window with byte-identical state and render. The 10 Hz preview records click-to-first-displacement, first cell, arrival and per-tick tile work for the short fixture. Large installed regional routing, original cadence/performance comparison, campaign integration and live replacement remain pending.",
+      "original": [],
+      "documents": [
+        "apps/world-scene/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-scene/main.cpp",
+        "apps/world-scene/map_navigation_main.cpp",
+        "apps/world-scene/session.cpp",
+        "apps/world-scene/session.hpp"
+      ],
+      "tests": [
+        "tools/test-native-installed-movement.py",
+        "tests/scene-window-driver.cpp",
+        "tests/scene-window-driver.hpp"
+      ],
+      "evidence": [
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
+      ],
+      "validation_dependencies": [
+        "apps/world-sandbox/main.cpp",
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "apps/world-scene/movement_controls.cpp",
+        "apps/world-scene/movement_controls.hpp",
+        "apps/world-scene/orders.cpp",
+        "apps/world-scene/orders.hpp",
+        "apps/world-scene/picking.cpp",
+        "apps/world-scene/picking.hpp",
+        "apps/world-scene/playback.cpp",
+        "apps/world-scene/playback.hpp",
+        "apps/world-scene/playback_controls.cpp",
+        "apps/world-scene/playback_controls.hpp",
+        "apps/world-scene/scene.cpp",
+        "apps/world-scene/scene.hpp",
+        "apps/world-scene/scene_canvas.cpp",
+        "apps/world-scene/scene_canvas.hpp",
+        "assets/CMakeLists.txt",
+        "assets/animation.cpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/bmp.cpp",
+        "assets/bmp.hpp",
+        "assets/config_loader.cpp",
+        "assets/creature_movement.cpp",
+        "assets/creature_movement.hpp",
+        "assets/jpeg.cpp",
+        "assets/jpeg.hpp",
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/packed_container.cpp",
+        "assets/palette_lighting.cpp",
+        "assets/palette_lighting.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/pcx.cpp",
+        "assets/pcx.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/region_recipe.hpp",
+        "assets/resources/CMakeLists.txt",
+        "assets/resources/resource_manager.cpp",
+        "assets/resources/resource_manager.hpp",
+        "assets/resources/screen_resources.cpp",
+        "assets/resources/screen_resources.hpp",
+        "assets/save_loader.cpp",
+        "assets/save_world.cpp",
+        "assets/save_world.hpp",
+        "assets/sprite_frame_decoder.hpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "assets/sprite_run_clipping.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/CMakeLists.txt",
+        "game/navigation/CMakeLists.txt",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/navigation/tile-movement/tile_movement.cpp",
+        "game/navigation/tile-movement/tile_movement.hpp",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/persistence/snapshot.cpp",
+        "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "game/simulation/world.cpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/render_stream_v2.h",
+        "protocols/include/mnm/render_stream_v3.h",
+        "protocols/include/mnm/render_stream_v4.h",
+        "protocols/include/mnm/render_stream_v5.h",
+        "protocols/include/mnm/resident_frame_budget.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp",
+        "reconstruction/animation/body_placement.cpp",
+        "reconstruction/animation/body_placement.hpp",
+        "reconstruction/animation/controller.cpp",
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp",
+        "reconstruction/combat/CMakeLists.txt",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_graph.hpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_maintenance.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/motion/CMakeLists.txt",
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp",
+        "reconstruction/motion/segment_setup.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "reconstruction/rendering/CMakeLists.txt",
+        "reconstruction/rendering/camera_lifecycle.cpp",
+        "reconstruction/rendering/camera_lifecycle.hpp",
+        "reconstruction/rendering/canvas_initializer.hpp",
+        "reconstruction/rendering/graphics_initializer.cpp",
+        "reconstruction/rendering/graphics_initializer.hpp",
+        "reconstruction/rendering/palette_effect_chain.cpp",
+        "reconstruction/rendering/palette_effect_chain.hpp",
+        "reconstruction/rendering/palette_effects.cpp",
+        "reconstruction/rendering/palette_effects.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/palette_shading.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_queue.hpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/sprite_visibility.hpp",
+        "reconstruction/rendering/terrain_camera.cpp",
+        "reconstruction/rendering/terrain_camera.hpp",
+        "reconstruction/rendering/terrain_catalog.cpp",
+        "reconstruction/rendering/terrain_catalog.hpp",
+        "reconstruction/rendering/terrain_constraints.cpp",
+        "reconstruction/rendering/terrain_constraints.hpp",
+        "reconstruction/rendering/terrain_creature_lighting.cpp",
+        "reconstruction/rendering/terrain_creature_lighting.hpp",
+        "reconstruction/rendering/terrain_entity_rotation.cpp",
+        "reconstruction/rendering/terrain_entity_rotation.hpp",
+        "reconstruction/rendering/terrain_entity_sections.cpp",
+        "reconstruction/rendering/terrain_entity_sections.hpp",
+        "reconstruction/rendering/terrain_entity_updates.cpp",
+        "reconstruction/rendering/terrain_entity_updates.hpp",
+        "reconstruction/rendering/terrain_generated.cpp",
+        "reconstruction/rendering/terrain_generated.hpp",
+        "reconstruction/rendering/terrain_generation.cpp",
+        "reconstruction/rendering/terrain_generation.hpp",
+        "reconstruction/rendering/terrain_lighting.cpp",
+        "reconstruction/rendering/terrain_lighting.hpp",
+        "reconstruction/rendering/terrain_lighting_cycle.cpp",
+        "reconstruction/rendering/terrain_lighting_cycle.hpp",
+        "reconstruction/rendering/terrain_linked_lifecycle.cpp",
+        "reconstruction/rendering/terrain_linked_lifecycle.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_region.cpp",
+        "reconstruction/rendering/terrain_region.hpp",
+        "reconstruction/rendering/terrain_sections.cpp",
+        "reconstruction/rendering/terrain_sections.hpp",
+        "reconstruction/rendering/terrain_selection.cpp",
+        "reconstruction/rendering/terrain_selection.hpp",
+        "reconstruction/rendering/terrain_solver.cpp",
+        "reconstruction/rendering/terrain_solver.hpp",
+        "reconstruction/rendering/terrain_specific.cpp",
+        "reconstruction/rendering/terrain_specific.hpp",
+        "reconstruction/rendering/terrain_static_lighting.cpp",
+        "reconstruction/rendering/terrain_static_lighting.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_submission.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "renderer/CMakeLists.txt",
+        "renderer/bitmap_dc.hpp",
+        "renderer/blit.cpp",
+        "renderer/blit.hpp",
+        "renderer/capture.cpp",
+        "renderer/capture.hpp",
+        "renderer/command_consumer.cpp",
+        "renderer/command_copy_diagnostics.cpp",
+        "renderer/command_copy_diagnostics.hpp",
+        "renderer/command_state.hpp",
+        "renderer/commands.cpp",
+        "renderer/commands.hpp",
+        "renderer/cursor_compositor.cpp",
+        "renderer/cursor_compositor.hpp",
+        "renderer/diagnostic_worker.hpp",
+        "renderer/dib.cpp",
+        "renderer/dib.hpp",
+        "renderer/failure_diagnostics.hpp",
+        "renderer/gpu_production_queue.cpp",
+        "renderer/gpu_production_queue.hpp",
+        "renderer/isolated_dispatch.inc",
+        "renderer/isolated_renderer.cpp",
+        "renderer/isolated_renderer.hpp",
+        "renderer/isolated_wire.hpp",
+        "renderer/known_pixels.hpp",
+        "renderer/native_frame_recipe.cpp",
+        "renderer/native_frame_recipe.hpp",
+        "renderer/pixel_rows.cpp",
+        "renderer/pixel_rows.hpp",
+        "renderer/resources/CMakeLists.txt",
+        "renderer/resources/resource_cache.cpp",
+        "renderer/resources/resource_cache.hpp",
+        "renderer/resources/sprite_atlas.cpp",
+        "renderer/resources/sprite_atlas.hpp",
+        "renderer/scenes/CMakeLists.txt",
+        "renderer/scenes/scene_history.cpp",
+        "renderer/scenes/scene_history.hpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "renderer/scenes/scene_renderer.hpp",
+        "renderer/sprites/CMakeLists.txt",
+        "renderer/sprites/row_effect.hpp",
+        "renderer/sprites/sprite.cpp",
+        "renderer/sprites/sprite.hpp",
+        "renderer/sprites/tint_outline.hpp",
+        "renderer/surface_access.hpp",
+        "renderer/surface_backend.cpp",
+        "renderer/surface_backend.hpp",
+        "renderer/surface_copy.cpp",
+        "renderer/surface_copy.hpp",
+        "tools/original-manifest.sh",
+        "tools/test-native-scene-window.py",
+        "tools/test-terrain-preview.py"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "preview",
         "replacement": "none"
       },
       "confidence": "high_within_scope"
@@ -459461,6 +459774,116 @@
           "equals": "7344 weighted layered routes matched the independent oracle"
         }
       ]
+    },
+    {
+      "id": "NINSTRED.controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/native-installed-redcap-movement-20261126.json",
+      "sha256": "59dc5fd8ba0e4d436e649003715d4d40b10abc65958a502283cd9120a7b0cb20",
+      "scope": "Opt-in Qt scene preview for installed Celtic Plains CPsec01, sealed 9x9 crop at 14,30 and configured ground type 10 Redcap. Existing selected-sprite and terrain-pixel input queues ordinary Move and Stop; native tile routing drives installed ANI over a slope and narrow passage. Live placement of a new creature blocks execution, Stop retires the order, and a replacement Move arrives. Owned v9 animation and motion resume in a fresh window with byte-identical state and render. The 10 Hz preview records click-to-first-displacement, first cell, arrival and per-tick tile work for the short fixture. Large installed regional routing, original cadence/performance comparison, campaign integration and live replacement remain pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 19
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 5
+        },
+        {
+          "pointer": "/release/verified_original_manifest",
+          "equals": true
+        },
+        {
+          "pointer": "/release/byte_identical_moving_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/release/render_identical_moving_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/release/stop",
+          "equals": true
+        },
+        {
+          "pointer": "/release/replacement_arrived",
+          "equals": true
+        },
+        {
+          "pointer": "/release/blocker_waits",
+          "equals": 5
+        },
+        {
+          "pointer": "/release/command_to_fine_displacement_ticks",
+          "equals": 2
+        },
+        {
+          "pointer": "/release/arrival_ticks",
+          "equals": 50
+        }
+      ]
+    },
+    {
+      "id": "NINSTRED.combined-20261126-cb8b9f3d4",
+      "kind": "native_integration",
+      "record": "research/runtime/native-installed-redcap-movement-combined-cb8b9f3d4.json",
+      "sha256": "275e5e3b617da794161b72e7d98dab1c09c56a48287d9e181f43ab370ffb72ce",
+      "scope": "Opt-in Qt scene preview for installed Celtic Plains CPsec01, sealed 9x9 crop at 14,30 and configured ground type 10 Redcap. Existing selected-sprite and terrain-pixel input queues ordinary Move and Stop; native tile routing drives installed ANI over a slope and narrow passage. Live placement of a new creature blocks execution, Stop retires the order, and a replacement Move arrives. Owned v9 animation and motion resume in a fresh window with byte-identical state and render. The 10 Hz preview records click-to-first-displacement, first cell, arrival and per-tick tile work for the short fixture. Large installed regional routing, original cadence/performance comparison, campaign integration and live replacement remain pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 19
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 5
+        },
+        {
+          "pointer": "/release/verified_original_manifest",
+          "equals": true
+        },
+        {
+          "pointer": "/release/byte_identical_moving_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/release/render_identical_moving_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/release/stop",
+          "equals": true
+        },
+        {
+          "pointer": "/release/replacement_arrived",
+          "equals": true
+        },
+        {
+          "pointer": "/release/blocker_waits",
+          "equals": 5
+        },
+        {
+          "pointer": "/release/command_to_fine_displacement_ticks",
+          "equals": 2
+        },
+        {
+          "pointer": "/release/arrival_ticks",
+          "equals": 50
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -497427,7 +497850,9 @@
       "evidence": [
         "NTILEMOVE.controls-20261126",
         "NREGTILE.controls-20261126",
-        "NREGTILE.combined-20261126-84910b0e3"
+        "NREGTILE.combined-20261126-84910b0e3",
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
       ]
     },
     {
@@ -497478,7 +497903,28 @@
       ],
       "evidence": [
         "NREGTILE.controls-20261126",
-        "NREGTILE.combined-20261126-84910b0e3"
+        "NREGTILE.combined-20261126-84910b0e3",
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
+      ]
+    },
+    {
+      "id": "movement.installed-plains-redcap",
+      "level": "preview",
+      "scope": "Real Qt canvas and controls on installed Plains/Redcap. Check elevated narrow passage, play latency, per-tick planning, spawn blocker, Stop, superseding active Move, resource mode refusal and the actual modal Save with identical fresh-window state/pixels.",
+      "behaviors": [
+        "NP.native-installed-redcap-movement"
+      ],
+      "tests": [
+        "tools/test-native-installed-movement.py",
+        "tests/scene-window-driver.cpp",
+        "tests/scene-window-driver.hpp",
+        "tools/test-terrain-preview.py",
+        "tools/original-manifest.sh"
+      ],
+      "evidence": [
+        "NINSTRED.controls-20261126",
+        "NINSTRED.combined-20261126-cb8b9f3d4"
       ]
     }
   ],
@@ -499307,8 +499753,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0e5429fa0dcc356ce7e125d1fad8bfbbd3b3537ece08ad18d7e9dba68c3d1813.json",
-    "sha256": "0e5429fa0dcc356ce7e125d1fad8bfbbd3b3537ece08ad18d7e9dba68c3d1813"
+    "path": "research/runtime/coverage/source-index-805238035ffa861e10beabf939200f00ffcf397e04b1bd9caa4ac3b233c979a0.json",
+    "sha256": "805238035ffa861e10beabf939200f00ffcf397e04b1bd9caa4ac3b233c979a0"
   },
   "evidence_applicability": [
     {
@@ -499353,7 +499799,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8087471b1c4be8a4aab56b3ce8ab97a0912084e3b73243d06fd95fb7a792657c.json",
-    "sha256": "8087471b1c4be8a4aab56b3ce8ab97a0912084e3b73243d06fd95fb7a792657c"
+    "path": "research/runtime/coverage/evidence-dependencies-f3793ab0ec74f80246cdd38de7ff66389032e72fc57e07c72ccb463c6e739987.json",
+    "sha256": "f3793ab0ec74f80246cdd38de7ff66389032e72fc57e07c72ccb463c6e739987"
   }
 }

@@ -4,6 +4,13 @@
 
 namespace mnm::sandbox {
 
+struct FrozenRegionalBinding {
+    std::shared_ptr<const game::Navigation> navigation;
+    std::shared_ptr<const game::MovementPlanner> planner;
+};
+FrozenRegionalBinding bindFrozenRegionalRouting(const std::vector<std::byte>&,
+    const std::optional<game::AnimationBinding>& animation={});
+
 // Terrain and graph changes run on the owning session's thread. The caller
 // binds the same terrain to tile legality, which remains authoritative.
 class FrozenRegionalRouting final : public game::RegionalCorridors {
