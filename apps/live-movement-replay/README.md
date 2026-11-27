@@ -172,3 +172,14 @@ python3 tools/verify-ordinary-resumed-delivery.py \
   OWNED_SESSION/ordinary-route-events.bin OWNED_SESSION/combat-live.bin \
   BUILD/pathfinding/route-replay --replies ticket-1.bin ticket-2.bin
 ```
+
+For a stock-budget run, leave `--ordinary-budget-fixture` unset. The
+stock-budget verifier checks the staged scheduler instruction, follows a
+resumed route through the first waypoint and arrival, and replays declined
+continuations through the original fallback. A busy World can leave fewer
+than 53 expansions for the selected creature's first slice.
+
+```sh
+python3 tools/verify-ordinary-stock-budget.py OWNED_SESSION \
+  BUILD/pathfinding/route-replay --replies ticket-*.bin --baseline ORIGINAL_SESSION
+```

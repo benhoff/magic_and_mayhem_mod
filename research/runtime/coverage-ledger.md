@@ -34170,13 +34170,49 @@ the accepted destination. Release and sanitized replays matched both
 worker replies. The original media and supplied binaries verified
 before and after the run.
 
-The stock-budget launch timed out in Wine startup. A resumed arrival with
-the usual 53-expansion World budget, timing measurements, wider actors
-and other callers remain open.
+The initial stock-budget launch timed out in Wine startup. The later
+stock-budget campaign is recorded below.
 
 [Live handoff and controls](ordinary-resumed-delivery-20261127.json) ·
 [Private five-expansion run](ordinary-resumed-campaign02-20261127.json) ·
 [Stock-budget startup attempt](ordinary-resumed-campaign-20261127.json).
+
+### Resumed ordinary Move at the stock World budget
+
+`NP.live-ordinary-stock-budget` exercised the opt-in v2 worker with the
+stock 53-expansion instruction at `0x52a78f` in the staged No-CD executable.
+Ordinary campaign input selected five Crocodiles. The observers and worker
+tracked slot 5 at the cached mode-1 caller `0x5131b3`.
+
+After the group used most of the shared budget, the original search from
+`(60,33,1)` to `(66,34,2)` exhausted the last two expansions on World tick
+17762. The worker resumed the same accepted Move at tick 17763 with 53
+available and spent eight. The stock caller debited the shared and request
+budgets, copied 524 bytes for the six-waypoint route, set the actor's route
+marker and cleared its continuation cache. The World recorded the first
+waypoint `(61,33,2)` and same-order arrival 22 and 87 ticks after the accepted
+Move. The original-only arm replayed the same input sequence at aligned
+World ticks. Its matching actor, start and destination used the same two
+and eight expansions and returned byte-identical 524-byte route scratch.
+It recorded the same first cell and 22- and 87-tick latencies. The runs
+did not measure wall-clock or CPU speed.
+
+Three other requests returned to the original caller on worker refusal.
+One started with all 53 expansions and exhausted its queue after another 35
+on the following tick. Release and sanitized replays checked the captured
+partial and complete route scratch, cached best fields, work debits and
+fallback exhaustion. The comparison uses sealed per-request records and
+actor rows from the private campaign. The general combat trace ended
+before its footer. Original binaries and media verified before and after
+both sessions.
+
+Reachable delivery after a full initial 53-expansion slice, representative
+other actors and callers, and matched CPU and cadence measurements remain
+open. The ordinary path remains opt-in.
+
+[Stock-budget proof and replay inputs](ordinary-stock-budget-20261127.json) ·
+[Native delivery run](ordinary-stock-current-native-20261127.json) ·
+[Original pathfinder run](ordinary-stock-match-original-20261127.json).
 
 ### Batched minimap terrain stores (2026-11-27)
 

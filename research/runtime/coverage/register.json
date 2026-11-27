@@ -11,6 +11,136 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-ordinary-stock-budget",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Stock-budget resumed ordinary Move arrival and fallback",
+      "original": [],
+      "scope": "Stock shared 53-expansion World budget, unchanged in both private No-CD sessions. One Crocodile in the five-creature selection delivers a complete v2 continuation through the original mode-1 caller after exhausting two shared leftover expansions, then reaches its accepted destination. Original fallback after a full 53-expansion slice, matching original 524 returned bytes and World-tick movement and arrival, and exact Release and sanitized reconstructions of captured slices.",
+      "confidence": "provisional",
+      "implementation": [
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/ordinary_route_entry.S",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/ordinary_route_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/build-menu-observer.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-stock-budget.py",
+        "tools/verify-ordinary-stock-budget.py",
+        "tools/test-combat-capture-session.py",
+        "tools/verify-ordinary-resumed-delivery.py",
+        "tools/observe-ordinary-continuation.py",
+        "tools/compare-ordinary-search.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/main.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c",
+        "tests/combat-search-abi.S",
+        "tests/combat-search-abi.c",
+        "tests/native-tile-search-test.cpp",
+        "tests/ordinary-route-abi.S",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-live-move-shadow.py",
+        "tests/test-live-movement-replay.py",
+        "tests/test-ordinary-resumed-delivery.py",
+        "tests/test-ordinary-route-worker.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_live.py",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py",
+        "tools/observe-live-move-shadow.py",
+        "tools/test-live-movement-capture.py",
+        "tools/verify-ordinary-route-delivery.py"
+      ],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-stock-budget-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Reachable resumed delivery after one actor consumes all 53 on its initial slice.",
+        "Repeat matched stock timing and qualification across actor profiles, campaign maps and callers.",
+        "Default launcher lifetime selection, bounded production work, and coexistence regression checks."
+      ]
+    },
+    {
       "id": "HOST.world-ack-source-index",
       "kind": "native_policy",
       "subsystem": "native_rendering",
@@ -202715,6 +202845,80 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.ordinary-stock-budget-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-stock-budget-20261127.json",
+      "sha256": "32de36386849b2b0317efc62a73528bf6d105d151596f5f549bcb0021382c5bd",
+      "scope": "Stock shared 53-expansion World budget, unchanged in both private No-CD sessions. One Crocodile in the five-creature selection delivers a complete v2 continuation through the original mode-1 caller after exhausting two shared leftover expansions, then reaches its accepted destination. Original fallback after a full 53-expansion slice, matching original 524 returned bytes and World-tick movement and arrival, and exact Release and sanitized reconstructions of captured slices.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/results/stock_scheduler/budget",
+          "equals": 53
+        },
+        {
+          "pointer": "/results/stock_scheduler/instruction",
+          "equals": "c7873002000035000000"
+        },
+        {
+          "pointer": "/results/delivery/routes/0/copy_bytes",
+          "equals": 524
+        },
+        {
+          "pointer": "/results/delivery/routes/0/debits",
+          "equals": [
+            2,
+            8
+          ]
+        },
+        {
+          "pointer": "/results/delivery/routes/0/goal",
+          "equals": [
+            66,
+            34,
+            2
+          ]
+        },
+        {
+          "pointer": "/results/delivery/routes/0/motion/ticks_to_first_cell",
+          "equals": 22
+        },
+        {
+          "pointer": "/results/delivery/routes/0/motion/ticks_to_arrival",
+          "equals": 87
+        },
+        {
+          "pointer": "/results/original_comparison/0/full_route_scratch_match",
+          "equals": true
+        },
+        {
+          "pointer": "/results/original_comparison/0/slice_budgets_match",
+          "equals": true
+        },
+        {
+          "pointer": "/results/original_comparison/0/motion/ticks_to_first_cell",
+          "equals": 22
+        },
+        {
+          "pointer": "/results/original_comparison/0/motion/ticks_to_arrival",
+          "equals": 87
+        }
+      ]
+    },
     {
       "id": "WACKIDX.controls-20261127",
       "kind": "native_integration",
@@ -475939,6 +476143,25 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-stock-budget",
+      "level": "live_observation",
+      "scope": "Stock shared 53-expansion World budget, unchanged in both private No-CD sessions. One Crocodile in the five-creature selection delivers a complete v2 continuation through the original mode-1 caller after exhausting two shared leftover expansions, then reaches its accepted destination. Original fallback after a full 53-expansion slice, matching original 524 returned bytes and World-tick movement and arrival, and exact Release and sanitized reconstructions of captured slices.",
+      "behaviors": [
+        "NP.live-ordinary-stock-budget"
+      ],
+      "tests": [
+        "tests/test-ordinary-stock-budget.py",
+        "tools/verify-ordinary-stock-budget.py",
+        "tools/test-combat-capture-session.py",
+        "tools/verify-ordinary-resumed-delivery.py",
+        "tools/observe-ordinary-continuation.py",
+        "tools/compare-ordinary-search.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-stock-budget-20261127"
+      ]
+    },
+    {
       "id": "rendering.world-ack-source-index-saved-route",
       "level": "live_observation",
       "scope": "Same-process pointer-map and source-index selection on a fixed No-CD saved campaign.",
@@ -505500,8 +505723,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-603787ab87b1e0a062270326913a69136101096c4b3f1840b998091cbbbe8901.json",
-    "sha256": "603787ab87b1e0a062270326913a69136101096c4b3f1840b998091cbbbe8901"
+    "path": "research/runtime/coverage/source-index-4aec2fabe69f14fc24abb371af57aa5d2298f46c4f2b7ed86532962dd7154ed3.json",
+    "sha256": "4aec2fabe69f14fc24abb371af57aa5d2298f46c4f2b7ed86532962dd7154ed3"
   },
   "evidence_applicability": [
     {
@@ -505546,7 +505769,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8a0d85e91103ece15a571498796c0659fb8b4c5da1bc86d21ddfd58707ff7792.json",
-    "sha256": "8a0d85e91103ece15a571498796c0659fb8b4c5da1bc86d21ddfd58707ff7792"
+    "path": "research/runtime/coverage/evidence-dependencies-ac57b29645240be942d85b3a5f54bc65919b1c7cbf51f2521ecab18534d4a4ba.json",
+    "sha256": "ac57b29645240be942d85b3a5f54bc65919b1c7cbf51f2521ecab18534d4a4ba"
   }
 }

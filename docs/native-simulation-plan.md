@@ -200,12 +200,37 @@ pending diagnostic result when the original order or World changes.
 The [resumed delivery path](../apps/live-movement-replay/README.md#deliver-a-resumed-route-in-the-original-campaign)
 follows a cache that the original search has confirmed. Under a private
 five-expansion fixture, the original game consumed a native route
-completed on the second World tick.
+completed on the second World tick. The private stock-budget campaign
+also reached the accepted destination. Group activity left two expansions
+for the first slice. The native worker spent eight on the next tick and
+the original caller published the complete route.
 
-Qualify a resumed arrival with the normal scheduler budget and bound
-the work per tick before widening to other actors and callers. Measure
-World capture, planner and reply costs against a matched original session
-before promoting the experimental path for routine play.
+#### Qualification for default ordinary pathfinding
+
+1. Expand the stock-budget proof beyond the accepted Crocodile Move in
+   [the coverage ledger](../research/runtime/coverage-ledger.md#resumed-ordinary-move-at-the-stock-world-budget).
+   Include a reachable case where one actor spends all 53 expansions in
+   its first slice. Keep the five-expansion test fixture as a focused
+   handoff control.
+2. Measure World capture cost, worker compute, reply wait, and
+   command-to-first-step and arrival latency in matched original and native
+   sessions. Repeat sustained movement workloads across more than one save.
+   Use the existing campaign cadence and observer controls. Keep tuning
+   until timing includes the cost of failed replies and ordinary fallback.
+3. Qualify the native route guard for representative ground actors and
+   ordinary group movement, other supported campaign maps and the other
+   ordinary Move caller if it is included in the default. Exercise moving
+   blockers, Stop, a replacement Move, actor reuse, and reload while a
+   result is pending. Check exact stock behavior on unsupported and stale
+   requests, a dead or delayed worker, and a refused install.
+4. Integrate default actor selection, lifetime tracking and supervised
+   worker startup with the normal launcher. Verify coexistence with the
+   enabled crowd and attack-movement modes and optional completed Move
+   holds. The
+   production path needs bounded work without bulk diagnostic capture,
+   a documented opt-out, and clean automatic fallback on unsupported
+   builds and sessions. Repeat the matched campaign checks on that exact
+   default-launch candidate before switching the setting.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
