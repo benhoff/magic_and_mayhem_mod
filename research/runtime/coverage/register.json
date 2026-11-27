@@ -202029,6 +202029,66 @@
       "remaining_gaps": [
         "Original campaign installation and pacing for newly admitted profiles remain unverified."
       ]
+    },
+    {
+      "id": "NP.minimap-batched-word-stores",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Batched native minimap terrain WORD stores",
+      "scope": "One ordered terrain plan from current colours and signed visibility/history, with one process-local surface admission per batch and exact public or guarded WORD writes. Unsupported storage or scratch allocation falls back to the scalar terrain writer. Original Lock/Unlock and writer refusal before pixel changes retain their prior roles. This policy uses the No-CD terrain splice at 0x553a6f described by RS.minimap-pixel-passes.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/minimap-pixel-takeover.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/cpu_word_store_v1.h",
+        "reconstruction/rendering/minimap_pixels.c",
+        "reconstruction/rendering/minimap_pixels.h",
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_route.c",
+        "runtime/canvas-writers/minimap_route.h",
+        "runtime/native-draw/cpu_word_stores.h",
+        "runtime/native-draw/factory.c",
+        "tools/build-native-draw.py"
+      ],
+      "tests": [
+        "tests/minimap-fog-splice-test.c",
+        "tools/test-minimap-fog-admission.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/minimap_store_profile.py"
+      ],
+      "validation_dependencies": [
+        "reconstruction/rendering/pixel_kernel.c",
+        "reconstruction/rendering/pixel_kernel.h",
+        "runtime/canvas-writers/history.h",
+        "runtime/canvas-writers/minimap_entry.S",
+        "runtime/canvas-writers/minimap_memory.h",
+        "runtime/canvas-writers/minimap_scalar_stores.h",
+        "runtime/canvas-writers/producer_status.h",
+        "runtime/native-draw/dirty_bytes.h",
+        "runtime/shadow/win32_min.h",
+        "tests/minimap-fog-region-test.c",
+        "tests/pixel-splice-state-probe.S",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original-manifest.sh"
+      ],
+      "evidence": [
+        "MINBATCH.i386-controls-dual-20261127",
+        "MINBATCH.live-20261127",
+        "MINBATCH.combined-live-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The two ARM64/FEX timing runs cover one 12-actor, 10,000-WORD saved battle. Aggregate cadence, other maps and providers remain outside this timing scope.",
+        "Isolated original terrain and provider controls cover the stated pixel and owner-state boundaries. Whole-game pixel equivalence and other providers remain separate."
+      ]
     }
   ],
   "evidence": [
@@ -462381,6 +462441,122 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "MINBATCH.i386-controls-dual-20261127",
+      "kind": "isolated_original",
+      "scope": "FEX i386 fixture executes the actual pinned No-CD terrain instructions and native PE32 resolver, entry, ordered plan, provider and scalar fallback under supplied APIs. Physical pixels and padding, caller and object state, dirty bytes and admission/refusal outcomes are checked.",
+      "record": "research/runtime/minimap-batch-controls04-20261127.json",
+      "sha256": "d1105892055cf1d83f65bce82a425f31c66b6892e3d2679e25b413e09279b87e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/batch_commits",
+          "equals": 32
+        },
+        {
+          "pointer": "/scalar_fallbacks",
+          "equals": 31
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/protected_store_controls",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MINBATCH.live-20261127",
+      "kind": "live_observation",
+      "scope": "Same-process comparison in one marked 12-actor original No-CD saved battle on ARM64/FEX with verified staged minimap and native draw DLLs. Ordered terrain store admissions and minimap caller timing were joined to each accepted update. Whole-game cadence, original full-screen pixels and other hosts are not claimed.",
+      "record": "research/runtime/minimap-batch-live06-20261127.json",
+      "sha256": "6270c8c3ee17f54c50e78fbff70e4ad20480ca92be73aa42a3411249b86974df",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/minimap_store_comparison/scalar/updates",
+          "equals": 264
+        },
+        {
+          "pointer": "/minimap_store_comparison/batch/updates",
+          "equals": 263
+        },
+        {
+          "pointer": "/minimap_store_comparison/batch/terrain_words",
+          "equals": [
+            10000
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MINBATCH.combined-live-20261127",
+      "kind": "live_observation",
+      "scope": "Fresh exact-source saved-battle comparison after combining with the independently integrated ordinary Move comparison. Both staged minimap DLL identities match the preceding run. Each marked minimap call joins the actual completed scalar or batch terrain operation and an accepted update on ARM64/FEX.",
+      "record": "research/runtime/minimap-batch-live07-20261127.json",
+      "sha256": "ab1bdb3c8210a6c05fa7617a49b22ea42dda32e0066e6ec290b02021ad82f374",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/minimap_store_comparison/scalar/updates",
+          "equals": 324
+        },
+        {
+          "pointer": "/minimap_store_comparison/batch/updates",
+          "equals": 323
+        },
+        {
+          "pointer": "/minimap_store_comparison/batch/terrain_words",
+          "equals": [
+            10000
+          ]
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -500666,6 +500842,24 @@
         "NAVPROD.repeat-review-20261127",
         "NAVPROD.repeat-review-current-20261127"
       ]
+    },
+    {
+      "id": "minimap.terrain-batched-stores",
+      "scope": "Two F11 markers, the retained 12-actor save, one terrain call per advancing update, and both paths interleaved in balanced blocks. Same installed code, exact native draw and minimap binary identities and ordinary input route.",
+      "behaviors": [
+        "NP.minimap-batched-word-stores",
+        "RS.minimap-pixel-passes"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/minimap_store_profile.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "MINBATCH.live-20261127",
+        "MINBATCH.combined-live-20261127"
+      ],
+      "level": "live_observation"
     }
   ],
   "recovered_ranges": [
@@ -502493,8 +502687,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ce2843542fdd761a815c046fe6b356ea92718d566602bc6caee51729393522e5.json",
-    "sha256": "ce2843542fdd761a815c046fe6b356ea92718d566602bc6caee51729393522e5"
+    "path": "research/runtime/coverage/source-index-b2c89d1a95359106b02156b9cead7eb5b53ed117795bda6552bcde0a9fc69d71.json",
+    "sha256": "b2c89d1a95359106b02156b9cead7eb5b53ed117795bda6552bcde0a9fc69d71"
   },
   "evidence_applicability": [
     {
@@ -502539,7 +502733,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8454c912dbc63a7daa29dc6789c23107312f52bfb77d6162cf00753b11ebbb45.json",
-    "sha256": "8454c912dbc63a7daa29dc6789c23107312f52bfb77d6162cf00753b11ebbb45"
+    "path": "research/runtime/coverage/evidence-dependencies-26d254c6b8524cf67a792aeb1e9f1b96cd99ca671166fe6fc67e0fe560124dd1.json",
+    "sha256": "26d254c6b8524cf67a792aeb1e9f1b96cd99ca671166fe6fc67e0fe560124dd1"
   }
 }

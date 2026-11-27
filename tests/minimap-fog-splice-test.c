@@ -3,6 +3,7 @@
 #include "../runtime/canvas-writers/minimap_route.h"
 #include "../runtime/shadow/win32_min.h"
 
+u32 WIN GetCurrentThreadId(void);
 extern int WIN MinimapWritersInstallForTest(void);
 extern void mnm_pixel_probe(void),mnm_pixel_test_unlock(void);
 _Alignas(16) unsigned char pixel_host_fx[512],pixel_seed_fx[512],pixel_after_fx[512];
@@ -13,6 +14,36 @@ enum { STRIDE=143, WIDTH=136, HEIGHT=70, CELLS=32*24 };
 static u16 destination[HEIGHT*STRIDE], original_pixels[HEIGHT*STRIDE], history[HEIGHT*STRIDE];
 static u8 object[0x6220], original_object[sizeof(object)], scratch[CELLS*3];
 static u32 cells[CELLS][4];
+static struct MnmCpuWordStore plan_scratch[CELLS];
+static int plan_used, decline_batch;
+static u32 batch_calls, batch_commits;
+
+struct NsState {
+    u16 *pixels, *pixels_alias;
+    u32 bits, locked, lock_owner, cpu_guard_world, history_stale, cpu_guard, pitch, height, width;
+    void *dc, *storage_dc;
+    u8 *cpu_dirty;
+    u32 cpu_dirty_count, cpu_dirty_partial;
+    struct NsState *next_owned;
+};
+static struct NsState surface, *ns_owned=&surface;
+static u32 ns_guard_enabled;
+struct NsLifeGuard {int held;};
+static unsigned lease_entries, lease_exits;
+static struct NsLifeGuard ns_life_guard_enter(void){++lease_entries;return (struct NsLifeGuard){1};}
+static void ns_life_guard_leave(struct NsLifeGuard* g){assert(g->held);++lease_exits;}
+#include "../runtime/native-draw/dirty_bytes.h"
+static void ns_guard_dirty(struct NsState* s,u32 offset,u32 bytes){
+    ns_dirty_bytes(s->cpu_dirty,s->width,s->height,s->pitch,offset,bytes,
+                   &s->cpu_dirty_count,&s->cpu_dirty_partial);
+}
+#include "../runtime/native-draw/cpu_word_stores.h"
+
+static void reset_surface(void){
+    surface=(struct NsState){.pixels=destination,.bits=16,.locked=1,.lock_owner=1,
+                             .pitch=STRIDE*2,.height=HEIGHT,.width=WIDTH};
+    ns_guard_enabled=0;
+}
 static _Alignas(4096) signed char visibility[8192];
 static u32 last_error, fog_queries, thread=1, refusals, reserved_visibility;
 static int format, scratch_used;
@@ -54,7 +85,7 @@ HANDLE WIN GetCurrentProcess(void){return 0;}
 void WIN ExitProcess(u32 code){finish(code);}
 void* WIN GetModuleHandleA(const char* name){(void)name;return (void*)0x400000;}
 u32 WIN GetEnvironmentVariableA(const char* name,char* out,u32 size){
-    if(!strcmp(name,"MNM_MINIMAP_SCALAR_STORES"))return 0;
+    if(!strcmp(name,"MNM_MINIMAP_SCALAR_STORES")||!strcmp(name,"MNM_MINIMAP_BATCH_STORES"))return 0;
     assert(!strcmp(name,"MNM_MINIMAP_TAKEOVER")&&size>=2);out[0]='1';out[1]=0;return 1;
 }
 void* WIN VirtualAlloc(void* at,u32 bytes,u32 how,u32 protect){
@@ -79,10 +110,15 @@ u32 WIN VirtualQuery(const void* at,void* output,u32 bytes){
 }
 HANDLE WIN GetProcessHeap(void){return 0;}
 void* WIN HeapAlloc(HANDLE heap,u32 flags,u32 bytes){
-    assert(!heap&&!flags&&bytes<=sizeof(scratch)&&!scratch_used);scratch_used=1;return scratch;
+    assert(!heap&&!flags);
+    if(bytes==sizeof(plan_scratch)){assert(!plan_used);plan_used=1;return plan_scratch;}
+    assert(bytes<=sizeof(scratch)&&!scratch_used);scratch_used=1;return scratch;
 }
 int WIN HeapFree(HANDLE heap,u32 flags,void* value){
-    assert(!heap&&!flags&&value==scratch&&scratch_used);scratch_used=0;last_error=987;return 1;
+    assert(!heap&&!flags);
+    if(value==plan_scratch){assert(plan_used);plan_used=0;}
+    else{assert(value==scratch&&scratch_used);scratch_used=0;}
+    last_error=987;return 1;
 }
 
 static i32 WIN plane(const void* pixels,u32* words,u32 bytes){
@@ -97,9 +133,18 @@ static i32 WIN cpu_history(const void* pixels,u32 action,u32 a,u32 b,u32 c,u32 d
 static void WIN status(u32 family,u32 site,u32 event){
     assert(family==3 && site<7);refusals+=event==2;
 }
+static i32 WIN batch(void* pixels,const struct MnmCpuWordStore* stores,u32 count){
+    assert(pixels==destination&&stores==plan_scratch&&count==CELLS);
+    ++batch_calls;
+    if(decline_batch) return 1;
+    const i32 result=NativeDrawCpuStoreWordsV1(pixels,stores,count);
+    if(!result)++batch_commits;
+    return result;
+}
 void* WIN GetProcAddress(void* module,const char* name){
     assert(module==(void*)0x400000);
     if(!strcmp(name,"NativeDrawPlaneV1"))return (void*)plane;
+    if(!strcmp(name,"NativeDrawCpuStoreWordsV1"))return (void*)batch;
     if(!strcmp(name,"NativeDrawCpuHistoryV1"))return (void*)cpu_history;
     if(!strcmp(name,"NativeDrawProducerCountV1"))return (void*)status;
     assert(!strcmp(name,"NativeDrawCpuStoreV1"));return 0;
@@ -124,7 +169,41 @@ static void seed_pixels(unsigned seed){
     for(u32 i=0;i<HEIGHT*STRIDE;++i){destination[i]=(u16)(1273*i+197*seed+113);history[i]=(u16)(2137*i+197*seed+941);}
 }
 
+static void provider_checks(void){
+    u8 dirty[(WIDTH*HEIGHT*2+7)/8]={0};
+    const struct MnmCpuWordStore stores[]={{0,0x1234},{0,0x5678},{WIDTH*2,0xabcd},
+        {STRIDE*2+2,0x2378},{sizeof(destination)-2,0xbeef}};
+    reset_surface();
+    memset(destination,0x45,sizeof(destination));memset(original_pixels,0x67,sizeof(original_pixels));
+    surface.history_stale=surface.cpu_guard=1;surface.pixels_alias=original_pixels;surface.cpu_dirty=dirty;
+    ns_guard_enabled=3;
+    last_error=1234;
+    assert(!NativeDrawCpuStoreWordsV1(destination,stores,5));
+    assert(last_error==1234 && lease_entries==1 && lease_exits==1);
+    assert(destination[0]==0x4545&&destination[WIDTH]==0x4545);
+    assert(original_pixels[0]==0x5678&&original_pixels[WIDTH]==0xabcd&&
+           original_pixels[STRIDE+1]==0x2378&&original_pixels[HEIGHT*STRIDE-1]==0xbeef);
+    assert(surface.cpu_dirty_count==4&&surface.cpu_dirty_partial==0);
+    assert(dirty[0]==3&&dirty[(WIDTH*2+2)/8]==(3u<<((WIDTH*2+2)%8)));
+    u8 unpacked[4];ns_expand_dirty_mask(unpacked,dirty,sizeof(unpacked));
+    assert(unpacked[0]==1&&unpacked[1]==1&&!unpacked[2]&&!unpacked[3]);
+    const struct MnmCpuWordStore invalid[]={{0,0x1111},{sizeof(destination),0x2222}};
+    assert(NativeDrawCpuStoreWordsV1(destination,invalid,2));
+    assert(original_pixels[0]==0x5678&&surface.cpu_dirty_count==4);
+    assert(NativeDrawCpuStoreWordsV1(destination,(struct MnmCpuWordStore*)destination,1));
+    assert(NativeDrawCpuStoreWordsV1(destination,(struct MnmCpuWordStore*)original_pixels,1));
+    assert(NativeDrawCpuStoreWordsV1(destination+1,stores,5));
+    surface.cpu_guard_world=1;assert(NativeDrawCpuStoreWordsV1(destination,stores,5));
+    surface.cpu_guard_world=0;surface.dc=destination;assert(NativeDrawCpuStoreWordsV1(destination,stores,5));
+    surface.dc=0;surface.lock_owner=2;assert(NativeDrawCpuStoreWordsV1(destination,stores,5));
+    surface.lock_owner=1;surface.locked=0;assert(NativeDrawCpuStoreWordsV1(destination,stores,5));
+    assert(last_error==1234 && lease_entries==9 && lease_exits==9);
+    assert(original_pixels[0]==0x5678&&surface.cpu_dirty_count==4);
+    reset_surface();
+}
+
 int main(void){
+    provider_checks();
     map_original();
     u8* site=(u8*)0x553a6f;
     u8 native_entry[5],original_entry[5];
@@ -134,7 +213,7 @@ int main(void){
     *(u8*)0x58b660=0xe9;global(0x58b661,(u32)lock-0x58b665);
     __asm__ volatile("fninit; fxsave %0":"=m"(pixel_seed_fx));
     u32 table[33]={0};table[32]=(u32)mnm_pixel_test_unlock;u32 iface=(u32)table;
-    unsigned matches=0;
+    unsigned matches=0,covered[2]={0};
     for(u32 test=0;test<64;++test){
         const u32 fog=test/8%4, alternate=test/32;
         format=test/4%2;
@@ -154,7 +233,8 @@ int main(void){
         seed_pixels(test);memcpy(site,original_entry,5);incoming();
         memcpy(original_pixels,destination,sizeof(destination));memcpy(original_object,object,sizeof(object));
         struct Caller expected,actual;capture(&expected);
-        const u32 count=mnm_map_native[0], forwards=refusals;
+        const u32 count=mnm_map_native[0], forwards=refusals, old_batches=batch_calls, old_commits=batch_commits;
+        decline_batch=((test>>3) ^ (test>>5) ^ 1)&1;
         /* The final iteration offers unreadable fog metadata. The backing is
          * still readable for the retained original fallback in this fixture. */
         reserved_visibility=(test==63);
@@ -162,14 +242,18 @@ int main(void){
         memcpy(site,native_entry,5);incoming();capture(&actual);
         assert(!memcmp(&expected,&actual,sizeof(expected)));
         assert(!memcmp(original_pixels,destination,sizeof(destination)));
-        assert(!memcmp(original_object,object,sizeof(object))&&!scratch_used);
-        if(reserved_visibility){assert(refusals==forwards+1&&mnm_map_native[0]==count&&fog_queries==2);}
+        assert(!memcmp(original_object,object,sizeof(object))&&!scratch_used&&!plan_used);
+        if(reserved_visibility){assert(refusals==forwards+1&&mnm_map_native[0]==count&&fog_queries==2&&batch_calls==old_batches);}
         else{
             assert(refusals==forwards&&mnm_map_native[0]==count+1);
+            assert(batch_calls==old_batches+1&&batch_commits==old_commits+!decline_batch);
             assert(fog_queries==(fog?(alternate?CELLS:1):0));
+            covered[decline_batch]|=1u<<(format*4+test%4);
             ++matches;
         }
     }
+    assert(batch_calls==63&&batch_commits==32&&covered[0]==255&&covered[1]==255);
     printf("%u original/native terrain cases matched pixels and caller state. One refusal forwarded.\n",matches);
+    printf("%u committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.\n",batch_commits);
     return 0;
 }

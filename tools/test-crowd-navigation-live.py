@@ -192,6 +192,7 @@ def main():
                                help='Interleave fresh validation and exact terrain prefix reuse')
     p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
+    p.add_argument('--minimap-batch-control', action='store_true', help='Compare scalar and batched minimap terrain stores in one battle')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
@@ -207,6 +208,8 @@ def main():
         p.error('ACK comparison requires signalled coarse World timings and a saved route')
     if a.world_queue_probe == 4 and (not a.profile_stages or not (a.controller_fixture or a.world_state_load)):
         p.error('Sampled World spans require call stages and a verified route fixture')
+    if a.minimap_batch_control and (a.world_queue_probe != 4 or not a.controller_fixture):
+        p.error('Minimap store comparison requires detailed call stages and a verified route fixture')
     terrain_controls={
         'terrain_equal_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_equal_control),
         'terrain_palette_control': ('MNM_WORLD_PALETTE_CONTROL',a.world_palette_control),
@@ -313,6 +316,13 @@ def main():
                       'tools/navigation_performance.py','runtime/scene/world_packet_equal.h',
                       'runtime/scene/world_palette_pack.h','runtime/scene/world_generic_state.h',
                       'runtime/canvas-writers/raster_workspace.h'))
+    if a.minimap_batch_control:
+        paths.update(('tools/minimap_store_profile.py', 'tools/build-minimap-writers.py',
+                      'tools/build-native-draw.py', 'runtime/canvas-writers/minimap_bridge.c',
+                      'runtime/canvas-writers/minimap_route.c', 'runtime/canvas-writers/minimap_route.h',
+                      'runtime/native-draw/cpu_word_stores.h', 'runtime/native-draw/factory.c',
+                      'reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/minimap_pixels.h',
+                      'protocols/include/mnm/cpu_word_store_v1.h'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -417,6 +427,7 @@ def main():
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
+        if a.minimap_batch_control:activation['MNM_MINIMAP_BATCH_STORES']='compare'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
         if a.world_ack_compare:activation['MNM_WORLD_ACK_COMPARE']='1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
@@ -808,6 +819,27 @@ raise SystemExit(owned.main())
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False
+        if a.minimap_batch_control and session and report['success']:
+            try:
+                from minimap_store_profile import FILE, compare
+                from navigation_fixture import load
+                staged = read_json(session/'manifest.json')
+                builds = {}
+                for dll, manifest, field in (
+                        ('MnmMinimapWriters.dll', 'minimap-bridge-build.json', 'minimap_dll_sha256'),
+                        ('MnmDraw.dll', 'native-draw-build.json', 'native_draw_sha256')):
+                    build = read_json(session/manifest)
+                    digest = sha(session/'game'/dll)
+                    if digest != build['sha256'] or digest != staged[field]:
+                        raise ValueError('Minimap staged binary identity changed: '+dll)
+                    if any(sha(ROOT/path) != expected for path, expected in build['sources'].items()):
+                        raise ValueError('Minimap compiler inputs changed: '+dll)
+                    builds[dll] = dict(sha256=digest, manifest_sha256=sha(session/manifest))
+                report['minimap_store_builds']=builds
+                report['minimap_store_comparison']=compare(decoded, (session/'game'/FILE).read_bytes(),
+                                                           load(a.controller_fixture)['population'])
+            except (OSError, ValueError) as error:
+                report.update(success=False, minimap_store_error=str(error))
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
@@ -831,6 +863,10 @@ raise SystemExit(owned.main())
         if session and a.world_queue_probe:
             inputs += [session/'resident-world/world-queue-probe.bin',
                        session/'scene-bridge-build.json', out/'world-source.bin']
+        if session and a.minimap_batch_control:
+            from minimap_store_profile import FILE
+            inputs += [session/'game'/FILE, session/'game/native-pixel-producers.bin',
+                       session/'minimap-bridge-build.json', session/'native-draw-build.json']
         inputs += [owned_prefix/n for n in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg')]
         for index,path in enumerate(inputs):
             if not path.is_file():continue

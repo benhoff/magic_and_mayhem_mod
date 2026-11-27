@@ -26,6 +26,8 @@ SOURCES = SPLICE + [
     'runtime/canvas-writers/history.h', 'runtime/shadow/win32_min.h',
     'reconstruction/rendering/minimap_pixels.h', 'reconstruction/rendering/pixel_kernel.h',
     'tests/rts-controls-freestanding32.h', 'tools/original-manifest.sh',
+    'protocols/include/mnm/cpu_word_store_v1.h', 'runtime/native-draw/cpu_word_stores.h',
+    'runtime/native-draw/dirty_bytes.h',
     'tools/test-minimap-fog-admission.py',
 ]
 
@@ -87,9 +89,12 @@ def main():
             proof = log.read_bytes()
         else:
             proof = run('i386-executed', [binary])
-        if proof.strip() != b'63 original/native terrain cases matched pixels and caller state. One refusal forwarded.':
+        if proof.splitlines() != [
+                b'63 original/native terrain cases matched pixels and caller state. One refusal forwarded.',
+                b'32 committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.']:
             raise ValueError('Missing actual original terrain comparisons')
-        report.update(success=True, terrain_cases=63, forwarded_cases=1)
+        report.update(success=True, terrain_cases=63, forwarded_cases=1,
+                      batch_commits=32, scalar_fallbacks=31, protected_store_controls=True)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         report['error'] = str(error)
     finally:

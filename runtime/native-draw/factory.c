@@ -122,6 +122,7 @@ __declspec(dllexport) i32 WIN NativeDrawBitBltV1(void* dc,i32 x,i32 y,i32 w,i32 
 done:SetLastError(error);return result;
 }
 __declspec(dllexport) u32 WIN NativeDrawSurfaces(void) {return nd_surfaces;}
+#include "cpu_word_stores.h"
 /* Process-local synchronous storage lookup. No pointer survives this call's
  * owner-thread operation; retired surfaces and active DC leases refuse. */
 __declspec(dllexport) i32 WIN NativeDrawPlaneV1(const void* pixels,u32* fields,u32 bytes){

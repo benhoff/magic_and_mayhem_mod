@@ -14,7 +14,9 @@ static int view(const struct MnmMinimapView *v){
   v->origin_x>=-2048 && v->origin_x<=2048 && v->origin_y>=-2048 && v->origin_y<=2048 && v->orientation<=3;
 }
 static int wrap(int32_t n,int32_t size){int32_t r=n%size;return r<0?r+size:r;}
-int mnm_minimap_terrain_with_store(const struct MnmPixelPlane *p,const struct MnmPixelPlane *previous,const struct MnmMinimapTerrain *t,MnmPixelStore16 store){
+static int terrain(const struct MnmPixelPlane *p,const struct MnmPixelPlane *previous,
+ const struct MnmMinimapTerrain *t,MnmPixelStore16 store,struct MnmCpuWordStore *plan,
+ uint32_t capacity){
  if(!mnm_pixel_plane(p) || !t || !t->cells || !t->width || t->width>256 || (t->width&1) ||
   !t->height || t->height>256 || t->center_x>=t->width || t->center_y>=t->height || t->orientation>3 ||
   t->root_x<-2048 || t->root_x>2048 || t->root_y<-2048 || t->root_y>2048 ||
@@ -24,8 +26,17 @@ int mnm_minimap_terrain_with_store(const struct MnmPixelPlane *p,const struct Mn
  if(previous){const uintptr_t old=(uintptr_t)previous->pixels;const uint32_t oldbytes=previous->stride*previous->height*2;
   if(dst<old+oldbytes && old<dst+pbytes)return 0;}
  const int32_t w=(int32_t)t->width,h=(int32_t)t->height;
+ if(plan){
+  const uintptr_t start=(uintptr_t)plan, size=(uint32_t)(w*h)*sizeof(*plan);
+  if(capacity<(uint32_t)(w*h) || start%_Alignof(struct MnmCpuWordStore) || start>UINTPTR_MAX-size)return 0;
+  const uintptr_t end=start+size;
+  if((start<dst+pbytes && dst<end) || (start<data+bytes && data<end))return 0;
+  if(previous){const uintptr_t old=(uintptr_t)previous->pixels;
+   if(start<old+previous->stride*previous->height*2 && old<end)return 0;}
+ }
  const int32_t sx=wrap((int32_t)t->center_x-w/2+(int32_t)(t->orientation&1),w),sy=wrap((int32_t)t->center_y-h/2,h);
- for(int commit=0;commit<2;++commit)for(int32_t row=0;row<h;++row)for(int32_t col=0;col<w;++col){
+ const int passes=plan?1:2;
+ for(int commit=0;commit<passes;++commit)for(int32_t row=0;row<h;++row)for(int32_t col=0;col<w;++col){
   int32_t x,y;switch(t->orientation){
    case 0:x=-2*(row/2)+col;y=(row+1)/2+col/2;break;
    case 1:x=-w+2+2*(row/2)+col;y=w/2-1+(row+1)/2-col/2;break;
@@ -35,9 +46,19 @@ int mnm_minimap_terrain_with_store(const struct MnmPixelPlane *p,const struct Mn
   uint32_t at,old;if(!slot(p,t->root_x+x,t->root_y+y,&at) || source[2]>1)return 0;
   uint16_t colour=(uint16_t)(source[0]|(uint32_t)source[1]<<8);
   if(source[2]){if(!previous || !slot(previous,w-1+x,y,&old))return 0;colour=previous->pixels[old];}
-  if(commit)mnm_pixel_store16(store,p->pixels+at,colour);
+  if(plan){struct MnmCpuWordStore *next=plan+row*w+col;
+   next->offset=at*2;next->value=colour;
+  }else if(commit)mnm_pixel_store16(store,p->pixels+at,colour);
  }
  return 1;
+}
+int mnm_minimap_terrain_with_store(const struct MnmPixelPlane *p,const struct MnmPixelPlane *previous,
+ const struct MnmMinimapTerrain *t,MnmPixelStore16 store){
+ return terrain(p,previous,t,store,0,0);
+}
+int mnm_minimap_terrain_plan(const struct MnmPixelPlane *p,const struct MnmPixelPlane *previous,
+ const struct MnmMinimapTerrain *t,struct MnmCpuWordStore *plan,uint32_t capacity){
+ return plan && terrain(p,previous,t,0,plan,capacity);
 }
 int mnm_minimap_cell_with_store(const struct MnmPixelPlane *p,const struct MnmMinimapView *v,int32_t x,int32_t y,uint16_t colour,uint32_t ring,uint32_t *returned,MnmPixelStore16 store){
  if(!mnm_pixel_plane(p) || !view(v) || x<-4096 || x>4096 || y<-4096 || y>4096 || ring>1 || !returned)return 0;

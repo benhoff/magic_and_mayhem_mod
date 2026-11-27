@@ -1,5 +1,6 @@
 #include "minimap_route.h"
 MnmMapResolve mnm_map_resolve;
+MnmMapTerrainWriter mnm_map_terrain_writer;
 MnmPixelStore16 mnm_map_store;
 MnmMapRelease mnm_map_release;
 uintptr_t mnm_map_original[MNM_MAP_SITES],mnm_map_resume[MNM_MAP_SITES];
@@ -15,7 +16,9 @@ int mnm_map_route(uint32_t *r,unsigned kind){
  if(kind>=MNM_MAP_SITES)return 0;
  struct MnmPixelPlane p={0},history={0};struct MnmMinimapTerrain t={0};struct MnmMinimapView v={0};struct MnmMinimapCamera c={0};uint32_t a[8]={0},returned=0;int ok=0;
  if(!mnm_map_resolve || !mnm_map_resolve(r,kind,&p,&history,&t,&v,&c,a))goto done;
- if(kind==MNM_MAP_TERRAIN)ok=mnm_minimap_terrain_with_store(&p,&history,&t,mnm_map_store);
+ if(kind==MNM_MAP_TERRAIN)
+  ok=mnm_map_terrain_writer?mnm_map_terrain_writer(&p,&history,&t):
+      mnm_minimap_terrain_with_store(&p,&history,&t,mnm_map_store);
  else if(kind==MNM_MAP_CELL){
   ok=mnm_minimap_cell_at_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)a[2],a[3],&returned,mnm_map_store);
   if(ok){r[7]=(uint32_t)(uintptr_t)p.pixels+returned*2;r[6]=p.stride;r[5]=(r[5]&0xffff0000u)|a[2];

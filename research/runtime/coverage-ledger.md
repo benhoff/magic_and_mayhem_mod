@@ -34084,3 +34084,23 @@ The combined source check reused the captured original inputs and reproduced
 both replay outputs after the World acknowledgement integration. The verified
 search and RTS input sources retain their tested hashes.
 [Combined replay](ordinary-search-combined-recheck-20261127.json).
+
+### Batched minimap terrain stores (2026-11-27)
+
+`NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours
+from the exact current minimap source, then commits under one checked surface
+lease. Protected storage keeps its private backing and dirty-byte contract.
+A provider refusal uses the scalar writer. The original terrain splice
+comparison covers 63 admitted cases and one invalid-fog forward.
+[Implementation and controls](minimap-pixel-takeover.md#batched-terrain-stores)
+
+In the complete 12-actor saved battle, mean minimap elapsed falls from
+6.59 to 4.29 ms across 264 scalar and 263 batch updates. Mean engine CPU
+falls from 5.15 to 3.95 ms. Both paths write 10,000 terrain WORDs per
+minimap call. The counts over 50 ms are 200 and 198. Results apply to the
+measured ARM64/FEX route. [Matched live timing](minimap-batch-live06-20261127.json)
+
+The fresh combined-tree fixture measures 3.15 to 1.90 ms mean minimap elapsed
+and 3.21 to 1.67 ms engine CPU on 324 scalar and 323 batch updates. Every
+marked batch commits. The 50 ms miss rates are close in both comparisons.
+[Combined timing and staged identities](minimap-batch-live07-20261127.json)
