@@ -34493,3 +34493,13 @@ deadlines. The short replays
 measured 13.733 updates/s with the selector enabled and 15.025 in the original
 control. Live equivalence, grouped sources, other caller paths and performance
 qualification remain open. [Scope, setup and evidence](enemy-task-selection.md)
+
+### ARM64 World envelope checksum throughput (2026-11-27)
+
+`NP.arm64-crc32c-dispatch` uses three CRC chains on accelerated native inputs
+of at least 6,144 bytes. All four retained World source digests match the
+serial and portable implementations. Fallback, lane boundaries, channel
+integrity and mixed-version snapshot controls pass. The rebuilt PE32 scene
+DLL matches the retained descriptor negotiation build byte for byte. The
+performance result covers the host checksum component.
+[Timing and scope](world-reply-wake.md#arm64-world-envelope-checksum).

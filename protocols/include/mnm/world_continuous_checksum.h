@@ -5,23 +5,6 @@
 #include <arm_acle.h>
 #include <asm/hwcap.h>
 #include <sys/auxv.h>
-/* Keep CRC instructions in this function; the baseline caller must also run
- * on ARM64 CPUs without the optional CRC extension. Wide loads use memcpy to
- * support unaligned buffers without aliasing or alignment assumptions. */
-__attribute__((target("+crc")))
-static inline unsigned mnm_cont_crc32c_arm64(const unsigned char *p, unsigned n) {
-  unsigned h = ~0u;
-  while (n >= 8) {
-    unsigned long long w;
-    __builtin_memcpy(&w, p, sizeof(w));
-    h = __crc32cd(h, w);
-    p += 8;
-    n -= 8;
-  }
-  while (n--)
-    h = __crc32cb(h, *p++);
-  return ~h;
-}
 #endif
 /* Standard reflected CRC-32C (Castagnoli), init/final xor0xffffffff. This is
  * corruption detection, not authentication. Byte order is fixed regardless of
@@ -37,7 +20,8 @@ static inline unsigned mnm_cont_crc32c_portable(const unsigned char *p,
   }
   return ~h;
 }
-#if defined(__i386__)
+#if defined(__i386__) || (defined(__aarch64__) && defined(__linux__) && \
+                         __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 enum { MNM_CRC32C_LANE_BYTES = 2048 };
 
 /* Each column is one input bit advanced across 2048 zero bytes in the
@@ -62,7 +46,46 @@ static inline unsigned mnm_cont_crc32c_advance_lane(unsigned state) {
   }
   return result;
 }
+#endif
 
+#if defined(__aarch64__) && defined(__linux__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+/* The host transport verifies multi-megabyte World envelopes. Use separate
+ * dependency chains on large inputs and the same Castagnoli join as PE32. */
+__attribute__((target("+crc")))
+static inline unsigned mnm_cont_crc32c_arm64(const unsigned char *p, unsigned n) {
+  unsigned h = ~0u;
+  while (n >= 3 * MNM_CRC32C_LANE_BYTES) {
+    unsigned middle = 0, last = 0;
+    for (unsigned offset = 0; offset < MNM_CRC32C_LANE_BYTES; offset += 8) {
+      unsigned long long first_word, middle_word, last_word;
+      __builtin_memcpy(&first_word, p + offset, sizeof(first_word));
+      __builtin_memcpy(&middle_word, p + offset + MNM_CRC32C_LANE_BYTES,
+                       sizeof(middle_word));
+      __builtin_memcpy(&last_word, p + offset + 2 * MNM_CRC32C_LANE_BYTES,
+                       sizeof(last_word));
+      h = __crc32cd(h, first_word);
+      middle = __crc32cd(middle, middle_word);
+      last = __crc32cd(last, last_word);
+    }
+    h = mnm_cont_crc32c_advance_lane(mnm_cont_crc32c_advance_lane(h) ^ middle) ^ last;
+    p += 3 * MNM_CRC32C_LANE_BYTES;
+    n -= 3 * MNM_CRC32C_LANE_BYTES;
+  }
+  while (n >= 8) {
+    unsigned long long word;
+    __builtin_memcpy(&word, p, sizeof(word));
+    h = __crc32cd(h, word);
+    p += 8;
+    n -= 8;
+  }
+  while (n--)
+    h = __crc32cb(h, *p++);
+  return ~h;
+}
+#endif
+
+#if defined(__i386__)
 static inline unsigned mnm_cont_crc32c_lanes(unsigned state, const unsigned char *p) {
   unsigned middle = 0, last = 0;
   for (unsigned offset = 0; offset < MNM_CRC32C_LANE_BYTES; offset += 4) {
