@@ -588,3 +588,45 @@ The intervening navigation changes affect dedicated production cadence
 and confirmed ground moves. Both measurements used the original arm
 with ordinary clicks and the World route controller.
 [Combined source and retained analysis](terrain-palette-index-combined-20261127.json)
+
+## Animation and setup before World queue entry (2026-11-27)
+
+The opt-in No-CD v13 profile divides the interval from the first global ANI
+call at `0x46b74f` to the original queue call at `0x4fd4ab` or `0x4fd554`.
+Nineteen original boundaries separate the global animation group, scheduler,
+missile/effect scan, map work, outer drawing preparation and the setup inside
+scene method `0x4fd280`. The additional CALL thunks preserve the original
+caller PC, and the JMP thunks replay their guarded instructions. Existing
+accepted-update, queue return and pacer boundaries establish the sample order.
+[Exact byte guards and regression controls](animation-queue-profile-controls-20261127.json).
+
+The completed ARM64/FEX run used the fixed 12-actor saved battle and yielded
+543 complete updates. All 625 session Worlds were verified on return and
+imported at the diagnostic close. The host reported zero source-only chunks.
+There were 145 accepted-update intervals over 51 ms. The repeat stopped before
+measurement at the workstation storage floor.
+[Live capture](animation-queue-profile-live01-20261127.json) ·
+[Retained cohort analysis](animation-queue-profile-cohorts-20261127.json).
+
+| Span | Mean elapsed | Mean engine CPU | On-time mean elapsed | Late mean elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| First ANI to queue entry | 6.97 ms | 2.36 ms | 3.75 ms | 15.83 ms |
+| Eight global ANI calls | 0.12 ms | 0.06 ms | 0.07 ms | 0.26 ms |
+| Missile/effect loop via `0x4970e0` | 2.60 ms | 0.18 ms | 1.28 ms | 6.21 ms |
+| Scene method `0x4fd280` before the queue | 2.25 ms | 1.31 ms | 1.35 ms | 4.75 ms |
+| View build at `0x4fcf50` inside the scene method | 1.04 ms | 0.77 ms | 0.69 ms | 1.99 ms |
+| Subsequent view and surface work inside the scene method | 0.81 ms | 0.44 ms | 0.46 ms | 1.75 ms |
+
+The overall first-ANI-to-queue median was 3.77 ms. The missile/effect loop
+accounted for the largest elapsed interval and averaged 0.15 ms of engine CPU
+in the 398 on-time updates and 0.28 ms in the 145 late updates. This profile
+leaves the source of that elapsed gap open. The original loop walks active
+records in the missile and effect pool. [Original effect dispatch](creature-ai-combat-spells.md).
+The scene method was the largest measured engine-CPU cost inside the interval.
+The view builder initializes frame-local hit-result candidates and dispatches
+by camera orientation. Both are inclusive spans, and engine CPU is quantized.
+[Scene producer accounting](coverage-ledger.md).
+
+Run `tools/test-crowd-navigation-live.py --arm original --profile-stages
+--world-queue-probe 1 --animation-setup-profile` with the retained saved battle,
+the World queue controller and its `world-reply-wake-route.json` fixture.

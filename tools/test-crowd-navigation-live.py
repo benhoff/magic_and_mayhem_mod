@@ -177,6 +177,7 @@ def main():
     p.add_argument('--ai-energy-trial',action='store_true',help='Compare guarded SSE2 energy with the original x87 loop')
     p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
+    p.add_argument('--animation-setup-profile',action='store_true',help='Split global animation, preparation and scene setup up to the World queue')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
     p.add_argument('--world-ack-compare', nargs='?', const='ingestion',
@@ -246,6 +247,10 @@ def main():
         p.error('AI energy trials require the planner-evaluator profile')
     if a.planner_evaluator_profile and not a.pre_animation_profile:
         p.error('Evaluator profiling requires the early World stage profile')
+    if a.animation_setup_profile and (not a.profile_stages or a.world_queue_probe!=1 or
+                                     not a.controller_fixture or a.arm!='original' or
+                                     a.pre_animation_profile or a.reply_wake or a.pacer_deadline or a.world_ack_compare):
+        p.error('Animation and setup profiling requires the original arm, coarse World timings and one verified stage window')
     if a.pre_animation_profile and (not a.profile_stages or a.world_queue_probe!=1 or
                                     not a.controller_fixture or a.reply_wake=='compare'):
         p.error('Pre-animation profiling requires coarse World timings and one verified stage window')
@@ -311,6 +316,12 @@ def main():
                       'runtime/scene/observer.c', 'runtime/scene/world_continuous.c',
                       'runtime/scene/world_terrain_sprite_copy.h',
                       'runtime/scene/world_packet_palette_index.h'))
+    if a.animation_setup_profile:
+        paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
+                      'runtime/rts-controls/bridge.c','tools/animation_setup_profile.py',
+                      'tools/build-rts-controls.py','tools/world-queue-controller.py',
+                      'tools/navigation_baseline.py','tools/navigation_performance.py',
+                      'tests/fixtures/world-reply-wake-route.json'))
     if a.pre_animation_profile:
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
                       'runtime/rts-controls/bridge.c','tools/early_update_profile.py',
@@ -433,6 +444,7 @@ def main():
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
+        if a.animation_setup_profile:activation['MNM_NAV_SETUP_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.minimap_batch_control:activation['MNM_MINIMAP_BATCH_STORES']='compare'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
@@ -764,8 +776,12 @@ raise SystemExit(owned.main())
                     measurement=report['stage_window']['measurement']
                 elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
-                    expected=12 if a.ai_energy_trial else 11 if a.planner_evaluator_profile else 7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
+                    expected=13 if a.animation_setup_profile else 12 if a.ai_energy_trial else 11 if a.planner_evaluator_profile else 7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
                     if decoded['version']!=expected:raise ValueError('Queue timing trace version differs')
+                    if a.animation_setup_profile:
+                        from animation_setup_profile import analyze_animation_setup
+                        from navigation_fixture import load
+                        report['animation_setup_profile']=analyze_animation_setup(decoded,load(a.controller_fixture)['population'])
                     if a.pre_animation_profile:
                         from early_update_profile import analyze_early_update
                         from navigation_fixture import load

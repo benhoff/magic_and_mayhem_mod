@@ -199504,6 +199504,59 @@
       ]
     },
     {
+      "id": "HOST.animation-setup-profile",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Animation and setup before World queue entry",
+      "scope": "Opt-in No-CD v13 stage observer between first global ANI, scene setup and World queue entry. It joins 19 guarded new markers and existing accepted update, queue and pacer markers on the one advancing saved battle.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/world-tick-loop.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/performance.h",
+        "tools/animation_setup_profile.py",
+        "tools/navigation_performance.py"
+      ],
+      "tests": [
+        "tests/test-animation-setup-profile.py",
+        "tests/test-early-update-profile.py",
+        "tests/test-navigation-performance.py",
+        "tests/test-world-queue-probe.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/navigation_baseline.py",
+        "tools/world_queue_probe.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "ANIMSETUP.controls-20261127",
+        "ANIMSETUP.saved-battle-20261127",
+        "ANIMSETUP.saved-battle-cohorts-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "One saved battle and one successful measured session. Timing includes observer costs and nested work.",
+        "Engine-thread CPU averages are quantized. The cause of the gap between elapsed and CPU in the missile/effect loop remains open.",
+        "Alternative scene branches, other maps, scale and matched performance improvements remain open."
+      ]
+    },
+    {
       "id": "HOST.world-queue-attribution",
       "subsystem": "rendering",
       "kind": "native_policy",
@@ -458552,6 +458605,96 @@
       ]
     },
     {
+      "id": "ANIMSETUP.controls-20261127",
+      "kind": "native_integration",
+      "scope": "Nineteen immutable PE anchors and destinations, PE32 build, setup trace controls, earlier trace regressions and native synthetic replay.",
+      "record": "research/runtime/animation-queue-profile-controls-20261127.json",
+      "sha256": "bdc36e3961b8857d6ab7deece59457f005c942aa224fc113d8994dea5c079c53",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/guard_count",
+          "equals": 19
+        }
+      ]
+    },
+    {
+      "id": "ANIMSETUP.saved-battle-20261127",
+      "kind": "live_observation",
+      "scope": "Complete v13 advancing World route with fixed population and ordered ANI, setup, queue and pacer boundaries.",
+      "record": "research/runtime/animation-queue-profile-live01-20261127.json",
+      "sha256": "fcdc4332bd9419e14cedb4e15c0d90989adb342255c96d4ad0e86a67948918b0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/animation_setup_profile/complete_updates",
+          "equals": 543
+        },
+        {
+          "pointer": "/animation_setup_profile/updates_over_51ms",
+          "equals": 145
+        }
+      ]
+    },
+    {
+      "id": "ANIMSETUP.saved-battle-cohorts-20261127",
+      "kind": "live_observation",
+      "scope": "Reopen the single retained run and split by whole-update elapsed. Match host drain and zero source-only chunks.",
+      "record": "research/runtime/animation-queue-profile-cohorts-20261127.json",
+      "sha256": "92f094d0091365a913550c92559a9732c79b408078dc070eb266a503345f390b",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/reproduced_capture_profile",
+          "equals": true
+        },
+        {
+          "pointer": "/drained_worlds",
+          "equals": 625
+        },
+        {
+          "pointer": "/source_only_chunks",
+          "equals": 0
+        },
+        {
+          "pointer": "/cohorts/at_most_51ms/updates",
+          "equals": 398
+        },
+        {
+          "pointer": "/cohorts/over_51ms/updates",
+          "equals": 145
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.capture-20261125",
       "kind": "live_observation",
       "scope": "One ordinary resident No-CD World call with numbered entry rows, original raster arguments and low AX, clip changes and bounded exit state. Captures mode 2 and a two-World source prefix.",
@@ -482989,6 +483132,40 @@
       ]
     },
     {
+      "id": "rendering.animation-setup-controls",
+      "level": "headless",
+      "scope": "Verify guarded PE bytes and destination targets, parser refusal and trace regressions.",
+      "behaviors": [
+        "HOST.animation-setup-profile"
+      ],
+      "tests": [
+        "tests/test-animation-setup-profile.py",
+        "tests/test-early-update-profile.py",
+        "tests/test-navigation-performance.py",
+        "tests/test-world-queue-probe.py"
+      ],
+      "evidence": [
+        "ANIMSETUP.controls-20261127"
+      ]
+    },
+    {
+      "id": "rendering.animation-setup-saved-battle",
+      "level": "live_observation",
+      "scope": "Opt-in No-CD v13 stage observer between first global ANI, scene setup and World queue entry. It joins 19 guarded new markers and existing accepted update, queue and pacer markers on the one advancing saved battle.",
+      "behaviors": [
+        "HOST.animation-setup-profile"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "ANIMSETUP.saved-battle-20261127",
+        "ANIMSETUP.saved-battle-cohorts-20261127"
+      ]
+    },
+    {
       "id": "NR.engine-cadence-observation.fixture",
       "scope": "Independent PE32 thunk preservation and guard mutations with authored original stand-ins; strict decoder refusals. No game executable or live equivalence.",
       "level": "headless",
@@ -505025,8 +505202,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f7550dd8ea1e1d91b087adb43208b318548df5fe862aae5d976ecc7258c7e597.json",
-    "sha256": "f7550dd8ea1e1d91b087adb43208b318548df5fe862aae5d976ecc7258c7e597"
+    "path": "research/runtime/coverage/source-index-603787ab87b1e0a062270326913a69136101096c4b3f1840b998091cbbbe8901.json",
+    "sha256": "603787ab87b1e0a062270326913a69136101096c4b3f1840b998091cbbbe8901"
   },
   "evidence_applicability": [
     {
@@ -505071,7 +505248,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-426ffe56ba85be7a599983d01944d5ad477e8809f4742cd3d343b1d483a9106b.json",
-    "sha256": "426ffe56ba85be7a599983d01944d5ad477e8809f4742cd3d343b1d483a9106b"
+    "path": "research/runtime/coverage/evidence-dependencies-b8e852d183f746e8d56e924904f7bb8ad1cb062aa65ef522aaf9791bfcb1fcc0.json",
+    "sha256": "b8e852d183f746e8d56e924904f7bb8ad1cb062aa65ef522aaf9791bfcb1fcc0"
   }
 }

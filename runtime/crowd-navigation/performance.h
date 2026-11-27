@@ -7,7 +7,7 @@ API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
 #define NAV_PERF_LIMIT 32768u
 #define NAV_PERF_EVALUATOR_LIMIT 65536u
 static HANDLE nav_perf_file;
-static u32 nav_perf_control,nav_perf_stages,nav_perf_detail,nav_perf_early,nav_perf_evaluator;
+static u32 nav_perf_control,nav_perf_stages,nav_perf_detail,nav_perf_early,nav_perf_evaluator,nav_perf_setup;
 static u32 nav_perf_primary,nav_perf_callback_target,nav_perf_callback_pending,nav_perf_fp_control;
 static u32 nav_perf_limit;
 static u32 nav_perf_stage_active __asm__("mnm_nav_stage_active") __attribute__((used));
@@ -121,6 +121,10 @@ static int nav_perf_configure(void){
     char queue_probe[2];
     nav_perf_detail=nav_perf_stages &&
         GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",queue_probe,2)==1 && queue_probe[0]=='4';
+    char setup[2];
+    const u32 setup_n=GetEnvironmentVariableA("MNM_NAV_SETUP_PROFILE",setup,2);
+    if(setup_n&&(!nav_perf_stages||nav_perf_detail||nav_perf_early||setup_n!=1||setup[0]!='1'))return 0;
+    nav_perf_setup=!!setup_n;
     if(nav_perf_stages&&(nav_perf_control||!nav_stage_guards()))return 0;
     if(selection_only||(nav_perf_control&&(crowd_enabled||yield_enabled)))return 0;
     for(u32 i=0;i<sizeof(bindings)/sizeof(*bindings);++i)if(bindings[i][0]==122||(nav_perf_stages&&bindings[i][0]==123))return 0;
@@ -132,7 +136,7 @@ static int nav_perf_configure(void){
     nav_perf_rows=VirtualAlloc(0,nav_perf_limit*96,0x3000,4);if(!nav_perf_rows)return 0;
     nav_perf_file=CreateFileA(path,0x40000000,0,0,1,0x80,0);
     if(nav_perf_file==(HANDLE)-1){nav_perf_file=0;return 0;}
-    u32 header[16]={0x4e4d4e4d,0x31304650,nav_energy_trial?12:nav_perf_evaluator?11:nav_perf_early?7:nav_perf_detail?6:nav_perf_stages?3:1,96,nav_perf_frequency[0],nav_perf_frequency[1],nav_perf_limit,
+    u32 header[16]={0x4e4d4e4d,0x31304650,nav_perf_setup?13:nav_energy_trial?12:nav_perf_evaluator?11:nav_perf_early?7:nav_perf_detail?6:nav_perf_stages?3:1,96,nav_perf_frequency[0],nav_perf_frequency[1],nav_perf_limit,
                    crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(nav_perf_stages<<3)},wrote=0; /* MNMNPF01 */
     if(!WriteFile(nav_perf_file,header,64,&wrote,0)||wrote!=64){CloseHandle(nav_perf_file);nav_perf_file=0;return 0;}
     for(u32 i=0;i<128;++i){u32 start[2];if(nav_perf_start(start))nav_perf_record(4,start);}

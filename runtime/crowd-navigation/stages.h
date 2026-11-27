@@ -14,9 +14,38 @@ static const struct {u32 site,resume,size;u8 bytes[6];} nav_stage_returns[]={
     {0x4fd559,0x4fd55e,5,{0xa1,0x2c,0x48,0x6c,0}},
     {0x557408,0x55740e,6,{0x8b,0x0d,0xe0,0x34,0x6f,0}}
 };
+/* Once-per-update boundaries on the advancing saved-battle route.
+ * A patched CALL tail-forwards its original callee and preserves the caller PC.
+ * A patched JMP replays only the guarded complete instructions. */
+#define NAV_SETUP_SITES(X) \
+    X(setup_ani_done, 59, 0x46b79a, 0x46b79f, 0xe9, "movl $0x6def58,%ecx\n", 5, 0xb9, 0x58, 0xef, 0x6d, 0x00) \
+    X(setup_schedule_done, 60, 0x46b7a4, 0x46b7a9, 0xe9, "movl $0x6def58,%ecx\n", 5, 0xb9, 0x58, 0xef, 0x6d, 0x00) \
+    X(setup_creatures_done, 61, 0x46b7ae, 0x46b7b4, 0xe9, "cmpl %ebx,0x6e1f3c\n", 6, 0x39, 0x1d, 0x3c, 0x1f, 0x6e, 0x00) \
+    X(setup_secondary_entry, 62, 0x46b7e3, 0x46b7e9, 0xe9, "movl 0xfd5a(%esi),%eax\n", 6, 0x8b, 0x86, 0x5a, 0xfd, 0x00, 0x00) \
+    X(setup_secondary_done, 63, 0x46b836, 0x46b83c, 0xe9, "cmpl %ebx,0xfd5a(%esi)\n", 6, 0x39, 0x9e, 0x5a, 0xfd, 0x00, 0x00) \
+    X(setup_map_update_done, 64, 0x46b856, 0x46b85b, 0xe9, "movl $0x6c5490,%ecx\n", 5, 0xb9, 0x90, 0x54, 0x6c, 0x00) \
+    X(setup_map_followup_done, 65, 0x46b860, 0x46b865, 0xe9, "movl $0x6b1248,%ecx\n", 5, 0xb9, 0x48, 0x12, 0x6b, 0x00) \
+    X(setup_cells, 66, 0x46b87f, 0x46f5d0, 0xe8, "", 5, 0xe8, 0x4c, 0x3d, 0x00, 0x00) \
+    X(setup_cells_done, 67, 0x46b884, 0x46b88a, 0xe9, "cmpl %ebx,0x6deed0\n", 6, 0x39, 0x1d, 0xd0, 0xee, 0x6d, 0x00) \
+    X(setup_effects, 68, 0x46b8fc, 0x46b901, 0xe9, "pushl $-1\n pushl $-1\n pushl %ebx\n", 5, 0x6a, 0xff, 0x6a, 0xff, 0x53) \
+    X(setup_effects_done, 69, 0x46b91a, 0x46b920, 0xe9, "cmpl %ebx,0x6e1f00\n", 6, 0x39, 0x1d, 0x00, 0x1f, 0x6e, 0x00) \
+    X(setup_copy_done, 70, 0x46ba1a, 0x46ba1f, 0xe9, "movl $0x6c4838,%ecx\n", 5, 0xb9, 0x38, 0x48, 0x6c, 0x00) \
+    X(setup_interface_done, 71, 0x46bb7c, 0x46bb82, 0xe9, "cmpl %ebx,0xfd5a(%esi)\n", 6, 0x39, 0x9e, 0x5a, 0xfd, 0x00, 0x00) \
+    X(setup_scene, 72, 0x46bbd3, 0x4fd280, 0xe8, "", 5, 0xe8, 0xa8, 0x16, 0x09, 0x00) \
+    X(setup_scene_actors_done, 73, 0x4fd315, 0x4fd31a, 0xe9, "movl 0x25(%esi),%eax\n movl %esi,%ecx\n", 5, 0x8b, 0x46, 0x25, 0x8b, 0xce) \
+    X(setup_scene_view, 74, 0x4fd352, 0x4fcf50, 0xe8, "", 5, 0xe8, 0xf9, 0xfb, 0xff, 0xff) \
+    X(setup_scene_view_done, 75, 0x4fd357, 0x4fd35e, 0xe9, "movl $1,0x35(%esi)\n", 7, 0xc7, 0x46, 0x35, 0x01, 0x00, 0x00, 0x00) \
+    X(setup_scene_drain, 76, 0x4fd42e, 0x4fd433, 0xe9, "movl $0x6a4fe0,%ecx\n", 5, 0xb9, 0xe0, 0x4f, 0x6a, 0x00) \
+    X(setup_scene_drain_done, 77, 0x4fd438, 0x4fd43e, 0xe9, "movl 0x6e1f68,%ecx\n", 6, 0x8b, 0x0d, 0x68, 0x1f, 0x6e, 0x00)
+#define NAV_SETUP_COUNT(name,kind,site,resume,opcode,replay,size,...) +1
+enum { NAV_SETUP_DETAIL_COUNT = 0 NAV_SETUP_SITES(NAV_SETUP_COUNT) };
+#undef NAV_SETUP_COUNT
 /* Ordinary World cleanup, the caller's follow-up, the whole-screen copy
  * and the outer message drain. Copy observations can fall before the queue. */
 static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
+#define NAV_SETUP_GUARD(name,kind,site,resume,opcode,replay,size,...) {site,size,opcode,{__VA_ARGS__}},
+    NAV_SETUP_SITES(NAV_SETUP_GUARD)
+#undef NAV_SETUP_GUARD
     {0x4fd5c1,5,0xe9,{0xa0,0x0c,0x14,0x5e,0}},
     {0x46bbda,5,0xe8,{0xe8,0x51,0x30,0,0}},
     {0x46bbdf,7,0xe9,{0x83,0x3d,0xc8,0x04,0x5e,0,0x16}},
@@ -94,9 +123,13 @@ enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
        NAV_EARLY_DETAIL_FIRST=NAV_EVAL_DETAIL_FIRST-16 };
 static u32 nav_detail_begin(void){
     if(nav_energy_live)return NAV_ENERGY_DETAIL_FIRST;
-    return nav_perf_detail?0:NAV_EARLY_DETAIL_FIRST;
+    if(nav_perf_setup)return 0;
+    return nav_perf_detail?NAV_SETUP_DETAIL_COUNT:NAV_EARLY_DETAIL_FIRST;
 }
-static u32 nav_detail_end(void){return (nav_energy_live||nav_energy_trial)?NAV_DETAIL_COUNT:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;}
+static u32 nav_detail_end(void){
+    if(nav_perf_setup)return NAV_SETUP_DETAIL_COUNT;
+    return (nav_energy_live||nav_energy_trial)?NAV_DETAIL_COUNT:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;
+}
 static int nav_stage_guards(void){
     for(u32 i=0;i<4;++i)if(!same(nav_stage_sites[i].site,nav_stage_sites[i].bytes,5))return 0;
     for(u32 i=0;i<3;++i)if(!same(nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size))return 0;
@@ -225,7 +258,13 @@ NAV_STAGE_INPUT(wizard_inference_4376,0x4766b0,"",perf_inference_begin(fpu))
 NAV_STAGE(wizard_inference_return_4376,58,0x437615,"leal 288(%esp),%ecx\n")
 NAV_STAGE_INPUT(wizard_inference_43c3,0x4766b0,"",perf_inference_begin(fpu))
 NAV_STAGE(wizard_inference_return_43c3,58,0x43c349,"leal 300(%esp),%edx\n")
+#define NAV_SETUP_THUNK(name,kind,site,resume,opcode,replay,size,...) NAV_STAGE(name,kind,resume,replay)
+NAV_SETUP_SITES(NAV_SETUP_THUNK)
+#undef NAV_SETUP_THUNK
 static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
+#define NAV_SETUP_ENTRY(name,kind,site,resume,opcode,replay,size,...) nav_entry_##name,
+    NAV_SETUP_SITES(NAV_SETUP_ENTRY)
+#undef NAV_SETUP_ENTRY
     nav_entry_cleanup_done,nav_entry_scene_done,nav_entry_scene_followup_done,
     nav_entry_screen_copy,nav_entry_screen_copy_done,nav_entry_messages_drained,
     nav_entry_post_dc,nav_entry_post_ui_group,nav_entry_before_unconditional_ui,
@@ -266,3 +305,4 @@ static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
 };
 #undef NAV_STAGE
 #undef NAV_STAGE_INPUT
+#undef NAV_SETUP_SITES

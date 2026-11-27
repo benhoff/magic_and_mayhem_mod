@@ -34286,3 +34286,14 @@ handoff elapsed falls from 7.63 to 6.55 ms and mean ACK elapsed from 17.45 to
 17.02 ms. Pre-pacer p95 rises from 192.39 to 194.71 ms during heavy workstation
 load. Two incomplete runs remain available. The result supports the scoped
 validation optimization. [Implementation and measurements](world-reply-wake.md#source-indexed-checksum-validation-2026-11-27)
+
+### Animation and setup ahead of the World queue (2026-11-27)
+
+`HOST.animation-setup-profile` joins 19 guarded No-CD markers and the existing
+ANI, World queue and pacer boundaries on 543 advancing saved-battle updates.
+Eight global animation calls averaged 0.12 ms elapsed. The missile/effect
+update loop averaged 2.60 ms elapsed and 0.18 ms engine CPU. Its elapsed mean
+was 1.28 ms in the on-time cohort and 6.21 ms in the late cohort. The largest
+CPU interval was scene setup at 1.31 ms, including 0.77 ms for the view build
+at `0x4fcf50`. One successful route supplies these observations.
+[Profile and evidence](world-queue-attribution.md#animation-and-setup-before-world-queue-entry-2026-11-27).
