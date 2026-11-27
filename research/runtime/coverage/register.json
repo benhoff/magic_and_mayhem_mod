@@ -141,7 +141,9 @@
         "WMOVE.ordinary-route-latency-v4-paired-20261127",
         "WMOVE.ordinary-route-latency-hostile-20261127",
         "WMOVE.ordinary-full-slice-guard-20261127",
-        "WMOVE.ordinary-full-slice-interruptions-20261127"
+        "WMOVE.ordinary-full-slice-interruptions-20261127",
+        "WMOVE.ordinary-qualification-pairs-20261127",
+        "WMOVE.ordinary-qualification-safety-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -151,9 +153,9 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "The later matched V4 pair still falls below the 19 Hz original-arm cadence floor.",
-        "Repeat the live 53-expansion terminal handoff through exact arrival and qualify other actors and callers.",
-        "Repeat pending-order controls on exact default-launch sources and qualify worker interruption."
+        "A rebuilt-host group pair passed. The selection-only original arm was below 19 Hz. Its candidate retired after two late replies and copied zero native routes.",
+        "Qualify representative ground actors and supported maps, any additional included caller, and rerun against the exact default launcher.",
+        "Repeat the full-budget arrival across additional supported actors and maps."
       ]
     },
     {
@@ -467896,6 +467898,74 @@
           "equals": 18
         }
       ]
+    },
+    {
+      "id": "WMOVE.ordinary-qualification-pairs-20261127",
+      "kind": "live_observation",
+      "scope": "Matched private saved campaigns with a single rebuilt Qt host, standard selection or full RTS group controls, original pointer callbacks, V4 Attack and crowd policies active. Reported timings are advancing World rates and sampled movement.",
+      "record": "research/runtime/ordinary-qualification-20261127-pairs.json",
+      "sha256": "169ab1c54c273e0ec5a150972b2d9a2c70f09123dc30a8c23637e3353794bc1f",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pairs/group/cadence_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/pairs/group/native_deliveries",
+          "equals": 2
+        },
+        {
+          "pointer": "/pairs/group/group_target_arrivals",
+          "equals": true
+        },
+        {
+          "pointer": "/pairs/single/cadence_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/pairs/single/native_deliveries",
+          "equals": 0
+        },
+        {
+          "pointer": "/pairs/single/worker_retired",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WMOVE.ordinary-qualification-safety-20261127",
+      "kind": "live_observation",
+      "scope": "Isolated original campaign with stock World budget, rebuilt host, standard selection, V4 Attack and crowd policies. Faults affect the private supervised worker process. Evidence joins advancing gameplay, worker-channel counters and original pointer input.",
+      "record": "research/runtime/ordinary-qualification-20261127-safety.json",
+      "sha256": "74017c8462f3ac9006ea6803151e0e973d2d6cc2f6ed679e623a61d8bc4474fe",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/fallback/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/full_budget_arrival",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506812,6 +506882,38 @@
       "evidence": [
         "AIHG.griffin-cache-miss"
       ]
+    },
+    {
+      "id": "native-world.ordinary-qualification-pairs",
+      "level": "live_observation",
+      "scope": "Matched private saved campaigns with a single rebuilt Qt host, standard selection or full RTS group controls, original pointer callbacks, V4 Attack and crowd policies active. Reported timings are advancing World rates and sampled movement.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/ordinary-selection-controller.py",
+        "tools/verify-ordinary-stock-budget.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-qualification-pairs-20261127"
+      ]
+    },
+    {
+      "id": "native-world.ordinary-qualification-safety",
+      "level": "live_observation",
+      "scope": "Isolated original campaign with stock World budget, rebuilt host, standard selection, V4 Attack and crowd policies. Faults affect the private supervised worker process. Evidence joins advancing gameplay, worker-channel counters and original pointer input.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/ordinary-selection-controller.py",
+        "tools/verify-ordinary-stock-budget.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-qualification-safety-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -508685,7 +508787,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-657ef3d656ce3bc272548b1d66a2c86e8c42233ed974b9cda4d5f12cc3e70c67.json",
-    "sha256": "657ef3d656ce3bc272548b1d66a2c86e8c42233ed974b9cda4d5f12cc3e70c67"
+    "path": "research/runtime/coverage/evidence-dependencies-ef02e4961098e74bf14ae841b08a365abfc11cd393b62045b48d7da1074fd393.json",
+    "sha256": "ef02e4961098e74bf14ae841b08a365abfc11cd393b62045b48d7da1074fd393"
   }
 }

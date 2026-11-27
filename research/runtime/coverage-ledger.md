@@ -34764,3 +34764,28 @@ capture uses the Release host rebuilt from `3a543ac54`
 on the held 18-creature temple route. Evidence remains scoped to the
 instrumented original engine thread.
 [Baseline and nested costs](navigation-performance.md#end-to-end-engine-loop-baseline).
+
+### Matched ordinary Move qualification and worker loss
+
+Both arms use the same rebuilt Release Qt host and saved inputs. The
+full-controls group pair measured 19.908 original and 20.010 native
+World updates/s over 587 advances each. All nine picker goals agreed,
+the tracked Crocodile reached (66,34,2) in both arms, and the game
+copied two native routes with zero deadline misses.
+
+The selection-only pair measured 17.892 original and 19.241 native
+World updates/s over 1010 and 1081 advances. All six picker goals agreed
+and four arrivals matched. Two late replies retired automatic delivery
+and the original search owned every route in the native-enabled arm.
+This pair falls short of the 19 Hz original-arm gate.
+[Matched campaigns](ordinary-qualification-20261127-pairs.json).
+
+The private worker was paused with a loaded campaign and later resumed.
+The original pathfinder reached the requested cell while the worker
+was paused. Its late terminal reply produced no native copy. A fresh Move
+then used the worker and reached its goal. After the worker exited, two
+more Moves arrived using the original pathfinder.
+The Crocodile reached (76,20,6) after spending 53 expansions
+in the first slice and 22 across the resumed worker slices.
+The game copied the terminal native route for the same accepted Move.
+[Worker fallback and long-route evidence](ordinary-qualification-20261127-safety.json).
