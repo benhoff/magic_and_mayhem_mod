@@ -70,17 +70,18 @@ def fresh_header(version, header, size, actor, roster, ready):
     return header.pack(*words)
 
 
-def check_mode(metadata):
+def check_mode(metadata, slot):
     if (metadata['origin'] != 'menu_action_bridge' or not metadata.get('resident_world')
-            or not metadata.get('rts_controls')
-            or metadata.get('crowd_yield') or metadata.get('navigation_performance')):
-        raise ValueError('Combat approach requires native resident gameplay and RTS controls with idle yielding and navigation profiling disabled')
+            or not metadata.get('rts_controls') or metadata.get('navigation_performance')):
+        raise ValueError('Combat approach requires native resident gameplay and RTS controls without navigation profiling')
+    if metadata.get('crowd_yield') and (slot != AUTOMATIC or not metadata.get('crowd_navigation')):
+        raise ValueError('Idle yielding with combat approach requires automatic Attack groups and crowd navigation')
 
 
 def stage(root, metadata, slot):
     if slot is None:
         return {}
-    check_mode(metadata)
+    check_mode(metadata, slot)
     build = ROOT/'working/build/combat-approach-session-clang'
     build.mkdir(parents=True, exist_ok=True)
     worker = root/'combat-approach-session'
@@ -107,7 +108,7 @@ def validate(root, metadata, environment, ready):
     slot = selection(environment)
     if policy is None and slot is None:
         return None
-    check_mode(metadata)
+    check_mode(metadata, slot)
     if policy is None or slot is None:
         raise ValueError('Combat approach selection differs from staging')
     version, header, size, actor, roster, selected = wire_policy(slot)

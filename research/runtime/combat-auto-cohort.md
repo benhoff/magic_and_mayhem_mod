@@ -3,7 +3,7 @@
 Enable automatic combat approaches in the native campaign.
 
 ```sh
-MNM_CROWD_YIELD=0 MNM_COMBAT_APPROACH=1 ./run-native.sh
+MNM_COMBAT_APPROACH=1 ./run-native.sh
 ```
 
 Select two to five creatures and right-click one enemy. The guarded RTS
@@ -26,8 +26,9 @@ publishes a validated roster together with the request after the worker
 acknowledges the preceding request. The V1 single-slot and V2 fixed-group
 options continue to use their own launch settings. Choose one option for a
 session. The automatic option requires native resident single-player
-gameplay and RTS controls. Idle yielding and navigation profiling require a
-separate run. Automatic approaches are available through explicit opt-in.
+gameplay and RTS controls. It works with the normal crowd destination
+spreading and idle yielding settings. Navigation profiling requires a
+separate run. Automatic approaches remain opt-in.
 
 The channel controls exercise exact commit matching, later roster replacement,
 stale orders and lifetimes, and clearance of inherited raw activation.
@@ -48,3 +49,32 @@ The x86 observer test also samples a creature between submit and commit and
 verifies that the pending submission survives until acceptance. Fresh
 validation covers this one live roster and the controlled replacement
 roster. [Campaign evidence](combat-auto-cohort-qualified-live-20261126.json)
+
+
+## Repeated Attack and Move with normal movement settings
+
+Crowd and combat share the guarded original command producer at `0x537bd0`.
+Crowd spreading preserves the pending Move identity while adjusting its
+verified queued destination. An idle ally’s sidestep uses a separate
+same-thread notification after the producer confirms the original Move append.
+That Move fences combat activity for its actor and stays outside player
+right-click capture. The original engine still decides which order commits.
+
+In a private campaign, five large creatures attacked one enemy, received a
+spread ground Move and attacked the same enemy again. The sequence ran twice.
+Both Moves committed distinct destinations for all five creatures and changed
+four destinations from the original queued coordinates. Three accepted Attack
+batches used fresh orders. Before the first Move, the original engine
+installed a four-waypoint route for slot 11 under its first Attack, using
+the planner’s destination at `(77, 24, 6)`. A separate attempt accepted the
+Attack group without applying a route during the observed interval.
+
+The live run used full RTS shortcuts to select the group. Idle yielding was
+enabled. Its trace ended at the header, so the live proof covers coexistence
+and the original Attack/Move handoff. The x86 fixtures cover an actual original
+producer append for a sidestep and its effect on the addressed actor’s Attack
+identity. Several different battles and live sidestep recovery with automatic
+combat still need coverage before general rollout.
+
+[Campaign evidence](combat-normal-crowd-repeat-qualified-20261126.json) ·
+[Combined controls](combat-normal-crowd-controls-20261126.json)

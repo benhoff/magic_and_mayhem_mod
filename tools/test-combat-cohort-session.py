@@ -81,6 +81,8 @@ def channel_checks(out, automatic=False):
         raise ValueError('Simultaneous single and group options were accepted')
     environment = {AUTO_ENV: '1'} if automatic else {GROUP_ENV: '11,10'}
     metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True)
+    if automatic:
+        metadata.update(crowd_navigation=True, crowd_yield=True)
     metadata.update(stage(out, metadata, selection(environment)))
     if automatic:
         require(metadata['combat_approach']['automatic'] and metadata['combat_approach']['version'] == 3,

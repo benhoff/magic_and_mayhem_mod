@@ -310,6 +310,18 @@ static void yield_fixture(void){
 }
 extern void yield_fixture_original(void);
 extern void yield_fixture_invoke(void*,void*,const void*);
+static u32 observed_player_commands,observed_yield_appends;
+static void WIN observe_player_command(const void* manager,const void* raw,const void* queued) {
+    (void)raw;
+    CHECK(manager==(void*)0x6a2898&&!queued);
+    ++observed_player_commands;
+}
+static void WIN observe_yield_append(const void* raw) {
+    const u8* c=raw;
+    CHECK((u32)c==get((void*)0x775008)-21&&get(c+4)==5&&get(c+8)==21&&c[12]==1);
+    CHECK(word16(c+13)==3&&word16(c+15)==3&&word16(c+17)==2);
+    ++observed_yield_appends;
+}
 static void yield_tests(void){
     /* Real original producer appends exactly one command; policy does not write
      * an actor, empty its queue or claim command delivery/movement completion. */
@@ -373,8 +385,14 @@ static void yield_tests(void){
     CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
     put(c+4,12);put(c+8,21);c[12]=1;epoch=yield_intent[1];
     typedef void (THIS *Submit)(void*,const void*);SetLastError(0x1234);
+    crowd_combat_observer=observe_player_command;
+    crowd_combat_yield_observer=observe_yield_append;
     command_readable=c;((Submit)0x537bd0)((void*)0x6a2898,c);
     CHECK(yield_intent[1]==epoch+1&&GetLastError()==0x1234);
+    CHECK(observed_player_commands==1&&!observed_yield_appends);
+    u32 old_global_intent=yield_global_intent;
+    yield_command((void*)0x6a2898,0);
+    CHECK(observed_player_commands==2&&!observed_yield_appends&&yield_global_intent==old_global_intent);
     /* Actual original producer: a yield replaces only the blocker order. */
     hold_enabled=1;hold_count=0;
     crowd_holds[1].state=HOLD_ARRIVED;crowd_holds[1].order=301;crowd_holds[1].session=session;
@@ -384,6 +402,13 @@ static void yield_tests(void){
     CHECK(get((void*)0x776010)==before_append+1&&yield_intent[1]==epoch);
     CHECK(!crowd_holds[1].state&&crowd_holds[2].state==HOLD_ARRIVED);
     CHECK(hold_count==1&&hold_rows[0][0]==2&&hold_rows[0][2]==301&&hold_rows[0][4]==1);
+    CHECK(observed_player_commands==2&&observed_yield_appends==1);
+    u32 saved_size=get((void*)0x775004);
+    put((void*)0x775004,get((void*)0x77500c));
+    CHECK(!yield_submit(1,(MnmCrowdCell){3,3,2}));
+    CHECK(observed_player_commands==2&&observed_yield_appends==1);
+    crowd_combat_observer=0;crowd_combat_yield_observer=0;
+    put((void*)0x775004,saved_size);
     hold_enabled=0;crowd_holds[2].state=0;
     const u8 original_entry[]={0x8b,0x41,0x34,0x85,0xc0};copy((void*)0x537bd0,original_entry,5);
     command_readable=0;yield_enabled=1;yield_trace_requested=crowd_trace_requested=1;

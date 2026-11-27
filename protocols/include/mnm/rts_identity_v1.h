@@ -14,6 +14,8 @@
 #define MNM_COMBAT_CROWD_ENV "MNM_COMBAT_CROWD_HANDOFF"
 #define MNM_COMBAT_SUBMIT_OWNER "RtsCombatSubmitOwnerV1"
 #define MNM_COMBAT_ORDER_OBSERVER "MenuCombatOrderObserveV1"
+/* Borrow one verified original idle-yield Move append, outside click capture. */
+#define MNM_COMBAT_YIELD_OBSERVER "MenuCombatYieldMoveV1"
 /* Bracket the synchronous original Region handler for one ordinary World
  * right press. The receiver can associate submissions with that one click. */
 #define MNM_COMBAT_ATTACK_CLICK "MenuCombatAttackClickV1"

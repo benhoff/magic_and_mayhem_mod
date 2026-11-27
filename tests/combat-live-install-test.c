@@ -42,7 +42,11 @@ static void* GetModuleHandleA(const char* n){(void)n;return (void*)1;}
 static void* GetProcAddress(void* h,const char* n){(void)h;(void)n;return (void*)&query;}
 #include "../runtime/combat-observe/live_adapter.h"
 void combat_live_birth(void){}void combat_live_target(void){}void combat_live_duplicate(void){}void combat_live_move_active(void){}void combat_live_move_still(void){}void combat_live_coordinate(void){}void combat_live_submit(void){}void combat_live_death(void){}
-static unsigned checks;
+static unsigned checks, click_records;
+static void record_click(unsigned kind,unsigned slot,unsigned target) {
+    assert(kind==1&&slot==5&&target==2);
+    ++click_records;
+}
 #define CHECK(x) do{++checks;assert(x);}while(0)
 static void reset(void){
     enabled=peer_ready=1;thread=peer_thread=7;peer_tick=10;peer_session=1;
@@ -89,6 +93,22 @@ int main(void){
     event(4,5,2);
     CHECK(combat_live_identity.actors[5].accepted_submission==submission&&mnm_live_attack(&combat_live_identity,5));
     combat_live_close(2);
+    /* The synthetic Move fences one actor without entering the click stream. */
+    reset();CHECK(start());event(4,5,2);event(4,9,2);
+    combat_live_attack_record=record_click;
+    unsigned char* queued=(void*)0x790000;
+    memset(queued,0,21);put(queued+4,5);put(queued+8,21);queued[12]=5;queued[13]=3;
+    MenuCombatYieldMoveV1(queued);
+    submission=combat_live_identity.actors[5].pending;
+    CHECK(error_code==91&&submission&&!click_records&&!mnm_live_attack(&combat_live_identity,5));
+    CHECK(mnm_live_attack(&combat_live_identity,9));
+    put((void*)(0x700000+5*0xe4b+0x96b),3);
+    event(5,5,0);
+    CHECK(combat_live_identity.actors[5].accepted_submission==submission&&!combat_live_identity.actors[5].pending);
+    submit(7,14,5,2);event(4,5,2);
+    CHECK(click_records==1&&mnm_live_attack(&combat_live_identity,5)&&mnm_live_attack(&combat_live_identity,9));
+    put((void*)(0x700000+5*0xe4b+0x96b),0);
+    combat_live_attack_record=0;combat_live_close(2);
     /* Real callback path and frame gates; no fabricated acceptance from a submit. */
     reset();CHECK(start());event(4,5,2);CHECK(mnm_live_attack(&combat_live_identity,5));
     combat_live_sample(1);CHECK(!combat_live_error&&combat_live_world==1&&world_calls==1&&combat_live_inputs==1);

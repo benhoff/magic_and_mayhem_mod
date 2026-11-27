@@ -12,7 +12,9 @@ typedef struct {
     u8 parameters[MNM_CROWD_MAX_ACTORS][22];
 } CrowdFrame;
 typedef void (WIN *CrowdCombatOrderObserver)(const void*,const void*,const void*);
+typedef void (WIN *CrowdCombatYieldObserver)(const void*);
 static CrowdCombatOrderObserver crowd_combat_observer;
+static CrowdCombatYieldObserver crowd_combat_yield_observer;
 static u32 crowd_combat_handoff;
 static u32 yield_enabled,hold_enabled;
 static u32 crowd_enabled,crowd_order,crowd_trace_started,crowd_records,crowd_last_sample;
@@ -96,7 +98,7 @@ static int crowd_configure(void) {
     n=GetEnvironmentVariableA("MNM_CROWD_YIELD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'))return 0;
     yield_enabled=n==1;
-    if(crowd_combat_handoff&&yield_enabled)return 0;
+    if(crowd_combat_handoff==1&&yield_enabled)return 0;
     n=GetEnvironmentVariableA("MNM_CROWD_HOLD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'||!(d&(1u<<24))))return 0;
     hold_enabled=n==1;

@@ -23,7 +23,8 @@ def authorize(root, metadata, environment):
         if not live_slot or any(c not in '0123456789'for c in live_slot)or len(live_slot)>3 or not 0<=int(live_slot)<256:raise ValueError('Invalid live slot')
         policy = metadata.get('combat_approach') or {}
         shared = bool(policy) and environment.get(HANDOFF_ENV) == ('2' if policy.get('automatic') else '1')
-        if (metadata.get('rts_controls') is not True or metadata.get('crowd_yield')
+        shared_yield = shared and policy.get('automatic') and metadata.get('crowd_navigation')
+        if (metadata.get('rts_controls') is not True or (metadata.get('crowd_yield') and not shared_yield)
                 or metadata.get('navigation_performance') or (metadata.get('crowd_navigation') and not shared)):
             raise ValueError('Live observation requires RTS identity tracking and guarded crowd handoff when spreading moves')
     if not enabled:

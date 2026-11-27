@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from combat_approach_launch import AUTO_ENV, GROUP_ENV, HANDOFF_ENV, SLOT_ENV, authorize, selection
+from combat_approach_launch import AUTOMATIC, AUTO_ENV, GROUP_ENV, HANDOFF_ENV, SLOT_ENV, authorize, check_mode, selection
+from combat_trace_launch import authorize as authorize_trace
 from coverage_claims import behavior_contract, required_sources, scenario_contract
 from coverage_evidence import write_report
 
@@ -40,6 +41,33 @@ def controls(out, parent):
     defaults = {HANDOFF_ENV: '2'}
     authorize(out, {}, defaults)
     require(not defaults and selection({AUTO_ENV: '0'}) is None, 'Raw automatic activation survived')
+    metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True,
+                    original_gameplay=False, native_render=True, native_draw=True, campaign_observe=True,
+                    combat_trace=True, crowd_navigation=True, crowd_yield=True)
+    check_mode(metadata, AUTOMATIC)
+    for mode, profile in ((11, metadata), ((9, 11), metadata),
+                          (AUTOMATIC, dict(metadata, crowd_navigation=False)),
+                          (AUTOMATIC, dict(metadata, navigation_performance=True))):
+        try:
+            check_mode(profile, mode)
+        except ValueError:
+            continue
+        raise ValueError('Unqualified combat and idle yield profile accepted')
+    metadata['combat_approach'] = dict(automatic=True, version=3)
+    diagnostics = dict(MNM_COMBAT_TRACE_ACTIVE='1', MNM_COMBAT_LIVE_ACTIVE='1',
+                       MNM_COMBAT_LIVE_SLOT='11')
+    for handoff in (None, '1'):
+        environment = dict(diagnostics)
+        if handoff:
+            environment[HANDOFF_ENV] = handoff
+        try:
+            authorize_trace(out, metadata, environment)
+        except ValueError:
+            continue
+        raise ValueError('Idle yield accepted an unqualified combat observation owner')
+    diagnostics[HANDOFF_ENV] = '2'
+    authorize_trace(out, metadata, diagnostics)
+    require('MNM_COMBAT_LIVE' in diagnostics, 'Combined shared live observation refused')
     flags = ['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
              'tests/combat-auto-cohort-test.c']
     sanitized_env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',
@@ -53,6 +81,7 @@ def controls(out, parent):
         (out/name).mkdir()
     packet, record = single.retained_snapshot(parent)
     return dict(accepted_batch_fences=True, empty_and_replacement_rosters=True, default_off=True,
+                automatic_yield_admitted=True, unshared_yield_observer_refused=True,
                 automatic=cohort.channel_checks(out/'auto', automatic=True),
                 manual=cohort.channel_checks(out/'manual'),
                 single=single.check_launch(out/'single', packet), retained_single_input=record)

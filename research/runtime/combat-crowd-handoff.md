@@ -11,8 +11,9 @@ MNM_CROWD_NAVIGATION=1 MNM_CROWD_YIELD=0 MNM_CROWD_HOLD_MOVE=1 \
 Choose the creature slots for the current battle. The same combination is
 available with the single-slot combat option. Combat approaches and completed
 Move hold remain opt-in. The normal launcher enables idle yielding by default,
-so set `MNM_CROWD_YIELD=0` when combining combat approaches and crowd Moves.
-Navigation profiling requires a separate run.
+so set `MNM_CROWD_YIELD=0` with either manual slot option. Automatic Attack
+groups support the normal idle-yield setting. Navigation profiling requires
+a separate run. [Automatic Attack setup](combat-auto-cohort.md)
 
 The RTS bridge owns the guarded original submit entry at `0x537bd0` in a
 combined session. The combat observer checks that the installed jump belongs

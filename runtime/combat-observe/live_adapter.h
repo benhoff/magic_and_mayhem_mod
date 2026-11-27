@@ -56,7 +56,7 @@ static void combat_live_xyz(const unsigned char* command,unsigned xyz[3]){
         xyz[i]=(unsigned)(int)(short)(command[13+i*2]|(unsigned)command[14+i*2]<<8);
 }
 
-static void combat_live_command(const unsigned char* c){
+static void combat_live_command(const unsigned char* c,int player_stream){
     unsigned op=0,size=0,mode=0,slot=256,target=0,xyz[3]={0,0,0};
     if(readable(c,12)){op=get(c+4);size=get(c+8);}
     if(size>=13&&size<=21&&readable(c,size)){
@@ -66,7 +66,7 @@ static void combat_live_command(const unsigned char* c){
         if(op==10&&size==19){mode=3;combat_live_xyz(c,xyz);}
     }
     mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
-    if(combat_live_attack_record)combat_live_attack_record(mode,slot,target);
+    if(player_stream&&combat_live_attack_record)combat_live_attack_record(mode,slot,target);
     unsigned* r=combat_live_row(3,slot<256?slot:combat_live_slot);
     if(r){r[117]=op;r[118]=size;r[119]=mode;combat_live_seal(r);}
 }
@@ -84,7 +84,7 @@ void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void
     if(combat_live_sync()){
         const unsigned char* before=raw;
         const unsigned char* after=queued;
-        if(!after)combat_live_command(before);
+        if(!after)combat_live_command(before,1);
         else if(readable(before,21)&&readable(after,21)&&get(before+4)==5&&get(before+8)==21&&
                 equal(before,after,13)&&equal(before+19,after+19,2)){
             unsigned old[3],goal[3];
@@ -96,6 +96,15 @@ void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void
     SetLastError(error);
 }
 
+void WIN MenuCombatYieldMoveV1(const void* queued){
+    if(!combat_live_installed||(!combat_live_file&&!combat_live_route_tracking))return;
+    const unsigned error=GetLastError();
+    const unsigned char* c=queued;
+    if(readable(c,21)&&get(c+4)==5&&get(c+8)==21&&combat_live_sync())
+        combat_live_command(c,0);
+    SetLastError(error);
+}
+
 void combat_live_observe(unsigned kind,const unsigned* regs){
     if(!combat_live_file&&!combat_live_route_tracking)return;const unsigned error=GetLastError();
     if(!combat_live_sync()){SetLastError(error);return;}
@@ -103,7 +112,7 @@ void combat_live_observe(unsigned kind,const unsigned* regs){
     if(kind==3){
         if(regs[6]!=0x6a2898){SetLastError(error);return;}
         unsigned pointer=0;if(!combat_trace_read(0,regs[3]+8,&pointer,4)){++combat_live_error;SetLastError(error);return;}
-        combat_live_command((const unsigned char*)pointer);
+        combat_live_command((const unsigned char*)pointer,1);
     }else{
         const unsigned address=kind==8?regs[6]:regs[1];
         if(!combat_live_slot_at(address,&slot)){++combat_live_error;SetLastError(error);return;}

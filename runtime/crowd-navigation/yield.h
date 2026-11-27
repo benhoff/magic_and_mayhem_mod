@@ -27,7 +27,7 @@ static void __attribute__((naked)) yield_command_entry(void) {
 }
 static void yield_command(void* manager,const void* value) {
     u32 error=GetLastError();const u8* c=value;
-    if(crowd_combat_observer&&manager==(void*)0x6a2898)
+    if(crowd_combat_observer&&(!yield_own_command||value!=yield_own_command)&&manager==(void*)0x6a2898)
         crowd_combat_observer(manager,value,0);
     if((yield_enabled||hold_enabled)&&owner_thread&&manager==(void*)0x6a2898&&owner_thread!=GetCurrentThreadId()){
         __sync_lock_test_and_set(&hold_enabled,0);
@@ -87,7 +87,11 @@ static int yield_submit(u32 slot,MnmCrowdCell q) {
         after.write==before.write+21&&after.used==before.used+21&&after.commands==before.commands+1;
     if(ok)for(u32 i=0;i<21;++i)if(*(u8*)(before.write+i)!=c[i]){ok=0;break;}
     if(!ok)yield_enabled=0;
-    else if(nav_perf_file)++nav_perf_calls[3];
+    else {
+        /* Publish only the verified append, outside the player click stream. */
+        if(crowd_combat_yield_observer)crowd_combat_yield_observer((const void*)before.write);
+        if(nav_perf_file)++nav_perf_calls[3];
+    }
     return ok;
 }
 static int yield_held_blocker(u32 slot,u32 pool) {

@@ -33628,3 +33628,25 @@ campaign, one Attack admitted all five selected creatures and the original
 route call installed a four-waypoint approach. Exact serial and lifetime
 fences, roster replacement and manual wire compatibility passed controls.
 [Launch and validation](combat-auto-cohort.md)
+
+
+### Automatic combat alongside normal crowd movement
+
+`NP.combat-normal-crowd` admits opt-in automatic Attack with the normal crowd
+Move spreading and idle yielding options. The shared original command thunk
+at `0x537bd0` sends verified synthetic idle-yield appends through an
+actor-local combat identity observation outside player click capture. The
+original Move commit and the next accepted Attack still control route
+eligibility. Manual V1/V2 configurations require idle yielding off.
+
+The native campaign verified two ordinary Attack → spread Move → Attack
+cycles with five selected units and hostile slot 2. All ten original Move
+commits matched the spread plan. The certified four-waypoint route
+belonged to the first Attack batch. One separate attempt formed the correct group and applied
+zero routes. The repeated-input run opened the yield diagnostic with idle
+yielding enabled and retained only its header. Actual synthetic Move append
+and isolated recipient identity are covered by the x86 fixtures. Combat
+remains opt-in. Wider battles and live sidestep recovery with automatic
+combat remain pending.
+
+[Scope and evidence](combat-auto-cohort.md#repeated-attack-and-move-with-normal-movement-settings)

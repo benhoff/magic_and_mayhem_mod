@@ -501,8 +501,11 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
             CrowdCombatOrderObserver submit=(CrowdCombatOrderObserver)GetProcAddress(menu,MNM_COMBAT_ORDER_OBSERVER);
             CombatAttackClick click=crowd_combat_handoff==2?
                 (CombatAttackClick)GetProcAddress(menu,MNM_COMBAT_ATTACK_CLICK):0;
-            if(submit&&(click||crowd_combat_handoff==1)) {
+            CrowdCombatYieldObserver yield_move=yield_enabled?
+                (CrowdCombatYieldObserver)GetProcAddress(menu,MNM_COMBAT_YIELD_OBSERVER):0;
+            if(submit&&(click||crowd_combat_handoff==1)&&(!yield_enabled||yield_move)) {
                 crowd_combat_observer=submit;
+                crowd_combat_yield_observer=yield_move;
                 combat_attack_click=click;
                 ok=1;
             }
