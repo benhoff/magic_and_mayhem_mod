@@ -79,13 +79,25 @@ Plan allocate(const Request& r, const Services& services, const Plan* previous) 
     std::vector<std::vector<int>> admitted;
     for (const auto& a : r.attackers) {
         candidates.push_back(perimeter(a, r.target, r.dimensions));
+        auto& cells = candidates.back();
+        if (r.crossLayerApproach && r.largeTargetAdjacentLayers && r.target.footprint.width == 2) {
+            const auto ringSize = cells.size();
+            cells.reserve(3 * ringSize + 1);
+            for (int dz : {-1, 1}) {
+                const int z = r.target.position.z + dz;
+                for (std::size_t j = 0; j < ringSize; ++j) {
+                    const Cell candidate{cells[j].x, cells[j].y, z};
+                    if (canonical(candidate, a.footprint, r.dimensions)) cells.push_back(candidate);
+                }
+            }
+        }
         // Retain an already usable current contact at another height. This is
         // not a new unchecked endpoint; all standing/reach checks still apply.
         if (r.crossLayerApproach && a.position.z != r.target.position.z) {
             Cell projected{a.position.x, a.position.y, r.target.position.z};
-            if (contains(candidates.back(), projected)) candidates.back().push_back(a.position);
+            if (contains(cells, projected) && !contains(cells, a.position)) cells.push_back(a.position);
         }
-        admitted.emplace_back(candidates.back().size(), -1);
+        admitted.emplace_back(cells.size(), -1);
         result.assignments.push_back({a.identity, a.order, a.footprint, Status::waiting,
                                       WaitReason::noAdmittedPosition, {}});
     }
@@ -142,7 +154,9 @@ Plan allocate(const Request& r, const Services& services, const Plan* previous) 
         const auto score = [&](Cell p) {
             const auto from = r.attackers[i].position;
             const int x = delta(p.x, from.x, r.dimensions.x), y = delta(p.y, from.y, r.dimensions.y);
-            return std::make_tuple(x*x + y*y, p.y, p.x);
+            const int dz = p.z - from.z;
+            return std::make_tuple(p.z != r.target.position.z, x*x + y*y,
+                                   dz*dz, p.y, p.x, p.z);
         };
         std::sort(cells.begin(), cells.end(), [&](Cell a, Cell b) { return score(a) < score(b); });
         for (auto p : cells) {

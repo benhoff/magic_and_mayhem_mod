@@ -164,3 +164,22 @@ include routing the last member and avoiding that member’s reserved footprint.
 The PE32 adapter builds with the same channel definitions. Live campaign
 behavior and pacing for these group sizes remain unverified.
 [Channel and admission controls](combat-larger-group-current-controls-20261126.json)
+
+## Larger ground enemies
+
+With `MNM_COMBAT_APPROACH=large ./run-native.sh`, the planner can approach
+a ground enemy with a 2×2 footprint from the surface one layer above or below
+its base. The original loader caps horizontal creature footprints at two
+tiles. New approaches prefer the enemy’s own layer. A previously reserved
+destination remains eligible while it still passes the route checks.
+
+At each candidate the planner checks the attacker’s full body, original
+melee reach and a complete path. Distinct arrival reservations and the
+existing work budget also apply on neighboring layers. The raised-platform
+fixture produced two distinct approaches on the lower surface. The controls
+also exercise the upper surface, overlapping body volumes at different
+layers and the existing flat-ground routes. Live campaign application and
+pacing for the adjacent-layer policy remain unverified.
+
+[Controls](combat-wide-target-layer-controls-20261126.json) ·
+[Recovered profile bounds](native-creature-profile.md)

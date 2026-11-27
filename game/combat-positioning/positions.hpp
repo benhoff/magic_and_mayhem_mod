@@ -48,6 +48,9 @@ struct Request {
     unsigned providerBudget = maxProviderCalls;
     // Explicit extension: starts may differ in Z; new endpoints use target Z.
     bool crossLayerApproach = false;
+    // With cross-layer approaches, try the neighboring layers of a wide target
+    // when the base layer has no certified destination.
+    bool largeTargetAdjacentLayers = false;
 };
 struct Plan {
     std::uint64_t session = 0;

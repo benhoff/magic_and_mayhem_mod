@@ -271,9 +271,56 @@ void crossLayer() {
     r.attackers[0].footprint.height=5;r.attackers[0].position.z=4;
     rejects<std::invalid_argument>([&]{cp::allocate(r,s);},"cross-layer flag does not bypass full height bounds");
 }
+void wideTargetLayers() {
+    auto r = request(2, 2, 2);
+    r.target.position.z = 2;
+    r.target.footprint.height = 3;
+    r.crossLayerApproach = true;
+    auto s = services(r);
+    const cp::Cell nearSide{18, 20, 1}, farSide{22, 20, 3}, level{18, 20, 2};
+    s.standing = [&](const auto& a, const auto&, auto p) {
+        return a.identity.slot == 0 ? p == nearSide : p == farSide;
+    };
+    require(!assigned(cp::allocate(r, s)), "ordinary approach offers only the target layer");
+    r.largeTargetAdjacentLayers = true;
+    const auto split = cp::allocate(r, s);
+    require(split.assignments[0].position == nearSide && split.assignments[1].position == farSide,
+            "large target offers certified approaches above and below");
+    const auto first = occupied(nearSide, r.attackers[0].footprint, r.dimensions);
+    const auto second = occupied(farSide, r.attackers[1].footprint, r.dimensions);
+    const auto target = occupied(r.target.position, r.target.footprint, r.dimensions);
+    require(!intersects(first, second) && !intersects(first, target) && !intersects(second, target),
+            "adjacent-layer endpoints leave both full footprints and target clear");
+
+    s.standing = [&](const auto& a, const auto&, auto p) {
+        return a.identity.slot == 0 ? p == nearSide || p == level : p == farSide;
+    };
+    require(cp::allocate(r, s).assignments[0].position == level, "fresh approach prefers the target layer");
+    require(cp::allocate(r, s, &split).assignments[0].position == nearSide,
+            "existing certified adjacent-layer destination remains stable");
+
+    s.approach = [&](const auto&, const auto&, auto p) { return p != level; };
+    require(cp::allocate(r, s).assignments[0].position == nearSide, "no route on the target layer allows a fallback");
+    auto overlapServices = services(r);
+    overlapServices.standing = [&](const auto& a, const auto&, auto p) {
+        return a.identity.slot == 0 ? p == nearSide : p == level;
+    };
+    const auto stacked = cp::allocate(r, overlapServices);
+    require(stacked.assignments[0].position == nearSide && !stacked.assignments[1].position,
+            "different anchor layers still conflict when body volumes intersect");
+
+    s.attackReach = [](const auto&, const auto&, auto) { return false; };
+    require(!assigned(cp::allocate(r, s)), "standing and path never override melee reach");
+
+    auto small = r;
+    small.target.footprint.width = 1;
+    auto smallServices = services(small);
+    smallServices.standing = [&](const auto&, const auto&, auto p) { return p == nearSide; };
+    require(!assigned(cp::allocate(small, smallServices)), "narrow target gains no adjacent-layer destinations");
+}
 int main() {
     try {
-        geometry(); capacityAndPriority(); lifetimeAndObstructions(); seamsAndWall(); failures(); crossLayer();
+        geometry(); capacityAndPriority(); lifetimeAndObstructions(); seamsAndWall(); failures(); crossLayer(); wideTargetLayers();
         std::cout << "{\"success\":true,\"checks\":" << checks << ",\"scope\":\"offline stationary combat position allocation\"}\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

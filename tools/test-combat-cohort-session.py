@@ -30,14 +30,22 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def fixture(starts, slots=SLOTS, target=TARGET):
+def fixture(starts, slots=SLOTS, target=TARGET, target_footprint=(1, 2), raised_target=False):
     """Flat authored map with occupied 2×2 units and one target sample."""
     stride = SIDE * SIDE
     cells = bytearray(stride * LAYERS * 12)
     for i in range(stride):
         struct.pack_into('<H', cells, i*12, 1)
-    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, slots)] + [(target, 1, 2)]:
-        for dz in range(2):
+    target_width, target_height = target_footprint
+    if raised_target:
+        x, y, z = target
+        for dy in range(target_width):
+            for dx in range(target_width):
+                at = ((z-1)*stride + (y+dy)*SIDE + x+dx)*12
+                struct.pack_into('<H', cells, at, 1)
+    actors = [(point, 2, 2, slot) for point, slot in zip(starts, slots)]
+    for (x, y, z), width, height, slot in [*actors, (target, target_width, target_height, 2)]:
+        for dz in range(height):
             for dy in range(width):
                 for dx in range(width):
                     at = ((z+dz)*stride + (y+dy)*SIDE + x+dx)*12
@@ -102,8 +110,9 @@ def channel_checks(out, automatic=False, large=False):
                         'Automatic sessions must start with no slots and share input ownership')
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
-                         roster=SLOTS, invalid_roster=False, target=TARGET):
-                maps, profiles = fixture(starts, roster, target)
+                         roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
+                         raised_target=False):
+                maps, profiles = fixture(starts, roster, target, target_footprint, raised_target)
                 slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
@@ -133,7 +142,7 @@ def channel_checks(out, automatic=False, large=False):
                     struct.pack_into(f'<{1+limit}I', channel, 32*4, len(slots), *slots, *([0] * (limit-len(slots))))
                 struct.pack_into('<I', channel, 12, slot)
                 struct.pack_into('<12I', channel, 28, len(packet), 1, 100+caller, 1, 2, 1,
-                                 *target, 1, 2, 16)
+                                 *target, *target_footprint, target[2]*16)
                 struct.pack_into('<I', channel, 20, seq)
                 deadline = time.monotonic()+3
                 while struct.unpack_from('<I', channel, 24)[0] != seq:
@@ -201,6 +210,22 @@ def channel_checks(out, automatic=False, large=False):
                     time.sleep(.001)
                 require(not any(struct.unpack_from('<6I', channel, 19*4)),
                         'An oversized request published a route')
+            wide_seq = sequence + 1 if large else 18 if automatic else 13
+            shelf = dict(target=(6, 6, 2), target_footprint=(2, 4), raised_target=True)
+            wide_first = exchange(wide_seq, 0, **shelf)
+            wide_second = exchange(wide_seq+1, 1, [(0, wide_first[1:4])], **shelf) if large else None
+            if large:
+                require(all(result[0] == 1 and result[3] == 1 and result[5] >= 2
+                            for result in (wide_first, wide_second)),
+                        'A broad enemy on a shelf needs a complete adjacent-layer approach')
+                require(not occupied(wide_first[1:4]) & occupied(wide_second[1:4]),
+                        'The shelf approach overlaps a peer reservation')
+            else:
+                require(wide_first[0] == 0, 'Earlier group mode gained new adjacent-layer goals')
+            flat_seq = wide_seq + (2 if large else 1)
+            wide_flat = exchange(flat_seq, 0, target_footprint=(2, 4))
+            require(wide_flat[0] == 1 and wide_flat[3] == 1 and wide_flat[5] >= 2,
+                    'Each group mode still certifies an approach to a broad enemy on level ground')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -218,6 +243,9 @@ def channel_checks(out, automatic=False, large=False):
                 nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
                 continuations=[list(resumed_first), list(resumed_second)], unsafe_continuations_declined=True,
                 worker_sha256=metadata['combat_approach']['worker_sha256'],
+                wide_shelf_approaches=[list(wide_first), list(wide_second)] if large else [],
+                earlier_shelf_declined=not large and wide_first[0] == 0,
+                wide_flat_approach=list(wide_flat),
                 **(dict(larger_groups=large_results, oversized_request_declined=True) if large else {}),
                 **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))
 

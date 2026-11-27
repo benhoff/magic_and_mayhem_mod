@@ -33871,3 +33871,17 @@ reporting against 19 advancing World updates per second. The initial replay
 admitted eight Moves and averaged 18.31 updates per second. The retained captures use the earlier controls bridge. The combined
 benchmark still needs a passing live run.
 [Benchmark scope and results](navigation-performance.md#eighteen-creatures-and-two-movers-on-the-temple-floor)
+
+### Adjacent surfaces around wide ground enemies (2026-11-26)
+
+`NP.combat-wide-target-layers` lets the V4 opt-in worker consider the layers
+immediately above and below a wide enemy’s base. New approaches prefer the
+target layer. Settled reservations still require standing, recovered melee
+reach, whole-footprint separation and a complete route.
+
+Native controls cover same-layer priority and reservation continuity,
+separate approaches around a raised 2×2 enemy, reach refusal, and body
+overlap across anchor layers. Earlier group modes certify the broad target
+on flat terrain. The controls establish headless integration. Original
+campaign application and pacing remain unverified.
+[Behavior and control evidence](combat-auto-cohort.md#larger-ground-enemies)

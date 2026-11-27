@@ -180,6 +180,7 @@ void group_plan(unsigned* words, unsigned sequence,
     if (selected == actors.end() || actors.size()+pins.size()+other_peers < 2) return;
     auto request = providers.front().request(words[MNM_CR_EPOCH], sequence, MNM_CR_GROUP_BUDGET);
     request.positions.attackers = actors;
+    request.positions.largeTargetAdjacentLayers = layout.capacity == MNM_CR_MAX_LARGE_GROUP;
     const auto index = [&](const auto& actor) {
         return std::find_if(actors.begin(), actors.end(), [&](const auto& a) {
             return a.identity == actor.identity;

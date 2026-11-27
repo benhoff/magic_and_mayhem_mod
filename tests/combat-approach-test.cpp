@@ -170,6 +170,7 @@ void invalidationAndRetention() {
     change([](auto& n) { ++n.positions.target.identity.slot; });
     change([](auto& n) { ++n.positions.target.position.y; });
     change([](auto& n) { n.positions.target.footprint.height = 3; });
+    change([](auto& n) { n.positions.largeTargetAdjacentLayers = true; });
     change([](auto& n) { n.positions.dimensions.x = 13; });
     change([](auto& n) { ++n.positions.attackers[0].identity.generation; });
     change([](auto& n) { n.positions.attackers[0].identity.slot = 4; });

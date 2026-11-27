@@ -200715,6 +200715,117 @@
       "remaining_gaps": [
         "Live six-to-eight campaign attacks, crowded target turnover and pacing remain unverified. More than eight, other attackers and ordinary group travel are outside this stage."
       ]
+    },
+    {
+      "id": "NP.combat-wide-target-layers",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Certified adjacent-surface approaches to wide ground enemies",
+      "scope": "In the opt-in V4 group worker, a two-tile-wide target admits candidates on the neighboring layers above and below its base when new approaches cannot be certified at the target layer. A live reservation still binds its exact Attack, destination and target. Standing on the full footprint, recovered melee reach and a complete path are required under the existing budget. One-wide targets and earlier launch modes retain their previous candidate layers.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-auto-cohort.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/session_main.cpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp"
+      ],
+      "tests": [
+        "tests/combat-approach-test.cpp",
+        "tests/combat-positioning-test.cpp",
+        "tests/combat-snapshot-approach-test.cpp",
+        "tests/combat-snapshot-cohort-test.cpp",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/CMakeLists.txt",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/CMakeLists.txt",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-positioning.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CWIDE.adjacent-layer-controls-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Original campaign application and pacing against a wide enemy on uneven ground remain unverified. Ground profile limits and multiplayer are unchanged."
+      ]
     }
   ],
   "evidence": [
@@ -459935,6 +460046,29 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CWIDE.adjacent-layer-controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-wide-target-layer-controls-20261126.json",
+      "sha256": "a456edb09888e574793259991ff5749d292f9927622ca2e17947df51b178113b",
+      "scope": "Exact native allocator, route provider, staged launch and worker controls for a wide ground target.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wide_target_layers",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -497993,6 +498127,25 @@
         "NAV18.arm-e-20261126",
         "NAV18.review-20261126"
       ]
+    },
+    {
+      "id": "combat.wide-target-layer-controls",
+      "level": "headless",
+      "scope": "Exercise neighboring layers above and below a wide target, full-volume conflict and reach refusal, same-layer preference and retention. Execute the real group worker through staged V2, V3 and V4 channels on flat terrain and a raised two-tile enemy footprint.",
+      "behaviors": [
+        "NP.combat-wide-target-layers"
+      ],
+      "tests": [
+        "tests/combat-approach-test.cpp",
+        "tests/combat-positioning-test.cpp",
+        "tests/combat-snapshot-approach-test.cpp",
+        "tests/combat-snapshot-cohort-test.cpp",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CWIDE.adjacent-layer-controls-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -499820,8 +499973,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f7574cea67cbab870a2e8aa27ff3a828ce70d27a9bed58e59dae84919625e4a5.json",
-    "sha256": "f7574cea67cbab870a2e8aa27ff3a828ce70d27a9bed58e59dae84919625e4a5"
+    "path": "research/runtime/coverage/source-index-d88476ff917a2e71b4bb32c907e836f301b53858899aaa5947f730c31bedba66.json",
+    "sha256": "d88476ff917a2e71b4bb32c907e836f301b53858899aaa5947f730c31bedba66"
   },
   "evidence_applicability": [
     {
@@ -499866,7 +500019,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b15117e1873ed83c0e5cfcfaced86b4435851d157e302bce3015e4c651bba3a1.json",
-    "sha256": "b15117e1873ed83c0e5cfcfaced86b4435851d157e302bce3015e4c651bba3a1"
+    "path": "research/runtime/coverage/evidence-dependencies-6c28f5f16106ee9be5fe1073cfc6a5d053bb7572d9202ab26e545b9a5bd5d064.json",
+    "sha256": "6c28f5f16106ee9be5fe1073cfc6a5d053bb7572d9202ab26e545b9a5bd5d064"
   }
 }
