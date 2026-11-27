@@ -34808,3 +34808,39 @@ grouping merges over 497 advancing World updates. The game shut down
 normally.
 Timing and broader campaign equivalence remain open.
 [Implementation and evidence](hostile-feature-generation-pe32.md)
+
+
+### Bounded V4 wait for a fighting reservation (2026-11-27)
+
+`NP.combat-capacity-wait` lets a stationary phase-1 attacker keep an
+accepted Attack if the worker completes its free-position checks and
+certifies a route to a fighting position reserved by a peer. The adapter
+rechecks the visible enemy, order, request arguments, peer reservations
+and World before taking the original cooldown epilogue at `0x51a571`.
+Each Attack gets up to six ten-World waits, each with fresh proof.
+Stationary actors may have an empty or fully consumed route.
+
+The worker waited with four active pins and published a complete
+three-node route after one pin was released. V3 declined
+the wait. The i386 fixture passed 45 admission checks, including fully
+consumed and unfinished paths, motion, the wait cap, release, pending
+Stop, lost sight, changed target generation, stale peer reservations,
+malformed replies and timeout. The exact-byte installer and dispatch
+controls exercised the epilogue guard and stack and register handoff.
+[Combined controls](combat-capacity-wait-verified-combined-controls-20261127.json)
+
+The first campaign attempt stopped at the 10 GiB floor before Attack.
+The next run recorded six worker replies with no accepted waits. After
+the stationary guard began accepting fully consumed routes, a matched
+eight-creature campaign replay recorded a capacity wait in the original
+game. One sampled reply named a stationary slot with cursor and count
+both four. The sticky game status confirms admission within that run.
+[Storage stop](combat-capacity-wait-campaign-storage-stop-20261127.json)
+[Earlier campaign](combat-capacity-wait-campaign-result-20261127.json)
+[Matched campaign](combat-capacity-wait-matched-campaign-witness-20261127.json)
+
+The combined build also admitted a capacity wait under the default V4 launch.
+The Crocodile kept its Attack through three failed searches ten World updates apart, retried the last known destination when sight was lost, and took the original reset on the fourth failure.
+A live wait followed by a verified approach and damage on the same order
+remains open. The campaign checks cover this one saved encounter.
+[Combined campaign](combat-capacity-wait-combined-repeat-campaign-witness-20261127.json)

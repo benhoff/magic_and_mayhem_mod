@@ -26,12 +26,22 @@
     pushl $\kind
     call _combat_decision_observe
     addl $16,%esp
+    .if \kind == 1
+    testl %eax,%eax
+    jnz .Lwait_for_space
+    .endif
     decision_restore
 .endm
 .globl _combat_decision_request_entry
 _combat_decision_request_entry:
     decision_observe 1
     jmp *_combat_decision_request_target
+/* The verified phase-1 epilogue consumes the caller's existing frame.
+ * Discard the CALL return PC and the five callee-cleaned arguments first. */
+.Lwait_for_space:
+    decision_restore
+    leal 24(%esp),%esp
+    jmp *_combat_decision_reset_continue
 .globl _combat_decision_request_leave
 _combat_decision_request_leave:
     decision_observe 2

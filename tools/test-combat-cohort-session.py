@@ -300,6 +300,18 @@ def channel_checks(out, automatic=False, large=False):
                         'Earlier wire mode admitted a new attacker type')
                 require(exchange(mixed_seq+2, 1, repair=(1, after_pin[1:4]))[0] == 0,
                         'Earlier wire mode admitted a V4 repair')
+            if automatic:
+                wait_seq = mixed_seq + (20 if large else 3)
+                capacity_fixture = dict(roster=(10, 11, 12, 13, 14),
+                                        starts=(START[0], (0, 0, 1), (3, 0, 1), (6, 0, 1), (9, 0, 1)))
+                occupied_ring = [(1, (4, 4, 1)), (2, (7, 4, 1)), (3, (4, 7, 1)), (4, (7, 7, 1))]
+                full = exchange(wait_seq, 0, occupied_ring, **capacity_fixture)
+                require(full[0] == (3 if large else 0) and full[1:4] == (0, 0, 0) and not full[5],
+                        'Only V4 can publish a capacity wait, with no movement destination')
+                freed = exchange(wait_seq+1, 0, occupied_ring[1:], **capacity_fixture)
+                require(freed[0] == 1 and freed[5] >= 2 and
+                        all(not occupied(goal) & occupied(freed[1:4]) for _, goal in occupied_ring[1:]),
+                        'A released reservation must let the caller find a complete route')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -323,6 +335,7 @@ def channel_checks(out, automatic=False, large=False):
                 mixed_ground_approaches=[list(mixed_redcap), list(mixed_zombie)] if large else [],
                 ordinary_ground_approaches=[list(ordinary_wide), list(ordinary_narrow)] if large else [],
                 expanded_type_fences_verified=True,
+                **(dict(capacity_wait=list(full), capacity_released=list(freed)) if automatic else {}),
                 **(dict(repair=dict(failed=after_pin[1:4], peer_pin=first[1:4], alternate=repair[1:4],
                                     path_nodes=repair[5], valid_contact_held=True,
                                     stale_and_noncalling_declined=True)) if large else {}),

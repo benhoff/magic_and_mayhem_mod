@@ -1,0 +1,179 @@
+/* Production route admission with an authored World and a synchronous worker reply. */
+#include "rts-controls-freestanding32.h"
+#include "../runtime/combat-observe/live_identity.h"
+#include "../protocols/include/mnm/combat_route_v2.h"
+
+#define API extern
+#define WIN __attribute__((stdcall))
+typedef unsigned u32;
+typedef unsigned char u8;
+typedef void* HANDLE;
+HANDLE CreateFileA(const char*,unsigned,unsigned,void*,unsigned,unsigned,HANDLE);
+HANDLE CreateFileMappingA(HANDLE,void*,unsigned,unsigned,unsigned,const char*);
+unsigned GetEnvironmentVariableA(const char*,char*,unsigned);
+unsigned GetFileSize(HANDLE,unsigned*);
+int CloseHandle(HANDLE);
+void* MapViewOfFile(HANDLE,unsigned,unsigned,unsigned,unsigned);
+int UnmapViewOfFile(const void*);
+HANDLE GetProcessHeap(void);
+void* HeapAlloc(HANDLE,unsigned,unsigned);
+
+enum { caller=5, peer=9, target=2, pool=0x700000, cells=0x760000,
+       world_clock=0x6c4830, object=pool+caller*0xe4b };
+static unsigned clock_ms, reply_kind, stale_peer, bad_reply, checks;
+static unsigned words[MNM_CR_LARGE_GROUP_BYTES/4], stable[64*256];
+static unsigned char comparison[MNM_CR_CAPACITY];
+static MnmLiveIdentity combat_live_identity;
+static unsigned combat_live_bindings[256][6];
+static unsigned combat_live_route_tracking, combat_live_thread;
+static unsigned combat_live_error, combat_live_foreign, combat_live_installed;
+static void (*combat_live_attack_record)(unsigned,unsigned,unsigned);
+static void (*combat_live_attack_accepted)(void);
+static int (*combat_decision_route_request)(const unsigned*);
+static int (*combat_decision_route_recover)(const unsigned*);
+static unsigned GetCurrentThreadId(void){return 7;}
+static unsigned GetLastError(void){return 0;}
+static void SetLastError(unsigned error){(void)error;}
+static unsigned GetTickCount(void){return clock_ms;}
+static int combat_live_sync(void){return !combat_live_identity.failed;}
+static int combat_live_install(void){return 1;}
+static int combat_live_shared_submit(void){return 2;}
+static int readable(const void* p,unsigned n){(void)p;(void)n;return 1;}
+static int equal(const void* a,const void* b,unsigned n){return !memcmp(a,b,n);}
+static void put(void* p,unsigned v){memcpy(p,&v,4);}
+static unsigned get(const void* p){unsigned v;memcpy(&v,p,4);return v;}
+static int combat_trace_read(void* ctx,unsigned addr,void* out,unsigned n){
+    (void)ctx;memcpy(out,(const void*)addr,n);return 1;
+}
+static int mnm_combat_word(int(*read)(void*,unsigned,void*,unsigned),void* ctx,unsigned addr,unsigned* out){
+    return read(ctx,addr,out,4);
+}
+static int mnm_combat_actor(int(*read)(void*,unsigned,void*,unsigned),void* ctx,unsigned base,unsigned slot,unsigned* out){
+    (void)read;(void)ctx;assert(base==pool&&slot<256);memcpy(out,stable+64*slot,64*4);return 1;
+}
+static int mnm_combat_globals(int(*read)(void*,unsigned,void*,unsigned),void* ctx,unsigned* out){
+    (void)read;(void)ctx;
+    const unsigned globals[]={pool,256,cells,get((void*)world_clock),12,12,6,6};
+    memcpy(out,globals,sizeof(globals));return 1;
+}
+static unsigned mnm_search_world(int(*read)(void*,unsigned,void*,unsigned),void* ctx,
+                                 unsigned actor,const unsigned* args,unsigned budget,void* out,unsigned size){
+    (void)read;(void)ctx;
+    assert(actor==object&&args[0]==object&&args[1]==1&&budget==MNM_CR_GROUP_BUDGET&&size>128);
+    memcpy(out,args,5*4);return 5*4;
+}
+static int mnm_search_world_actor(int(*read)(void*,unsigned,void*,unsigned),void* ctx,unsigned actor,void* out){
+    (void)read;(void)ctx;memcpy(out,&actor,4);return 1;
+}
+void WIN Sleep(u32 ms){
+    clock_ms+=ms;
+    if(!reply_kind)return;
+    if(stale_peer)mnm_live_submit(&combat_live_identity,peer,2,0,0);
+    words[MNM_CR_RESULT]=reply_kind;
+    words[MNM_CR_GOAL_X]=bad_reply?9:0;
+    words[MNM_CR_GOAL_Y]=words[MNM_CR_GOAL_Z]=0;
+    words[MNM_CR_PATH_NODES]=0;
+    words[MNM_CR_WORK]=1;
+    if(reply_kind==MNM_CR_APPROACH){
+        words[MNM_CR_GOAL_X]=7;words[MNM_CR_GOAL_Y]=5;words[MNM_CR_GOAL_Z]=1;
+        words[MNM_CR_PATH_NODES]=4;
+    }
+    words[MNM_CR_REPLY]=words[MNM_CR_REQUEST];
+}
+#include "../runtime/combat-observe/route_adapter.h"
+
+#define CHECK(value) do { ++checks; assert(value); } while (0)
+static unsigned frame[32], registers[8];
+static void setup(void){
+    unsigned reset[256]={0};
+    memset(&combat_live_identity,0,sizeof(combat_live_identity));
+    mnm_live_sync(&combat_live_identity,1,pool,10,reset);
+    const unsigned participants[]={caller,peer};
+    unsigned* enemy=stable+64*target;
+    memset(stable,0,sizeof(stable));
+    enemy[1]=17;enemy[2]=1;enemy[4]=100;enemy[5]=0x780000;
+    enemy[6]=2;enemy[7]=2;enemy[8]=6;enemy[9]=6;enemy[10]=1;enemy[52]=1;
+    for(unsigned i=0;i<2;++i){
+        const unsigned slot=participants[i];
+        mnm_live_commit(&combat_live_identity,slot,1,target,0);
+        unsigned* actor=stable+64*slot;
+        actor[1]=17;actor[4]=100;actor[5]=0x780000;actor[6]=2;actor[7]=2;
+        actor[8]=2+i*2;actor[9]=4;actor[10]=1;actor[14]=3;actor[16]=15;actor[17]=target;
+        actor[39]=1;actor[40]=1;actor[52]=1;
+        const unsigned bindings[]={0,0x780000,17,1,0x780000,17};
+        memcpy(combat_live_bindings[slot],bindings,sizeof(bindings));
+        combat_route_members[i]=(MnmCombatRouteMember){.slot=slot,.cohort_order=i+1};
+    }
+    MnmCombatRouteMember* pin=combat_route_members+1;
+    pin->applied_order=pin->cohort_order;pin->epoch=1;pin->generation=1;pin->target=target;
+    pin->target_generation=1;pin->width=2;pin->height=2;
+    memcpy(pin->target_pose,enemy+8,sizeof(pin->target_pose));
+    const unsigned goal[]={4,4,1};
+    memcpy(pin->goal,goal,sizeof(goal));memcpy(stable+64*peer+21,goal,sizeof(goal));
+    memset(words,0,sizeof(words));
+    memset(&combat_route_application,0,sizeof(combat_route_application));
+    combat_route_thread=7;combat_route_map=cells;combat_route_count=2;combat_route_auto=1;
+    combat_route_group_attempted=0;combat_route_batch.count=0;
+    combat_route_layout=mnm_combat_group_layout(MNM_CR_MAX_LARGE_GROUP);
+    combat_route_channel=words;combat_route_check=comparison;
+    put((void*)0x6cbb78,0x5c5dd8);
+    put((void*)0x6cbb7c,2);put((void*)0x6f34e0,0x6cbb78);put((void*)0x689920,5);
+    put((void*)(pool+target*0xe4b+0x24),1);
+    put((void*)world_clock,10);
+    const unsigned args[]={6,5,1,1,1};
+    memcpy(frame+2,args,sizeof(args));frame[19]=1;
+    registers[2]=registers[6]=object;
+    registers[3]=(unsigned)frame;
+    clock_ms=stale_peer=bad_reply=0;reply_kind=MNM_CR_WAIT_SPACE;
+}
+
+int main(void){
+    CHECK(mmap((void*)0x600000,0x200000,3,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)==(void*)0x600000);
+    setup();
+    for(unsigned i=0;i<MNM_CR_MAX_SPACE_WAITS;++i){
+        put((void*)world_clock,10+i*10);
+        CHECK(combat_route_request(registers));
+        CHECK(combat_route_members[0].space_waits==i+1);
+        CHECK(combat_route_members[0].recovery_count==0&&combat_route_members[1].applied_order==2);
+        CHECK(frame[2]==6&&frame[3]==5&&frame[4]==1);
+    }
+    CHECK(words[MNM_CR_GAME_STATUS]&MNM_CR_WAITED_FOR_SPACE);
+    put((void*)world_clock,70);
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].waiting_for_space);
+    CHECK(combat_route_members[0].space_waits==MNM_CR_MAX_SPACE_WAITS);
+    setup();
+    CHECK(combat_route_request(registers));
+    put((void*)world_clock,20);
+    reply_kind=MNM_CR_APPROACH;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].waiting_for_space);
+    CHECK(frame[2]==7&&frame[3]==5&&frame[4]==1&&words[MNM_CR_APPLIED]==1);
+    unsigned* actor=stable+64*caller;
+    /* The engine retains a consumed path's count and cursor until replacement. */
+    setup();actor[24]=actor[25]=5;
+    CHECK(combat_route_request(registers)&&combat_route_members[0].waiting_for_space);
+    setup();actor[24]=4;actor[25]=5;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();actor[24]=actor[25]=17;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();actor[24]=actor[25]=5;actor[34]=1;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();stale_peer=1;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();mnm_live_submit(&combat_live_identity,caller,3,0,0);
+    CHECK(!combat_route_request(registers)&&words[MNM_CR_REQUEST]==0);
+    setup();CHECK(combat_route_request(registers));
+    put((void*)world_clock,20);put((void*)(pool+target*0xe4b+0x24),0);
+    CHECK(!combat_route_request(registers)&&words[MNM_CR_REQUEST]==1);
+    CHECK(!combat_route_members[0].waiting_for_space);
+    setup();CHECK(combat_route_request(registers));
+    put((void*)world_clock,20);mnm_live_birth(&combat_live_identity,target);
+    CHECK(!combat_route_request(registers)&&words[MNM_CR_REQUEST]==1);
+    setup();frame[19]=2;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();bad_reply=1;
+    CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
+    setup();reply_kind=0;
+    CHECK(!combat_route_request(registers)&&words[MNM_CR_TIMED_OUT]==1);
+    printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);
+    return 0;
+}

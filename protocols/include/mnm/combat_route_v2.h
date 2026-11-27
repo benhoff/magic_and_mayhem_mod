@@ -60,9 +60,16 @@ enum MnmCombatGroupMember {
     MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE,
     MNM_CR_GROUP_REPAIR
 };
+/* V4-only reply: one reachable fighting position is reserved by a peer,
+ * and the normal plan found no usable unreserved approach for the caller.
+ * Goal coordinates and path length are zero. Older clients decline it. */
+enum MnmCombatGroupReply {
+    MNM_CR_WAIT_SPACE = 3
+};
 enum MnmCombatAutoStatus {
     MNM_CR_CLICK_OBSERVED = 32,
     MNM_CR_BATCH_BOUND = 64,
-    MNM_CR_BATCH_RETIRED = 128
+    MNM_CR_BATCH_RETIRED = 128,
+    MNM_CR_WAITED_FOR_SPACE = 256
 };
 #endif

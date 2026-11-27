@@ -203217,7 +203217,11 @@
         "CREC.phase1-native-checksum-20261127",
         "CRPR.visible-repair-live-20261127",
         "CRPR.bridge-attack-fallback-20261127",
-        "CRPR.move-attack-fallback-20261127"
+        "CRPR.move-attack-fallback-20261127",
+        "CW01.campaign-capacity-and-fallback-20261127",
+        "CW01.campaign-capacity-matched-20261127",
+        "CW01.campaign-capacity-combined-20261127",
+        "CW01.campaign-capacity-combined-repeat-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -203472,6 +203476,61 @@
       },
       "remaining_gaps": [
         "Other feature requests and unsupported trees use the original builder. Broader campaign equivalence and timing remain open."
+      ]
+    },
+    {
+      "id": "NP.combat-capacity-wait",
+      "subsystem": "combat",
+      "kind": "native_policy",
+      "title": "Bounded wait for an existing V4 fighting reservation",
+      "scope": "For one accepted automatic No-CD V4 group Attack at phase-1 CALL 0x51a038, a fresh worker result can attest to a reachable but peer-reserved fighting anchor after completing the free-position checks. The owning thread revalidates the world, request, enemy and cohort bindings, then takes the original post-request epilogue at 0x51a571 on an eligible stationary actor. Each wait keeps the order and uses the original ten-World cooldown. Recheck on the next eligible request. Limit to six waits for one accepted Attack. Unavailable or stale results and other phases or wire modes use the ordinary call.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "runtime/combat-observe/decisions-README.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/route_adapter.h"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tests/combat-decision-abi.c",
+        "tests/combat-decision-abi.S",
+        "tests/combat-decision-install-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "validation_dependencies": [
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/live_identity.h",
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py"
+      ],
+      "evidence": [
+        "CW01.capacity-wait-controls-20261127",
+        "CW01.capacity-wait-consumed-route-controls-20261127",
+        "CW01.campaign-capacity-matched-20261127",
+        "CW01.capacity-wait-combined-controls-20261127",
+        "CW01.campaign-capacity-combined-repeat-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "A capacity wait and a later successful approach with attributed damage have not been linked for the same actor and order in the original campaign.",
+        "Capacity requires a live peer reservation and an independently certified standing and route candidate. Physically occupied endpoints that fail standing, waiting-area movement, passage scheduling and cross-order contention remain separate."
       ]
     }
   ],
@@ -468147,6 +468206,191 @@
           "equals": 497
         }
       ]
+    },
+    {
+      "id": "CW01.capacity-wait-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-capacity-wait-verified-controls-20261127.json",
+      "sha256": "0cd981a3f3520bd8b7a1752a8f9fb4d7c5bae10100b907bd6a8b1c45cf44f155",
+      "scope": "Worker channel and i386 authored fixture, with compiled PE32 adapter and live recovery forwarding controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 41
+        },
+        {
+          "pointer": "/legacy_wait_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.capacity-wait-consumed-route-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-capacity-wait-verified-consumed-route-controls-20261127.json",
+      "sha256": "5d3d3ba5dd1891a73a5778ed8c0b20a3447cf846883b12c2fe1c07fdb0e7cc99",
+      "scope": "Worker channel and i386 authored fixture, with compiled PE32 adapter and live recovery forwarding controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 45
+        },
+        {
+          "pointer": "/legacy_wait_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.campaign-capacity-and-fallback-20261127",
+      "kind": "live_observation",
+      "scope": "The Crocodile held its original target through three zero-result searches, used the last known destination while sight was lost, and reset after the fourth failure. The captured campaign did not show a game-adapter capacity wait.",
+      "record": "research/runtime/combat-capacity-wait-final-campaign-witness-20261127.json",
+      "sha256": "4c4f19e192fea2159987d99d087486406a15732024ce42758b6b5391e437ae6d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.campaign-capacity-matched-20261127",
+      "kind": "live_observation",
+      "scope": "The original game committed a V4 capacity wait after physical Attack input for the saved eight-creature cohort. The Crocodile held its original target through three zero-result searches, used the last known destination while sight was lost, and reset after the fourth failure.",
+      "record": "research/runtime/combat-capacity-wait-matched-campaign-witness-20261127.json",
+      "sha256": "8c257a2d7b0f92d8215aa53c506139b979ae65376bbb742315dd666201d88886",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/wait_committed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.capacity-wait-combined-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-capacity-wait-verified-combined-controls-20261127.json",
+      "sha256": "7a084ac38dbbd0d334e0e8b43fdfc1e3d13ecd9be06427fe1e829af35767c0bd",
+      "scope": "Worker channel and i386 authored fixture, with compiled PE32 adapter and live recovery forwarding controls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 45
+        },
+        {
+          "pointer": "/legacy_wait_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.campaign-capacity-combined-20261127",
+      "kind": "live_observation",
+      "scope": "The Crocodile held its original target through three zero-result searches, used the last known destination while sight was lost, and reset after the fourth failure. The captured campaign did not show a game-adapter capacity wait.",
+      "record": "research/runtime/combat-capacity-wait-combined-campaign-witness-20261127.json",
+      "sha256": "63e61c4094af1d496d79048fcfc8ba7cd518376ade6bec997bd65746a4ba651a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CW01.campaign-capacity-combined-repeat-20261127",
+      "kind": "live_observation",
+      "scope": "The original game committed a V4 capacity wait after physical Attack input for the saved eight-creature cohort. The Crocodile held its original target through three zero-result searches, used the last known destination while sight was lost, and reset after the fourth failure.",
+      "record": "research/runtime/combat-capacity-wait-combined-repeat-campaign-witness-20261127.json",
+      "sha256": "041def881b0d4c68ee22a1feee2c425162838b81332c0a0196767fd701393924",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/wait_committed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506874,7 +507118,11 @@
         "CREC.phase1-native-checksum-20261127",
         "CRPR.visible-repair-live-20261127",
         "CRPR.bridge-attack-fallback-20261127",
-        "CRPR.move-attack-fallback-20261127"
+        "CRPR.move-attack-fallback-20261127",
+        "CW01.campaign-capacity-and-fallback-20261127",
+        "CW01.campaign-capacity-matched-20261127",
+        "CW01.campaign-capacity-combined-20261127",
+        "CW01.campaign-capacity-combined-repeat-20261127"
       ]
     },
     {
@@ -507111,6 +507359,43 @@
       ],
       "evidence": [
         "AIHF.griffin-prefix"
+      ]
+    },
+    {
+      "id": "combat.v4-capacity-wait-controls",
+      "level": "headless",
+      "scope": "Production worker over an authored full ring of reservations and released space. Execute the production capacity admission, ABI dispatch, original epilogue byte check and interruption guards with an authored PE32 World.",
+      "behaviors": [
+        "NP.combat-capacity-wait"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tests/combat-decision-abi.c",
+        "tests/combat-decision-abi.S",
+        "tests/combat-decision-install-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "evidence": [
+        "CW01.capacity-wait-controls-20261127",
+        "CW01.capacity-wait-consumed-route-controls-20261127",
+        "CW01.capacity-wait-combined-controls-20261127"
+      ]
+    },
+    {
+      "id": "combat.v4-capacity-wait-campaign",
+      "level": "live_observation",
+      "scope": "Default V4 in the saved eight-attacker No-CD campaign. Confirm a real group Attack, worker capacity reply and game-adapter capacity admission.",
+      "behaviors": [
+        "NP.combat-capacity-wait"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py"
+      ],
+      "evidence": [
+        "CW01.campaign-capacity-matched-20261127",
+        "CW01.campaign-capacity-combined-repeat-20261127"
       ]
     }
   ],
@@ -508939,8 +509224,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b6fdc6a95f4ace13691520107a32f47800dfa8dd369995209b3d855fc274a2e0.json",
-    "sha256": "b6fdc6a95f4ace13691520107a32f47800dfa8dd369995209b3d855fc274a2e0"
+    "path": "research/runtime/coverage/source-index-2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de.json",
+    "sha256": "2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de"
   },
   "evidence_applicability": [
     {
@@ -508985,7 +509270,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-75a207eda4b2d1cfab4a6351ebccb167710cdc3663b20de21cb2a1f0800161bc.json",
-    "sha256": "75a207eda4b2d1cfab4a6351ebccb167710cdc3663b20de21cb2a1f0800161bc"
+    "path": "research/runtime/coverage/evidence-dependencies-d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5.json",
+    "sha256": "d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5"
   }
 }
