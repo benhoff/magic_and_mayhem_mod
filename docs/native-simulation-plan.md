@@ -187,12 +187,15 @@ pairs an accepted Move with initialized calls to `0x54b800` through
 and the recovered No-CD search. The captured calls distinguish a reached
 route from the prefixes returned at budget exhaustion.
 
-The next gameplay boundary is route delivery for a guarded subset of
-the cached caller. Start with the recovered search contract and verify
-its route bytes, marker updates and budget debit at the caller boundary.
-Then qualify actual route consumption on the current World and accepted
-order. The original search handles unsupported requests, continuation
-without an owned search state, and freshness or budget refusals.
+The [guarded route delivery](../apps/live-movement-replay/README.md#deliver-a-complete-route-in-the-original-campaign)
+uses the recovered search for complete routes on the cached caller. The
+original caller retains its budget debit, route copy and markers. The
+original search handles declined requests and owns search continuation.
+
+Qualify an owned continuation and a bounded schedule for delivering results
+before widening to other actors and callers. Measure the World capture,
+planner and reply costs against a matched original session before promoting
+the experimental path for routine play.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,

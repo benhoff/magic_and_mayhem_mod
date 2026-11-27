@@ -194,6 +194,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(borrowed_metadata)
     metadata.update(rts_metadata)
     metadata.update(stage_combat_approach(root,metadata,combat_approach_slot(os.environ, metadata)))
+    from ordinary_route_launch import stage as stage_ordinary_route
+    metadata.update(stage_ordinary_route(root,metadata,os.environ))
     metadata.update(lighting_metadata)
     metadata.update(native_voices=native_voices,native_initial_silence=native_voices,native_audio_profiles=native_voices,native_audio_file_sizes=native_voices,audio_dll_sha256=hashlib.sha256(audio_dll.read_bytes()).hexdigest() if audio_dll else None,
                     native_wave_loading=native_voices,

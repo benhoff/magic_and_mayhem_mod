@@ -90,3 +90,31 @@ debit, native frontier counts, path steps, and recovered route scratch
 agreement. These counters describe search work. Stopwatch and frame cadence
 measurements require a separate run. A budget-exhausted original prefix
 describes that call's partial progress.
+
+## Deliver a complete route in the original campaign
+
+For an owned resident No-CD RTS session with crowd navigation, crowd yield and
+combat approach disabled, set `MNM_COMBAT_TRACE_ACTIVE=1`,
+`MNM_COMBAT_LIVE_ACTIVE=1`, `MNM_COMBAT_LIVE_SLOT=5` and
+`MNM_ORDINARY_ROUTE=1`. The private capture harness accepts
+`--live-slot 5 --ordinary-route`. The launcher stages and supervises
+`mnm-ordinary-route-worker` alongside the game. Use an eligible player-owned
+Crocodile and a normal right-click Move. Leave the Move shadow and lower-search
+diagnostics off for this session.
+
+This mode admits initialized mode-1 calls from the cached Move wrapper at
+`0x5131b3`. It sends the current World and caller budget to the native
+recovered search. A complete result can contain up to 16 waypoints and must
+leave positive budget. The hook rechecks the accepted order, actor, World bytes
+and call arguments before publishing route scratch. The original game debits
+the search budget, copies the route to the actor and updates its markers.
+Unsupported calls and declined or late replies continue through the original
+search. Each accepted order can submit one request, with eight requests per
+session and a 32 ms reply deadline.
+
+The launcher writes `ordinary-route-events.bin` and the single-slot channel
+`ordinary-route.bin` to the session directory. Retain each acknowledged
+channel reply before the next request replaces it. The trace verifier uses
+those replies, `combat-live.bin` and the recovered `route-replay` tool to
+check the accepted order, all 524 route bytes, stock budget debits, route
+markers, actor movement and a subsequent original-search fallback.

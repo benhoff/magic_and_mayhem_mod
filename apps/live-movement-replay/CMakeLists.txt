@@ -16,3 +16,8 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test-live-movement-replay.py"
         "$<TARGET_FILE:mnm-live-movement-replay>")
 endif()
+
+add_executable(mnm-ordinary-route-worker ordinary_worker.cpp)
+target_link_libraries(mnm-ordinary-route-worker PRIVATE mnm_pathfinding)
+target_include_directories(mnm-ordinary-route-worker PRIVATE ../../protocols/include)
+target_compile_options(mnm-ordinary-route-worker PRIVATE -Wall -Wextra -Werror -pedantic)

@@ -42,6 +42,9 @@ static void move_shadow_boundary(void);
 static int move_search_open(void);
 static void move_search_close(unsigned reason);
 static void move_search_end(void);
+static int ordinary_route_open(void);
+static void ordinary_route_close(void);
+static void ordinary_route_sample(void);
 static int combat_trace_read(void* unused,u32 address,void* output,u32 bytes) {
     (void)unused;
     if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
@@ -57,6 +60,7 @@ static int combat_trace_write(const u32* words,u32 count) {
 }
 static void combat_trace_close(u32 reason) {
     if(reason==2)combat_route_close();
+    ordinary_route_close();
     move_search_close(reason);
     combat_live_close(reason);
     combat_search_close(reason);
@@ -106,7 +110,7 @@ static int combat_trace_open(void) {
         if(!combat_discovery_write(&combat_geometry_file,geometry_header,16))return 0;
     }
     if(!combat_decisions_open()){combat_route_close();return 0;}
-    if(!combat_search_open()||!combat_live_open()||!move_search_open())return 0;
+    if(!combat_search_open()||!combat_live_open()||!move_search_open()||!ordinary_route_open())return 0;
     combat_discovery_state.started=1;return 1;
 }
 static int combat_discovery_write(HANDLE* file,const u32* words,u32 count) {
@@ -162,6 +166,7 @@ static void combat_discovery_sample(u32 thread) {
 }
 static void combat_trace_sample(void* object) {
     move_search_end();
+    ordinary_route_sample();
     if(!combat_trace_file)return;
     u32 thread=GetCurrentThreadId();
     if(combat_trace_thread&&thread!=combat_trace_thread){combat_trace_failed=1;combat_trace_close(3);return;}
@@ -185,3 +190,4 @@ static void combat_trace_sample(void* object) {
 #include "live_adapter.h"
 #include "move_search.h"
 #include "route_adapter.h"
+#include "ordinary_route.h"

@@ -34085,6 +34085,39 @@ both replay outputs after the World acknowledgement integration. The verified
 search and RTS input sources retain their tested hashes.
 [Combined replay](ordinary-search-combined-recheck-20261127.json).
 
+### Native route delivery for a cached ordinary Move (2026-11-27)
+
+`NP.live-ordinary-route-delivery` admits complete recovered routes through
+the original cached call at `0x5131b3` for a selected player-owned Crocodile
+on the pinned No-CD build. The original initialized fallback still enters
+`0x54b800` with return PC `0x5131b8`. The worker reads a checksummed
+`MNMWLD01` snapshot and returns fixed route bytes and unspent budget. The
+hook rechecks the same World, actor generation, accepted order and caller
+arguments before publishing. The stock caller decrements the shared and
+request budgets, copies the route and sets the actor marker.
+
+One ordinary right-click Move in the private campaign produced a five-step
+route from `(67,34,1)` to `(63,30,1)`. The original caller copied all 524
+bytes, debited 7 of 53 expansions from both budgets, and set the actor
+route marker to 1 with the cached continuation marker clear. The actor
+then moved to the planned first waypoint `(66,33,2)` under the same
+accepted order. A later Move to `(61,34,1)` got a native decline. The
+original search spent all 53 expansions and set its continuation marker.
+Release and sanitized replays agreed on both request Worlds. The
+ordinary delivery trace closed normally and the 2,927 original files
+verified before and after both observations.
+
+This is an opt-in, one-slot experiment with a 32 ms worker reply deadline.
+The original search owns partial results and continuation. Its wider
+actor and caller coverage, a measured live speedup and sustained
+gameplay cadence remain open.
+
+[Source-bound live results and controls](ordinary-route-delivery-20261127.json) ·
+[Private run](ordinary-route-private04-20261127.json) ·
+[Initial PE32 staging failure](ordinary-route-private-20261127.json) ·
+[Missing host binary](ordinary-route-private02-20261127.json) ·
+[Private desktop bind refusal](ordinary-route-private03-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

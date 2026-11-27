@@ -35,6 +35,7 @@ static u32 THIS campaign_world_tick(void* object){
     combat_route_begin(object);
     combat_decisions_begin(object);
     combat_search_begin(object);
+    ordinary_route_begin(object);
     SetLastError(error);u32 result=((TickFn)0x46afc0)(object);error=GetLastError();
     combat_route_end();
     combat_trace_sample(object);SetLastError(error);

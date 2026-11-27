@@ -114,6 +114,8 @@ elif os.environ.get('MNM_MENU_ORIGINAL_GAMEPLAY') is not None:
     raise ValueError('Original gameplay observation was not staged')
 from combat_trace_launch import authorize as authorize_combat_trace
 authorize_combat_trace(root,metadata,os.environ)
+from ordinary_route_launch import authorize as authorize_ordinary_route
+authorize_ordinary_route(root,metadata,os.environ)
 if original_gameplay or os.environ.get('MNM_CAMPAIGN_CASTING_COMBAT')=='1':
     trace=root/'gameplay-events.bin'
     if (not original_gameplay and not metadata.get('native_render')) or trace.exists() or trace.is_symlink():raise ValueError('Refusing unapproved or stale gameplay observation')

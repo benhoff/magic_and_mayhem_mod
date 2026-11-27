@@ -11,6 +11,128 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-ordinary-route-delivery",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Guarded original cached ordinary Move route delivery",
+      "original": [],
+      "scope": "Opt-in one-slot Crocodile Move delivery on the No-CD cached caller at 0x5131b3. Only fresh initialized mode-1 searches with a current accepted player order, a reached route of at most 16 waypoints and positive remaining budget can bypass the original lower search. The original caller debits budgets, copies scratch, updates markers and consumes the route. The original search takes declined, stale, late and unsupported requests.",
+      "confidence": "provisional",
+      "implementation": [
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/ordinary_route_entry.S",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/ordinary_route_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/build-menu-observer.py"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py",
+        "tests/ordinary-route-abi.S",
+        "tests/test-ordinary-route-worker.py",
+        "tools/verify-ordinary-route-delivery.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/main.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c",
+        "tests/combat-search-abi.S",
+        "tests/combat-search-abi.c",
+        "tests/native-tile-search-test.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-live-move-shadow.py",
+        "tests/test-live-movement-replay.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_live.py",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/compare-ordinary-search.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py",
+        "tools/observe-live-move-shadow.py",
+        "tools/test-live-movement-capture.py"
+      ],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-route-delivery-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "100x100x25 No-CD World, selected Crocodile and at most eight requests. Other callers and actor profiles lack qualification.",
+        "Synchronous diagnostic worker latency, sustained scheduling, and reconstructed continuation remain open."
+      ]
+    },
+    {
       "id": "HOST.terrain-palette-source-index",
       "kind": "native_policy",
       "subsystem": "rendering",
@@ -202191,6 +202313,69 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.ordinary-route-delivery-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-route-delivery-20261127.json",
+      "sha256": "64044b8fabf181ee8bfdd41159199944de3e8d4c871a4a0645316050325b3d5a",
+      "scope": "One private No-CD campaign, Crocodile slot 5. A complete cached mode-1 request and a later original budget-exhausted fallback, paired to accepted Moves. Recorded actor route consumption and Release/sanitized reconstruction of the exact request worlds.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/graceful_event_footer",
+          "equals": true
+        },
+        {
+          "pointer": "/release_and_sanitizer_match",
+          "equals": true
+        },
+        {
+          "pointer": "/abi_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/delivered/0/debit",
+          "equals": 7
+        },
+        {
+          "pointer": "/delivered/0/copied_bytes",
+          "equals": 524
+        },
+        {
+          "pointer": "/delivered/0/observed_cell",
+          "equals": [
+            66,
+            33,
+            2
+          ]
+        },
+        {
+          "pointer": "/original_fallback/0/debit",
+          "equals": 53
+        },
+        {
+          "pointer": "/original_fallback/0/original_cache",
+          "equals": 1
+        }
+      ]
+    },
     {
       "id": "TPIDX.controls-20261127",
       "kind": "native_integration",
@@ -474125,6 +474310,23 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-route-delivery",
+      "level": "live_observation",
+      "scope": "One private No-CD campaign, Crocodile slot 5. A complete cached mode-1 request and a later original budget-exhausted fallback, paired to accepted Moves. Recorded actor route consumption and Release/sanitized reconstruction of the exact request worlds.",
+      "behaviors": [
+        "NP.live-ordinary-route-delivery"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py",
+        "tests/ordinary-route-abi.S",
+        "tests/test-ordinary-route-worker.py",
+        "tools/verify-ordinary-route-delivery.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-route-delivery-20261127"
+      ]
+    },
+    {
       "id": "rendering.world-palette-index-saved-route",
       "level": "live_observation",
       "scope": "Fixed twelve-actor No-CD saved campaign route with two paired lookup runs and a separate default first World.",
@@ -503511,8 +503713,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3534baa2812ce3afa8bb95a272b611dde49f38164ba6ce35e88372e60f944824.json",
-    "sha256": "3534baa2812ce3afa8bb95a272b611dde49f38164ba6ce35e88372e60f944824"
+    "path": "research/runtime/coverage/source-index-ddb2b0e5f3090c5fcbd0bfe9fd0ec883b17d7481d8870d27a0fa461f360f8866.json",
+    "sha256": "ddb2b0e5f3090c5fcbd0bfe9fd0ec883b17d7481d8870d27a0fa461f360f8866"
   },
   "evidence_applicability": [
     {
@@ -503557,7 +503759,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7fa079c88a00578c036617f7edafeddae6b72b371fbd26672d748382a9d0f70f.json",
-    "sha256": "7fa079c88a00578c036617f7edafeddae6b72b371fbd26672d748382a9d0f70f"
+    "path": "research/runtime/coverage/evidence-dependencies-b437dd5fc548a8eca6252b092d11bfe6c2113415a7e084bc745c268996217a1c.json",
+    "sha256": "b437dd5fc548a8eca6252b092d11bfe6c2113415a7e084bc745c268996217a1c"
   }
 }

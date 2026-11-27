@@ -35,7 +35,9 @@ def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_
     subprocess.run(flags+['-c',str(search_assembly),'-o',str(root/'search_entry.obj')],check=True)
     live_assembly=REPO/'runtime/combat-observe/live_entry.S'
     subprocess.run(flags+['-c',str(live_assembly),'-o',str(root/'live_entry.obj')],check=True)
-    compiled={p.relative_to(REPO).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()for p in (decision_assembly,search_assembly,live_assembly)}
+    ordinary_assembly=REPO/'runtime/combat-observe/ordinary_route_entry.S'
+    subprocess.run(flags+['-c',str(ordinary_assembly),'-o',str(root/'ordinary_route_entry.obj')],check=True)
+    compiled={p.relative_to(REPO).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()for p in (decision_assembly,search_assembly,live_assembly,ordinary_assembly)}
     compiled[assembly.relative_to(REPO).as_posix()]=hashlib.sha256(assembly.read_bytes()).hexdigest()
     for name in shlex.split(dependencies.read_text().replace('\\\n','').split(':',1)[1]):
         path=Path(name).resolve()
@@ -48,7 +50,7 @@ def build(root=None,selftest=False,experimental_mini=False,fixture=True,history_
     if selftest:exports+=['/export:MenuInstallForTest=_MenuInstallForTest@0','/export:MenuCampaignInstallForTest=_MenuCampaignInstallForTest@0','/export:MenuCampaignNavigationForTest=_MenuCampaignNavigationForTest@0','/export:MenuCampaignWorldForTest=_MenuCampaignWorldForTest@0','/export:MenuCampaignMiniForTest=_MenuCampaignMiniForTest@0']
     dll=root/'MnmMenu.dll'
     subprocess.run(['lld-link','/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/timestamp:0',
-                    '/safeseh:no',f'/out:{dll}',*exports,str(root/'observer.obj'),str(root/'campaign_ui_entry.obj'),str(root/'decision_entry.obj'),str(root/'search_entry.obj'),str(root/'live_entry.obj'),str(root/'kernel32.lib'),str(root/'user32.lib')],check=True)
+                    '/safeseh:no',f'/out:{dll}',*exports,str(root/'observer.obj'),str(root/'campaign_ui_entry.obj'),str(root/'decision_entry.obj'),str(root/'search_entry.obj'),str(root/'live_entry.obj'),str(root/'ordinary_route_entry.obj'),str(root/'kernel32.lib'),str(root/'user32.lib')],check=True)
     (root/'manifest.json').write_text(json.dumps({'sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
         'architecture':'PE32 i386','scope':'Menu callback/state observation; optional V1 Main/Quick, V2 Single Player/Map, V3 pre-battle spells V5 Quick Battle results or V6 Main Preferences / V7 fresh Region Entry / V8 original campaign Enter; V4 Mini separately gated','selftest':selftest,'experimental_mini':experimental_mini,
         'compiled_sources':compiled,
