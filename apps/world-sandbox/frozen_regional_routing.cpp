@@ -1,4 +1,5 @@
 #include "frozen_regional_routing.hpp"
+#include "frozen_navigation.hpp"
 
 #include "regional_maintenance.hpp"
 #include "route_boundary.hpp"
@@ -235,6 +236,12 @@ struct FrozenRegionalRouting::Graph {
         repair.reset();
     }
 };
+
+FrozenRegionalBinding bindFrozenRegionalRouting(const std::vector<std::byte>& bytes,
+    const std::optional<game::AnimationBinding>& animation) {
+    return {loadFrozenNavigationBytes(bytes,animation,true,true),
+        game::makeTileMovementPlanner(std::make_shared<FrozenRegionalRouting>(bytes))};
+}
 
 FrozenRegionalRouting::FrozenRegionalRouting(const std::vector<std::byte>& bytes):graph_(std::make_unique<Graph>(bytes)) {}
 FrozenRegionalRouting::~FrozenRegionalRouting()=default;

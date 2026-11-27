@@ -3,7 +3,9 @@ project(mnm_tile_movement LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
-add_subdirectory(../.. world)
+if(NOT TARGET mnm-world)
+    add_subdirectory(../.. world)
+endif()
 add_subdirectory(../tile-search tile-search)
 find_package(Threads REQUIRED)
 add_library(mnm-tile-movement STATIC tile_movement.cpp)
@@ -18,7 +20,7 @@ add_library(mnm-frozen-regional-routing STATIC
     ../../../reconstruction/pathfinding/route_line.cpp)
 target_include_directories(mnm-frozen-regional-routing PUBLIC ../../../apps/world-sandbox
     PRIVATE ../../../reconstruction/creature-ai)
-target_link_libraries(mnm-frozen-regional-routing PUBLIC mnm-tile-movement PRIVATE mnm_pathfinding)
+target_link_libraries(mnm-frozen-regional-routing PUBLIC mnm-tile-movement PRIVATE mnm_pathfinding mnm-frozen-navigation)
 target_compile_options(mnm-frozen-regional-routing PRIVATE -Wall -Wextra -Werror -pedantic)
 
 add_executable(mnm-native-tile-sandbox ../../../apps/world-sandbox/tile_movement_main.cpp)

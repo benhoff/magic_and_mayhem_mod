@@ -33871,3 +33871,35 @@ reporting against 19 advancing World updates per second. The initial replay
 admitted eight Moves and averaged 18.31 updates per second. The retained captures use the earlier controls bridge. The combined
 benchmark still needs a passing live run.
 [Benchmark scope and results](navigation-performance.md#eighteen-creatures-and-two-movers-on-the-temple-floor)
+
+### Installed Celtic Plains native Redcap movement
+
+`NP.native-installed-redcap-movement` connects the native planner to the
+existing Qt world-scene controls. The installed Celtic Plains CPsec01 crop
+at source `14,30` retains all 23 layers and seals its 9×9 perimeter.
+The configured ground Redcap uses its installed CFG and ANI through the
+ordinary continuous segment driver. The regional mode is explicit at
+creation and reopen. Saved motion uses the existing v9 wire format.
+
+The actual scene accepted a terrain right-click from local `3,4,4` to
+`5,4,4`. The Redcap traversed the narrow `4,4,4` standing cell, where fine
+height increased from 66 to 72. At the 10 Hz preview rate, the Release run
+first displaced on tick 2 (184 ms after the click), completed its first cell
+on tick 26 (2.59 s), and arrived on tick 50 (4.99 s). The only planning tick
+consumed 11 frontier entries of the shared 53. These times describe this
+animated route and preview clock.
+
+A newly spawned Redcap kept the first actor from entering the passage for
+five updates. The Stop control cancelled that route. A new Move was then
+accepted and superseded by a different Move, which arrived at `2,4,4`.
+Modal Save on an animated tick and restart in a fresh process reproduced
+the state, pixels and tick work. Release and ASan/UBSan reproduced the same
+tick state and original input hashes. The prior installed Forest preview
+also passed its four-view regression.
+
+This short crop exercises the tile search in the regional mode. Long
+installed routes, paired original performance, campaign terrain changes and
+live replacement remain open.
+
+[Interactive entry point](../../apps/world-scene/README.md#native-routing-on-celtic-plains) ·
+[Installed execution evidence](native-installed-redcap-movement-20261126.json)
