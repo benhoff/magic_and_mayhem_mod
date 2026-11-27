@@ -171,6 +171,7 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
@@ -215,6 +216,8 @@ def main():
         p.error('Pacer load capture requires the retained dense save and ordinary profiling')
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
         p.error('Pacer route comparison requires call stages and a verified route fixture')
+    if a.planner_evaluator_profile and not a.pre_animation_profile:
+        p.error('Evaluator profiling requires the early World stage profile')
     if a.pre_animation_profile and (not a.profile_stages or a.world_queue_probe!=1 or
                                     not a.controller_fixture or a.reply_wake=='compare'):
         p.error('Pre-animation profiling requires coarse World timings and one verified stage window')
@@ -365,6 +368,7 @@ def main():
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
+        if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if terrain_control:activation[terrain_controls[terrain_control][0]]='1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
@@ -617,7 +621,7 @@ raise SystemExit(owned.main())
                     measurement=report['stage_window']['measurement']
                 elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
-                    expected=7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
+                    expected=9 if a.planner_evaluator_profile else 7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
                     if decoded['version']!=expected:raise ValueError('Queue timing trace version differs')
                     if a.pre_animation_profile:
                         from early_update_profile import analyze_early_update

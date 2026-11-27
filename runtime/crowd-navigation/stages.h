@@ -48,12 +48,33 @@ static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
     {0x415c58,5,0xe9,{0xa1,0x4c,0x1f,0x6e,0}},
     {0x415c68,5,0xe9,{0xa1,0x50,0x1f,0x6e,0}},
     {0x415c78,5,0xe9,{0xa1,0x54,0x1f,0x6e,0}},
-    {0x41639d,10,0xe9,{0xc7,0x05,0x4c,0x85,0x5d,0,0x03,0,0,0}}
+    {0x41639d,10,0xe9,{0xc7,0x05,0x4c,0x85,0x5d,0,0x03,0,0,0}},
+    {0x415f44,5,0xe8,{0xe8,0x27,0xc0,0x0,0x0}},
+    {0x415f49,6,0xe9,{0x8b,0x4d,0xec,0x8b,0x55,0xe4}},
+    {0x416083,5,0xe8,{0xe8,0x8,0xd5,0x0,0x0}},
+    {0x416088,6,0xe9,{0x8b,0x4d,0xec,0x8b,0x55,0xe4}},
+    {0x41619e,5,0xe8,{0xe8,0xed,0xd3,0x0,0x0}},
+    {0x4161a3,6,0xe9,{0x8b,0x4d,0xec,0x8b,0x55,0xe4}},
+    {0x4162ad,5,0xe8,{0xe8,0xde,0xd2,0x0,0x0}},
+    {0x4162b2,6,0xe9,{0x8b,0x4d,0xec,0x8b,0x55,0xe4}},
+    {0x415d22,5,0xe8,{0xe8,0xa9,0x24,0x0,0x0}},
+    {0x415d27,6,0xe9,{0xc6,0x46,0x19,0x1,0xeb,0x9}},
+    {0x416370,5,0xe8,{0xe8,0x5b,0x1e,0x0,0x0}},
+    {0x416375,9,0xe9,{0xc6,0x46,0x19,0x1,0xe9,0x17,0xfb,0xff,0xff}},
+    {0x423aba,5,0xe8,{0xe8,0x21,0x4a,0,0}},
+    {0x423acd,6,0xe9,{0x8b,0x07,0x89,0x44,0x24,0x4c}},
+    {0x424390,5,0xe8,{0xe8,0x4b,0x41,0,0}},
+    {0x4243b7,8,0xe9,{0x8b,0xc7,0x8b,0x08,0x89,0x4c,0x24,0x3c}},
+    {0x4246a7,5,0xe8,{0xe8,0x34,0x3e,0,0}},
+    {0x4246d2,5,0xe9,{0x8d,0x7e,0x25,0x8b,0xcf}},
+    {0x423c91,5,0xe8,{0xe8,0xda,0x55,0,0}},
+    {0x423c96,7,0xe9,{0x8b,0x4d,0,0x8d,0x54,0x24,0x6c}}
 };
 enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
-       NAV_EARLY_DETAIL_FIRST=NAV_DETAIL_COUNT-16 };
+       NAV_EVAL_DETAIL_FIRST=NAV_DETAIL_COUNT-20,
+       NAV_EARLY_DETAIL_FIRST=NAV_EVAL_DETAIL_FIRST-16 };
 static u32 nav_detail_begin(void){return nav_perf_detail?0:NAV_EARLY_DETAIL_FIRST;}
-static u32 nav_detail_end(void){return nav_perf_early?NAV_DETAIL_COUNT:NAV_EARLY_DETAIL_FIRST;}
+static u32 nav_detail_end(void){return nav_perf_evaluator?NAV_DETAIL_COUNT:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;}
 static int nav_stage_guards(void){
     for(u32 i=0;i<4;++i)if(!same(nav_stage_sites[i].site,nav_stage_sites[i].bytes,5))return 0;
     for(u32 i=0;i<3;++i)if(!same(nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size))return 0;
@@ -62,6 +83,11 @@ static int nav_stage_guards(void){
     return 1;
 }
 static void nav_stage_observe(u32 kind){
+    if(nav_perf_evaluator){
+        if(kind==36)nav_perf_primary=1;
+        if(kind==37||kind==38)nav_perf_primary=0;
+        if(kind>=49&&!nav_perf_primary)return;
+    }
     u32 error=GetLastError(),start[2];
     if(world()&&nav_perf_start(start))nav_perf_record(kind,start);
     SetLastError(error);
@@ -119,6 +145,22 @@ NAV_STAGE(ai_before_danger,39,0x415c5d,"movl 0x6e1f4c,%eax\n")
 NAV_STAGE(ai_after_danger,40,0x415c6d,"movl 0x6e1f50,%eax\n")
 NAV_STAGE(ai_after_perception,41,0x415c7d,"movl 0x6e1f54,%eax\n")
 NAV_STAGE(ai_execution,42,0x4163a7,"movl $3,0x5d854c\n")
+NAV_STAGE(planner_general,43,0x421f70,"")
+NAV_STAGE(planner_eval_return_415f44,44,0x415f4f,"movl -20(%ebp),%ecx\n movl -28(%ebp),%edx\n")
+NAV_STAGE(planner_grouped,45,0x423590,"")
+NAV_STAGE(planner_eval_return_416083,46,0x41608e,"movl -20(%ebp),%ecx\n movl -28(%ebp),%edx\n")
+NAV_STAGE(planner_eval_return_41619e,46,0x4161a9,"movl -20(%ebp),%ecx\n movl -28(%ebp),%edx\n")
+NAV_STAGE(planner_eval_return_4162ad,46,0x4162b8,"movl -20(%ebp),%ecx\n movl -28(%ebp),%edx\n")
+NAV_STAGE(planner_snapshot,47,0x4181d0,"")
+NAV_STAGE(planner_snapshot_after_415d22,48,0x415d36,"movb $1,25(%esi)\n")
+NAV_STAGE(planner_snapshot_after_416370,48,0x415e95,"movb $1,25(%esi)\n")
+/* All winning and losing selector paths reach the same guarded join. */
+NAV_STAGE(planner_task_selector,49,0x4284e0,"")
+NAV_STAGE(planner_task_after_423aba,50,0x423ad3,"movl (%edi),%eax\n movl %eax,76(%esp)\n")
+NAV_STAGE(planner_task_after_424390,50,0x4243bf,"movl %edi,%eax\n movl (%eax),%ecx\n movl %ecx,60(%esp)\n")
+NAV_STAGE(planner_task_after_4246a7,50,0x4246d7,"leal 37(%esi),%edi\n movl %edi,%ecx\n")
+NAV_STAGE(planner_merge_distance,51,0x429270,"")
+NAV_STAGE(planner_merge_distance_after,52,0x423c9d,"movl (%ebp),%ecx\n leal 108(%esp),%edx\n")
 static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_cleanup_done,nav_entry_scene_done,nav_entry_scene_followup_done,
     nav_entry_screen_copy,nav_entry_screen_copy_done,nav_entry_messages_drained,
@@ -129,6 +171,16 @@ static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_early_commands_return,nav_entry_early_maintenance,nav_entry_early_maintenance_return,
     nav_entry_early_signal_return,nav_entry_early_optional_work_return,nav_entry_early_input_return,
     nav_entry_early_ai_budget_entry,nav_entry_early_ai_primary_return,nav_entry_early_ai_pair_return,
-    nav_entry_ai_before_danger,nav_entry_ai_after_danger,nav_entry_ai_after_perception,nav_entry_ai_execution
+    nav_entry_ai_before_danger,nav_entry_ai_after_danger,nav_entry_ai_after_perception,nav_entry_ai_execution,
+    nav_entry_planner_general,nav_entry_planner_eval_return_415f44,
+    nav_entry_planner_grouped,nav_entry_planner_eval_return_416083,
+    nav_entry_planner_grouped,nav_entry_planner_eval_return_41619e,
+    nav_entry_planner_grouped,nav_entry_planner_eval_return_4162ad,
+    nav_entry_planner_snapshot,nav_entry_planner_snapshot_after_415d22,
+    nav_entry_planner_snapshot,nav_entry_planner_snapshot_after_416370,
+    nav_entry_planner_task_selector,nav_entry_planner_task_after_423aba,
+    nav_entry_planner_task_selector,nav_entry_planner_task_after_424390,
+    nav_entry_planner_task_selector,nav_entry_planner_task_after_4246a7,
+    nav_entry_planner_merge_distance,nav_entry_planner_merge_distance_after
 };
 #undef NAV_STAGE

@@ -117169,6 +117169,44 @@
       }
     },
     {
+      "id": "AI.native-owner-merge-shortlist",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Native bounded nearest-two merge shortlist",
+      "scope": "Select the nearest two distinct distances over up to 128 candidates, retaining the first source at equal distance and validating all source identities. One draw for a nonempty valid shortlist and zero draws for empty or rejected input. Avoid the sorted list and dynamically allocated validation tree while preserving the source-evaluator output and the complete RNG state.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-native-skirmish.md"
+      ],
+      "implementation": [
+        "reconstruction/creature-ai/source_decision.cpp",
+        "reconstruction/creature-ai/source_decision.hpp"
+      ],
+      "tests": [
+        "tests/owner-merge-shortlist-test.cpp",
+        "tests/owner-three-member-proposals-test.cpp",
+        "tests/owner-source-decision-test.cpp"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp"
+      ],
+      "evidence": [
+        "AIEVAL.native-shortlist-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Native in-process component performance and equality against the previous implementation. Historical isolated reference digests match within their authored fixture scope. Whole campaign and live speedup are unmeasured."
+      ]
+    },
+    {
       "id": "AI.owner-three-member-proposals",
       "subsystem": "creature_ai",
       "kind": "recovered",
@@ -197114,6 +197152,51 @@
         "Frozen single-actor input and bracketed target pose only; no authoritative original lifetime/order identity or mid-World target atomicity.",
         "Native BFS with conservative full occupancy is not the original weighted search or a global/dynamic unreachability proof.",
         "Target-layer new endpoints only. The five-actor fixture fixes peer occupancy. Arbitrary melee-height enumeration, moving-target pursuit, concurrent route scheduling and live output application remain pending."
+      ]
+    },
+    {
+      "id": "HOST.planner-evaluator-attribution",
+      "kind": "native_policy",
+      "subsystem": "navigation",
+      "title": "Original planner evaluator call attribution",
+      "scope": "Opt-in No-CD v9 observation of the general evaluator 0x421f70, three grouped evaluator calls to 0x423590 and two individually guarded snapshot refreshes in original budgeted planning. Time task selection and merge distance within the primary grouped evaluator. Preserve original call targets and return addresses, registers and branch landings. Pair only complete in-context calls and account for their mean inclusive engine CPU and wall time.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/navigation-call-bodies.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "tools/navigation_performance.py",
+        "tools/early_update_profile.py"
+      ],
+      "tests": [
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-early-update-profile.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/bridge.c",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "AIEVAL.saved-route-20261126",
+        "AIEVAL.stage-controls-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "The unbracketed snapshot call at 0x416009 remains in other planning.",
+        "Sampled observer and original nested work remain inside the measured intervals.",
+        "One 12-creature save with notional budgets. Live replacement and matched speedup remain open."
       ]
     },
     {
@@ -455347,6 +455430,80 @@
       ]
     },
     {
+      "id": "AIEVAL.saved-route-20261126",
+      "kind": "live_observation",
+      "scope": "Private original No-CD saved campaign route, v9 timed evaluator calls and original snapshot refresh; capture validates this observation only.",
+      "record": "research/runtime/planner-evaluator-detail-20261126.json",
+      "sha256": "d3cfefc4325d8b742de93f451813293d611ee2e49b9f61c6a3666bf9d0f63ac6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AIEVAL.stage-controls-20261126",
+      "kind": "native_integration",
+      "scope": "Native, sanitizer and guarded PE32 install and i386 original-helper regressions. Original game execution is separate.",
+      "record": "research/runtime/planner-evaluator-controls-detail-20261126.json",
+      "sha256": "f0ed4c111f913deb00dcefa217107f5310a9322344148d068ea82782e8a199de",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AIEVAL.native-shortlist-20261126",
+      "kind": "native_integration",
+      "scope": "Native ARM bounded shortlist selection, invalid inputs, full RNG, same-process component benchmark and equivalence to previous native fixture outputs. Historical original digest checks retain their source differences.",
+      "record": "research/runtime/planner-evaluator-native-shortlist-20261126.json",
+      "sha256": "a875982c7d6d9584056a60ca47dd5413ce955655f9be51e2d1ca89740ab50532",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/full_rng_equality",
+          "equals": true
+        },
+        {
+          "pointer": "/cpp_sanitizers_pass",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "EARLYUPDATE.planner-live-20261126",
       "kind": "live_observation",
       "scope": "Saved-battle No-CD engine execution with original navigation, held completed-Move behavior disabled and both original AI contexts measured. Active instrumented observation only.",
@@ -495970,6 +496127,22 @@
       ]
     },
     {
+      "id": "navigation.planner-evaluator-saved-battle",
+      "level": "live_observation",
+      "scope": "Ordinary twelve-creature No-CD saved campaign route with v9 evaluator and coarse World queue timing.",
+      "behaviors": [
+        "HOST.planner-evaluator-attribution"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "AIEVAL.saved-route-20261126"
+      ]
+    },
+    {
       "id": "navigation.early-world-update-saved-battle",
       "level": "live_observation",
       "scope": "Ordinary settled twelve-actor No-CD campaign save with stage v7 and coarse World queue tracing. Records accepted update, pacer entry, ordered original AI contexts and nested planner phases.",
@@ -498375,8 +498548,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-808822f715cb455f92c279f8784b10b57ffa8ef34cf57d6ce624fc9737201d87.json",
-    "sha256": "808822f715cb455f92c279f8784b10b57ffa8ef34cf57d6ce624fc9737201d87"
+    "path": "research/runtime/coverage/source-index-99fd3679d569b17c212492a68626f8777859e566c8f1abb027608ecb6b4d2781.json",
+    "sha256": "99fd3679d569b17c212492a68626f8777859e566c8f1abb027608ecb6b4d2781"
   },
   "evidence_applicability": [
     {
@@ -498421,7 +498594,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a0bfa370e3316cf2d81f8851f1ced34f5acb097fdb0a749d62f1feed37494813.json",
-    "sha256": "a0bfa370e3316cf2d81f8851f1ced34f5acb097fdb0a749d62f1feed37494813"
+    "path": "research/runtime/coverage/evidence-dependencies-d8d9a94b332624485509419fc3bbc6a49eb078a7080f2d66c854069c6df3bffc.json",
+    "sha256": "d8d9a94b332624485509419fc3bbc6a49eb078a7080f2d66c854069c6df3bffc"
   }
 }

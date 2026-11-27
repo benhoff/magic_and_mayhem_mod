@@ -1,5 +1,6 @@
 #include "source_decision.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -101,24 +102,29 @@ chooseOwnerMergeCandidate(std::vector<OwnerMergeCandidate> candidates,
                           RandomState &random) {
   if (candidates.size() > 128)
     throw std::invalid_argument("source merge candidate bound");
-  std::set<unsigned> seen;
-  for (const auto &v : candidates)
-    if (v.distance < 0 || !seen.insert(v.source).second)
+  std::array<unsigned, 128> seen;
+  auto next = seen.begin();
+  // Preserve the first member at each distance and keep only two distinct ranks.
+  const OwnerMergeCandidate *nearest = nullptr, *second = nullptr;
+  for (const auto &candidate : candidates) {
+    if (candidate.distance < 0 ||
+        std::find(seen.begin(), next, candidate.source) != next)
       throw std::invalid_argument("source merge candidate domain");
-  if (candidates.empty())
+    *next++ = candidate.source;
+    if (!nearest || candidate.distance < nearest->distance) {
+      second = nearest;
+      nearest = &candidate;
+    } else if (candidate.distance != nearest->distance &&
+               (!second || candidate.distance < second->distance)) {
+      second = &candidate;
+    }
+  }
+  if (!nearest)
     return {};
-  std::stable_sort(
-      candidates.begin(), candidates.end(),
-      [](const auto &a, const auto &b) { return a.distance < b.distance; });
-  candidates.erase(std::unique(candidates.begin(), candidates.end(),
-                               [](const auto &a, const auto &b) {
-                                 return a.distance == b.distance;
-                               }),
-                   candidates.end());
-  candidates.resize(std::min<std::size_t>(2, candidates.size()));
-  return candidates[(nextRandom(random) & 0x7fffffffu) % candidates.size()]
-      .source;
+  const auto draw = nextRandom(random) & 0x7fffffffu;
+  return second && (draw & 1u) ? second->source : nearest->source;
 }
+
 bool advanceOwnerSourceDecision(OwnerSourceDecision &s, OwnerTaskSelection &q,
                                 const OwnerSourceDecisionInputs &i, int &budget,
                                 RandomState &random,

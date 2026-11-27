@@ -218,3 +218,29 @@ These ten new records establish the scoped components, captured-body replay and
 headless native composition separately. They do not establish whole-original
 battle/World equivalence or promote historical evidence to current validation.
 The remaining boundaries above are unchanged.
+
+## Native merge shortlist timing (2026-11-26)
+
+The native source evaluator now retains the closest two distinct distances
+during a scan and validates source identities in bounded stack storage.
+Equal distances still keep the first source in traversal order. A valid
+nonempty list consumes one RNG draw. Empty and rejected lists preserve the RNG.
+
+The ARM64 benchmark compared the previous implementation and this one in the
+same process, with deterministic inputs and alternating execution order.
+The median elapsed component costs were:
+
+| Candidate count | Previous | Current |
+| ---: | ---: | ---: |
+| 1 | 92 ns | 33 ns |
+| 8 | 484 ns | 97 ns |
+| 32 | 3,518 ns | 380 ns |
+| 128 | 23,408 ns | 4,040 ns |
+
+All 8,256 valid shortlist cases agreed with the stable-sort oracle and the
+complete RNG state. Three invalid input cases preserved the RNG and rejected
+the input. Both native decision fixtures reproduced the previous native
+results across 1,536 cases, also matching the historical original comparison
+digests. The evidence records the source differences in the historical runs.
+The component benchmark is from the native skirmish implementation.
+[Benchmark and validation](planner-evaluator-native-shortlist-20261126.json).

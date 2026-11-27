@@ -33768,3 +33768,20 @@ The admitted sandbox uses logical steps on authored terrain. Regional routing,
 installed-terrain playback and animation-driven movement are later milestones.
 [Snapshot fields](../formats/native-world-snapshot.md#v9-native-tile-planning) ·
 [Execution evidence](native-tile-movement-controls-20261126.json)
+
+### Original evaluator timing and native merge shortlist (2026-11-26)
+
+`HOST.planner-evaluator-attribution` adds opt-in v9 timing inside the budgeted
+original AI. The primary task selector and its callbacks averaged 8.14 ms
+elapsed and 7.24 ms engine CPU per update in the 579-update saved route.
+The observed primary evaluator made zero merge-distance calls.
+
+`AI.native-owner-merge-shortlist` keeps just the nearest two distinct distances
+with original first-tie ordering. The native fixture decisions and RNG agree
+with the prior implementation. The ARM64 component benchmark showed about a
+fivefold gain with eight candidates. Live campaign planning remains an
+original-engine path, with task-selection callback attribution and equivalence
+at the next narrower boundary still open.
+
+[Original evaluator timing](navigation-call-bodies.md#evaluator-calls-inside-planning) ·
+[Native benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26)

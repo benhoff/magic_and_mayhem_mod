@@ -233,3 +233,45 @@ persistent queue position, RNG cursor and task or order output. The recovered
 count driver provides an offline reference for the specified queue behavior.
 It still uses supplied services for campaign planning and related state.
 [Existing count-mode scope](owner-native-skirmish.md#original-count-driver).
+
+### Evaluator calls inside planning
+
+The evaluator extension uses `--planner-evaluator-profile` with the same v7 saved-route
+arguments. It measures each original `0x421f70` general evaluator call and
+each of the three `0x423590` grouped call sites inside `0x415c40`. The capture
+also measures two directly bracketed mode-2 snapshot refresh calls to
+`0x4181d0`. The call at `0x416009` contributes to the remaining planning span
+because its caller continuation lies four bytes before the existing branch
+target at `0x416012`.
+
+The first development capture failed before the settled route after a probe
+overwrote that branch target. The corrected run uses the original control flow
+at that site. Both captures retain their exact input and DLL identities.
+[Initial capture](planner-evaluator-route-20261126.json).
+
+The v8 exploratory trace measured 655 complete updates. The primary grouped
+evaluator averaged 8.88 ms elapsed and 7.95 ms engine CPU per update, or 95%
+of the primary planning time. The general evaluator averaged 0.009 ms elapsed.
+[Evaluator call split](planner-evaluator-route-safe-20261126.json).
+
+The v9 capture also brackets three calls to the task selector `0x4284e0` inside
+the primary grouped evaluator. Both outcomes reach a common guarded join after
+the original result check and any corresponding stores. The task-selector
+span includes nested evaluator work. v9 records merge-distance calls to
+`0x429270` in the primary context and validates each subcall against its enclosing
+grouped evaluation.
+
+| Primary span | Calls | Mean elapsed per update | Mean engine CPU per update |
+| --- | ---: | ---: | ---: |
+| Entire planning slice | | 8.75 ms | 7.56 ms |
+| Grouped evaluation | 773 | 8.41 ms | 7.37 ms |
+| Task selection and its callbacks | 773 | 8.14 ms | 7.24 ms |
+| Merge-distance calculation | 0 | 0 ms | 0 ms |
+
+The v9 route supplied 579 complete updates, including 468 over 51 ms. The
+task selector averaged 9.80 ms elapsed and 8.70 ms engine CPU on those late
+updates. The instrumented route identifies task selection and its callbacks
+as the largest live opportunity. The native merge-shortlist improvement applies
+to the skirmish implementation and has a separate component benchmark.
+[Detailed original capture](planner-evaluator-detail-20261126.json) ·
+[Native shortlist benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26).

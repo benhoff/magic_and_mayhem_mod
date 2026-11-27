@@ -10,7 +10,7 @@ from navigation_performance import FOOTER, HEADER, LIMIT, ROW, decode
 
 
 class EarlyUpdateProfile(unittest.TestCase):
-    def capture(self):
+    def capture(self, version=7):
         population, owner = 12, 7
         rows = []
 
@@ -37,13 +37,24 @@ class EarlyUpdateProfile(unittest.TestCase):
                         if ai_kind in (36, 37):
                             inner = (39, 40, 41, 42) if ai_kind == 36 else (41, 42)
                             for j, sub in enumerate(inner, 1):
-                                emit(sub, tick, update - 1, stamp - 1000 + i * 200 + j * 20,
-                                     usage - 5000 + i * 500 + j * 50)
+                                inner_wall = stamp - 1000 + i * 200 + j * 20
+                                inner_cpu = usage - 5000 + i * 500 + j * 50
+                                emit(sub, tick, update - 1, inner_wall, inner_cpu)
+                                if version >= 8 and ai_kind == 36 and sub == 41:
+                                    for offset, stage in enumerate((43, 44, 45, 46, 47, 48), 1):
+                                        step = 3 if version == 9 else 2
+                                        emit(stage, tick, update - 1, inner_wall + offset * step,
+                                             inner_cpu + offset * step)
+                                        if version == 9 and stage == 45:
+                                            for j, detail in enumerate((49, 50), 1):
+                                                emit(detail, tick, update - 1,
+                                                     inner_wall + offset * step + j,
+                                                     inner_cpu + offset * step + j)
                 emit(kind, tick, update - 1, stamp, usage)
             wall += 50_000 if update % 2 else 52_000
             cpu += 80_000
         emit(5, 92, 101, wall, cpu)
-        header = HEADER.pack(b'MNMNPF01', 7, ROW.size, 1_000_000, 0, LIMIT, 8, *([0] * 8))
+        header = HEADER.pack(b'MNMNPF01', version, ROW.size, 1_000_000, 0, LIMIT, 8, *([0] * 8))
         footer = FOOTER.pack(b'MNMNPEND', len(rows), 0, 0, 0, owner, 0)
         return header + b''.join(ROW.pack(*row) for row in rows) + footer
 
@@ -79,6 +90,32 @@ class EarlyUpdateProfile(unittest.TestCase):
         result = analyze_early_update(trace, 12)
         self.assertEqual((result['refreshed_ai'], result['skipped_ai']), (1, 1))
         self.assertEqual(result['all']['primary_ai']['wall_ms']['samples'], 99)
+
+    def test_planner_calls_are_disjoint_and_counted_per_update(self):
+        trace = decode(self.capture(8))
+        result = analyze_early_update(trace, 12)
+        self.assertEqual(result['all']['primary_grouped_evaluator']['calls'], 101)
+        self.assertEqual(result['all']['primary_general_evaluator']['updates_with_calls'], 101)
+        self.assertEqual(result['all']['secondary_grouped_evaluator']['calls'], 0)
+        self.assertAlmostEqual(result['all']['primary_planning_snapshot']['wall_ms']['mean'], .002)
+        self.assertAlmostEqual(result['all']['primary_other_planning']['wall_ms']['mean'], .014)
+        row = next(i for i, row in enumerate(trace['rows']) if row[1] == 46)
+        trace['rows'].pop(row)
+        with self.assertRaisesRegex(ValueError, 'Unmatched planning call'):
+            analyze_early_update(trace, 12)
+
+    def test_grouped_subcalls_require_their_parent(self):
+        trace = decode(self.capture(9))
+        result = analyze_early_update(trace, 12)
+        self.assertEqual(result['all']['primary_task_selector']['calls'], 101)
+        self.assertEqual(result['all']['primary_merge_distance']['calls'], 0)
+        row = next(i for i, row in enumerate(trace['rows']) if row[1] == 45)
+        trace['rows'][row] = list(trace['rows'][row])
+        trace['rows'][row][1] = 47
+        trace['rows'][row + 3] = list(trace['rows'][row + 3])
+        trace['rows'][row + 3][1] = 48
+        with self.assertRaisesRegex(ValueError, 'outside its original evaluator'):
+            analyze_early_update(trace, 12)
 
     def test_previous_wire_version_refuses_early_markers(self):
         raw = bytearray(self.capture())
