@@ -29,13 +29,13 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def fixture(starts, slots=SLOTS):
-    """Flat authored map with two occupied 2×2 units and a stationary target."""
+def fixture(starts, slots=SLOTS, target=TARGET):
+    """Flat authored map with two occupied 2×2 units and one target sample."""
     stride = SIDE * SIDE
     cells = bytearray(stride * LAYERS * 12)
     for i in range(stride):
         struct.pack_into('<H', cells, i*12, 1)
-    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, slots)] + [(TARGET, 1, 2)]:
+    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, slots)] + [(target, 1, 2)]:
         for dz in range(2):
             for dy in range(width):
                 for dx in range(width):
@@ -98,13 +98,13 @@ def channel_checks(out, automatic=False):
                         'Automatic sessions must start with no slots and share input ownership')
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
-                         roster=SLOTS, invalid_roster=False):
-                maps, profiles = fixture(starts, roster)
+                         roster=SLOTS, invalid_roster=False, target=TARGET):
+                maps, profiles = fixture(starts, roster, target)
                 slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
                 primary = b'MNMWLD01' + struct.pack('<12If8I', token, SIDE, SIDE, LAYERS,
-                    SIDE*SIDE, 1, 2048, 1, *TARGET, 720, .969, 0x1000000,
+                    SIDE*SIDE, 1, 2048, 1, *target, 720, .969, 0x1000000,
                     *(len(p) for p in caller_parts)) + b''.join(caller_parts)
                 tail = bytearray()
                 pins = dict(pins)
@@ -129,7 +129,7 @@ def channel_checks(out, automatic=False):
                     struct.pack_into('<6I', channel, 32*4, len(slots), *slots, 0, 0, 0)
                 struct.pack_into('<I', channel, 12, slot)
                 struct.pack_into('<12I', channel, 28, len(packet), 1, 100+caller, 1, 2, 1,
-                                 *TARGET, 1, 2, 16)
+                                 *target, 1, 2, 16)
                 struct.pack_into('<I', channel, 20, seq)
                 deadline = time.monotonic()+3
                 while struct.unpack_from('<I', channel, 24)[0] != seq:
@@ -164,6 +164,13 @@ def channel_checks(out, automatic=False):
                 replacement = exchange(14, 1, roster=next_roster)
                 require(malformed_roster == (0, 0, 0, 0, 0, 0) and replacement == second,
                         'Replacement roster must be checked independently of the previous request')
+                nearby = exchange(15, 0, continuation=first[1:4], target=(5, 6, 1))
+                stale = exchange(16, 0, continuation=first[1:4], target=(8, 6, 1))
+                follow = exchange(17, 0, target=(8, 6, 1))
+                require(nearby[:4] == first[:4] and nearby[5] >= 2,
+                        'A nearby target step lost the still-certified arrival cell')
+                require(stale[0] == 0 and follow[0] == 1 and follow[1:4] != first[1:4] and follow[5] >= 2,
+                        'A displaced target must reject the old cell and admit a fresh route')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -180,7 +187,8 @@ def channel_checks(out, automatic=False):
     return dict(first=list(first), second=list(second), pinned=list(after_pin), shifted=list(shifted),
                 nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
                 continuations=[list(resumed_first), list(resumed_second)], unsafe_continuations_declined=True,
-                worker_sha256=metadata['combat_approach']['worker_sha256'])
+                worker_sha256=metadata['combat_approach']['worker_sha256'],
+                **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))
 
 
 def main():

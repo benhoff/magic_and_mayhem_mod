@@ -33785,3 +33785,24 @@ at the next narrower boundary still open.
 
 [Original evaluator timing](navigation-call-bodies.md#evaluator-calls-inside-planning) ·
 [Native benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26)
+
+
+
+### Moving ground targets in automatic combat (2026-11-26)
+
+`NP.combat-moving-targets` extends the native default automatic Attack
+for two to five ordinary ground type-17 creatures. A small target step
+allows an existing destination to be checked again for melee reach and
+a complete route. A displaced target can get a new approach on a later
+original request under the same Attack. Current target access, lifetime,
+order and route legality remain required.
+
+The temple replay observed one public-profile Attack by two crocodiles.
+While the visible target was moving, the original route request installed
+a new four-waypoint approach for one crocodile under its accepted Attack.
+The controls cover retained and displaced goals, interruption and wrapped
+tile bounds. A repeat on the updated adapters verified different destinations
+for both crocodiles after the enemy changed position, under the same accepted
+Attack for each creature. Predictive pursuit, broader creature profiles,
+larger groups and performance remain open.
+[Campaign and control evidence](combat-auto-cohort.md#moving-ground-enemies)

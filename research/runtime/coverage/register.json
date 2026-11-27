@@ -200075,6 +200075,178 @@
         "replacement": "none"
       },
       "confidence": "high_within_scope"
+    },
+    {
+      "id": "NP.combat-moving-targets",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Bounded automatic melee approaches to moving ground enemies",
+      "scope": "A current ordinary ground target on an accepted automatic Attack can be sampled during movement. Same-layer one-cell horizontal changes preserve a previous arrival reservation for current route recertification. A displaced or newly invalid arrival may be replaced only at a later guarded original route request, while the Attack, owner, actor generation, target generation, map and exact plan inputs still match. Manual modes keep their existing domain.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-auto-cohort.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "apps/combat-approach-replay/session_main.cpp"
+      ],
+      "tests": [
+        "tests/combat-route-interruptions-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "patches/rts-controls.json",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md",
+        "run-native.sh",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h",
+        "tests/combat-auto-cohort-test.c",
+        "tests/combat-crowd-handoff-test.c",
+        "tests/combat-live-install-test.c",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py",
+        "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py",
+        "tools/campaign_gameplay.py",
+        "tools/combat_approach_launch.py",
+        "tools/combat_capture_driver.py",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py",
+        "tools/launch_build_cache.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/original_x86.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh",
+        "tools/test-combat-crowd-handoff.py",
+        "tools/test-combat-route-session.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py"
+      ],
+      "evidence": [
+        "CMOVING.combined-controls-20261126",
+        "CMOVING.live-20261126",
+        "CMOVING.current-controls-20261126",
+        "CMOVING.current-live-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Ground type-17 groups of two to five. Predictive interception, other profiles, multiplayer, and pacing are outside the moving-target scope."
+      ]
     }
   ],
   "evidence": [
@@ -458773,6 +458945,114 @@
           "equals": "7344 weighted layered routes matched the independent oracle"
         }
       ]
+    },
+    {
+      "id": "CMOVING.combined-controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-moving-combined-controls-20261126.json",
+      "sha256": "99f571cb176cc7df67fa5b9a9f7740c98abf92bede69bd507146ba72e34f7efd",
+      "scope": "Exact current original-call or bounded control execution for moving-target approaches",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/bounded_target_movement",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CMOVING.live-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-moving-qualified-20261126.json",
+      "sha256": "ec2e7c96ea5398aecba42d619fb6e70596a782a56ea0a478544a18bcfde7a9b3",
+      "scope": "Exact current original-call or bounded control execution for moving-target approaches",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/moving_target_route_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CMOVING.current-controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-moving-current-controls-20261126.json",
+      "sha256": "c1a7f9224a22e0b63cca9b2e28504c2b2dbab2eda89d55c33754d1ce9f54dd47",
+      "scope": "Current execution after integration of the separate AI profiling and native tile movement work",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/bounded_target_movement",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CMOVING.current-live-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-moving-current-qualified-20261126.json",
+      "sha256": "9fb5be4f0937f1993ad38a08d38c8b3ab6e40ce80a1bcd0bcf267129cf7afb2a",
+      "scope": "Current execution after integration of the separate AI profiling and native tile movement work",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/moving_target_route_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -496721,6 +497001,40 @@
       "evidence": [
         "NTILEMOVE.controls-20261126"
       ]
+    },
+    {
+      "id": "combat.moving-target-controls",
+      "level": "headless",
+      "scope": "Verify wrapped one-step reservation bounds, current immutable request recertification against stepped target cells, fresh route when the target leaves melee reach, and compatibility with existing launch modes and order interruption fences.",
+      "behaviors": [
+        "NP.combat-moving-targets"
+      ],
+      "tests": [
+        "tests/combat-route-interruptions-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py"
+      ],
+      "evidence": [
+        "CMOVING.combined-controls-20261126",
+        "CMOVING.current-controls-20261126"
+      ]
+    },
+    {
+      "id": "combat.moving-target-live",
+      "level": "live_observation",
+      "scope": "Follow one ordinary native campaign Attack by a supported ground cohort as its visible hostile target moves, and bind the route applied by the exact original request.",
+      "behaviors": [
+        "NP.combat-moving-targets"
+      ],
+      "tests": [
+        "tests/combat-route-interruptions-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py"
+      ],
+      "evidence": [
+        "CMOVING.live-20261126",
+        "CMOVING.current-live-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -498548,8 +498862,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-99fd3679d569b17c212492a68626f8777859e566c8f1abb027608ecb6b4d2781.json",
-    "sha256": "99fd3679d569b17c212492a68626f8777859e566c8f1abb027608ecb6b4d2781"
+    "path": "research/runtime/coverage/source-index-c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758.json",
+    "sha256": "c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758"
   },
   "evidence_applicability": [
     {
@@ -498594,7 +498908,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d8d9a94b332624485509419fc3bbc6a49eb078a7080f2d66c854069c6df3bffc.json",
-    "sha256": "d8d9a94b332624485509419fc3bbc6a49eb078a7080f2d66c854069c6df3bffc"
+    "path": "research/runtime/coverage/evidence-dependencies-197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15.json",
+    "sha256": "197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15"
   }
 }

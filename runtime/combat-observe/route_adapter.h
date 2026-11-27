@@ -136,24 +136,42 @@ static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* sour
        source[50]||source[52]>3||source[53]||source[54]||source[55]||
        (int)enemy[4]<=0||enemy[2]>=8||enemy[2]==source[2]||
        enemy[2]!=binding[3]||enemy[5]!=binding[4]||enemy[1]!=binding[5]||
-       enemy[29]||enemy[34]||enemy[35]||enemy[50]||enemy[52]>3||
-       enemy[53]||enemy[54]||enemy[55])
+       enemy[50]||enemy[52]>3||enemy[53]||enemy[54]||enemy[55])
         return 0;
+    if(enemy[29]||enemy[34]){
+        if(!combat_route_auto||(enemy[14]!=2&&enemy[14]!=3)||
+           enemy[25]>16||enemy[24]>enemy[25]||enemy[35]>1||
+           (enemy[35]&&!enemy[29]))return 0;
+    }else if(enemy[35])return 0;
+    /* Match the recovered original route decision's per-owner target access. */
+    unsigned visible;
+    if(combat_route_auto&&(!mnm_combat_word(combat_trace_read,0,
+        globals[0]+actor->target*0xe4b+0x24+source[2]*4,&visible)||!visible))return 0;
     unsigned char relation=255;
     return combat_trace_read(0,0x643a80+source[2]*340+0x18+enemy[2],&relation,1)&&!relation;
 }
 
-/* A proposal remains reserved only while the same attack and actual engine
- * destination still bind it. A refresh needs a bounded local route. */
-static int combat_route_pin(const MnmCombatRouteMember* member,
-                            const unsigned* source, const unsigned* enemy) {
+/* Describe the current reservation using the accepted order and actual engine
+ * destination. Only automatic groups can retry a displaced target's goal. */
+static unsigned combat_route_member_kind(const MnmCombatRouteMember* member,
+                                         const unsigned* source, const unsigned* enemy,
+                                         const unsigned* globals, unsigned current) {
     const MnmLiveActor* actor=combat_live_identity.actors+member->slot;
-    return member->applied_order==actor->order&&member->epoch==combat_live_identity.epoch&&
-        member->generation==actor->generation&&member->target==actor->target&&
-        member->target_generation==actor->target_generation&&
-        member->width==source[6]&&member->height==source[7]&&
-        mnm_combat_route_equal(member->target_pose,enemy+8,6)&&
-        mnm_combat_route_equal(member->goal,source+21,3);
+    if(member->applied_order!=actor->order)return MNM_CR_GROUP_PEER;
+    const int moved=!mnm_combat_route_equal(member->target_pose,enemy+8,3);
+    const int target_near=combat_route_auto?
+        mnm_combat_route_adjacent_pose(member->target_pose,enemy+8,globals+4):
+        mnm_combat_route_equal(member->target_pose,enemy+8,6);
+    if(member->epoch!=combat_live_identity.epoch||member->generation!=actor->generation||
+       member->target!=actor->target||member->target_generation!=actor->target_generation||
+       member->width!=source[6]||member->height!=source[7])
+        return MNM_CR_GROUP_ABSENT;
+    if(!target_near||!mnm_combat_route_equal(member->goal,source+21,3))
+        return combat_route_auto&&moved?MNM_CR_GROUP_PEER:MNM_CR_GROUP_ABSENT;
+    if(member->slot!=current)return MNM_CR_GROUP_PIN;
+    if((combat_route_auto&&moved)||(source[25]&&source[25]<=16&&source[24]<=source[25]&&
+       !mnm_combat_route_equal(member->goal,source+8,3)))return MNM_CR_GROUP_CONTINUE;
+    return MNM_CR_GROUP_ABSENT;
 }
 
 static int combat_route_sample(unsigned object, const MnmCombatRouteMember* member,
@@ -163,13 +181,11 @@ static int combat_route_sample(unsigned object, const MnmCombatRouteMember* memb
        combat_route_map!=globals[2]||globals[0]!=combat_live_identity.pool||
        object!=globals[0]+member->slot*0xe4b||!combat_route_actor(member,source,enemy,globals))
         return 0;
-    if(combat_live_identity.actors[member->slot].order!=member->applied_order)return 1;
-    return combat_route_count>1&&combat_route_pin(member,source,enemy)&&
-        source[25]&&source[25]<=16&&source[24]<=source[25]&&
-        !mnm_combat_route_equal(member->goal,source+8,3);
+    if(combat_route_count==1)return combat_live_identity.actors[member->slot].order!=member->applied_order;
+    return combat_route_member_kind(member,source,enemy,globals,member->slot)!=MNM_CR_GROUP_ABSENT;
 }
 
-/* Encode only peers with the same accepted stationary target. Repeating the
+/* Encode only peers with the same accepted target and current pose. Repeating the
  * serialization before application binds peer lifetimes, footprints and
  * profiles as well as the primary MNMWLD01 to the synchronous call. */
 static int __attribute__((noinline)) combat_route_group(unsigned current, const unsigned* enemy,
@@ -187,25 +203,22 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         unsigned source[64],target[64];
         if(!combat_route_actor(member,source,target,globals))continue;
         if(!mnm_combat_route_equal(enemy,target,64))return 0;
+        const unsigned kind=combat_route_member_kind(member,source,enemy,globals,current);
+        if(kind==MNM_CR_GROUP_ABSENT)continue;
         row[MNM_CR_GROUP_GENERATION]=actor->generation;
         row[MNM_CR_GROUP_ORDER]=actor->order;
-        if(member->applied_order==actor->order){
-            if(!combat_route_pin(member,source,enemy)){
-                row[MNM_CR_GROUP_GENERATION]=row[MNM_CR_GROUP_ORDER]=0;
-                continue;
-            }
-            row[MNM_CR_GROUP_KIND]=member->slot==current?MNM_CR_GROUP_CONTINUE:MNM_CR_GROUP_PIN;
-            row[MNM_CR_GROUP_X]=member->goal[0];
-            row[MNM_CR_GROUP_Y]=member->goal[1];
-            row[MNM_CR_GROUP_Z]=member->goal[2];
-        }else{
+        row[MNM_CR_GROUP_KIND]=kind;
+        if(kind==MNM_CR_GROUP_PEER){
             const unsigned object=globals[0]+member->slot*0xe4b;
             if(!mnm_search_world_actor(combat_trace_read,0,object,body))return 0;
-            row[MNM_CR_GROUP_KIND]=MNM_CR_GROUP_PEER;
             row[MNM_CR_GROUP_X]=source[8];
             row[MNM_CR_GROUP_Y]=source[9];
             row[MNM_CR_GROUP_Z]=source[10];
             row[MNM_CR_GROUP_TOKEN]=object;
+        }else{
+            row[MNM_CR_GROUP_X]=member->goal[0];
+            row[MNM_CR_GROUP_Y]=member->goal[1];
+            row[MNM_CR_GROUP_Z]=member->goal[2];
         }
         row[MNM_CR_GROUP_WIDTH]=source[6];
         row[MNM_CR_GROUP_HEIGHT]=source[7];
@@ -240,7 +253,9 @@ static void combat_route_request(const unsigned* registers) {
     if(!combat_trace_read(0,args_address,original,sizeof(original))||
        original[3]!=1||original[4]!=1||
        !combat_route_sample(object,member,source,enemy,globals))return;
-    const int continuation=combat_live_identity.actors[slot].order==member->applied_order;
+    const int continuation=group&&combat_route_member_kind(member,source,enemy,globals,slot)==MNM_CR_GROUP_CONTINUE;
+    const int moved_goal=continuation&&combat_route_auto&&
+        !mnm_combat_route_equal(member->target_pose,enemy+8,3);
     channel[MNM_CR_GAME_STATUS]|=MNM_CR_ELIGIBLE;
     member->attempted=1;
     member->last_tick=tick;
@@ -290,6 +305,9 @@ static void combat_route_request(const unsigned* registers) {
         Sleep(1);
     }
     if(GetTickCount()-start>=MNM_CR_WAIT_MS){++channel[MNM_CR_TIMED_OUT];return;}
+    /* A declined recertification leaves this original request intact.
+     * A later guarded request can acquire a new goal on the same Attack. */
+    if(moved_goal&&channel[MNM_CR_RESULT]==MNM_CR_DECLINED)member->applied_order=0;
     if(channel[MNM_CR_RESULT]==MNM_CR_HOLD){++channel[MNM_CR_HOLDS];return;}
     if(channel[MNM_CR_RESULT]!=MNM_CR_APPROACH||channel[MNM_CR_PATH_NODES]<2||
        (continuation&&!mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->goal,3))||
@@ -318,6 +336,8 @@ static void combat_route_request(const unsigned* registers) {
     }
     for(unsigned i=0;i<3;++i)put((void*)(args_address+i*4),arguments[i]);
     member->applied_order=binding->order;
+    if(group&&continuation&&combat_route_auto)
+        for(unsigned i=0;i<6;++i)member->target_pose[i]=enemy[8+i];
     if(group&&!continuation){
         member->epoch=binding->epoch;
         member->generation=binding->actor_generation;
