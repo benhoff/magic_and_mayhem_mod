@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from rts_controls_launch import authorize_campaign_ai
+from rts_controls_launch import authorize_campaign_ai, authorize_enemy_task_selection
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -46,6 +46,37 @@ class CampaignAiLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_campaign_ai(root, self.metadata, environment, 'aarch64')
+
+
+class EnemyTaskSelectionLaunch(unittest.TestCase):
+    metadata = {'resident_world': True, 'native_render': True}
+    active = 'MNM_ENEMY_TASK_SELECTION_ACTIVE'
+    result = 'MNM_ENEMY_TASK_SELECTION_RESULT'
+
+    def test_opt_in_clears_inherited_activation(self):
+        for settings in ({}, {'MNM_ENEMY_TASK_SELECTION': '0'},
+                         {'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_RTS_CONTROLS_ACTIVE': 'selection'},
+                         {'MNM_ENEMY_TASK_SELECTION': '1', 'MNM_NAV_PERFORMANCE_TRACE': 'profile'}):
+            with self.subTest(settings=settings):
+                environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', self.active: '1',
+                               self.result: 'inherited'} | settings
+                authorize_enemy_task_selection(Path('/run/test'), self.metadata, environment)
+                self.assertNotIn(self.active, environment)
+                self.assertNotIn(self.result, environment)
+
+    def test_opt_in_and_observation(self):
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_ENEMY_TASK_SELECTION': '1',
+                       'MNM_ENEMY_TASK_SELECTION_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_enemy_task_selection(root, self.metadata, environment)
+            self.assertEqual(environment[self.active], '1')
+            result = root / 'enemy-task-selection.bin'
+            self.assertEqual(environment[self.result], 'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_enemy_task_selection(root, self.metadata, environment)
+            self.assertNotIn(self.active, environment)
 
 
 if __name__ == '__main__':

@@ -277,3 +277,22 @@ def authorize_campaign_ai(root, metadata, environment, machine):
         if result.exists() or result.is_symlink():
             raise ValueError('Stale campaign AI result')
         environment['MNM_CAMPAIGN_AI_RESULT'] = 'Z:' + str(result).replace('/', '\\')
+
+
+def authorize_enemy_task_selection(root, metadata, environment):
+    active = 'MNM_ENEMY_TASK_SELECTION_ACTIVE'
+    result_key = 'MNM_ENEMY_TASK_SELECTION_RESULT'
+    environment.pop(active, None)
+    environment.pop(result_key, None)
+    if (environment.get('MNM_ENEMY_TASK_SELECTION') != '1'
+            or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
+            or not metadata.get('resident_world')
+            or not metadata.get('native_render')
+            or environment.get('MNM_NAV_PERFORMANCE_TRACE')):
+        return
+    if environment.get('MNM_ENEMY_TASK_SELECTION_OBSERVE') == '1':
+        result = root / 'enemy-task-selection.bin'
+        if result.exists() or result.is_symlink():
+            raise ValueError('Stale enemy task selection result')
+        environment[result_key] = 'Z:' + str(result).replace('/', chr(92))
+    environment[active] = '1'

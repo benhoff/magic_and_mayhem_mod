@@ -25,7 +25,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 from coverage_evidence import read_json, read_bytes, write_report
-from coverage_claims import required_sources, behavior_contract
+from coverage_claims import required_sources, behavior_contract, scenario_contract
 
 
 def sha(path):
@@ -171,6 +171,8 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--enemy-task-selection', action='store_true',
+                   help='Require the guarded enemy task selector to save a live winner')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -201,6 +203,8 @@ def main():
     p.add_argument('--minimap-batch-control', action='store_true', help='Compare scalar and batched minimap terrain stores in one battle')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
+    p.add_argument('--route-legs',type=int,choices=(2,4,6,8),
+                   help='Use a fixed prefix of the production cadence route')
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
     a = p.parse_args()
     if a.controller_fixture is not None and not a.controller:p.error('A controller fixture requires a controller')
@@ -245,6 +249,13 @@ def main():
     selection_route = a.ordinary_route_arm and a.controls_mode == 'selection'
     if a.ordinary_route_arm and not a.controller:
         p.error('Ordinary route comparison requires an input controller')
+    if a.route_legs and not a.production_cadence:
+        p.error('A fixed route prefix requires the production cadence controller')
+    if a.enemy_task_selection and (not a.production_cadence or a.route_legs != 2):
+        p.error('Enemy task selection proof requires the two-leg production route')
+    if a.enemy_task_selection and (a.controls_mode != '1' or a.profile or a.profile_stages
+                                   or a.profile_control or a.profile_stage_window):
+        p.error('Enemy task selection requires full controls and no navigation profile')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses full controls and a saved route without profiling')
@@ -296,6 +307,19 @@ def main():
     if a.ai_energy_normal or a.ai_energy_trial:
         paths.update(('runtime/crowd-navigation/ai_energy.h', 'tools/menu-game-runner.py',
                       'tools/rts_controls_launch.py'))
+    selector_claims = []
+    if a.enemy_task_selection:
+        selector = next(b for b in register['behaviors'] if b['id'] == 'AI.live-enemy-task-selection')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.enemy-task-selection-temple')
+        paths.update(required_sources(selector) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=selector['id'],
+            contract_sha256=behavior_contract(selector, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+        paths.update(('runtime/rts-controls/owner_task_selection.h',
+                      'runtime/rts-controls/owner_task_hook.h',
+                      'runtime/rts-controls/bridge.c', 'tools/build-rts-controls.py',
+                      'tools/menu-game-runner.py', 'tools/rts_controls_launch.py'))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
                       'tools/run-menu-observer.py','tools/run-qt-shell.sh','tools/build-menu-observer.py',
@@ -380,7 +404,7 @@ def main():
         for name in sorted(paths):archive.add(ROOT/name,arcname=name,recursive=False)
     source_record=a.report.as_posix().removesuffix('.json')+'-sources.bin'
     source_digest=write_report(ROOT,source_record,snapshot.getvalue())
-    report=dict(schema=1,success=False,sources=sources,claims=[],source_snapshot=dict(record=source_record,sha256=source_digest),
+    report=dict(schema=1,success=False,sources=sources,claims=selector_claims,source_snapshot=dict(record=source_record,sha256=source_digest),
         component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
         scope='Private live loaded campaign input/progress probe. No simulation writes by the driver. '
               'Only actual recorded scenarios count; no host-source, whole-game graphics, timing, '
@@ -473,6 +497,9 @@ def main():
             activation['MNM_WORLD_ACK_COMPARE']={
                 'ingestion': '1', 'source-index': '2', 'descriptor-crc': '3',
             }[a.world_ack_compare]
+        activation['MNM_ENEMY_TASK_SELECTION'] = str(int(a.enemy_task_selection))
+        if a.enemy_task_selection:
+            activation['MNM_ENEMY_TASK_SELECTION_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -537,6 +564,7 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if a.production_cadence:controller_command.append('--production-cadence')
+            if a.route_legs:controller_command+=['--route-legs',str(a.route_legs)]
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
             if a.world_state_load:controller_command+=['--world-state-load']
             if pacer_load:controller_command+=['--pacer-load']
@@ -676,6 +704,8 @@ raise SystemExit(owned.main())
                     if a.hold_completed_move:expected.append(('crowd-hold.bin',16,b'MNMEND01'))
                     if a.yielding:expected.append(('crowd-yield.bin',16,b'MNMEND01'))
                     if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
+                    if a.enemy_task_selection:
+                        expected.append(('enemy-task-selection.bin',28,b'MNMATS01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -735,6 +765,19 @@ raise SystemExit(owned.main())
             except (OSError,ValueError) as e:
                 report['performance_error']=str(e)
                 report['success']=False
+        if a.enemy_task_selection:
+            try:
+                raw = (session / 'enemy-task-selection.bin').read_bytes() if session else b''
+                if len(raw) != 28 or raw[:8] != b'MNMATS01':
+                    raise ValueError('Missing or truncated enemy task selection result')
+                applied, forwarded, candidates, saves, sweeps = struct.unpack_from('<5I', raw, 8)
+                report['enemy_task_selection'] = dict(applied=applied, forwarded=forwarded,
+                                                      candidates=candidates, saves=saves,
+                                                      completed_sweeps=sweeps)
+                if not (applied and candidates and saves and sweeps):
+                    raise ValueError('The live route did not witness a native winner and completed sweep')
+            except (OSError, ValueError) as e:
+                report['enemy_task_selection_error'] = str(e)
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -744,7 +787,7 @@ raise SystemExit(owned.main())
                 if not scenario.get('complete') or report.get('controller_exit') != 0:
                     raise ValueError('Incomplete production cadence controller')
                 fixture = load(out/'controller-fixture.json')
-                points = legs(fixture, a.measure_seconds)
+                points = legs(fixture, a.measure_seconds)[:a.route_legs]
                 moves = [(json.loads(payload), done, json.loads(receipt) if receipt else {})
                          for payload, done, receipt in db.execute(
                              "SELECT payload,done,result FROM commands WHERE kind='ground-move' ORDER BY id")]
@@ -915,7 +958,7 @@ raise SystemExit(owned.main())
             if wake:inputs.append(wake_file)
             if a.reply_wake=='poll' and wake:
                 report.update(success=False,error='Polling opt-out created a reply notification sidecar')
-            inputs += [session/n for n in('navigation-performance.bin','campaign-ai-result.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','original-process-result.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
+            inputs += [session/n for n in('navigation-performance.bin','campaign-ai-result.bin','enemy-task-selection.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','original-process-result.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.
@@ -936,6 +979,9 @@ raise SystemExit(owned.main())
             if not path.is_file():continue
             raw=path.read_bytes();name=a.report.as_posix().removesuffix('.json')+'-artifact-'+str(index)+'.bin'
             digest=write_report(ROOT,name,raw);report['artifacts'][str(path)]=dict(record=name,sha256=digest,bytes=len(raw))
+        if a.enemy_task_selection and (report.get('enemy_task_selection_error') or
+                                      not report.get('production_cadence', {}).get('route_pass')):
+            report['success'] = False
         write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode());state('complete',dict(success=report['success'],error=report.get('error'),report=str(a.report)));db.close()
         try:print(json.dumps({k:report.get(k)for k in('success','error','session','crowd_summary','trace_error')}),flush=True)
         except BrokenPipeError:pass

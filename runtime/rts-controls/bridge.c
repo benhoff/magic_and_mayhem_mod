@@ -162,6 +162,7 @@ static int viewport(u32 x,u32 y) {
            (int)x<(int)get(camera+0x19)&&(int)y<(int)get(camera+0x1d);
 }
 #include "../crowd-navigation/adapter.h"
+#include "owner_task_hook.h"
 static int clicked_actor(u32 x,u32 y,u32* slot) {
     u8* camera=(void*)0x689930;
     /* Picking globals are render-owned: require the callback's current point,
@@ -378,6 +379,7 @@ static int install(void) {
     const char mode[]="selection";selection_only=n==9;
     if(selection_only)for(u32 i=0;i<9;++i)if(activation[i]!=mode[i])return 0;
     if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure()||!nav_perf_configure())return 0;
+    owner_task_configure();
     const struct {u32 at;u8 bytes[8];u32 size;} guards[]={
         {0x46c070,{0x83,0xec,0x14,0x53,0x55,0x56,0x8b,0x74},8},
         {0x4fdad0,{0x81,0xec,0x30,1,0,0,0x53,0x55},8},
@@ -412,16 +414,17 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5};
-    u32 old[14+NAV_DETAIL_COUNT],restore,total=14,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled};
+    enum { base_sites = 15 };
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585,OWNER_TASK_CALL},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5,5};
+    u32 old[base_sites+NAV_DETAIL_COUNT],restore,total=base_sites,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled,owner_task_enabled};
     const u32 detail_begin=nav_detail_begin(),detail_end=nav_detail_end();
     total+=detail_end-detail_begin;
     for(u32 i=0;i<total;++i){
-        u32 address=i<14?sites[i]:nav_detail_sites[detail_begin+i-14].site;
-        u32 extent=i<14?sizes[i]:nav_detail_sites[detail_begin+i-14].size;
-        if((i>=14||active[i])&&!VirtualProtect((void*)address,extent,0x40,old+i)){
+        u32 address=i<base_sites?sites[i]:nav_detail_sites[detail_begin+i-base_sites].site;
+        u32 extent=i<base_sites?sizes[i]:nav_detail_sites[detail_begin+i-base_sites].size;
+        if((i>=base_sites||active[i])&&!VirtualProtect((void*)address,extent,0x40,old+i)){
             for(u32 j=i;j--;){
-                if(j>=14)VirtualProtect((void*)nav_detail_sites[detail_begin+j-14].site,nav_detail_sites[detail_begin+j-14].size,old[j],&restore);
+                if(j>=base_sites)VirtualProtect((void*)nav_detail_sites[detail_begin+j-base_sites].site,nav_detail_sites[detail_begin+j-base_sites].size,old[j],&restore);
                 else if(active[j])VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
             }
             return 0;
@@ -433,6 +436,8 @@ static int install(void) {
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
     if(active[3]){*(u8*)sites[3]=0xe9;put((void*)(sites[3]+1),(u32)&crowd_tick_entry-sites[3]-5);}
     if(active[4]){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
+    if(owner_task_enabled)
+        put((void*)(OWNER_TASK_CALL+1),(u32)&owner_task_entry-OWNER_TASK_CALL-5);
     if(active[13])put((void*)(sites[13]+1),(u32)&hold_entry-sites[13]-5);
     if(active[5]){*(u8*)sites[5]=0xe9;put((void*)(sites[5]+1),(u32)&nav_perf_sequence_entry-sites[5]-5);*(u8*)(sites[5]+5)=0x90;}
     void(*stage_entries[])(void)={nav_entry_animation,nav_entry_queue,nav_entry_queue,nav_entry_pacer,nav_entry_queue_return,nav_entry_queue_alternate_return,nav_entry_pacer_return};
@@ -446,12 +451,17 @@ static int install(void) {
     int ok=FlushInstructionCache(GetCurrentProcess(),(void*)sites[2],7)&&
         (!active[3]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
         (!active[4]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
+        (!owner_task_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_CALL,5))&&
         (!active[13]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[13],5))&&
         (!active[5]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6));
     if(nav_perf_stages)for(u32 i=0;i<7;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],sizes[6+i]))ok=0;
     for(u32 i=detail_begin;i<detail_end;++i)
         if(!FlushInstructionCache(GetCurrentProcess(),(void*)nav_detail_sites[i].site,nav_detail_sites[i].size))ok=0;
     if(!ok) {
+        if(owner_task_enabled){
+            copy((void*)OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes));
+            FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_CALL,5);
+        }
         for(u32 i=detail_begin;i<detail_end;++i){
             const u32 site=nav_detail_sites[i].site,size=nav_detail_sites[i].size;
             copy((void*)site,nav_detail_sites[i].bytes,size);FlushInstructionCache(GetCurrentProcess(),(void*)site,size);
@@ -470,8 +480,8 @@ static int install(void) {
     int restored=1;
     /* Overlapping sites can share a page: unwind nested protections in reverse. */
     for(u32 i=total;i--;){
-        if(i>=14){
-            if(!VirtualProtect((void*)nav_detail_sites[detail_begin+i-14].site,nav_detail_sites[detail_begin+i-14].size,old[i],&restore))restored=0;
+        if(i>=base_sites){
+            if(!VirtualProtect((void*)nav_detail_sites[detail_begin+i-base_sites].site,nav_detail_sites[detail_begin+i-base_sites].size,old[i],&restore))restored=0;
         }else if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     }
     enabled=ok&&restored;
@@ -524,6 +534,6 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();}
+    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

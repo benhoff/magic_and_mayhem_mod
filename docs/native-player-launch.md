@@ -26,6 +26,11 @@ completed group Move. A new actor order releases the hold. Set
 replay reached 19.992 World updates/s with holds enabled and added 2.704 ms
 of engine CPU per update outside the pacer. [Hold behavior and timing](../research/runtime/crowd-navigation.md#completed-move-hold-cpu-budget)
 
+Set `MNM_RTS_CONTROLS=1 MNM_ENEMY_TASK_SELECTION=1 ./run-native.sh` to
+try native task selection for eligible hostile single-actor roots in the No-CD
+campaign. See [enemy task selection](../research/runtime/enemy-task-selection.md)
+for the supported cases and replay results.
+
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback
 confirms the selection. Recognized guard/follow, queued/moving/fighting and mana

@@ -34461,3 +34461,22 @@ The repeat verified 41 returns with the current host and 35 with the
 older host. Native fixtures exercised both versions and rejected invalid
 offers and corrupted descriptors. The saved-battle captures qualify
 version selection on ARM64/FEX. [Validation and controls](world-descriptor-negotiation-confirmed-20261127.json).
+
+### Opt-in native enemy task selector (2026-11-27)
+
+`AI.live-enemy-task-selection` redirects the No-CD direct-root call at
+`0x423aba` for eligible hostile singleton sources. The C selector owns
+candidate ordering, weighted or maximum ranking, ties, count-budget continuation
+and selection publication. It uses the original source traversal, candidate
+providers, shared strategic RNG and task installation. Other source and
+selector branches continue through the original engine.
+
+The isolated original comparison matched decision, budget, callback order,
+packed state and full strategic RNG across 4,096 cases and 30,889 slices. The
+source-bound 18-creature campaign replay observed 1,029 native slices, 823 saved
+slices with a saved winner and 736 completed sweeps with both ordinary Moves
+arriving. The guarded long route and a short repeat recorded group-arrival
+deadlines. The short replays
+measured 13.733 updates/s with the selector enabled and 15.025 in the original
+control. Live equivalence, grouped sources, other caller paths and performance
+qualification remain open. [Scope, setup and evidence](enemy-task-selection.md)
