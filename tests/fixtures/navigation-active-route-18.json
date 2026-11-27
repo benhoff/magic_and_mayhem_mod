@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "campaign.navigation-active-18",
+  "seed_sha256": {
+    "sav": "9239ec5f24fbf75c250975524140b240da3bf306532c38b54a4ab2223bf084b3",
+    "mnm": "07c640299925bf7b148916645883ed8a807f3fe2a23b3fc1335064529cdf2aa4",
+    "mnt": "d13cbbf7d6c50f5bebf470db5e6fb832753fd1803e74b7d7522a61a048d148e1"
+  },
+  "population": 18,
+  "actors": [19, 20],
+  "group": 2,
+  "focus_group": true,
+  "camera_rotations": 0,
+  "warmup_seconds": 20,
+  "leg_seconds": 5,
+  "points": [
+    {
+      "pixel": [750, 330],
+      "goals": {"19": [21, 46, 4], "20": [22, 45, 4]}
+    },
+    {
+      "pixel": [450, 450],
+      "goals": {"19": [22, 40, 4], "20": [23, 39, 4]}
+    }
+  ],
+  "scope": "Settled campaign checkpoint with eighteen living actors and an ordinary two-creature ground Move shuttle."
+}

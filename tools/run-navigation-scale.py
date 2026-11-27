@@ -211,6 +211,12 @@ def main():
             with(out/f'case-{index:02}.log').open('wb')as f:done=subprocess.run(command,stdout=f,stderr=subprocess.STDOUT,timeout=660)
             with Reader(ROOT)as reader:r=reader.json(case_report)
             records.append(dict(arm=arm,record=case_report.as_posix(),sha256=hashlib.sha256(__import__('coverage_evidence').read_bytes(case_report,root=ROOT)).hexdigest()))
+            measurement = r.get('measurement')
+            if measurement and 'advancing_hz' in measurement:
+                rate = measurement['advancing_hz']
+                floor = policy['minimum_advancing_hz']
+                status = 'met' if rate >= floor else 'missed'
+                print(f'{arm}: {rate:.3f} advancing World updates/s ({status} {floor:g} minimum)', flush=True)
             print('Completed',index,arm,'observation_success',r['success'],r.get('performance_error'),flush=True)
             prune_prefix(case_out,r,db)
             if done.returncode or not r['success']:

@@ -33847,3 +33847,12 @@ original patch anchors. A separate run without profiling matched those rows
 and applied 127,034 fast rows. The scope remains the inner scoring loop on
 the tested build and route. The original evaluator still selects tasks.
 [Guard, profiling and live evidence](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex)
+
+### Eighteen-creature cadence benchmark (2026-11-26)
+
+`HOST.navigation-performance` records a calibrated two-mover route on the
+existing 18-creature save, a 20-second pre-marker warmup, and per-arm
+reporting against 19 advancing World updates per second. The initial replay
+admitted eight Moves and averaged 18.31 updates per second. The retained captures use the earlier controls bridge. The combined
+benchmark still needs a passing live run.
+[Benchmark scope and results](navigation-performance.md#eighteen-creatures-and-two-movers-on-the-temple-floor)

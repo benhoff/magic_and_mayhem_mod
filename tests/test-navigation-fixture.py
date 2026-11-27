@@ -38,6 +38,20 @@ class Fixture(unittest.TestCase):
                 p=Path(directory)/'fixture.json';p.write_text(json.dumps(data))
                 with self.subTest(key=key),self.assertRaises(ValueError):f.load(p)
 
+    def test_optional_startup_warmup_is_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fixture.json'
+            data = self.fixture()
+            for seconds in (1, 20, 30, 0, 31, 2.5, True):
+                data['warmup_seconds'] = seconds
+                path.write_text(json.dumps(data))
+                with self.subTest(seconds=seconds):
+                    if type(seconds) is int and 1 <= seconds <= 30:
+                        self.assertEqual(f.load(path), data)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'warmup_seconds'):
+                            f.load(path)
+
     def test_fixed_even_alternating_input_count(self):
         for seconds in [10,40,300]:
             route=f.legs(self.fixture(),seconds);self.assertGreaterEqual(len(route),8);self.assertEqual(len(route)%2,0)
