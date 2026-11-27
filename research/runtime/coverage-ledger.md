@@ -33847,3 +33847,18 @@ original patch anchors. A separate run without profiling matched those rows
 and applied 127,034 fast rows. The scope remains the inner scoring loop on
 the tested build and route. The original evaluator still selects tasks.
 [Guard, profiling and live evidence](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex)
+
+
+
+### Larger automatic attack groups (2026-11-26)
+
+`NP.combat-larger-groups` adds an opt-in V4 channel for up to eight members of
+one accepted Attack. For six to eight attackers, certify the current caller's
+route against prior destinations from the full cohort under the same work
+budget. The existing wire versions retain their original limits.
+
+Native tests cover the launcher exchange for six, seven and eight attackers,
+destinations reserved by the last member, the last caller and oversized
+refusal. The original-game adapter compiled for PE32. This validation stops
+at headless integration. Larger-group campaign behavior and pacing remain open.
+[Scope and controls](combat-auto-cohort.md#larger-attack-groups)

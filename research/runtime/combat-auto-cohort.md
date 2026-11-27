@@ -145,3 +145,22 @@ pacing stay outside this scope.
 [Initial campaign replay](combat-moving-qualified-20261126.json) ·
 [Current campaign replay](combat-moving-current-qualified-20261126.json) ·
 [Moving-target controls](combat-moving-current-controls-20261126.json)
+
+## Larger attack groups
+
+The opt-in larger-group mode accepts up to eight creatures from one original
+Attack input. Launch the native campaign with `MNM_COMBAT_APPROACH=large
+./run-native.sh`. The existing automatic setting covers two to five
+creatures in ordinary play.
+
+For six to eight attackers, the planner checks a route for the creature whose
+original route request is running. It includes the valid arrival reservations
+of all other cohort members and uses the existing per-request work budget.
+The original engine handles requests when the planner cannot certify a
+destination. A group of nine or more follows the original route behavior.
+
+The launcher and worker controls exercise six through eight members. They
+include routing the last member and avoiding that member’s reserved footprint.
+The PE32 adapter builds with the same channel definitions. Live campaign
+behavior and pacing for these group sizes remain unverified.
+[Channel and admission controls](combat-larger-group-current-controls-20261126.json)

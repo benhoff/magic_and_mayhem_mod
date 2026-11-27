@@ -32,7 +32,7 @@ def module(kind):
 
 
 def controls(out, parent):
-    for invalid in ({AUTO_ENV: ''}, {AUTO_ENV: '2'},
+    for invalid in ({AUTO_ENV: ''}, {AUTO_ENV: '2'}, {AUTO_ENV: 'large', SLOT_ENV: '11'},
                     {AUTO_ENV: '1', SLOT_ENV: '11'}, {AUTO_ENV: '1', GROUP_ENV: '9,11'}):
         try:
             selection(invalid)
@@ -96,12 +96,13 @@ def controls(out, parent):
         subprocess.run([*flags, *options, '-o', binary], cwd=ROOT, check=True)
         subprocess.run([binary], env=sanitized_env, check=True)
     cohort, single = module('cohort'), module('route')
-    for name in ('auto', 'manual', 'single'):
+    for name in ('auto', 'manual', 'single', 'large'):
         (out/name).mkdir()
     packet, record = single.retained_snapshot(parent)
     return dict(accepted_batch_fences=True, empty_and_replacement_rosters=True, default_off=True,
                 automatic_yield_admitted=True, unshared_yield_observer_refused=True, public_default_verified=True,
                 automatic=cohort.channel_checks(out/'auto', automatic=True),
+                large=cohort.channel_checks(out/'large', large=True),
                 manual=cohort.channel_checks(out/'manual'),
                 single=single.check_launch(out/'single', packet), retained_single_input=record)
 
