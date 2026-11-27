@@ -457904,6 +457904,182 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.held-blocker-passage-scale-review-20261126",
+      "kind": "static",
+      "record": "research/runtime/held-blocker-passage-scale-review-20261126.json",
+      "sha256": "7c09154d82a12dda36dfa243d5c5f64a0cbe2c25703570e5259614a42a0285ee",
+      "sources_pointer": "/sources",
+      "scope": "Independent analysis of live ordinary-input held-blocker interruption, a separate approach to the temple, and the larger 18-creature campaign route. The report enumerates failed preparation and timing gates. No new default, general crowd recovery, or army-scale claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/active_sidestep_interruption_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/fresh_replacement_move_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/north_crossing_issued",
+          "equals": false
+        },
+        {
+          "pointer": "/north_recovery_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/large_scale_verified",
+          "equals": false
+        },
+        {
+          "pointer": "/pair/workload_qualified",
+          "equals": false
+        },
+        {
+          "pointer": "/pair/budget_checks/cadence",
+          "equals": false
+        },
+        {
+          "pointer": "/pair/all_actors_observed_arriving",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-interrupt-d-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-interrupt-d-20261126.json",
+      "sha256": "06b6b845261d44ae6a60fbecb1d68aa5cae0de5c377efdc33cda46fb92eb90f8",
+      "sources_pointer": "/sources",
+      "scope": "Ordinary Stop and replacement Move after a recorded active temple sidestep. The controller refused its old expected endpoint after retaining exact admitted destinations and original poses.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-north-passage-b-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-north-passage-b-20261126.json",
+      "sha256": "2cb41fd5e87124bf3e5ae73f428af69cb1cda91a004b4ab0f90e5681d72eccf4",
+      "sources_pointer": "/sources",
+      "scope": "North floor staging reached both held goals. Two-crocodile clicks rejected at picking before crossing.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-north-passage-c-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-north-passage-c-20261126.json",
+      "sha256": "8529da1acb78d0983c7a7aaa80dabad664f4d5d7c501057c73245d95d00513a2",
+      "sources_pointer": "/sources",
+      "scope": "Independent north camera angle. Actual recorded two-crocodile ground-picking results were roof-layer targets. The controller stopped before crossing.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-scale-profile-off-b-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-scale-profile-off-b-20261126.json",
+      "sha256": "632c0c16d2869765812429559df078f646d99836e0ccf8ec9460eab338a4b69d",
+      "sources_pointer": "/sources",
+      "scope": "Fixed original-created eighteen-creature route with holds off, including bounded records of seven movers, original arrivals, command refusals and complete timing spans.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.held-blocker-scale-profile-on-b-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/held-blocker-scale-profile-on-b-20261126.json",
+      "sha256": "a71d3a98d68a17388454271700768a67880d8544af9a034e62abe1208d65fb01",
+      "sources_pointer": "/sources",
+      "scope": "Fixed original-created eighteen-creature route with holds on, including bounded records of seven movers, original arrivals, command refusals and complete timing spans.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -495731,6 +495907,45 @@
       "evidence": [
         "CNORMAL.controls-20261126"
       ]
+    },
+    {
+      "id": "navigation.held-blocker-interruption-and-north-approach",
+      "level": "live_observation",
+      "scope": "Private ordinary-input temple replays that attempt the north approach and interruption of a confirmed in-flight held-blocker sidestep. Exact outcomes and rejected setup attempts are retained.",
+      "behaviors": [
+        "HOST.crowd-completed-move-hold",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/crowd_yield_trace.py"
+      ],
+      "evidence": [
+        "CROWD.held-blocker-passage-scale-review-20261126",
+        "CROWD.held-blocker-interrupt-d-20261126",
+        "CROWD.held-blocker-north-passage-b-20261126",
+        "CROWD.held-blocker-north-passage-c-20261126"
+      ]
+    },
+    {
+      "id": "navigation.held-blocker-eighteen-creature-route",
+      "level": "live_observation",
+      "scope": "Original-created 18-creature checkpoint and timing comparison of a seven-crocodile group under the hold toggle. Separately checks actual original commands, movement, arrivals and performance budgets. One tracked group and no army-scale inference.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.crowd-completed-move-hold",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py"
+      ],
+      "evidence": [
+        "CROWD.held-blocker-passage-scale-review-20261126",
+        "CROWD.held-blocker-scale-profile-off-b-20261126",
+        "CROWD.held-blocker-scale-profile-on-b-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -497604,7 +497819,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee.json",
-    "sha256": "42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee"
+    "path": "research/runtime/coverage/evidence-dependencies-637c411bf3b94e7c6023415ea085d471fda4b9aae4d34806c4b0ef08c3b1f5ec.json",
+    "sha256": "637c411bf3b94e7c6023415ea085d471fda4b9aae4d34806c4b0ef08c3b1f5ec"
   }
 }

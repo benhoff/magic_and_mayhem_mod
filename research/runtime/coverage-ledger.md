@@ -33662,3 +33662,27 @@ workspace spans split in the v9 diagnostic.
 [Method and results](world-queue-attribution.md#terrain-caller-state-preparation-2026-11-26) ·
 [State comparison](terrain-caller-state-state-check-20261126.json) ·
 [Replay](terrain-caller-state-replay-check-20261126.json)
+
+### Held-blocker Stop, north approach and a larger crowd (2026-11-26)
+
+Fresh private original input at `452348d8e` recorded the sidestep append
+and walking before the player's Stop. The blocker briefly entered the side
+cell, returned, and stopped at the original cell. The other held zombie
+stayed idle until the group received Stop. Both zombies reached the actual
+recorded destinations of the replacement Move. The retained driver exited
+on an older expected coordinate. The independent order and pose comparison
+qualifies the replacement outcome against the admitted goals.
+
+The separate north approach parked two held zombies. Twenty trial clicks
+were rejected at ground picking. A different angle admitted ten two-crocodile
+commands on roof layers. The test stopped before a north ground crossing.
+
+A separate pair at `d1127378a` restored the original-created 18-creature
+save and observed all seven selected crocodiles arrive on at least one leg
+in both arms. Cadence was 16.20 Hz with holds off and 17.29 Hz with holds on,
+both below 19 Hz. Exact staged images and requested inputs matched. Six of
+eight group Moves were recorded off and seven on. Outside-pacer CPU was
+32.62 and 35.02 ms per update. The different admitted work prevents added
+cost attribution. Reproducible army-scale throughput and recovery remain
+open. Completed Move holds remain opt-in.
+[Passage, scale and failed preparations](held-blocker-passage-scale-review-20261126.json)
