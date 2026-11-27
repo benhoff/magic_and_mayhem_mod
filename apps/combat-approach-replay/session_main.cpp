@@ -111,7 +111,7 @@ void group_plan(unsigned* words, unsigned sequence,
     const unsigned count = words[MNM_CR_GROUP_COUNT];
     const bool plan_caller = count > MNM_CR_MAX_GROUP;
     const auto attackerScope = layout.capacity == MNM_CR_MAX_LARGE_GROUP
-        ? MNM_COMBAT_SELECTED_GROUND_MELEE : MNM_COMBAT_CROCODILES;
+        ? MNM_COMBAT_ORDINARY_GROUND_MELEE : MNM_COMBAT_CROCODILES;
     unsigned other_peers = 0;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
@@ -146,10 +146,11 @@ void group_plan(unsigned* words, unsigned sequence,
         const auto* body = profiles + i*MNM_CR_ACTOR_BYTES;
         static_assert(sizeof(primary.object) + sizeof(primary.scalar_type) + sizeof(primary.generator_type) ==
                       MNM_CR_ACTOR_BYTES);
-        auto actor = sampled_attacker(body, body + sizeof(primary.object), slot,
+        const auto* profile = body + sizeof(primary.object);
+        auto actor = sampled_attacker(body, profile, slot,
                                       row[MNM_CR_GROUP_GENERATION], row[MNM_CR_GROUP_ORDER]);
         if (actor.position != cell || !(actor.footprint == shape) ||
-            !mnm_combat_attacker_type(load<unsigned>(body, 0xa8), attackerScope)) return;
+            !legacy::supports_ground_attacker(body, profile, attackerScope)) return;
         // Larger batches keep every accepted reservation. Spend the bounded
         // route work on the one creature whose original call is executing.
         if (plan_caller && slot != words[MNM_CR_ACTOR]) {

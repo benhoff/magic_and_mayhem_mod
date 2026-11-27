@@ -33951,3 +33951,16 @@ remain open.
 
 [Captured-world execution](native-captured-tile-replay-20261127.json) ·
 [Live integration sequence](../../docs/native-simulation-plan.md#ordinary-movement-replacement)
+
+### Automatic melee approaches for ordinary ground attackers (2026-11-27)
+
+`NP.combat-ordinary-ground-attackers` uses the same ground-profile check
+in the V4 hook and worker. The existing original Attack request, actor and
+target bindings, movement checks, melee reach and route budget still govern
+each approach. Staged controls certified separate positions for two newly
+eligible footprints around a raised enemy and a route for a newly eligible
+sixth member. They exercised unsupported classifications and a peer in
+active flight. V1–V3 retain their Crocodile scope. Original campaign route
+installation and pacing for the new attacker domain remain open.
+
+[Behavior and controls](combat-auto-cohort.md#ordinary-ground-melee-attackers)

@@ -27,6 +27,8 @@ TARGET = (6, 6, 1)
 CROCODILE = (17, 2, 2, 0)
 REDCAP = (10, 1, 3, 0)
 ZOMBIE = (11, 1, 4, 0)
+GROUND_NARROW = (1, 1, 3, 0)
+GROUND_WIDE = (2, 2, 4, 0)
 
 
 def require(condition, reason):
@@ -117,11 +119,16 @@ def channel_checks(out, automatic=False, large=False):
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
                          roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
-                         raised_target=False, attackers=None):
+                         raised_target=False, attackers=None, swimming=None, flight_mode=None):
                 if attackers is None:
                     attackers = (CROCODILE,) * len(roster)
                 require(len(attackers) == len(starts) == len(roster), 'Fixture roster and profile counts differ')
                 maps, profiles = fixture(starts, roster, target, target_footprint, raised_target, attackers)
+                if swimming is not None:
+                    index, value = swimming
+                    struct.pack_into('<I', profiles[index][1], 0x44, value)
+                if flight_mode is not None:
+                    struct.pack_into('<I', profiles[flight_mode][0], 0x104, 1)
                 slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
@@ -239,6 +246,7 @@ def channel_checks(out, automatic=False, large=False):
             mixed_seq = flat_seq + 1
             mixed_profiles = (REDCAP, ZOMBIE)
             mixed_redcap = exchange(mixed_seq, 0, attackers=mixed_profiles, **shelf)
+            ordinary_profiles = (GROUND_WIDE, GROUND_NARROW)
             if large:
                 mixed_zombie = exchange(mixed_seq+1, 1, [(0, mixed_redcap[1:4])],
                                         attackers=mixed_profiles, **shelf)
@@ -251,16 +259,32 @@ def channel_checks(out, automatic=False, large=False):
                                      continuation=mixed_redcap[1:4], attackers=mixed_profiles, **shelf)
                 require(continued[:4] == mixed_redcap[:4] and continued[5] >= 2,
                         'Redcap continuation did not recertify the reserved destination')
-                flying = exchange(mixed_seq+3, 0, attackers=((10, 1, 3, 1), ZOMBIE))
-                unsupported = exchange(mixed_seq+4, 0, attackers=((2, 2, 4, 0), ZOMBIE))
-                require(flying[0] == unsupported[0] == 0,
-                        'Flying profiles or unqualified types requested extended ground routing')
-                larger_mixed = exchange(mixed_seq+5, 5, roster=tuple(range(10, 16)), starts=starts[:6],
-                                       attackers=(CROCODILE, ZOMBIE, CROCODILE, ZOMBIE, CROCODILE, REDCAP))
+                ordinary_wide = exchange(mixed_seq+3, 0, attackers=ordinary_profiles, **shelf)
+                ordinary_narrow = exchange(mixed_seq+4, 1, [(0, ordinary_wide[1:4])],
+                                           attackers=ordinary_profiles, **shelf)
+                require(all(result[0] == 1 and result[3] == 1 and result[5] >= 2
+                            for result in (ordinary_wide, ordinary_narrow)),
+                        'Ordinary ground profiles need a route to the elevated enemy')
+                require(not occupied(ordinary_wide[1:4], 2, 4) & occupied(ordinary_narrow[1:4], 1, 3),
+                        'The ordinary ground profiles reserved overlapping footprints')
+                for seq, profile in enumerate(((4, 2, 4, 1), (0, 1, 4, 0), (22, 1, 2, 0),
+                                               (24, 1, 4, 0), (25, 1, 4, 0), (26, 1, 4, 0),
+                                               (27, 1, 1, 0), (28, 1, 3, 0)), mixed_seq+5):
+                    require(exchange(seq, 0, attackers=(profile, ZOMBIE))[0] == 0,
+                            f'Unsupported ground attacker profile admitted: {profile}')
+                require(exchange(mixed_seq+13, 0, attackers=ordinary_profiles, swimming=(0, 2))[0] == 0,
+                        'Water transition profile admitted')
+                larger_profiles = (CROCODILE, ZOMBIE, CROCODILE, GROUND_NARROW, CROCODILE, GROUND_WIDE)
+                larger_options = dict(roster=tuple(range(10, 16)), starts=starts[:6], attackers=larger_profiles)
+                larger_mixed = exchange(mixed_seq+14, 5, **larger_options)
                 require(larger_mixed[0] == 1 and larger_mixed[5] >= 2,
                         'The last member of a mixed six-creature roster could not route')
+                require(exchange(mixed_seq+15, 5, flight_mode=3, **larger_options)[0] == 0,
+                        'A peer omitted from route search bypassed the current ground-state check')
             else:
-                require(mixed_redcap[0] == 0, 'Earlier wire mode admitted a new attacker type')
+                ordinary_wide = exchange(mixed_seq+1, 0, attackers=ordinary_profiles, **shelf)
+                require(mixed_redcap[0] == ordinary_wide[0] == 0,
+                        'Earlier wire mode admitted a new attacker type')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -282,6 +306,7 @@ def channel_checks(out, automatic=False, large=False):
                 earlier_shelf_declined=not large and wide_first[0] == 0,
                 wide_flat_approach=list(wide_flat),
                 mixed_ground_approaches=[list(mixed_redcap), list(mixed_zombie)] if large else [],
+                ordinary_ground_approaches=[list(ordinary_wide), list(ordinary_narrow)] if large else [],
                 expanded_type_fences_verified=True,
                 **(dict(larger_groups=large_results, oversized_request_declined=True) if large else {}),
                 **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))

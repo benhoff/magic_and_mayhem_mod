@@ -8,6 +8,8 @@ namespace mnm::legacy::combat_approach {
 namespace cp = game::combat_positioning;
 namespace ca = game::combat_approach;
 struct TargetSample { cp::Target target; int fineHeight = 0; };
+bool supports_ground_attacker(const void* object, const void* profile, MnmCombatAttackerScope scope,
+                              bool retainedAttackIntent = false);
 // Immutable MNMWLD01 actor/map plus separately qualified stationary enemy.
 // Identities/orders belong to the caller, not the legacy capture. Native BFS
 // uses recovered movement/occupancy; it is not the original weighted search.

@@ -134,12 +134,13 @@ static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* sour
         return 0;
     const unsigned* binding=combat_live_bindings[slot];
     const enum MnmCombatAttackerScope scope=combat_route_layout.capacity==MNM_CR_MAX_LARGE_GROUP?
-        MNM_COMBAT_SELECTED_GROUND_MELEE:MNM_COMBAT_CROCODILES;
-    if((int)source[4]<=0||!mnm_combat_attacker_type(source[1],scope)||source[14]!=3||
+        MNM_COMBAT_ORDINARY_GROUND_MELEE:MNM_COMBAT_CROCODILES;
+    const struct MnmCombatGroundProfile profile={source[1],source[6],source[7],source[50],source[52]};
+    if((int)source[4]<=0||!mnm_combat_ground_profile_supported(scope,profile)||source[14]!=3||
        source[17]!=actor->target||source[2]>=8||
        source[2]!=get((void*)0x644520)||source[2]!=binding[0]||
        source[5]!=binding[1]||source[1]!=binding[2]||
-       source[50]||source[52]>3||source[53]||source[54]||source[55]||
+       source[53]||source[54]||source[55]||
        (int)enemy[4]<=0||enemy[2]>=8||enemy[2]==source[2]||
        enemy[2]!=binding[3]||enemy[5]!=binding[4]||enemy[1]!=binding[5]||
        enemy[50]||enemy[52]>3||enemy[53]||enemy[54]||enemy[55])
