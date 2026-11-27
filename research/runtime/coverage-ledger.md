@@ -34643,3 +34643,17 @@ The saved battle with a hostile Griffin ran eight native completions over
 340 advancing World updates and shut down normally. That replay covers a
 single saved battle and the candidate call boundary.
 [Scope, launch and comparison](hostile-candidate-pe32.md).
+
+### Opt-in PE32 hostile task preparation
+
+`AI.live-hostile-preparation` replaces the guarded kind 6 preparation slot at
+`0x5c596c` for count-mode living hostile singleton sources. The compiled
+callback makes the admission decision and publishes the preparation state and
+deadline using the original actor, source traversal and memory-group services.
+
+The i386 comparison matches the original evaluator and traversal state and
+callback order on 4,096 fixtures, including accepted, rejected and forwarded
+calls. [Scope and comparison](hostile-preparation-pe32.md).
+The saved Griffin battle saw eight successful native preparations and eight
+native candidate completions across 401 advancing World updates, then shut
+down normally. [Live evidence](hostile-preparation-pe32-live.json).

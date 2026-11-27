@@ -31,11 +31,13 @@ authorize_panels(root,metadata,os.environ)
 from pixel_backend_launch import authorize as authorize_pixels
 authorize_pixels(root,metadata,os.environ)
 from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_ai,
-                                 authorize_enemy_task_selection, authorize_hostile_candidate)
+                                 authorize_enemy_task_selection, authorize_hostile_candidate,
+                                 authorize_hostile_preparation)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 authorize_enemy_task_selection(root,metadata,os.environ)
 authorize_hostile_candidate(root,metadata,os.environ)
+authorize_hostile_preparation(root,metadata,os.environ)
 from combat_approach_launch import authorize as authorize_combat_approach
 authorize_combat_approach(root,metadata,os.environ)
 from jpeg_backend_launch import authorize as authorize_jpeg
