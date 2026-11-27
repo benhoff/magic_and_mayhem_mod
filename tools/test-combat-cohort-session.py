@@ -23,6 +23,10 @@ SIDE, LAYERS = 12, 6
 SLOTS = (10, 11)
 START = ((2, 4, 1), (4, 2, 1))
 TARGET = (6, 6, 1)
+# Type, horizontal footprint, height, flying flag.
+CROCODILE = (17, 2, 2, 0)
+REDCAP = (10, 1, 3, 0)
+ZOMBIE = (11, 1, 4, 0)
 
 
 def require(condition, reason):
@@ -30,8 +34,8 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def fixture(starts, slots=SLOTS, target=TARGET, target_footprint=(1, 2), raised_target=False):
-    """Flat authored map with occupied 2×2 units and one target sample."""
+def fixture(starts, slots, target, target_footprint, raised_target, attackers):
+    """Authored map with whole occupied bodies and one target sample."""
     stride = SIDE * SIDE
     cells = bytearray(stride * LAYERS * 12)
     for i in range(stride):
@@ -43,7 +47,7 @@ def fixture(starts, slots=SLOTS, target=TARGET, target_footprint=(1, 2), raised_
             for dx in range(target_width):
                 at = ((z-1)*stride + (y+dy)*SIDE + x+dx)*12
                 struct.pack_into('<H', cells, at, 1)
-    actors = [(point, 2, 2, slot) for point, slot in zip(starts, slots)]
+    actors = [(point, profile[1], profile[2], slot) for point, profile, slot in zip(starts, attackers, slots)]
     for (x, y, z), width, height, slot in [*actors, (target, target_width, target_height, 2)]:
         for dz in range(height):
             for dy in range(width):
@@ -58,21 +62,23 @@ def fixture(starts, slots=SLOTS, target=TARGET, target_footprint=(1, 2), raised_
     layers = struct.pack(f'<{LAYERS}I', *(z*stride for z in range(LAYERS)))
     maps = (rows, layers, cells, terrain)
     profiles = []
-    for slot, position in zip(slots, starts):
+    for slot, position, (creature, width, height, flying) in zip(slots, starts, attackers):
         obj = bytearray(0xd07)
-        for off, word in {0:slot, 4:1, 8:position[0], 12:position[1], 16:1,
-                          0x1c:16, 0xa8:17, 0xe4:100, 0x5ec:3}.items():
+        for off, word in {0:slot, 4:1, 8:position[0], 12:position[1], 16:position[2],
+                          0x1c:position[2]*16, 0xa8:creature, 0xe4:100, 0x5ec:3}.items():
             struct.pack_into('<I', obj, off, word)
         profile = bytearray(0x198)
-        struct.pack_into('<2I', profile, 8, 2, 2)
+        struct.pack_into('<2I', profile, 8, width, height)
+        struct.pack_into('<I', profile, 0x3c, flying)
         struct.pack_into('<I', profile, 0x44, 1)
         profiles.append((obj, profile, bytes(0x5c9)))
     return maps, profiles
 
 
-def occupied(goal):
+def occupied(goal, width=2, height=2):
     x, y, z = goal
-    return {((x+dx)%SIDE, (y+dy)%SIDE, z+dz) for dx in range(2) for dy in range(2) for dz in range(2)}
+    return {((x+dx)%SIDE, (y+dy)%SIDE, z+dz)
+            for dx in range(width) for dy in range(width) for dz in range(height)}
 
 
 def channel_checks(out, automatic=False, large=False):
@@ -111,8 +117,11 @@ def channel_checks(out, automatic=False, large=False):
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
                          roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
-                         raised_target=False):
-                maps, profiles = fixture(starts, roster, target, target_footprint, raised_target)
+                         raised_target=False, attackers=None):
+                if attackers is None:
+                    attackers = (CROCODILE,) * len(roster)
+                require(len(attackers) == len(starts) == len(roster), 'Fixture roster and profile counts differ')
+                maps, profiles = fixture(starts, roster, target, target_footprint, raised_target, attackers)
                 slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
@@ -123,14 +132,15 @@ def channel_checks(out, automatic=False, large=False):
                 pins = dict(pins)
                 for i, peer in enumerate(roster):
                     body = b''.join(profiles[i])
+                    _, width, height, _ = attackers[i]
                     if i == caller and continuation is not None:
-                        row = (3, 1, 100+i, *continuation, 2, 2, 0, 0)
+                        row = (3, 1, 100+i, *continuation, width, height, 0, 0)
                         body = bytes(len(body))
                     elif i in pins:
-                        row = (2, 1, 100+i, *pins[i], 2, 2, 0, 0)
+                        row = (2, 1, 100+i, *pins[i], width, height, 0, 0)
                         body = bytes(len(body))
                     else:
-                        row = (1, 1, 100+i, *starts[i], 2, 2, 0x1200000+peer*0xe4b, 0)
+                        row = (1, 1, 100+i, *starts[i], width, height, 0x1200000+peer*0xe4b, 0)
                     if malformed and i == caller:
                         row = (*row[:1], 17, *row[2:])
                     struct.pack_into('<10I', channel, (33+limit+10*i)*4, *row)
@@ -226,6 +236,31 @@ def channel_checks(out, automatic=False, large=False):
             wide_flat = exchange(flat_seq, 0, target_footprint=(2, 4))
             require(wide_flat[0] == 1 and wide_flat[3] == 1 and wide_flat[5] >= 2,
                     'Each group mode still certifies an approach to a broad enemy on level ground')
+            mixed_seq = flat_seq + 1
+            mixed_profiles = (REDCAP, ZOMBIE)
+            mixed_redcap = exchange(mixed_seq, 0, attackers=mixed_profiles, **shelf)
+            if large:
+                mixed_zombie = exchange(mixed_seq+1, 1, [(0, mixed_redcap[1:4])],
+                                        attackers=mixed_profiles, **shelf)
+                require(all(result[0] == 1 and result[3] == 1 and result[5] >= 2
+                            for result in (mixed_redcap, mixed_zombie)),
+                        'Both narrow ground profiles need an approach to the elevated enemy')
+                require(not occupied(mixed_redcap[1:4], 1, 3) & occupied(mixed_zombie[1:4], 1, 4),
+                        'Mixed profile approach overlaps another body')
+                continued = exchange(mixed_seq+2, 0, [(1, mixed_zombie[1:4])],
+                                     continuation=mixed_redcap[1:4], attackers=mixed_profiles, **shelf)
+                require(continued[:4] == mixed_redcap[:4] and continued[5] >= 2,
+                        'Redcap continuation did not recertify the reserved destination')
+                flying = exchange(mixed_seq+3, 0, attackers=((10, 1, 3, 1), ZOMBIE))
+                unsupported = exchange(mixed_seq+4, 0, attackers=((2, 2, 4, 0), ZOMBIE))
+                require(flying[0] == unsupported[0] == 0,
+                        'Flying profiles or unqualified types requested extended ground routing')
+                larger_mixed = exchange(mixed_seq+5, 5, roster=tuple(range(10, 16)), starts=starts[:6],
+                                       attackers=(CROCODILE, ZOMBIE, CROCODILE, ZOMBIE, CROCODILE, REDCAP))
+                require(larger_mixed[0] == 1 and larger_mixed[5] >= 2,
+                        'The last member of a mixed six-creature roster could not route')
+            else:
+                require(mixed_redcap[0] == 0, 'Earlier wire mode admitted a new attacker type')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -246,6 +281,8 @@ def channel_checks(out, automatic=False, large=False):
                 wide_shelf_approaches=[list(wide_first), list(wide_second)] if large else [],
                 earlier_shelf_declined=not large and wide_first[0] == 0,
                 wide_flat_approach=list(wide_flat),
+                mixed_ground_approaches=[list(mixed_redcap), list(mixed_zombie)] if large else [],
+                expanded_type_fences_verified=True,
                 **(dict(larger_groups=large_results, oversized_request_declined=True) if large else {}),
                 **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))
 

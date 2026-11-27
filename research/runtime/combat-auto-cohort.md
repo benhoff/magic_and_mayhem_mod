@@ -183,3 +183,23 @@ pacing for the adjacent-layer policy remain unverified.
 
 [Controls](combat-wide-target-layer-controls-20261126.json) ·
 [Recovered profile bounds](native-creature-profile.md)
+
+## Redcaps and Zombies
+
+The `large` opt-in also lets ordinary ground Redcaps and Zombies use the
+automatic Attack planner alongside Crocodiles. Each attacker keeps its own
+footprint, height and movement profile. The same accepted Attack, target
+identity, standing, melee-reach and complete-route checks apply to mixed
+groups and to continuing an existing approach.
+
+The staged worker tests route a Redcap and a Zombie to distinct positions
+around the same raised enemy. They also exercise a retained approach, a
+six-member mixed roster and refusal of flying or unsupported profiles.
+
+In a campaign replay, two Zombies accepted one Attack and submitted twelve
+route requests to the opt-in planner. The game kept its original routing
+throughout that encounter. Live installation of a planner route for the
+new creature types remains unverified.
+
+[Worker controls](combat-more-creatures-controls-20261126.json) ·
+[Campaign admission](combat-more-creatures-zombie-qualified-20261126.json)

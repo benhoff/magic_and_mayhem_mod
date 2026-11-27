@@ -76,14 +76,15 @@ bool overlaps(cp::Cell cell, cp::Footprint shape, const ReservedFootprint& pin, 
 
 void continue_approach(unsigned* words, const mnm::reconstruction::RouteWorldSnapshot& primary,
                        const legacy::TargetSample& target, const ReservedFootprint& resume,
-                       const std::vector<ReservedFootprint>& pins, cp::Cell dims) {
+                       const std::vector<ReservedFootprint>& pins, cp::Cell dims,
+                       MnmCombatAttackerScope attackerScope) {
     const auto actor = attacker(primary, words[MNM_CR_ACTOR], words[MNM_CR_ACTOR_GENERATION],
                                 words[MNM_CR_ORDER]);
     if (!(actor.footprint == resume.shape) || actor.position == resume.cell ||
         std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
             return overlaps(resume.cell, actor.footprint, pin, dims);
         })) return;
-    const legacy::Provider provider(primary, actor, target);
+    const legacy::Provider provider(primary, actor, target, false, attackerScope);
     const auto services = provider.services();
     if (services.attackReach(actor, target.target, actor.position) ||
         !services.standing(actor, target.target, resume.cell) ||
@@ -109,6 +110,8 @@ void group_plan(unsigned* words, unsigned sequence,
     std::optional<ReservedFootprint> resume;
     const unsigned count = words[MNM_CR_GROUP_COUNT];
     const bool plan_caller = count > MNM_CR_MAX_GROUP;
+    const auto attackerScope = layout.capacity == MNM_CR_MAX_LARGE_GROUP
+        ? MNM_COMBAT_SELECTED_GROUND_MELEE : MNM_COMBAT_CROCODILES;
     unsigned other_peers = 0;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
@@ -145,7 +148,8 @@ void group_plan(unsigned* words, unsigned sequence,
                       MNM_CR_ACTOR_BYTES);
         auto actor = sampled_attacker(body, body + sizeof(primary.object), slot,
                                       row[MNM_CR_GROUP_GENERATION], row[MNM_CR_GROUP_ORDER]);
-        if (actor.position != cell || !(actor.footprint == shape)) return;
+        if (actor.position != cell || !(actor.footprint == shape) ||
+            !mnm_combat_attacker_type(load<unsigned>(body, 0xa8), attackerScope)) return;
         // Larger batches keep every accepted reservation. Spend the bounded
         // route work on the one creature whose original call is executing.
         if (plan_caller && slot != words[MNM_CR_ACTOR]) {
@@ -166,12 +170,12 @@ void group_plan(unsigned* words, unsigned sequence,
              world.scalar_type != primary.scalar_type || world.generator_type != primary.generator_type))
             return;
         actors.push_back(actor);
-        providers.emplace_back(std::move(world), actor, target);
+        providers.emplace_back(std::move(world), actor, target, false, attackerScope);
         services.push_back(providers.back().services());
     }
     if (resume) {
         if (!actors.empty() || !pins.empty() || other_peers)
-            continue_approach(words, primary, target, *resume, pins, dims);
+            continue_approach(words, primary, target, *resume, pins, dims, attackerScope);
         return;
     }
     const auto selected = std::find_if(actors.begin(), actors.end(), [&](const auto& a) {

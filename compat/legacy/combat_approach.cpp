@@ -91,7 +91,8 @@ struct Provider::Impl {
         return {parent[end]>=0 ? ca::Verdict::reachable : head==queue.size() ? ca::Verdict::blocked : ca::Verdict::pending, used};
     }
 };
-Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetSample enemy, bool retainedAttackIntent) {
+Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetSample enemy,
+                   bool retainedAttackIntent, MnmCombatAttackerScope attackerScope) {
     const auto d=snapshot.dimensions;
     require(d.x>=4 && d.x<=256 && d.y>=4 && d.y<=256 && d.z>=1 && d.z<=32 &&
             std::uint64_t(d.x)*d.y*d.z<=maxCells, "snapshot map outside bounded provider domain");
@@ -101,7 +102,8 @@ Provider::Provider(rec::RouteWorldSnapshot snapshot, cp::Attacker actor, TargetS
     for(int z=0;z<d.z;++z) require(snapshot.layers[z]==z*d.x*d.y, "noncanonical snapshot layer");
     const auto* o=&snapshot.object; const auto* t=snapshot.scalar_type.data();
     require(actor.identity.generation && actor.order && actor.identity.slot<256 &&
-            actor.identity.slot==load<std::uint32_t>(o,0) && load<int>(o,0xa8)==17 &&
+            actor.identity.slot==load<std::uint32_t>(o,0) &&
+            mnm_combat_attacker_type(load<unsigned>(o,0xa8),attackerScope) &&
             load<unsigned>(o,4) && load<int>(o,0xe4)>0 &&
             !load<int>(o,0x104) && !load<std::uint8_t>(o,0x723) && !load<int>(o,0x798) &&
             (load<int>(o,0x5ec)==3 || (retainedAttackIntent && load<int>(o,0x5ec)==1)) &&

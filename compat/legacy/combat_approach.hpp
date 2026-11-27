@@ -1,5 +1,6 @@
 #pragma once
 #include "../../game/combat-approach/approach.hpp"
+#include "../../game/combat-approach/attacker_scope.h"
 #include "../../reconstruction/pathfinding/route_world.hpp"
 #include <memory>
 
@@ -17,7 +18,8 @@ public:
     // may explicitly supply an independently observed accepted attack intent
     // when the original approach has fallen back to idle behavior 1.
     Provider(reconstruction::RouteWorldSnapshot, cp::Attacker, TargetSample,
-             bool retainedAttackIntent = false);
+             bool retainedAttackIntent = false,
+             MnmCombatAttackerScope attackerScope = MNM_COMBAT_CROCODILES);
     ca::Services services() const;
     ca::Request request(std::uint64_t session, std::uint64_t environment,
                         unsigned routeBudget = ca::maxRouteWork) const;

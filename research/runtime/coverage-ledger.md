@@ -33917,3 +33917,18 @@ live replacement remain open.
 
 [Interactive entry point](../../apps/world-scene/README.md#native-routing-on-celtic-plains) ·
 [Installed execution evidence](native-installed-redcap-movement-20261126.json)
+
+### Automatic melee approaches by Redcaps and Zombies (2026-11-26)
+
+`NP.combat-selected-ground-attackers` shares the opt-in V4 attacker policy
+between the PE32 route adapter and the worker. Redcaps, Zombies and
+Crocodiles use their own grounded movement and full body geometry. The
+staged worker controls exercise mixed routes around a raised wide enemy,
+a same-order continuation, the sixth member of a mixed batch and refusal
+of unsupported profiles.
+
+A native campaign group of two Zombies accepted one Attack. The original
+route hook sent twelve requests under that order. The replay kept the
+original routing. Live Redcap admission, mixed-group campaign behavior,
+route installation for the expanded types and pacing remain unverified.
+[Behavior and controls](combat-auto-cohort.md#redcaps-and-zombies)
