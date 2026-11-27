@@ -139,7 +139,9 @@
         "WMOVE.ordinary-route-latency-20261127",
         "WMOVE.ordinary-route-latency-checksum-20261127",
         "WMOVE.ordinary-route-latency-v4-paired-20261127",
-        "WMOVE.ordinary-route-latency-hostile-20261127"
+        "WMOVE.ordinary-route-latency-hostile-20261127",
+        "WMOVE.ordinary-full-slice-guard-20261127",
+        "WMOVE.ordinary-full-slice-interruptions-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -149,9 +151,9 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "The feature comparison confirms two native routes on the second save. The minimap-combined pair recorded late full-budget replies and the 19 Hz cadence gate remains open.",
-        "Live reachable continuation after a full 53-expansion initial slice. Qualify the other ordinary caller separately.",
-        "Live worker interruption, Stop and reload with pending automatic route state remain qualification inputs."
+        "The later matched V4 pair still falls below the 19 Hz original-arm cadence floor.",
+        "Repeat the live 53-expansion terminal handoff through exact arrival and qualify other actors and callers.",
+        "Repeat pending-order controls on exact default-launch sources and qualify worker interruption."
       ]
     },
     {
@@ -467514,6 +467516,74 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WMOVE.ordinary-full-slice-guard-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-full-slice-guard-20261127.json",
+      "sha256": "6da082a37debacfd660ff16617f45e2d1e937dec55b5d4581a6678555999ddd1",
+      "scope": "One live campaign Crocodile v3 full-stock route with exact original cache agreement after a late first reply. Original mouse Move, standard selection controls, crowd spread, idle yielding, completed-hold settings and V4 Attack. Retained Qt host. The accepted terminal route was sampled in movement. Exact arrival, input interruption and cadence qualification are tracked independently.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/route/slices/0/spent",
+          "equals": 53
+        },
+        {
+          "pointer": "/route/slices/0/misses",
+          "equals": 1
+        },
+        {
+          "pointer": "/route/slices/1/spent",
+          "equals": 29
+        },
+        {
+          "pointer": "/route/slices/1/deliveries",
+          "equals": 1
+        },
+        {
+          "pointer": "/route/arrived",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "WMOVE.ordinary-full-slice-interruptions-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-full-slice-interruptions-20261127.json",
+      "sha256": "2bac48bc2745c2e8882313fea7fbe47ffb5c28f4f04ce340003bd25980916493",
+      "scope": "Full RTS controls to dispatch the public Stop binding. Pending automatic Move observations are correlated with original pointer callbacks and sampled actor positions. Outcomes apply to this saved Crocodile and the stated input transitions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/stop/starting_budget",
+          "equals": 53
+        },
+        {
+          "pointer": "/stop/post_action_deliveries",
+          "equals": 0
+        },
+        {
+          "pointer": "/stop/stationary_samples",
+          "equals": 8
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506369,6 +506439,36 @@
       "evidence": [
         "CRPR.visible-repair-live-20261127"
       ]
+    },
+    {
+      "id": "native-world.ordinary-full-slice-guard",
+      "level": "live_observation",
+      "scope": "One live campaign Crocodile v3 full-stock route with exact original cache agreement after a late first reply. Original mouse Move, standard selection controls, crowd spread, idle yielding, completed-hold settings and V4 Attack. Retained Qt host. The accepted terminal route was sampled in movement. Exact arrival, input interruption and cadence qualification are tracked independently.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/verify-ordinary-stock-budget.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-full-slice-guard-20261127"
+      ]
+    },
+    {
+      "id": "native-world.ordinary-full-slice-interruptions",
+      "level": "live_observation",
+      "scope": "Full RTS controls to dispatch the public Stop binding. Pending automatic Move observations are correlated with original pointer callbacks and sampled actor positions. Outcomes apply to this saved Crocodile and the stated input transitions.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/verify-ordinary-stock-budget.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-full-slice-interruptions-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -508196,8 +508296,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-95b3ce77fbb3818e269198009170e399a13fd60381922caab7fba48ea5855109.json",
-    "sha256": "95b3ce77fbb3818e269198009170e399a13fd60381922caab7fba48ea5855109"
+    "path": "research/runtime/coverage/source-index-f8b5a6633e4086c2ea9c28bd012d7eac0536fc8d28fdc8525f2358f6bb4b3185.json",
+    "sha256": "f8b5a6633e4086c2ea9c28bd012d7eac0536fc8d28fdc8525f2358f6bb4b3185"
   },
   "evidence_applicability": [
     {
@@ -508242,7 +508342,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ea4fda01315bf5d601d55a3a94f3b6a40a1c6cbbefc7845e973c1419c7e3aaf6.json",
-    "sha256": "ea4fda01315bf5d601d55a3a94f3b6a40a1c6cbbefc7845e973c1419c7e3aaf6"
+    "path": "research/runtime/coverage/evidence-dependencies-e0ba516e775c17b319e7debb312252737d02b5d429503164eeb7decbee817e6d.json",
+    "sha256": "e0ba516e775c17b319e7debb312252737d02b5d429503164eeb7decbee817e6d"
   }
 }

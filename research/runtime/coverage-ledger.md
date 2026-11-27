@@ -34697,3 +34697,31 @@ Worlds 18209, 18219 and 18229, used (62, 17, 6) after losing sight, and
 ran the original reset at World 18239. The earlier visible worker
 replies and their original source bindings remain recorded. [Combined controls](combat-approach-repair-move-verified-controls-20261127.json) ·
 [Combined fallback replay](combat-approach-repair-move-live-witness-20261127.json)
+
+### Resume automatic ordinary Move after a late pending reply
+
+If a published reply misses its deadline and the original search exhausts
+the shared budget, the adapter can seal the original cache. The next
+eligible World tick requires the same accepted order and original cache,
+plus the matching acknowledged pending reply. Best cell, heuristic,
+priority and all 524 scratch bytes must agree. The original search owns
+the missed tick. The existing terminal deadline and refusal limits apply.
+
+The stock campaign Crocodile moved from (78,30,6) toward (76,20,6).
+On World 18798, the first 53-expansion reply missed the deadline at
+5.0028 ms. On World 18799, the resumed native reply spent 29 expansions,
+finished in 3.4946 ms including capture and recheck, and the original
+caller copied all 524 bytes and advanced the delivery counter. Movement
+reached (76,23,6) within the sample. A prior original fallback reached
+the destination. The guarded run did not establish exact arrival.
+[Stock-budget handoff and controls](ordinary-full-slice-guard-20261127.json).
+
+With full RTS controls, S was sent after the pending 53-expansion reply
+for (85,24,8). The Crocodile remained at (78,30,6) for eight sampled
+gameplay positions and the pending order produced no continuation or
+native copy. This Stop observation predates the latest V4 Attack repair.
+The original picker confirmed the replacement Move to (74,25,4), which
+arrived without an observed native copy of the abandoned order.
+The in-game reload restored the saved Crocodile and a new order opened
+a fresh worker epoch without the previous predecessor.
+[Pending-order observations](ordinary-full-slice-interruptions-20261127.json).

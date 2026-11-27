@@ -132,13 +132,32 @@ static int ordinary_current(const OrdinaryRoute* route){
 
 /* The legacy receiver remains live after a real budget stop. Only its
  * checked, unchanged cache can authorize skipping a later lower call. */
-static int ordinary_cache_matches(const OrdinaryRoute* route){
+static int ordinary_cache_key_matches(const OrdinaryRoute* route){
     return get((void*)ORDINARY_CACHE)==1&&*(u8*)ORDINARY_INITIALIZE==0&&
            equal((void*)0x6df190,route->args+3,12)&&
-           get((void*)0x6df19c)==route->args[2]&&equal((void*)0x6df1a4,route->start,12)&&
+           get((void*)0x6df19c)==route->args[2]&&equal((void*)0x6df1a4,route->start,12);
+}
+
+static int ordinary_cache_matches(const OrdinaryRoute* route){
+    return ordinary_cache_key_matches(route)&&
            get((void*)ORDINARY_BEST)==route->best&&get((void*)ORDINARY_HEURISTIC)==route->heuristic&&
            get((void*)ORDINARY_PRIORITY)==route->priority&&
            equal((void*)ORDINARY_CONTEXT,route->route,MNM_OR_ROUTE_BYTES);
+}
+
+static int ordinary_exhausted(const OrdinaryRoute* route){
+    return ordinary_current(route)&&combat_live_identity.tick==route->tick&&
+           get((void*)ORDINARY_SHARED)==0&&get((void*)ORDINARY_REQUEST)==route->request-route->budget;
+}
+
+/* A late reply can prove equality with the original exhausted cache on the
+ * next tick. The current tick and every late terminal reply stay original. */
+static int ordinary_late_reply_matches(const OrdinaryRoute* route,const unsigned* reply){
+    return reply[OR_RESULT]==OR_PENDING&&!reply[OR_REMAINING]&&
+           reply[OR_BEST_CELL]<250000&&route->cells+12*reply[OR_BEST_CELL]==route->best&&
+           reply[OR_HEURISTIC]==route->heuristic&&reply[OR_PRIORITY]==route->priority&&
+           reply[OR_ROUTE_HASH]==route->hash&&
+           equal(reply+MNM_OR_WORDS,route->route,MNM_OR_ROUTE_BYTES);
 }
 
 static void ordinary_event(unsigned kind,const OrdinaryRoute* r,const unsigned* position){
@@ -261,6 +280,7 @@ static int ordinary_route_search(const unsigned* regs){
     if(previous>=(automatic?0xffffffffu:resumed_mode?MNM_OR_RESUMED_REQUESTS:8)||(!init&&previous!=predecessor)||
        __atomic_load_n(q+OR_READY,__ATOMIC_ACQUIRE)!=1||
        __atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=previous)return 0;
+    if(!init&&cache->reason==OR_DEADLINE&&!ordinary_late_reply_matches(cache,q))return 0;
     u8* payload=(u8*)q+MNM_OR_WORLD_OFFSET;
     const unsigned started=automatic?ordinary_clock():0;
     if(automatic&&!started){ordinary_retire();return 0;}
@@ -388,9 +408,7 @@ void ordinary_route_caller_return(const unsigned* regs){
     if(!r->ticket||r->object!=regs[2]||ordinary_thread!=GetCurrentThreadId())return;
     const unsigned error=GetLastError();
     if(r->reason==OR_EXPECT_CACHE){
-        if(ordinary_current(r)&&combat_live_identity.tick==r->tick&&
-           get((void*)ORDINARY_SHARED)==0&&get((void*)ORDINARY_REQUEST)==r->request-r->budget&&
-           ordinary_cache_matches(r)){
+        if(ordinary_exhausted(r)&&ordinary_cache_matches(r)){
             copy(&ordinary_cached,r,sizeof(ordinary_cached));
             ordinary_missed=0;
             ordinary_event(OR_CACHED,r,0);
@@ -399,6 +417,16 @@ void ordinary_route_caller_return(const unsigned* regs){
             ordinary_event(OR_FALLBACK,r,0);
         }
     }else if(r->reason){
+        if(r->reason==OR_DEADLINE&&ordinary_auto()&&!ordinary_fault&&
+           r->budget==r->shared&&r->request>r->budget&&
+           ordinary_exhausted(r)&&ordinary_cache_key_matches(r)){
+            copy(r->route,(void*)ORDINARY_CONTEXT,MNM_OR_ROUTE_BYTES);
+            r->hash=combat_live_hash(r->route,MNM_OR_ROUTE_BYTES);
+            r->best=get((void*)ORDINARY_BEST);
+            r->heuristic=get((void*)ORDINARY_HEURISTIC);
+            r->priority=get((void*)ORDINARY_PRIORITY);
+            copy(&ordinary_cached,r,sizeof(ordinary_cached));
+        }
         ordinary_event(OR_FALLBACK,r,0);
     }else if(get((void*)ORDINARY_SHARED)==r->shared-(r->budget-r->remaining)&&
             get((void*)ORDINARY_REQUEST)==r->request-(r->budget-r->remaining)&&
