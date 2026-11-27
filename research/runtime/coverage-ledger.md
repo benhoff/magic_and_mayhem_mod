@@ -34461,3 +34461,22 @@ The repeat verified 41 returns with the current host and 35 with the
 older host. Native fixtures exercised both versions and rejected invalid
 offers and corrupted descriptors. The saved-battle captures qualify
 version selection on ARM64/FEX. [Validation and controls](world-descriptor-negotiation-confirmed-20261127.json).
+
+### V4 recovery of an accepted Attack (2026-11-27)
+
+In the eight-attacker Plains save, slot 5 reproduced the route failure on
+low ground at (64, 28, 1). The V4 adapter preserved the same living target
+and let the original continuation retry at ten-World intervals. The
+original engine returned zero at Worlds 18193, 18203 and 18213. The
+Attack survived each result with phase 1 and cooldown 10. At World
+18223 the next failure used the original reset after three deferrals.
+The fixture supplies a bounded retention and fallback witness for the
+Crocodile. It leaves route reachability and other creature profiles open.
+
+The existing V4 proposal path still requires target sight. Recovery can
+keep an accepted hostile target so the original can search toward its
+last known destination. Pending commands and actor or target lifetime
+changes use the same intent checks as the route adapter. PE32 forwarding,
+branch-register preservation and installer rollback were exercised in
+the i386 controls. [Campaign witness](combat-attack-recovery-witness-20261127.json) ·
+[Assembly and installer controls](combat-attack-recovery-controls-final-20261127.json)

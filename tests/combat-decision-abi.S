@@ -117,6 +117,53 @@ compare_header:
     incl iteration
     cmpl $3,iteration
     jb iteration_start
+    movl $take_recovery,_combat_decision_reset_continue
+recovery_iteration:
+    movl $0,%eax
+    movl $0x11223344,%ecx
+    movl $0x12345678,%edx
+    cmpl $2,recovery_case
+    jne invoke_recovery
+    movl $1,%eax
+invoke_recovery:
+    cmpl $1,%eax
+    pushfl
+    popl expected_recovery_flags
+    jmp _combat_decision_failure
+decline_recovery:
+    movl $0,recovery_path
+    jmp verify_recovery
+take_recovery:
+    movl $1,recovery_path
+    jmp verify_recovery
+ready_without_recovery:
+    movl $2,recovery_path
+verify_recovery:
+    pushfl
+    popl output_flags
+    movl %eax,output_eax
+    movl %ecx,output_ecx
+    movl %edx,output_edx
+    movl %esp,output_stack
+    movl recovery_case,%eax
+    cmpl %eax,recovery_path
+    jne failed
+    movl expected_recovery_flags,%eax
+    cmpl %eax,output_flags
+    jne failed
+    cmpl $0x11223344,output_ecx
+    jne failed
+    cmpl $0x12345678,output_edx
+    jne failed
+    movl initial_stack,%eax
+    cmpl %eax,output_stack
+    jne failed
+    call verify_request_fp
+    incl recovery_case
+    cmpl $3,recovery_case
+    jb recovery_iteration
+    cmpl $2,recovery_calls
+    jne failed
     movl $1,%eax
     xorl %ebx,%ebx
     int $0x80
@@ -179,6 +226,21 @@ fake_request:
 fake_reset:
     incl reset_calls
     ret
+.globl _combat_decision_recover
+_combat_decision_recover:
+    movl 4(%esp),%eax
+    cmpl $0,28(%eax)
+    jne failed
+    cmpl $0x55667788,8(%eax)
+    jne failed
+    incl recovery_calls
+    fninit
+    fldz
+    pxor %xmm0,%xmm0
+    movl $0,%ecx
+    movl $0,%edx
+    movl recovery_case,%eax
+    ret
 .data
 .globl _combat_decision_request_target,_combat_decision_request_continue
 .globl _combat_decision_reset_target,_combat_decision_reset_continue
@@ -186,6 +248,13 @@ _combat_decision_request_target:.long fake_request
 _combat_decision_request_continue:.long request_continuation
 _combat_decision_reset_target:.long fake_reset
 _combat_decision_reset_continue:.long reset_continuation
+.globl _combat_decision_failure_continue,_combat_decision_ready_continue
+_combat_decision_failure_continue:.long decline_recovery
+_combat_decision_ready_continue:.long ready_without_recovery
+recovery_case:.long 0
+recovery_path:.long 0
+recovery_calls:.long 0
+expected_recovery_flags:.long 0
 .align 16
 xmm_seed:.long 0x12345678,0x87654321,0x11223344,0xaabbccdd
 mxcsr:.long 0x3f80
