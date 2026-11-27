@@ -6,7 +6,7 @@ def authorize(root, metadata, environment):
     enabled = metadata.get('combat_trace', False)
     if type(enabled) is not bool:
         raise ValueError('Invalid combat trace policy')
-    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS','MNM_COMBAT_SEARCH','MNM_COMBAT_SEARCH_WORLD','MNM_COMBAT_LIVE','MNM_COMBAT_LIVE_WORLD')):
+    if any(environment.get(key) is not None for key in ('MNM_COMBAT_TRACE','MNM_COMBAT_DISCOVERY','MNM_COMBAT_CONTEXT','MNM_COMBAT_GEOMETRY','MNM_COMBAT_DECISIONS','MNM_COMBAT_SEARCH','MNM_COMBAT_SEARCH_WORLD','MNM_COMBAT_LIVE','MNM_COMBAT_LIVE_WORLD','MNM_ORDINARY_MOVE_TRACE')):
         raise ValueError('Combat trace output must be assigned by the launcher')
     geometry = environment.get('MNM_COMBAT_GEOMETRY_ACTIVE')
     if geometry not in (None, '1') or (geometry is not None and not enabled):
@@ -27,6 +27,10 @@ def authorize(root, metadata, environment):
         if (metadata.get('rts_controls') is not True or (metadata.get('crowd_yield') and not shared_yield)
                 or metadata.get('navigation_performance') or (metadata.get('crowd_navigation') and not shared)):
             raise ValueError('Live observation requires RTS identity tracking and guarded crowd handoff when spreading moves')
+    move_shadow = environment.get('MNM_ORDINARY_MOVE_SHADOW')
+    if move_shadow not in (None, '1') or (move_shadow == '1' and
+            (live != '1' or metadata.get('crowd_navigation') or metadata.get('combat_approach'))):
+        raise ValueError('Ordinary Move shadow requires live observation without shared order producers')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')
@@ -47,6 +51,7 @@ def authorize(root, metadata, environment):
     if decisions == '1':outputs['MNM_COMBAT_DECISIONS'] = 'combat-decisions.bin'
     if search=='1':outputs.update(MNM_COMBAT_SEARCH='combat-search.bin',MNM_COMBAT_SEARCH_WORLD='combat-search-world.bin')
     if live=='1':outputs.update(MNM_COMBAT_LIVE='combat-live.bin',MNM_COMBAT_LIVE_WORLD='combat-live-world.bin')
+    if move_shadow == '1':outputs['MNM_ORDINARY_MOVE_TRACE'] = 'ordinary-move-shadow.bin'
     for name in outputs.values():
         target = root / name
         if target.exists() or target.is_symlink():raise ValueError('Refusing stale combat observation')

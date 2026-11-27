@@ -30,6 +30,8 @@ static int combat_live_sync(void){
     if(tid!=combat_live_thread||(r[6]&&r[6]!=tid)){++combat_live_foreign;return 0;}
     mnm_live_sync(&combat_live_identity,r[5],r[7],r[8],r+16);return !combat_live_identity.failed;
 }
+#include "move_shadow.h"
+
 static int combat_live_slot_at(unsigned address,unsigned* slot){
     unsigned pool=combat_live_rts[7],capacity=combat_live_rts[9];
     if(address<pool||(address-pool)%0xe4b)return 0;unsigned n=(address-pool)/0xe4b;
@@ -65,7 +67,9 @@ static void combat_live_command(const unsigned char* c,int player_stream){
         if((op==5||op==12)&&size==21){mode=2;combat_live_xyz(c,xyz);}
         if(op==10&&size==19){mode=3;combat_live_xyz(c,xyz);}
     }
+    move_shadow_map();
     mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
+    move_shadow_submit(slot,mode,player_stream);
     if(player_stream&&combat_live_attack_record)combat_live_attack_record(mode,slot,target);
     unsigned* r=combat_live_row(3,slot<256?slot:combat_live_slot);
     if(r){r[117]=op;r[118]=size;r[119]=mode;combat_live_seal(r);}
@@ -108,6 +112,7 @@ void WIN MenuCombatYieldMoveV1(const void* queued){
 void combat_live_observe(unsigned kind,const unsigned* regs){
     if(!combat_live_file&&!combat_live_route_tracking)return;const unsigned error=GetLastError();
     if(!combat_live_sync()){SetLastError(error);return;}
+    move_shadow_map();
     unsigned slot=0,xyz[3]={0,0,0},target=0;unsigned* r=0;
     if(kind==3){
         if(regs[6]!=0x6a2898){SetLastError(error);return;}
@@ -121,6 +126,7 @@ void combat_live_observe(unsigned kind,const unsigned* regs){
         else if(kind==4){if(!combat_live_slot_at(regs[0],&target)){++combat_live_error;SetLastError(error);return;}mnm_live_commit(&combat_live_identity,slot,1,target,0);}
         else if(kind==5||kind==6){for(unsigned i=0;i<3;++i)xyz[i]=get((void*)(address+0x96b+i*4));mnm_live_commit(&combat_live_identity,slot,kind==5?2:3,0,xyz);}
         else ++combat_live_error;
+        move_shadow_commit(slot,address,kind);
         if(kind==4||kind==5||kind==6){unsigned* b=combat_live_bindings[slot];
             b[0]=get((void*)(address+0x174));b[1]=get((void*)(address+0xac));b[2]=get((void*)(address+0xa8));
             if(kind==4){const unsigned p=combat_live_identity.pool+target*0xe4b;b[3]=get((void*)(p+0x174));b[4]=get((void*)(p+0xac));b[5]=get((void*)(p+0xa8));}
@@ -131,6 +137,7 @@ void combat_live_observe(unsigned kind,const unsigned* regs){
     combat_live_seal(r);SetLastError(error);
 }
 static void combat_live_close(unsigned reason){
+    move_shadow_close();
     unsigned f[16]={3,combat_live_total,combat_live_world,reason,combat_live_error|combat_live_identity.failed,
         combat_live_overflow,combat_live_foreign,0,combat_live_inputs,combat_live_payload,0,0,0,0,0,0};
     if(combat_live_file){if(combat_live_count&&!combat_discovery_write(&combat_live_file,combat_live_rows[0],combat_live_count*128))f[7]=1;
@@ -150,6 +157,8 @@ static int combat_live_open(void){
     const unsigned h[16]={0x4c4d4e4d,0x31305649,1,128,8192,slot,0x40209ca7,0,0,0,0,0,0,0,0,0};
     const unsigned w[16]={0x434d4e4d,0x3130574c,1,16,16,32u*1024u*1024u,0x40209ca7,slot,64u*1024u*1024u,0,0,0,0,0,0,0};
     if(!combat_discovery_write(&combat_live_file,h,16)||!combat_discovery_write(&combat_live_world_file,w,16))goto fail;
+    n=GetEnvironmentVariableA("MNM_ORDINARY_MOVE_TRACE",path,sizeof(path));
+    if(n&&(n>=sizeof(path)||!move_shadow_open(path)))goto fail;
     return 1;
 fail:++combat_live_error;combat_live_close(3);return 0;
 }
@@ -182,7 +191,7 @@ fail:++combat_live_error;combat_live_close(3);return 0;
 }
 static void combat_live_sample(unsigned main_sequence){
     if(!combat_live_file)return;const unsigned error=GetLastError();
-    if(!combat_live_sync()){SetLastError(error);return;}
+    if(!combat_live_sync()){move_shadow_boundary();SetLastError(error);return;}
     if(!combat_live_installed&&!combat_live_install()){SetLastError(error);return;}
     ++combat_live_world;
     unsigned* r=combat_live_row(1,combat_live_slot);if(!r)goto flush;
@@ -194,6 +203,8 @@ static void combat_live_sample(unsigned main_sequence){
        (r[12]&&!r[15]&&(r[34]!=binding[0]||r[37]!=binding[1]||r[33]!=binding[2]))){
         mnm_live_cancel(combat_live_identity.actors+combat_live_slot);r[12]=r[13]=r[14]=r[15]=0;
     }
+    move_shadow_map();
+    move_shadow_sample(r+32,r[23]);
     if(mnm_live_attack(&combat_live_identity,combat_live_slot)){
         unsigned t[64],target=combat_live_identity.actors[combat_live_slot].target;
         unsigned char relation=255;

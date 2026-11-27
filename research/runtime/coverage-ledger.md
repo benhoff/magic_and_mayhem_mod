@@ -33980,3 +33980,35 @@ World queue elapsed from 25.07 to 22.53 ms and engine CPU from 13.17 to
 82.62 versus 82.24 ms. These measurements cover one ordinary ARM64 FEX
 saved route.
 [Method and evidence](world-queue-attribution.md#exact-reuse-of-terrain-run-validation-2026-11-27)
+
+### Native shadow for accepted ordinary Moves
+
+`NP.live-ordinary-move-shadow` links one player-owned Crocodile in the
+original No-CD campaign to the host tile planner. The guarded observer
+correlates the player producer at `0x537bd0` with Move commits at
+`0x50fc67` or `0x50fc99` and copies post-World inputs under the World,
+actor generation, and accepted order key. The host evaluates one
+53-entry slice per order.
+
+Two private runs reached `(63,30,1)` from `(64,34,4)` in 31 frontier
+entries. The native first step was `(64,33,4)` and the first next cell
+observed in the original route was `(65,34,3)`. Two other captured
+destinations were pending after 53 entries. The S submission retired its
+old key before the matched original move-to-current-cell commit. A later
+Move retired an older pending result before its replacement was planned.
+A separate save reload changed the cell map and World epoch and retired
+the held result. Release and sanitized replays agreed. Original manifests
+were unchanged.
+
+The private harness kept checksummed prefixes and shut down its owned
+sessions after the witnesses. Its full combat trace completion check is
+outside the ordinary Move evidence scope. The i386 fixture covers slot
+reuse and same-update retirements. Pairing with the original search call
+at `0x54b800`, search work parity, continued slices, and native route delivery
+remain pending.
+
+[Live Move and reload results](ordinary-move-shadow-live-20261127.json) ·
+[Installer, wire and planner controls](ordinary-move-shadow-controls-20261127.json) ·
+[Initial storage-floor stop](move-shadow-private-20261127.json) ·
+[Active motion guard investigation](move-shadow-private03-20261127.json) ·
+[Private display collision](move-shadow-private04-20261127-socket-error.bin).

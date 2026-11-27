@@ -176,14 +176,17 @@ The live launcher still runs the original World for gameplay. The
 native tile planner on full-size recorded terrain with original occupancy.
 It verifies the input boundary for a live integration.
 
-The next live boundary is a read-only run keyed to an accepted ordinary Move.
-The pinned Move commits at `0x50fc67` and `0x50fc99` provide order evidence.
-Pair them with the actual caller of the shared search at `0x54b800`, and bind
-the snapshot and result to one World epoch, actor lifetime and accepted order.
-Stop, a newer command, slot reuse and map retirement must invalidate pending
-work. Compare admitted routes and planner work in a private campaign session
-before enabling guarded publication of a native route prefix. The original
-planner handles unsupported cases and budget or freshness refusals.
+The [accepted Move shadow](../apps/live-movement-replay/README.md#shadow-an-accepted-ordinary-move)
+uses the pinned No-CD commits at `0x50fc67` and `0x50fc99`. A private session
+runs one native planning slice for each admitted Move and retires its
+diagnostic result when the original order, actor, or World changes.
+
+The next gameplay boundary is to pair ordinary Move with its actual caller of
+the shared search at `0x54b800`. Capture the original input and output for the
+same accepted order, then compare endpoints, path steps, and search work.
+Use that comparison to define where a guarded native route prefix can be
+published. The original planner handles unsupported requests and work that
+exceeds the freshness or budget limits.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,

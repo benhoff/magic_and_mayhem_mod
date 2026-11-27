@@ -38,6 +38,7 @@ static void combat_discovery_close(u32 reason);
 static int combat_live_open(void);
 static void combat_live_close(unsigned reason);
 static void combat_live_sample(unsigned main_sequence);
+static void move_shadow_boundary(void);
 static int combat_trace_read(void* unused,u32 address,void* output,u32 bytes) {
     (void)unused;
     if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
@@ -162,6 +163,7 @@ static void combat_trace_sample(void* object) {
     combat_trace_thread=thread;
     if(object!=(void*)0x6cbb78||!readable(object,8)||get(object)!=0x5c5dd8||get((u8*)object+4)!=2||
        get((void*)0x6f34e0)!=(u32)object||get((void*)0x68991c)||get((void*)0x6c4634)||*(u8*)0x6c4859){
+        move_shadow_boundary();
         combat_capture_state.discontinuous=1;combat_discovery_state.discontinuous=1;return;
     }
     unsigned count=mnm_combat_capture(&combat_capture_state,combat_trace_read,0,thread,GetTickCount());
