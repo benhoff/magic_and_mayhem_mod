@@ -198255,6 +198255,63 @@
       ]
     },
     {
+      "id": "HOST.world-terrain-caller-state",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "Fused validated terrain caller-state reconstruction",
+      "scope": "Continuous indexed terrain callback at No-CD 0x59603e under RS.world-raster-queue-replacement. Validates all rows, reconstructs the family 3 final workspace from the last relevant opaque run, and uses the existing guarded commit for caller-visible state. The v9 control interleaves the two preparers and samples validation and workspace separately.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py",
+        "tools/world-queue-controller.py"
+      ],
+      "validation_dependencies": [
+        "runtime/canvas-writers/raster_workspace.h",
+        "reconstruction/rendering/raster_pixels.h",
+        "runtime/scene/canvas_producers.S",
+        "tools/build-scene-observer.py",
+        "tools/navigation_performance.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "tools/resident_capture.py",
+        "tools/inspect-canvas-producers.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live timing covers the selected saved battle and dense load on the measured FEX host.",
+        "Observed replay compares one opening World and native renderer pixels. Wider hardware and scene coverage remains open."
+      ],
+      "tests": [
+        "tests/world-terrain-caller-state-test.cpp",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TCS.state-check-20261126",
+        "TCS.paired-20261126",
+        "TCS.dense-20261126",
+        "TCS.replay-20261126"
+      ]
+    },
+    {
       "id": "HOST.world-span-breakdown",
       "subsystem": "rendering",
       "kind": "native_policy",
@@ -454826,6 +454883,106 @@
       ]
     },
     {
+      "id": "TCS.state-check-20261126",
+      "kind": "native_integration",
+      "scope": "Sanitized two-pass versus fused caller-state and admission parity on captured and synthetic indexed sprites.",
+      "record": "research/runtime/terrain-caller-state-state-check-20261126.json",
+      "sha256": "a4b425ab1417f99635cc2d531d7dd3bc6a8234a44397b25c6748ae18911dbd8a",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/synthetic",
+          "equals": 28000
+        },
+        {
+          "pointer": "/captured",
+          "equals": 4516
+        }
+      ]
+    },
+    {
+      "id": "TCS.paired-20261126",
+      "kind": "live_observation",
+      "scope": "The ordinary twelve-actor saved-battle comparison tracks validation and workspace phases and time to pacer entry.",
+      "record": "research/runtime/terrain-caller-state-paired-current-20261126.json",
+      "sha256": "0a9f88538c7d86192af765f4a06fc8da09d637565e429d6958624bf9b67721dd",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TCS.dense-20261126",
+      "kind": "live_observation",
+      "scope": "Interleaved same-process caller-state comparison while the dense saved World advances after load.",
+      "record": "research/runtime/terrain-caller-state-dense-current-20261126.json",
+      "sha256": "e666c45466fab19a60bfe07e7199dde32ab9db6580cca489e4ea346696caa4d6",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TCS.replay-20261126",
+      "kind": "native_integration",
+      "scope": "Fresh ordered first-World queue rows, raster payloads, observed caller AX and clip, return state and native RGB565 output.",
+      "record": "research/runtime/terrain-caller-state-replay-check-20261126.json",
+      "sha256": "7c592bc6e625b6e710c9fdb837ed0b93a9fdbfa1390380c1972a1b9eb2e6e2a2",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -494966,6 +495123,26 @@
       ]
     },
     {
+      "id": "rendering.terrain-caller-state",
+      "level": "live_observation",
+      "scope": "Same-process state preparation comparison on both the settled saved battle and retained dense spell-effect opening, and default-path first-World replay.",
+      "behaviors": [
+        "HOST.world-terrain-caller-state"
+      ],
+      "tests": [
+        "tests/world-terrain-caller-state-test.cpp",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TCS.state-check-20261126",
+        "TCS.paired-20261126",
+        "TCS.dense-20261126",
+        "TCS.replay-20261126"
+      ]
+    },
+    {
       "id": "navigation.same-session-baseline",
       "level": "live_observation",
       "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
@@ -497381,8 +497558,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b6da77762145c071a12fe46f4b8910fc68f96a26a5f857724df6cfe69905efad.json",
-    "sha256": "b6da77762145c071a12fe46f4b8910fc68f96a26a5f857724df6cfe69905efad"
+    "path": "research/runtime/coverage/source-index-f140ddf984f380d18630927081b9b065d6f3b78e3ec283fd7127f7148eff1453.json",
+    "sha256": "f140ddf984f380d18630927081b9b065d6f3b78e3ec283fd7127f7148eff1453"
   },
   "evidence_applicability": [
     {
@@ -497427,7 +497604,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-22745b1e526d93afd0c1d73f33573c9f81b9d9927547c75f833a4e8b767374e0.json",
-    "sha256": "22745b1e526d93afd0c1d73f33573c9f81b9d9927547c75f833a4e8b767374e0"
+    "path": "research/runtime/coverage/evidence-dependencies-42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee.json",
+    "sha256": "42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee"
   }
 }

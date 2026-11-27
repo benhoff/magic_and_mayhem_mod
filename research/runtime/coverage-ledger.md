@@ -33650,3 +33650,15 @@ remains opt-in. Wider battles and live sidestep recovery with automatic
 combat remain pending.
 
 [Scope and evidence](combat-auto-cohort.md#repeated-attack-and-move-with-normal-movement-settings)
+
+### Terrain caller-state preparation (2026-11-26)
+
+The continuous indexed terrain path validates sprite runs once and
+reconstructs the caller workspace from the checked final run and clip.
+Guarded state comparison and the opening World replay preserve admission,
+caller state witnesses, ordered raster bytes and native output. Both ordinary
+and dense saved scenes have matched same-process timing with validation and
+workspace spans split in the v9 diagnostic.
+[Method and results](world-queue-attribution.md#terrain-caller-state-preparation-2026-11-26) ·
+[State comparison](terrain-caller-state-state-check-20261126.json) ·
+[Replay](terrain-caller-state-replay-check-20261126.json)

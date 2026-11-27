@@ -180,6 +180,8 @@ def main():
     world_control.add_argument('--world-equal-control',action='store_true',help='Interleave both World packet comparators in the sampled fixture')
     world_control.add_argument('--world-palette-control',action='store_true',help='Interleave scalar and SSE2 terrain palette packing')
     world_control.add_argument('--world-sprite-control',action='store_true',help='Interleave existing and SSE2 terrain sprite copying')
+    world_control.add_argument('--world-state-control',action='store_true',help='Interleave existing and fused terrain caller-state preparation')
+    p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
@@ -190,12 +192,15 @@ def main():
         if a.yielding:p.error('Choose explicit arm or --yielding')
         a.yielding=a.arm=='yield'
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
-    if a.world_queue_probe == 4 and (not a.profile_stages or not a.controller_fixture):
+    if a.world_state_load and (not a.world_state_control or a.seed_save is not None or a.controller_fixture):
+        p.error('Caller-state load uses the retained dense save without an ordinary input route')
+    if a.world_queue_probe == 4 and (not a.profile_stages or not (a.controller_fixture or a.world_state_load)):
         p.error('Sampled World spans require call stages and a verified route fixture')
     terrain_controls={
         'terrain_equal_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_equal_control),
         'terrain_palette_control': ('MNM_WORLD_PALETTE_CONTROL',a.world_palette_control),
         'terrain_sprite_control': ('MNM_WORLD_SPRITE_CONTROL',a.world_sprite_control),
+        'terrain_state_control': ('MNM_WORLD_STATE_CONTROL',a.world_state_control),
     }
     terrain_control=next((key for key,(_,selected) in terrain_controls.items() if selected),None)
     if terrain_control and a.world_queue_probe!=4:
@@ -255,7 +260,8 @@ def main():
                       'runtime/rts-controls/bridge.c','tools/world_span_attribution.py',
                       'tools/world-queue-controller.py','tools/navigation_baseline.py',
                       'tools/navigation_performance.py','runtime/scene/world_packet_equal.h',
-                      'runtime/scene/world_palette_pack.h'))
+                      'runtime/scene/world_palette_pack.h','runtime/scene/world_generic_state.h',
+                      'runtime/canvas-writers/raster_workspace.h'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -407,6 +413,7 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
+            if a.world_state_load:controller_command+=['--world-state-load']
             if pacer_load:controller_command+=['--pacer-load']
             elif a.pacer_deadline:controller_command+=['--pacer-deadline-abba',a.pacer_deadline]
             if a.reply_wake=='compare':controller_command+=['--reply-wake-abba']
@@ -644,11 +651,13 @@ raise SystemExit(owned.main())
                     generation=trace.generation, rows=len(trace.rows), calls=len(trace.calls))
                 if trace.mode==4 and report['success']:
                     from world_span_attribution import analyze
-                    report['world_span_attribution']=analyze(decoded,trace)
+                    population=None if a.world_state_load else 12
+                    report['world_span_attribution']=analyze(decoded,trace,population=population)
                     if terrain_control:
                         from world_span_attribution import compare_terrain_equal
                         report[terrain_control]=compare_terrain_equal(decoded,trace,
-                            palette=a.world_palette_control,sprite=a.world_sprite_control)
+                            palette=a.world_palette_control,sprite=a.world_sprite_control,
+                            state=a.world_state_control,population=population)
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False

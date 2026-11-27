@@ -430,3 +430,49 @@ matches 3,123 observed queue rows and 3,732
 ordered raster payloads, recorded AX and clip state, and the queue return
 state from the previous selected World. Independent native CPU and
 software GL replay match all 480,000 RGB565 values for both inputs.
+
+## Terrain caller-state preparation (2026-11-26)
+
+The continuous indexed terrain callback at `0x59603e` validates each frame
+with the existing row and run guards. The fused path records the last
+visible opaque run when clipping can affect the final workspace. All
+vertically visible rows consume their full width, so the terrain state
+can be reconstructed from the validated bounds and that run. The caller
+registers and scratch are committed through the same checked path.
+
+World probe v9 separately samples the validation and workspace spans. Its
+state comparison starts at the first World so the dense opening has a
+complete accepted-update join. The [first dense attempt](terrain-caller-state-dense-20261126.json)
+opened before the inherited generation-48 cutoff and the strict join
+rejected 22 warmup intervals. It carries no paired timing credit.
+
+The [ordinary comparison](terrain-caller-state-paired-current-20261126.json)
+gives the following sampled elapsed estimates in ms per World.
+The [calibration sensitivity](terrain-caller-state-paired-current-calibration-20261126.json)
+uses the median World empty-counter calibration. The fused workspace is
+small enough that a corrected estimate can be near the timer resolution.
+
+| Path and sample | Frame validation | Workspace | Entire caller state |
+| --- | ---: | ---: | ---: |
+| Two passes, 1/32 | 5.95 | 2.74 | 10.59 |
+| Fused, 1/32 | 4.91 | 0.31 | 6.34 |
+| Two passes, 1/64 | 4.88 | 3.63 | 11.22 |
+| Fused, 1/64 | 6.17 | 0.27 | 8.22 |
+
+The [dense load](terrain-caller-state-dense-current-20261126.json) uses the
+retained spell-effect checkpoint and records the first marked advancing
+window. Both fixtures alternate the two paths in one process.
+
+| Fixture and path | Queue CPU ms | Outside-pacer CPU ms | Pre-pacer wall mean ms | Pre-pacer wall p95 ms | Updates over 51 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary, two passes | 17.72 | 38.09 | 61.47 | 101.83 | 207/320 |
+| Ordinary, fused | 15.75 | 36.90 | 61.59 | 102.31 | 215/313 |
+| Dense opening, two passes | 3.64 | 10.83 | 14.66 | 21.15 | 0/132 |
+| Dense opening, fused | 2.82 | 10.31 | 14.53 | 22.93 | 0/131 |
+
+The [sanitized comparison](terrain-caller-state-state-check-20261126.json)
+exercises 28,000 synthetic and 4,516 captured and clipped terrain state cases.
+It compares admission, general registers and flags, scratch words, and
+x87/SSE state after commit. The [current first-World replay](terrain-caller-state-replay-check-20261126.json)
+checks 3,732 ordered raster payloads and the observed queue return state.
+CPU and software OpenGL native replay produce the same 480,000 RGB565 words.

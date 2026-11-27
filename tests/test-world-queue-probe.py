@@ -14,12 +14,13 @@ spec.loader.exec_module(replay)
 
 
 def trace(mode, turns=(), rows=(), calls=(), states=(), final=(), version=3, terrain=()):
+    terrain_layout = probe.TERRAIN_V9 if version >= 9 else probe.TERRAIN_V7 if version >= 7 else probe.TERRAIN
     header = probe.HEADER.pack(b'MNMNWQ01', version, mode, len(turns), len(rows), len(calls),
                               0, 10000000, 0, int(mode == 2), 0, int(mode == 2),
                               probe.TURN.size, probe.ROW.size, probe.CALL.size)
     return b''.join((header,
         *(probe.TURN.pack(*turn) for turn in turns),
-        *((probe.TERRAIN_V7 if version >= 7 else probe.TERRAIN).pack(*row) for row in terrain),
+        *(terrain_layout.pack(*row) for row in terrain),
         *(probe.STATE.pack(*state) for state in (states or ((0,) * 17,) * 2)),
         *(probe.FINAL.pack(*args) for args in (final or ((0,) * 3,) * 2)),
         *(probe.ROW.pack(*row) for row in rows),
@@ -115,6 +116,20 @@ class WorldQueueProbe(unittest.TestCase):
         row[5] |= 16
         with self.assertRaisesRegex(ValueError, 'ordering'):
             probe.timing_summary(probe.decode(trace(4, turns=(row,), terrain=(detail,), version=8)))
+
+    def test_state_subdivision_and_v9_flag(self):
+        row = list(turn(49))
+        row[5] = 71
+        row[26:] = [100, 1, 100, 1, 32]
+        detail = (30, 40, 5, 1, 0, 5, 6, 7, 1, 1, 15, 20, 1, 0)
+        probe.timing_summary(probe.decode(trace(4, turns=(row,), terrain=(detail,), version=9)))
+        for tail in ((15, 26, 1, 0), (15, 20, 2, 0), (15, 20, 0, 0), (15, 20, 1, 1)):
+            with self.subTest(tail=tail), self.assertRaisesRegex(ValueError, 'caller-state subdivision'):
+                probe.decode(trace(4, turns=(row,), terrain=((*detail[:10], *tail),), version=9))
+        for version, cells in ((8, detail[:10]), (9, detail)):
+            row[5] |= 16
+            with self.assertRaisesRegex(ValueError, 'ordering'):
+                probe.timing_summary(probe.decode(trace(4, turns=(row,), terrain=(cells,), version=version)))
 
     def test_native_queue_replay(self):
         walker = ROOT/'working/build/world-queue-probe/replay'

@@ -139,6 +139,23 @@ class AttributionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unbalanced terrain control assignment'):
             compare_terrain_equal(nav, queue, palette=True)
 
+    def test_caller_state_subdivision_and_deadline_stats(self):
+        nav, queue = fixture(version=6, updates=256, controlled=True)
+        turns = tuple((*t[:5], t[5] | 64, *t[6:]) for t in queue.turns)
+        terrain = tuple((140,140,80,10,0,20,30,40,10,10,30,40,10,0) if t[0]&1 else (0,)*14
+                        for t in turns)
+        queue = replace(queue, version=9, turns=turns, terrain=terrain)
+        arms = compare_terrain_equal(nav, queue, state=True)['arms']
+        for arm in arms.values():
+            self.assertEqual(arm['updates'],128)
+            self.assertEqual(arm['over_51ms'],0)
+            self.assertGreater(arm['pre_pacer_wall_ms']['mean'],0)
+            for rate in (32,64):
+                result = arm['terrain_by_rate'][str(rate)]
+                self.assertAlmostEqual(result['elapsed_ms_per_world']['caller_state'],90*rate/1000)
+                self.assertAlmostEqual(result['caller_detail_ms_per_world']['frame_validation'],20*rate/1000)
+                self.assertAlmostEqual(result['caller_detail_ms_per_world']['workspace'],30*rate/1000)
+
     def test_incomplete_copy_and_wrong_clock_refuse(self):
         nav, queue = fixture()
         nav['rows'] = [r for r in nav['rows'] if r[1] != 16]

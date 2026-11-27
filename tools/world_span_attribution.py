@@ -1,10 +1,10 @@
-"""Join bounded nav v4–v6 and World queue v5/v6 diagnostics at the F11 markers."""
+"""Join the engine and sampled World queue diagnostics at the F11 markers."""
 from bisect import bisect_left
 from collections import defaultdict
 from statistics import fmean
 
 from navigation_baseline import clock, cpu
-from navigation_performance import markers
+from navigation_performance import distribution, markers
 
 POST = (
     (10, 12, 'queue_return_to_surface_and_overlay_cleanup'),
@@ -39,8 +39,8 @@ def cpu_ms(a, b):
     return (cpu(b) - cpu(a)) / 10000
 
 
-def analyze(nav, queue):
-    require(nav['version'] in (4, 5, 6) and queue.version in (5, 6, 7, 8) and queue.mode == 4 and
+def analyze(nav, queue, *, population=12):
+    require(nav['version'] in (4, 5, 6) and queue.version in (5, 6, 7, 8, 9) and queue.mode == 4 and
             queue.frequency == nav['frequency'], 'Require matched detailed engine and World traces')
     followup_spans = FOLLOWUP
     if nav['version'] == 6:
@@ -52,7 +52,7 @@ def analyze(nav, queue):
     require(len(points) == 2, 'Require one paired measurement window')
     start, end = points
     rows = nav['rows'][start:end+1]
-    require(all(row[19] == 12 for row in rows if row[21] & 16), 'The fixture population changed')
+    require(population is None or all(row[19] == population for row in rows if row[21] & 16), 'The fixture population changed')
     accepted = [i for i, row in enumerate(rows) if row[1] == 3]
     post = defaultdict(list)
     copy = defaultdict(list)
@@ -156,16 +156,26 @@ def terrain_samples(queue, terrain, group, rate):
                 (('sprite_copy',sprite),('palette_lookup',palette),('palette_pack',palette)),start=5)
         }
         measurements['request_samples'] = dict(sprite=sprite,palette=palette)
+    caller_clocks = 0
+    if queue.version >= 9:
+        caller = sum(t[12] for t in detail)
+        caller_clocks = 4 * caller
+        phases['caller_state'] -= empty * caller_clocks * multiplier
+        measurements['caller_detail_ms_per_world'] = {
+            name:(sum(t[i] for t in detail) - empty * caller) * multiplier
+            for i,name in enumerate(('frame_validation','workspace'),start=10)
+        }
+        measurements['caller_samples'] = caller
     # Estimate the added cost from all stamps inside the observed adapter.
-    return measurements, (4 * complete + request_clocks) * empty * multiplier
+    return measurements, (4 * complete + request_clocks + caller_clocks) * empty * multiplier
 
 
-def compare_terrain_equal(nav, queue, *, palette=False, sprite=False):
+def compare_terrain_equal(nav, queue, *, palette=False, sprite=False, state=False, population=12):
     """Pair each accepted update with its own controlled terrain path."""
-    require(not (palette and sprite), 'Select one terrain control')
-    control_flag = 32 if sprite else 16 if palette else 0
-    minimum_version = 8 if sprite else 7 if palette else 6
-    require(nav['version']==6 and minimum_version<=queue.version<=8 and nav['frequency']==queue.frequency,
+    require(sum((palette,sprite,state)) <= 1, 'Select one terrain control')
+    control_flag = 64 if state else 32 if sprite else 16 if palette else 0
+    minimum_version = 9 if state else 8 if sprite else 7 if palette else 6
+    require(nav['version']==6 and minimum_version<=queue.version<=9 and nav['frequency']==queue.frequency,
             'Require the matching World comparison wire and clock')
     rows = nav['rows']
     start, end = (i for i,r in enumerate(rows) if r[1]==5)
@@ -188,13 +198,14 @@ def compare_terrain_equal(nav, queue, *, palette=False, sprite=False):
                 'Incomplete comparator update markers')
         queue_entry,queue_return,pacer,returned = steps
         require(clock(queue_entry)<=turn[8]<=clock(queue_return) and turn[5]&1
-                and a[19]==b[19]==12, 'Inconsistent comparator route')
+                and (population is None or a[19]==b[19]==population), 'Inconsistent comparator route')
         scalar = ((turn[0]>>2)^(turn[0]>>3)^(turn[0]>>5))&1
-        require((turn[5]&48)==control_flag and bool(turn[5]&8)==bool(scalar),
+        require((turn[5]&112)==control_flag and bool(turn[5]&8)==bool(scalar),
                 'Unbalanced terrain control assignment')
         elapsed_ms = elapsed(a,b,queue.frequency)
         outcomes['scalar' if scalar else 'wide'].append((
-            turn, cpu_ms(a,b)-cpu_ms(pacer,returned), cpu_ms(queue_entry,queue_return), elapsed_ms))
+            turn, cpu_ms(a,b)-cpu_ms(pacer,returned), cpu_ms(queue_entry,queue_return), elapsed_ms,
+            elapsed(a,pacer,queue.frequency), a[19]))
     result = {}
     for method in ('scalar','wide'):
         values = outcomes[method]
@@ -209,5 +220,9 @@ def compare_terrain_equal(nav, queue, *, palette=False, sprite=False):
             str(rate):terrain_samples(queue,terrain,[t for t,*_ in values if t[0]%4==mod],rate)[0]
             for rate,mod in ((32,1),(64,3))
         }
+        if state:
+            arms['pre_pacer_wall_ms']=distribution([v[4] for v in values])
+            arms['over_51ms']=sum(v[3]>51 for v in values)
+            arms['population_range']=[min(v[5] for v in values),max(v[5] for v in values)]
         result[method]=arms
     return dict(arms=result, scope='Balanced eight-update blocks in one process and saved route; count elapsed accepted-update intervals strictly over 50 ms.')
