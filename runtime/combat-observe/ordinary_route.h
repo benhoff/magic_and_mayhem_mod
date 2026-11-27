@@ -3,6 +3,7 @@
 #include "../../protocols/include/mnm/ordinary_route_v1.h"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
 #include "ordinary_snapshot_copy.h"
+#include "ordinary_deadline.h"
 API int WIN QueryPerformanceCounter(void*);
 API int WIN QueryPerformanceFrequency(void*);
 
@@ -16,7 +17,7 @@ enum { ORDINARY_CONTEXT=0x6c4bd0, ORDINARY_SHARED=0x6df188,
 typedef struct {
     unsigned ticket,object,epoch,generation,order,submission,cells,terrain,tick,owner;
     unsigned args[7],start[3],shared,request,budget,remaining,reason,hash;
-    unsigned predecessor,best,heuristic,priority,slot;
+    unsigned predecessor,best,heuristic,priority,slot,late_retry;
     unsigned route[MNM_OR_ROUTE_BYTES/4];
 } OrdinaryRoute;
 static OrdinaryRoute ordinary_pending,ordinary_motion,ordinary_cached;
@@ -25,7 +26,8 @@ static unsigned char* ordinary_check;
 static HANDLE ordinary_log;
 static unsigned ordinary_thread,ordinary_attempted,ordinary_events,ordinary_fault,ordinary_version;
 static unsigned ordinary_actor_attempted[256],ordinary_epoch,ordinary_tick,ordinary_last_attempt;
-static unsigned ordinary_frequency,ordinary_limit,ordinary_window,ordinary_missed;
+static unsigned ordinary_frequency,ordinary_limit,ordinary_window;
+static MnmOrdinaryDeadlines ordinary_deadlines;
 
 static int ordinary_auto(void){return ordinary_version==MNM_OR_AUTOMATIC_VERSION;}
 static unsigned ordinary_clock(void){
@@ -41,9 +43,11 @@ static void ordinary_retire(void){
     combat_live_ordinary_tracking=0;
     if(ordinary_auto())ordinary_channel[OR_GAME_STATUS]|=OR_RETIRED;
 }
-static void ordinary_miss(void){
+static int ordinary_miss(unsigned order){
     ordinary_add(OR_MISSES,1);
-    if(++ordinary_missed>=MNM_OR_MISS_LIMIT)ordinary_retire();
+    const unsigned missed_orders=mnm_ordinary_deadline_miss(&ordinary_deadlines,order);
+    if(missed_orders>=MNM_OR_MISS_LIMIT)ordinary_retire();
+    return missed_orders&&!ordinary_fault;
 }
 static int ordinary_route_read(void* context,u32 address,void* output,u32 bytes){
     (void)context;
@@ -297,7 +301,7 @@ static int ordinary_route_search(const unsigned* regs){
     if(automatic){
         if(!captured){ordinary_retire();return 0;}
         ordinary_add(OR_CAPTURE_TICKS,captured-started);
-        if(captured-started>=ordinary_limit){ordinary_miss();return 0;}
+        if(captured-started>=ordinary_limit){ordinary_miss(actor->order);return 0;}
         q[OR_ACTOR]=slot;
     }
     OrdinaryRoute* r=&ordinary_pending;
@@ -305,7 +309,7 @@ static int ordinary_route_search(const unsigned* regs){
     r->generation=actor->generation;r->order=actor->order;r->submission=actor->accepted_submission;
     r->cells=get((void*)0x6c54dc);r->terrain=get((void*)0x65660c);r->tick=combat_live_identity.tick;
     r->owner=owner;r->shared=shared;r->request=request;r->budget=budget;
-    r->remaining=r->reason=r->hash=r->route[4]=0;
+    r->remaining=r->reason=r->hash=r->route[4]=r->late_retry=0;
     r->predecessor=init?0:predecessor;r->slot=slot;
     copy(r->args,entry,sizeof(entry));
     copy(r->start,shape+8,12);
@@ -333,10 +337,10 @@ static int ordinary_route_search(const unsigned* regs){
         late=GetTickCount()-start>=MNM_OR_WAIT_MS;
     }
     if(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket||late){
-        if(automatic)ordinary_miss();
+        if(automatic)r->late_retry=ordinary_miss(r->order);
         r->reason=OR_DEADLINE;return 0;
     }
-    if(q[OR_RESULT]==OR_DECLINED){ordinary_missed=0;r->reason=OR_NO_ROUTE;return 0;}
+    if(q[OR_RESULT]==OR_DECLINED){mnm_ordinary_deadline_progress(&ordinary_deadlines);r->reason=OR_NO_ROUTE;return 0;}
     r->reason=OR_INVALID_REPLY;
     const unsigned remaining=q[OR_REMAINING],priority=q[OR_PRIORITY],hash=q[OR_ROUTE_HASH];
     const int pending=resumed_mode&&q[OR_RESULT]==OR_PENDING;
@@ -378,7 +382,7 @@ static int ordinary_route_search(const unsigned* regs){
         const unsigned checked=ordinary_clock();
         if(!checked){ordinary_retire();return 0;}
         ordinary_add(OR_CHECK_TICKS,checked-checking);
-        if(checked-started>=ordinary_limit){ordinary_miss();r->reason=OR_DEADLINE;return 0;}
+        if(checked-started>=ordinary_limit){ordinary_miss(r->order);r->reason=OR_DEADLINE;return 0;}
     }
     if(!same_world||!ordinary_writable(ORDINARY_CONTEXT,0x269)||!ordinary_writable(entry[6],4))return 0;
 
@@ -410,14 +414,14 @@ void ordinary_route_caller_return(const unsigned* regs){
     if(r->reason==OR_EXPECT_CACHE){
         if(ordinary_exhausted(r)&&ordinary_cache_matches(r)){
             copy(&ordinary_cached,r,sizeof(ordinary_cached));
-            ordinary_missed=0;
+            mnm_ordinary_deadline_progress(&ordinary_deadlines);
             ordinary_event(OR_CACHED,r,0);
         }else{
             r->reason=OR_CACHE_DISAGREES;
             ordinary_event(OR_FALLBACK,r,0);
         }
     }else if(r->reason){
-        if(r->reason==OR_DEADLINE&&ordinary_auto()&&!ordinary_fault&&
+        if(r->reason==OR_DEADLINE&&r->late_retry&&!ordinary_fault&&
            r->budget==r->shared&&r->request>r->budget&&
            ordinary_exhausted(r)&&ordinary_cache_key_matches(r)){
             copy(r->route,(void*)ORDINARY_CONTEXT,MNM_OR_ROUTE_BYTES);
@@ -433,7 +437,7 @@ void ordinary_route_caller_return(const unsigned* regs){
             get((void*)ORDINARY_CACHE)==0&&get((void*)(r->object+0xb8b))==1&&
             equal((void*)(r->object+0x96b),r->route,MNM_OR_ROUTE_BYTES)){
         ordinary_event(OR_COPIED,r,0);
-        ordinary_missed=0;
+        mnm_ordinary_deadline_progress(&ordinary_deadlines);
         if(ordinary_auto())ordinary_add(OR_DELIVERIES,1);
         if(ordinary_log)copy(&ordinary_motion,r,sizeof(ordinary_motion));
     }else{

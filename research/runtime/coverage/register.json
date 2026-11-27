@@ -44,7 +44,8 @@
         "tools/ordinary_route_launch.py",
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
-        "tools/test-crowd-navigation-live.py"
+        "tools/test-crowd-navigation-live.py",
+        "runtime/combat-observe/ordinary_deadline.h"
       ],
       "tests": [
         "tests/test-ordinary-route-automatic.py",
@@ -52,7 +53,8 @@
         "tests/test-ordinary-stock-budget.py",
         "tests/test-ordinary-route-worker.py",
         "tests/test-ordinary-resumed-delivery.py",
-        "tests/ordinary-route-snapshot-copy-test.c"
+        "tests/ordinary-route-snapshot-copy-test.c",
+        "tests/ordinary-deadline-test.c"
       ],
       "validation_dependencies": [
         "apps/live-movement-replay/CMakeLists.txt",
@@ -143,7 +145,8 @@
         "WMOVE.ordinary-full-slice-guard-20261127",
         "WMOVE.ordinary-full-slice-interruptions-20261127",
         "WMOVE.ordinary-qualification-pairs-20261127",
-        "WMOVE.ordinary-qualification-safety-20261127"
+        "WMOVE.ordinary-qualification-safety-20261127",
+        "WMOVE.ordinary-cadence-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -153,9 +156,9 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "A rebuilt-host group pair passed. The selection-only original arm was below 19 Hz. Its candidate retired after two late replies and copied zero native routes.",
-        "Qualify representative ground actors and supported maps, any additional included caller, and rerun against the exact default launcher.",
-        "Repeat the full-budget arrival across additional supported actors and maps."
+        "Qualify representative ground actors, supported maps, any additional included caller, and repeat the evidence against the exact default launcher.",
+        "Repeat the full-budget arrival across additional supported actors and maps.",
+        "Repeat the matched selection-only cadence pass at 19 Hz with copied native routes."
       ]
     },
     {
@@ -468391,6 +468394,36 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WMOVE.ordinary-cadence-20261127",
+      "kind": "live_observation",
+      "scope": "Selection-only campaign cadence and exact resident World queue spans on the same saved Crocodile workload. Reused Release host verified against all observed repository build inputs. The deadline policy is evaluated in ordinary play and by delaying the owned worker. Retained packet replay measures worker CPU independently from live scheduling.",
+      "record": "research/runtime/ordinary-cadence-20261127-results.json",
+      "sha256": "bfbef75f6cd34a7de77783d97df8d5ecbe9fda518d5cb625f9b30fbf7cb7fddf",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/injected/complete",
+          "equals": true
+        },
+        {
+          "pointer": "/profile/stats/queues",
+          "equals": 1114
+        },
+        {
+          "pointer": "/matched/cadence_pass",
+          "equals": false
+        },
+        {
+          "pointer": "/matched/native_deliveries",
+          "equals": 3
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -507397,6 +507430,22 @@
         "CW01.campaign-capacity-matched-20261127",
         "CW01.campaign-capacity-combined-repeat-20261127"
       ]
+    },
+    {
+      "id": "native-world.ordinary-move-deadline-policy",
+      "level": "live_observation",
+      "scope": "Selection-only campaign cadence and exact resident World queue spans on the same saved Crocodile workload. Reused Release host verified against all observed repository build inputs. The deadline policy is evaluated in ordinary play and by delaying the owned worker. Retained packet replay measures worker CPU independently from live scheduling.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tests/ordinary-deadline-test.c",
+        "tools/ordinary-selection-controller.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-cadence-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -509224,8 +509273,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de.json",
-    "sha256": "2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de"
+    "path": "research/runtime/coverage/source-index-566f203fa21d30e0e77e6d10b78b7cc417c7fe3f8ab47798e9c4339087b4f880.json",
+    "sha256": "566f203fa21d30e0e77e6d10b78b7cc417c7fe3f8ab47798e9c4339087b4f880"
   },
   "evidence_applicability": [
     {
@@ -509270,7 +509319,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5.json",
-    "sha256": "d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5"
+    "path": "research/runtime/coverage/evidence-dependencies-f68a8ddcad6772701599c410143c0feb96fe55fe3ce1d547582f9d4b5aa661b8.json",
+    "sha256": "f68a8ddcad6772701599c410143c0feb96fe55fe3ce1d547582f9d4b5aa661b8"
   }
 }
