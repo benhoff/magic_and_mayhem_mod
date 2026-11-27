@@ -34419,3 +34419,14 @@ case. The earlier V3 and pacing evidence keeps its recorded scope.
 
 [Default-launch replay](combat-v4-default-qualified-campaign-combined-20261127.json) ·
 [Launch and override controls](combat-v4-default-controls-combined-20261127.json).
+
+### Incremental minimap terrain traversal (2026-11-27)
+
+The batched WORD planner and scalar fallback step through wrapped source
+cells and rotated destination coordinates incrementally. Eight paired FEX
+samples reduced median CPU from 88.0 to 61.5 µs per 10,000-cell plan. The
+production splice matched original terrain pixels and caller state in 63
+admitted cases and one invalid-fog forward. The 18-creature replay stopped
+at the storage reservation. The current minimap call, first interface
+group and cleanup still need separately measured live costs.
+[Timing and original comparison](minimap-pixel-takeover.md#incremental-terrain-traversal).

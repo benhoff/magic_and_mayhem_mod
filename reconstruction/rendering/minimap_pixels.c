@@ -35,20 +35,39 @@ static int terrain(const struct MnmPixelPlane *p,const struct MnmPixelPlane *pre
    if(start<old+previous->stride*previous->height*2 && old<end)return 0;}
  }
  const int32_t sx=wrap((int32_t)t->center_x-w/2+(int32_t)(t->orientation&1),w),sy=wrap((int32_t)t->center_y-h/2,h);
+ const int32_t x_step=t->orientation<2?1:-1;
+ const int32_t y_step=t->orientation==1 || t->orientation==2?-1:1;
  const int passes=plan?1:2;
- for(int commit=0;commit<passes;++commit)for(int32_t row=0;row<h;++row)for(int32_t col=0;col<w;++col){
-  int32_t x,y;switch(t->orientation){
-   case 0:x=-2*(row/2)+col;y=(row+1)/2+col/2;break;
-   case 1:x=-w+2+2*(row/2)+col;y=w/2-1+(row+1)/2-col/2;break;
-   case 2:x=1+2*(row/2)-col;y=w-1-(row+1)/2-col/2;break;
-   default:x=w-1-2*(row/2)-col;y=w/2-(row+1)/2+col/2;break;}
-  const uint32_t cell=(uint32_t)((sy+row)%h*w+(sx+col)%w);const uint8_t* source=t->cells+cell*3;
-  uint32_t at,old;if(!slot(p,t->root_x+x,t->root_y+y,&at) || source[2]>1)return 0;
-  uint16_t colour=(uint16_t)(source[0]|(uint32_t)source[1]<<8);
-  if(source[2]){if(!previous || !slot(previous,w-1+x,y,&old))return 0;colour=previous->pixels[old];}
-  if(plan){struct MnmCpuWordStore *next=plan+row*w+col;
-   next->offset=at*2;next->value=colour;
-  }else if(commit)mnm_pixel_store16(store,p->pixels+at,colour);
+ for(int commit=0;commit<passes;++commit){
+  int32_t source_row=sy;
+  struct MnmCpuWordStore *next=plan;
+  for(int32_t row=0;row<h;++row){
+   int32_t x,y;
+   switch(t->orientation){
+    case 0:x=-2*(row/2);y=(row+1)/2;break;
+    case 1:x=-w+2+2*(row/2);y=w/2-1+(row+1)/2;break;
+    case 2:x=1+2*(row/2);y=w-1-(row+1)/2;break;
+    default:x=w-1-2*(row/2);y=w/2-(row+1)/2;break;
+   }
+   const uint8_t* source_cells=t->cells+source_row*w*3;
+   int32_t source_col=sx;
+   /* Each column advances x. Every second column also advances y. */
+   for(int32_t col=0;col<w;++col){
+    const uint8_t* source=source_cells+source_col*3;
+    uint32_t at;if(!slot(p,t->root_x+x,t->root_y+y,&at) || source[2]>1)return 0;
+    uint16_t colour=(uint16_t)(source[0]|(uint32_t)source[1]<<8);
+    if(source[2]){
+     uint32_t old;if(!previous || !slot(previous,w-1+x,y,&old))return 0;
+     colour=previous->pixels[old];
+    }
+    if(plan){next->offset=at*2;next->value=colour;++next;}
+    else if(commit)mnm_pixel_store16(store,p->pixels+at,colour);
+    if(++source_col==w)source_col=0;
+    x+=x_step;
+    y+=(col&1)*y_step;
+   }
+   if(++source_row==h)source_row=0;
+  }
  }
  return 1;
 }

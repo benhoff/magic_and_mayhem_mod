@@ -172,3 +172,25 @@ updates, mean minimap elapsed fell from 3.15 to 1.90 ms and engine CPU from
 3.21 to 1.67 ms. Minimap elapsed p95 fell from 4.69 to 2.93 ms. Pre-pacer
 elapsed p95 was 44.46 and 43.58 ms, and 158 and 161 advances exceeded
 50 ms, respectively. Each marked batch committed all 10,000 words.
+
+## Incremental terrain traversal
+
+The terrain planner computes the orientation at each row start. It advances
+the source row and column with bounded wraparound and steps the destination
+along the same isometric diagonals. The same traversal feeds the ordered
+batch plan and the two-pass scalar fallback. Each cell still checks its
+destination and reads the current colour or the admitted history WORD.
+
+In eight paired ARM64/FEX i386 samples, median thread CPU for planning
+10,000 WORD stores fell from 88.0 to 61.5 µs, a 30% reduction. Four
+orientations, five grid shapes and four wrapped centres gave 80 identical
+ordered plans and scalar outputs against the parent. The production splice
+also matched the original in 63 admitted terrain cases and one invalid-fog
+forward, including physical padding, caller state and object state.
+[Planner timing](minimap-traversal-benchmark-20261127.json) ·
+[Original terrain comparison](minimap-traversal-host-20261127.json).
+
+The timing covers planning alone. The 18-creature live replay stopped at
+storage reservation, before starting the game. The live minimap and
+queue-return-to-pacer impact remain unmeasured for this traversal.
+[Replay preflight](minimap-traversal-live-reservation-20261127.json).
