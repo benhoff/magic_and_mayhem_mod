@@ -181451,7 +181451,8 @@
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
-        "research/runtime/native-world-continuous.md"
+        "research/runtime/native-world-continuous.md",
+        "research/runtime/world-reply-wake.md"
       ],
       "implementation": [
         "protocols/include/mnm/world_continuous_checksum.h"
@@ -181462,7 +181463,8 @@
       ],
       "evidence": [
         "NP.arm64-crc32c-dispatch.controls-20261111",
-        "ART12.current-crc-controls02"
+        "ART12.current-crc-controls02",
+        "WARMCRC.retained-envelope-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -181472,7 +181474,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Current GCC/Clang C/C++ hardware/fallback controls on M1 are fresh. Other-target emitted-code controls and production timing remain retained unchanged-input observations; no fresh original/live FPS or other-host execution claim."
+        "Three independent lanes cover hardware inputs of at least 6144 bytes. The M1 component benchmark and headless queue controls cover retained source envelopes. Live acknowledgement and frame cadence remain open."
       ]
     },
     {
@@ -466507,6 +466509,33 @@
           "equals": 18
         }
       ]
+    },
+    {
+      "id": "WARMCRC.retained-envelope-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/world-arm64-envelope-crc-20261127.json",
+      "sha256": "3ba082f8ee7aae7d388cd6369bdd60c4e7c91881f9346b34b1d00b59efb3a74e",
+      "scope": "Exact M1 transport checksum comparison on four retained World envelopes, hardware and fallback dispatch controls, and mixed-version owned native queue integrity. Component CPU and wall timing, with byte-identical PE32 observer rebuild.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/retained_digests_match",
+          "equals": true
+        },
+        {
+          "pointer": "/pe32_scene_identical",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -505199,6 +505228,23 @@
         "CROWD.detail-post-queue-profile-20261127"
       ],
       "level": "live_observation"
+    },
+    {
+      "id": "rendering.arm64-world-envelope-crc-20261127",
+      "scope": "Native M1 byte-alignment and tail controls, two large lane boundaries, hardware and portable dispatch, four exact retained World buffers, owned queue integrity and two descriptor versions. Component timing covers checksum work only.",
+      "level": "headless",
+      "behaviors": [
+        "NP.arm64-crc32c-dispatch"
+      ],
+      "tests": [
+        "tests/world-continuous-crc-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-continuous-hash-test.cpp",
+        "tests/world-snapshot-queue-test.cpp"
+      ],
+      "evidence": [
+        "WARMCRC.retained-envelope-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -507026,8 +507072,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e.json",
-    "sha256": "696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e"
+    "path": "research/runtime/coverage/source-index-a8df0057cf1abdc7627cf78f99d5ef5c4f2a2272237ed1ed0b4f68f87d358195.json",
+    "sha256": "a8df0057cf1abdc7627cf78f99d5ef5c4f2a2272237ed1ed0b4f68f87d358195"
   },
   "evidence_applicability": [
     {
@@ -507072,7 +507118,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602.json",
-    "sha256": "91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602"
+    "path": "research/runtime/coverage/evidence-dependencies-e758c5caca633ddcb34a62f806b1f6ddbdb70f2d0ef116bba2319ccec093252e.json",
+    "sha256": "e758c5caca633ddcb34a62f806b1f6ddbdb70f2d0ef116bba2319ccec093252e"
   }
 }

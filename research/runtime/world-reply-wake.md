@@ -297,3 +297,19 @@ offers and corrupted descriptors. These checks cover the saved-battle
 launch on ARM64/FEX.
 [Initial pair](world-descriptor-negotiation-validation-20261127.json) ·
 [Confirmed result and source fingerprints](world-descriptor-negotiation-confirmed-20261127.json).
+
+## ARM64 World envelope checksum
+
+The native ARM64 host validates large World envelopes with three independent
+CRC-32C chains and the same Castagnoli join used by the PE32 producer.
+The hardware capability check, reflected checksum, short-input loop and
+portable fallback retain their existing contracts. The wire format and
+descriptor negotiation are unchanged.
+
+An Apple M1 benchmark over four retained World source buffers (5.22–5.94 MB)
+matched the serial and portable checksums. Median thread CPU fell from
+1.06 to 0.52 ms per World checksum in the first Clang run, from 1.07 to
+0.38 ms in its repeat, and from 1.11 to 0.43 ms with GCC. The benchmark
+measures checksum computation on owned source bytes. Live acknowledgement
+and frame cadence remain unmeasured for this change.
+[Retained-buffer timing and controls](world-arm64-envelope-crc-20261127.json).

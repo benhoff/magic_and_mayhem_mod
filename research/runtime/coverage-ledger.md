@@ -34505,3 +34505,13 @@ CPU. Detailed post-queue observations averaged 13.03 ms CPU against
 11.12 ms in the coarse-only cohort within the same run. Provider internals
 and a controlled observer-overhead correction remain open.
 [Measured boundaries](navigation-performance.md#detailed-post-queue-costs-in-the-18-creature-battle).
+
+### ARM64 World envelope checksum throughput (2026-11-27)
+
+`NP.arm64-crc32c-dispatch` uses three CRC chains on accelerated native inputs
+of at least 6,144 bytes. All four retained World source digests match the
+serial and portable implementations. Fallback, lane boundaries, channel
+integrity and mixed-version snapshot controls pass. The rebuilt PE32 scene
+DLL matches the retained descriptor negotiation build byte for byte. The
+performance result covers the host checksum component.
+[Timing and scope](world-reply-wake.md#arm64-world-envelope-checksum).
