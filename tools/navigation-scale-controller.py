@@ -13,7 +13,7 @@ from navigation_fixture import load,verify_seed,legs
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));a=p.parse_args()
     database=a.output/'control.sqlite3'
     def state():
         with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
@@ -49,7 +49,7 @@ def main():
         raise ValueError('Unstable gameplay counter')
     status=1
     try:
-        fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)
+        fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)[:a.route_legs]
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
         send('click',x=550,y=540)
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[12,1],40,'ready Load menu')

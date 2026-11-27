@@ -10,6 +10,7 @@
 #endif
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
+static unsigned owner_task_requested, owner_task_flush_refused;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -65,7 +66,12 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     if(!strcmp(name,"MNM_AI_ENERGY_TRIAL")){
         if(!perf_energy_requested)return 0;if(size<2)return 2;value[0]='1';value[1]=0;return 1;
     }
-    if(!strcmp(name,"MNM_CAMPAIGN_AI_ACTIVE"))return 0;
+    if(!strcmp(name,"MNM_CAMPAIGN_AI_ACTIVE")||
+       !strcmp(name,"MNM_ENEMY_TASK_SELECTION_RESULT"))return 0;
+    if(!strcmp(name,"MNM_ENEMY_TASK_SELECTION_ACTIVE")){
+        if(!owner_task_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
     if(!strcmp(name,"MNM_WORLD_QUEUE_PROBE"))return 0;
     if(!strcmp(name,"MNM_CROWD_TRACE_INPUT"))return 0;
     if(!strcmp(name,"MNM_CROWD_HOLD_ACTIVE")){
@@ -126,7 +132,13 @@ void* WIN VirtualAlloc(void* address,u32 size,u32 allocation,u32 protection){
     (void)address;(void)allocation;(void)protection;if(size==sizeof(perf_memory)||size==32768u*96)return perf_memory;CHECK(size==12);return (void*)0x790000;
 }
 HANDLE WIN GetCurrentProcess(void){return (void*)1;}
-int WIN FlushInstructionCache(HANDLE p,const void* at,u32 size){(void)p;(void)at;(void)size;return 1;}
+int WIN FlushInstructionCache(HANDLE p,const void* at,u32 size){
+    (void)p;(void)size;
+    if((u32)at==OWNER_TASK_CALL&&owner_task_flush_refused){
+        owner_task_flush_refused=0;return 0;
+    }
+    return 1;
+}
 static short WIN polling(int vk){return vk==16||vk==17||vk==18?((short*)0x780000)[vk]:0;}
 static u32 THIS fallback(void* p,u32 w,u32 m,u32 vk,u32 lp){
     CHECK(p==(void*)0x6cbb78);last_key[0]=w;last_key[1]=m;last_key[2]=vk;last_key[3]=lp;
@@ -230,6 +242,40 @@ static void original_selection(void) {
     CHECK(team_calls==0&&get(actor(1)+0x8e9)==2&&get(actor(4)+0x8e9)==7);
 }
 #endif
+static void owner_task_hook_test(void) {
+    activation_mode="1";
+    owner_task_requested=1;
+    key_installed=0;anchors();
+    *(u8*)OWNER_TASK_CALL=0xcc;
+    CHECK(install()&&!owner_task_enabled&&*(u8*)OWNER_TASK_CALL==0xcc);
+
+    key_installed=0;anchors();
+    copy((void*)OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes));
+    owner_task_flush_refused=1;
+    CHECK(!install()&&!owner_task_flush_refused);
+    CHECK(same(OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes)));
+
+    anchors();CHECK(install()&&enabled&&owner_task_enabled);
+    CHECK(get((void*)(OWNER_TASK_CALL+1))+OWNER_TASK_CALL+5==(u32)&owner_task_entry);
+
+    u8* brain=(void*)0x740000;
+    u8* source=(void*)0x760000;
+    put((void*)0x689920,5);put(source+0x35,(u32)actor(2));
+    put(source+0x89,3);put(actor(2)+0x174,4);put(actor(2)+0xe4,10);
+    put((void*)0x644520,0);put((void*)0x6e1f64,0);
+    brain[TASK_RESET]=1;
+    unsigned short saved, admitted=0x023f, refused=0x037f;
+    __asm__ volatile("fnstcw %0\n\tfldcw %1" : "=m"(saved) : "m"(admitted));
+    CHECK(owner_task_admitted(brain,source));
+    *(u8*)(0x643a80+0x18+4)=1;
+    CHECK(!owner_task_admitted(brain,source));
+    *(u8*)(0x643a80+0x18+4)=0;
+    put((void*)0x6e1f64,1);CHECK(!owner_task_admitted(brain,source));
+    put((void*)0x6e1f64,0);
+    __asm__ volatile("fldcw %0" : : "m"(refused));
+    CHECK(!owner_task_admitted(brain,source));
+    __asm__ volatile("fldcw %0" : : "m"(saved));
+}
 #ifndef MNM_RTS_TEST_MAIN
 #define MNM_RTS_TEST_MAIN main
 #endif
@@ -385,6 +431,7 @@ int MNM_RTS_TEST_MAIN(void){
     CHECK(!install()); /* Reinitialization cannot create a callback cycle. */
     jump_peer(0x46c070,&fallback);CHECK(press(112,0,0)==777);
     activation_mode="bad";CHECK(!install());
+    owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);
 #else

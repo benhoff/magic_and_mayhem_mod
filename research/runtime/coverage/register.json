@@ -114257,7 +114257,8 @@
         }
       ],
       "documents": [
-        "research/runtime/owner-strategic-planner.md"
+        "research/runtime/owner-strategic-planner.md",
+        "research/runtime/enemy-task-selection.md"
       ],
       "implementation": [
         "reconstruction/creature-ai/owner_planner.hpp",
@@ -203098,6 +203099,65 @@
         "The two ARM64/FEX timing runs cover one 12-actor, 10,000-WORD saved battle. Aggregate cadence, other maps and providers remain outside this timing scope.",
         "Isolated original terrain and provider controls cover the stated pixel and owner-state boundaries. Whole-game pixel equivalence and other providers remain separate.",
         "Row traversal matches the targeted original terrain and isolated plan controls. The single completed 18-creature live replay confirms the current writer was staged through both measurement markers. A matched before-and-after live comparison remains pending. Historical batch live timings bind the earlier traversal."
+      ]
+    },
+    {
+      "id": "AI.live-enemy-task-selection",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded live enemy direct-root task selection",
+      "scope": "Opt-in No-CD single-player campaign adapter for the recovered AI.owner-task-selection contract. At the existing direct-root call admit living hostile singleton roots with count budgets, 53-bit nearest-even masked x87 state, no previous-task argument, zero bias, save enabled and reject-one disabled. Route the sweep, budget continuation, ranking and save dispatch through the C selector. Other requests forward before mutation.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/enemy-task-selection.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tests/enemy-task-selection-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tests/rts-controls-bridge-test.c",
+        "tools/test-enemy-task-selection.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "tools/navigation-scale-controller.py",
+        "tests/fixtures/navigation-active-route-18.json"
+      ],
+      "evidence": [
+        "AITASK.compare-20261127",
+        "AITASK.controls-20261127",
+        "AITASK.initial-live-20261127",
+        "AITASK.compare-final-20261127",
+        "AITASK.long-route-pending-20261127",
+        "AITASK.live-20261127",
+        "AITASK.live-control-20261127",
+        "AITASK.repeat-pending-20261127",
+        "AITASK.combined-compare-20261127",
+        "AITASK.minimap-combined-compare-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Paired live decision/effect comparison across campaign maps and automatic activation remain open.",
+        "Grouped roots, other call sites, old-task filtering, candidate generation, installation and scheduler remain original.",
+        "The guarded replay reached both Move goals once. Longer and repeated runs can miss arrival deadlines. Broader mixed gameplay and cadence qualification remain open.",
+        "The repeat binds current selector use and implementation only. Current combined scenario and replacement milestones remain pending."
       ]
     }
   ],
@@ -466086,6 +466146,336 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AITASK.compare-20261127",
+      "kind": "isolated_original",
+      "scope": "Pinned No-CD count-mode selector comparison of packed continuation state, candidate order, returned saves and the entire strategic RNG with authored evaluator services.",
+      "record": "research/runtime/enemy-task-selection-compare04-20261127.json",
+      "sha256": "8cb0965b695de5908a73853f3b48b29974cecef70a5ed2160f68f546df645f56",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 30889
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AITASK.controls-20261127",
+      "kind": "native_integration",
+      "scope": "Final PE32 build and i386 synthetic runtime guard, patch rollback and launch routing tests.",
+      "record": "research/runtime/enemy-task-selection-controls-20261127.json",
+      "sha256": "31efb35f2945202302047ea2127e06690c52bb3700cee1069932fad3a6cec7bf",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/selector_guard/checks",
+          "equals": 145
+        },
+        {
+          "pointer": "/launcher_tests",
+          "equals": 5
+        },
+        {
+          "pointer": "/live_driver_tests",
+          "equals": 7
+        }
+      ]
+    },
+    {
+      "id": "AITASK.initial-live-20261127",
+      "kind": "live_observation",
+      "scope": "Initial private campaign replay reached eight exact Moves and eight group arrivals with selector activity. The run missed the 19 Hz cadence target and predates the final source and arithmetic guard.",
+      "record": "research/runtime/enemy-task-selection-live03-20261127.json",
+      "sha256": "2e804b4d92dd7308a689f50c37f1448aeb23291925b92c2ff0fc76fe2c4930ab",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/enemy_task_selection/applied",
+          "equals": 2069
+        },
+        {
+          "pointer": "/enemy_task_selection/saves",
+          "equals": 1583
+        },
+        {
+          "pointer": "/production_cadence/cadence_pass",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "AITASK.compare-final-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/enemy-task-selection-compare05-20261127.json",
+      "scope": "Current pinned No-CD comparison across count-budget slices, weighted and maximum ranking, ordered callbacks and packed state.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "sha256": "389212016d562333669b46bc1cce2e2b0323824de2f478f6912a209a8eadce6c",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 30889
+        }
+      ]
+    },
+    {
+      "id": "AITASK.long-route-pending-20261127",
+      "kind": "live_observation",
+      "scope": "Earlier eighteen-creature campaign with the arithmetic guard used the selector, then one of four attempted Move legs exceeded its arrival deadline.",
+      "record": "research/runtime/enemy-task-selection-live05-20261127.json",
+      "sha256": "5eeeafa2649e07e26d566565a3056c2dba864a252c64928b5f633adf32951958",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/enemy_task_selection/saves",
+          "equals": 924
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AITASK.live-20261127",
+      "kind": "live_observation",
+      "scope": "Exact combined No-CD campaign two-leg replay on ARM64/FEX measured native task selection, winners, both ordinary Move arrivals and normal shutdown. Attributed timing and whole-campaign equivalence remain open.",
+      "record": "research/runtime/enemy-task-selection-live06-20261127.json",
+      "sha256": "31dcccaf9f2b431b9e33dba1f4b9a34dd0344a34c088e0b725492c93215db837",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/enemy_task_selection/applied",
+          "equals": 1029
+        },
+        {
+          "pointer": "/enemy_task_selection/saves",
+          "equals": 823
+        },
+        {
+          "pointer": "/enemy_task_selection/completed_sweeps",
+          "equals": 736
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 2
+        },
+        {
+          "pointer": "/production_cadence/route_pass",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AITASK.live-control-20261127",
+      "kind": "live_observation",
+      "scope": "Matched inputs with the original selector and all other launch options retained. One two-leg private route supplies end-to-end cadence without CPU attribution.",
+      "record": "research/runtime/enemy-task-selection-control-live-20261127.json",
+      "sha256": "ceaad9e114ab6b8cabea4848f8d59937279160f0a75ee953bf150388890bbdfc",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 2
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 15.025439539067397
+        },
+        {
+          "pointer": "/requested_activation/MNM_ENEMY_TASK_SELECTION",
+          "equals": "0"
+        }
+      ]
+    },
+    {
+      "id": "AITASK.repeat-pending-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/enemy-task-selection-live07-20261127.json",
+      "sha256": "6a7c34e66618c25069ecf23093769b4366928b10440fcd70762b4c806c389cb4",
+      "sources_pointer": "/sources",
+      "scope": "Repeat guarded campaign launch selected winners with a complete shutdown receipt. The ordinary Move controller missed an arrival deadline. The combined gameplay scenario remains incomplete for this repeat. The recorded selector counters support implementation within scope. They give no completed scenario or live equivalence credit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/enemy_task_selection/applied",
+          "equals": 781
+        },
+        {
+          "pointer": "/enemy_task_selection/saves",
+          "equals": 637
+        },
+        {
+          "pointer": "/enemy_task_selection/completed_sweeps",
+          "equals": 565
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AITASK.combined-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/enemy-task-selection-combined-compare-20261127.json",
+      "sha256": "f5697dd88e7ba8e1ac6c3a44021c31a6919ba1b5c0d1c566a9d6ee384ac875ee",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Exact combined source selector execution. The admitted count-mode selector matched original decision, budget, callback order, packed state and RNG. The fresh comparison supports implementation while live scenario and equivalence remain pending.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 30889
+        }
+      ]
+    },
+    {
+      "id": "AITASK.minimap-combined-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/enemy-task-selection-minimap-combined-20261127.json",
+      "sha256": "756ac33eb43d920782933e57e65f0a566eb85239eed88e7fc8297a747add60e2",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Current selector and minimap combined source. Exact isolated original count-mode survivor comparison with supplied evaluators. Supports implementation scope and does not extend campaign scenario coverage.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 30889
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -504748,6 +505138,22 @@
         "MINWALK.i386-plan-timing-20261127",
         "MINWALK.combined-original-terrain-20261127"
       ]
+    },
+    {
+      "id": "ai.enemy-task-selection-temple",
+      "scope": "Private 18-creature Temple saved campaign on ARM64/FEX. Require live selector calls, candidate selection, saved winners, completed sweeps, both ordinary Move arrivals on the calibrated two-leg route and normal shutdown.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-enemy-task-selection"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tests/fixtures/navigation-active-route-18.json"
+      ],
+      "evidence": [
+        "AITASK.live-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -506575,8 +506981,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bef3b48324afb4802e76389f0498827e1781eeebe3ffa439586777f1c66734cb.json",
-    "sha256": "bef3b48324afb4802e76389f0498827e1781eeebe3ffa439586777f1c66734cb"
+    "path": "research/runtime/coverage/source-index-696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e.json",
+    "sha256": "696843edf283a619a2a4aa4060f4007c3fca48a19283b2230c3b1674efd11c9e"
   },
   "evidence_applicability": [
     {
@@ -506621,7 +507027,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ad732a97aa20388b62d94c74791f142afb982b92d3ffa94be0b83a741c1e338a.json",
-    "sha256": "ad732a97aa20388b62d94c74791f142afb982b92d3ffa94be0b83a741c1e338a"
+    "path": "research/runtime/coverage/evidence-dependencies-63874b0b6bacd7f48a8e3a6367ebe3c5832af110daffa891b3bf46b00b281fef.json",
+    "sha256": "63874b0b6bacd7f48a8e3a6367ebe3c5832af110daffa891b3bf46b00b281fef"
   }
 }

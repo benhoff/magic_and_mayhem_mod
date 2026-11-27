@@ -34474,3 +34474,22 @@ CPU was 3.55 ms for the minimap, 3.23 ms for the first interface group and
 1.93 ms for surface and overlay cleanup. A matched live speed comparison
 and per-call attribution within the interface group remain pending.
 [Timing and original comparison](minimap-pixel-takeover.md#incremental-terrain-traversal).
+
+### Opt-in native enemy task selector (2026-11-27)
+
+`AI.live-enemy-task-selection` redirects the No-CD direct-root call at
+`0x423aba` for eligible hostile singleton sources. The C selector owns
+candidate ordering, weighted or maximum ranking, ties, count-budget continuation
+and selection publication. It uses the original source traversal, candidate
+providers, shared strategic RNG and task installation. Other source and
+selector branches continue through the original engine.
+
+The isolated original comparison matched decision, budget, callback order,
+packed state and full strategic RNG across 4,096 cases and 30,889 slices. The
+source-bound 18-creature campaign replay observed 1,029 native slices, 823 saved
+slices with a saved winner and 736 completed sweeps with both ordinary Moves
+arriving. The guarded long route and a short repeat recorded group-arrival
+deadlines. The short replays
+measured 13.733 updates/s with the selector enabled and 15.025 in the original
+control. Live equivalence, grouped sources, other caller paths and performance
+qualification remain open. [Scope, setup and evidence](enemy-task-selection.md)
