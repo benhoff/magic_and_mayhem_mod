@@ -6,7 +6,7 @@ API HANDLE WIN GetCurrentThread(void);
 API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
 #define NAV_PERF_LIMIT 32768u
 static HANDLE nav_perf_file;
-static u32 nav_perf_control,nav_perf_stages,nav_perf_detail;
+static u32 nav_perf_control,nav_perf_stages,nav_perf_detail,nav_perf_early;
 static u32 nav_perf_stage_active __asm__("mnm_nav_stage_active") __attribute__((used));
 static u32 (*nav_perf_rows)[24],nav_perf_count,nav_perf_dropped,nav_perf_foreign,nav_perf_failed,nav_perf_owner;
 static u32 nav_perf_frequency[2],nav_perf_calls[4];
@@ -46,8 +46,13 @@ static void nav_perf_record(u32 kind,const u32* start){
     row[19]=nav_perf_population;
     row[20]=get((void*)0x6cbb78+0xfd62);
     row[21]=crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(nav_perf_stages<<3)|(world()?16:0)|(nav_perf_stage_active?32:0);row[22]=GetTickCount();
+    if(kind==36)row[23]=get((void*)0x6e1f64); /* Notional (0) or real-time (1) AI. */
+    if(kind==37)row[23]=get((void*)0x5e15f4); /* Allocation reread for the second context. */
 }
 #include "stages.h"
+static void nav_perf_world_advanced(void){
+    if(nav_perf_early&&nav_perf_stage_active)nav_stage_observe(26);
+}
 static int nav_perf_configure(void){
     char path[2048];u32 n=GetEnvironmentVariableA("MNM_NAV_PERFORMANCE_TRACE",path,sizeof(path));
     if(!n)return 1;
@@ -57,6 +62,10 @@ static int nav_perf_configure(void){
     char stage[2];u32 stage_n=GetEnvironmentVariableA("MNM_NAV_PERFORMANCE_STAGES_ACTIVE",stage,2);
     if(stage_n&&(stage_n!=1||stage[0]!='1'))return 0;
     nav_perf_stages=!!stage_n;nav_perf_stage_active=0;
+    char early[2];
+    const u32 early_n=GetEnvironmentVariableA("MNM_NAV_EARLY_PROFILE",early,2);
+    if(early_n&&(!nav_perf_stages||early_n!=1||early[0]!='1'))return 0;
+    nav_perf_early=!!early_n;
     char queue_probe[2];
     nav_perf_detail=nav_perf_stages &&
         GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",queue_probe,2)==1 && queue_probe[0]=='4';
@@ -70,7 +79,7 @@ static int nav_perf_configure(void){
     nav_perf_rows=VirtualAlloc(0,NAV_PERF_LIMIT*96,0x3000,4);if(!nav_perf_rows)return 0;
     nav_perf_file=CreateFileA(path,0x40000000,0,0,1,0x80,0);
     if(nav_perf_file==(HANDLE)-1){nav_perf_file=0;return 0;}
-    u32 header[16]={0x4e4d4e4d,0x31304650,nav_perf_detail?6:nav_perf_stages?3:1,96,nav_perf_frequency[0],nav_perf_frequency[1],NAV_PERF_LIMIT,
+    u32 header[16]={0x4e4d4e4d,0x31304650,nav_perf_early?7:nav_perf_detail?6:nav_perf_stages?3:1,96,nav_perf_frequency[0],nav_perf_frequency[1],NAV_PERF_LIMIT,
                    crowd_enabled|(yield_enabled<<1)|(nav_perf_control<<2)|(nav_perf_stages<<3)},wrote=0; /* MNMNPF01 */
     if(!WriteFile(nav_perf_file,header,64,&wrote,0)||wrote!=64){CloseHandle(nav_perf_file);nav_perf_file=0;return 0;}
     for(u32 i=0;i<128;++i){u32 start[2];if(nav_perf_start(start))nav_perf_record(4,start);}

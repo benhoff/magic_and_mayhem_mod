@@ -567,6 +567,30 @@ static void performance_tests(void){
         if(nav_stage_returns[i].size==6)CHECK(*(u8*)(nav_stage_returns[i].site+5)==0x90);
     }
     nav_perf_close();
+    perf_early_requested=1;
+    perf_trace_size=nav_perf_count=nav_perf_owner=0;
+    for(u32 i=0;i<4;++i)copy((void*)nav_stage_sites[i].site,nav_stage_sites[i].bytes,5);
+    for(u32 i=0;i<3;++i)copy((void*)nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size);
+    copy((void*)0x46b45f,marker,6);copy((void*)0x46b496,store,5);
+    for(u32 i=NAV_EARLY_DETAIL_FIRST;i<NAV_DETAIL_COUNT;++i){
+        const u32 site=nav_detail_sites[i].site,size=nav_detail_sites[i].size;
+        copy((void*)site,nav_detail_sites[i].bytes,size);
+        for(u32 j=0;j<size;++j){
+            *(u8*)(site+j)^=1;CHECK(!nav_perf_configure());*(u8*)(site+j)^=1;
+        }
+    }
+    key_installed=0;anchors();protect_calls=0;
+    CHECK(install()&&nav_perf_early&&get(perf_trace_bytes+8)==7);
+    for(u32 i=NAV_EARLY_DETAIL_FIRST;i<NAV_DETAIL_COUNT;++i){
+        const u32 site=nav_detail_sites[i].site,size=nav_detail_sites[i].size;
+        CHECK(*(u8*)site==0xe9&&get((void*)(site+1))==(u32)nav_detail_entries[i]-site-5);
+        for(u32 j=5;j<size;++j)CHECK(*(u8*)(site+j)==0x90);
+        copy((void*)site,nav_detail_sites[i].bytes,size);
+    }
+    nav_perf_stage_active=1;before=nav_perf_count;
+    put((void*)0x6c4830,500);nav_perf_world_advanced();
+    CHECK(nav_perf_count==before+1&&nav_perf_rows[before][1]==26&&nav_perf_rows[before][2]==500);
+    nav_perf_stage_active=0;nav_perf_close();perf_early_requested=0;
     /* Deny each of the twelve active protection acquisitions. Nothing is
      * published; overlapping pages must all return to their prior RX policy. */
     for(u32 denied=1;denied<=12;++denied){

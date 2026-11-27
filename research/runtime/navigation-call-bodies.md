@@ -153,3 +153,83 @@ traffic or blocked-off/recovery-on scenario ran. No original comparison,
 integration or replacement status is promoted. Single short active windows and
 quantized CPU averages do not provide statistical confidence or exclusive self
 time. The earlier separate-process baseline failures remain historical facts.
+
+## Early update and AI planners (2026-11-26)
+
+The optional v7 capture follows the No-CD accepted sequence store at
+`0x46b45f`, the World-counter store at `0x46b496` and the first global animation
+call at `0x46b74f`. Intermediate boundaries separate two early sequence writes,
+the optional work controlled by `0x5e1410`, input dispatch at `0x4a5070`, command
+dispatch at `0x537fe0` and the whole creature maintenance loop. The optional
+block is `0x46b4a9–0x46b5fe`. Its normal AI path calls `0x415c40` with context
+`0x690600` first and `0x644550` second.
+
+| Marker | Site | Measurement boundary |
+| --- | --- | --- |
+| 26 | `0x46b496` after the store | Advancing World counter |
+| 27–28 | `0x46b46b`, `0x46b47c` | Returns from the two sequence writes |
+| 29–30 | `0x46b700`, `0x46b711` | Command setup and return |
+| 31–32 | `0x46b71d`, `0x46b74a` | Creature maintenance loop entry and exit |
+| 33–35 | `0x46b4a9`, `0x46b5fe`, `0x46b613` | Event join, AI branch join and input return |
+| 36–38 | `0x46b5be`, `0x46b5d3`, `0x46b5e8` | Budgeted AI entry and two planner returns |
+
+Kind 36 includes the configured AI time system from `0x6e1f64` in the final
+DWORD. Zero selects notional counts and one selects real time. Kind 37 includes
+the total allocation from `0x5e15f4` immediately before the original code reloads
+it for the second context. The two sequence writes, calls and loop preserve
+their original state effects. The final AI continuation is also reached after
+the full refresh branch. Only the ordered budgeted entry and both returns count
+toward the per-planner timings. The report counts skipped and refresh updates
+separately.
+
+The owned saved-battle driver uses `--profile-stages --world-queue-probe 1
+--pre-animation-profile` with `tests/fixtures/world-reply-wake-route.json`
+and the source and save bindings retained by the report. The analyzer requires
+one settled 12-actor marker window, a contiguous accepted-update chain and at
+least 100 complete partitions. Pre-pacer p95 measures elapsed time from the
+accepted sequence store to pacer entry. The late cohort contains intervals over
+51 ms between consecutive accepted updates. Mean CPU is sampled on the engine
+thread. The spans include the protection thunks, nested calls, plan evaluation,
+and any scheduling delays in the elapsed column. A matched probe-off control and
+the rest of the campaign are outside these timing results.
+
+Kinds 39–42 bracket the regional danger and deduction gates at
+`0x415c58`, `0x415c68` and `0x415c78`, and the transition to task execution
+at `0x41639d`. The planning span includes queue and snapshot work. The original
+first-context branch skips both regional passes in this route.
+
+### Saved-battle result
+
+The final trace contains 785 complete updates, with 122 (15.5%) over 51 ms.
+All budgeted calls used notional mode with total allocation 30. The original
+caller divides that total by two for each context. Elapsed values below are
+means in milliseconds. CPU values are mean engine-thread milliseconds.
+[Final live trace and source bindings](pre-animation-planner-20261126.json).
+
+| Span | Mean elapsed | Mean CPU | Late-update mean elapsed | Late-update mean CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Accepted update to first animation | 8.16 | 7.16 | 18.92 | 16.23 |
+| Primary AI call | 6.85 | 6.61 | 16.62 | 15.66 |
+| Primary planning and queue work | 6.74 | 6.54 | 16.39 | 15.57 |
+| Primary task execution | 0.08 | 0.06 | 0.18 | 0.08 |
+| Secondary AI call | 0.27 | 0.23 | 0.52 | 0.33 |
+| Creature maintenance loop | 0.52 | 0.06 | 1.03 | 0.08 |
+
+The two regional passes together averaged 0.06 ms elapsed in the secondary
+context. Pre-pacer wall p95 was 58.23 ms. Earlier exploratory runs bracketed the
+optional block and then the two planner calls. The quieter call-only window
+had 817 updates, five over 51 ms and 5.49 ms mean for the primary planner.
+The other two windows had 178 of 678 and 311 of 689 over 51 ms. These changing
+host and probe conditions provide attribution and a comparison baseline for a
+future matched test. They cannot support a change in frame time.
+[Coarse run](pre-animation-ordinary-20261126.json) ·
+[Branch split](pre-animation-refined-20261126.json) ·
+[Planner-call split](pre-animation-ai-20261126.json).
+
+The next native boundary is primary planning inside `0x415c40`. Measure the
+`0x423590` evaluator separately from queue and snapshot maintenance, then compare
+the hot component with an identical ordered input snapshot, posted budget debits,
+persistent queue position, RNG cursor and task or order output. The recovered
+count driver provides an offline reference for the specified queue behavior.
+It still uses supplied services for campaign planning and related state.
+[Existing count-mode scope](owner-native-skirmish.md#original-count-driver).

@@ -171,6 +171,7 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
     p.add_argument('--world-queue-probe',type=int,choices=(1,2,3,4),help='Record coarse timings, one replay input, detailed timings, or sampled World spans')
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
@@ -214,6 +215,9 @@ def main():
         p.error('Pacer load capture requires the retained dense save and ordinary profiling')
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
         p.error('Pacer route comparison requires call stages and a verified route fixture')
+    if a.pre_animation_profile and (not a.profile_stages or a.world_queue_probe!=1 or
+                                    not a.controller_fixture or a.reply_wake=='compare'):
+        p.error('Pre-animation profiling requires coarse World timings and one verified stage window')
     if a.reply_wake=='compare' and (not a.profile_stages or a.world_queue_probe!=1 or not a.controller_fixture):
         p.error('Reply wake comparison requires the coarse World probe, call stages and the route fixture')
     if a.reply_wake=='capture' and (a.world_queue_probe!=2 or a.profile or a.profile_stages or a.profile_control or a.profile_stage_window):
@@ -255,6 +259,11 @@ def main():
                       'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
                       'runtime/scene/observer.c', 'runtime/scene/world_continuous.c',
                       'runtime/scene/world_terrain_sprite_copy.h'))
+    if a.pre_animation_profile:
+        paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
+                      'runtime/rts-controls/bridge.c','tools/early_update_profile.py',
+                      'tools/world-queue-controller.py','tools/navigation_baseline.py',
+                      'tools/navigation_performance.py'))
     if a.world_queue_probe == 4:
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
                       'runtime/rts-controls/bridge.c','tools/world_span_attribution.py',
@@ -355,6 +364,7 @@ def main():
         activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling,a.hold_completed_move,a.controls_mode)
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
+        if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
         if terrain_control:activation[terrain_controls[terrain_control][0]]='1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
@@ -607,7 +617,12 @@ raise SystemExit(owned.main())
                     measurement=report['stage_window']['measurement']
                 elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
-                    if decoded['version']!=(6 if a.world_queue_probe==4 else 3):raise ValueError('Queue timing trace version differs')
+                    expected=7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
+                    if decoded['version']!=expected:raise ValueError('Queue timing trace version differs')
+                    if a.pre_animation_profile:
+                        from early_update_profile import analyze_early_update
+                        from navigation_fixture import load
+                        report['pre_animation_profile']=analyze_early_update(decoded,load(a.controller_fixture)['population'])
                     measurement=markers(decoded)
                     marks=[i for i,row in enumerate(decoded['rows']) if row[1]==5]
                     spans=stages(decoded,decoded['rows'][marks[0]:marks[-1]+1])

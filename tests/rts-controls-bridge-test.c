@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #endif
 #include "../runtime/rts-controls/bridge.c"
-static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested;
+static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested;
 static u8 perf_trace_bytes[64+32768*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[32768][24];
@@ -49,6 +49,9 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     if(!strcmp(name,"MNM_NAV_PERFORMANCE_TRACE")){
         if(!perf_requested)return 0;const char path[]="synthetic.perf";
         if(size<sizeof(path))return sizeof(path);memcpy(value,path,sizeof(path));return sizeof(path)-1;
+    }
+    if(!strcmp(name,"MNM_NAV_EARLY_PROFILE")){
+        if(!perf_early_requested)return 0;if(size<2)return 2;value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WORLD_QUEUE_PROBE"))return 0;
     if(!strcmp(name,"MNM_CROWD_TRACE_INPUT"))return 0;

@@ -197117,6 +197117,55 @@
       ]
     },
     {
+      "id": "HOST.early-world-update-profile",
+      "kind": "native_policy",
+      "subsystem": "navigation",
+      "title": "Original early World update and budgeted AI timing",
+      "scope": "Explicit No-CD PE32 stage v7 diagnostic for the advancing saved-campaign route. Measure accepted sequence, World counter, original command and creature loop, both ordered budgeted 0x415c40 calls at 0x46b5ce and 0x46b5e3, and AI perception, planning and execution inside the original call. Read time system and allocation from the original caller. Original continuations and state transitions are replayed. Only complete ordered advancing windows and budgeted-call partitions receive credit.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/navigation-call-bodies.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/early_update_profile.py",
+        "tools/navigation_performance.py"
+      ],
+      "tests": [
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-early-update-profile.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py"
+      ],
+      "validation_dependencies": [
+        "tools/navigation_baseline.py",
+        "tools/build-rts-controls.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "EARLYUPDATE.planner-live-20261126",
+        "EARLYUPDATE.planner-controls-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Quantized engine CPU is valid in groups, while elapsed includes nested calls and observer costs.",
+        "One twelve-actor saved route and one notional allocation establish a scoped diagnostic. Matched observer-off stability, timing-mode and campaign breadth are open.",
+        "Live-native planning needs matched ordered context state, budgets, RNG and task/order effects. No measured optimization or gameplay replacement from this diagnostic."
+      ]
+    },
+    {
       "id": "HOST.navigation-baseline",
       "subsystem": "navigation",
       "kind": "native_policy",
@@ -455186,6 +455235,54 @@
       ]
     },
     {
+      "id": "EARLYUPDATE.planner-live-20261126",
+      "kind": "live_observation",
+      "scope": "Saved-battle No-CD engine execution with original navigation, held completed-Move behavior disabled and both original AI contexts measured. Active instrumented observation only.",
+      "record": "research/runtime/pre-animation-planner-20261126.json",
+      "sha256": "09722a8086e98bc9421a7ed3d1fa2777157ab3b27b847be9185b8e27a0649ff3",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "EARLYUPDATE.planner-controls-20261126",
+      "kind": "native_integration",
+      "scope": "Focused native/sanitizer, freestanding i386, guarded stage install and original-helper regressions. Original game execution is covered by the separate observation.",
+      "record": "research/runtime/pre-animation-planner-adapter-20261126.json",
+      "sha256": "007d2176b996ea4679c9d7cfe93345b00db59de5c3f3fc927b7c669237954182",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -495726,6 +495823,22 @@
       ]
     },
     {
+      "id": "navigation.early-world-update-saved-battle",
+      "level": "live_observation",
+      "scope": "Ordinary settled twelve-actor No-CD campaign save with stage v7 and coarse World queue tracing. Records accepted update, pacer entry, ordered original AI contexts and nested planner phases.",
+      "behaviors": [
+        "HOST.early-world-update-profile"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "EARLYUPDATE.planner-live-20261126"
+      ]
+    },
+    {
       "id": "navigation.pacer-budget-comparison",
       "level": "live_observation",
       "scope": "Exact twelve-actor open shuttle with bracketed input-only controls and version3 original/spread/yield arms. Measures accepted cadence, total CPU and complete accepted-update CPU outside primary pacing. Missing spans or unstable controls refuse performance credit. Recovery, higher populations and simultaneous groups are separate validation.",
@@ -498099,8 +498212,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e5065ca0a69aecdeb549a0ef22363e5f846005f930ce92af6d2de1ab42339b71.json",
-    "sha256": "e5065ca0a69aecdeb549a0ef22363e5f846005f930ce92af6d2de1ab42339b71"
+    "path": "research/runtime/coverage/source-index-4351c0e631b244614f8efc1963229c6298bf099c5d2729eb13cf2e217f1e40ad.json",
+    "sha256": "4351c0e631b244614f8efc1963229c6298bf099c5d2729eb13cf2e217f1e40ad"
   },
   "evidence_applicability": [
     {
@@ -498145,7 +498258,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bf307679171e96fb0d529b899c950030d585f11612574faa9513c31c663ce01e.json",
-    "sha256": "bf307679171e96fb0d529b899c950030d585f11612574faa9513c31c663ce01e"
+    "path": "research/runtime/coverage/evidence-dependencies-3accf89397f734938e3747364266c4a05635e2e7e6188cf0eef03f4a3b6de785.json",
+    "sha256": "3accf89397f734938e3747364266c4a05635e2e7e6188cf0eef03f4a3b6de785"
   }
 }

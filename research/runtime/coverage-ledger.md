@@ -33728,3 +33728,17 @@ eight group Moves were recorded off and seven on. Outside-pacer CPU was
 cost attribution. Reproducible army-scale throughput and recovery remain
 open. Completed Move holds remain opt-in.
 [Passage, scale and failed preparations](held-blocker-passage-scale-review-20261126.json)
+
+### Early World update and original AI timing (2026-11-26)
+
+`HOST.early-world-update-profile` adds opt-in v7 boundaries before global
+animation, around both original `0x415c40` calls and inside their planning paths.
+The ordinary 12-actor No-CD route identifies the primary planning and queue
+span as the main early cost. Across 785 complete updates it averaged 6.74 ms
+elapsed and 6.54 ms engine-thread CPU. The guarded i386 install, original-helper
+regressions and offline trace checks passed. Native campaign planning and a
+paired elapsed-time optimization comparison remain open.
+
+[Method and results](navigation-call-bodies.md#early-update-and-ai-planners-2026-11-26) ·
+[Live capture](pre-animation-planner-20261126.json) ·
+[Adapter regressions](pre-animation-planner-adapter-20261126.json)

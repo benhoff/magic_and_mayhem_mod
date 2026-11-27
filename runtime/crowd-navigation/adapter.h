@@ -264,7 +264,9 @@ static void crowd_sample(void) {
     if(!yield_seen)yield_state.watching=0;
 }
 static void crowd_tick_observe(void) {
-    u32 error=GetLastError(),start[2];int measuring=nav_perf_start(start);
+    u32 error=GetLastError(),start[2];
+    nav_perf_world_advanced();
+    int measuring=nav_perf_start(start);
     crowd_in_tick=1;crowd_sample();crowd_in_tick=0;
     if(measuring)nav_perf_record(1,start);SetLastError(error);
 }

@@ -16,7 +16,7 @@ static const struct {u32 site,resume,size;u8 bytes[6];} nav_stage_returns[]={
 };
 /* Ordinary World cleanup, the caller's follow-up, the whole-screen copy
  * and the outer message drain. Copy observations can fall before the queue. */
-static const struct {u32 site,size,opcode;u8 bytes[7];} nav_detail_sites[]={
+static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
     {0x4fd5c1,5,0xe9,{0xa0,0x0c,0x14,0x5e,0}},
     {0x46bbda,5,0xe8,{0xe8,0x51,0x30,0,0}},
     {0x46bbdf,7,0xe9,{0x83,0x3d,0xc8,0x04,0x5e,0,0x16}},
@@ -30,13 +30,34 @@ static const struct {u32 site,size,opcode;u8 bytes[7];} nav_detail_sites[]={
     {0x46eddc,5,0xe9,{0xb9,0xe8,0x7f,0x65,0}},
     {0x46ede6,5,0xe9,{0xa0,0x5b,0x48,0x6c,0}},
     {0x46ee08,5,0xe8,{0xe8,0x53,0xe8,0x11,0}},
-    {0x46edc9,5,0xe9,{0xa1,0x8d,0x52,0x6c,0}}
+    {0x46edc9,5,0xe9,{0xa1,0x8d,0x52,0x6c,0}},
+    /* Shared continuations and the two loop edges execute once per advancing
+     * update. The per-creature continuation also has a skip predecessor. */
+    {0x46b46b,6,0xe9,{0x8b,0x96,0x62,0xfd,0,0}},
+    {0x46b47c,6,0xe9,{0x39,0x9e,0x5a,0xfd,0,0}},
+    {0x46b700,6,0xe9,{0x8b,0x86,0x62,0xfd,0,0}},
+    {0x46b711,6,0xe9,{0x39,0x9e,0x5a,0xfd,0,0}},
+    {0x46b71d,5,0xe9,{0xa1,0x80,0xf1,0x6d,0}},
+    {0x46b74a,5,0xe9,{0xb9,0xfc,0xef,0x6d,0}},
+    {0x46b4a9,6,0xe9,{0x39,0x1d,0x10,0x14,0x5e,0}},
+    {0x46b5fe,6,0xe9,{0x39,0x1d,0xd0,0xee,0x6d,0}},
+    {0x46b613,5,0xe9,{0xa0,0x6c,0xc8,0x5f,0}},
+    {0x46b5be,5,0xe9,{0xa1,0xf4,0x15,0x5e,0}},
+    {0x46b5d3,5,0xe9,{0xa1,0xf4,0x15,0x5e,0}},
+    {0x46b5e8,10,0xe9,{0xf7,0x05,0x30,0x48,0x6c,0,0xff,0x01,0,0}},
+    {0x415c58,5,0xe9,{0xa1,0x4c,0x1f,0x6e,0}},
+    {0x415c68,5,0xe9,{0xa1,0x50,0x1f,0x6e,0}},
+    {0x415c78,5,0xe9,{0xa1,0x54,0x1f,0x6e,0}},
+    {0x41639d,10,0xe9,{0xc7,0x05,0x4c,0x85,0x5d,0,0x03,0,0,0}}
 };
-enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]) };
+enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
+       NAV_EARLY_DETAIL_FIRST=NAV_DETAIL_COUNT-16 };
+static u32 nav_detail_begin(void){return nav_perf_detail?0:NAV_EARLY_DETAIL_FIRST;}
+static u32 nav_detail_end(void){return nav_perf_early?NAV_DETAIL_COUNT:NAV_EARLY_DETAIL_FIRST;}
 static int nav_stage_guards(void){
     for(u32 i=0;i<4;++i)if(!same(nav_stage_sites[i].site,nav_stage_sites[i].bytes,5))return 0;
     for(u32 i=0;i<3;++i)if(!same(nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size))return 0;
-    if(nav_perf_detail)for(u32 i=0;i<NAV_DETAIL_COUNT;++i)
+    for(u32 i=nav_detail_begin();i<nav_detail_end();++i)
         if(!same(nav_detail_sites[i].site,nav_detail_sites[i].bytes,nav_detail_sites[i].size))return 0;
     return 1;
 }
@@ -81,11 +102,33 @@ NAV_STAGE(before_tooltip,22,0x46ede1,"movl $0x657fe8,%ecx\n")
 NAV_STAGE(after_tooltip,23,0x46edeb,"movb 0x6c485b,%al\n")
 NAV_STAGE(deferred_copy_drain,24,0x58d660,"")
 NAV_STAGE(between_widgets,25,0x46edce,"movl 0x6c528d,%eax\n")
+NAV_STAGE(early_service_return,27,0x46b471,"movl 0xfd62(%esi),%edx\n")
+NAV_STAGE(early_schedule_return,28,0x46b482,"cmpl %ebx,0xfd5a(%esi)\n")
+NAV_STAGE(early_commands,29,0x46b706,"movl 0xfd62(%esi),%eax\n")
+NAV_STAGE(early_commands_return,30,0x46b717,"cmpl %ebx,0xfd5a(%esi)\n")
+NAV_STAGE(early_maintenance,31,0x46b722,"movl 0x6df180,%eax\n")
+NAV_STAGE(early_maintenance_return,32,0x46b74f,"movl $0x6deffc,%ecx\n")
+NAV_STAGE(early_signal_return,33,0x46b4af,"cmpl %ebx,0x5e1410\n")
+NAV_STAGE(early_optional_work_return,34,0x46b604,"cmpl %ebx,0x6deed0\n")
+NAV_STAGE(early_input_return,35,0x46b618,"movb 0x5fc86c,%al\n")
+/* The final continuation is also reached by the full refresh path. */
+NAV_STAGE(early_ai_budget_entry,36,0x46b5c3,"movl 0x5e15f4,%eax\n")
+NAV_STAGE(early_ai_primary_return,37,0x46b5d8,"movl 0x5e15f4,%eax\n")
+NAV_STAGE(early_ai_pair_return,38,0x46b5f2,"testl $0x1ff,0x6c4830\n")
+NAV_STAGE(ai_before_danger,39,0x415c5d,"movl 0x6e1f4c,%eax\n")
+NAV_STAGE(ai_after_danger,40,0x415c6d,"movl 0x6e1f50,%eax\n")
+NAV_STAGE(ai_after_perception,41,0x415c7d,"movl 0x6e1f54,%eax\n")
+NAV_STAGE(ai_execution,42,0x4163a7,"movl $3,0x5d854c\n")
 static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_cleanup_done,nav_entry_scene_done,nav_entry_scene_followup_done,
     nav_entry_screen_copy,nav_entry_screen_copy_done,nav_entry_messages_drained,
     nav_entry_post_dc,nav_entry_post_ui_group,nav_entry_before_unconditional_ui,
     nav_entry_after_unconditional_ui,nav_entry_before_tooltip,nav_entry_after_tooltip,
-    nav_entry_deferred_copy_drain,nav_entry_between_widgets
+    nav_entry_deferred_copy_drain,nav_entry_between_widgets,
+    nav_entry_early_service_return,nav_entry_early_schedule_return,nav_entry_early_commands,
+    nav_entry_early_commands_return,nav_entry_early_maintenance,nav_entry_early_maintenance_return,
+    nav_entry_early_signal_return,nav_entry_early_optional_work_return,nav_entry_early_input_return,
+    nav_entry_early_ai_budget_entry,nav_entry_early_ai_primary_return,nav_entry_early_ai_pair_return,
+    nav_entry_ai_before_danger,nav_entry_ai_after_danger,nav_entry_ai_after_perception,nav_entry_ai_execution
 };
 #undef NAV_STAGE
