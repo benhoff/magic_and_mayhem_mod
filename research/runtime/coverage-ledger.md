@@ -34044,3 +34044,43 @@ capture measured 10.23 to 8.95 ms mean ACK time. The default-path opening
 World matched the retained draw payloads and caller state. Independent
 native CPU and software OpenGL replay matched every output word.
 [Method and evidence](world-reply-wake.md#native-ingestion-before-the-acknowledgement-2026-11-27)
+
+### Ordinary Move at the original search entry
+
+`NP.live-ordinary-search-comparison` pairs four initialized No-CD searches
+with accepted player orders for Crocodile slot 5. All returned to `0x5131b8`
+after the call at `0x5131b3` with receiver `0x6c4bd0`, argument 1 and an
+entry budget of 53. A guarded entry, stop and return record binds the
+same thread, stack, World, actor generation, submission and order. The
+fixed-budget wrapper at `0x512800` is admitted by the observer and remains
+unobserved in this session. The addresses use the existing `MV.search`
+mapping and [ordinary wrapper assembly](decompiled/nocd/assembly/route_request.asm).
+
+| Accepted goal | Original first initialized call | Native tile replay |
+| --- | --- | --- |
+| (63, 30, 1) | Reached in 7 expansions | Reached in 34 frontier entries |
+| (64, 35, 11) | Exhausted 53 expansions at the start cell | Graph exhausted after 77 frontier entries |
+| (67, 32, 3) | Exhausted 53 expansions with a three-step prefix | Graph exhausted after 77 frontier entries |
+| (63, 36, 10) | Exhausted 53 expansions with a four-step prefix | Graph exhausted after 78 frontier entries |
+
+The reached paths share four cells after the first step. The original chose
+`(66,33,2)` first and the native tile planner chose `(66,34,2)` first. The
+recovered search matched the original stop, budget debit, best cell, exit flag,
+and all 524 returned route bytes in four of four calls. Release and sanitized
+replays agreed. The first call records a later initialized search within the
+same accepted order, after the actor had already moved.
+
+The original and native counters measure different work. Each of the three
+original budget stops may continue in a later call. A native graph exhaustion
+describes the recorded World and conservative ground policy. Apply and consume
+the recovered route under guarded actor and World identity in a subsequent
+milestone. The current evidence covers completed original search packets in an
+owned campaign and leaves the separate combat trace unfinished.
+
+[Source-bound comparison and controls](ordinary-search-comparison-20261127-paired.json) ·
+[Final private acquisition](ordinary-search-private03-20261127.json).
+
+The combined source check reused the captured original inputs and reproduced
+both replay outputs after the World acknowledgement integration. The verified
+search and RTS input sources retain their tested hashes.
+[Combined replay](ordinary-search-combined-recheck-20261127.json).

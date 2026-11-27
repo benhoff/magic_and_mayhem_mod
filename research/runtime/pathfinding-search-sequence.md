@@ -116,3 +116,9 @@ exhaust their original budget, and compare a sequence through both contexts.
 Use separate idle, move and attack captures to establish caller roles. Arbitrary
 mid-search import still requires decoding engine priority/node trees and heap
 ownership; the sequential approach deliberately does not restore raw pointers.
+
+The [ordinary Move comparison](coverage-ledger.md#ordinary-move-at-the-original-search-entry)
+now validates four initialized live calls through the cached receiver against
+the recovered search on the same captured World. It fixes the live caller
+at `0x5131b3` for that encounter. The original fixed-budget receiver and an
+original continuation after budget exhaustion remain separate milestones.

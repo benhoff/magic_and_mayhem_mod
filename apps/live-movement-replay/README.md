@@ -61,3 +61,32 @@ continues to execute its own routes. A one-slice `pending` result is an
 incomplete diagnostic. Capture is capped at eight snapshots and 32 MiB
 of payload. Sampling overhead and the original lower search caller at
 `0x54b800` are outside this measurement.
+
+## Compare the original search call
+
+In the same owned session, set `MNM_ORDINARY_SEARCH=1` with the accepted Move
+shadow enabled. The private capture harness exposes `--ordinary-search`.
+This selects the three common search probes and requires exclusive ownership
+of those sites. The launcher assigns the `ordinary-search.bin` output.
+
+```sh
+python3 tools/compare-ordinary-search.py OWNED_SESSION/ordinary-search.bin \
+  OWNED_SESSION/combat-live.bin BUILD/mnm-live-movement-replay \
+  --recovered BUILD/pathfinding/route-replay
+```
+
+Each completed record associates the selected player's accepted Move with the
+original `0x54b800` entry, termination point, and return. It contains the actual
+entry World and search budget, original stop and best cell, and all 524 bytes of
+returned route scratch. The observer admits initialized calls with a requested
+goal matching the accepted destination. It admits the return PCs `0x5131b8` and
+`0x512852`, and caps capture at four complete calls. The private live comparison
+observed the cached `0x5131b8` return.
+
+The tile planner uses the captured actor, terrain, occupancy, and endpoint
+with its conservative ground policy. The optional recovered replay uses the
+original request arguments and budget. The report shows the original budget
+debit, native frontier counts, path steps, and recovered route scratch
+agreement. These counters describe search work. Stopwatch and frame cadence
+measurements require a separate run. A budget-exhausted original prefix
+describes that call's partial progress.
