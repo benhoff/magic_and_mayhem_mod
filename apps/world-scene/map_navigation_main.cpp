@@ -1,6 +1,7 @@
 #include "map_navigation.hpp"
 #include "creature_profile.hpp"
 #include "frozen_navigation.hpp"
+#include "frozen_regional_routing.hpp"
 #include "persistence/snapshot.hpp"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -17,7 +18,11 @@ QString hash(const mnm::assets::Bytes& b){return QString::fromLatin1(QCryptograp
 }
 int main(int argc,char** argv)try{
     QCoreApplication app(argc,argv);
-    if(argc!=9 && argc!=10 && argc!=17)throw std::invalid_argument("Usage: mnm-map-navigation ROOT MAP REALM X Y WIDTH HEIGHT NEW_OUTPUT_PREFIX [CREATURE_TYPE [SX SY SZ TX TY TZ TICKS]]");
+    const bool nativeRouting=argc>1 && std::string_view(argv[1])=="--native-routing";
+    if(nativeRouting) {++argv;--argc;}
+    if(nativeRouting?(argc!=13 && argc!=17):(argc!=9 && argc!=10 && argc!=17))
+        throw std::invalid_argument("Usage: mnm-map-navigation-export [--native-routing] ROOT MAP REALM X Y WIDTH HEIGHT NEW_OUTPUT_PREFIX [10 [SX SY SZ [TX TY TZ TICKS]]]. Native routing requires a configured start.");
+
     auto configured=mnm::assets::AssetStore::create(argv[1]);
     if(auto* e=std::get_if<mnm::assets::Error>(&configured))throw std::runtime_error(e->detail);
     auto store=std::get<mnm::assets::AssetStore>(std::move(configured));
@@ -57,16 +62,20 @@ int main(int argc,char** argv)try{
     if(movementAnimation){report["policy"]="ordinary terrain projection; sealed crop; configured ground Redcap";report["creature_profile"]=configuredProfile;}
     const auto prefix=QString::fromUtf8(argv[8]);
     std::optional<mnm::game::State> checkpoint;
-    if(argc==17){
+    if(argc==17 || nativeRouting){
         std::vector<std::byte> frozen(result.frozen.size());std::memcpy(frozen.data(),result.frozen.data(),result.frozen.size());
-        auto navigation=mnm::sandbox::loadFrozenNavigationBytes(frozen,movementAnimation);
-        mnm::game::World world(8);auto state=world.state();state.map=std::filesystem::absolute((prefix+".frozen").toStdString()).lexically_normal().string();state.navigation=navigation->binding();state.animation=movementAnimation;world.restore(std::move(state));
-        mnm::game::MovementSession session(std::move(world),navigation);
-        mnm::game::Entity e;e.type=navigation->creatureType();e.x=int(number(10));e.y=int(number(11));e.z=int(number(12));
-        const auto handle=session.spawn(e,true,true,true);session.move(handle,{int(number(13)),int(number(14)),int(number(15))});
-        const auto ticks=number(16);if(ticks>10000)throw std::invalid_argument("Configured preview tick limit");
+        auto routing=nativeRouting?mnm::sandbox::bindFrozenRegionalRouting(frozen,movementAnimation):
+            mnm::sandbox::FrozenRegionalBinding{mnm::sandbox::loadFrozenNavigationBytes(frozen,movementAnimation),{}};
+        mnm::game::World world(8);auto state=world.state();state.map=std::filesystem::absolute((prefix+".frozen").toStdString()).lexically_normal().string();state.navigation=routing.navigation->binding();state.animation=movementAnimation;world.restore(std::move(state));
+        mnm::game::MovementSession session(std::move(world),routing.navigation,std::move(routing.planner));
+        const mnm::game::Point from{int(number(10)),int(number(11)),int(number(12))};
+        mnm::game::Entity actor;actor.type=routing.navigation->creatureType();actor.x=from.x;actor.y=from.y;actor.z=from.z;
+        const auto handle=nativeRouting?session.spawnCreature(from):session.spawn(actor,true,true,true);
+        if(argc==17) session.move(handle,{int(number(13)),int(number(14)),int(number(15))});
+        const auto ticks=argc==17?number(16):0;if(ticks>10000)throw std::invalid_argument("Configured preview tick limit");
         for(unsigned i=0;i<ticks;++i)session.step();
         checkpoint=session.world().state();
+        if(nativeRouting) report["native_routing"]=true;
         report["checkpoint"] = prefix+".mnms";report["checkpoint_ticks"]=int(ticks);
     }
     writeNew(prefix+".frozen",result.frozen);writeNew(prefix+".geometry",payload);

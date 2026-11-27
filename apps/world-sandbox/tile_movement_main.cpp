@@ -4,7 +4,6 @@
 #include "persistence/snapshot.hpp"
 
 #include <charconv>
-#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -22,27 +21,12 @@ int number(std::string_view text) {
 
 Point position(char** words) {return {number(words[0]),number(words[1]),number(words[2])};}
 
-struct Routing {
-    std::shared_ptr<const Navigation> navigation;
-    std::shared_ptr<const MovementPlanner> planner;
-};
-
-Routing load(const std::string& path,bool regional) {
+mnm::sandbox::FrozenRegionalBinding load(const std::string& path,bool regional) {
     if(!regional) return {mnm::sandbox::loadFrozenNavigation(path,{},true,true),makeTileMovementPlanner()};
-    if(path.find('\0')!=std::string::npos) throw std::invalid_argument("map path contains NUL");
-    std::ifstream input(path,std::ios::binary|std::ios::ate);
-    if(!input) throw std::runtime_error("cannot open frozen movement map");
-    const auto size=input.tellg();
-    if(size<92 || size>64*1024*1024) throw std::invalid_argument("invalid frozen map size");
-    input.seekg(0);
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
-    input.read(reinterpret_cast<char*>(bytes.data()),size);
-    if(!input) throw std::runtime_error("cannot read frozen movement map");
-    return {mnm::sandbox::loadFrozenNavigationBytes(bytes,{},true,true),
-        makeTileMovementPlanner(std::make_shared<mnm::sandbox::FrozenRegionalRouting>(bytes))};
+    return mnm::sandbox::bindFrozenRegionalRouting(mnm::sandbox::readFrozenNavigationBytes(path));
 }
 
-MovementSession session(State saved,const Routing& routing) {
+MovementSession session(State saved,const mnm::sandbox::FrozenRegionalBinding& routing) {
     World world(0);
     world.restore(std::move(saved));
     return MovementSession(std::move(world),routing.navigation,routing.planner);

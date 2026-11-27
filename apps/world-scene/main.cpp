@@ -48,6 +48,7 @@ int main(int argc,char** argv) try {
     p.addOption({"realm","Diagnostic terrain realm","path","Realms/Celtic/Forest"});
     p.addOption({"sprite","Explicit creature SPR paired with checkpoint ANI","path","Creatures/RedCap.spr"});
     p.addOption({"definition","Explicit diagnostic TTD body ID","id","5"});
+    p.addOption({"native-routing","Use the native regional and tile planner for an animated movement checkpoint"});
     p.addOption({"terrain-map","Local ordinary MAP geometry payload matching frozen navigation","file"});
     p.addOption({"region","Frozen grid x,y,standing-layer,width,height (width/height 1..8)","fields","0,0,1,8,4"});
     p.addOption({"view","Diagnostic orientation 0..3","index","0"});
@@ -60,7 +61,7 @@ int main(int argc,char** argv) try {
 #endif
     p.process(app);
     if(!p.isSet("checkpoint") || !p.isSet("root")) throw std::invalid_argument("Specify --checkpoint and --root");
-    auto owner=mnm::scene::SceneSession::load(p.value("checkpoint").toStdString());
+    auto owner=mnm::scene::SceneSession::load(p.value("checkpoint").toStdString(),p.isSet("native-routing"));
     auto& session=owner->simulation();
     const auto* navigation=&owner->navigation();
     const auto geometryFingerprint=owner->geometryFingerprint();
@@ -156,11 +157,11 @@ int main(int argc,char** argv) try {
     auto* actions=new QHBoxLayout;layout->addLayout(actions);
     auto* playbackControls=new mnm::scene::PlaybackControls;auto* save=new QPushButton("Save checkpoint");save->setObjectName("saveCheckpoint");actions->addWidget(playbackControls);actions->addWidget(save);
 #ifdef MNM_SCENE_WINDOW_TEST
-    std::function<void()> afterTick;
+    std::function<void(const mnm::game::TickReport&)> afterTick;
 #endif
     auto& playback=owner->playback();
 #ifdef MNM_SCENE_WINDOW_TEST
-    owner->afterTick=[&] {if(afterTick) afterTick();};
+    owner->afterTick=[&](const auto& report) {if(afterTick) afterTick(report);};
 #endif
 #ifdef MNM_SCENE_WINDOW_TEST
     std::shared_ptr<QObject> testDriver;

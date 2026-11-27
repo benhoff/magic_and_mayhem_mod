@@ -18,11 +18,12 @@ class SceneSession final {
     void release() noexcept;
 public:
     SceneSession(game::State,std::shared_ptr<const game::Navigation>,
-                 std::function<std::uint64_t()> now={},std::optional<std::uint64_t> geometryFingerprint={});
+                 std::function<std::uint64_t()> now={},std::optional<std::uint64_t> geometryFingerprint={},
+                 std::shared_ptr<const game::MovementPlanner> planner={});
     ~SceneSession();
     SceneSession(const SceneSession&)=delete;
     SceneSession& operator=(const SceneSession&)=delete;
-    static std::unique_ptr<SceneSession> load(const std::filesystem::path&);
+    static std::unique_ptr<SceneSession> load(const std::filesystem::path&,bool nativeRouting=false);
     bool active() const {return simulation_ && !closing_;}
     game::MovementSession& simulation();
     const game::MovementSession& simulation() const;
@@ -33,6 +34,6 @@ public:
     // Idempotent terminal close. An in-flight simulation step finishes before
     // releasing its storage; all further tick admission is already retired.
     void close() noexcept;
-    std::function<void()> afterTick;
+    std::function<void(const game::TickReport&)> afterTick;
 };
 }
