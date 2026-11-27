@@ -570,3 +570,71 @@ initialization. The successful diagnostic moved the terrain marker from
 the shared callee to its four original camera call sites.
 [First launch](post-queue-profile-refusal-20261127.json) ·
 [Warmed prefix inputs](post-queue-profile-prefix-20261127.json).
+
+### Shared main-surface Unlock
+
+The scene cleanup call at `0x4fd5a7` and the minimap call at `0x555ded`
+both reached the same 800×600 RGB565 surface object through
+`MnmDraw.dll+0x16040` (`live_ns_unlock`). A symbolized rebuild matched the
+staged provider byte-for-byte. The original code and both calls stayed in
+place. The holds-on 18-creature route advanced 1,003 times in 62.36 seconds
+and contributed 251 complete wrapper samples at each site.
+
+| Stage | Scene cleanup | Minimap |
+| --- | ---: | ---: |
+| Full wrapper mean engine CPU | 2.07 ms | 2.19 ms |
+| Native provider and borrow release, median elapsed | 0.045 ms | 0.034 ms |
+| Native provider and borrow release, mean elapsed | 0.210 ms | 0.262 ms |
+| Snapshot copy, median elapsed | 0.218 ms | 0.219 ms |
+| Dirty-mask preparation, median elapsed | 0.495 ms | 0.509 ms |
+| Dirty-region scan, median elapsed | 0.258 ms | 0.277 ms |
+| Full command session mean engine CPU | 1.27 ms | 1.71 ms |
+| Pixels within emitted regions per call | 600 | 13,999 |
+
+Engine CPU was sampled with a quantized thread clock. The native provider
+span recorded no CPU increment in this window. The elapsed measurements
+include descheduling and clock overhead. The mask scan and command
+publication are inside the command session.
+
+The existing bridge expands a 120,000-byte private bitmap into 960,000
+byte flags per sparse update. The prototype copies the packed bitmap,
+reads the two dirty bits for each RGB565 pixel and keeps the existing
+rectangle planner and wire format. It also copies each packed RGB565
+color row in one operation. On eight captured surface inputs the bitmap
+route produced the same ordered regions and dirty pixel flags. It
+matched the baseline on another 5,187 synthetic layouts and masks.
+The independent row-copy test checked every emitted color and flag
+byte on those captured regions and a synthetic odd-width payload.
+
+| Isolated PE32 test under Wine/FEX | Scene cleanup | Minimap |
+| --- | ---: | ---: |
+| Mask preparation and scan, existing → packed | 0.378 → 0.220 ms | 0.385 → 0.253 ms |
+| Payload packing, existing → row copy | 0.0045 → 0.0015 ms | 0.123 → 0.018 ms |
+
+Each entry is the median of per-fixture median times over ten paired
+rounds. Seven captured inputs had pending writes and one had no
+changes. The isolated benchmarks exclude surface ownership, publication
+and queue waits. Their results establish the local savings on matching
+inputs.
+
+The live comparison alternated both paths in four-invocation blocks
+within the same warm replay. The 62.22-second window advanced 1,128
+times and captured 141 samples per caller and path. Both paths passed
+the same recorded surface scopes and emitted region counts and areas
+with the same distributions.
+
+| Live combined prototype | Scene cleanup | Minimap |
+| --- | ---: | ---: |
+| Full mean engine CPU, existing → prototype | 2.27 → 0.99 ms | 2.13 → 1.70 ms |
+| Full median elapsed, existing → prototype | 2.14 → 1.64 ms | 2.41 → 1.54 ms |
+| Mask preparation median elapsed, existing → packed | 0.329 → 0.029 ms | 0.265 → 0.028 ms |
+
+The two sampled calls saved 1.70 ms in summed mean engine CPU. These timings
+apply to the instrumented, interleaved replay on ARM64/FEX. The experiment
+measured the two callbacks and did not measure an all-prototype frame rate.
+The saved fixtures cover the observed dirty input domains. The run used the
+diagnostic window-close path, so the retained World report records terminal
+cancellation after all accepted work returned. Production adoption needs a
+versioned packed lease contract and the supported rendering and shutdown
+controls.
+[Timing, samples, build identities and prototypes](main-surface-unlock-20261127.json).

@@ -34552,3 +34552,16 @@ bounded continuation. The accepted Attack survived failed searches at Worlds
 budget was exhausted. The i386 forwarding and installer controls passed on
 this combined tree. [Campaign witness](combat-attack-recovery-checksum-witness-20261127.json) ·
 [Combined controls](combat-attack-recovery-checksum-controls-20261127.json)
+
+
+
+### Shared main-surface Unlock (2026-11-27)
+
+Both post-queue callers reached `live_ns_unlock` on the same 800×600
+RGB565 surface. The command session accounted for most sampled engine
+CPU inside the wrapper. An interleaved private replay of the packed dirty
+bitmap and row-copy prototype reduced the two wrappers' summed mean
+engine CPU from 4.40 to 2.70 ms. Same-input controls matched rectangle
+order, per-pixel dirty flags and packed payloads in their respective
+tests. Production contract and broader rendering checks remain pending.
+[Scoped evidence and timings](navigation-performance.md#shared-main-surface-unlock).

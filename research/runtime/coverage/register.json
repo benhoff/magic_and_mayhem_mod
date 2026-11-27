@@ -197461,7 +197461,8 @@
         "CROWD.busy-battle-attribution-20261127",
         "CROWD.busy-battle-temple-18-20261127",
         "CROWD.busy-battle-temple-retry-20261127",
-        "CROWD.detail-post-queue-profile-20261127"
+        "CROWD.detail-post-queue-profile-20261127",
+        "CROWD.main-surface-unlock-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -466704,6 +466705,48 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.main-surface-unlock-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/main-surface-unlock-20261127.json",
+      "sha256": "76bfd9be65bc798fdd7f7a2d7656c367791221bbbb9bca7910c25a3e5f2bcc9c",
+      "scope": "Exact native provider and command-session timing for both shared main-surface Unlock callers; bounded same-input and within-replay private optimization checks. No release change or whole-frame qualification.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/provider_symbol",
+          "equals": "live_ns_unlock"
+        },
+        {
+          "pointer": "/measurements/measurement/minimum_endpoint_population",
+          "equals": 18
+        },
+        {
+          "pointer": "/measurements/sampled_unlocks/scene_cleanup/samples",
+          "equals": 251
+        },
+        {
+          "pointer": "/measurements/sampled_unlocks/minimap/samples",
+          "equals": 251
+        },
+        {
+          "pointer": "/benchmark/bitmap/cases/8/independent_geometry_checks",
+          "equals": 5187
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -507303,7 +507346,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6686f4ef0d9bf206654f6f21025cee7f8b528152bcab2c8b3d027715aa21b33a.json",
-    "sha256": "6686f4ef0d9bf206654f6f21025cee7f8b528152bcab2c8b3d027715aa21b33a"
+    "path": "research/runtime/coverage/evidence-dependencies-95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502.json",
+    "sha256": "95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502"
   }
 }
