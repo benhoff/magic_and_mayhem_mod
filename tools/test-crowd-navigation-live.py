@@ -181,6 +181,8 @@ def main():
                    help='Require guarded PE32 hostile-memory cache-miss grouping')
     p.add_argument('--hostile-features', action='store_true',
                    help='Require the guarded PE32 feature prefix in the hostile candidate detour')
+    p.add_argument('--hostile-winner-save', action='store_true',
+                   help='Require a guarded native kind 6 winner save')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -265,12 +267,14 @@ def main():
     if a.enemy_task_selection and (a.controls_mode != '1' or a.profile or a.profile_stages
                                    or a.profile_control or a.profile_stage_window):
         p.error('Enemy task selection requires full controls and no navigation profile')
-    hostile_observation = a.hostile_candidate or a.hostile_preparation or a.hostile_grouping
+    hostile_observation = (a.hostile_candidate or a.hostile_preparation or
+                           a.hostile_grouping or a.hostile_winner_save)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
-    if (a.hostile_preparation or a.hostile_grouping or a.hostile_features) and a.production_cadence:
-        p.error('Hostile preparation, grouping and features use the saved battle observation controller')
+    if (a.hostile_preparation or a.hostile_grouping or a.hostile_features or
+            a.hostile_winner_save) and a.production_cadence:
+        p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses full controls and a saved route without profiling')
@@ -368,6 +372,14 @@ def main():
         selector_claims.append(dict(
             behavior=features['id'],
             contract_sha256=behavior_contract(features, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.hostile_winner_save:
+        save = next(b for b in register['behaviors'] if b['id'] == 'AI.live-hostile-winner-save')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.hostile-winner-save-griffin')
+        paths.update(required_sources(save) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=save['id'],
+            contract_sha256=behavior_contract(save, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -562,6 +574,9 @@ def main():
         activation['MNM_HOSTILE_FEATURES'] = str(int(a.hostile_features))
         if a.hostile_features:
             activation['MNM_HOSTILE_FEATURES_OBSERVE'] = '1'
+        activation['MNM_HOSTILE_WINNER_SAVE'] = str(int(a.hostile_winner_save))
+        if a.hostile_winner_save:
+            activation['MNM_HOSTILE_WINNER_SAVE_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -777,6 +792,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-grouping.bin',20,b'MNMATG01'))
                     if a.hostile_features:
                         expected.append(('hostile-features.bin',24,b'MNMATF02'))
+                    if a.hostile_winner_save:
+                        expected.append(('hostile-winner-save.bin',24,b'MNMATW01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -899,6 +916,18 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not witness native hostile feature generation')
             except (OSError, ValueError) as e:
                 report['hostile_features_error'] = str(e)
+        if a.hostile_winner_save:
+            try:
+                raw = (session / 'hostile-winner-save.bin').read_bytes() if session else b''
+                if len(raw) != 24 or raw[:8] != b'MNMATW01':
+                    raise ValueError('Missing or truncated hostile winner-save result')
+                allocated, reused, forwarded, failures = struct.unpack_from('<4I', raw, 8)
+                report['hostile_winner_save'] = dict(allocated=allocated, reused=reused,
+                                                    forwarded=forwarded, allocation_failures=failures)
+                if not (allocated or reused) or failures:
+                    raise ValueError('The battle did not witness a successful native winner save')
+            except (OSError, ValueError) as e:
+                report['hostile_winner_save_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -913,7 +942,7 @@ raise SystemExit(owned.main())
                 report.get('normal_close_request', {}).get('requested') is True and
                 not any(report.get(key) for key in ('error', 'hostile_candidate_error',
                     'hostile_preparation_error', 'hostile_grouping_error', 'hostile_features_error',
-                    'hostile_observation_error')))
+                    'hostile_winner_save_error', 'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1084,7 +1113,9 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'hostile-grouping.bin')
             if a.hostile_features:
                 inputs.append(session / 'hostile-features.bin')
-            if a.hostile_grouping or a.hostile_features:
+            if a.hostile_winner_save:
+                inputs.append(session / 'hostile-winner-save.bin')
+            if a.hostile_grouping or a.hostile_features or a.hostile_winner_save:
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())

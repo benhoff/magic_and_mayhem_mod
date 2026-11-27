@@ -34844,3 +34844,20 @@ The Crocodile kept its Attack through three failed searches ten World updates ap
 A live wait followed by a verified approach and damage on the same order
 remains open. The campaign checks cover this one saved encounter.
 [Combined campaign](combat-capacity-wait-combined-repeat-campaign-witness-20261127.json)
+
+### Opt-in PE32 kind 6 winner save
+
+The kind 6 vtable slot checks the original `0x4261b0` callback. Admitted
+count-mode hostile singleton calls copy the three winner fields and 72
+feature words and use the engine heap for exact-size growth. The old
+capacity is reused when sufficient. On null allocation, the released
+vector fields are cleared.
+
+The isolated i386 comparison matched 4,096 calls, including 1,024
+allocations, 1,024 reuses and 2,048 original fallbacks. Three native
+failure controls covered null heap returns.
+The saved Griffin battle recorded 2 native winner saves that allocated a
+buffer, 7 that reused one, and 0 forwarded calls. The game advanced 575
+World updates and shut down normally.
+Broader campaign equivalence and timing remain open.
+[Implementation and evidence](hostile-winner-save-pe32.md)

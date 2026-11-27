@@ -165,6 +165,7 @@ static int viewport(u32 x,u32 y) {
 #include "owner_task_hook.h"
 #include "hostile_candidate_hook.h"
 #include "hostile_preparation.h"
+#include "hostile_winner_save.h"
 #include "hostile_memory_grouping.h"
 static int clicked_actor(u32 x,u32 y,u32* slot) {
     u8* camera=(void*)0x689930;
@@ -386,6 +387,7 @@ static int install(void) {
     hostile_candidate_configure();
     hostile_features_configure();
     hostile_preparation_configure();
+    hostile_winner_configure();
     hostile_grouping_configure();
     const struct {u32 at;u8 bytes[8];u32 size;} guards[]={
         {0x46c070,{0x83,0xec,0x14,0x53,0x55,0x56,0x8b,0x74},8},
@@ -421,9 +423,9 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    enum { base_sites = 18 };
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585,OWNER_TASK_CALL,HOSTILE_CANDIDATE_SITE,HOSTILE_PREPARATION_SLOT,HOSTILE_GROUPING_SITE},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5,5,5,4,sizeof(hostile_grouping_bytes)};
-    u32 old[base_sites+NAV_DETAIL_COUNT],restore,total=base_sites,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled,owner_task_enabled,hostile_candidate_enabled,hostile_preparation_enabled,hostile_grouping_enabled};
+    enum { base_sites = 19 };
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585,OWNER_TASK_CALL,HOSTILE_CANDIDATE_SITE,HOSTILE_PREPARATION_SLOT,HOSTILE_GROUPING_SITE,HOSTILE_WINNER_SLOT},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5,5,5,4,sizeof(hostile_grouping_bytes),4};
+    u32 old[base_sites+NAV_DETAIL_COUNT],restore,total=base_sites,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled,owner_task_enabled,hostile_candidate_enabled,hostile_preparation_enabled,hostile_grouping_enabled,hostile_winner_enabled};
     const u32 detail_begin=nav_detail_begin(),detail_end=nav_detail_end();
     total+=detail_end-detail_begin;
     for(u32 i=0;i<total;++i){
@@ -449,6 +451,8 @@ static int install(void) {
         *(u8*)HOSTILE_CANDIDATE_SITE=0xe9;
         put((void*)(HOSTILE_CANDIDATE_SITE+1),(u32)&hostile_candidate_entry-HOSTILE_CANDIDATE_SITE-5);
     }
+    if(hostile_winner_enabled)
+        put((void*)HOSTILE_WINNER_SLOT,(u32)&hostile_winner_entry);
     if(hostile_preparation_enabled)
         put((void*)HOSTILE_PREPARATION_SLOT,(u32)&hostile_preparation_entry);
     if(hostile_grouping_enabled){
@@ -482,6 +486,8 @@ static int install(void) {
             copy((void*)HOSTILE_GROUPING_SITE,hostile_grouping_bytes,sizeof(hostile_grouping_bytes));
             FlushInstructionCache(GetCurrentProcess(),(void*)HOSTILE_GROUPING_SITE,sizeof(hostile_grouping_bytes));
         }
+        if(hostile_winner_enabled)
+            put((void*)HOSTILE_WINNER_SLOT,HOSTILE_WINNER_ORIGINAL);
         if(hostile_preparation_enabled)
             put((void*)HOSTILE_PREPARATION_SLOT,HOSTILE_PREPARATION_ORIGINAL);
         if(owner_task_enabled){
@@ -564,6 +570,6 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();}
+    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

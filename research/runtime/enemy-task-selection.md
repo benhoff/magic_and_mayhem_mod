@@ -12,6 +12,8 @@ adapter checks the original call bytes and admits a living hostile singleton
 source, the verified x87 control state and the zero-bias taskless call contract.
 It uses the original game's evaluator preparation, candidate generation, source
 traversal, RNG and winner save callbacks on the same engine thread.
+`MNM_HOSTILE_WINNER_SAVE=1` enables the guarded
+[kind 6 save callback](hostile-winner-save-pe32.md) in the same vtable.
 
 The original selector mapping is recorded under `AI.owner-task-selection`.
 The live adapter uses that recovered selector boundary.

@@ -203374,7 +203374,8 @@
         "AIHP.isolated-preparation",
         "AIHP.griffin-preparation-live",
         "AIHG.griffin-cache-miss",
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ],
       "status": {
         "understanding": "scoped",
@@ -203420,7 +203421,8 @@
       "evidence": [
         "AIHG.isolated-cache-miss",
         "AIHG.griffin-cache-miss",
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ],
       "status": {
         "understanding": "scoped",
@@ -203465,7 +203467,8 @@
       ],
       "evidence": [
         "AIHF.isolated-prefix",
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ],
       "status": {
         "understanding": "scoped",
@@ -203531,6 +203534,53 @@
       "remaining_gaps": [
         "A capacity wait and a later successful approach with attributed damage have not been linked for the same actor and order in the original campaign.",
         "Capacity requires a live peer reservation and an independently certified standing and route candidate. Physically occupied endpoints that fail standing, waiting-area movement, passage scheduling and cross-order contention remain separate."
+      ]
+    },
+    {
+      "id": "AI.live-hostile-winner-save",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded PE32 kind 6 winner save",
+      "scope": "Opt-in No-CD vtable slot 0x5c5978 for original 0x4261b0 (AI.owner-task6-generated-feature-ownership). Admit count-mode living hostile singleton sources and disjoint task-owned vectors with exactly 72 candidate features. Copy target root, risk, duration and features while preserving original successful allocation and reuse. Calls outside admission forward before task writes. A null allocation clears the released saved vector.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-winner-save-pe32.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/hostile_winner_save.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-winner-save-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/crowd-navigation/adapter.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIHW.isolated-save-slot",
+        "AIHW.griffin-save-slot"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Active-task installation and retirement remain engine services. Campaign-wide equivalence and performance remain open."
       ]
     }
   ],
@@ -468391,6 +468441,118 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIHW.isolated-save-slot",
+      "record": "research/runtime/hostile-winner-save-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "4537756d9484edb9ce4b83d1e23c4721e7fe34c335a6fe082fa8bfce0611b125",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Original and native vtable dispatch match full packed state and the allocator sequence for 4,096 paired calls. Three separate native null-allocation controls clear the saved vector.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/allocated",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/reused",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 2048
+        },
+        {
+          "pointer": "/comparison/allocation_failure_controls",
+          "equals": 3
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHW.griffin-save-slot",
+      "record": "research/runtime/hostile-winner-save-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "8cc01acad60cf7fca08ae625bbb4653c8432c41858f7c6570eb79d38a43d9e15",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The saved Griffin battle recorded 2 native winner saves that allocated a buffer, 7 that reused one, and 0 forwarded calls. The game advanced 575 World updates and shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 575
+        },
+        {
+          "pointer": "/hostile_winner_save/allocated",
+          "equals": 2
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_winner_save/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_winner_save/allocation_failures",
+          "equals": 0
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -507295,7 +507457,8 @@
       "evidence": [
         "AIHP.griffin-preparation-live",
         "AIHG.griffin-cache-miss",
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ]
     },
     {
@@ -507311,7 +507474,8 @@
       ],
       "evidence": [
         "AIHG.griffin-cache-miss",
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ]
     },
     {
@@ -507358,7 +507522,8 @@
         "tools/navigation-scale-controller.py"
       ],
       "evidence": [
-        "AIHF.griffin-prefix"
+        "AIHF.griffin-prefix",
+        "AIHW.griffin-save-slot"
       ]
     },
     {
@@ -507396,6 +507561,21 @@
       "evidence": [
         "CW01.campaign-capacity-matched-20261127",
         "CW01.campaign-capacity-combined-repeat-20261127"
+      ]
+    },
+    {
+      "id": "ai.hostile-winner-save-griffin",
+      "scope": "Private No-CD saved Griffin battle. Observe successful guarded kind 6 winner saves over at least 100 advancing World updates with normal shutdown.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-winner-save"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHW.griffin-save-slot"
       ]
     }
   ],
@@ -509224,8 +509404,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de.json",
-    "sha256": "2f7ee043c8f4c0965802be186669670d3df366c45a52afedec40695bbbe135de"
+    "path": "research/runtime/coverage/source-index-7865ed217c38f1a4039334b911361b7fb2fafd439cb034d0eff2176c3a49131c.json",
+    "sha256": "7865ed217c38f1a4039334b911361b7fb2fafd439cb034d0eff2176c3a49131c"
   },
   "evidence_applicability": [
     {
@@ -509270,7 +509450,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5.json",
-    "sha256": "d38c55da139788828ce91da0e6a6b37adeccd94b58ab705c5090197e3dbeb0f5"
+    "path": "research/runtime/coverage/evidence-dependencies-9fb0fac4039dd3e628145ad72d42a152fa3da4dde087ed6203ddb61bdf887363.json",
+    "sha256": "9fb0fac4039dd3e628145ad72d42a152fa3da4dde087ed6203ddb61bdf887363"
   }
 }

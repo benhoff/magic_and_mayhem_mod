@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'winner-save': ('AI.live-hostile-winner-save',
+                     'Isolated i386 kind 6 winner-save vtable comparison with a supplied allocator'),
     'features': ('AI.live-hostile-features',
                  'Isolated i386 comparison of the 67-feature prefix with original iterator, allocation, danger, mana and income helpers and a supplied spell-wait endpoint'),
     'candidate': ('AI.live-hostile-candidate',
@@ -43,8 +45,10 @@ def main():
                         help='Compare the kind 6 hostile cache-miss grouping detour')
     choice.add_argument('--features', action='store_true',
                         help='Compare the hostile candidate model prefix')
+    choice.add_argument('--winner-save', action='store_true',
+                        help='Compare the kind 6 winner-save vtable slot')
     args = parser.parse_args()
-    stage = next((name for name in ('features', 'grouping', 'preparation') if getattr(args, name)),
+    stage = next((name for name in ('winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()
