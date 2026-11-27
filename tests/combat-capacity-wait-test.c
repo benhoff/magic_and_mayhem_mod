@@ -78,6 +78,12 @@ void WIN Sleep(u32 ms){
         words[MNM_CR_GOAL_X]=7;words[MNM_CR_GOAL_Y]=5;words[MNM_CR_GOAL_Z]=1;
         words[MNM_CR_PATH_NODES]=4;
     }
+    if(reply_kind==MNM_CR_STAGE){
+        words[MNM_CR_GOAL_X]=bad_reply==1?3:2;
+        words[MNM_CR_GOAL_Y]=bad_reply==2?5:4;
+        words[MNM_CR_GOAL_Z]=bad_reply==3?2:1;
+        words[MNM_CR_PATH_NODES]=bad_reply==4?3:2;
+    }
     words[MNM_CR_REPLY]=words[MNM_CR_REQUEST];
 }
 #include "../runtime/combat-observe/route_adapter.h"
@@ -127,6 +133,62 @@ static void setup(void){
     clock_ms=stale_peer=bad_reply=0;reply_kind=MNM_CR_WAIT_SPACE;
 }
 
+static void waited_before_stage(void) {
+    setup();
+    stable[64*caller+8]=1;
+    CHECK(combat_route_request(registers));
+    put((void*)world_clock,20);
+    reply_kind=MNM_CR_STAGE;
+}
+
+static void stage_checks(void) {
+    MnmCombatRouteMember* member=combat_route_members;
+    unsigned* actor=stable+64*caller;
+    unsigned* enemy=stable+64*target;
+    unsigned globals[]={pool,256,cells,20,12,12,6,6};
+
+    setup();actor[8]=1;reply_kind=MNM_CR_STAGE;
+    CHECK(!combat_route_request(registers)&&!member->staged_for_space&&frame[2]==6);
+    waited_before_stage();
+    CHECK(!combat_route_request(registers)&&member->staged_for_space&&member->staging_for_space);
+    CHECK(frame[2]==2&&frame[3]==4&&frame[4]==1&&frame[5]==1&&frame[6]==1);
+    CHECK(words[combat_route_layout.rows]==MNM_CR_GROUP_WAITING);
+    CHECK(words[MNM_CR_GAME_STATUS]&MNM_CR_STAGED_FOR_SPACE);
+    CHECK(!words[MNM_CR_APPLIED]&&!words[combat_route_layout.receipts]&&!member->applied_order);
+    CHECK(member->space_waits==1&&mnm_live_attack(&combat_live_identity,caller));
+    memcpy(actor+21,member->goal,sizeof(member->goal));
+    actor[25]=1;
+    CHECK(combat_route_member_kind(member,actor,enemy,globals,peer)==MNM_CR_GROUP_STAGE_PIN);
+    CHECK(combat_route_member_kind(member,actor,enemy,globals,caller)==MNM_CR_GROUP_ABSENT);
+    ++actor[21];
+    CHECK(combat_route_member_kind(member,actor,enemy,globals,peer)==MNM_CR_GROUP_PEER);
+    --actor[21];
+    actor[24]=actor[25];actor[8]=2;
+    CHECK(combat_route_member_kind(member,actor,enemy,globals,peer)==MNM_CR_GROUP_PEER);
+    put((void*)world_clock,30);
+    reply_kind=MNM_CR_APPROACH;
+    CHECK(!combat_route_request(registers)&&words[MNM_CR_APPLIED]==1);
+    CHECK(frame[2]==7&&frame[3]==5&&frame[4]==1&&words[combat_route_layout.receipts]==member->cohort_order);
+    CHECK(member->applied_order==member->cohort_order&&!member->staging_for_space);
+
+    waited_before_stage();
+    CHECK(!combat_route_request(registers)&&member->staged_for_space);
+    put((void*)world_clock,30);
+    actor[8]=2;frame[2]=6;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&
+          words[combat_route_layout.rows]==MNM_CR_GROUP_PEER);
+    for(unsigned invalid=1;invalid<=4;++invalid){
+        waited_before_stage();bad_reply=invalid;
+        CHECK(!combat_route_request(registers)&&!member->staged_for_space&&frame[2]==6);
+    }
+    waited_before_stage();frame[19]=2;
+    CHECK(!combat_route_request(registers)&&!member->staged_for_space&&frame[2]==6);
+    waited_before_stage();stale_peer=1;
+    CHECK(!combat_route_request(registers)&&!member->staged_for_space&&frame[2]==6);
+    waited_before_stage();mnm_live_submit(&combat_live_identity,caller,3,0,0);
+    CHECK(!combat_route_request(registers)&&!member->staged_for_space&&words[MNM_CR_REQUEST]==1);
+}
+
 int main(void){
     CHECK(mmap((void*)0x600000,0x200000,3,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)==(void*)0x600000);
     setup();
@@ -174,6 +236,7 @@ int main(void){
     CHECK(!combat_route_request(registers)&&!combat_route_members[0].space_waits);
     setup();reply_kind=0;
     CHECK(!combat_route_request(registers)&&words[MNM_CR_TIMED_OUT]==1);
+    stage_checks();
     printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);
     return 0;
 }

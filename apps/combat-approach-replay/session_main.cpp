@@ -4,6 +4,8 @@
 #include <charconv>
 #include <chrono>
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <csignal>
 #include <cstring>
 #include <iostream>
@@ -74,6 +76,57 @@ bool overlaps(cp::Cell cell, cp::Footprint shape, const ReservedFootprint& pin, 
     return axis(cell.x, pin.cell.x, dims.x) && axis(cell.y, pin.cell.y, dims.y);
 }
 
+// Chebyshev separation of occupied XY cells on the wrapped map. Adjacent
+// footprints have distance one, even for a broad attacker or target.
+int footprint_distance(cp::Cell position, cp::Footprint shape, const cp::Target& target, cp::Cell dims) {
+    const auto axis = [&](int source, int enemy, int size) {
+        int closest = size;
+        for (unsigned a = 0; a < shape.width; ++a) {
+            for (unsigned b = 0; b < target.footprint.width; ++b) {
+                const int delta = std::abs((source + int(a)) % size - (enemy + int(b)) % size);
+                closest = std::min({closest, delta, size - delta});
+            }
+        }
+        return closest;
+    };
+    return std::max(axis(position.x, target.position.x, dims.x),
+                    axis(position.y, target.position.y, dims.y));
+}
+
+void offer_waiting_step(unsigned* words, const cp::Attacker& actor, const cp::Target& enemy,
+                        cp::Cell dims, const std::vector<ReservedFootprint>& pins,
+                        const ca::Services& services, const legacy::Provider& provider,
+                        unsigned calls, unsigned budget) {
+    const int distance = footprint_distance(actor.position, actor.footprint, enemy, dims);
+    if (distance < 4 || distance > 6) return;
+    constexpr std::array<cp::Cell, 4> steps{{{-1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {1, 0, 0}}};
+    for (const auto step : steps) {
+        if (calls < 3 || !budget) return;
+        const cp::Cell candidate{(actor.position.x + step.x + dims.x) % dims.x,
+                                 (actor.position.y + step.y + dims.y) % dims.y, actor.position.z};
+        const int clearance = footprint_distance(candidate, actor.footprint, enemy, dims);
+        if (clearance < 3 || clearance >= distance ||
+            std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+                return overlaps(candidate, actor.footprint, pin, dims);
+            })) continue;
+        calls -= 3; // Reserve one standing, reach and route call per eligible candidate.
+        if (!services.standing(actor, enemy, candidate) || services.attackReach(actor, enemy, candidate))
+            continue;
+        const auto route = services.approach(actor, enemy, candidate, budget);
+        words[MNM_CR_WORK] += route.work;
+        budget -= route.work;
+        if (route.verdict != ca::Verdict::reachable) continue;
+        const auto path = provider.path(candidate);
+        if (path.size() != 2 || path.front() != actor.position || path.back() != candidate) continue;
+        words[MNM_CR_GOAL_X] = unsigned(candidate.x);
+        words[MNM_CR_GOAL_Y] = unsigned(candidate.y);
+        words[MNM_CR_GOAL_Z] = unsigned(candidate.z);
+        words[MNM_CR_PATH_NODES] = 2;
+        words[MNM_CR_RESULT] = MNM_CR_STAGE;
+        return;
+    }
+}
+
 void continue_approach(unsigned* words, const mnm::reconstruction::RouteWorldSnapshot& primary,
                        const legacy::TargetSample& target, const ReservedFootprint& resume,
                        const std::vector<ReservedFootprint>& pins, cp::Cell dims,
@@ -106,7 +159,7 @@ void group_plan(unsigned* words, unsigned sequence,
     std::vector<cp::Attacker> actors;
     std::vector<legacy::Provider> providers;
     std::vector<ca::Services> services;
-    std::vector<ReservedFootprint> pins;
+    std::vector<ReservedFootprint> pins, stage_pins;
     std::optional<ReservedFootprint> resume;
     std::optional<cp::Cell> failed_goal;
     const unsigned count = words[MNM_CR_GROUP_COUNT];
@@ -114,6 +167,7 @@ void group_plan(unsigned* words, unsigned sequence,
     const auto attackerScope = layout.capacity == MNM_CR_MAX_LARGE_GROUP
         ? MNM_COMBAT_ORDINARY_GROUND_MELEE : MNM_COMBAT_CROCODILES;
     unsigned other_peers = 0;
+    bool allow_waiting_step = false;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
         const auto* row = words + layout.rows + i*MNM_CR_GROUP_ROW_WORDS;
@@ -131,21 +185,23 @@ void group_plan(unsigned* words, unsigned sequence,
             row[MNM_CR_GROUP_Z] + row[MNM_CR_GROUP_HEIGHT] > unsigned(dims.z)) return;
         const cp::Cell cell{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
         const cp::Footprint shape{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
-        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE) {
-            if (row[MNM_CR_GROUP_TOKEN]) return;
+        const bool stage_pin = kind == MNM_CR_GROUP_STAGE_PIN;
+        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE || stage_pin) {
+            if (row[MNM_CR_GROUP_TOKEN] || (stage_pin && layout.capacity != MNM_CR_MAX_LARGE_GROUP)) return;
             if (kind == MNM_CR_GROUP_CONTINUE) {
                 if (slot != words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_GENERATION] != words[MNM_CR_ACTOR_GENERATION] ||
                     row[MNM_CR_GROUP_ORDER] != words[MNM_CR_ORDER]) return;
                 resume = ReservedFootprint{cell, shape};
             } else {
                 if (slot == words[MNM_CR_ACTOR]) return;
-                pins.push_back({cell, shape});
+                (stage_pin ? stage_pins : pins).push_back({cell, shape});
             }
             continue;
         }
         const bool repair = kind == MNM_CR_GROUP_REPAIR;
-        if ((kind != MNM_CR_GROUP_PEER && !repair) || !row[MNM_CR_GROUP_TOKEN] ||
-            (repair && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || slot != words[MNM_CR_ACTOR])))
+        const bool waiting = kind == MNM_CR_GROUP_WAITING;
+        if ((kind != MNM_CR_GROUP_PEER && !repair && !waiting) || !row[MNM_CR_GROUP_TOKEN] ||
+            ((repair || waiting) && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || slot != words[MNM_CR_ACTOR])))
             return;
         const auto* body = profiles + i*MNM_CR_ACTOR_BYTES;
         static_assert(sizeof(primary.object) + sizeof(primary.scalar_type) + sizeof(primary.generator_type) ==
@@ -175,19 +231,22 @@ void group_plan(unsigned* words, unsigned sequence,
              world.scalar_type != primary.scalar_type || world.generator_type != primary.generator_type))
             return;
         if (repair) failed_goal = cell;
+        if (waiting) allow_waiting_step = true;
         actors.push_back(actor);
         providers.emplace_back(std::move(world), actor, target, false, attackerScope);
         services.push_back(providers.back().services());
     }
+    auto reservations = pins;
+    reservations.insert(reservations.end(), stage_pins.begin(), stage_pins.end());
     if (resume) {
-        if (!actors.empty() || !pins.empty() || other_peers)
-            continue_approach(words, primary, target, *resume, pins, dims, attackerScope);
+        if (!actors.empty() || !reservations.empty() || other_peers)
+            continue_approach(words, primary, target, *resume, reservations, dims, attackerScope);
         return;
     }
     const auto selected = std::find_if(actors.begin(), actors.end(), [&](const auto& a) {
         return a.identity.slot == words[MNM_CR_ACTOR];
     });
-    if (selected == actors.end() || actors.size()+pins.size()+other_peers < 2) return;
+    if (selected == actors.end() || actors.size()+reservations.size()+other_peers < 2) return;
     auto request = providers.front().request(words[MNM_CR_EPOCH], sequence, MNM_CR_GROUP_BUDGET);
     request.positions.attackers = actors;
     request.positions.largeTargetAdjacentLayers = layout.capacity == MNM_CR_MAX_LARGE_GROUP;
@@ -199,8 +258,8 @@ void group_plan(unsigned* words, unsigned sequence,
     // Bound each peer's share as well as the total. One unreachable peer
     // cannot consume the work needed to evaluate the calling creature.
     std::vector<unsigned> remaining(actors.size(), MNM_CR_GROUP_BUDGET/actors.size());
-    const auto reserved = [&](const auto& actor, auto goal) {
-        return std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+    const auto reserved = [&](const auto& claims, const auto& actor, auto goal) {
+        return std::any_of(claims.begin(), claims.end(), [&](const auto& pin) {
             return overlaps(goal, actor.footprint, pin, dims);
         });
     };
@@ -211,7 +270,7 @@ void group_plan(unsigned* words, unsigned sequence,
             if (goal != actor.position) {
                 if (failed_goal && actor.identity.slot == words[MNM_CR_ACTOR] && goal == *failed_goal)
                     return false;
-                if (reserved(actor, goal)) return false;
+                if (reserved(reservations, actor, goal)) return false;
             }
             return services[index(actor)].standing(actor, enemy, goal);
         },
@@ -251,14 +310,19 @@ void group_plan(unsigned* words, unsigned sequence,
     const ca::Services capacity{
         [&](const auto& actor, const auto& enemy, auto goal) {
             return goal != actor.position && (!failed_goal || goal != *failed_goal) &&
-                reserved(actor, goal) && calling.standing(actor, enemy, goal);
+                reserved(pins, actor, goal) && !reserved(stage_pins, actor, goal) &&
+                calling.standing(actor, enemy, goal);
         },
         calling.attackReach, calling.approach
     };
     const auto certificate = ca::Controller{}.update(request, capacity);
     words[MNM_CR_WORK] += certificate.routeWork;
-    if (certificate.intents.front().phase == ca::Phase::approaching)
-        words[MNM_CR_RESULT] = MNM_CR_WAIT_SPACE;
+    if (certificate.intents.front().phase != ca::Phase::approaching) return;
+    words[MNM_CR_RESULT] = MNM_CR_WAIT_SPACE;
+    if (allow_waiting_step)
+        offer_waiting_step(words, *selected, target.target, dims, reservations, calling, providers[current],
+                           request.positions.providerBudget - certificate.providerCalls,
+                           request.routeBudget - certificate.routeWork);
 }
 
 bool valid_roster(const unsigned* words, unsigned capacity) {

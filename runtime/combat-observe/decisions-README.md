@@ -129,3 +129,21 @@ verified original epilogue at `0x51a571`. Each wait needs a fresh reply,
 and the same Attack gets at most six waits. A freed position can produce a
 new approach on the next call. A changed order, expired reply or exhausted
 wait budget returns control to the original route call.
+
+### One step into waiting space
+
+A stationary V4 attacker that has already waited for a reservation can
+take one cardinal step on its current layer during the same Attack.
+The worker completes the same fighting-space checks first. It chooses
+the waiting step only while a reachable fighting position is reserved.
+The attacker starts four to six cells away, measured between the nearest
+edges of the footprints. The step must close the distance while leaving
+a two-cell gap, and pass standing and the complete one-step route check. Other fighting
+reservations and in-flight waiting positions exclude overlapping cells.
+
+The original call receives the waiting destination and owns the route
+result. A pending order, changed target lifetime, expired reply or
+changed snapshot cancels the handoff. The game reserves the waiting
+footprint for peers while its original route is active. Walking into
+waiting space uses a separate status from applying a fighting route.
+A later request can still route to a free fighting position.

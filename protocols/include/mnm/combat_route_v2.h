@@ -5,7 +5,8 @@
 /* V2 retains the reply and request publication words from V1. ACTOR is
  * request-owned. The configured roster is immutable. Rows are in roster order.
  * The packet starts with the calling actor's MNMWLD01, then one fixed-size
- * actor/profile block per roster entry. Only PEER rows use those extra bytes.
+ * actor/profile block per roster entry. PEER, REPAIR and WAITING rows use
+ * those extra bytes.
  * CONTINUE is the calling actor's previously applied goal. It uses the
  * primary actor block, with a zero token/trailer block like PIN.
  * HOLDING is a planner reply bitset over the roster. Applied receipts capture
@@ -17,7 +18,10 @@
  * V4 uses the same row and receipt formats with space for eight actors.
  * A V4 REPAIR row is a calling PEER whose XYZ names the failed destination.
  * Its token and profile block still bind the calling actor. Older workers
- * decline the unfamiliar row, allowing the original search to proceed. */
+ * decline unfamiliar rows, allowing the original search to proceed.
+ * WAITING is a calling PEER permitted to take a single step into waiting space.
+ * STAGE_PIN is a peer's in-flight waiting position, encoded like PIN. It
+ * excludes overlaps but supplies no evidence of a reserved fighting position. */
 enum {
     MNM_CR_V2 = 2,
     MNM_CR_V3 = 3,
@@ -58,18 +62,21 @@ enum MnmCombatGroupWord {
 };
 enum MnmCombatGroupMember {
     MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE,
-    MNM_CR_GROUP_REPAIR
+    MNM_CR_GROUP_REPAIR, MNM_CR_GROUP_WAITING, MNM_CR_GROUP_STAGE_PIN
 };
 /* V4-only reply: one reachable fighting position is reserved by a peer,
  * and the normal plan found no usable unreserved approach for the caller.
  * Goal coordinates and path length are zero. Older clients decline it. */
 enum MnmCombatGroupReply {
-    MNM_CR_WAIT_SPACE = 3
+    MNM_CR_WAIT_SPACE = 3,
+    /* Same-layer cardinal step, exactly two certified route nodes. */
+    MNM_CR_STAGE = 4
 };
 enum MnmCombatAutoStatus {
     MNM_CR_CLICK_OBSERVED = 32,
     MNM_CR_BATCH_BOUND = 64,
     MNM_CR_BATCH_RETIRED = 128,
-    MNM_CR_WAITED_FOR_SPACE = 256
+    MNM_CR_WAITED_FOR_SPACE = 256,
+    MNM_CR_STAGED_FOR_SPACE = 512
 };
 #endif

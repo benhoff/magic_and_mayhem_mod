@@ -120,7 +120,7 @@ def channel_checks(out, automatic=False, large=False):
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
                          roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
                          raised_target=False, attackers=None, swimming=None, flight_mode=None,
-                         repair=None):
+                         repair=None, waiting=None, stage_pins=()):
                 if attackers is None:
                     attackers = (CROCODILE,) * len(roster)
                 require(len(attackers) == len(starts) == len(roster), 'Fixture roster and profile counts differ')
@@ -138,6 +138,7 @@ def channel_checks(out, automatic=False, large=False):
                     *(len(p) for p in caller_parts)) + b''.join(caller_parts)
                 tail = bytearray()
                 pins = dict(pins)
+                stage_pins = dict(stage_pins)
                 for i, peer in enumerate(roster):
                     body = b''.join(profiles[i])
                     _, width, height, _ = attackers[i]
@@ -146,11 +147,13 @@ def channel_checks(out, automatic=False, large=False):
                     elif i == caller and continuation is not None:
                         row = (3, 1, 100+i, *continuation, width, height, 0, 0)
                         body = bytes(len(body))
-                    elif i in pins:
-                        row = (2, 1, 100+i, *pins[i], width, height, 0, 0)
+                    elif i in pins or i in stage_pins:
+                        kind, goal = (2, pins[i]) if i in pins else (6, stage_pins[i])
+                        row = (kind, 1, 100+i, *goal, width, height, 0, 0)
                         body = bytes(len(body))
                     else:
-                        row = (1, 1, 100+i, *starts[i], width, height, 0x1200000+peer*0xe4b, 0)
+                        kind = 5 if i == waiting else 1
+                        row = (kind, 1, 100+i, *starts[i], width, height, 0x1200000+peer*0xe4b, 0)
                     if malformed and i == caller:
                         row = (*row[:1], 17, *row[2:])
                     struct.pack_into('<10I', channel, (33+limit+10*i)*4, *row)
@@ -312,6 +315,27 @@ def channel_checks(out, automatic=False, large=False):
                 require(freed[0] == 1 and freed[5] >= 2 and
                         all(not occupied(goal) & occupied(freed[1:4]) for _, goal in occupied_ring[1:]),
                         'A released reservation must let the caller find a complete route')
+                stage_fixture = dict(capacity_fixture, starts=((1, 4, 1), *capacity_fixture['starts'][1:]))
+                stage_result = exchange(wait_seq+2, 0, occupied_ring, waiting=0, **stage_fixture)
+                waiting_only = exchange(wait_seq+3, 0, occupied_ring, **stage_fixture)
+                bad_waiting = exchange(wait_seq+4, 0, occupied_ring[:3], waiting=4, **stage_fixture)
+                if large:
+                    require(stage_result[0] == 4 and stage_result[1:4] == (2, 4, 1) and stage_result[5] == 2,
+                            f'Waiter must get one certified off-ring step: {stage_result}')
+                    require(waiting_only[0] == 3 and bad_waiting[0] == 0,
+                            'Only the admitted calling waiter can get an off-ring step')
+                    phase_held = exchange(wait_seq+5, 0, occupied_ring, waiting=0, **capacity_fixture)
+                    approach_first = exchange(wait_seq+6, 0, occupied_ring[1:], waiting=0, **stage_fixture)
+                    stage_as_pin = exchange(wait_seq+7, 0, waiting=0, stage_pins=occupied_ring, **stage_fixture)
+                    reserve_fixture = dict(roster=(*stage_fixture['roster'], 15),
+                                           starts=(*stage_fixture['starts'], (9, 4, 1)))
+                    blocked_stage = exchange(wait_seq+8, 0, occupied_ring, waiting=0,
+                                             stage_pins=[(5, stage_result[1:4])], **reserve_fixture)
+                    require(phase_held[0] == blocked_stage[0] == 3, 'A safe stand-off or reserved step must retain the wait')
+                    require(approach_first[0] == 1, 'A free fighting position must win over staging')
+                    require(stage_as_pin[0] == 0, 'Waiting positions cannot prove fighting capacity')
+                else:
+                    require(stage_result[0] == waiting_only[0] == bad_waiting[0] == 0, 'Earlier modes admitted a staging row')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -335,7 +359,9 @@ def channel_checks(out, automatic=False, large=False):
                 mixed_ground_approaches=[list(mixed_redcap), list(mixed_zombie)] if large else [],
                 ordinary_ground_approaches=[list(ordinary_wide), list(ordinary_narrow)] if large else [],
                 expanded_type_fences_verified=True,
-                **(dict(capacity_wait=list(full), capacity_released=list(freed)) if automatic else {}),
+                **(dict(capacity_wait=list(full), capacity_released=list(freed), waiting_step=list(stage_result)) if automatic else {}),
+                **(dict(waiting_step_checks=dict(held=list(phase_held), approach=list(approach_first),
+                                                blocked=list(blocked_stage), stage_pins_only=list(stage_as_pin))) if large else {}),
                 **(dict(repair=dict(failed=after_pin[1:4], peer_pin=first[1:4], alternate=repair[1:4],
                                     path_nodes=repair[5], valid_contact_held=True,
                                     stale_and_noncalling_declined=True)) if large else {}),

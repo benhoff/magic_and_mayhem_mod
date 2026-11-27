@@ -34861,3 +34861,37 @@ buffer, 7 that reused one, and 0 forwarded calls. The game advanced 575
 World updates and shut down normally.
 Broader campaign equivalence and timing remain open.
 [Implementation and evidence](hostile-winner-save-pe32.md)
+
+
+### One bounded V4 step into waiting space (2026-11-27)
+
+`NP.combat-waiting-position` lets a stationary caller with an admitted
+capacity wait take one same-layer cardinal step during the same Attack.
+The worker gives reachable free fighting positions priority. Only a
+complete peer-reservation certificate opens the waiting-position
+choice. The step approaches the enemy, leaves at least a two-cell
+horizontal gap between footprints, and uses the remaining original
+provider and route budget. An in-flight waiting position excludes
+overlapping peer goals without supplying a fighting-capacity witness.
+The original call at `0x51a038` still installs or declines the route.
+
+In the authored full ring, the worker offered a two-node step from
+`(1, 4, 1)` to `(2, 4, 1)`. Reserving that footprint kept the caller
+waiting. Releasing a fighting reservation produced a complete fighting
+route instead. V3 declined the new row. The production i386 adapter
+passed 77 checks covering the original wait and a staged step,
+including the one-step cap, admission and receipt boundaries, active
+peer reservation, pending Stop, stale peer, malformed step and later
+fighting-route handoff. The PE32 build and decision controls passed.
+[Combined controls](combat-waiting-position-controls-combined-20261127.json)
+
+The combined default V4 build completed a physical eight-creature
+Attack and admitted a capacity wait. Its seven sampled capacity
+replies did not ask for a waiting step. The closer-start trial ended
+before Attack when the private driver lost the hostile outside its
+viewport. Original media verified through these attempts. An admitted
+staging handoff, waiting-cell arrival and later fighting contact
+remain unobserved in the original game.
+[Combined campaign](combat-waiting-position-campaign-combined-witness-20261127.json)
+[Earlier campaign](combat-waiting-position-campaign-retry-witness-20261127.json)
+[Closer-start attempt](combat-waiting-position-campaign-near-20261127.json)

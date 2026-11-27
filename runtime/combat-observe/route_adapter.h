@@ -11,7 +11,7 @@ typedef struct {
     unsigned goal[3], width, height;
     unsigned recovery_count, recovery_tick;
     unsigned failed_goal[3], failed_goal_valid;
-    unsigned space_waits, waiting_for_space;
+    unsigned space_waits, waiting_for_space, staged_for_space, staging_for_space;
 } MnmCombatRouteMember;
 enum { MNM_CR_REPAIR_TICKS = 2 * MNM_CR_TICK_INTERVAL, MNM_CR_MAX_SPACE_WAITS = 6 };
 static MnmCombatRouteMember combat_route_members[MNM_CR_MAX_LARGE_GROUP];
@@ -166,6 +166,30 @@ static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* sour
     return combat_trace_read(0,0x643a80+source[2]*340+0x18+enemy[2],&relation,1)&&!relation;
 }
 
+static int combat_route_stationary_phase(const unsigned* source,unsigned phase,unsigned mode) {
+    return !source[15]&&source[16]==15&&source[24]==source[25]&&source[25]<=16&&
+        !source[34]&&!source[35]&&
+        !source[36]&&source[38]<=1&&source[39]==phase&&source[40]==mode&&
+        !source[59]&&!source[60]&&!source[61];
+}
+
+static int combat_route_stage_neighbor(const unsigned* source,const unsigned* goal,const unsigned* extent) {
+    return mnm_combat_route_adjacent_pose(source+8,goal,extent)&&
+        ((source[8]==goal[0])!=(source[9]==goal[1]));
+}
+
+static int combat_route_same_reservation(const MnmCombatRouteMember* member,const MnmLiveActor* actor,
+                                         const unsigned* source) {
+    return member->epoch==combat_live_identity.epoch&&member->generation==actor->generation&&
+        member->target==actor->target&&member->target_generation==actor->target_generation&&
+        member->width==source[6]&&member->height==source[7];
+}
+
+static int combat_route_stage_leg(const MnmCombatRouteMember* member,const unsigned* source) {
+    return member->staging_for_space&&source[25]<=16&&source[24]<source[25]&&
+        mnm_combat_route_equal(member->goal,source+21,3);
+}
+
 /* Describe the current reservation using the accepted order and actual engine
  * destination. Only automatic groups can retry a displaced target's goal. */
 static unsigned combat_route_member_kind(const MnmCombatRouteMember* member,
@@ -173,17 +197,21 @@ static unsigned combat_route_member_kind(const MnmCombatRouteMember* member,
                                          const unsigned* globals, unsigned current) {
     const MnmLiveActor* actor=combat_live_identity.actors+member->slot;
     if(member->applied_order!=actor->order){
-        if(member->slot==current&&member->failed_goal_valid&&
-           globals[3]-member->recovery_tick<MNM_CR_REPAIR_TICKS)return MNM_CR_GROUP_REPAIR;
+        if(combat_route_stage_leg(member,source)&&combat_route_same_reservation(member,actor,source))
+            return member->slot==current?MNM_CR_GROUP_ABSENT:MNM_CR_GROUP_STAGE_PIN;
+        if(member->slot!=current)return MNM_CR_GROUP_PEER;
+        if(member->failed_goal_valid&&globals[3]-member->recovery_tick<MNM_CR_REPAIR_TICKS)
+            return MNM_CR_GROUP_REPAIR;
+        if(combat_route_layout.capacity==MNM_CR_MAX_LARGE_GROUP&&member->space_waits&&
+           !member->staged_for_space&&combat_route_stationary_phase(source,1,1))
+            return MNM_CR_GROUP_WAITING;
         return MNM_CR_GROUP_PEER;
     }
     const int moved=!mnm_combat_route_equal(member->target_pose,enemy+8,3);
     const int target_near=combat_route_auto?
         mnm_combat_route_adjacent_pose(member->target_pose,enemy+8,globals+4):
         mnm_combat_route_equal(member->target_pose,enemy+8,6);
-    if(member->epoch!=combat_live_identity.epoch||member->generation!=actor->generation||
-       member->target!=actor->target||member->target_generation!=actor->target_generation||
-       member->width!=source[6]||member->height!=source[7])
+    if(!combat_route_same_reservation(member,actor,source))
         return MNM_CR_GROUP_ABSENT;
     if(!target_near||!mnm_combat_route_equal(member->goal,source+21,3))
         return combat_route_auto&&moved?MNM_CR_GROUP_PEER:MNM_CR_GROUP_ABSENT;
@@ -227,7 +255,7 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         row[MNM_CR_GROUP_GENERATION]=actor->generation;
         row[MNM_CR_GROUP_ORDER]=actor->order;
         row[MNM_CR_GROUP_KIND]=kind;
-        if(kind==MNM_CR_GROUP_PEER||kind==MNM_CR_GROUP_REPAIR){
+        if(kind==MNM_CR_GROUP_PEER||kind==MNM_CR_GROUP_REPAIR||kind==MNM_CR_GROUP_WAITING){
             const unsigned object=globals[0]+member->slot*0xe4b;
             if(!mnm_search_world_actor(combat_trace_read,0,object,body))return 0;
             const unsigned* goal=kind==MNM_CR_GROUP_REPAIR?member->failed_goal:source+8;
@@ -243,13 +271,6 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         ++members;
     }
     return members>=2;
-}
-
-static int combat_route_stationary_phase(const unsigned* source,unsigned phase,unsigned mode) {
-    return !source[15]&&source[16]==15&&source[24]==source[25]&&source[25]<=16&&
-        !source[34]&&!source[35]&&
-        !source[36]&&source[38]<=1&&source[39]==phase&&source[40]==mode&&
-        !source[59]&&!source[60]&&!source[61];
 }
 
 static int combat_route_request(const unsigned* registers) {
@@ -288,6 +309,7 @@ static int combat_route_request(const unsigned* registers) {
        (group&&combat_route_group_attempted&&tick==combat_route_group_tick))return 0;
 
     if(!combat_route_sample(object,member,source,enemy,globals))return 0;
+    if(!combat_route_stage_leg(member,source))member->staging_for_space=0;
     const unsigned kind=group?combat_route_member_kind(member,source,enemy,globals,slot):MNM_CR_GROUP_PEER;
     const int continuation=kind==MNM_CR_GROUP_CONTINUE;
     const int moved_goal=continuation&&combat_route_auto&&
@@ -347,21 +369,25 @@ static int combat_route_request(const unsigned* registers) {
     if(channel[MNM_CR_RESULT]==MNM_CR_HOLD){++channel[MNM_CR_HOLDS];return 0;}
     const int wait_for_space=channel[MNM_CR_RESULT]==MNM_CR_WAIT_SPACE;
     const int approach=channel[MNM_CR_RESULT]==MNM_CR_APPROACH;
-    if((!wait_for_space&&!approach)||(approach&&channel[MNM_CR_PATH_NODES]<2)||
+    const int stage=channel[MNM_CR_RESULT]==MNM_CR_STAGE;
+    if((!wait_for_space&&!approach&&!stage)||(approach&&channel[MNM_CR_PATH_NODES]<2)||
        (continuation&&!mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->goal,3))||
        (approach&&kind==MNM_CR_GROUP_REPAIR&&mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->failed_goal,3))||
        channel[MNM_CR_WORK]>budget){
         ++channel[MNM_CR_REJECTED];
         return 0;
     }
-    if(wait_for_space){
+    if(wait_for_space||stage){
         unsigned local_phase;
         /* The entry frame still contains a return PC and five arguments.
          * The saved ESP is one word below that frame because of PUSHFD. */
+        const unsigned* goal=channel+MNM_CR_GOAL_X;
+        const unsigned nodes=channel[MNM_CR_PATH_NODES];
+        const int bad_shape=stage?
+            kind!=MNM_CR_GROUP_WAITING||nodes!=2||!combat_route_stage_neighbor(source,goal,globals+4):
+            member->space_waits>=MNM_CR_MAX_SPACE_WAITS||nodes||goal[0]||goal[1]||goal[2];
         if(combat_route_layout.capacity!=MNM_CR_MAX_LARGE_GROUP||continuation||
-           member->space_waits>=MNM_CR_MAX_SPACE_WAITS||object!=registers[2]||
-           channel[MNM_CR_PATH_NODES]||channel[MNM_CR_GOAL_X]||channel[MNM_CR_GOAL_Y]||
-           channel[MNM_CR_GOAL_Z]||!combat_route_stationary_phase(source,1,1)||
+           object!=registers[2]||bad_shape||!combat_route_stationary_phase(source,1,1)||
            !mnm_combat_word(combat_trace_read,0,registers[3]+28+0x30,&local_phase)||local_phase!=1){
             ++channel[MNM_CR_REJECTED];
             return 0;
@@ -405,7 +431,7 @@ static int combat_route_request(const unsigned* registers) {
         put((void*)(args_address+i*4),arguments[i]);
         if(combat_route_last_request.object==object)combat_route_last_request.goal[i]=arguments[i];
     }
-    member->applied_order=binding->order;
+    if(!stage)member->applied_order=binding->order;
     if(group&&continuation&&combat_route_auto)
         for(unsigned i=0;i<6;++i)member->target_pose[i]=enemy[8+i];
     if(group&&!continuation){
@@ -416,9 +442,17 @@ static int combat_route_request(const unsigned* registers) {
         member->width=source[6];
         member->height=source[7];
         for(unsigned i=0;i<6;++i)member->target_pose[i]=enemy[8+i];
+        for(unsigned i=0;i<3;++i)member->goal[i]=arguments[i];
+        if(stage){
+            member->staged_for_space=1;
+            member->staging_for_space=1;
+            member->waiting_for_space=1;
+            channel[MNM_CR_GAME_STATUS]|=MNM_CR_STAGED_FOR_SPACE;
+            return 0;
+        }
         unsigned* receipt=channel+combat_route_layout.receipts+index*MNM_CR_GROUP_RECEIPT_WORDS;
         receipt[0]=binding->order;
-        for(unsigned i=0;i<3;++i)member->goal[i]=receipt[1+i]=arguments[i];
+        for(unsigned i=0;i<3;++i)receipt[1+i]=arguments[i];
         receipt[4]=tick;
         receipt[5]=channel[combat_route_layout.holding];
     }
@@ -463,6 +497,7 @@ static int combat_route_recover(const unsigned* registers) {
     /* Ask the V4 planner for a fresh standing position on the next eligible
      * continuation. A failed leg no longer reserves its old destination. */
     member->applied_order=0;
+    member->staging_for_space=0;
     member->attempted=0;
     put((void*)(object+0x688),phase);
     return 1;
