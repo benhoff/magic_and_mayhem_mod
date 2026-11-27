@@ -203209,7 +203209,10 @@
       "evidence": [
         "CREC.phase1-native-replay-20261127",
         "CREC.phase1-native-current-20261127",
-        "CREC.phase1-native-checksum-20261127"
+        "CREC.phase1-native-checksum-20261127",
+        "CRPR.visible-repair-live-20261127",
+        "CRPR.bridge-attack-fallback-20261127",
+        "CRPR.move-attack-fallback-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -203274,6 +203277,59 @@
       "remaining_gaps": [
         "Candidate enumeration, regional probing, yields, feature prefix, inference and task installation remain original.",
         "The single saved Griffin battle records eight native completions. Broader campaign coverage, paired live equivalence and performance remain open."
+      ]
+    },
+    {
+      "id": "NP.combat-approach-repair",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Exclude the latest failed destination during a V4 Attack retry",
+      "scope": "For the original No-CD 0x51a038 route call and eligible zero-result phase-1 continuation at 0x51a060, remember the effective request destination for 32 World updates within its accepted automatic V4 Attack. The visible calling actor may use a V4 repair row to exclude that anchor from new approach goals. Existing melee contact and peer reservations stay eligible. The guarded original route call installs any alternative candidate or uses its existing fallback.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "runtime/combat-observe/decisions-README.md"
+      ],
+      "implementation": [
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h",
+        "runtime/combat-observe/route_adapter.h"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "game/combat-approach/attacker_scope.h",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_identity.h"
+      ],
+      "evidence": [
+        "CRPR.failed-destination-controls-20261127",
+        "CRPR.visible-repair-live-20261127",
+        "CRPR.bridge-failed-destination-controls-20261127",
+        "CRPR.move-failed-destination-controls-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Live recovery onto a different fighting position with an attributed melee hit remains open.",
+        "The repair excludes one failed anchor. Capacity waits, route crossings and a longer multi-failure history remain open.",
+        "The visible decline replay binds the earlier RTS bridge. The updated bridge has fresh planner controls and an original loss-of-sight fallback replay. A visible retry on the updated bridge remains pending.",
+        "The ordinary Move combined tree has fresh planner controls and a native fallback replay. Its visible retry remains pending."
       ]
     }
   ],
@@ -467296,6 +467352,168 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CRPR.failed-destination-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-approach-repair-verified-controls-20261127.json",
+      "sha256": "11beac43f8a2eff6e0fb57ce5f3d89a68c705c656645a60ec53c790bb593ac1a",
+      "scope": "Exact PE32 adapter build, production combat worker request/reply controls, and current i386 dispatch and installer controls. Synthetic terrain and command fixtures.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/dispatch_and_installer_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/valid_contact_held",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/stale_and_noncalling_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CRPR.visible-repair-live-20261127",
+      "kind": "live_observation",
+      "scope": "Default V4 saved campaign. Original zero-result route continuation, visible repair request with actual failed coordinates, worker decline and original bounded fallback. No successful live alternate in this geometry.",
+      "record": "research/runtime/combat-approach-repair-live-witness-20261127.json",
+      "sha256": "2b67c88e4b9fdd23c5c52d49ae18e0d4caf6c216145e17dac47c027ddb36c800",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/visible_repair_requests_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CRPR.bridge-failed-destination-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-approach-repair-bridge-verified-controls-20261127.json",
+      "sha256": "c4d2e0602354d4c9576223121de5598263f82745cadb5675806c1bc7193f962c",
+      "scope": "Exact PE32 adapter build, production combat worker request/reply controls, and current i386 dispatch and installer controls. Synthetic terrain and command fixtures.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/dispatch_and_installer_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/valid_contact_held",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/stale_and_noncalling_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CRPR.bridge-attack-fallback-20261127",
+      "kind": "live_observation",
+      "scope": "Saved eight-attacker original campaign with the updated RTS bridge. The Crocodile keeps its original Attack through three failed searches of the last known position and takes the original reset on the fourth failure.",
+      "record": "research/runtime/combat-approach-repair-bridge-live-witness-20261127.json",
+      "sha256": "3a7f7e2437c7b8c7b313fd206ad51cc6f71708e757a461179e2a4c290233c783",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CRPR.move-failed-destination-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-approach-repair-move-verified-controls-20261127.json",
+      "sha256": "0279420cf981211d6913db31c1486d72f66a8074cb5339cf5b8599b4dde1c97d",
+      "scope": "Exact PE32 adapter build, production combat worker request/reply controls, and current i386 dispatch and installer controls. Synthetic terrain and command fixtures.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/dispatch_and_installer_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/valid_contact_held",
+          "equals": true
+        },
+        {
+          "pointer": "/repair/stale_and_noncalling_declined",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CRPR.move-attack-fallback-20261127",
+      "kind": "live_observation",
+      "scope": "Saved eight-attacker original campaign with the ordinary Move snapshot update. The Crocodile keeps its original Attack through three failed searches, uses the last known position after loss of sight, and takes the original reset on the fourth failure.",
+      "record": "research/runtime/combat-approach-repair-move-live-witness-20261127.json",
+      "sha256": "dd06ade15cf815c716efd0f7147cb9c224a2246864748876e88ab39cf3aad592",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_bounded_fallback_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506020,7 +506238,10 @@
       "evidence": [
         "CREC.phase1-native-replay-20261127",
         "CREC.phase1-native-current-20261127",
-        "CREC.phase1-native-checksum-20261127"
+        "CREC.phase1-native-checksum-20261127",
+        "CRPR.visible-repair-live-20261127",
+        "CRPR.bridge-attack-fallback-20261127",
+        "CRPR.move-attack-fallback-20261127"
       ]
     },
     {
@@ -506115,6 +506336,38 @@
       ],
       "evidence": [
         "WMOVE.ordinary-route-latency-hostile-20261127"
+      ]
+    },
+    {
+      "id": "combat.v4-failed-approach-repair-controls",
+      "level": "headless",
+      "scope": "Exercise the actual combat worker process with a failed calling destination, a peer reservation, existing melee contact and stale or malformed repair rows. Build the PE32 adapter and exercise existing i386 dispatch and installer controls.",
+      "behaviors": [
+        "NP.combat-approach-repair"
+      ],
+      "tests": [
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-decisions.py"
+      ],
+      "evidence": [
+        "CRPR.failed-destination-controls-20261127",
+        "CRPR.bridge-failed-destination-controls-20261127",
+        "CRPR.move-failed-destination-controls-20261127"
+      ]
+    },
+    {
+      "id": "combat.v4-visible-repair-request",
+      "level": "live_observation",
+      "scope": "Saved eight-creature No-CD campaign with an earlier physical Attack. A living Crocodile retains the same Attack after failed original searches. Verify the native V4 worker receives and declines the visible failed-anchor repair, and the original dispatcher resets after the bounded retries.",
+      "behaviors": [
+        "NP.combat-approach-repair"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py"
+      ],
+      "evidence": [
+        "CRPR.visible-repair-live-20261127"
       ]
     }
   ],
@@ -507943,8 +508196,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9e9da6be056760e7e52eb7d390da7f103f49f9ac061512b6bcb5f0e070140f58.json",
-    "sha256": "9e9da6be056760e7e52eb7d390da7f103f49f9ac061512b6bcb5f0e070140f58"
+    "path": "research/runtime/coverage/source-index-95b3ce77fbb3818e269198009170e399a13fd60381922caab7fba48ea5855109.json",
+    "sha256": "95b3ce77fbb3818e269198009170e399a13fd60381922caab7fba48ea5855109"
   },
   "evidence_applicability": [
     {
@@ -507989,7 +508242,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50892ea2dc187583a72ecd0aae1ff9b018d70de9080d0d1377a54795bdbaa3ad.json",
-    "sha256": "50892ea2dc187583a72ecd0aae1ff9b018d70de9080d0d1377a54795bdbaa3ad"
+    "path": "research/runtime/coverage/evidence-dependencies-ea4fda01315bf5d601d55a3a94f3b6a40a1c6cbbefc7845e973c1419c7e3aaf6.json",
+    "sha256": "ea4fda01315bf5d601d55a3a94f3b6a40a1c6cbbefc7845e973c1419c7e3aaf6"
   }
 }

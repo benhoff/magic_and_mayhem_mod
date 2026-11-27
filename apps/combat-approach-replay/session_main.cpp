@@ -108,6 +108,7 @@ void group_plan(unsigned* words, unsigned sequence,
     std::vector<ca::Services> services;
     std::vector<ReservedFootprint> pins;
     std::optional<ReservedFootprint> resume;
+    std::optional<cp::Cell> failed_goal;
     const unsigned count = words[MNM_CR_GROUP_COUNT];
     const bool plan_caller = count > MNM_CR_MAX_GROUP;
     const auto attackerScope = layout.capacity == MNM_CR_MAX_LARGE_GROUP
@@ -142,14 +143,17 @@ void group_plan(unsigned* words, unsigned sequence,
             }
             continue;
         }
-        if (kind != MNM_CR_GROUP_PEER || !row[MNM_CR_GROUP_TOKEN]) return;
+        const bool repair = kind == MNM_CR_GROUP_REPAIR;
+        if ((kind != MNM_CR_GROUP_PEER && !repair) || !row[MNM_CR_GROUP_TOKEN] ||
+            (repair && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || slot != words[MNM_CR_ACTOR])))
+            return;
         const auto* body = profiles + i*MNM_CR_ACTOR_BYTES;
         static_assert(sizeof(primary.object) + sizeof(primary.scalar_type) + sizeof(primary.generator_type) ==
                       MNM_CR_ACTOR_BYTES);
         const auto* profile = body + sizeof(primary.object);
         auto actor = sampled_attacker(body, profile, slot,
                                       row[MNM_CR_GROUP_GENERATION], row[MNM_CR_GROUP_ORDER]);
-        if (actor.position != cell || !(actor.footprint == shape) ||
+        if ((!repair && actor.position != cell) || !(actor.footprint == shape) ||
             !legacy::supports_ground_attacker(body, profile, attackerScope)) return;
         // Larger batches keep every accepted reservation. Spend the bounded
         // route work on the one creature whose original call is executing.
@@ -170,6 +174,7 @@ void group_plan(unsigned* words, unsigned sequence,
              std::memcmp(&world.object, &primary.object, sizeof(world.object)) ||
              world.scalar_type != primary.scalar_type || world.generator_type != primary.generator_type))
             return;
+        if (repair) failed_goal = cell;
         actors.push_back(actor);
         providers.emplace_back(std::move(world), actor, target, false, attackerScope);
         services.push_back(providers.back().services());
@@ -198,9 +203,13 @@ void group_plan(unsigned* words, unsigned sequence,
         [&](const auto& actor, const auto& enemy, auto goal) {
             // A creature already in contact can hold its occupied cell.
             // The old pin still excludes new approaches to that footprint.
-            if (goal != actor.position && std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
-                return overlaps(goal, actor.footprint, pin, dims);
-            })) return false;
+            if (goal != actor.position) {
+                if (failed_goal && actor.identity.slot == words[MNM_CR_ACTOR] && goal == *failed_goal)
+                    return false;
+                if (std::any_of(pins.begin(), pins.end(), [&](const auto& pin) {
+                    return overlaps(goal, actor.footprint, pin, dims);
+                })) return false;
+            }
             return services[index(actor)].standing(actor, enemy, goal);
         },
         [&](const auto& actor, const auto& enemy, auto goal) {

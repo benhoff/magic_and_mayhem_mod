@@ -14,7 +14,10 @@
  * V3 uses the same extent, starts with an empty roster, and allows the game to
  * replace it with one accepted input batch after the previous reply. Request
  * publication binds the roster, rows and payload together.
- * V4 uses the same row and receipt formats with space for eight actors. */
+ * V4 uses the same row and receipt formats with space for eight actors.
+ * A V4 REPAIR row is a calling PEER whose XYZ names the failed destination.
+ * Its token and profile block still bind the calling actor. Older workers
+ * decline the unfamiliar row, allowing the original search to proceed. */
 enum {
     MNM_CR_V2 = 2,
     MNM_CR_V3 = 3,
@@ -54,7 +57,8 @@ enum MnmCombatGroupWord {
     MNM_CR_GROUP_HEIGHT, MNM_CR_GROUP_TOKEN, MNM_CR_GROUP_RESERVED
 };
 enum MnmCombatGroupMember {
-    MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE
+    MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE,
+    MNM_CR_GROUP_REPAIR
 };
 enum MnmCombatAutoStatus {
     MNM_CR_CLICK_OBSERVED = 32,

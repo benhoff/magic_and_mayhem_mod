@@ -10,8 +10,13 @@ typedef struct {
     unsigned epoch, generation, target, target_generation, target_pose[6];
     unsigned goal[3], width, height;
     unsigned recovery_count, recovery_tick;
+    unsigned failed_goal[3], failed_goal_valid;
 } MnmCombatRouteMember;
+enum { MNM_CR_REPAIR_TICKS = 2 * MNM_CR_TICK_INTERVAL };
 static MnmCombatRouteMember combat_route_members[MNM_CR_MAX_LARGE_GROUP];
+static struct {
+    unsigned object, tick, goal[3];
+} combat_route_last_request;
 static MnmCombatGroupLayout combat_route_layout;
 static unsigned combat_route_thread, combat_route_world, combat_route_map;
 static unsigned combat_route_count, combat_route_auto, combat_route_group_tick, combat_route_group_attempted;
@@ -166,7 +171,11 @@ static unsigned combat_route_member_kind(const MnmCombatRouteMember* member,
                                          const unsigned* source, const unsigned* enemy,
                                          const unsigned* globals, unsigned current) {
     const MnmLiveActor* actor=combat_live_identity.actors+member->slot;
-    if(member->applied_order!=actor->order)return MNM_CR_GROUP_PEER;
+    if(member->applied_order!=actor->order){
+        if(member->slot==current&&member->failed_goal_valid&&
+           globals[3]-member->recovery_tick<MNM_CR_REPAIR_TICKS)return MNM_CR_GROUP_REPAIR;
+        return MNM_CR_GROUP_PEER;
+    }
     const int moved=!mnm_combat_route_equal(member->target_pose,enemy+8,3);
     const int target_near=combat_route_auto?
         mnm_combat_route_adjacent_pose(member->target_pose,enemy+8,globals+4):
@@ -217,12 +226,11 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         row[MNM_CR_GROUP_GENERATION]=actor->generation;
         row[MNM_CR_GROUP_ORDER]=actor->order;
         row[MNM_CR_GROUP_KIND]=kind;
-        if(kind==MNM_CR_GROUP_PEER){
+        if(kind==MNM_CR_GROUP_PEER||kind==MNM_CR_GROUP_REPAIR){
             const unsigned object=globals[0]+member->slot*0xe4b;
             if(!mnm_search_world_actor(combat_trace_read,0,object,body))return 0;
-            row[MNM_CR_GROUP_X]=source[8];
-            row[MNM_CR_GROUP_Y]=source[9];
-            row[MNM_CR_GROUP_Z]=source[10];
+            const unsigned* goal=kind==MNM_CR_GROUP_REPAIR?member->failed_goal:source+8;
+            for(unsigned j=0;j<3;++j)row[MNM_CR_GROUP_X+j]=goal[j];
             row[MNM_CR_GROUP_TOKEN]=object;
         }else{
             row[MNM_CR_GROUP_X]=member->goal[0];
@@ -238,6 +246,7 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
 
 static void combat_route_request(const unsigned* registers) {
     if(__atomic_load_n(&combat_route_thread,__ATOMIC_ACQUIRE)!=GetCurrentThreadId())return;
+    combat_route_last_request.object=0;
     unsigned* channel=combat_route_channel;
     const unsigned previous=__atomic_load_n(channel+MNM_CR_REQUEST,__ATOMIC_RELAXED);
     if(combat_route_auto)combat_route_adopt();
@@ -252,17 +261,25 @@ static void combat_route_request(const unsigned* registers) {
     channel[MNM_CR_GAME_STATUS]|=MNM_CR_SELECTED_CALL;
     if(mnm_live_attack(&combat_live_identity,slot))
         channel[MNM_CR_GAME_STATUS]|=MNM_CR_ACCEPTED_ATTACK;
-    if(previous==~0u||__atomic_load_n(channel+MNM_CR_REPLY,__ATOMIC_ACQUIRE)!=previous)return;
     const unsigned tick=get((void*)0x6c4830);
-    if((member->attempted&&tick-member->last_tick<MNM_CR_TICK_INTERVAL)||
-       (group&&combat_route_group_attempted&&tick==combat_route_group_tick))return;
-
     const unsigned args_address=registers[3]+8;
     unsigned original[5],source[64],enemy[64],globals[8];
     if(!combat_trace_read(0,args_address,original,sizeof(original))||
-       original[3]!=1||original[4]!=1||
-       !combat_route_sample(object,member,source,enemy,globals))return;
-    const int continuation=group&&combat_route_member_kind(member,source,enemy,globals,slot)==MNM_CR_GROUP_CONTINUE;
+       original[3]!=1||original[4]!=1)return;
+    if(combat_route_layout.capacity==MNM_CR_MAX_LARGE_GROUP){
+        /* Same-thread entry is the source of the arguments the original
+         * search saw, including a request the planner could not replace. */
+        combat_route_last_request.object=object;
+        combat_route_last_request.tick=tick;
+        for(unsigned i=0;i<3;++i)combat_route_last_request.goal[i]=original[i];
+    }
+    if(previous==~0u||__atomic_load_n(channel+MNM_CR_REPLY,__ATOMIC_ACQUIRE)!=previous)return;
+    if((member->attempted&&tick-member->last_tick<MNM_CR_TICK_INTERVAL)||
+       (group&&combat_route_group_attempted&&tick==combat_route_group_tick))return;
+
+    if(!combat_route_sample(object,member,source,enemy,globals))return;
+    const unsigned kind=group?combat_route_member_kind(member,source,enemy,globals,slot):MNM_CR_GROUP_PEER;
+    const int continuation=kind==MNM_CR_GROUP_CONTINUE;
     const int moved_goal=continuation&&combat_route_auto&&
         !mnm_combat_route_equal(member->target_pose,enemy+8,3);
     channel[MNM_CR_GAME_STATUS]|=MNM_CR_ELIGIBLE;
@@ -320,6 +337,7 @@ static void combat_route_request(const unsigned* registers) {
     if(channel[MNM_CR_RESULT]==MNM_CR_HOLD){++channel[MNM_CR_HOLDS];return;}
     if(channel[MNM_CR_RESULT]!=MNM_CR_APPROACH||channel[MNM_CR_PATH_NODES]<2||
        (continuation&&!mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->goal,3))||
+       (kind==MNM_CR_GROUP_REPAIR&&mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->failed_goal,3))||
        channel[MNM_CR_WORK]>budget){
         ++channel[MNM_CR_REJECTED];
         return;
@@ -343,7 +361,10 @@ static void combat_route_request(const unsigned* registers) {
         ++channel[MNM_CR_REJECTED];
         return;
     }
-    for(unsigned i=0;i<3;++i)put((void*)(args_address+i*4),arguments[i]);
+    for(unsigned i=0;i<3;++i){
+        put((void*)(args_address+i*4),arguments[i]);
+        if(combat_route_last_request.object==object)combat_route_last_request.goal[i]=arguments[i];
+    }
     member->applied_order=binding->order;
     if(group&&continuation&&combat_route_auto)
         for(unsigned i=0;i<6;++i)member->target_pose[i]=enemy[8+i];
@@ -393,6 +414,13 @@ static int combat_route_recover(const unsigned* registers) {
        source[59]||source[60]||source[61])return 0;
     ++member->recovery_count;
     member->recovery_tick=globals[3];
+    const unsigned* goal=combat_route_last_request.goal;
+    member->failed_goal_valid=combat_route_last_request.object==object&&
+        combat_route_last_request.tick==globals[3]&&goal[0]<globals[4]&&goal[1]<globals[5]&&
+        goal[2]<globals[6]&&goal[2]+source[7]<=globals[6];
+    if(member->failed_goal_valid)
+        for(unsigned i=0;i<3;++i)member->failed_goal[i]=goal[i];
+    combat_route_last_request.object=0;
     /* Ask the V4 planner for a fresh standing position on the next eligible
      * continuation. A failed leg no longer reserves its old destination. */
     member->applied_order=0;
