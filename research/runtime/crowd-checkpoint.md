@@ -199,3 +199,33 @@ controllers with `tools/test-crowd-navigation-live.py --arm spread
 The optional observer records one actor and preserves original
 arguments and control flow. A complete detach footer is required for
 the result.
+
+## Stop during the held-blocker sidestep
+
+The live replay at `452348d8e` joined the verified sidestep
+append at World tick 17859 to zombie 19 walking from `(21,46,4)`. The
+player selected the zombie group and pressed Stop. The command released
+zombie 20's hold at tick 17866. Zombie 20 had stayed idle at `(22,45,4)`
+through the sidestep and until that new group order. Zombie 19 briefly
+entered the sidestep cell `(22,46,4)` while still walking, then returned
+and stopped at `(21,46,4)`.
+
+A subsequent ground Move admitted `(21,39,4)` and `(22,38,4)` as the
+zombies' two actual goals. Both arrived and settled at those goals. The
+controller flagged a mismatch against a goal from an earlier staging leg. Independent review binds the actual recorded orders and original
+poses. These observations cover one interruption and replacement on this
+campaign setup.
+[Retained passage and scale analysis](held-blocker-passage-scale-review-20261126.json)
+
+## North approach with completed Move holds
+
+The original camera replay parked the held zombies at `(20,40,4)` and
+`(21,39,4)` and left one crocodile at each end of the approach. Both zombies
+were idle at their recorded goals. The first measured angle rejected twenty
+candidate crossing clicks at the picking-class guard before a two-crocodile
+route was recorded. A follow-up changed camera angle with the same setup.
+The follow-up selected both crocodiles and recorded ten group destinations,
+all on roof layers 13–17. The controller ended the test before releasing
+those orders to the simulation. Ground crossing and recovery at the north
+approach remain unverified.
+[Retained passage and scale analysis](held-blocker-passage-scale-review-20261126.json)

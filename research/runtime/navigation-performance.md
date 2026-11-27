@@ -194,3 +194,34 @@ the crocodile passed. The callback measurement includes all navigation work in
 that call. This diagnostic used the input and gameplay observers and supplies
 no isolated added-cost or army-scale timing claim.
 [Matched timing and crossing analysis](held-blocker-timing-review-20261126.json)
+
+### Eighteen creatures and a seven-crocodile group (2026-11-26)
+
+Six ordinary in-game summons increased the settled campaign checkpoint from
+12 to 18 living creatures. The original Save UI wrote `anavcrowd.sav` and
+its two companions. The preparation controller expected `navcrowd.sav` and
+reported a filename timeout. The next private restores verified all three
+actual saved payloads and sampled 18 living creatures throughout both timed
+runs. A double-click selected seven local crocodiles, and an ordinary team
+binding kept the measured orders on those seven actors.
+
+The two timed arms used staged binaries from `d1127378a`, identical save,
+DLL, host, prefix configuration, controller and input sequence, and ordinary
+idle yielding enabled. The controller alternated eight clicks between two
+calibrated ground points. The admitted group orders differed even with the
+same input sequence. At least one moving arrival was observed for each of the
+seven creatures in both arms.
+
+| Completed Move holds | World updates/s | Complete CPU spans | CPU outside pacer ms/update | Recorded group Moves | Moves with no legal spread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 16.20 | 888 | 32.62 | 6 of 8 | 3 of 6 |
+| On | 17.29 | 927 | 35.02 | 7 of 8 | 1 of 7 |
+
+Both fell below the 19 updates/s floor. The navigation callback p99 was
+0.176/0.178 ms, within the 1 ms budget. Mouse callback p99 was 3.334/1.145 ms,
+so the off arm also missed the 2 ms budget. The observed difference of 2.39 ms
+outside the pacer includes different admitted work and cannot be attributed to
+the hold toggle. Population and arrival were observed at this size. Sustained
+matched cost, successful completion of all legs, higher populations and
+concurrent-group coverage remain open.
+[Retained larger-crowd analysis](held-blocker-passage-scale-review-20261126.json)
