@@ -101,6 +101,14 @@ by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
 mean update interval changed by +0.46%. Army-scale timing remains open.
 [Rollout analysis](completed-move-default-rollout-review-20261126.json)
 
+Normal play keeps destination spreading and bounded idle yielding enabled.
+Completed Move holds remain available through `MNM_CROWD_HOLD_MOVE=1`.
+The retained temple crossing qualifies one held-blocker approach. Existing
+coverage includes the two-mover full-controls cadence passes. The selection-only
+shuttle reached 19.863 updates/s, with seven of eight inputs admitted as ground
+Moves. The stricter replay withheld the click at an unstable ground pick.
+[Selection-only validation](navigation-performance.md#selection-only-navigation-defaults)
+
 ### Pause handling and hold dispatch
 
 The original producer trace identifies World pause as the source of the two

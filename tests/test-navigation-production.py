@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 from campaign_gameplay import HEADER
 from navigation_fixture import legs, load
-from navigation_production import assess, goal_observed, ground_hover, population_window
+from navigation_production import assess, goal_observed, goals_sampled, ground_hover, population_window
 
 
 class ProductionCadence(unittest.TestCase):
@@ -75,6 +75,16 @@ class ProductionCadence(unittest.TestCase):
         actors[19]['y'] += 1
         self.assertFalse(goal_observed(actors, goals, 14))
 
+    def test_each_leg_accepts_arrivals_at_different_times(self):
+        goals = self.fixture['points'][0]['goals']
+        def sample(sequence, slot, position, health=20):
+            return (sequence, 1, 9, sequence*250, slot, 11, 1, 1, health, *position, 1, 1, 0, 0)
+        rows = [sample(1, 19, goals['19']), sample(2, 19, [20, 46, 4]), sample(3, 20, goals['20'])]
+        self.assertTrue(goals_sampled(rows, goals, 0))
+        self.assertFalse(goals_sampled(rows, goals, 1))
+        rows[2] = sample(3, 20, goals['20'], health=0)
+        self.assertFalse(goals_sampled(rows, goals, 0))
+
     def test_ground_requires_post_motion_world_and_expected_layer(self):
         before = dict(kind=1, sequence=1, flags=172, world_return_ordinal=7, x=10, y=20, input_active=1)
         motion = dict(kind=3, sequence=2, flags=192, mouse=[30, 40], mouse_flags=0,
@@ -86,6 +96,11 @@ class ProductionCadence(unittest.TestCase):
         for update in (dict(world_return_ordinal=8), dict(hit_class=2), dict(ground=[21, 45, 5]),
                        dict(ground=[50, 45, 4]), dict(mode=2)):
             self.assertIsNone(ground_hover([before, motion, dict(hover, **update)], 1, ground))
+        next_world = dict(hover, sequence=4, world_return_ordinal=10)
+        self.assertIsNone(ground_hover([before, motion, hover], 1, ground, settled=True))
+        self.assertIs(ground_hover([before, motion, hover, next_world], 1, ground, settled=True), next_world)
+        self.assertIsNone(ground_hover([before, motion, dict(hover, hit_class=2), next_world],
+                                       1, ground, settled=True))
 
 
 if __name__ == '__main__':

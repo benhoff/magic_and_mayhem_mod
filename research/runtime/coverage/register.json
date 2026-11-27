@@ -78420,7 +78420,15 @@
         "NAVPROD.controls-20261127",
         "NAVPROD.controls-final-20261127",
         "NAVPROD.repeat-review-20261127",
-        "NAVPROD.repeat-review-current-20261127"
+        "NAVPROD.repeat-review-current-20261127",
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -133792,7 +133800,15 @@
         "NAVPROD.controls-20261127",
         "NAVPROD.controls-final-20261127",
         "NAVPROD.repeat-review-20261127",
-        "NAVPROD.repeat-review-current-20261127"
+        "NAVPROD.repeat-review-current-20261127",
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -193455,7 +193471,15 @@
         "CROWD.completed-move-default-rollout-review-20261126",
         "CROWD.hold-command-final-checked-20261126",
         "CROWD.hold-command-final-crossing-20261126",
-        "CROWD.held-blocker-combined-20261126"
+        "CROWD.held-blocker-combined-20261126",
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -194320,7 +194344,15 @@
         "CROWD.held-blocker-combined-20261126",
         "CROWD.held-blocker-approach-final-20261126",
         "CROWD.held-blocker-analysis-20261126",
-        "CROWD.held-blocker-timing-temple-20261126"
+        "CROWD.held-blocker-timing-temple-20261126",
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -196378,7 +196410,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -196440,7 +196472,8 @@
         "tests/fixtures/navigation-active-route-18.json",
         "tools/campaign_input_admission.py",
         "tools/campaign_input_observation.py",
-        "runtime/menu/drawing_region_input.h"
+        "runtime/menu/drawing_region_input.h",
+        "tests/fixtures/navigation-active-route-18-selection.json"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -196535,7 +196568,17 @@
         "NAVPROD.controls-20261127",
         "NAVPROD.controls-final-20261127",
         "NAVPROD.repeat-review-20261127",
-        "NAVPROD.repeat-review-current-20261127"
+        "NAVPROD.repeat-review-current-20261127",
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127",
+        "NAVCLOSE.seven-20261127",
+        "NAVCLOSE.seven-review-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -462557,6 +462600,513 @@
           ]
         }
       ]
+    },
+    {
+      "id": "NAVCLOSE.default-a-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-default-a-20261127.json",
+      "sha256": "0d60da78b7e16976584fa6f87fa3c8243aeb1417d2a8186f7669ad6b2740ec14",
+      "sources_pointer": "/sources",
+      "scope": "Storage guard stopped the selection-controls attempt during private staging. No timing window.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.default-b-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-default-b-20261127.json",
+      "sha256": "9e7759e73363ee4d46d9a919059de1d6dd94a37bd57fbff1019773db4ca5a6d7",
+      "sources_pointer": "/sources",
+      "scope": "Selection-controls launch with spread and yield enabled. Original picker refused to confirm the full-controls route before the first Move.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.calibration-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-calibration-20261127.json",
+      "sha256": "8f9cbf1c0668cc9118b3bb41a7389d9b8fdd468eff30cc80429da4ecdd81346a",
+      "sources_pointer": "/sources",
+      "scope": "Original V camera and ordinary pointer probes with the fixed 18-creature save and selection-only controls. Camera and ground calibration only.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h": "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/campaign_gameplay_observe.h": "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_input_admission_observe.h": "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_world_observe.h": "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/drawing_region_input.h": "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/scene/canvas_producers.c": "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c": "runtime/scene/world_continuous.c",
+        "runtime/scene/world_generic_state.h": "runtime/scene/world_generic_state.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route-18.json": "tests/fixtures/navigation-active-route-18.json",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-navigation-production.py": "tests/test-navigation-production.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-menu-observer.py": "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/build-scene-observer.py": "tools/build-scene-observer.py",
+        "tools/campaign_gameplay.py": "tools/campaign_gameplay.py",
+        "tools/campaign_input_admission.py": "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py": "tools/campaign_input_observation.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/navigation_production.py": "tools/navigation_production.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation-live.py": "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
+      }
+    },
+    {
+      "id": "NAVCLOSE.selection-pair-a-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-selection-pair-a-20261127.json",
+      "sha256": "557d496a990a90bfedd705d8f48d6f8cb2ccdee76a266d79f77e01f8af351327",
+      "sources_pointer": "/sources",
+      "scope": "First fresh selection-controls production cadence attempt with the original camera key and recalibrated two-mover fixture.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.selection-pair-b-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-selection-pair-b-20261127.json",
+      "sha256": "446c8b3fe79eb4080db3dca9742bac8888a39e86af5d8ef9bb9c0b531f3fbe07",
+      "sources_pointer": "/sources",
+      "scope": "Second fresh selection-controls production cadence attempt with the original camera key and recalibrated two-mover fixture.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.selection-pair-c-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-selection-pair-c-20261127.json",
+      "sha256": "4722efccc640e3a7094f931a14706fb680abbc370c5143d50654bbc2b6edf2cb",
+      "sources_pointer": "/sources",
+      "scope": "Fresh selection-controls production cadence attempt after accounting for the original ground target after the first Move.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.selection-pair-d-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-selection-pair-d-20261127.json",
+      "sha256": "ee51780557915a54e3d82bd04f13019080a00a04ee181ef1082dbdcf68e3e461",
+      "sources_pointer": "/sources",
+      "scope": "Selection-only 18-creature, two-mover cadence run using fresh gameplay position samples during each leg and completed original Move trace grading.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": false
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 19.862878271850096
+        },
+        {
+          "pointer": "/production_cadence/expected_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 7
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 7
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.selection-pair-e-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-selection-pair-e-20261127.json",
+      "sha256": "565e6cadc49429b2f1bb51e1de41427371c3b68bfb24b21999f9e07caf53f25a",
+      "sources_pointer": "/sources",
+      "scope": "Repeat of the selection-only two-mover cadence run from a fresh private save restore.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.seven-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-closeout-seven-20261127.json",
+      "sha256": "591943450d6700b2806a7bf46d389cd8b3c3e82b74b723d85906981638eb8b63",
+      "sources_pointer": "/sources",
+      "scope": "Exploratory ordinary seven-crocodile shuttle with profiling and completed Move holds off. Fixed 18-creature save. No CPU attribution, matched hold comparison or general scale claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "1"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": false
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVCLOSE.seven-review-20261127",
+      "kind": "static",
+      "record": "research/runtime/navigation-closeout-seven-review-20261127.json",
+      "sha256": "1f9799a54119d33140942c230a01fa1a9ee95383e393a61eda70a9f067412ddc",
+      "sources_pointer": "/sources",
+      "scope": "Analysis of the retained seven-mover attempt. Separates end-to-end cadence, original group plans, successful allocation and complete arrivals.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/recorded_moves",
+          "equals": 5
+        },
+        {
+          "pointer": "/exact_moves",
+          "equals": 3
+        },
+        {
+          "pointer": "/group_arrivals",
+          "equals": 0
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -500587,7 +501137,9 @@
       "evidence": [
         "CROWD.held-blocker-passage-scale-review-20261126",
         "CROWD.held-blocker-scale-profile-off-b-20261126",
-        "CROWD.held-blocker-scale-profile-on-b-20261126"
+        "CROWD.held-blocker-scale-profile-on-b-20261126",
+        "NAVCLOSE.seven-20261127",
+        "NAVCLOSE.seven-review-20261127"
       ]
     },
     {
@@ -500860,6 +501412,33 @@
         "MINBATCH.combined-live-20261127"
       ],
       "level": "live_observation"
+    },
+    {
+      "id": "navigation.selection-cadence-ground-shuttle",
+      "level": "live_observation",
+      "scope": "Saved 18-creature campaign, two movers, original selection and V camera, idle yielding and spread enabled, holds and profiling disabled. Ordinary ground clicks require original picker confirmation and each group Move is independently joined to original plans and arrivals.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.rts-controls",
+        "HOST.crowd-navigation",
+        "HOST.crowd-idle-yield",
+        "HOST.campaign-input-admission-composition"
+      ],
+      "tests": [
+        "tests/test-navigation-production.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-qt-launcher-startup.py"
+      ],
+      "evidence": [
+        "NAVCLOSE.default-a-20261127",
+        "NAVCLOSE.default-b-20261127",
+        "NAVCLOSE.calibration-20261127",
+        "NAVCLOSE.selection-pair-a-20261127",
+        "NAVCLOSE.selection-pair-b-20261127",
+        "NAVCLOSE.selection-pair-c-20261127",
+        "NAVCLOSE.selection-pair-d-20261127",
+        "NAVCLOSE.selection-pair-e-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -502687,8 +503266,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b2c89d1a95359106b02156b9cead7eb5b53ed117795bda6552bcde0a9fc69d71.json",
-    "sha256": "b2c89d1a95359106b02156b9cead7eb5b53ed117795bda6552bcde0a9fc69d71"
+    "path": "research/runtime/coverage/source-index-62830c08ef5135414ca8959764f1b3eb7e4347a723b87d9b6c1e2159f7ca76c3.json",
+    "sha256": "62830c08ef5135414ca8959764f1b3eb7e4347a723b87d9b6c1e2159f7ca76c3"
   },
   "evidence_applicability": [
     {
@@ -502733,7 +503312,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-26d254c6b8524cf67a792aeb1e9f1b96cd99ca671166fe6fc67e0fe560124dd1.json",
-    "sha256": "26d254c6b8524cf67a792aeb1e9f1b96cd99ca671166fe6fc67e0fe560124dd1"
+    "path": "research/runtime/coverage/evidence-dependencies-7dd85bb2d3973aa051554ff0e5b8dc29cf2d58b74be667f3a6fdbfb8652d964d.json",
+    "sha256": "7dd85bb2d3973aa051554ff0e5b8dc29cf2d58b74be667f3a6fdbfb8652d964d"
   }
 }

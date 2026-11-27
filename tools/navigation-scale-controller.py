@@ -64,8 +64,10 @@ def main():
             send('wait',seconds=1)  # Allow the guest to apply pause before checking the counter.
         before=tick();send('wait',seconds=1)
         if tick()!=before:raise ValueError('Cannot pause fixture preparation')
+        mode = state()['activation']['rts_controls_mode']
         key(48+fixture['group'])
-        if fixture['focus_group']:key(65473)
+        if fixture['focus_group']:
+            key(118 if mode == 'selection' else 65473)
         for _ in range(fixture['camera_rotations']):key(44)
         send('wait',seconds=1);key(32)
         if state().get('activation', {}).get('navigation_performance_stages', False):
@@ -84,7 +86,8 @@ def main():
         initial=tick();start_ns=time.monotonic_ns();samples=[]
         # Alternate calibrated endpoints; fixed even command count in every arm.
         for point in route:
-            key(48+fixture['group'])
+            if mode != 'selection':
+                key(48+fixture['group'])
             if a.production_cadence:
                 target = targets[tuple(point)]
                 move = send('ground-move', x=point[0], y=point[1], ground=target['ground'])
@@ -92,7 +95,8 @@ def main():
                 send('click',x=point[0],y=point[1],button=3,settle_ms=100)
             send('wait',seconds=fixture['leg_seconds'])
             if a.production_cadence:
-                await_arrivals(gameplay, target['goals'], move['ground_hover']['gameplay_sequence'])
+                await_arrivals(gameplay, target['goals'], move['ground_hover']['gameplay_sequence'],
+                               during_leg=mode == 'selection')
             samples.append(dict(point=point,tick=tick(),host_ns=time.monotonic_ns()))
         send('wait',seconds=1)
         if a.production_cadence:

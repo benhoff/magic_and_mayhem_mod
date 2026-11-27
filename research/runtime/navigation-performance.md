@@ -267,13 +267,14 @@ the same untrimmed marker window.
 
 ### Gameplay cadence with the production AI path
 
-The lightweight saved-route benchmark uses ordinary idle yielding and the
-default campaign AI on ARM64 FEX. It keeps the original 18-creature checkpoint,
+The lightweight saved-route benchmark uses ordinary idle yielding. Under full
+RTS controls it also verifies the guarded campaign AI on ARM64 FEX. It keeps
+the original 18-creature checkpoint,
 two movers, eight scheduled Moves and the 20-second startup warmup. It times
 the complete route with the session-relative advancing World counter and the
 host monotonic clock. Route waits and ground confirmation take place inside
-that measured window. The guarded AI report must show the
-startup comparisons succeeded and the fast path applied during the session.
+that measured window. In full-controls runs the guarded AI report must show
+successful startup comparisons and use of the fast path during the session.
 
 For each point, the controller sends ordinary pointer motion and waits for an
 original World-return sample after the motion callback. The observed pick must
@@ -346,7 +347,70 @@ arrival confirmation before each subsequent Move.
 | Initial | 986 | 49.578 | 19.888 | 8/8 | 8/8 |
 | Repeat | 989 | 49.459 | 19.996 | 8/8 | 8/8 |
 
-Each run sampled 18 living creatures throughout the window and applied the
-guarded campaign AI with zero disagreements. The repeated production
-benchmark meets the 19 updates/s floor for this two-mover saved route.
+Each full-controls run sampled 18 living creatures throughout the window and
+applied the guarded campaign AI with zero disagreements. These runs meet the
+19 updates/s floor for the two-mover saved route under full controls.
 [Matched inputs and results](navigation-production-repeat-review-current-20261127.json)
+
+### Selection-only navigation defaults
+
+`./run-native.sh` defaults to group destination spreading and idle yielding
+with selection-only RTS controls. Completed Move holds are off. The guarded
+campaign AI acceleration requires full controls on the supported ARM64/FEX
+path. The private benchmark pins the navigation settings and available
+observers. It uses original terrain lighting and skips native music and
+movies.
+
+The cadence captures below precede the batched minimap terrain store
+integration. The combined checkout rechecks the benchmark controls. The rates
+describe their captured runtime and retained host artifact.
+
+The selection-only fixture uses the saved group and the original `V` camera
+key. It keeps the group selected for all eight Moves so a second group recall
+cannot move the camera. Before the right press, two successive original World
+returns must confirm the calibrated ground pick. Each actor may reach its
+assigned cell at a different time during the leg. Slot 19 reached its first
+goal before slot 20 and then resumed ordinary movement. The controller uses
+fresh gameplay samples during the leg, and the completed trace independently
+grades all eight original plans and their arrivals in the untrimmed window.
+[Initial selection-control replay](navigation-closeout-default-b-20261127.json) ·
+[Original picker calibration](navigation-closeout-calibration-20261127.json) ·
+[First confirmed Move](navigation-closeout-selection-pair-b-20261127.json)
+
+The first full selection-only window advanced 940 updates in 47.324 seconds
+(19.863 updates/s). The eighth input saw ground in one World return and a
+creature in the next. The right press used the creature pick, so the completed
+trace recorded seven exact Moves and seven group arrivals. The route failed
+even though it met the cadence floor. That observation prompted the two-return
+ground check. In the fresh replay with that check, the return endpoint kept
+alternating between ground and creature picks. The controller withheld the
+second click and no cadence grade was produced. This route has no qualified
+selection-only pass.
+[Single-return replay](navigation-closeout-selection-pair-d-20261127.json)
+· [Two-return replay](navigation-closeout-selection-pair-e-20261127.json)
+
+Use the exact 18-creature checkpoint and the retained native host. Run from an
+owned checkout under the workstation storage guard.
+
+```sh
+python3 tools/test-crowd-navigation-live.py --main-root /path/to/main \
+  --shell working/checkpoint/mnm-qt-shell --seed-save working/checkpoint/navigation.sav \
+  --controller tools/navigation-scale-controller.py \
+  --controller-fixture tests/fixtures/navigation-active-route-18-selection.json \
+  --arm yield --controls-mode selection --production-cadence \
+  --measure-seconds 40 --seconds 240 --output working/tests/selection-cadence \
+  --report research/runtime/selection-cadence.json
+```
+
+### Seven active movers
+
+A separate replay selected crocodiles 6, 7, 9, 10, 12, 13 and 14 from the same
+18-creature save. It ran with full controls, live allocation tracing, and
+completed Move holds and navigation profiling disabled. Calibration found
+two individually admissible points. The eight-input shuttle advanced 1,077
+updates in 53.983 seconds (19.951 updates/s). Five inputs produced a group
+plan, three matched the calibrated original goals with successful allocation,
+and no order recorded all seven arrivals. Some endpoint allocations returned
+`no_space`. This establishes cadence for the actual exploratory session.
+Qualification of a sustained seven-mover workload remains open.
+[Seven-mover replay and grading](navigation-closeout-seven-review-20261127.json)

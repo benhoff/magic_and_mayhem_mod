@@ -173,7 +173,7 @@ def main():
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
-                   help='Measure the full saved route with default campaign AI and ground-pick confirmation')
+                   help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
     p.add_argument('--ai-energy-trial',action='store_true',help='Compare guarded SSE2 energy with the original x87 loop')
     p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
@@ -230,12 +230,14 @@ def main():
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
         p.error('Pacer route comparison requires call stages and a verified route fixture')
     if a.production_cadence:
-        if a.arm not in ('spread','yield') or not a.controller or a.controls_mode != '1':
-            p.error('Production cadence requires the full controls, a fixture controller and a spread or yield arm')
-        a.ai_energy_normal = True
-    if a.ai_energy_normal and (a.profile or a.profile_stages or a.profile_control
-                               or a.profile_stage_window or not a.controller_fixture):
-        p.error('Default campaign AI validation uses a saved route without profiling')
+        if a.arm not in ('spread', 'yield') or not a.controller or not a.controller_fixture:
+            p.error('Production cadence requires a saved route, its controller and a spread or yield arm')
+        if a.profile or a.profile_stages or a.profile_control or a.profile_stage_window:
+            p.error('Production cadence measures gameplay without the navigation profiler')
+        a.ai_energy_normal |= a.controls_mode == '1'
+    if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
+                               or a.profile_control or a.profile_stage_window or not a.controller_fixture):
+        p.error('Default campaign AI validation uses full controls and a saved route without profiling')
     if a.ai_energy_trial and not a.planner_evaluator_profile:
         p.error('AI energy trials require the planner-evaluator profile')
     if a.planner_evaluator_profile and not a.pre_animation_profile:
@@ -580,7 +582,8 @@ raise SystemExit(owned.main())
                                 if type(settle)is not int or not 50<=settle<=800:raise ValueError('Private motion settle must be50..800ms')
                                 x.XSendEvent(display,window,1,64,c.byref(motion));x.XFlush(display)
                                 if kind == 'ground-move':
-                                    hover = await_ground(picker, after, value['ground'])
+                                    hover = await_ground(picker, after, value['ground'],
+                                                         settled=a.controls_mode == 'selection')
                                 else:
                                     time.sleep(settle/1000)
                             code = (x.XKeysymToKeycode(display, int(value['keysym'])) if keyboard
@@ -716,6 +719,7 @@ raise SystemExit(owned.main())
                     [receipt['ground_hover']['world_counter'] for _, _, receipt in moves],
                     scenario['last_original_world'])
                 report['production_cadence']['passed'] &= report['success']
+                report['original_game_executed'] |= report['observation_success']
             except (OSError, ValueError, KeyError, sqlite3.Error) as e:
                 report['production_cadence_error'] = str(e)
                 report['success'] = False

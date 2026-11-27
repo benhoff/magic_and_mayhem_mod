@@ -3,7 +3,7 @@ from collections import defaultdict
 import struct
 import time
 
-from campaign_gameplay import creatures, read_rows
+from campaign_gameplay import creatures, read_rows, signed
 from campaign_input_admission import fresh_hover
 from campaign_input_observation import decode
 
@@ -21,24 +21,32 @@ def picker_prefix(path):
     return decode(raw[:16 + (len(raw) - 16) // 144 * 144])['rows']
 
 
-def ground_hover(rows, after, target):
+def matches_ground(sample, target):
+    return (sample is not None and sample['flags'] & 4 and sample['mode'] == 1
+            and sample['hit_class'] == 1 and sample['ground'] == target
+            and all(0 <= value < bound for value, bound in zip(target, sample['ground_bounds'])))
+
+
+def ground_hover(rows, after, target, *, settled=False):
     # The private input queue serializes one physical motion before this wait.
     callbacks = [row for row in rows if row['sequence'] > after and row['kind'] == 3]
     if not callbacks:
         return None
     sample = fresh_hover(rows, callbacks[-1]['mouse'], after)
-    if not sample or sample['flags'] & 4 == 0 or sample['mode'] != 1 or sample['hit_class'] != 1:
+    if not matches_ground(sample, target):
         return None
-    ground = sample['ground']
-    if ground != target or not all(0 <= value < bound for value, bound in zip(ground, sample['ground_bounds'])):
-        return None
+    if settled:
+        previous = fresh_hover(rows[:rows.index(sample)], callbacks[-1]['mouse'], after)
+        if (not matches_ground(previous, target)
+                or previous['world_return_ordinal'] == sample['world_return_ordinal']):
+            return None
     return sample
 
 
-def await_ground(path, after, target):
+def await_ground(path, after, target, *, settled=False):
     deadline = time.monotonic() + 2
     while time.monotonic() < deadline:
-        sample = ground_hover(picker_prefix(path), after, target)
+        sample = ground_hover(picker_prefix(path), after, target, settled=settled)
         if sample is not None:
             return sample
         time.sleep(.025)
@@ -56,13 +64,22 @@ def goal_observed(actors, goals, after):
     return True
 
 
-def await_arrivals(path, goals, after):
+def goals_sampled(rows, goals, after):
+    expected = {int(slot): tuple(goal) for slot, goal in goals.items()}
+    reached = {row[4] for row in rows[after:] if row[1] == 1 and row[7] and signed(row[8]) > 0
+               and row[9:12] == expected.get(row[4])}
+    return reached == expected.keys()
+
+
+def await_arrivals(path, goals, after, *, during_leg=False):
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
-        if goal_observed(creatures(read_rows(path)), goals, after):
+        rows = read_rows(path)
+        if (goals_sampled(rows, goals, after) if during_leg
+                else goal_observed(creatures(rows), goals, after)):
             return
         time.sleep(.1)
-    raise ValueError('Both creatures did not reach the calibrated standing goals')
+    raise ValueError('The group did not reach the calibrated standing goals')
 
 
 def population_window(path, start, end):

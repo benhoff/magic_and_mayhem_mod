@@ -34104,3 +34104,24 @@ The fresh combined-tree fixture measures 3.15 to 1.90 ms mean minimap elapsed
 and 3.21 to 1.67 ms engine CPU on 324 scalar and 323 batch updates. Every
 marked batch commits. The 50 ms miss rates are close in both comparisons.
 [Combined timing and staged identities](minimap-batch-live07-20261127.json)
+
+### Campaign crowd navigation release scope (2026-11-27)
+
+The player launcher enables group destination spreading and idle yielding with
+selection-only controls. Completed Move holds remain opt-in. The earlier
+matched hold comparison exceeded the 1 ms added CPU budget, and the retained
+temple crossing covers one held-blocker approach.
+
+The new selection-controls benchmark uses the original camera key and checks
+the original picker before each press. The 18-creature route recorded 940
+advancing updates in 47.324 seconds (19.863 updates/s). Seven of eight inputs
+were admitted as ground Moves and had both arrivals. At the last press the
+original picker was on a creature. The two-return check then refused an
+unstable pick during the fresh replay. The existing full-controls two-mover
+passes remain the qualified end-to-end result. The fresh seven-crocodile
+exploration reached 19.951 updates/s with five plans across eight inputs,
+three exact successful allocations and zero complete group arrivals.
+Qualification of selection-only and seven-mover routes remains open, along
+with broader passage coverage.
+
+[Default navigation evidence](navigation-performance.md#selection-only-navigation-defaults)
