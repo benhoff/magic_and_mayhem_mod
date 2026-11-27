@@ -146,3 +146,29 @@ whose complete packets end at EOF before the footer.
 
 The continuation observer produces diagnostic results. The original search
 owns gameplay continuation and route publication in this mode.
+
+## Deliver a resumed route in the original campaign
+
+Add `MNM_ORDINARY_ROUTE_RESUME=1` to the opt-in route delivery profile.
+The v2 channel retains the native search queue for the same accepted order.
+After a budget stop, the original search runs with its own queue. The
+adapter checks its cache key, budget debit, best fields and all 524 route
+bytes before authorizing the next native slice. The next slice must belong
+to a later World tick under the same actor generation, submission, start,
+goal and map. The original route scratch must still match the verified
+cache. A complete resumed route returns through the stock caller, which
+debits the new slice and copies the result to the creature.
+
+The private harness accepts `--ordinary-resumed-route`. Its separate
+`--ordinary-budget-fixture` option replaces the World budget instruction's
+53 with 5 in the staged executable after checking the expected bytes. This
+makes the saved reachable Move span two ticks. Leave that fixture off for
+ordinary campaign play. The versioned observer writes `MNMORD02` records
+and accepts up to 24 worker requests with the existing 32 ms reply deadline.
+Retain acknowledged channel replies before the next request overwrites them.
+
+```sh
+python3 tools/verify-ordinary-resumed-delivery.py \
+  OWNED_SESSION/ordinary-route-events.bin OWNED_SESSION/combat-live.bin \
+  BUILD/pathfinding/route-replay --replies ticket-1.bin ticket-2.bin
+```

@@ -197,10 +197,15 @@ retains the recovered planner's queue across original budget exhaustion for
 one accepted cached Move. It compares each observed slice and withdraws its
 pending diagnostic result when the original order or World changes.
 
-Qualify delivery of a resumed result and bound the work per tick before
-widening to other actors and callers. Measure World capture, planner and
-reply costs against a matched original session before promoting the
-experimental path for routine play.
+The [resumed delivery path](../apps/live-movement-replay/README.md#deliver-a-resumed-route-in-the-original-campaign)
+follows a cache that the original search has confirmed. Under a private
+five-expansion fixture, the original game consumed a native route
+completed on the second World tick.
+
+Qualify a resumed arrival with the normal scheduler budget and bound
+the work per tick before widening to other actors and callers. Measure
+World capture, planner and reply costs against a matched original session
+before promoting the experimental path for routine play.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,

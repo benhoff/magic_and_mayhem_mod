@@ -34148,6 +34148,36 @@ domains. The ledger records search work counts for this run.
 [Earlier initialization and continuation](ordinary-continuation-campaign-20261127.json) ·
 [Previous RTS base replay](ordinary-continuation-campaign02-20261127.json).
 
+### Native delivery of a resumed ordinary Move
+
+`NP.live-ordinary-resumed-delivery` uses the v2 opt-in route worker at
+cached call `0x5131b3`. Each exhausted native slice falls through to the
+original search. The adapter checks the original budget debit, cached key,
+initialization flag, best fields and all 524 route bytes before admitting
+a continuation. A result can reach the actor only through the stock
+caller after the same accepted Move and original cache are revalidated.
+The adapter returns only a complete route with positive remaining budget.
+
+The private test staged the pinned instruction at `0x52a78f` with a
+five-expansion World budget. Crocodile slot 5 accepted a Move from
+`(67,34,1)` to `(63,30,1)`. At tick 17289 the original search spent
+five expansions and set the cached continuation marker. At tick 17290
+the native worker resumed, spent three expansions and returned a
+five-waypoint route. The stock caller copied all 524 bytes, debited both
+budgets by three, set the actor route marker and cleared the cache.
+The actor traversed the planned first waypoint `(66,33,2)` and reached
+the accepted destination. Release and sanitized replays matched both
+worker replies. The original media and supplied binaries verified
+before and after the run.
+
+The stock-budget launch timed out in Wine startup. A resumed arrival with
+the usual 53-expansion World budget, timing measurements, wider actors
+and other callers remain open.
+
+[Live handoff and controls](ordinary-resumed-delivery-20261127.json) ·
+[Private five-expansion run](ordinary-resumed-campaign02-20261127.json) ·
+[Stock-budget startup attempt](ordinary-resumed-campaign-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

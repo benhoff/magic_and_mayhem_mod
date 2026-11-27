@@ -155,6 +155,9 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     from terrain_light_session import stage as stage_lighting
     patched,lighting_metadata=stage_lighting(root,data,patched,os.environ)
     patched,rts_metadata=stage_rts(root,data,patched,rts_controls,os.environ.get('MNM_RTS_CONTROLS_CONFIG',REPO/'patches/rts-controls.json'),mode=os.environ.get('MNM_RTS_CONTROLS','1'))
+    exporter=module('menu_export','tools/export-menu-support.py')
+    from ordinary_route_launch import stage_budget_fixture
+    patched,budget_metadata=stage_budget_fixture(data,patched,exporter.image_offset,os.environ)
     (game/'Chaos.exe').write_bytes(patched);shutil.copy2(dll,game/dll.name)
     preferences=module('menu_preferences','tools/run-opengl-game.py')
     stored=None
@@ -170,7 +173,6 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
             game,lambda text:encoder.encode(text,decoder)[0],lambda packed:decoder.decode(packed)[1])
     # These original callback ranges stay byte-identical. Native graphics also
     # stages its separately guarded capability-check cleanup and loader aliases.
-    exporter=module('menu_export','tools/export-menu-support.py')
     for start,end in [*exporter.CALLBACKS.values(),(0x4a9700,0x4a97c7),(0x4a9840,0x4a9b00),(0x4ce730,0x4ce798),(0x4cdf40,0x4cdfe4),(0x4a88f0,0x4a8ae6),(0x4a8b60,0x4a8bcd)]:
         at=exporter.image_offset(data,start,end-start)
         if patched[at:at+end-start]!=data[at:at+end-start]:raise ValueError('Callback code changed during staging')
@@ -196,6 +198,7 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(stage_combat_approach(root,metadata,combat_approach_slot(os.environ, metadata)))
     from ordinary_route_launch import stage as stage_ordinary_route
     metadata.update(stage_ordinary_route(root,metadata,os.environ))
+    metadata.update(budget_metadata)
     metadata.update(lighting_metadata)
     metadata.update(native_voices=native_voices,native_initial_silence=native_voices,native_audio_profiles=native_voices,native_audio_file_sizes=native_voices,audio_dll_sha256=hashlib.sha256(audio_dll.read_bytes()).hexdigest() if audio_dll else None,
                     native_wave_loading=native_voices,

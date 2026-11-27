@@ -11,6 +11,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 MODE = 'MNM_ORDINARY_ROUTE'
+RESUME = 'MNM_ORDINARY_ROUTE_RESUME'
+BUDGET_FIXTURE = 'MNM_ORDINARY_ROUTE_BUDGET_FIXTURE'
 CHANNEL = 'MNM_ORDINARY_ROUTE_CHANNEL'
 LOG = 'MNM_ORDINARY_ROUTE_LOG'
 WORKER = 'mnm-ordinary-route-worker'
@@ -18,8 +20,35 @@ HEADER = struct.Struct('<32I')
 SIZE = HEADER.size + 524 + 4 * 1024 * 1024
 
 
+def budget_fixture(env):
+    selected = env.get(BUDGET_FIXTURE)
+    if selected is None:
+        return False
+    if selected != '5' or env.get(MODE) != '1' or env.get(RESUME) != '1':
+        raise ValueError('Five-entry budget fixture requires explicit resumed-route delivery')
+    return True
+
+
+def stage_budget_fixture(original, staged, image_offset, env):
+    if not budget_fixture(env):
+        return staged, {}
+    address = 0x52a78f
+    before = bytes.fromhex('c7 87 30 02 00 00 35 00 00 00')
+    after = bytes.fromhex('c7 87 30 02 00 00 05 00 00 00')
+    offset = image_offset(original,address,len(before))
+    if (image_offset(staged,address,len(before)) != offset or
+            original[offset:offset+len(before)] != before or staged[offset:offset+len(before)] != before):
+        raise ValueError('Unexpected original World search budget instruction')
+    result = staged[:offset] + after + staged[offset+len(before):]
+    return result, {'ordinary_route_budget_fixture':dict(address=address,before=before.hex(),after=after.hex())}
+
+
 def selection(meta, env):
+    budget_fixture(env)
     request = env.get(MODE)
+    resume = env.get(RESUME)
+    if resume not in (None, '1') or (resume == '1' and request != '1'):
+        raise ValueError('Ordinary continuation delivery requires the route worker')
     if request is None:
         return None
     slot = env.get('MNM_COMBAT_LIVE_SLOT', '')
@@ -34,8 +63,8 @@ def selection(meta, env):
     return int(slot)
 
 
-def header(slot, ready):
-    return HEADER.pack(0x31524f4d, 1, SIZE, slot, ready, *([0] * 27))
+def header(slot, ready, version=1):
+    return HEADER.pack(0x31524f4d, version, SIZE, slot, ready, *([0] * 27))
 
 
 def stage(root, meta, env):
@@ -53,11 +82,12 @@ def stage(root, meta, env):
         subprocess.run(['cmake', '--build', str(build), '--target', WORKER, '--parallel', '4'],
                        check=True, stdout=subprocess.DEVNULL)
         shutil.copy2(build/WORKER, worker)
+    version = 2 if env.get(RESUME) == '1' else 1
     fd = os.open(root/'ordinary-route.bin', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as out:
-        out.write(header(slot, 0))
+        out.write(header(slot, 0, version))
         out.truncate(SIZE)
-    return {'ordinary_route': dict(slot=slot, sha256=hashlib.sha256(worker.read_bytes()).hexdigest())}
+    return {'ordinary_route': dict(slot=slot, version=version, sha256=hashlib.sha256(worker.read_bytes()).hexdigest())}
 
 
 def validate(root, meta, env, ready):
@@ -65,9 +95,13 @@ def validate(root, meta, env, ready):
         raise ValueError('Ordinary route output paths are assigned by the launcher')
     slot = selection(meta, env)
     policy = meta.get('ordinary_route')
+    if budget_fixture(env) != bool(meta.get('ordinary_route_budget_fixture')):
+        raise ValueError('Ordinary budget fixture differs from staged executable')
     if slot is None and policy is None:
         return None
-    if slot is None or not policy or policy['slot'] != slot or not root.is_relative_to(ROOT/'working'):
+    version = 2 if env.get(RESUME) == '1' else 1
+    if (slot is None or not policy or policy['slot'] != slot or policy.get('version', 1) != version or
+            not root.is_relative_to(ROOT/'working')):
         raise ValueError('Ordinary route policy differs from the owned staging')
     worker, channel, log = root/WORKER, root/'ordinary-route.bin', root/'ordinary-route-events.bin'
     if (worker.is_symlink() or channel.is_symlink() or log.exists() or log.is_symlink() or
@@ -75,7 +109,7 @@ def validate(root, meta, env, ready):
             hashlib.sha256(worker.read_bytes()).hexdigest() != policy['sha256']):
         raise ValueError('Ordinary route staging changed')
     with channel.open('rb', buffering=0) as source:
-        if source.read(HEADER.size) != header(slot, ready):
+        if source.read(HEADER.size) != header(slot, ready, version):
             raise ValueError('Ordinary route channel is incompatible or has already been used')
     return worker, channel, log
 

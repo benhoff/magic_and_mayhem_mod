@@ -11,6 +11,131 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-ordinary-resumed-delivery",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Guarded resumed ordinary Move route delivery",
+      "original": [],
+      "scope": "Opt-in v2 delivery for a selected Crocodile in the No-CD campaign. After each native exhausted slice the original wrapper must run and confirm its cache, budget debit, best fields and 524 route bytes. Only a terminal reached native continuation of that same accepted cached request may return a route. The original caller accounts for work, copies the route and sets markers.",
+      "confidence": "provisional",
+      "implementation": [
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/ordinary_route_entry.S",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/menu/campaign_world_observe.h",
+        "tools/ordinary_route_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/build-menu-observer.py"
+      ],
+      "tests": [
+        "tests/ordinary-route-abi.S",
+        "tests/test-ordinary-resumed-delivery.py",
+        "tests/test-ordinary-route-worker.py",
+        "tools/test-combat-capture-session.py",
+        "tools/verify-ordinary-resumed-delivery.py",
+        "tools/verify-ordinary-route-delivery.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/main.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c",
+        "tests/combat-search-abi.S",
+        "tests/combat-search-abi.c",
+        "tests/native-tile-search-test.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-live-move-shadow.py",
+        "tests/test-live-movement-replay.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_live.py",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/compare-ordinary-search.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py",
+        "tools/observe-live-move-shadow.py",
+        "tools/observe-ordinary-continuation.py",
+        "tools/test-live-movement-capture.py"
+      ],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-resumed-delivery-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Single selected actor and cached mode-1 caller. Only completed routes with positive budget and at most 16 entries can be delivered.",
+        "Qualification of other actors, maps, callers and matched performance remains open."
+      ]
+    },
+    {
       "id": "NP.live-ordinary-search-continuation",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -202471,6 +202596,49 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.ordinary-resumed-delivery-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-resumed-delivery-20261127.json",
+      "sha256": "585e54d8794586f153902c4252709364a3c0825833a131ec490a6bab9eb6f9f6",
+      "scope": "Private original No-CD campaign using a five-expansion scheduler fixture in its byte-verified staged executable. A selected Crocodile accepts a Move, original work confirms the exhausted native prefix and the same cached request consumes a completed native route after resumption. Exact two-build replay, caller debits, byte copy and movement.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": true
+        },
+        {
+          "pointer": "/release_and_sanitizer_match",
+          "equals": true
+        },
+        {
+          "pointer": "/fixture/address",
+          "equals": 5416847
+        },
+        {
+          "pointer": "/fixture/after",
+          "equals": "c7873002000005000000"
+        },
+        {
+          "pointer": "/results/routes/0/copy_bytes",
+          "equals": 524
+        }
+      ]
+    },
     {
       "id": "WMOVE.ordinary-continuation-20261127",
       "kind": "live_observation",
@@ -475175,6 +475343,25 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-resumed-delivery",
+      "level": "live_observation",
+      "scope": "Private original No-CD campaign using a five-expansion scheduler fixture in its byte-verified staged executable. A selected Crocodile accepts a Move, original work confirms the exhausted native prefix and the same cached request consumes a completed native route after resumption. Exact two-build replay, caller debits, byte copy and movement.",
+      "behaviors": [
+        "NP.live-ordinary-resumed-delivery"
+      ],
+      "tests": [
+        "tests/ordinary-route-abi.S",
+        "tests/test-ordinary-resumed-delivery.py",
+        "tests/test-ordinary-route-worker.py",
+        "tools/test-combat-capture-session.py",
+        "tools/verify-ordinary-resumed-delivery.py",
+        "tools/verify-ordinary-route-delivery.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-resumed-delivery-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-search-continuation",
       "level": "live_observation",
       "scope": "Private original No-CD Crocodile slot 5 on the cached mode-1 ordinary Move caller. The owned diagnostic queue resumes on the next captured World tick. Compare returned 524-byte scratch, stop, flag, both best fields and priority, and debit. Native lifecycle controls deliberately delay the captured second slice through Stop, replacement and reload fences.",
@@ -504640,8 +504827,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-15076434f24f35a672dbcda024837b9976eea0fdf8247a54c0abb27322d2ed1f.json",
-    "sha256": "15076434f24f35a672dbcda024837b9976eea0fdf8247a54c0abb27322d2ed1f"
+    "path": "research/runtime/coverage/source-index-f4602c733e3063ae988010f22aa85fde188e0856753a3e6ec53dc00cb82179a5.json",
+    "sha256": "f4602c733e3063ae988010f22aa85fde188e0856753a3e6ec53dc00cb82179a5"
   },
   "evidence_applicability": [
     {
@@ -504686,7 +504873,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cf8bf9112a34d7b3ef4371ae666b561234e55e4f9d89ed4811576edcdf6968c3.json",
-    "sha256": "cf8bf9112a34d7b3ef4371ae666b561234e55e4f9d89ed4811576edcdf6968c3"
+    "path": "research/runtime/coverage/evidence-dependencies-ecc8f4c15b5d2f4f73d38d751546cfaa391c385ac880fbde8eb22385bf8bf441.json",
+    "sha256": "ecc8f4c15b5d2f4f73d38d751546cfaa391c385ac880fbde8eb22385bf8bf441"
   }
 }
