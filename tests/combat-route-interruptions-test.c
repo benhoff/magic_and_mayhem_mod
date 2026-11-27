@@ -225,7 +225,23 @@ static void retained_exercise(void) {
 }
 #endif
 
+static void moving_pose_bounds(void) {
+    const unsigned extent[3] = {100, 100, 25};
+    const unsigned start[3] = {0, 99, 3};
+    const unsigned adjacent[3] = {99, 0, 3};
+    const unsigned farther[3] = {2, 99, 3};
+    const unsigned new_layer[3] = {0, 99, 4};
+    const unsigned out_of_bounds[3] = {100, 99, 3};
+    CHECK(mnm_combat_route_adjacent_pose(start, start, extent));
+    CHECK(mnm_combat_route_adjacent_pose(start, adjacent, extent));
+    CHECK(mnm_combat_route_adjacent_pose(adjacent, start, extent));
+    CHECK(!mnm_combat_route_adjacent_pose(start, farther, extent));
+    CHECK(!mnm_combat_route_adjacent_pose(start, new_layer, extent));
+    CHECK(!mnm_combat_route_adjacent_pose(start, out_of_bounds, extent));
+}
+
 static void exercise(void) {
+    moving_pose_bounds();
     static Fixture fixture;
     setup(&fixture);
     expect_application(&fixture);

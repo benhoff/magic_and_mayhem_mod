@@ -18,9 +18,9 @@ original route behavior.
 
 The observer binds each member to its exact submission, accepted order and
 generation. A different submission, Move, target lifetime or World
-interrupts eligibility. The current planner covers ordinary ground type-17 creatures and supported
-stationary enemies. It checks standing, melee reach, distinct footprints and
-a complete route.
+interrupts eligibility. The automatic planner covers ordinary ground type-17
+creatures and visible supported ground enemies. It checks standing, melee
+reach, distinct footprints and a complete route.
 The original engine owns command acceptance and route installation.
 
 The V3 channel begins empty. It uses the existing group packet extent and
@@ -102,8 +102,43 @@ stayed active during the crossing.
 
 The probes use two retained campaign saves. The battle probes use full RTS
 shortcuts for repeatable selection and explicit diagnostics for order receipts.
-This rollout covers the current creature and target guards. Moving-target
-tactics, multiplayer and frame pacing need separate evidence.
+This earlier rollout covered stationary approaches and the shared movement
+settings. Multiplayer and frame pacing need separate evidence.
 
 [Campaign suite](combat-default-combined-qualified-20261126.json) ·
 [Launch controls](combat-default-combined-controls-20261126.json)
+
+
+## Moving ground enemies
+
+An automatic Attack can keep a destination while a visible ground target
+moves. A same-layer target step of at most one cell in either horizontal axis
+keeps the arrival reservation eligible for recertification. The worker uses
+the current target pose to check that the old cell still provides melee reach,
+legal standing, and a complete route. Larger displacements release the old
+reservation. When recertification declines after a target step, the planner
+can propose a fresh destination at a later original route request.
+
+The code works at the original behavior-3 route CALL at `0x51a038`. It binds
+the current world, accepted Attack, creature and target lifetime, and exact
+inputs before applying any destination. It uses the original per-owner
+target-access field and refuses unsupported profiles. A moving target with
+command mode 1 needs a valid current route point. The planner attempts at
+most one group request per World tick and spaces requests for each attacker
+by at least sixteen ticks. The original engine owns route execution.
+
+The native temple replay used the public automatic setting. One right-click
+gave two crocodiles an Attack on the same ground enemy. During that Attack,
+the enemy began moving. The planner supplied `(77, 24, 6)` in place of the
+crocodile's earlier destination at `(79, 23, 6)`. The original route call
+accepted it and installed four waypoints. The recorded Attack order stayed
+the same. The replay qualifies one moving-target route installation.
+
+The controls recertify an arrival against a nearby target step, decline the
+old destination after a larger displacement, and certify a new route for
+that displaced target. They also cover map wrapping and order interruption.
+Predictive interception, airborne targets, other attacker types and frame
+pacing stay outside this scope.
+
+[Campaign evidence](combat-moving-qualified-20261126.json) ·
+[Moving-target controls](combat-moving-combined-controls-20261126.json)

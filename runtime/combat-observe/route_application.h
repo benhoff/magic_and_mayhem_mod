@@ -87,6 +87,19 @@ static inline int mnm_combat_route_equal(const unsigned *a, const unsigned *b, u
     return 1;
 }
 
+/* Keep one-step horizontal reservations across the wrapped map. The worker
+ * still certifies standing, reach and the whole route against the new pose. */
+static inline int mnm_combat_route_adjacent_pose(const unsigned old[3], const unsigned now[3],
+                                                 const unsigned extent[3]) {
+    if (old[2] != now[2] || now[2] >= extent[2]) return 0;
+    for (unsigned i = 0; i < 2; ++i) {
+        if (old[i] >= extent[i] || now[i] >= extent[i]) return 0;
+        const unsigned delta = old[i] < now[i] ? now[i] - old[i] : old[i] - now[i];
+        if (delta > 1 && delta != extent[i] - 1) return 0;
+    }
+    return 1;
+}
+
 static inline int mnm_combat_route_same(const MnmCombatRouteBinding *a,
                                        const MnmCombatRouteBinding *b) {
     const MnmCombatRouteObservation *x = &a->observation;

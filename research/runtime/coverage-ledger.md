@@ -33742,3 +33742,20 @@ paired elapsed-time optimization comparison remain open.
 [Method and results](navigation-call-bodies.md#early-update-and-ai-planners-2026-11-26) ·
 [Live capture](pre-animation-planner-20261126.json) ·
 [Adapter regressions](pre-animation-planner-adapter-20261126.json)
+
+### Moving ground targets in automatic combat (2026-11-26)
+
+`NP.combat-moving-targets` extends the native default automatic Attack
+for two to five ordinary ground type-17 creatures. A small target step
+allows an existing destination to be checked again for melee reach and
+a complete route. A displaced target can get a new approach on a later
+original request under the same Attack. Current target access, lifetime,
+order and route legality remain required.
+
+The temple replay observed one public-profile Attack by two crocodiles.
+While the visible target was moving, the original route request installed
+a new four-waypoint approach for one crocodile under its accepted Attack.
+The controls cover retained and displaced goals, interruption and wrapped
+tile bounds. The live proof covers one installation. Predictive pursuit,
+broader creature profiles, larger groups and performance remain open.
+[Campaign and control evidence](combat-auto-cohort.md#moving-ground-enemies)
