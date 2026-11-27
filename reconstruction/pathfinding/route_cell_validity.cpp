@@ -20,11 +20,7 @@ bool test_cell_validity(Coordinates pos,const CreatureMovementParameters& p,cons
         || std::size_t(pos.y)>=m.row_count || std::size_t(pos.z)>=m.layer_offset_count)
         throw std::invalid_argument("validity offset tables do not cover the starting coordinates");
     auto index=std::uint32_t(m.row_offsets[pos.y])+std::uint32_t(m.layer_offsets[pos.z])+std::uint32_t(pos.x);
-    const auto cell=[&](std::uint32_t i)->const OccupancyCell& {
-        if (!m.cells || i>=m.cell_count) throw std::out_of_range("validity cell storage does not cover the scan");
-        return m.cells[i];
-    };
-    const auto& base=cell(index);
+    const auto& base=occupancy_cell(m,index);
     const auto base_flags=flags(base);
     if (base_flags&0x4000) return false; // 0x4f3472
     const auto id=terrain_id(base);
@@ -44,7 +40,7 @@ bool test_cell_validity(Coordinates pos,const CreatureMovementParameters& p,cons
     if (end>m.layer_count) return false; // no clipping in this routine
     index+=std::uint32_t(m.plane_stride);
     for (auto z=signed_bits(std::uint32_t(pos.z)+1); z<end; ++z) {
-        const auto& above=cell(index);
+        const auto& above=occupancy_cell(m,index);
         const auto f=flags(above);
         if ((f&0x4000) || (terrain_id(above) && !(f&0x80)) || restricted(f)) return false;
         index+=std::uint32_t(m.plane_stride);

@@ -174,6 +174,8 @@ def main():
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
+    p.add_argument('--ordinary-route-arm', choices=('original','candidate'),
+                   help='Compare ordinary routing under the public crowd and combat policy')
     p.add_argument('--ai-energy-trial',action='store_true',help='Compare guarded SSE2 energy with the original x87 loop')
     p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
@@ -240,6 +242,8 @@ def main():
         if a.profile or a.profile_stages or a.profile_control or a.profile_stage_window:
             p.error('Production cadence measures gameplay without the navigation profiler')
         a.ai_energy_normal |= a.controls_mode == '1'
+    if a.ordinary_route_arm and not a.controller:
+        p.error('Ordinary route comparison requires an input controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses full controls and a saved route without profiling')
@@ -291,6 +295,15 @@ def main():
     if a.ai_energy_normal or a.ai_energy_trial:
         paths.update(('runtime/crowd-navigation/ai_energy.h', 'tools/menu-game-runner.py',
                       'tools/rts_controls_launch.py'))
+    if a.ordinary_route_arm:
+        paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
+                      'tools/run-menu-observer.py','tools/run-qt-shell.sh','tools/build-menu-observer.py',
+                      'runtime/combat-observe/ordinary_route.h','runtime/combat-observe/live_adapter.h',
+                      'runtime/combat-observe/menu_adapter.h','runtime/crowd-navigation/adapter.h',
+                      'apps/live-movement-replay/ordinary_worker.cpp',
+                      'protocols/include/mnm/ordinary_route_v1.h',
+                      'protocols/include/mnm/route_world_window.h',
+                      'protocols/include/mnm/world_continuous_checksum.h'))
     if a.production_cadence:
         paths.update(('tools/navigation_production.py', 'tools/navigation-scale-controller.py',
                       'tools/campaign_gameplay.py', 'tools/campaign_input_observation.py',
@@ -442,6 +455,11 @@ def main():
         if write_report(ROOT,host_record,binary.read_bytes())!=host_hash:raise ValueError('Host binary copy changed')
         report['host_binary']=dict(path=str(source_binary),launched_path=str(binary),sha256=host_hash,record=host_record,source_build_equivalence_claim=False)
         activation=probe_environment(ROOT,main_root,save,a.yielding,navigation,profiling,a.hold_completed_move,a.controls_mode)
+        if a.ordinary_route_arm:
+            activation['MNM_COMBAT_APPROACH_PUBLIC_DEFAULT']='1'
+            activation['MNM_ORDINARY_ROUTE_PUBLIC_DEFAULT']='1'
+            if a.ordinary_route_arm=='original':
+                activation['MNM_ORDINARY_ROUTE']='0'
         if a.world_queue_probe:
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
@@ -877,6 +895,18 @@ raise SystemExit(owned.main())
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json',out/'controller-fixture.json']
         if session:
+            if a.ordinary_route_arm:
+                staged=json.loads((session/'manifest.json').read_bytes())
+                report['ordinary_route_policy']=staged.get('ordinary_route')
+                report['combat_approach_policy']=staged.get('combat_approach')
+                channel=session/'ordinary-route.bin'
+                if channel.is_file():
+                    from ordinary_route_launch import HEADER
+                    with channel.open('rb') as source:
+                        header=source.read(HEADER.size)
+                    report['ordinary_route_header']=list(HEADER.unpack(header))
+                    inputs.append(session/'mnm-ordinary-route-worker')
+                inputs.append(session/'bridge-build.json')
             wake_file=session/'world-continuous.bin.reply-wake-v1'/'notify'
             wake=wake_file.read_bytes() if wake_file.is_file() else b''
             report['reply_wake_notification_published']=len(wake)==16 and wake[:8]==b'MNMACK01' and wake[12]==1

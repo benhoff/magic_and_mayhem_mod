@@ -34214,6 +34214,43 @@ open. The ordinary path remains opt-in.
 [Native delivery run](ordinary-stock-current-native-20261127.json) ·
 [Original pathfinder run](ordinary-stock-match-original-20261127.json).
 
+### Windowed automatic ordinary Move delivery
+
+`NP.live-ordinary-automatic` tracks accepted player orders across creature
+slots and uses the same guarded cached caller at `0x5131b3`. It sends
+`MNMWLD02` input with a wrapped 41-by-41 region through 25 layers instead
+of copying every cell. The reconstructed search refuses any read outside
+that region. The game checks the exact captured bytes before a terminal
+handoff. Request volume is limited to one per World tick. The original
+search handles missing, late or declined replies, with session retirement
+after two consecutive deadline misses.
+
+In the matched full-controls run, crowd spread, idle yielding, completed
+Move-hold settings and the V4 Attack worker were enabled. The automatic
+worker answered 15 requests and the original caller copied two routes,
+including the resumed Crocodile route to `(66,34,2)`.
+Its 524 scratch bytes matched the earlier stock original result.
+The last compact packet was 1,237,424 bytes. Both sessions reached the
+same sampled destination. Native and original measured 19.985 and 19.923
+advancing World updates per second over 489 and 490 updates. The timed
+arm recorded one deadline miss and remained active. The held settings
+were loaded in both sessions. This route produced zero completed-hold
+events in the retained pair.
+
+Release and sanitized controls replayed the retained full and compact
+snapshots. The second-save input sequence used full-controls selection
+shortcuts under the selection-only profile and did not produce an
+advancing movement sample. The targeted 53-expansion trial found the
+original picker goal, but by the time the cached caller searched it the
+creature was closer and the native search spent nine expansions in one
+slice. Default-on qualification still needs a matched standard-profile
+route, a reachable continuation after a full first slice, and live
+interruption and reload controls.
+
+[Source-bound comparison](ordinary-windowed-route-20261127.json) ·
+[Native campaign](ordinary-croc-compact-20261127.json) ·
+[Original campaign](ordinary-croc-compact-original-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

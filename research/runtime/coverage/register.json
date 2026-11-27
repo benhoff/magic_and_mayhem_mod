@@ -11,6 +11,143 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-ordinary-automatic",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Windowed automatic ordinary Move route delivery",
+      "original": [],
+      "confidence": "provisional",
+      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded.",
+      "implementation": [
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "protocols/include/mnm/route_world_window.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/ordinary_route_entry.S",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/scene/world_packet_equal.h",
+        "tools/build-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/ordinary_route_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/route-occupancy-test.cpp",
+        "tests/test-ordinary-stock-budget.py",
+        "tests/test-ordinary-route-worker.py",
+        "tests/test-ordinary-resumed-delivery.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/main.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c",
+        "tests/combat-search-abi.S",
+        "tests/combat-search-abi.c",
+        "tests/native-tile-search-test.cpp",
+        "tests/ordinary-route-abi.S",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-live-move-shadow.py",
+        "tests/test-live-movement-replay.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_live.py",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/compare-ordinary-search.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py",
+        "tools/observe-live-move-shadow.py",
+        "tools/observe-ordinary-continuation.py",
+        "tools/test-combat-capture-session.py",
+        "tools/test-live-movement-capture.py",
+        "tools/verify-ordinary-resumed-delivery.py",
+        "tools/verify-ordinary-route-delivery.py",
+        "tools/verify-ordinary-stock-budget.py"
+      ],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-windowed-route-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Repeat the completed route and match movement performance in the standard selection-only profile and on another save.",
+        "Live reachable continuation after a full 53-expansion initial slice. Qualify the other ordinary caller separately.",
+        "Live worker interruption, Stop and reload with pending automatic route state remain qualification inputs."
+      ]
+    },
+    {
       "id": "HOST.world-raster-descriptor-crc",
       "kind": "native_policy",
       "subsystem": "native_rendering",
@@ -202902,6 +203039,37 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.ordinary-windowed-route-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-windowed-route-20261127.json",
+      "sha256": "d9fa31fcfd79e61dfeb710b11e0df07b89daf53d12ba775eaa1fb2c3507ace2b",
+      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/replayed_prior_route_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/window_magic",
+          "equals": "MNMWLD02"
+        }
+      ]
+    },
     {
       "id": "WDCRC.controls-final-20261127",
       "kind": "native_integration",
@@ -476396,6 +476564,24 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-windowed-route",
+      "level": "live_observation",
+      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/route-occupancy-test.cpp",
+        "tests/test-ordinary-stock-budget.py",
+        "tests/test-ordinary-route-worker.py",
+        "tests/test-ordinary-resumed-delivery.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-windowed-route-20261127"
+      ]
+    },
+    {
       "id": "rendering.world-descriptor-crc-saved-route",
       "level": "live_observation",
       "scope": "Same-process V5 and V6 batch descriptor validation on the bounded original saved route.",
@@ -506024,8 +506210,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-442c96238b0007744554aa0bb4b0b7509d54d4cef71134daeadb9d42e71873cc.json",
-    "sha256": "442c96238b0007744554aa0bb4b0b7509d54d4cef71134daeadb9d42e71873cc"
+    "path": "research/runtime/coverage/source-index-b6b017268886a7b14874bbdc1c3464dcb6341912a0a1f847b90ca7e85bf54779.json",
+    "sha256": "b6b017268886a7b14874bbdc1c3464dcb6341912a0a1f847b90ca7e85bf54779"
   },
   "evidence_applicability": [
     {
@@ -506070,7 +506256,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cea836765479e5e0b3b98a36ef2d1c6e67f36b6507eda49ecb7e188dbe2c1773.json",
-    "sha256": "cea836765479e5e0b3b98a36ef2d1c6e67f36b6507eda49ecb7e188dbe2c1773"
+    "path": "research/runtime/coverage/evidence-dependencies-ac98279d7b4f6639ffae38b564821c14bf50fe6955a2026b7440fcf79528495a.json",
+    "sha256": "ac98279d7b4f6639ffae38b564821c14bf50fe6955a2026b7440fcf79528495a"
   }
 }

@@ -44,6 +44,7 @@ static void move_search_close(unsigned reason);
 static void move_search_end(void);
 static int ordinary_route_open(void);
 static void ordinary_route_close(void);
+static void ordinary_route_trace_end(unsigned reason);
 static void ordinary_route_sample(void);
 static int combat_trace_read(void* unused,u32 address,void* output,u32 bytes) {
     (void)unused;
@@ -60,7 +61,7 @@ static int combat_trace_write(const u32* words,u32 count) {
 }
 static void combat_trace_close(u32 reason) {
     if(reason==2)combat_route_close();
-    ordinary_route_close();
+    ordinary_route_trace_end(reason);
     move_search_close(reason);
     combat_live_close(reason);
     combat_search_close(reason);
@@ -79,6 +80,7 @@ static int combat_trace_open(void) {
     const int route=combat_route_open();
     if(!n){
         if(route&&!combat_decisions_open())combat_route_close();
+        ordinary_route_open();
         return 1;
     }
     if(n>=sizeof(path))return 0;

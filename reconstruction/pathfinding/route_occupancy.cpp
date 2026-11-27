@@ -7,6 +7,23 @@ std::int32_t signed_bits(std::uint32_t n) {
     return n <= 0x7fffffffU ? static_cast<std::int32_t>(n) : -1 - static_cast<std::int32_t>(~n);
 }
 }
+const OccupancyCell& occupancy_cell(const OccupancyMapView& map, std::size_t index) {
+    const auto& window = map.window;
+    if (window.side) {
+        if (map.dimensions.x <= 0 || map.dimensions.y <= 0 || map.dimensions.z <= 0)
+            throw std::invalid_argument("invalid route cell window dimensions");
+        const auto width = std::size_t(map.dimensions.x), height = std::size_t(map.dimensions.y);
+        const auto local_x = (index % width + width - window.left) % width;
+        const auto local_y = (index / width % height + height - window.top) % height;
+        const auto side = std::size_t(window.side);
+        if (local_x >= side || local_y >= side || index / width / height >= std::size_t(map.dimensions.z))
+            throw std::out_of_range("route search read outside its captured cell window");
+        index = (index / width / height * side + local_y) * side + local_x;
+    }
+    if (!map.cells || index >= map.cell_count)
+        throw std::out_of_range("route cell storage does not cover the read");
+    return map.cells[index];
+}
 bool test_occupancy(Coordinates pos, std::int32_t object, const CreatureMovementParameters& p,
     const OccupancyMapView& map) {
     // The original forms the starting cell address even when the scan is empty.
@@ -17,9 +34,7 @@ bool test_occupancy(Coordinates pos, std::int32_t object, const CreatureMovement
         + std::uint32_t(pos.x);
     const auto end = signed_bits(std::uint32_t(pos.z) + std::uint32_t(p.type_0c)); // 0x4f357f
     for (auto z = pos.z; z < end && z < map.layer_count; ++z) {
-        if (!map.cells || index >= map.cell_count)
-            throw std::out_of_range("occupancy cell storage does not cover the scan");
-        const auto& cell = map.cells[index];
+        const auto& cell = occupancy_cell(map,index);
         if ((cell.flags_0a & 3) && cell.occupant_04 != 0xffff
             && std::int32_t(cell.occupant_04) != object) return false;
         index += std::uint32_t(map.plane_stride); // 0x4f35b0..0x4f35b6

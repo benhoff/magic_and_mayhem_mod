@@ -1,4 +1,6 @@
 #include "mnm/ordinary_route_v1.h"
+#include "mnm/route_world_window.h"
+#include "mnm/world_continuous_checksum.h"
 #include "route_world.hpp"
 
 #include <array>
@@ -6,6 +8,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
+#include <limits>
 #include <signal.h>
 #include <stdexcept>
 #include <sys/mman.h>
@@ -30,33 +33,62 @@ Word hash(const std::byte* data, std::size_t length) {
 
 struct Pending {
     r::RouteSequenceReplay search;
-    std::array<Word, 4> identity{};
+    std::array<std::shared_ptr<r::RouteWorldSnapshot>, 2> storage;
+    std::array<Word, 5> identity{};
     Word ticket = 0;
     Word tick = 0;
 };
 
+std::shared_ptr<r::RouteWorldSnapshot> owned_snapshot(Pending& pending, const std::byte* data,
+                                                     Word size, bool automatic) {
+    if (!automatic) return r::decode_route_world(data, size);
+    for (const auto& slot : pending.storage) {
+        if (slot.use_count() == 1) {
+            r::decode_route_world_into(data, size, *slot);
+            return slot;
+        }
+    }
+    throw std::logic_error("ordinary route decoder lacks exclusive scratch storage");
+}
+
 void plan(Word* channel, Word request, Pending& pending) {
     const auto previous = std::exchange(pending.ticket, 0);
-    const bool v2 = channel[OR_VERSION] == MNM_OR_RESUMED_VERSION;
-    const Word init = v2 ? channel[OR_INIT] : 1;
-    const std::array<Word, 4> identity{
-        channel[OR_EPOCH], channel[OR_GENERATION], channel[OR_ORDER], channel[OR_SUBMISSION]};
+    const bool automatic = channel[OR_VERSION] == MNM_OR_AUTOMATIC_VERSION;
+    const bool resumed = channel[OR_VERSION] >= MNM_OR_RESUMED_VERSION;
+    const Word init = resumed ? channel[OR_INIT] : 1;
+    const Word actor = channel[automatic ? OR_ACTOR : OR_SLOT];
+    const std::array<Word, 5> identity{
+        channel[OR_EPOCH], channel[OR_GENERATION], channel[OR_ORDER], channel[OR_SUBMISSION], actor};
     const Word tick = channel[OR_TICK];
-    if (init > 1 || (v2 && ((init && channel[OR_PREVIOUS]) ||
+    if (actor >= MNM_OR_AUTOMATIC_SLOT || init > 1 || (resumed && ((init && channel[OR_PREVIOUS]) ||
         (!init && (!previous || channel[OR_PREVIOUS] != previous ||
                    identity != pending.identity || tick <= pending.tick))))) return;
 
     const auto length = channel[OR_BYTES];
     const auto budget = channel[OR_BUDGET];
     const auto* payload = reinterpret_cast<const std::byte*>(channel) + MNM_OR_WORLD_OFFSET;
-    if (!length || length > MNM_OR_WORLD_CAP || !budget || budget > MNM_OR_MAX_BUDGET ||
-        hash(payload, length) != channel[OR_WORLD_HASH]) return;
-    auto world = r::decode_route_world(payload, length);
+    if (!length || length > MNM_OR_WORLD_CAP || !budget || budget > MNM_OR_MAX_BUDGET) return;
+    const auto checksum = automatic ? mnm_cont_crc32c(reinterpret_cast<const unsigned char*>(payload), length)
+                                    : hash(payload, length);
+    if (checksum != channel[OR_WORLD_HASH]) return;
+    auto world = owned_snapshot(pending, payload, length, automatic);
+    if (!automatic && world->window.side) return;
+    Word world_actor;
+    std::memcpy(&world_actor, &world->object, sizeof(world_actor));
+    if (automatic && world_actor != actor) return;
     if (world->budget != static_cast<int>(budget) || world->unknown_argument != 1 ||
         world->dimensions.x != 100 || world->dimensions.y != 100 || world->dimensions.z != 25) return;
+    if (automatic) {
+        if (world->plane_stride != 10000 ||
+            (!world->window.side && world->cells.size() != 250000)) return;
+        for (int y = 0; y < 100; ++y)
+            if (world->rows[y] != y * 100) return;
+        for (int z = 0; z < 25; ++z)
+            if (world->layers[z] != z * 10000) return;
+    }
 
     constexpr Word context = 1;
-    const auto replay = r::replay_route_sequence_call(pending.search, context, init, world);
+    const auto replay = r::replay_decoded_route_sequence_call(pending.search, context, init, world);
     if (!replay.replayed) return;
     const auto& session = pending.search.contexts.at(context);
     const auto& result = replay.search;
@@ -64,7 +96,7 @@ void plan(Word* channel, Word request, Pending& pending) {
     const auto& scratch = session.context.route;
     const Word count = scratch.waypoint_count;
     const auto remaining = replay.budget_remaining;
-    const bool more = v2 && result.stop == r::SearchStop::budget_exhausted &&
+    const bool more = resumed && result.stop == r::SearchStop::budget_exhausted &&
                       !remaining && !session.context.unknown_route_flag;
     if (remaining < 0 || result.expansions != budget - static_cast<Word>(remaining) ||
         !result.expansions || count > 16) return;
@@ -81,12 +113,19 @@ void plan(Word* channel, Word request, Pending& pending) {
     channel[OR_REMAINING] = static_cast<Word>(remaining);
     channel[OR_PRIORITY] = static_cast<Word>(state.records.at(state.best_node).priority);
     channel[OR_ROUTE_HASH] = hash(route, MNM_OR_ROUTE_BYTES);
-    if (v2) {
+    if (automatic) {
+        // The snapshot dimensions and original tables are canonical for this wire.
+        if (state.best_node < world->cell_base || (state.best_node - world->cell_base) % 12)
+            return;
+        const auto ordinal = (state.best_node - world->cell_base) / 12;
+        if (ordinal >= 250000) return;
+        channel[OR_BEST_CELL] = ordinal;
+    } else if (resumed) {
         const auto cells = r::snapshot_neighbors(world);
         const auto best = cells.coordinates(state.best_node);
         channel[OR_BEST_CELL] = static_cast<Word>(best.x + 100*best.y + 10000*best.z);
-        channel[OR_HEURISTIC] = static_cast<Word>(state.best_heuristic);
     }
+    if (resumed) channel[OR_HEURISTIC] = static_cast<Word>(state.best_heuristic);
     if (more) {
         pending.identity = identity;
         pending.tick = tick;
@@ -109,15 +148,26 @@ int main(int argc, char** argv) try {
     close(fd);
     if (data == MAP_FAILED) throw std::runtime_error("invalid ordinary route channel mapping");
     auto* words = static_cast<Word*>(data);
+    const auto version = words[OR_VERSION];
+    const bool automatic = version == MNM_OR_AUTOMATIC_VERSION;
     if (words[OR_MAGIC] != MNM_OR_MAGIC ||
-        (words[OR_VERSION] != MNM_OR_VERSION && words[OR_VERSION] != MNM_OR_RESUMED_VERSION) ||
-        words[OR_SIZE] != MNM_OR_SIZE || words[OR_SLOT] >= 256)
+        (version != MNM_OR_VERSION && version != MNM_OR_RESUMED_VERSION && !automatic) ||
+        words[OR_SIZE] != MNM_OR_SIZE ||
+        (automatic ? words[OR_SLOT] != MNM_OR_AUTOMATIC_SLOT : words[OR_SLOT] >= MNM_OR_AUTOMATIC_SLOT))
         throw std::invalid_argument("invalid ordinary route header");
     for (int i = OR_READY; i < MNM_OR_WORDS; ++i)
         if (words[i]) throw std::invalid_argument("ordinary route channel was already used");
+    Pending pending;
+    if (automatic) {
+        for (auto& slot : pending.storage) {
+            slot = std::make_shared<r::RouteWorldSnapshot>();
+            // Allocate and touch the normal World storage before starting the game.
+            slot->cells.resize(MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*25);
+            slot->terrain.resize(4096);
+        }
+    }
     __atomic_store_n(words + OR_READY, 1, __ATOMIC_RELEASE);
     Word last = 0;
-    Pending pending;
     while (getppid() == owner) {
         const auto request = __atomic_load_n(words + OR_REQUEST, __ATOMIC_ACQUIRE);
         if (request == last) {
@@ -127,12 +177,20 @@ int main(int argc, char** argv) try {
         if (request != last + 1) break;
         words[OR_RESULT] = OR_DECLINED;
         words[OR_REMAINING] = words[OR_PRIORITY] = words[OR_ROUTE_HASH] = 0;
-        if (words[OR_VERSION] == MNM_OR_RESUMED_VERSION)
+        if (version >= MNM_OR_RESUMED_VERSION)
             words[OR_BEST_CELL] = words[OR_HEURISTIC] = 0;
+        const auto started = automatic ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         try {
             plan(words, request, pending);
         } catch (const std::exception&) {
             words[OR_RESULT] = OR_DECLINED;
+        }
+        if (automatic) {
+            const auto time = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started).count();
+            const auto total = words[OR_WORKER_US] + static_cast<std::uint64_t>(time);
+            words[OR_WORKER_US] = total > std::numeric_limits<Word>::max()
+                ? std::numeric_limits<Word>::max() : static_cast<Word>(total);
         }
         __atomic_store_n(words + OR_REPLY, request, __ATOMIC_RELEASE);
         last = request;

@@ -98,7 +98,6 @@ static int crowd_configure(void) {
     n=GetEnvironmentVariableA("MNM_CROWD_YIELD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'))return 0;
     yield_enabled=n==1;
-    if(crowd_combat_handoff==1&&yield_enabled)return 0;
     n=GetEnvironmentVariableA("MNM_CROWD_HOLD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'||!(d&(1u<<24))))return 0;
     hold_enabled=n==1;

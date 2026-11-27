@@ -74,6 +74,7 @@ def main():
     p.add_argument('--ordinary-route',action='store_true',help='Admit guarded native delivery for the live Move slot')
     p.add_argument('--ordinary-resumed-route', action='store_true', help='Enable delivery from a checked cached predecessor')
     p.add_argument('--ordinary-budget-fixture', action='store_true', help='Stage the private five-expansion scheduler fixture')
+    p.add_argument('--ordinary-automatic',action='store_true',help='Use automatic routing and read-only campaign discovery')
     p.add_argument('--host-binary',type=Path,help='Use an existing Qt shell build and record its SHA-256')
     p.add_argument('--decisions',action='store_true',help='Observe bounded original combat request/reset CALL sites')
     p.add_argument('--geometry',action='store_true',help='Capture bounded frozen geometry alongside combat records')
@@ -89,6 +90,8 @@ def main():
     if a.ordinary_budget_fixture and not a.ordinary_resumed_route:p.error('The budget fixture requires resumed route delivery')
     if a.ordinary_resumed_route:a.ordinary_route=True
     if a.ordinary_route and (a.live_slot is None or a.decisions or a.ordinary_move):p.error('Ordinary route delivery requires an exclusive live slot')
+    if a.ordinary_automatic and (a.live_slot is not None or a.decisions or a.search_slot is not None or a.geometry):
+        p.error('Automatic route discovery excludes other combat capture modes')
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
     register=json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
@@ -102,6 +105,7 @@ def main():
     if a.ordinary_continuation:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-search-continuation']
     if a.ordinary_resumed_route:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-resumed-delivery']
     if a.ordinary_route:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-route-delivery']
+    if a.ordinary_automatic:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-stock-budget']
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-combat-capture-session.py'}
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     # Exact hashes and retained committed source; no duplicate source archive.
@@ -179,6 +183,7 @@ os.environ.update(MNM_COMBAT_SEARCH_ACTIVE='''+repr('1'if a.search_slot is not N
 os.environ.update(MNM_COMBAT_LIVE_ACTIVE='''+repr('1'if a.live_slot is not None else '')+''',MNM_COMBAT_LIVE_SLOT='''+repr(str(a.live_slot)if a.live_slot is not None else '')+''')
 if '''+repr(a.ordinary_move)+''':os.environ['MNM_ORDINARY_MOVE_SHADOW']='1'
 if '''+repr(a.ordinary_route)+''':os.environ['MNM_ORDINARY_ROUTE']='1'
+if '''+repr(a.ordinary_automatic)+''':os.environ['MNM_ORDINARY_ROUTE']='auto'
 if '''+repr(a.ordinary_resumed_route)+''':os.environ['MNM_ORDINARY_ROUTE_RESUME']='1'
 if '''+repr(a.ordinary_budget_fixture)+''':os.environ['MNM_ORDINARY_ROUTE_BUDGET_FIXTURE']='5'
 if '''+repr(a.ordinary_search)+''':os.environ['MNM_ORDINARY_SEARCH']='1'

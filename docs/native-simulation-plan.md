@@ -205,6 +205,12 @@ also reached the accepted destination. Group activity left two expansions
 for the first slice. The native worker spent eight on the next tick and
 the original caller published the complete route.
 
+The [automatic candidate](../research/runtime/coverage-ledger.md#windowed-automatic-ordinary-move-delivery)
+tracks accepted player orders without a configured creature slot. Its compact
+World capture and bounded worker have a first matched V4 and crowd comparison
+in the full-controls profile. This candidate is selectable with
+`MNM_ORDINARY_ROUTE=auto` while default-on qualification continues.
+
 #### Qualification for default ordinary pathfinding
 
 1. Expand the stock-budget proof beyond the accepted Crocodile Move in

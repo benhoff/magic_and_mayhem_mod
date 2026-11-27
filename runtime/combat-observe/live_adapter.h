@@ -10,6 +10,7 @@ static unsigned char* combat_live_buffer;
 static unsigned combat_live_used,combat_live_inputs,combat_live_payload,combat_live_previous_order;
 static unsigned combat_live_bindings[256][6];
 static unsigned combat_live_route_tracking;
+static unsigned combat_live_ordinary_tracking,combat_live_player_moves[256];
 static void (*combat_live_attack_record)(unsigned,unsigned,unsigned);
 static void (*combat_live_attack_accepted)(void);
 typedef unsigned (WIN *CombatRtsIdentity)(unsigned*,unsigned);
@@ -69,6 +70,8 @@ static void combat_live_command(const unsigned char* c,int player_stream){
     }
     move_shadow_map();
     mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
+    if(slot<256&&combat_live_ordinary_tracking)
+        combat_live_player_moves[slot]=player_stream&&mode==2?combat_live_identity.submitted:0;
     move_shadow_submit(slot,mode,player_stream);
     if(player_stream&&combat_live_attack_record)combat_live_attack_record(mode,slot,target);
     unsigned* r=combat_live_row(3,slot<256?slot:combat_live_slot);
@@ -83,7 +86,7 @@ static int combat_live_shared_submit(void){
 
 void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void* queued){
     if(manager!=(void*)0x6a2898||!combat_live_installed||
-       (!combat_live_file&&!combat_live_route_tracking))return;
+       (!combat_live_file&&!combat_live_route_tracking&&!combat_live_ordinary_tracking))return;
     const unsigned error=GetLastError();
     if(combat_live_sync()){
         const unsigned char* before=raw;
@@ -101,7 +104,7 @@ void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void
 }
 
 void WIN MenuCombatYieldMoveV1(const void* queued){
-    if(!combat_live_installed||(!combat_live_file&&!combat_live_route_tracking))return;
+    if(!combat_live_installed||(!combat_live_file&&!combat_live_route_tracking&&!combat_live_ordinary_tracking))return;
     const unsigned error=GetLastError();
     const unsigned char* c=queued;
     if(readable(c,21)&&get(c+4)==5&&get(c+8)==21&&combat_live_sync())
@@ -110,7 +113,7 @@ void WIN MenuCombatYieldMoveV1(const void* queued){
 }
 
 void combat_live_observe(unsigned kind,const unsigned* regs){
-    if(!combat_live_file&&!combat_live_route_tracking)return;const unsigned error=GetLastError();
+    if(!combat_live_file&&!combat_live_route_tracking&&!combat_live_ordinary_tracking)return;const unsigned error=GetLastError();
     if(!combat_live_sync()){SetLastError(error);return;}
     move_shadow_map();
     unsigned slot=0,xyz[3]={0,0,0},target=0;unsigned* r=0;

@@ -14,6 +14,7 @@ struct RouteWorldSnapshot {
     Coordinates target{};
     std::vector<std::int32_t> rows,layers;
     std::vector<OccupancyCell> cells;
+    RouteCellWindow window;
     std::vector<TerrainValidityRecord> terrain;
     ObjectPrefix object{};
     std::array<std::byte,0x198> scalar_type{};
@@ -24,6 +25,8 @@ std::shared_ptr<RouteWorldSnapshot> read_route_world(const std::string& path);
 // the inputs they decode rather than reopening a file between hash and decode.
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, std::size_t size);
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::vector<std::byte>& bytes);
+// Reuse exclusively owned storage for a new packet. Discard it on decode failure.
+void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination);
 NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> snapshot);
 SearchResult replay_route_world(std::shared_ptr<const RouteWorldSnapshot> snapshot,
     RouteContextPrefix& context,SearchState& state,std::int32_t& remaining_budget);
@@ -43,5 +46,8 @@ struct RouteSequenceResult {
 // A nonzero observed flag starts a new search; zero resumes only captured state.
 // Failed/desynchronized contexts require another fresh call before resumption.
 RouteSequenceResult replay_route_sequence_call(RouteSequenceReplay& replay,std::uint32_t context_token,
+    std::uint8_t flag_before,std::shared_ptr<const RouteWorldSnapshot> snapshot);
+// The worker has just structurally checked this packet with decode_route_world_into.
+RouteSequenceResult replay_decoded_route_sequence_call(RouteSequenceReplay& replay,std::uint32_t context_token,
     std::uint8_t flag_before,std::shared_ptr<const RouteWorldSnapshot> snapshot);
 } // namespace mnm::reconstruction

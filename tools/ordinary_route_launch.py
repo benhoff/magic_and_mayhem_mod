@@ -1,4 +1,4 @@
-"""Stage and supervise a single-slot ordinary Move worker in an owned game session."""
+"""Stage and supervise the guarded ordinary Move worker in an owned game session."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,8 @@ RESUME = 'MNM_ORDINARY_ROUTE_RESUME'
 BUDGET_FIXTURE = 'MNM_ORDINARY_ROUTE_BUDGET_FIXTURE'
 CHANNEL = 'MNM_ORDINARY_ROUTE_CHANNEL'
 LOG = 'MNM_ORDINARY_ROUTE_LOG'
+PUBLIC = 'MNM_ORDINARY_ROUTE_PUBLIC_DEFAULT'
+AUTOMATIC_SLOT = 256
 WORKER = 'mnm-ordinary-route-worker'
 HEADER = struct.Struct('<32I')
 SIZE = HEADER.size + 524 + 4 * 1024 * 1024
@@ -49,7 +52,18 @@ def selection(meta, env):
     resume = env.get(RESUME)
     if resume not in (None, '1') or (resume == '1' and request != '1'):
         raise ValueError('Ordinary continuation delivery requires the route worker')
-    if request is None:
+    if request == 'auto' or (request is None and env.get(PUBLIC) == '1'):
+        if (meta.get('origin') == 'menu_action_bridge' and
+                meta.get('source_sha256') == '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168' and
+                meta.get('resident_world') is True and meta.get('rts_controls') is True and
+                (request == 'auto' or env.get('MNM_COMBAT_TRACE_ACTIVE') != '1') and
+                not any(k in env for k in ('MNM_COMBAT_LIVE_ACTIVE', 'MNM_COMBAT_SEARCH_ACTIVE',
+                    'MNM_ORDINARY_MOVE_SHADOW', 'MNM_ORDINARY_SEARCH', CHANNEL, LOG)) and
+                env.get('MNM_CAMPAIGN_ORDER_ADMISSION') != '1' and
+                not meta.get('navigation_performance_stages')):
+            return AUTOMATIC_SLOT
+        return None
+    if request in (None, '0'):
         return None
     slot = env.get('MNM_COMBAT_LIVE_SLOT', '')
     if (request != '1' or not slot.isascii() or not slot.isdecimal() or len(slot) > 3 or int(slot) >= 256 or
@@ -67,10 +81,13 @@ def header(slot, ready, version=1):
     return HEADER.pack(0x31524f4d, version, SIZE, slot, ready, *([0] * 27))
 
 
-def stage(root, meta, env):
-    slot = selection(meta, env)
-    if slot is None:
-        return {}
+def version_for(slot, env):
+    if slot == AUTOMATIC_SLOT:
+        return 3
+    return 2 if env.get(RESUME) == '1' else 1
+
+
+def prepare_worker(root):
     build = ROOT/'working/build/ordinary-route-clang'
     build.mkdir(parents=True, exist_ok=True)
     worker = root/WORKER
@@ -82,7 +99,21 @@ def stage(root, meta, env):
         subprocess.run(['cmake', '--build', str(build), '--target', WORKER, '--parallel', '4'],
                        check=True, stdout=subprocess.DEVNULL)
         shutil.copy2(build/WORKER, worker)
-    version = 2 if env.get(RESUME) == '1' else 1
+    return worker
+
+
+def stage(root, meta, env):
+    slot = selection(meta, env)
+    if slot is None:
+        return {}
+    try:
+        worker = prepare_worker(root)
+    except (OSError, subprocess.CalledProcessError) as error:
+        if slot != AUTOMATIC_SLOT:
+            raise
+        print(f'Ordinary route worker unavailable. Using original search. {error}', file=sys.stderr)
+        return {}
+    version = version_for(slot, env)
     fd = os.open(root/'ordinary-route.bin', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as out:
         out.write(header(slot, 0, version))
@@ -97,9 +128,9 @@ def validate(root, meta, env, ready):
     policy = meta.get('ordinary_route')
     if budget_fixture(env) != bool(meta.get('ordinary_route_budget_fixture')):
         raise ValueError('Ordinary budget fixture differs from staged executable')
-    if slot is None and policy is None:
+    if slot in (None, AUTOMATIC_SLOT) and policy is None:
         return None
-    version = 2 if env.get(RESUME) == '1' else 1
+    version = version_for(slot, env)
     if (slot is None or not policy or policy['slot'] != slot or policy.get('version', 1) != version or
             not root.is_relative_to(ROOT/'working')):
         raise ValueError('Ordinary route policy differs from the owned staging')
@@ -115,35 +146,60 @@ def validate(root, meta, env, ready):
 
 
 def authorize(root, meta, env):
-    paths = validate(root, meta, env, 1)
+    automatic = selection(meta, env) == AUTOMATIC_SLOT
+    try:
+        paths = validate(root, meta, env, 1)
+    except (OSError, ValueError):
+        if not automatic or CHANNEL in env or LOG in env:
+            raise
+        return
     if paths:
-        env[CHANNEL], env[LOG] = ('Z:' + str(p).replace('/', chr(92)) for p in paths[1:])
+        if automatic and (meta.get('crowd_yield') or meta.get('crowd_hold_move')):
+            env.setdefault('MNM_COMBAT_CROWD_HANDOFF', '1')
+        env[CHANNEL] = 'Z:' + str(paths[1]).replace('/', chr(92))
+        if not automatic:
+            env[LOG] = 'Z:' + str(paths[2]).replace('/', chr(92))
 
 
 @contextmanager
 def supervise(root, meta, env):
-    paths = validate(root, meta, env, 0)
-    if not paths:
-        yield
-        return
-    worker, channel, _ = paths
-    child = subprocess.Popen([str(worker), str(channel), str(os.getpid())], stdin=subprocess.DEVNULL)
+    automatic = selection(meta, env) == AUTOMATIC_SLOT
+    child = None
     try:
-        deadline = time.monotonic() + 3
-        with channel.open('rb', buffering=0) as source:
-            while True:
-                if child.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError('Ordinary route worker did not start')
-                source.seek(16)
-                if source.read(4) == b'\x01\x00\x00\x00':
-                    break
-                time.sleep(.005)
+        try:
+            paths = validate(root, meta, env, 0)
+            if paths:
+                worker, channel, _ = paths
+                child = subprocess.Popen([str(worker), str(channel), str(os.getpid())],
+                                         stdin=subprocess.DEVNULL)
+                wait_until_ready(child, channel)
+        except (OSError, RuntimeError, ValueError) as error:
+            if not automatic or CHANNEL in env or LOG in env:
+                raise
+            stop(child)
+            child = None
+            print(f'Using original ordinary search. {error}', file=sys.stderr)
         yield
     finally:
-        if child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
+        stop(child)
+
+
+def wait_until_ready(child, channel):
+    deadline = time.monotonic() + 3
+    with channel.open('rb', buffering=0) as source:
+        while child.poll() is None and time.monotonic() < deadline:
+            source.seek(16)
+            if source.read(4) == b'\x01\x00\x00\x00':
+                return
+            time.sleep(.005)
+    raise RuntimeError('Ordinary route worker did not start')
+
+
+def stop(child):
+    if child is not None and child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()

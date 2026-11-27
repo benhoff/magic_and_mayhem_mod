@@ -17,10 +17,6 @@ std::uint32_t test_cell_support(Coordinates pos,const CreatureMovementParameters
         || std::size_t(pos.y)>=m.row_count || std::size_t(pos.z)>=m.layer_offset_count)
         throw std::invalid_argument("support offset tables do not cover the starting coordinates");
     auto index=std::uint32_t(m.row_offsets[pos.y])+std::uint32_t(m.layer_offsets[pos.z])+std::uint32_t(pos.x);
-    const auto cell=[&](std::uint32_t i)->const OccupancyCell& {
-        if(!m.cells || i>=m.cell_count) throw std::out_of_range("support cell storage unavailable");
-        return m.cells[i];
-    };
     const auto terrain=[&](std::uint16_t id)->const TerrainValidityRecord& {
         if(!v.terrain || id>=v.terrain_count) throw std::out_of_range("support terrain record unavailable");
         return v.terrain[id];
@@ -30,7 +26,7 @@ std::uint32_t test_cell_support(Coordinates pos,const CreatureMovementParameters
     const auto eligible=[&](const TerrainValidityRecord& record) {
         return (record.flags_b0&8) || p.type_index==22;
     };
-    const auto& current=cell(index);
+    const auto& current=occupancy_cell(m,index);
     const auto f=flags(current);
     if(restricted(f) || (f&0x4000)) return 0;
     const auto id=terrain_id(current);
@@ -41,7 +37,7 @@ std::uint32_t test_cell_support(Coordinates pos,const CreatureMovementParameters
     // 0x4f33c1: fallback only for zero index or flag 80, never for failed terrain.
     if(pos.z<=0) return 0;
     index-=std::uint32_t(m.plane_stride);
-    const auto& below=cell(index);
+    const auto& below=occupancy_cell(m,index);
     const auto bf=flags(below);
     if(restricted(bf)) return 0;
     if(bf&0x4000) return 1;

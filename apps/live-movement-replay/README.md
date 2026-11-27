@@ -183,3 +183,22 @@ than 53 expansions for the selected creature's first slice.
 python3 tools/verify-ordinary-stock-budget.py OWNED_SESSION \
   BUILD/pathfinding/route-replay --replies ticket-*.bin --baseline ORIGINAL_SESSION
 ```
+
+### Test automatic ordinary routing
+
+`MNM_ORDINARY_ROUTE=auto` selects the production candidate in the resident
+No-CD campaign with RTS controls. `MNM_ORDINARY_ROUTE=0` selects the
+original pathfinder. The v3 channel identifies the creature by the
+accepted player submission, World epoch, actor generation and order.
+The guarded caller can offer one search slice per World tick. Distant
+targets, unsupported actors and other callers keep their original search.
+
+The worker admits a complete route only after the original identity and
+the captured World bytes still match. Automatic requests carry a wrapped
+41-by-41 cell window through all 25 layers. Any search that needs a cell
+outside the window returns to the original pathfinder. Partial slices require the original
+search to confirm its continuation cache. Startup refusal, a stale or
+missing reply, and a missed five-millisecond deadline use the original
+search. Two consecutive misses retire the worker from gameplay for the
+session. The channel records capture, wait, validation, compute and copy
+counters without writing per-request World or movement logs in this mode.

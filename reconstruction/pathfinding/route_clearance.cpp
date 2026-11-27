@@ -23,8 +23,7 @@ bool scan(Coordinates pos,const CreatureMovementParameters& p,const CellValidity
                 || std::size_t(y)>=m.row_count || std::size_t(pos.z)>=m.layer_offset_count)
                 throw std::invalid_argument("global clearance tables do not cover the coordinates");
             const auto index=std::uint32_t(m.row_offsets[y])+std::uint32_t(m.layer_offsets[pos.z])+std::uint32_t(x);
-            if(!m.cells || index>=m.cell_count) throw std::out_of_range("global clearance cell unavailable");
-            std::uint16_t id; std::memcpy(&id,m.cells[index].unknown_00.data(),2);
+            std::uint16_t id; std::memcpy(&id,occupancy_cell(m,index).unknown_00.data(),2);
             if(id) {
                 if(!tall) return true;
                 if(!v.terrain || id>=v.terrain_count) throw std::out_of_range("clearance terrain record unavailable");

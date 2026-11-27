@@ -2,6 +2,7 @@
 #include "route_boundary.hpp"
 #include "route_cell_support.hpp"
 #include "route_clearance.hpp"
+#include "../../protocols/include/mnm/route_world_window.h"
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -14,11 +15,15 @@ template<class T> T load(const void* p,std::size_t offset) {
     T v; std::memcpy(&v,static_cast<const std::byte*>(p)+offset,sizeof(v)); return v;
 }
 void require(bool condition,const char* message) { if(!condition) throw std::invalid_argument(message); }
+std::size_t logical_cells(const RouteWorldSnapshot& s) {
+    if (!s.window.side) return s.cells.size();
+    return std::size_t(s.dimensions.x)*s.dimensions.y*s.dimensions.z;
+}
 std::size_t index(const RouteWorldSnapshot& s,Coordinates p) {
     require(p.x>=0 && p.x<s.dimensions.x && p.y>=0 && p.y<s.dimensions.y
         && p.z>=0 && p.z<s.dimensions.z,"snapshot coordinates out of bounds");
     const auto n=std::int64_t(s.rows.at(p.y))+s.layers.at(p.z)+p.x;
-    require(n>=0 && std::uint64_t(n)<s.cells.size(),"snapshot cell offset out of bounds");
+    require(n>=0 && std::uint64_t(n)<logical_cells(s),"snapshot cell offset out of bounds");
     return static_cast<std::size_t>(n);
 }
 void validate(const RouteWorldSnapshot& s) {
@@ -28,7 +33,7 @@ void validate(const RouteWorldSnapshot& s) {
     require(s.rows.size()==std::size_t(d.y) && s.layers.size()==std::size_t(d.z)
         && s.plane_stride>0 && !s.cells.empty() && !s.terrain.empty(),"snapshot tables incomplete");
     require(s.object_token!=0 && s.cell_base!=0
-        && std::uint64_t(s.cell_base)+s.cells.size()*12<=0x100000000ULL,"snapshot tokens out of range");
+        && std::uint64_t(s.cell_base)+logical_cells(s)*12<=0x100000000ULL,"snapshot tokens out of range");
     for(const auto& cell:s.cells)
         require(load<std::uint16_t>(&cell,0)<s.terrain.size(),"snapshot terrain index out of bounds");
 }
@@ -48,11 +53,17 @@ std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::vector<std::by
     return decode_route_world(bytes.data(), bytes.size());
 }
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, std::size_t size) {
+    auto s=std::make_shared<RouteWorldSnapshot>();
+    decode_route_world_into(bytes,size,*s);
+    return s;
+}
+void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination) {
     require(size>=92 && size<=64*1024*1024,"snapshot file size invalid");
-    require(std::memcmp(bytes,"MNMWLD01",8)==0,"unsupported route snapshot format");
+    const bool compact=std::memcmp(bytes,"MNMWLD02",8)==0;
+    require(compact||std::memcmp(bytes,"MNMWLD01",8)==0,"unsupported route snapshot format");
     const auto u=[&](unsigned i) { return load<std::uint32_t>(bytes,8+i*4); };
     const auto i=[&](unsigned n) { return load<std::int32_t>(bytes,8+n*4); };
-    auto s=std::make_shared<RouteWorldSnapshot>();
+    auto* s=&destination;
     s->object_token=u(0); s->dimensions={i(1),i(2),i(3)}; s->plane_stride=i(4);
     s->boundary=i(5); s->budget=i(6); s->unknown_argument=u(7); s->target={i(8),i(9),i(10)};
     s->default_scalar=u(11); s->slope_global=load<float>(bytes,8+12*4); s->cell_base=u(13);
@@ -73,14 +84,28 @@ std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, s
     s->terrain.resize(u(17)/0x164); block(3,s->terrain.data(),s->terrain.size()*0x164);
     block(4,&s->object,sizeof(s->object)); block(5,s->scalar_type.data(),s->scalar_type.size());
     block(6,s->generator_type.data(),s->generator_type.size());
-    require(cursor==size,"snapshot trailing bytes"); validate(*s); return s;
+    require(cursor==size,"snapshot trailing bytes");
+    s->window={};
+    if(compact){
+        const auto d=s->dimensions;
+        constexpr int side=MNM_ROUTE_WINDOW_SIDE,radius=MNM_ROUTE_WINDOW_RADIUS;
+        require(d.x==100 && d.y==100 && d.z==25 && s->plane_stride==10000 &&
+            s->cells.size()==std::size_t(side*side)*d.z,"invalid route cell window");
+        for (int y=0;y<d.y;++y) require(s->rows[y]==y*d.x,"invalid window row offsets");
+        for (int z=0;z<d.z;++z) require(s->layers[z]==z*s->plane_stride,"invalid window layer offsets");
+        const auto x=load<std::int32_t>(&s->object,8),y=load<std::int32_t>(&s->object,12);
+        require(x>=0 && x<d.x && y>=0 && y<d.y,"invalid window origin");
+        s->window={(x+d.x-radius)%d.x,(y+d.y-radius)%d.y,side};
+    }
+    validate(*s);
 }
-NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) {
-    require(bool(s),"snapshot owner required"); validate(*s);
+static NeighborHelpers route_neighbors_for(std::shared_ptr<const RouteWorldSnapshot> s, bool decoded) {
+    require(bool(s),"snapshot owner required");
+    if(!decoded) validate(*s);
     const auto dims=s->dimensions;
     const int plane=dims.x*dims.y;
     const auto count=static_cast<std::size_t>(plane)*dims.z;
-    bool canonical=count<=s->cells.size();
+    bool canonical=count<=logical_cells(*s);
     for(int y=0;y<dims.y;++y) canonical=canonical&&s->rows[y]==y*dims.x;
     for(int z=0;z<dims.z;++z) canonical=canonical&&s->layers[z]==z*plane;
     std::shared_ptr<std::unordered_map<NodeId,Coordinates>> inverse;
@@ -93,7 +118,7 @@ NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) 
         }
     }
     const OccupancyMapView map{dims,s->cells.data(),s->cells.size(),s->rows.data(),s->rows.size(),
-        s->layers.data(),s->layers.size(),s->plane_stride,dims.z};
+        s->layers.data(),s->layers.size(),s->plane_stride,dims.z,s->window};
     const CellValidityMapView view{map,s->terrain.data(),s->terrain.size()};
     MovementHelpers movement; movement.dimensions=dims;
     movement.boundary=[s] { return s->boundary; }; movement.layer_count=[s] { return s->dimensions.z; };
@@ -123,9 +148,9 @@ NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) 
         const int offset=static_cast<int>((token-base)/12);
         return Coordinates{offset%width,(offset%plane)/width,offset/plane};
     };
-    n.cell=[s](NodeId token) {
+    n.cell=[s,map](NodeId token) {
         require(token>=s->cell_base && (token-s->cell_base)%12==0,"invalid snapshot cell token");
-        const auto& cell=s->cells.at((token-s->cell_base)/12);
+        const auto& cell=occupancy_cell(map,(token-s->cell_base)/12);
         return NeighborCell{load<std::uint16_t>(&cell,0),load<std::uint16_t>(&cell,8),cell.flags_0a};
     };
     n.record=[s](const NeighborDescriptor& desc,Coordinates) {
@@ -149,13 +174,16 @@ NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) 
     });
     return n;
 }
+NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> s) {
+    return route_neighbors_for(std::move(s),false);
+}
 SearchResult replay_route_world(std::shared_ptr<const RouteWorldSnapshot> s,RouteContextPrefix& context,
     SearchState& state,std::int32_t& budget) {
     const auto world=neighbor_search_world(snapshot_neighbors(s),s->target,s->object_token);
     return route_search(context,s->object,s->unknown_argument,s->target,budget,state,world);
 }
-RouteSequenceResult replay_route_sequence_call(RouteSequenceReplay& replay,std::uint32_t token,
-    std::uint8_t flag,std::shared_ptr<const RouteWorldSnapshot> s) {
+static RouteSequenceResult replay_sequence(RouteSequenceReplay& replay,std::uint32_t token,
+    std::uint8_t flag,std::shared_ptr<const RouteWorldSnapshot> s,bool decoded) {
     require(token!=0 && bool(s),"context and world snapshot required");
     auto& session=replay.contexts[token];
     const auto blocked=[&](const char* reason) {
@@ -183,9 +211,18 @@ RouteSequenceResult replay_route_sequence_call(RouteSequenceReplay& replay,std::
     session.context.unknown_route_flag=flag;
     session.synchronized=false;
     auto budget=s->budget;
-    auto result=replay_route_world(s,session.context,session.state,budget);
+    const auto world=neighbor_search_world(route_neighbors_for(s,decoded),s->target,s->object_token);
+    auto result=route_search(session.context,s->object,s->unknown_argument,s->target,budget,session.state,world);
     session.previous=std::move(s);
     session.synchronized=true;
     return {true,"",std::move(result),budget};
+}
+RouteSequenceResult replay_route_sequence_call(RouteSequenceReplay& replay,std::uint32_t token,
+    std::uint8_t flag,std::shared_ptr<const RouteWorldSnapshot> s) {
+    return replay_sequence(replay,token,flag,std::move(s),false);
+}
+RouteSequenceResult replay_decoded_route_sequence_call(RouteSequenceReplay& replay,std::uint32_t token,
+    std::uint8_t flag,std::shared_ptr<const RouteWorldSnapshot> s) {
+    return replay_sequence(replay,token,flag,std::move(s),true);
 }
 } // namespace mnm::reconstruction

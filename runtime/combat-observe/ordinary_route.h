@@ -1,6 +1,10 @@
 /* Opt-in cached ordinary Move. The original caller owns budget debit, route
  * copy and markers. A declined request takes the same original CALL path. */
 #include "../../protocols/include/mnm/ordinary_route_v1.h"
+#include "../../protocols/include/mnm/world_continuous_checksum.h"
+#include "../scene/world_packet_equal.h"
+API int WIN QueryPerformanceCounter(void*);
+API int WIN QueryPerformanceFrequency(void*);
 
 extern void ordinary_route_call(void);
 extern void ordinary_route_marker(void);
@@ -12,7 +16,7 @@ enum { ORDINARY_CONTEXT=0x6c4bd0, ORDINARY_SHARED=0x6df188,
 typedef struct {
     unsigned ticket,object,epoch,generation,order,submission,cells,terrain,tick,owner;
     unsigned args[7],start[3],shared,request,budget,remaining,reason,hash;
-    unsigned predecessor,best,heuristic,priority;
+    unsigned predecessor,best,heuristic,priority,slot;
     unsigned route[MNM_OR_ROUTE_BYTES/4];
 } OrdinaryRoute;
 static OrdinaryRoute ordinary_pending,ordinary_motion,ordinary_cached;
@@ -20,6 +24,96 @@ static unsigned* ordinary_channel;
 static unsigned char* ordinary_check;
 static HANDLE ordinary_log;
 static unsigned ordinary_thread,ordinary_attempted,ordinary_events,ordinary_fault,ordinary_version;
+static unsigned ordinary_actor_attempted[256],ordinary_epoch,ordinary_tick,ordinary_last_attempt;
+static unsigned ordinary_frequency,ordinary_limit,ordinary_window,ordinary_missed;
+
+static int ordinary_auto(void){return ordinary_version==MNM_OR_AUTOMATIC_VERSION;}
+static unsigned ordinary_clock(void){
+    unsigned value[2];
+    return QueryPerformanceCounter(value)?(value[0]|1u):0;
+}
+static void ordinary_add(unsigned field,unsigned value){
+    unsigned* word=ordinary_channel+field;
+    *word=value>0xffffffffu-*word?0xffffffffu:*word+value;
+}
+static void ordinary_retire(void){
+    ordinary_fault=1;
+    combat_live_ordinary_tracking=0;
+    if(ordinary_auto())ordinary_channel[OR_GAME_STATUS]|=OR_RETIRED;
+}
+static void ordinary_miss(void){
+    ordinary_add(OR_MISSES,1);
+    if(++ordinary_missed>=MNM_OR_MISS_LIMIT)ordinary_retire();
+}
+static void ordinary_copy_bytes(void* output,const void* source,u32 bytes){
+    unsigned words=bytes/4;
+    __asm__ volatile("rep movsl":"+S"(source),"+D"(output),"+c"(words)::"memory");
+    copy(output,source,bytes%4);
+}
+static int ordinary_route_read(void* context,u32 address,void* output,u32 bytes){
+    (void)context;
+    if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
+    ordinary_copy_bytes(output,(void*)address,bytes);
+    return 1;
+}
+static int ordinary_window_cells(unsigned address,u8* output,const unsigned* start,int compare){
+    const unsigned side=MNM_ROUTE_WINDOW_SIDE,radius=MNM_ROUTE_WINDOW_RADIUS;
+    const unsigned left=(start[0]+100-radius)%100,top=(start[1]+100-radius)%100;
+    const unsigned first=side<100-left?side:100-left;
+    const unsigned tail=side-first;
+    if(!address||!readable((void*)address,250000*12))return 0;
+    for(unsigned z=0;z<25;++z)for(unsigned y=0;y<side;++y){
+        const unsigned row=(top+y)%100;
+        const u8* source=(void*)(address+12*(z*10000+row*100));
+        if(compare){
+            if(!mnm_world_packet_equal_sse2(source+left*12,output,first*12)||
+               (tail&&!mnm_world_packet_equal_sse2(source,output+first*12,tail*12)))return 0;
+        }else{
+            ordinary_copy_bytes(output,source+left*12,first*12);
+            if(tail)ordinary_copy_bytes(output+first*12,source,tail*12);
+        }
+        output+=side*12;
+    }
+    return 1;
+}
+static int ordinary_capture_cells(unsigned address,u8* output,const unsigned* start){
+    return ordinary_window_cells(address,output,start,0);
+}
+static int ordinary_snapshot_unchanged(const OrdinaryRoute* route,const u8* packet,unsigned bytes){
+    unsigned world[8];
+    if(bytes<92||!mnm_combat_globals(combat_trace_read,0,world)||
+       world[2]!=route->cells||world[4]!=get(packet+12)||world[5]!=get(packet+16)||
+       world[6]!=get(packet+20)||get((void*)0x6c54a0)!=get(packet+24)||
+       get((void*)0x6c5c80)!=get(packet+28)||get((void*)0x6c007d)!=get(packet+52)||
+       get((void*)0x5e15f0)!=get(packet+56))return 0;
+    if(!readable((void*)route->object,0xd07))return 0;
+    const unsigned type=get((void*)(route->object+0xa8)),profile=get((void*)(route->object+0xac));
+    if(type>1024||!profile)return 0;
+    const unsigned addresses[]={0x6cb942,0x6cb8c2,route->cells,route->terrain,route->object,
+                                profile,0x6a5f80+type*0x5c9};
+    unsigned offset=92;
+    for(unsigned i=0;i<7;++i){
+        const unsigned length=get(packet+64+i*4);
+        if(length<4||length>bytes-offset)return 0;
+        if(i==2){
+            if(length!=MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*25*12||
+               !ordinary_window_cells(addresses[i],(u8*)packet+offset,route->start,1))return 0;
+        }else if(!readable((void*)addresses[i],length)||
+                 !mnm_world_packet_equal_sse2((void*)addresses[i],packet+offset,length))return 0;
+        offset+=length;
+    }
+    return offset==bytes;
+}
+static int ordinary_in_range(const unsigned* start,const unsigned* goal){
+    // An accepted route can contain 16 unit steps. The World wraps horizontally.
+    for(unsigned axis=0;axis<2;++axis){
+        if(start[axis]>=100)return 0;
+        const unsigned delta=start[axis]>goal[axis]?start[axis]-goal[axis]:goal[axis]-start[axis];
+        if(delta>16&&delta<100-16)return 0;
+    }
+    return 1;
+}
+static int ordinary_route_install(void);
 
 static int ordinary_writable(unsigned address,unsigned size){
     struct {void* base;void* allocation;unsigned protection,size,state,protect,type;} info;
@@ -32,11 +126,11 @@ static int ordinary_writable(unsigned address,unsigned size){
 
 static int ordinary_current(const OrdinaryRoute* route){
     if(!combat_live_sync())return 0;
-    const MnmLiveActor* actor=combat_live_identity.actors+combat_live_slot;
+    const MnmLiveActor* actor=combat_live_identity.actors+route->slot;
     return route->epoch==combat_live_identity.epoch&&route->generation==actor->generation&&
            route->order==actor->order&&actor->kind==2&&!actor->pending&&
            route->submission==actor->accepted_submission&&
-           route->object==combat_live_identity.pool+combat_live_slot*0xe4b&&
+           route->object==combat_live_identity.pool+route->slot*0xe4b&&
            route->cells==get((void*)0x6c54dc)&&route->terrain==get((void*)0x65660c)&&
            route->owner==get((void*)0x644520);
 }
@@ -56,7 +150,7 @@ static void ordinary_event(unsigned kind,const OrdinaryRoute* r,const unsigned* 
     if(!ordinary_log||ordinary_events==MNM_OR_EVENT_LIMIT)return;
     unsigned row[MNM_OR_EVENT_WORDS]={
         kind,++ordinary_events,r->ticket,r->epoch,r->generation,r->order,r->submission,
-        combat_live_slot,combat_live_identity.tick,r->args[3],r->args[4],r->args[5],
+        r->slot,combat_live_identity.tick,r->args[3],r->args[4],r->args[5],
         r->shared,r->request,r->budget,get((void*)ORDINARY_SHARED),get((void*)ORDINARY_REQUEST),
         r->remaining,r->reason,r->hash,r->route[4],get((void*)(r->object+0xb8b)),
         get((void*)ORDINARY_CACHE),position?position[0]:0,position?position[1]:0,position?position[2]:0,
@@ -69,10 +163,25 @@ static void ordinary_event(unsigned kind,const OrdinaryRoute* r,const unsigned* 
 static void ordinary_route_begin(void* object){
     ordinary_thread=0;
     ordinary_pending.ticket=0;
-    if(!ordinary_channel)return;
+    if(!ordinary_channel||ordinary_fault)return;
     if(!combat_route_owned_world(object)){
         ordinary_motion.ticket=ordinary_cached.ticket=0;
+        ordinary_window=0;
         return;
+    }
+    if(ordinary_auto()){
+        if(!combat_live_sync())return;
+        if(!combat_live_installed&&!combat_live_install()){ordinary_retire();return;}
+        if(!(ordinary_channel[OR_GAME_STATUS]&OR_INSTALLED)){
+            if(!ordinary_route_install()){ordinary_retire();return;}
+            ordinary_channel[OR_GAME_STATUS]|=OR_INSTALLED;
+        }
+        if(!ordinary_window||ordinary_epoch!=combat_live_identity.epoch){
+            ordinary_epoch=combat_live_identity.epoch;
+            ordinary_last_attempt=combat_live_identity.serial;
+            ordinary_cached.ticket=ordinary_motion.ticket=0;
+        }
+        ordinary_window=1;
     }
     ordinary_thread=GetCurrentThreadId();
 }
@@ -82,10 +191,10 @@ static void ordinary_route_sample(void){
     ordinary_pending.ticket=0;
     if(ordinary_cached.ticket&&!ordinary_current(&ordinary_cached))ordinary_cached.ticket=0;
     OrdinaryRoute* r=&ordinary_motion;
-    if(!r->ticket)return;
+    if(!r->ticket||!ordinary_log)return;
     unsigned shape[64];
-    if(!ordinary_current(r)||mnm_combat_actor(combat_trace_read,0,combat_live_identity.pool,combat_live_slot,shape)!=1||
-       shape[1]!=17||!shape[3]||(int)shape[4]<=0||shape[2]!=r->owner){
+    if(!ordinary_current(r)||mnm_combat_actor(combat_trace_read,0,combat_live_identity.pool,r->slot,shape)!=1||
+       !shape[3]||(int)shape[4]<=0||shape[2]!=r->owner){
         r->ticket=0;
         return;
     }
@@ -99,26 +208,41 @@ static void ordinary_route_sample(void){
 }
 
 static int ordinary_route_search(const unsigned* regs){
-    if(!combat_live_installed||ordinary_fault||!ordinary_log||
+    const int automatic=ordinary_auto();
+    if(!combat_live_installed||ordinary_fault||(!automatic&&!ordinary_log)||
        ordinary_thread!=GetCurrentThreadId())return 0;
     const OrdinaryRoute* cache=&ordinary_cached;
     const unsigned predecessor=cache->ticket;
     ordinary_cached.ticket=0;
     unsigned entry[7];
+    unsigned slot=combat_live_slot;
     const unsigned stack=regs[3]+4;
     if(regs[6]!=ORDINARY_CONTEXT||!combat_trace_read(0,stack,entry,sizeof(entry))||
-       entry[0]!=0x5131b8||entry[1]!=regs[2]||entry[2]!=1||entry[6]!=stack+56||
-       entry[1]!=combat_live_identity.pool+combat_live_slot*0xe4b||!combat_live_sync()||
-       combat_live_slot>=combat_live_rts[9]||entry[1]!=combat_live_identity.pool+combat_live_slot*0xe4b)return 0;
-    const MnmLiveActor* actor=combat_live_identity.actors+combat_live_slot;
+       entry[0]!=0x5131b8||entry[1]!=regs[2]||entry[2]!=1||entry[6]!=stack+56)return 0;
+    const unsigned pool=combat_live_identity.pool;
+    if(automatic){
+        if(entry[1]<pool||(entry[1]-pool)%0xe4b||
+           ordinary_tick==get((void*)0x6c4830))return 0;
+        slot=(entry[1]-pool)/0xe4b;
+        if(slot>=combat_live_rts[9])return 0;
+        const MnmLiveActor* a=combat_live_identity.actors+slot;
+        if(!a->accepted_submission||a->accepted_submission!=combat_live_player_moves[slot]||
+           a->pending||a->kind!=2||a->order<=ordinary_last_attempt)return 0;
+    }else if(entry[1]!=pool+slot*0xe4b)return 0;
+    if(!combat_live_sync()||
+       slot>=combat_live_rts[9]||entry[1]!=combat_live_identity.pool+slot*0xe4b)return 0;
+    const MnmLiveActor* actor=combat_live_identity.actors+slot;
     if(!actor->order||actor->kind!=2||actor->pending||
        !actor->accepted_submission||!equal(entry+3,actor->xyz,12))return 0;
+    if(automatic&&(actor->accepted_submission!=combat_live_player_moves[slot]||
+       actor->order<=ordinary_last_attempt||combat_live_identity.tick==ordinary_tick))return 0;
 
     const unsigned init=*(u8*)ORDINARY_INITIALIZE;
-    const int resumed_mode=ordinary_version==MNM_OR_RESUMED_VERSION;
+    const int resumed_mode=ordinary_version>=MNM_OR_RESUMED_VERSION;
     if(init>1)return 0;
     if(init){
-        if(get((void*)ORDINARY_CACHE)||actor->order==ordinary_attempted)return 0;
+        if(get((void*)ORDINARY_CACHE)||
+           actor->order==(automatic?ordinary_actor_attempted[slot]:ordinary_attempted))return 0;
     }else if(!resumed_mode||!predecessor||!ordinary_current(cache)||
              combat_live_identity.tick<=cache->tick||!equal(entry+1,cache->args+1,20)||
              !ordinary_cache_matches(cache))return 0;
@@ -127,47 +251,77 @@ static int ordinary_route_search(const unsigned* regs){
     if(owner>=8||(!init&&request!=cache->request-cache->budget)||
        !mnm_combat_word(combat_trace_read,0,entry[6],&budget)||!budget||budget>MNM_OR_MAX_BUDGET||
        (int)shared<=0||(int)request<=0||budget!=(shared<request?shared:request)||
-       mnm_combat_actor(combat_trace_read,0,combat_live_identity.pool,combat_live_slot,shape)!=1||
-       shape[1]!=17||shape[2]!=owner||(int)shape[4]<=0||shape[6]!=2||shape[7]<1||shape[7]>5||
+       mnm_combat_actor(combat_trace_read,0,combat_live_identity.pool,slot,shape)!=1||
+       (shape[1]!=17&&(!automatic||shape[1]!=10))||shape[2]!=owner||(int)shape[4]<=0||
+       shape[6]!=2||shape[7]<1||shape[7]>5||
        shape[50]||shape[52]>3||shape[53]||shape[54]||shape[55]||equal(entry+3,shape+8,12)||
        !mnm_combat_word(combat_trace_read,0,entry[1]+0xd03,&d03)||d03||
        !ordinary_writable(ORDINARY_CONTEXT,0x269)||!ordinary_writable(entry[6],4)||
        get((void*)0x6c5494)!=100||get((void*)0x6c5498)!=100||get((void*)0x6c549c)!=25||
        entry[3]>=100||entry[4]>=100||entry[5]>=25||(!init&&!equal(shape+8,cache->start,12)))return 0;
+    if(automatic&&!ordinary_in_range(shape+8,entry+3))return 0;
 
     unsigned* q=ordinary_channel;
     const unsigned previous=__atomic_load_n(q+OR_REQUEST,__ATOMIC_RELAXED);
-    if(previous>=(resumed_mode?MNM_OR_RESUMED_REQUESTS:8)||(!init&&previous!=predecessor)||
+    if(previous>=(automatic?0xffffffffu:resumed_mode?MNM_OR_RESUMED_REQUESTS:8)||(!init&&previous!=predecessor)||
        __atomic_load_n(q+OR_READY,__ATOMIC_ACQUIRE)!=1||
        __atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=previous)return 0;
     u8* payload=(u8*)q+MNM_OR_WORLD_OFFSET;
-    const unsigned bytes=mnm_search_world(combat_trace_read,0,entry[1],entry+1,budget,
-                                          payload,MNM_OR_WORLD_CAP);
+    const unsigned started=automatic?ordinary_clock():0;
+    if(automatic&&!started){ordinary_retire();return 0;}
+    const MnmCombatRead read_world=automatic?ordinary_route_read:combat_trace_read;
+    const unsigned bytes=mnm_search_world_capture(read_world,0,entry[1],entry+1,budget,payload,
+        MNM_OR_WORLD_CAP,automatic?ordinary_capture_cells:0,automatic?shape+8:0);
+    if(automatic){
+        ordinary_tick=combat_live_identity.tick;
+        ordinary_actor_attempted[slot]=actor->order;
+    }
     if(!bytes)return 0;
+    q[OR_WORLD_HASH]=automatic?mnm_cont_crc32c(payload,bytes):combat_live_hash(payload,bytes);
+    const unsigned captured=automatic?ordinary_clock():0;
+    if(automatic){
+        if(!captured){ordinary_retire();return 0;}
+        ordinary_add(OR_CAPTURE_TICKS,captured-started);
+        if(captured-started>=ordinary_limit){ordinary_miss();return 0;}
+        q[OR_ACTOR]=slot;
+    }
     OrdinaryRoute* r=&ordinary_pending;
     r->ticket=previous+1;r->object=entry[1];r->epoch=combat_live_identity.epoch;
     r->generation=actor->generation;r->order=actor->order;r->submission=actor->accepted_submission;
     r->cells=get((void*)0x6c54dc);r->terrain=get((void*)0x65660c);r->tick=combat_live_identity.tick;
     r->owner=owner;r->shared=shared;r->request=request;r->budget=budget;
     r->remaining=r->reason=r->hash=r->route[4]=0;
-    r->predecessor=init?0:predecessor;
+    r->predecessor=init?0:predecessor;r->slot=slot;
     copy(r->args,entry,sizeof(entry));
     copy(r->start,shape+8,12);
     ordinary_attempted=r->order;
     q[OR_BYTES]=bytes;q[OR_EPOCH]=r->epoch;q[OR_GENERATION]=r->generation;
     q[OR_ORDER]=r->order;q[OR_SUBMISSION]=r->submission;q[OR_TICK]=r->tick;q[OR_BUDGET]=budget;
-    q[OR_WORLD_HASH]=combat_live_hash(payload,bytes);
     if(resumed_mode){q[OR_INIT]=init;q[OR_PREVIOUS]=r->predecessor;}
     __atomic_store_n(q+OR_REQUEST,r->ticket,__ATOMIC_RELEASE);
 
-    const unsigned start=GetTickCount();
-    unsigned sleeps=0;
-    while(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket&&
-          GetTickCount()-start<MNM_OR_WAIT_MS&&sleeps++<MNM_OR_WAIT_MS)Sleep(1);
-    if(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket||GetTickCount()-start>=MNM_OR_WAIT_MS){
+    int late=0;
+    if(automatic){
+        unsigned now=captured;
+        while(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket&&now&&now-started<ordinary_limit){
+            Sleep(0);
+            now=ordinary_clock();
+        }
+        now=ordinary_clock();
+        if(now)ordinary_add(OR_WAIT_TICKS,now-captured);
+        late=!now||now-started>=ordinary_limit;
+    }else{
+        const unsigned start=GetTickCount();
+        unsigned sleeps=0;
+        while(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket&&
+              GetTickCount()-start<MNM_OR_WAIT_MS&&sleeps++<MNM_OR_WAIT_MS)Sleep(1);
+        late=GetTickCount()-start>=MNM_OR_WAIT_MS;
+    }
+    if(__atomic_load_n(q+OR_REPLY,__ATOMIC_ACQUIRE)!=r->ticket||late){
+        if(automatic)ordinary_miss();
         r->reason=OR_DEADLINE;return 0;
     }
-    if(q[OR_RESULT]==OR_DECLINED){r->reason=OR_NO_ROUTE;return 0;}
+    if(q[OR_RESULT]==OR_DECLINED){ordinary_missed=0;r->reason=OR_NO_ROUTE;return 0;}
     r->reason=OR_INVALID_REPLY;
     const unsigned remaining=q[OR_REMAINING],priority=q[OR_PRIORITY],hash=q[OR_ROUTE_HASH];
     const int pending=resumed_mode&&q[OR_RESULT]==OR_PENDING;
@@ -200,9 +354,18 @@ static int ordinary_route_search(const unsigned* regs){
         r->reason=OR_EXPECT_CACHE;
         return 0;
     }
-    if(mnm_search_world(combat_trace_read,0,r->object,entry+1,budget,ordinary_check,MNM_OR_WORLD_CAP)!=bytes||
-       !equal(ordinary_check,payload,bytes)||!ordinary_writable(ORDINARY_CONTEXT,0x269)||
-       !ordinary_writable(entry[6],4))return 0;
+    const unsigned checking=automatic?ordinary_clock():0;
+    if(automatic&&!checking){ordinary_retire();return 0;}
+    const int same_world=automatic?ordinary_snapshot_unchanged(r,payload,bytes):
+        mnm_search_world(read_world,0,r->object,entry+1,budget,ordinary_check,MNM_OR_WORLD_CAP)==bytes&&
+        equal(ordinary_check,payload,bytes);
+    if(automatic){
+        const unsigned checked=ordinary_clock();
+        if(!checked){ordinary_retire();return 0;}
+        ordinary_add(OR_CHECK_TICKS,checked-checking);
+        if(checked-started>=ordinary_limit){ordinary_miss();r->reason=OR_DEADLINE;return 0;}
+    }
+    if(!same_world||!ordinary_writable(ORDINARY_CONTEXT,0x269)||!ordinary_writable(entry[6],4))return 0;
 
     /* Only a terminal result is ever written. The next legacy search
      * initializes and clears its own containers in its normal entry path. */
@@ -234,6 +397,7 @@ void ordinary_route_caller_return(const unsigned* regs){
            get((void*)ORDINARY_SHARED)==0&&get((void*)ORDINARY_REQUEST)==r->request-r->budget&&
            ordinary_cache_matches(r)){
             copy(&ordinary_cached,r,sizeof(ordinary_cached));
+            ordinary_missed=0;
             ordinary_event(OR_CACHED,r,0);
         }else{
             r->reason=OR_CACHE_DISAGREES;
@@ -246,9 +410,11 @@ void ordinary_route_caller_return(const unsigned* regs){
             get((void*)ORDINARY_CACHE)==0&&get((void*)(r->object+0xb8b))==1&&
             equal((void*)(r->object+0x96b),r->route,MNM_OR_ROUTE_BYTES)){
         ordinary_event(OR_COPIED,r,0);
-        copy(&ordinary_motion,r,sizeof(ordinary_motion));
+        ordinary_missed=0;
+        if(ordinary_auto())ordinary_add(OR_DELIVERIES,1);
+        if(ordinary_log)copy(&ordinary_motion,r,sizeof(ordinary_motion));
     }else{
-        ordinary_fault=1;
+        ordinary_retire();
         ordinary_event(OR_MISMATCH,r,0);
     }
     r->ticket=0;
@@ -259,6 +425,7 @@ static void ordinary_route_close(void){
     ordinary_thread=ordinary_pending.ticket=ordinary_motion.ticket=ordinary_cached.ticket=0;
     if(ordinary_channel)UnmapViewOfFile(ordinary_channel);
     ordinary_channel=0;
+    combat_live_ordinary_tracking=0;
     if(ordinary_check)HeapFree(GetProcessHeap(),0,ordinary_check);
     ordinary_check=0;
     if(ordinary_log){
@@ -267,6 +434,10 @@ static void ordinary_route_close(void){
         if(ordinary_log)CloseHandle(ordinary_log);
         ordinary_log=0;
     }
+}
+
+static void ordinary_route_trace_end(unsigned reason){
+    if(reason==2||!ordinary_auto())ordinary_route_close();
 }
 
 static int ordinary_route_install(void){
@@ -295,7 +466,7 @@ static int ordinary_route_open(void){
     char path[2048];
     unsigned n=GetEnvironmentVariableA("MNM_ORDINARY_ROUTE_CHANNEL",path,sizeof(path));
     if(!n)return 1;
-    if(n>=sizeof(path)||!combat_live_file||combat_route_channel||combat_search_file||move_search_probe)return 0;
+    if(n>=sizeof(path)||combat_search_file||move_search_probe)return 0;
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if(file==(HANDLE)-1)return 0;
     unsigned high=0;
@@ -307,12 +478,31 @@ static int ordinary_route_open(void){
     CloseHandle(mapping);
     if(!ordinary_channel)return 0;
     ordinary_version=ordinary_channel[OR_VERSION];
-    if(ordinary_version!=MNM_OR_VERSION&&ordinary_version!=MNM_OR_RESUMED_VERSION)goto fail;
-    const unsigned header[MNM_OR_WORDS]={MNM_OR_MAGIC,ordinary_version,MNM_OR_SIZE,combat_live_slot,1};
+    if(ordinary_auto()){
+        unsigned a=1,b,c,d;
+        __asm__("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
+        if(!(c&(1u<<20))||!mnm_world_packet_sse2())goto fail;
+        unsigned frequency[2];
+        if(!QueryPerformanceFrequency(frequency)||frequency[1]||
+           frequency[0]<1000000||frequency[0]>1000000000)goto fail;
+        ordinary_frequency=frequency[0];
+        ordinary_limit=(ordinary_frequency/1000)*(MNM_OR_AUTOMATIC_US/1000);
+    }else if((ordinary_version!=MNM_OR_VERSION&&ordinary_version!=MNM_OR_RESUMED_VERSION)||
+             !combat_live_file||combat_route_channel)goto fail;
+    const unsigned header[MNM_OR_WORDS]={MNM_OR_MAGIC,ordinary_version,MNM_OR_SIZE,
+                                        ordinary_auto()?MNM_OR_AUTOMATIC_SLOT:combat_live_slot,1};
     if(!equal(ordinary_channel,header,sizeof(header)))goto fail;
-    ordinary_check=HeapAlloc(GetProcessHeap(),0,MNM_OR_WORLD_CAP);
-    if(!ordinary_check)goto fail;
+    if(!ordinary_auto()){
+        ordinary_check=HeapAlloc(GetProcessHeap(),0,MNM_OR_WORLD_CAP);
+        if(!ordinary_check)goto fail;
+    }
     n=GetEnvironmentVariableA("MNM_ORDINARY_ROUTE_LOG",path,sizeof(path));
+    if(ordinary_auto()&&!n){
+        ordinary_channel[OR_GAME_CLOCK]=ordinary_frequency;
+        ordinary_channel[OR_GAME_STATUS]=OR_MAPPED;
+        combat_live_ordinary_tracking=1;
+        return 1;
+    }
     if(!n||n>=sizeof(path))goto fail;
     ordinary_log=CreateFileA(path,0x40000000,1,0,1,0x80,0);
     if(ordinary_log==(HANDLE)-1){ordinary_log=0;goto fail;}

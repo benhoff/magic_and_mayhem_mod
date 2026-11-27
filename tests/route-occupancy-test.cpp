@@ -79,6 +79,20 @@ void arbitrary_layout() {
     f.data[0].flags_0a=3; f.data[0].occupant_04=9;
     f.run({0,0,0},7,p,false);
 }
+void windowed_storage() {
+    std::array<OccupancyCell,18> cells;
+    for(std::size_t i=0;i<cells.size();++i)cells[i].occupant_04=i;
+    OccupancyMapView map{{4,4,2},cells.data(),cells.size(),nullptr,0,nullptr,0,16,2,{3,3,3}};
+    assert(occupancy_cell(map,15).occupant_04==0);
+    assert(occupancy_cell(map,0).occupant_04==4);
+    assert(occupancy_cell(map,16).occupant_04==13);
+    for(std::size_t index:{2U,8U,32U}){
+        bool refused=false;
+        try{(void)occupancy_cell(map,index);}
+        catch(const std::out_of_range&){refused=true;}
+        assert(refused);
+    }
+}
 void footprint_integration() {
     Fixture f; CreatureMovementParameters p; p.type_0c=3;
     auto cells = with_occupancy_test(CellHelpers{f.map.dimensions,{}},f.map);
@@ -123,7 +137,7 @@ int main(int argc,char** argv) {
 #else
     (void)argc; (void)argv;
 #endif
-    flags_and_identity(); extent_and_limits(); arbitrary_layout(); footprint_integration();
+    flags_and_identity(); extent_and_limits(); arbitrary_layout(); windowed_storage(); footprint_integration();
     std::cout << "Occupancy reconstruction checks passed: " << cases << " cell cases, "
         << footprint_cases << " integrated footprint cases.\n";
 }
