@@ -105,3 +105,11 @@ unsupported phase or non-empty route uses the original branch. The
 adapter allows at most three deferrals per accepted order. Exhausting
 the deferrals uses the original reset. The optional diagnostics still
 record the original request result and any reset the engine performs.
+
+On a deferred failure, the adapter records the destination actually passed
+to the original search in the same World update. For 32 World updates,
+the same attacker can send that destination in a V4 repair row when the
+enemy is visible. The worker can keep existing melee contact or certify
+a different fighting position while honoring other attackers' reservations.
+The original route call still owns installation, including the fallback
+when the worker declines or times out.

@@ -34643,3 +34643,41 @@ The saved battle with a hostile Griffin ran eight native completions over
 340 advancing World updates and shut down normally. That replay covers a
 single saved battle and the candidate call boundary.
 [Scope, launch and comparison](hostile-candidate-pe32.md).
+
+
+
+### V4 repair of a failed fighting position (2026-11-27)
+
+`NP.combat-approach-repair` records the actual destination of a zero-result
+phase-1 request for 32 World updates. A visible retry can exclude that
+anchor for the calling attacker. The worker still certifies standing,
+melee reach and a complete route while honoring peer reservations.
+The worker controls replaced (6, 4, 1) with a four-node route to (7, 4, 1)
+while the peer kept (4, 4, 1). Existing melee contact, stale requests and
+earlier channel versions passed their controls. The PE32 build and i386
+dispatcher and installer checks passed. [Controls](combat-approach-repair-verified-controls-20261127.json)
+
+One original campaign Attack selected eight creatures. The earlier replay
+carried the Crocodile's failed destination (63, 18, 6) into two visible V4
+repair requests under the same Attack. The worker declined both. The
+original search failed at Worlds 18189, 18199 and 18209 while the Attack
+stayed active. At World 18219 the next failure used the original reset.
+A separate replay exercised retries toward the last known position after
+loss of sight. A successful live alternate with an attributed melee hit
+remains a separate witness. [Visible replay](combat-approach-repair-live-witness-20261127.json) ·
+[Loss-of-sight replay](combat-approach-repair-campaign-result-20261127.json)
+
+The updated RTS bridge passed fresh worker and i386 controls. Its
+campaign replay retained the Crocodile Attack while the enemy was out of
+sight at Worlds 18204, 18214 and 18224. The fourth failure used the original
+reset at World 18234. The earlier visible decline retains its prior source
+binding. Current alternate-route certification is covered by the worker
+controls. [Updated controls](combat-approach-repair-bridge-verified-controls-20261127.json) ·
+[Updated campaign fallback](combat-approach-repair-bridge-live-witness-20261127.json)
+
+With the ordinary Move snapshot update present, the worker and i386
+controls passed again. The saved campaign retained the Attack through
+Worlds 18209, 18219 and 18229, used (62, 17, 6) after losing sight, and
+ran the original reset at World 18239. The earlier visible worker
+replies and their original source bindings remain recorded. [Combined controls](combat-approach-repair-move-verified-controls-20261127.json) ·
+[Combined fallback replay](combat-approach-repair-move-live-witness-20261127.json)

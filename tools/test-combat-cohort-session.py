@@ -119,7 +119,8 @@ def channel_checks(out, automatic=False, large=False):
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
                          roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
-                         raised_target=False, attackers=None, swimming=None, flight_mode=None):
+                         raised_target=False, attackers=None, swimming=None, flight_mode=None,
+                         repair=None):
                 if attackers is None:
                     attackers = (CROCODILE,) * len(roster)
                 require(len(attackers) == len(starts) == len(roster), 'Fixture roster and profile counts differ')
@@ -140,7 +141,9 @@ def channel_checks(out, automatic=False, large=False):
                 for i, peer in enumerate(roster):
                     body = b''.join(profiles[i])
                     _, width, height, _ = attackers[i]
-                    if i == caller and continuation is not None:
+                    if repair is not None and i == repair[0]:
+                        row = (4, 1, 100+i, *repair[1], width, height, 0x1200000+peer*0xe4b, 0)
+                    elif i == caller and continuation is not None:
                         row = (3, 1, 100+i, *continuation, width, height, 0, 0)
                         body = bytes(len(body))
                     elif i in pins:
@@ -281,10 +284,22 @@ def channel_checks(out, automatic=False, large=False):
                         'The last member of a mixed six-creature roster could not route')
                 require(exchange(mixed_seq+15, 5, flight_mode=3, **larger_options)[0] == 0,
                         'A peer omitted from route search bypassed the current ground-state check')
+                repair = exchange(mixed_seq+16, 1, [(0, first[1:4])], repair=(1, after_pin[1:4]))
+                require(repair[0] == 1 and repair[5] >= 2 and repair[1:4] != after_pin[1:4] and
+                        not occupied(first[1:4]) & occupied(repair[1:4]),
+                        'Repair must certify a different approach without displacing the peer pin')
+                stale_repair = exchange(mixed_seq+17, 1, repair=(1, after_pin[1:4]), malformed=True)
+                peer_repair = exchange(mixed_seq+18, 1, repair=(0, after_pin[1:4]))
+                require(stale_repair[0] == peer_repair[0] == 0,
+                        'A stale or noncalling repair must decline')
+                contact_repair = exchange(mixed_seq+19, 0, starts=(contact, START[1]), repair=(0, contact))
+                require(contact_repair[0] == 2, 'A repair must preserve existing melee contact')
             else:
                 ordinary_wide = exchange(mixed_seq+1, 0, attackers=ordinary_profiles, **shelf)
                 require(mixed_redcap[0] == ordinary_wide[0] == 0,
                         'Earlier wire mode admitted a new attacker type')
+                require(exchange(mixed_seq+2, 1, repair=(1, after_pin[1:4]))[0] == 0,
+                        'Earlier wire mode admitted a V4 repair')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -308,6 +323,9 @@ def channel_checks(out, automatic=False, large=False):
                 mixed_ground_approaches=[list(mixed_redcap), list(mixed_zombie)] if large else [],
                 ordinary_ground_approaches=[list(ordinary_wide), list(ordinary_narrow)] if large else [],
                 expanded_type_fences_verified=True,
+                **(dict(repair=dict(failed=after_pin[1:4], peer_pin=first[1:4], alternate=repair[1:4],
+                                    path_nodes=repair[5], valid_contact_held=True,
+                                    stale_and_noncalling_declined=True)) if large else {}),
                 **(dict(larger_groups=large_results, oversized_request_declined=True) if large else {}),
                 **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))
 
