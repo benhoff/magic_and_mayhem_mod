@@ -173,6 +173,8 @@ def main():
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--enemy-task-selection', action='store_true',
                    help='Require the guarded enemy task selector to save a live winner')
+    p.add_argument('--hostile-candidate', action='store_true',
+                   help='Require guarded PE32 hostile candidate completion in the saved battle')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -256,6 +258,9 @@ def main():
     if a.enemy_task_selection and (a.controls_mode != '1' or a.profile or a.profile_stages
                                    or a.profile_control or a.profile_stage_window):
         p.error('Enemy task selection requires full controls and no navigation profile')
+    if a.hostile_candidate and (not a.controller or a.controls_mode != '1' or a.profile or
+                                a.profile_stages or a.profile_control or a.profile_stage_window):
+        p.error('Hostile candidate proof requires an unprofiled saved battle with full controls')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses full controls and a saved route without profiling')
@@ -320,6 +325,16 @@ def main():
                       'runtime/rts-controls/owner_task_hook.h',
                       'runtime/rts-controls/bridge.c', 'tools/build-rts-controls.py',
                       'tools/menu-game-runner.py', 'tools/rts_controls_launch.py'))
+    if a.hostile_candidate:
+        candidate = next(b for b in register['behaviors'] if b['id'] == 'AI.live-hostile-candidate')
+        scenario_id = ('ai.hostile-candidate-temple' if a.production_cadence
+                       else 'ai.hostile-candidate-griffin')
+        scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
+        paths.update(required_sources(candidate) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=candidate['id'],
+            contract_sha256=behavior_contract(candidate, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
                       'tools/run-menu-observer.py','tools/run-qt-shell.sh','tools/build-menu-observer.py',
@@ -500,6 +515,9 @@ def main():
         activation['MNM_ENEMY_TASK_SELECTION'] = str(int(a.enemy_task_selection))
         if a.enemy_task_selection:
             activation['MNM_ENEMY_TASK_SELECTION_OBSERVE'] = '1'
+        activation['MNM_HOSTILE_CANDIDATE'] = str(int(a.hostile_candidate))
+        if a.hostile_candidate:
+            activation['MNM_HOSTILE_CANDIDATE_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -564,6 +582,7 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if a.production_cadence:controller_command.append('--production-cadence')
+            elif a.hostile_candidate:controller_command.append('--hostile-observation')
             if a.route_legs:controller_command+=['--route-legs',str(a.route_legs)]
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
             if a.world_state_load:controller_command+=['--world-state-load']
@@ -706,6 +725,8 @@ raise SystemExit(owned.main())
                     if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
                     if a.enemy_task_selection:
                         expected.append(('enemy-task-selection.bin',28,b'MNMATS01'))
+                    if a.hostile_candidate:
+                        expected.append(('hostile-candidate.bin',52,b'MNMATC04'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -778,6 +799,32 @@ raise SystemExit(owned.main())
                     raise ValueError('The live route did not witness a native winner and completed sweep')
             except (OSError, ValueError) as e:
                 report['enemy_task_selection_error'] = str(e)
+        if a.hostile_candidate:
+            try:
+                raw = (session / 'hostile-candidate.bin').read_bytes() if session else b''
+                if len(raw) != 52 or raw[:8] != b'MNMATC04':
+                    raise ValueError('Missing or truncated hostile candidate result')
+                applied, forwarded, *refusals = struct.unpack_from('<11I', raw, 8)
+                if sum(refusals) != forwarded:
+                    raise ValueError('Hostile candidate refusal counters disagree')
+                report['hostile_candidate'] = dict(applied=applied, forwarded=forwarded,
+                    refused=dict(zip(('mode', 'vector', 'float', 'source', 'pool', 'actor',
+                                      'target', 'region', 'owner'), refusals)))
+                if not a.production_cadence:
+                    observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
+                    if observed is None:
+                        raise ValueError('The hostile observation controller did not finish')
+                    report['hostile_observation'] = json.loads(observed[0])
+                if not applied:
+                    raise ValueError('The live route did not witness a native hostile candidate')
+            except (OSError, ValueError, sqlite3.Error) as e:
+                report['hostile_candidate_error'] = str(e)
+            if not a.production_cadence:
+                report['success'] = (report['original_game_executed'] and
+                    report['original_unchanged'] and report['sources_stable'] and
+                    report.get('controller_exit') == 0 and
+                    report.get('normal_close_request', {}).get('requested') is True and
+                    not report.get('error') and not report.get('hostile_candidate_error'))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -940,6 +987,8 @@ raise SystemExit(owned.main())
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
         inputs += list((out/'saves').glob('*.sav*'))+[out/'saves/store.json',out/'controller-fixture.json']
         if session:
+            if a.hostile_candidate:
+                inputs.append(session / 'hostile-candidate.bin')
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())
                 report['ordinary_route_policy']=staged.get('ordinary_route')
@@ -981,6 +1030,9 @@ raise SystemExit(owned.main())
             digest=write_report(ROOT,name,raw);report['artifacts'][str(path)]=dict(record=name,sha256=digest,bytes=len(raw))
         if a.enemy_task_selection and (report.get('enemy_task_selection_error') or
                                       not report.get('production_cadence', {}).get('route_pass')):
+            report['success'] = False
+        if a.hostile_candidate and (report.get('hostile_candidate_error') or
+                a.production_cadence and not report.get('production_cadence', {}).get('route_pass')):
             report['success'] = False
         write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode());state('complete',dict(success=report['success'],error=report.get('error'),report=str(a.report)));db.close()
         try:print(json.dumps({k:report.get(k)for k in('success','error','session','crowd_summary','trace_error')}),flush=True)

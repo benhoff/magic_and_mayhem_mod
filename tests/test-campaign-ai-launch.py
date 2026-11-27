@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from rts_controls_launch import authorize_campaign_ai, authorize_enemy_task_selection
+from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
+                                 authorize_hostile_candidate)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -76,6 +77,43 @@ class EnemyTaskSelectionLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_enemy_task_selection(root, self.metadata, environment)
+            self.assertNotIn(self.active, environment)
+
+
+class HostileCandidateLaunch(unittest.TestCase):
+    metadata = {'resident_world': True, 'native_render': True}
+    active = 'MNM_HOSTILE_CANDIDATE_ACTIVE'
+    result = 'MNM_HOSTILE_CANDIDATE_RESULT'
+
+    def test_refuses_unsupported_launches_and_clears_inherited_state(self):
+        for metadata, settings in (
+            (self.metadata, {'MNM_HOSTILE_CANDIDATE': '0'}),
+            (self.metadata, {'MNM_RTS_CONTROLS_ACTIVE': 'selection'}),
+            (self.metadata, {'MNM_NAV_PERFORMANCE_TRACE': 'configured'}),
+            ({'native_render': True}, {}),
+            ({'resident_world': True}, {}),
+        ):
+            with self.subTest(metadata=metadata, settings=settings):
+                environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_HOSTILE_CANDIDATE': '1',
+                               self.active: '1', self.result: 'inherited'} | settings
+                authorize_hostile_candidate(Path('/run/test'), metadata, environment)
+                self.assertNotIn(self.active, environment)
+                self.assertNotIn(self.result, environment)
+
+    def test_opt_in_uses_fresh_observation_path(self):
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_HOSTILE_CANDIDATE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_hostile_candidate(root, self.metadata, environment)
+            self.assertEqual(environment[self.active], '1')
+            self.assertNotIn(self.result, environment)
+            environment['MNM_HOSTILE_CANDIDATE_OBSERVE'] = '1'
+            authorize_hostile_candidate(root, self.metadata, environment)
+            result = root / 'hostile-candidate.bin'
+            self.assertEqual(environment[self.result], 'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_hostile_candidate(root, self.metadata, environment)
             self.assertNotIn(self.active, environment)
 
 

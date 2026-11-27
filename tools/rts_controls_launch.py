@@ -296,3 +296,22 @@ def authorize_enemy_task_selection(root, metadata, environment):
             raise ValueError('Stale enemy task selection result')
         environment[result_key] = 'Z:' + str(result).replace('/', chr(92))
     environment[active] = '1'
+
+
+def authorize_hostile_candidate(root, metadata, environment):
+    active = 'MNM_HOSTILE_CANDIDATE_ACTIVE'
+    result_key = 'MNM_HOSTILE_CANDIDATE_RESULT'
+    environment.pop(active, None)
+    environment.pop(result_key, None)
+    if (environment.get('MNM_HOSTILE_CANDIDATE') != '1'
+            or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
+            or not metadata.get('resident_world')
+            or not metadata.get('native_render')
+            or environment.get('MNM_NAV_PERFORMANCE_TRACE')):
+        return
+    if environment.get('MNM_HOSTILE_CANDIDATE_OBSERVE') == '1':
+        result = root / 'hostile-candidate.bin'
+        if result.exists() or result.is_symlink():
+            raise ValueError('Stale hostile candidate result')
+        environment[result_key] = 'Z:' + str(result).replace('/', chr(92))
+    environment[active] = '1'

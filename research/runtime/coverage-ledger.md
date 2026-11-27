@@ -34552,3 +34552,20 @@ bounded continuation. The accepted Attack survived failed searches at Worlds
 budget was exhausted. The i386 forwarding and installer controls passed on
 this combined tree. [Campaign witness](combat-attack-recovery-checksum-witness-20261127.json) ·
 [Combined controls](combat-attack-recovery-checksum-controls-20261127.json)
+
+### Opt-in PE32 hostile candidate completion (2026-11-27)
+
+`AI.live-hostile-candidate` hooks the successful-probe branch at `0x432535`
+inside the No-CD kind 6 evaluator. The compiled branch produces the candidate
+lifetime, five feature suffix words and final score for admitted hostile
+singleton sources. It invokes the existing feature-prefix producer,
+strategic RNG and inference services. The evaluator still enumerates targets
+and owns pending regional searches and their budget.
+
+The same-body isolated i386 comparison matched all 4,096 prepared candidate
+fixtures, including 3,328 detour admissions, 1,355 admitted vector-growth
+cases, 256 admitted nonphysical cases and 768 original forwards.
+The saved battle with a hostile Griffin ran eight native completions over
+340 advancing World updates and shut down normally. That replay covers a
+single saved battle and the candidate call boundary.
+[Scope, launch and comparison](hostile-candidate-pe32.md).
