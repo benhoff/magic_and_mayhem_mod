@@ -158,6 +158,14 @@ the stages listed. Existing applicable proof should supply inputs whenever possi
    command-to-first-step latency, arrival and planner work per tick before
    widening creature and map coverage.
 
+The authored headless proof for step 3 is available through
+`mnm-native-tile-sandbox --regional move MAP OUTPUT SX SY SZ TX TY TZ TICKS`.
+Use the same `--regional` flag before `resume` or `stop` for checkpoints
+from this mode. The existing CMake target lives under
+`game/navigation/tile-movement`. See the
+[regional coverage entry](../research/runtime/coverage-ledger.md#native-regional-corridors-and-terrain-repair)
+for the tested terrain, repair and replay scope.
+
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
 not just allocation of generation handles. Native rollback protects internal

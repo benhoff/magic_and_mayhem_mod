@@ -33785,3 +33785,30 @@ at the next narrower boundary still open.
 
 [Original evaluator timing](navigation-call-bodies.md#evaluator-calls-inside-planning) ·
 [Native benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26)
+
+### Native regional corridors and terrain repair
+
+`NP.native-regional-tile-movement` adds `--regional` to the headless native
+tile sandbox. Long Moves can use the recovered terrain-derived graph for a
+corridor. Native A* verifies and costs each ordinary ground step. If the
+restricted frontier exhausts, the planner spends the remaining slice over the
+full map and continues that frontier on subsequent ticks. The two phases
+share the existing allowance of 53 tile frontier entries per World update.
+The graph lookup has separate bounds. Pending v9 work binds both terrain and
+graph revisions and replays the corridor-to-full-map transition when needed.
+
+The frozen adapter builds a bounded, sealed-XY graph for one admitted profile.
+It stages cell edits and runs the recovered local reconnection in slices.
+New searches use tile-only routing until the staged graph is published.
+A newer edit replaces the staged repair. Graph chains that visit a region
+where the creature can no longer stand fall back to full-map search.
+
+Authored fixtures cover a long corridor, closure and reopening, revision
+changes, a detour outside the corridor, Stop and identical fresh-process
+continuation. The regional graph is an optional hint and can miss a route or
+offer a more costly route than full-map A*. The terrain-edit adapter is
+exercised directly in the headless tests. Installed-terrain input and
+animation, campaign terrain producers, an installed-map performance
+comparison and live replacement remain pending.
+
+[Native regional routing execution](native-regional-routing-controls-20261126.json)

@@ -1,8 +1,10 @@
 #include "frozen_navigation.hpp"
+#include "frozen_regional_routing.hpp"
 #include "navigation/tile-movement/tile_movement.hpp"
 #include "persistence/snapshot.hpp"
 
 #include <charconv>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -20,14 +22,30 @@ int number(std::string_view text) {
 
 Point position(char** words) {return {number(words[0]),number(words[1]),number(words[2])};}
 
-std::shared_ptr<const Navigation> load(const std::string& map) {
-    return mnm::sandbox::loadFrozenNavigation(map,{},true,true);
+struct Routing {
+    std::shared_ptr<const Navigation> navigation;
+    std::shared_ptr<const MovementPlanner> planner;
+};
+
+Routing load(const std::string& path,bool regional) {
+    if(!regional) return {mnm::sandbox::loadFrozenNavigation(path,{},true,true),makeTileMovementPlanner()};
+    if(path.find('\0')!=std::string::npos) throw std::invalid_argument("map path contains NUL");
+    std::ifstream input(path,std::ios::binary|std::ios::ate);
+    if(!input) throw std::runtime_error("cannot open frozen movement map");
+    const auto size=input.tellg();
+    if(size<92 || size>64*1024*1024) throw std::invalid_argument("invalid frozen map size");
+    input.seekg(0);
+    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
+    input.read(reinterpret_cast<char*>(bytes.data()),size);
+    if(!input) throw std::runtime_error("cannot read frozen movement map");
+    return {mnm::sandbox::loadFrozenNavigationBytes(bytes,{},true,true),
+        makeTileMovementPlanner(std::make_shared<mnm::sandbox::FrozenRegionalRouting>(bytes))};
 }
 
-MovementSession session(State saved,std::shared_ptr<const Navigation> navigation) {
+MovementSession session(State saved,const Routing& routing) {
     World world(0);
     world.restore(std::move(saved));
-    return MovementSession(std::move(world),std::move(navigation),makeTileMovementPlanner());
+    return MovementSession(std::move(world),routing.navigation,routing.planner);
 }
 
 Handle firstMover(const State& state) {
@@ -52,18 +70,20 @@ void finish(MovementSession& movement,const char* output,const char* tickText) {
 }
 
 int main(int argc,char** argv) try {
+    const bool regional=argc>1 && std::string_view(argv[1])=="--regional";
+    if(regional) {++argv;--argc;}
     const std::string_view command=argc>1?argv[1]:"";
     if(command=="move" && argc==11) {
         World initial(8);
         auto state=initial.state();
         state.map=std::filesystem::absolute(argv[2]).string();
-        auto navigation=load(state.map);
-        state.navigation=navigation->binding();
-        auto movement=session(std::move(state),navigation);
+        auto routing=load(state.map,regional);
+        state.navigation=routing.navigation->binding();
+        auto movement=session(std::move(state),routing);
         const auto start=position(argv+4);
-        navigation->validateSpawnPosition(start);
+        routing.navigation->validateSpawnPosition(start);
         Entity creature;
-        creature.type=navigation->creatureType();
+        creature.type=routing.navigation->creatureType();
         creature.x=start.x;creature.y=start.y;creature.z=start.z;
         const auto actor=movement.spawn(std::move(creature));
         movement.move(actor,position(argv+7));
@@ -72,13 +92,13 @@ int main(int argc,char** argv) try {
     }
     if((command=="resume" || command=="stop") && argc==5) {
         auto state=readSnapshot(argv[2]);
-        auto navigation=load(state.map);
-        auto movement=session(std::move(state),std::move(navigation));
+        auto routing=load(state.map,regional);
+        auto movement=session(std::move(state),routing);
         if(command=="stop") movement.stop(firstMover(movement.world().state()));
         finish(movement,argv[3],argv[4]);
         return 0;
     }
-    std::cerr<<"usage: mnm-native-tile-sandbox move MAP OUTPUT SX SY SZ TX TY TZ TICKS | resume INPUT OUTPUT TICKS | stop INPUT OUTPUT TICKS\n";
+    std::cerr<<"usage: mnm-native-tile-sandbox [--regional] move MAP OUTPUT SX SY SZ TX TY TZ TICKS | resume INPUT OUTPUT TICKS | stop INPUT OUTPUT TICKS\n";
     return 2;
 } catch(const std::exception& error) {
     std::cerr<<error.what()<<'\n';
