@@ -200846,7 +200846,9 @@
       ],
       "evidence": [
         "CAUTO.controls-20261126",
-        "CAUTO.ordinary-attack-20261126"
+        "CAUTO.ordinary-attack-20261126",
+        "CDEFAULT.v4-launch-controls-20261127",
+        "CDEFAULT.v4-launch-controls-combined-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -201030,7 +201032,7 @@
       "kind": "native_policy",
       "subsystem": "combat",
       "title": "Automatic Attack groups by default in native play",
-      "scope": "The public Qt launcher requests the automatic combat default for staged native resident gameplay with RTS controls and crowd movement. The staged profile and explicit settings resolve the same policy at preparation, worker supervision and original game launch. Unqualified profiles and ownership diagnostics skip the public default. Guarded original combat, crowd movement and idle-yield order behavior retains its existing scope.",
+      "scope": "The public Qt launcher requests V4 for eligible native resident campaign gameplay with RTS controls and crowd movement. Preparation, worker supervision and original game launch agree on the selected mode. Explicit V3, V4, off and manual slot choices retain precedence. Incompatible profiles and ownership diagnostics skip the public default.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -201181,7 +201183,11 @@
       ],
       "evidence": [
         "CDEFAULT.launch-controls-combined-20261126",
-        "CDEFAULT.campaign-scope-combined-20261126"
+        "CDEFAULT.campaign-scope-combined-20261126",
+        "CDEFAULT.v4-launch-controls-20261127",
+        "CDEFAULT.v4-public-attack-20261127",
+        "CDEFAULT.v4-launch-controls-combined-20261127",
+        "CDEFAULT.v4-public-attack-combined-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -201191,7 +201197,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Scoped to the exercised NoCD campaign encounters. Moving targets, general pathfinding, multiplayer and performance are outside this rollout evidence."
+        "V4 public validation is scoped to the exercised No-CD campaign encounter and default movement settings. Multiplayer and an incremental pacing comparison under the exact default are outside this evidence."
       ]
     },
     {
@@ -465466,6 +465472,138 @@
         "tests/test-world-queue-probe.py": "tests/test-world-queue-probe.py",
         "tests/test-world-span-attribution.py": "tests/test-world-span-attribution.py"
       }
+    },
+    {
+      "id": "CDEFAULT.v4-launch-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-v4-default-controls-20261127.json",
+      "sha256": "92c08cf712148b2e9d3987501feec13c6d1f86d6f2a40755327fe14f684accc1",
+      "scope": "Default V4 staging, explicit V3/off/manual choices and channel guards.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/public_wire_version",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "CDEFAULT.v4-public-attack-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-v4-default-qualified-campaign-20261127.json",
+      "sha256": "9e1ea297fd93e65a47d91638e4472fd1100e425d0af6a2971b64d409f604b09b",
+      "scope": "Public native launch with stock control and movement defaults. Two original Attacks received distinct V4 routes including one adjacent-layer route around a 2x2 target in a controlled Marshes fixture.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/public_wire_version",
+          "equals": 4
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/adjacent_layer_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CDEFAULT.v4-launch-controls-combined-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-v4-default-controls-combined-20261127.json",
+      "sha256": "2a49efc92a233c9df596b7a0dd4062ef35055c98c41e2a51c4538cc2359b0313",
+      "scope": "Default V4 staging, explicit V3/off/manual choices and channel guards.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/public_wire_version",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "CDEFAULT.v4-public-attack-combined-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-v4-default-qualified-campaign-combined-20261127.json",
+      "sha256": "6c9e395ada4d8d36a8b9159a2067e4d9939fb40e8ecc2d00d586f1b75c3b122f",
+      "scope": "Public native launch with stock control and movement defaults. Two original Attacks received distinct V4 routes including one adjacent-layer route around a 2x2 target in a controlled Marshes fixture.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/public_wire_version",
+          "equals": 4
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/adjacent_layer_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -503530,7 +503668,9 @@
         "tools/test-combat-cohort-session.py"
       ],
       "evidence": [
-        "CAUTO.controls-20261126"
+        "CAUTO.controls-20261126",
+        "CDEFAULT.v4-launch-controls-20261127",
+        "CDEFAULT.v4-launch-controls-combined-20261127"
       ]
     },
     {
@@ -504026,6 +504166,36 @@
         "CROWD.busy-battle-temple-retry-20261127",
         "CROWD.held-blocker-scale-profile-on-b-20261126",
         "CROWD.held-blocker-scale-profile-off-b-20261126"
+      ]
+    },
+    {
+      "id": "combat.public-v4-default-controls",
+      "level": "headless",
+      "scope": "Verify default V4 staging, supervision and handoff, explicit V3/off/manual precedence, and refusal of incompatible public profiles.",
+      "behaviors": [
+        "NP.combat-public-default"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py"
+      ],
+      "evidence": [
+        "CDEFAULT.v4-launch-controls-20261127",
+        "CDEFAULT.v4-launch-controls-combined-20261127"
+      ]
+    },
+    {
+      "id": "combat.public-v4-default-campaign",
+      "level": "live_observation",
+      "scope": "Launch with ordinary public controls without a combat override, select ground attackers through original input and witness original Attack acceptance and installed V4 approaches to a grounded 2x2 enemy with crowd movement and completed Move holds enabled.",
+      "behaviors": [
+        "NP.combat-public-default"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py"
+      ],
+      "evidence": [
+        "CDEFAULT.v4-public-attack-20261127",
+        "CDEFAULT.v4-public-attack-combined-20261127"
       ]
     }
   ],
@@ -505854,8 +506024,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-34f873923aa26b721e50aec9b62bbb7653ad6825983c6603e94be048fa8781ed.json",
-    "sha256": "34f873923aa26b721e50aec9b62bbb7653ad6825983c6603e94be048fa8781ed"
+    "path": "research/runtime/coverage/source-index-442c96238b0007744554aa0bb4b0b7509d54d4cef71134daeadb9d42e71873cc.json",
+    "sha256": "442c96238b0007744554aa0bb4b0b7509d54d4cef71134daeadb9d42e71873cc"
   },
   "evidence_applicability": [
     {
@@ -505900,7 +506070,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-019d30c7bea83e8b210fb25954591486e62c503e86ea3118c46023a35a76393b.json",
-    "sha256": "019d30c7bea83e8b210fb25954591486e62c503e86ea3118c46023a35a76393b"
+    "path": "research/runtime/coverage/evidence-dependencies-cea836765479e5e0b3b98a36ef2d1c6e67f36b6507eda49ecb7e188dbe2c1773.json",
+    "sha256": "cea836765479e5e0b3b98a36ef2d1c6e67f36b6507eda49ecb7e188dbe2c1773"
   }
 }

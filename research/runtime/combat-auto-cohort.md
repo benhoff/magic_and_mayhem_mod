@@ -1,14 +1,15 @@
 # Use the player’s Attack group for combat approaches
 
-Automatic combat approaches are enabled by default in the native campaign
-with the normal RTS controls and crowd movement settings. Use this command to
-keep the original combat route choices.
+V4 automatic combat approaches are enabled by default in the native campaign
+with the normal RTS controls and crowd movement settings. Use
+`MNM_COMBAT_APPROACH=1 ./run-native.sh` to select V3, or use this command
+to keep the original combat route choices.
 
 ```sh
 MNM_COMBAT_APPROACH=0 ./run-native.sh
 ```
 
-Select two to five creatures and right-click one enemy. The guarded RTS
+Select two to eight ordinary ground melee creatures and right-click one enemy. The guarded RTS
 adapter observes submissions during that one original World right press.
 The combat adapter waits for every corresponding original Attack to be
 accepted, then sends the roster to the planner. A new eligible accepted
@@ -18,12 +19,12 @@ original route behavior.
 
 The observer binds each member to its exact submission, accepted order and
 generation. A different submission, Move, target lifetime or World
-interrupts eligibility. The automatic planner covers ordinary ground type-17
+interrupts eligibility. The automatic planner covers eligible ground melee
 creatures and visible supported ground enemies. It checks standing, melee
 reach, distinct footprints and a complete route.
 The original engine owns command acceptance and route installation.
 
-The V3 channel begins empty. It uses the existing group packet extent and
+The automatic channel begins empty. It uses the selected version's group packet extent and
 publishes a validated roster together with the request after the worker
 acknowledges the preceding request. The V1 single-slot and V2 fixed-group
 options continue to use their own launch settings. Choose one option for a
@@ -84,7 +85,25 @@ identity. That earlier campaign did not encounter an eligible sidestep.
 [Combined controls](combat-normal-crowd-controls-20261126.json)
 
 
-## Public default validation
+## V4 public default validation
+
+The public launcher chooses V4 with the normal selection controls, crowd
+movement, idle yielding and completed Move holds. In the private Misty
+Marshes fixture, the player selected both summoned ground attackers by
+double-clicking one of them. A single right-click produced two original
+Attack orders on a grounded Crocodile. The game installed distinct V4
+routes ending one layer below the Crocodile. Both attackers reached their
+assigned positions under those orders.
+
+The fixture relocates the player start and uses defensive settings to keep
+the Crocodile on the shelf. This check covers launch and route installation
+under those conditions. The launcher controls also exercise explicit V3,
+off, manual groups and incompatible profiles.
+
+[Default-launch replay](combat-v4-default-qualified-campaign-combined-20261127.json) ·
+[Launcher controls](combat-v4-default-controls-combined-20261127.json)
+
+## Earlier V3 public default validation
 
 The public Qt launcher picked automatic combat, crowd destination spreading and
 idle yielding without a combat override. Five crocodiles used fresh accepted
@@ -148,10 +167,9 @@ pacing stay outside this scope.
 
 ## Larger attack groups
 
-The opt-in larger-group mode accepts up to eight creatures from one original
-Attack input. Launch the native campaign with `MNM_COMBAT_APPROACH=large
-./run-native.sh`. The existing automatic setting covers two to five
-creatures in ordinary play.
+V4 accepts up to eight creatures from one original Attack input. The
+`MNM_COMBAT_APPROACH=large ./run-native.sh` override explicitly selects the
+same mode. The explicit V3 mode covers two to five Crocodiles.
 
 For six to eight attackers, the planner checks a route for the creature whose
 original route request is running. It includes the valid arrival reservations
@@ -167,8 +185,8 @@ behavior and pacing for these group sizes remain unverified.
 
 ## Larger ground enemies
 
-With `MNM_COMBAT_APPROACH=large ./run-native.sh`, the planner can approach
-a ground enemy with a 2×2 footprint from the surface one layer above or below
+The V4 planner can approach a ground enemy with a 2×2 footprint from the
+surface one layer above or below
 its base. The original loader caps horizontal creature footprints at two
 tiles. New approaches prefer the enemy’s own layer. A previously reserved
 destination remains eligible while it still passes the route checks.
@@ -178,15 +196,15 @@ melee reach and a complete path. Distinct arrival reservations and the
 existing work budget also apply on neighboring layers. The raised-platform
 fixture produced two distinct approaches on the lower surface. The controls
 also exercise the upper surface, overlapping body volumes at different
-layers and the existing flat-ground routes. Live campaign application and
-pacing for the adjacent-layer policy remain unverified.
+layers and the existing flat-ground routes. The public replay above verifies
+installation of a lower-layer approach in a live campaign.
 
 [Controls](combat-wide-target-layer-controls-20261126.json) ·
 [Recovered profile bounds](native-creature-profile.md)
 
 ## Redcaps and Zombies
 
-The `large` opt-in also lets ordinary ground Redcaps and Zombies use the
+V4 also lets ordinary ground Redcaps and Zombies use the
 automatic Attack planner alongside Crocodiles. Each attacker keeps its own
 footprint, height and movement profile. The same accepted Attack, target
 identity, standing, melee-reach and complete-route checks apply to mixed
@@ -218,7 +236,7 @@ The hook and worker share the profile check. Wizard classes, flying
 profiles, active special movement and the special water-transition profile
 remain on original routing. Ordinary movement refuses type 22, and type
 27 has separate handling. Amphibious ground attackers such as Crocodiles
-retain their supported profile. Normal play uses the existing V3 scope.
+retain their supported profile. Normal native campaign play uses V4.
 
 Staged tests cover a newly eligible 2×2 attacker and 1×1 attacker reaching
 distinct positions around a raised enemy, a mixed six-attacker selection,

@@ -34364,3 +34364,21 @@ saved battle reduced mean World queue wall time from 15.39 to 13.55 ms,
 mean ACK from 6.17 to 5.07 ms, and pre-pacer p95 from 69.30 to 59.43 ms.
 The storage guard stopped two earlier launches. Broader performance remains
 open and the comparison stays opt-in. [Implementation and controls](world-reply-wake.md#versioned-crc-for-world-draw-descriptors-2026-11-27)
+
+### V4 combat approaches in normal native campaign play (2026-11-27)
+
+`NP.combat-public-default` selects V4 for eligible native resident campaign
+launches with RTS selection and crowd movement. The explicit V3, off, V4 and
+manual options retain precedence. The worker remains bound to accepted
+original Attack orders and the existing route installation checks.
+
+A public launch with default selection, crowd movement, idle yielding and
+completed Move holds installed distinct layer 6 routes for two ground
+attackers targeting a grounded 2×2 Crocodile on layer 7. Both reached
+their assigned positions under the original Attack orders. The private fixture
+relocates the player start and keeps the original defender on its shelf
+through scenario settings. The replay qualifies this launch and approach
+case. The earlier V3 and pacing evidence keeps its recorded scope.
+
+[Default-launch replay](combat-v4-default-qualified-campaign-combined-20261127.json) ·
+[Launch and override controls](combat-v4-default-controls-combined-20261127.json).
