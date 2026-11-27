@@ -12,7 +12,7 @@ Choose slots for the current battle. This mode applies to ordinary player-owned
 ground type-17 creatures and supported stationary hostiles. Use a single
 selection option per launch. Both options are off by default. Idle yielding
 and navigation profiling require separate runs. [Combined crowd play](combat-crowd-handoff.md)
-[Single-slot launch](combat-route-session.md)
+[Single-slot launch](combat-route-session.md) · [Automatic Attack groups](combat-auto-cohort.md)
 
 At each eligible original route request, the current World and the configured
 creatures with accepted orders on the same target form one bounded input. The

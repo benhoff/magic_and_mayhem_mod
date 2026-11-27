@@ -199284,6 +199284,127 @@
       "remaining_gaps": [
         "Moving targets, generalized stability, default idle yielding and performance remain outside this scope."
       ]
+    },
+    {
+      "id": "NP.combat-auto-cohort",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Automatic route roster from one accepted player Attack",
+      "scope": "Opt-in native campaign automatic Attack cohort. The guarded Region mouse path brackets submissions made by the original handler for one unmodified right press. Bind two to five same-hostile Attack records to their original submission serials and require the corresponding accepted orders before starting a V3 roster. Advance to a later exact accepted batch when the worker acknowledges the last request. The existing guarded route adapter still requires a supported live attacker, stationary hostile and certified destination.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-auto-cohort.md"
+      ],
+      "implementation": [
+        "tools/combat_approach_launch.py",
+        "tools/combat_trace_launch.py",
+        "tools/build-menu-observer.py",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/rts-controls/bridge.c",
+        "runtime/crowd-navigation/adapter.h",
+        "apps/combat-approach-replay/session_main.cpp"
+      ],
+      "tests": [
+        "tests/combat-auto-cohort-test.c",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tests/combat-live-install-test.c"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "protocols/include/mnm/combat_route_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "tests/combat-crowd-handoff-test.c",
+        "tools/build-rts-controls.py",
+        "tools/campaign_gameplay.py",
+        "tools/combat_capture_driver.py",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/crowd_navigation_trace.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/rts_controls_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/test-combat-crowd-handoff.py",
+        "tools/test-combat-route-session.py"
+      ],
+      "evidence": [
+        "CAUTO.controls-20261126",
+        "CAUTO.ordinary-attack-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "One automatic cohort follows the latest eligible Attack. Default idle yielding, broader domains and performance remain separate."
+      ]
     }
   ],
   "evidence": [
@@ -457336,6 +457457,68 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "CAUTO.controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-auto-cohort-controls-exact-20261126.json",
+      "scope": "Current exact automatic cohort execution evidence",
+      "sha256": "281d677ce67bebaab3b44e01f9d6986a2db217e5e2a2cc8ce00e4bb7dbc9c806",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/accepted_batch_fences",
+          "equals": true
+        },
+        {
+          "pointer": "/empty_and_replacement_rosters",
+          "equals": true
+        },
+        {
+          "pointer": "/default_off",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CAUTO.ordinary-attack-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-auto-cohort-qualified-live-20261126.json",
+      "scope": "Current exact automatic cohort execution evidence",
+      "sha256": "a27e6c4131e1430936e0c53b16edc677f7f2a77fbaf35ae72ff8170704d4cda1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/automatic_roster_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -495077,6 +495260,38 @@
         "CROWD.held-blocker-timing-temple-20261126",
         "CROWD.held-blocker-timing-review-20261126"
       ]
+    },
+    {
+      "id": "combat.auto-cohort-controls",
+      "level": "headless",
+      "scope": "Wait for exact Attack commits, refuse duplicates, stale serials and changed lifetimes, start with an empty V3 roster, accept a different validated roster and preserve V1/V2 controls.",
+      "behaviors": [
+        "NP.combat-auto-cohort"
+      ],
+      "tests": [
+        "tests/combat-auto-cohort-test.c",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CAUTO.controls-20261126"
+      ]
+    },
+    {
+      "id": "combat.auto-cohort-ordinary",
+      "level": "live_observation",
+      "scope": "Native campaign starts with automatic enabled and an empty roster. One ordinary selected-group Attack produces exact accepted same-target commands and a V3 roster without slot overrides.",
+      "behaviors": [
+        "NP.combat-auto-cohort"
+      ],
+      "tests": [
+        "tests/combat-auto-cohort-test.c",
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py"
+      ],
+      "evidence": [
+        "CAUTO.ordinary-attack-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -496904,8 +497119,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1941013958001637031517f1669dd313140dcc75c76aa5e0c7b9e9dfa533e25a.json",
-    "sha256": "1941013958001637031517f1669dd313140dcc75c76aa5e0c7b9e9dfa533e25a"
+    "path": "research/runtime/coverage/source-index-2de7fcdac1cd008951a08f643021e56ff75f04750bc801c3156820292e2f206b.json",
+    "sha256": "2de7fcdac1cd008951a08f643021e56ff75f04750bc801c3156820292e2f206b"
   },
   "evidence_applicability": [
     {
@@ -496950,7 +497165,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6ad145c9a887803c525cf0b2abc6544cf8f56338b3667d65d37085b12616d690.json",
-    "sha256": "6ad145c9a887803c525cf0b2abc6544cf8f56338b3667d65d37085b12616d690"
+    "path": "research/runtime/coverage/evidence-dependencies-9a789c621ca5e285cc176a72d0b44c2f52685e7e01620d745b6e0c8c9f012453.json",
+    "sha256": "9a789c621ca5e285cc176a72d0b44c2f52685e7e01620d745b6e0c8c9f012453"
   }
 }

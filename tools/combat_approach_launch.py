@@ -1,4 +1,4 @@
-"""Stage and supervise the explicitly selected single-unit or small-group combat planner."""
+"""Stage and supervise the opt-in combat approach planner."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -17,8 +17,10 @@ HEADER = struct.Struct('<32I')
 SIZE = HEADER.size + 4 * 1024 * 1024
 CHANNEL_ENV = 'MNM_COMBAT_ROUTE_CHANNEL'
 HANDOFF_ENV = 'MNM_COMBAT_CROWD_HANDOFF'
+AUTO_ENV = 'MNM_COMBAT_APPROACH'
 SLOT_ENV = 'MNM_COMBAT_APPROACH_SLOT'
 GROUP_ENV = 'MNM_COMBAT_APPROACH_SLOTS'
+AUTOMATIC = 'accepted-attack'
 MAX_GROUP = 5
 GROUP_HEADER = struct.Struct('<119I')
 GROUP_SIZE = GROUP_HEADER.size + 4 * 1024 * 1024
@@ -27,6 +29,13 @@ GROUP_SIZE = GROUP_HEADER.size + 4 * 1024 * 1024
 def selection(environment):
     value = environment.get(SLOT_ENV)
     group = environment.get(GROUP_ENV)
+    automatic = environment.get(AUTO_ENV)
+    if automatic not in (None, '0', '1'):
+        raise ValueError(f'{AUTO_ENV} must be 0 or 1')
+    if automatic == '1':
+        if value is not None or group is not None:
+            raise ValueError(f'{AUTO_ENV}=1 selects the accepted Attack without slot overrides')
+        return AUTOMATIC
     if group is not None:
         if value is not None:
             raise ValueError(f'Choose either {SLOT_ENV} or {GROUP_ENV}')
@@ -46,6 +55,8 @@ def selection(environment):
 
 
 def wire_policy(selection_value):
+    if selection_value == AUTOMATIC:
+        return 3, GROUP_HEADER, GROUP_SIZE, 0, (), {'automatic': True}
     if isinstance(selection_value, tuple):
         return (2, GROUP_HEADER, GROUP_SIZE, 0,
                 (len(selection_value), *selection_value), {'slots': list(selection_value)})
@@ -122,7 +133,9 @@ def authorize(root, metadata, environment):
     paths = validate(root, metadata, environment, 1)
     if paths is not None:
         environment[CHANNEL_ENV] = 'Z:' + str(paths[1]).replace('/', chr(92))
-        if metadata.get('crowd_navigation'):
+        if metadata['combat_approach'].get('automatic'):
+            environment[HANDOFF_ENV] = '2'
+        elif metadata.get('crowd_navigation'):
             environment[HANDOFF_ENV] = '1'
 
 

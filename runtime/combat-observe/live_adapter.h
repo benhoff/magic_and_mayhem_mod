@@ -10,6 +10,8 @@ static unsigned char* combat_live_buffer;
 static unsigned combat_live_used,combat_live_inputs,combat_live_payload,combat_live_previous_order;
 static unsigned combat_live_bindings[256][6];
 static unsigned combat_live_route_tracking;
+static void (*combat_live_attack_record)(unsigned,unsigned,unsigned);
+static void (*combat_live_attack_accepted)(void);
 typedef unsigned (WIN *CombatRtsIdentity)(unsigned*,unsigned);
 static CombatRtsIdentity combat_live_peer;
 static unsigned combat_live_hash(const void* data,unsigned bytes){const unsigned char* p=data;unsigned h=2166136261u;for(unsigned i=0;i<bytes;++i)h=(h^p[i])*16777619u;return h;}
@@ -64,13 +66,15 @@ static void combat_live_command(const unsigned char* c){
         if(op==10&&size==19){mode=3;combat_live_xyz(c,xyz);}
     }
     mnm_live_submit(&combat_live_identity,slot,mode,target,xyz);
+    if(combat_live_attack_record)combat_live_attack_record(mode,slot,target);
     unsigned* r=combat_live_row(3,slot<256?slot:combat_live_slot);
     if(r){r[117]=op;r[118]=size;r[119]=mode;combat_live_seal(r);}
 }
 
 static int combat_live_shared_submit(void){
     char flag[2];
-    return GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,flag,sizeof(flag))==1&&flag[0]=='1';
+    return GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,flag,sizeof(flag))==1&&(flag[0]=='1'||flag[0]=='2')?
+        flag[0]-'0':0;
 }
 
 void WIN MenuCombatOrderObserveV1(const void* manager,const void* raw,const void* queued){
@@ -112,6 +116,7 @@ void combat_live_observe(unsigned kind,const unsigned* regs){
             b[0]=get((void*)(address+0x174));b[1]=get((void*)(address+0xac));b[2]=get((void*)(address+0xa8));
             if(kind==4){const unsigned p=combat_live_identity.pool+target*0xe4b;b[3]=get((void*)(p+0x174));b[4]=get((void*)(p+0xac));b[5]=get((void*)(p+0xa8));}
         }
+        if(kind==4&&combat_live_attack_accepted)combat_live_attack_accepted();
         r=combat_live_row(kind,slot);
     }
     combat_live_seal(r);SetLastError(error);
@@ -174,7 +179,10 @@ static void combat_live_sample(unsigned main_sequence){
     unsigned* r=combat_live_row(1,combat_live_slot);if(!r)goto flush;
     r[114]=main_sequence;
     unsigned* binding=combat_live_bindings[combat_live_slot];
-    if(!r[35]||(int)r[36]<=0||r[34]!=r[23]||r[34]!=binding[0]||r[37]!=binding[1]||r[33]!=binding[2]){
+    /* A pending submission precedes its committed actor/profile binding.
+     * Sampling it must preserve its serial until the original commit. */
+    if(!r[35]||(int)r[36]<=0||r[34]!=r[23]||
+       (r[12]&&!r[15]&&(r[34]!=binding[0]||r[37]!=binding[1]||r[33]!=binding[2]))){
         mnm_live_cancel(combat_live_identity.actors+combat_live_slot);r[12]=r[13]=r[14]=r[15]=0;
     }
     if(mnm_live_attack(&combat_live_identity,combat_live_slot)){

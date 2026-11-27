@@ -21,7 +21,8 @@ def authorize(root, metadata, environment):
     if live not in(None,'1')or(live=='1'and(not enabled or live_slot is None))or(live is None and live_slot is not None):raise ValueError('Live observation requires staged tracing and one explicit slot')
     if live=='1':
         if not live_slot or any(c not in '0123456789'for c in live_slot)or len(live_slot)>3 or not 0<=int(live_slot)<256:raise ValueError('Invalid live slot')
-        shared = environment.get(HANDOFF_ENV) == '1' and metadata.get('combat_approach')
+        policy = metadata.get('combat_approach') or {}
+        shared = bool(policy) and environment.get(HANDOFF_ENV) == ('2' if policy.get('automatic') else '1')
         if (metadata.get('rts_controls') is not True or metadata.get('crowd_yield')
                 or metadata.get('navigation_performance') or (metadata.get('crowd_navigation') and not shared)):
             raise ValueError('Live observation requires RTS identity tracking and guarded crowd handoff when spreading moves')

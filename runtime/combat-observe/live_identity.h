@@ -4,7 +4,7 @@
  * callers supply verified reset/activation/order-commit events and snapshots. */
 typedef unsigned MnmLiveWord;
 typedef struct {
-    MnmLiveWord generation,reset,order,kind,target,target_generation,pending;
+    MnmLiveWord generation,reset,order,kind,target,target_generation,pending,accepted_submission;
     MnmLiveWord pending_kind,pending_target,pending_xyz[3],xyz[3];
 } MnmLiveActor;
 typedef struct {
@@ -12,7 +12,7 @@ typedef struct {
     MnmLiveActor actors[256];
 } MnmLiveIdentity;
 static unsigned mnm_live_next(MnmLiveIdentity* s,unsigned* n){if(*n==0xffffffffu){s->failed=1;return 0;}return ++*n;}
-static void mnm_live_cancel(MnmLiveActor* a){a->kind=a->target=a->target_generation=a->pending=0;}
+static void mnm_live_cancel(MnmLiveActor* a){a->kind=a->target=a->target_generation=a->pending=a->accepted_submission=0;}
 static unsigned mnm_live_sync(MnmLiveIdentity* s,unsigned session,unsigned pool,unsigned tick,const unsigned* reset){
     if(!session||!pool||s->failed){s->failed=1;return 0;}
     const unsigned changed=!s->epoch||s->rts_session!=session||s->pool!=pool||tick<s->tick;
@@ -51,6 +51,7 @@ static void mnm_live_commit(MnmLiveIdentity* s,unsigned slot,unsigned kind,unsig
     a->order=mnm_live_next(s,&s->serial);a->kind=kind;a->target=kind==1?target:0;
     a->target_generation=kind==1?s->actors[target].generation:0;
     for(unsigned i=0;i<3;++i)a->xyz[i]=xyz?xyz[i]:0;
+    a->accepted_submission=match?a->pending:0;
     if(match)a->pending=0;
 }
 static unsigned mnm_live_attack(const MnmLiveIdentity* s,unsigned slot){

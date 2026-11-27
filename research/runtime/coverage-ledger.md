@@ -33618,3 +33618,13 @@ replay matches ordered packets, observed return state and native pixels.
 [Method and scope](world-queue-attribution.md#terrain-sprite-snapshot-copy-2026-11-26) ·
 [Paired timing](terrain-sprite-copy-paired-20261126.json) ·
 [Replay](terrain-sprite-copy-replay-check-20261126.json)
+
+### Automatic groups from an accepted Attack
+
+The automatic combat opt-in observes original submissions inside one
+ordinary RTS right-click and binds the corresponding accepted orders.
+The versioned planner channel starts with an empty roster. In the native
+campaign, one Attack admitted all five selected creatures and the original
+route call installed a four-waypoint approach. Exact serial and lifetime
+fences, roster replacement and manual wire compatibility passed controls.
+[Launch and validation](combat-auto-cohort.md)

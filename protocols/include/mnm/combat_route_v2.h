@@ -10,9 +10,13 @@
  * primary actor block, with a zero token/trailer block like PIN.
  * HOLDING is a planner reply bitset over the roster. Applied receipts capture
  * its value at the first application for the order. Receipts belong to the
- * game and are never planner inputs or engine pointers. */
+ * game and are never planner inputs or engine pointers.
+ * V3 uses the same extent, starts with an empty roster, and allows the game to
+ * replace it with one accepted input batch after the previous reply. Request
+ * publication binds the roster, rows and payload together. */
 enum {
     MNM_CR_V2 = 2,
+    MNM_CR_V3 = 3,
     MNM_CR_MAX_GROUP = 5,
     MNM_CR_GROUP_COUNT = MNM_CR_HEADER_WORDS,
     MNM_CR_GROUP_SLOTS,
@@ -33,5 +37,10 @@ enum MnmCombatGroupWord {
 };
 enum MnmCombatGroupMember {
     MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE
+};
+enum MnmCombatAutoStatus {
+    MNM_CR_CLICK_OBSERVED = 32,
+    MNM_CR_BATCH_BOUND = 64,
+    MNM_CR_BATCH_RETIRED = 128
 };
 #endif

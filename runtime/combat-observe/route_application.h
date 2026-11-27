@@ -2,6 +2,63 @@
 #define MNM_COMBAT_ROUTE_APPLICATION_H
 
 #include "live_identity.h"
+#include "../../protocols/include/mnm/combat_route_v2.h"
+
+typedef struct {
+    unsigned slot, generation, submission;
+} MnmCombatAttackMember;
+
+typedef struct {
+    unsigned count, epoch, target, target_generation;
+    MnmCombatAttackMember members[MNM_CR_MAX_GROUP];
+} MnmCombatAttackBatch;
+
+/* Slots come from one original input callback in original submission order.
+ * Bind the exact pending submissions, then store slots in channel order. */
+static inline int mnm_combat_attack_batch(MnmCombatAttackBatch *batch, const MnmLiveIdentity *identity,
+                                          const unsigned *slots, unsigned count, unsigned target) {
+    if (count < 2 || count > MNM_CR_MAX_GROUP || identity->submitted < count || !identity->epoch ||
+        identity->failed || target >= 256 || !identity->actors[target].generation) return 0;
+    MnmCombatAttackBatch next = {count, identity->epoch, target, identity->actors[target].generation, {{0}}};
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned slot = slots[i];
+        if (slot >= 256 || slot == target) return 0;
+        const MnmLiveActor *actor = identity->actors + slot;
+        if (!actor->generation || actor->pending_kind != 1 || actor->pending_target != target ||
+            actor->pending != identity->submitted - (count-1-i)) return 0;
+        unsigned at = i;
+        while (at && next.members[at-1].slot > slot) {
+            next.members[at] = next.members[at-1];
+            --at;
+        }
+        next.members[at] = (MnmCombatAttackMember){slot, actor->generation, actor->pending};
+    }
+    *batch = next;
+    return 1;
+}
+
+/* A waiting member must still have its original pending serial. Every ready
+ * member must have accepted that exact submission and still own the order. */
+static inline int mnm_combat_attack_ready(const MnmCombatAttackBatch *batch,
+                                          const MnmLiveIdentity *identity, unsigned order_floor,
+                                          unsigned orders[MNM_CR_MAX_GROUP]) {
+    if (!batch->count || identity->failed || batch->epoch != identity->epoch ||
+        batch->target_generation != identity->actors[batch->target].generation) return -1;
+    int ready = 1;
+    for (unsigned i = 0; i < batch->count; ++i) {
+        const MnmCombatAttackMember *member = batch->members + i;
+        const MnmLiveActor *actor = identity->actors + member->slot;
+        if (actor->generation != member->generation) return -1;
+        if (actor->pending == member->submission) {
+            ready = 0;
+        } else {
+            if (actor->accepted_submission != member->submission || actor->order <= order_floor ||
+                actor->target != batch->target || !mnm_live_attack(identity, member->slot)) return -1;
+            orders[i] = actor->order;
+        }
+    }
+    return ready;
+}
 
 /* Owning World thread only. The producer must check support, hostilities,
  * standing, and reach. revision identifies the exact route-provider inputs,

@@ -10,7 +10,7 @@ import struct
 import time
 
 from combat_approach_launch import (
-    CHANNEL_ENV, GROUP_ENV, GROUP_HEADER, SLOT_ENV, authorize, selection, stage, supervise,
+    AUTO_ENV, CHANNEL_ENV, GROUP_ENV, GROUP_HEADER, HANDOFF_ENV, SLOT_ENV, authorize, selection, stage, supervise,
 )
 from coverage_claims import behavior_contract, required_sources, scenario_contract
 from coverage_evidence import write_report
@@ -29,13 +29,13 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def fixture(starts):
+def fixture(starts, slots=SLOTS):
     """Flat authored map with two occupied 2×2 units and a stationary target."""
     stride = SIDE * SIDE
     cells = bytearray(stride * LAYERS * 12)
     for i in range(stride):
         struct.pack_into('<H', cells, i*12, 1)
-    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, SLOTS)] + [(TARGET, 1, 2)]:
+    for (x, y, z), width, slot in [(point, 2, slot) for point, slot in zip(starts, slots)] + [(TARGET, 1, 2)]:
         for dz in range(2):
             for dy in range(width):
                 for dx in range(width):
@@ -49,7 +49,7 @@ def fixture(starts):
     layers = struct.pack(f'<{LAYERS}I', *(z*stride for z in range(LAYERS)))
     maps = (rows, layers, cells, terrain)
     profiles = []
-    for slot, position in zip(SLOTS, starts):
+    for slot, position in zip(slots, starts):
         obj = bytearray(0xd07)
         for off, word in {0:slot, 4:1, 8:position[0], 12:position[1], 16:1,
                           0x1c:16, 0xa8:17, 0xe4:100, 0x5ec:3}.items():
@@ -66,7 +66,7 @@ def occupied(goal):
     return {((x+dx)%SIDE, (y+dy)%SIDE, z+dz) for dx in range(2) for dy in range(2) for dz in range(2)}
 
 
-def channel_checks(out):
+def channel_checks(out, automatic=False):
     for bad in ('10', '10,10', '11,256', '10,', '1,2,3,4,5,6'):
         try:
             selection({GROUP_ENV: bad})
@@ -79,17 +79,26 @@ def channel_checks(out):
         pass
     else:
         raise ValueError('Simultaneous single and group options were accepted')
-    environment = {GROUP_ENV: '11,10'}
+    environment = {AUTO_ENV: '1'} if automatic else {GROUP_ENV: '11,10'}
     metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True)
     metadata.update(stage(out, metadata, selection(environment)))
-    require(metadata['combat_approach']['slots'] == list(SLOTS), 'Roster not canonical')
+    if automatic:
+        require(metadata['combat_approach']['automatic'] and metadata['combat_approach']['version'] == 3,
+                'Expected an automatic channel with an empty staged roster')
+    else:
+        require(metadata['combat_approach']['slots'] == list(SLOTS), 'Roster not canonical')
     with supervise(out, metadata, environment):
         authorize(out, metadata, environment)
         require(CHANNEL_ENV in environment, 'No authorized group channel')
         with (out/'combat-route.bin').open('r+b') as f, mmap.mmap(f.fileno(), 0) as channel:
-            def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None):
-                maps, profiles = fixture(starts)
-                slot = SLOTS[caller]
+            if automatic:
+                require(environment[HANDOFF_ENV] == '2' and not any(GROUP_HEADER.unpack_from(channel)[32:38]),
+                        'Automatic sessions must start with no slots and share input ownership')
+
+            def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
+                         roster=SLOTS, invalid_roster=False):
+                maps, profiles = fixture(starts, roster)
+                slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
                 primary = b'MNMWLD01' + struct.pack('<12If8I', token, SIDE, SIDE, LAYERS,
@@ -97,7 +106,7 @@ def channel_checks(out):
                     *(len(p) for p in caller_parts)) + b''.join(caller_parts)
                 tail = bytearray()
                 pins = dict(pins)
-                for i, peer in enumerate(SLOTS):
+                for i, peer in enumerate(roster):
                     body = b''.join(profiles[i])
                     if i == caller and continuation is not None:
                         row = (3, 1, 100+i, *continuation, 2, 2, 0, 0)
@@ -113,6 +122,9 @@ def channel_checks(out):
                     tail.extend(body)
                 packet = primary+tail
                 channel[GROUP_HEADER.size:GROUP_HEADER.size+len(packet)] = packet
+                if automatic:
+                    slots = tuple(reversed(roster)) if invalid_roster else roster
+                    struct.pack_into('<6I', channel, 32*4, len(slots), *slots, 0, 0, 0)
                 struct.pack_into('<I', channel, 12, slot)
                 struct.pack_into('<12I', channel, 28, len(packet), 1, 100+caller, 1, 2, 1,
                                  *TARGET, 1, 2, 16)
@@ -144,6 +156,12 @@ def channel_checks(out):
             pinned_block = exchange(10, 1, [(0, conflict)], continuation=second[1:4])
             target_block = exchange(11, 1, continuation=TARGET)
             stale_continuation = exchange(12, 1, malformed=True, continuation=second[1:4])
+            if automatic:
+                next_roster = (6, 19)
+                malformed_roster = exchange(13, 1, roster=next_roster, invalid_roster=True)
+                replacement = exchange(14, 1, roster=next_roster)
+                require(malformed_roster == (0, 0, 0, 0, 0, 0) and replacement == second,
+                        'Replacement roster must be checked independently of the previous request')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')

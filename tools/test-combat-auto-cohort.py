@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Exercise automatic Attack admission, lifetime fences, and the route channels."""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from combat_approach_launch import AUTO_ENV, GROUP_ENV, HANDOFF_ENV, SLOT_ENV, authorize, selection
+from coverage_claims import behavior_contract, required_sources, scenario_contract
+from coverage_evidence import write_report
+
+ROOT = Path(__file__).resolve().parents[1]
+BEHAVIOR = 'NP.combat-auto-cohort'
+SCENARIO = 'combat.auto-cohort-controls'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def module(kind):
+    spec = importlib.util.spec_from_file_location(kind, ROOT/f'tools/test-combat-{kind}-session.py')
+    implementation = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(implementation)
+    return implementation
+
+
+def controls(out, parent):
+    for invalid in ({AUTO_ENV: ''}, {AUTO_ENV: '2'},
+                    {AUTO_ENV: '1', SLOT_ENV: '11'}, {AUTO_ENV: '1', GROUP_ENV: '9,11'}):
+        try:
+            selection(invalid)
+        except ValueError:
+            continue
+        raise ValueError('Invalid automatic selection accepted')
+    defaults = {HANDOFF_ENV: '2'}
+    authorize(out, {}, defaults)
+    require(not defaults and selection({AUTO_ENV: '0'}) is None, 'Raw automatic activation survived')
+    flags = ['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+             'tests/combat-auto-cohort-test.c']
+    sanitized_env = dict(os.environ, ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',
+                         UBSAN_OPTIONS='halt_on_error=1')
+    for label, options in (('strict', ['-O2']), ('sanitized', ['-O1', '-fsanitize=address,undefined'])):
+        binary = out/label
+        subprocess.run([*flags, *options, '-o', binary], cwd=ROOT, check=True)
+        subprocess.run([binary], env=sanitized_env, check=True)
+    cohort, single = module('cohort'), module('route')
+    for name in ('auto', 'manual', 'single'):
+        (out/name).mkdir()
+    packet, record = single.retained_snapshot(parent)
+    return dict(accepted_batch_fences=True, empty_and_replacement_rosters=True, default_off=True,
+                automatic=cohort.channel_checks(out/'auto', automatic=True),
+                manual=cohort.channel_checks(out/'manual'),
+                single=single.check_launch(out/'single', packet), retained_single_input=record)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ('output', 'report', 'parent-root'):
+        parser.add_argument('--'+option, required=True, type=Path)
+    args = parser.parse_args()
+    out, report = args.output.resolve(), (ROOT/args.report).resolve()
+    if (out.exists() or report.exists() or not out.is_relative_to(ROOT/'working')
+            or not report.is_relative_to(ROOT/'research/runtime')):
+        parser.error('Require a fresh owned output and evidence path')
+    out.mkdir(parents=True)
+    register = json.loads((ROOT/'research/runtime/coverage/register.json').read_bytes())
+    behavior, = (b for b in register['behaviors'] if b['id'] == BEHAVIOR)
+    scenario, = (s for s in register['scenarios'] if s['id'] == SCENARIO)
+    builds = {b['id']: b for b in register['builds']}
+    sha = lambda name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+    sources = {name: sha(name) for name in sorted(required_sources(behavior))}
+    result = dict(success=False, sources=sources, original_game_executed=False,
+                  simulation_writes=False, claims=[dict(behavior=BEHAVIOR,
+                  contract_sha256=behavior_contract(behavior, builds),
+                  scenarios={SCENARIO: scenario_contract(scenario)})])
+    try:
+        result.update(controls(out, args.parent_root.resolve()))
+        result['sources_stable'] = all(sha(n) == d for n, d in sources.items())
+        require(result['sources_stable'], 'Sources changed during controls')
+        result['success'] = True
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        result['error'] = str(error)
+    write_report(ROOT, report, (json.dumps(result, indent=2)+'\n').encode())
+    print(json.dumps({k: result[k] for k in ('success', 'accepted_batch_fences', 'empty_and_replacement_rosters',
+                                            'default_off', 'error') if k in result}))
+    return not result['success']
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

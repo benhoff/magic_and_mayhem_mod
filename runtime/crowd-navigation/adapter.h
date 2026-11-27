@@ -76,7 +76,10 @@ static int crowd_profile(u8* actor,u8* parameters) {
 }
 static int crowd_configure(void) {
     char active[2];crowd_enabled=yield_enabled=hold_enabled=0;
-    u32 n=GetEnvironmentVariableA("MNM_CROWD_NAVIGATION_ACTIVE",active,sizeof(active));
+    u32 n=GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,active,sizeof(active));
+    if(n&&(n!=1||(active[0]!='1'&&active[0]!='2')))return 0;
+    crowd_combat_handoff=n?active[0]-'0':0;
+    n=GetEnvironmentVariableA("MNM_CROWD_NAVIGATION_ACTIVE",active,sizeof(active));
     if(!n)return 1;
     if(n!=1||active[0]!='1')return 0;
     const struct {u32 at;u8 bytes[8];} guards[]={
@@ -93,9 +96,7 @@ static int crowd_configure(void) {
     n=GetEnvironmentVariableA("MNM_CROWD_YIELD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'))return 0;
     yield_enabled=n==1;
-    n=GetEnvironmentVariableA(MNM_COMBAT_CROWD_ENV,active,sizeof(active));
-    if(n&&(n!=1||active[0]!='1'||yield_enabled))return 0;
-    crowd_combat_handoff=n==1;
+    if(crowd_combat_handoff&&yield_enabled)return 0;
     n=GetEnvironmentVariableA("MNM_CROWD_HOLD_ACTIVE",active,sizeof(active));
     if(n&&(n!=1||active[0]!='1'||!(d&(1u<<24))))return 0;
     hold_enabled=n==1;

@@ -306,6 +306,10 @@ static u32 THIS key(void* object,u32 window,u32 message,u32 vk,u32 lp) {
 u32 THIS RtsControlsWorldKeyV1(void* object,u32 window,u32 message,u32 vk,u32 lp){
     return key(object,window,message,vk,lp);
 }
+
+typedef void (WIN *CombatAttackClick)(u32);
+static CombatAttackClick combat_attack_click;
+
 /* Preserve all eleven original mouse arguments, including modifier words.
  * The first word carries button edge flags; only left selection is extended. */
 static u32 THIS mouse_impl(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
@@ -344,10 +348,14 @@ static u32 THIS mouse_impl(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     } else click_valid=click_released=0;
     CrowdFrame crowd;
     int spreading=object==(void*)0x689930&&crowd_begin(&crowd,a,b,c,shift,control,alt);
+    int observing=combat_attack_click&&a==4&&!shift&&!control&&!alt&&
+        object==(void*)0x689930&&world()&&owned_thread()&&viewport(b,c);
     if(crowd_enabled&&(a&4u))crowd_tracking=0;
+    if(observing)combat_attack_click(1);
     SetLastError(error);
     u32 returned=((MouseFn)0x4fdad0)(object,a,b,c,d,e,f,g,h,shift,control,alt);
     u32 original_error=GetLastError();
+    if(observing)combat_attack_click(0);
     if(spreading)crowd_finish(&crowd);
     SetLastError(original_error);return returned;
 }
@@ -489,8 +497,16 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
     if(crowd_combat_handoff&&enabled&&key_installed&&readable(site,5)&&
        site[0]==0xe9&&0x537bd5+get(site+1)==(u32)&yield_command_entry) {
         void* menu=GetModuleHandleA("MnmMenu.dll");
-        if(menu)crowd_combat_observer=(CrowdCombatOrderObserver)GetProcAddress(menu,MNM_COMBAT_ORDER_OBSERVER);
-        ok=crowd_combat_observer!=0;
+        if(menu) {
+            CrowdCombatOrderObserver submit=(CrowdCombatOrderObserver)GetProcAddress(menu,MNM_COMBAT_ORDER_OBSERVER);
+            CombatAttackClick click=crowd_combat_handoff==2?
+                (CombatAttackClick)GetProcAddress(menu,MNM_COMBAT_ATTACK_CLICK):0;
+            if(submit&&(click||crowd_combat_handoff==1)) {
+                crowd_combat_observer=submit;
+                combat_attack_click=click;
+                ok=1;
+            }
+        }
     }
     SetLastError(error);
     return ok;

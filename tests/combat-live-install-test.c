@@ -80,6 +80,15 @@ int main(void){
     for(unsigned i=1;i<=5;++i){reset();fail_flush=i;CHECK(!start());unchanged();for(unsigned j=0;j<5;++j)CHECK(protection[j]==0x20);}
     for(unsigned i=1;i<=2;++i){reset();fail_open=i;CHECK(!start());unchanged();reset();fail_write=i;CHECK(!start());unchanged();}
     reset();missing_world=1;CHECK(!start());unchanged();reset();fail_read=1;CHECK(!start()&&opens==0);
+    /* The first sample can fall between original submit and commit. */
+    reset();CHECK(start());submit(7,14,5,2);
+    unsigned submission=combat_live_identity.actors[5].pending;
+    CHECK(submission&&!mnm_live_attack(&combat_live_identity,5));
+    combat_live_sample(1);
+    CHECK(combat_live_identity.actors[5].pending==submission&&!mnm_live_attack(&combat_live_identity,5));
+    event(4,5,2);
+    CHECK(combat_live_identity.actors[5].accepted_submission==submission&&mnm_live_attack(&combat_live_identity,5));
+    combat_live_close(2);
     /* Real callback path and frame gates; no fabricated acceptance from a submit. */
     reset();CHECK(start());event(4,5,2);CHECK(mnm_live_attack(&combat_live_identity,5));
     combat_live_sample(1);CHECK(!combat_live_error&&combat_live_world==1&&world_calls==1&&combat_live_inputs==1);

@@ -206,13 +206,22 @@ void group_plan(unsigned* words, unsigned sequence,
     publish(words, result.intents[current], providers[current], *selected, result.routeWork);
 }
 
+bool valid_roster(const unsigned* words) {
+    const unsigned count = words[MNM_CR_GROUP_COUNT];
+    if (count < 2 || count > MNM_CR_MAX_GROUP) return false;
+    const unsigned* slots = words + MNM_CR_GROUP_SLOTS;
+    for (unsigned i = 0; i < count; ++i)
+        if (slots[i] >= 256 || (i && slots[i] <= slots[i-1])) return false;
+    return std::all_of(slots+count, slots+MNM_CR_MAX_GROUP, [](unsigned slot) { return !slot; });
+}
+
 void plan(unsigned* words, unsigned sequence, bool group) {
     words[MNM_CR_RESULT] = MNM_CR_DECLINED;
     words[MNM_CR_GOAL_X] = words[MNM_CR_GOAL_Y] = words[MNM_CR_GOAL_Z] = 0;
     words[MNM_CR_WORK] = words[MNM_CR_PATH_NODES] = 0;
     if (group) {
         words[MNM_CR_GROUP_HOLDING] = 0;
-        if (words[MNM_CR_GROUP_COUNT] < 2 || words[MNM_CR_GROUP_COUNT] > MNM_CR_MAX_GROUP) return;
+        if (!valid_roster(words)) return;
     }
     const unsigned trailer = group ? words[MNM_CR_GROUP_COUNT]*MNM_CR_ACTOR_BYTES : 0;
     if (words[MNM_CR_PAYLOAD] > MNM_CR_CAPACITY || words[MNM_CR_PAYLOAD] <= trailer ||
@@ -266,20 +275,18 @@ int main(int argc, char** argv) {
         auto* words = valid ? static_cast<unsigned*>(mmap(nullptr, info.st_size,
             PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) : static_cast<unsigned*>(MAP_FAILED);
         close(fd);
+        const bool automatic = words != MAP_FAILED && group && words[MNM_CR_SCHEMA] == MNM_CR_V3;
         if (words == MAP_FAILED || words[MNM_CR_SIGNATURE] != MNM_CR_MAGIC ||
-            words[MNM_CR_SCHEMA] != unsigned(group ? int(MNM_CR_V2) : int(MNM_CR_VERSION)) ||
+            (!automatic && words[MNM_CR_SCHEMA] != unsigned(group ? int(MNM_CR_V2) : int(MNM_CR_VERSION))) ||
             words[MNM_CR_LENGTH] != unsigned(info.st_size) ||
             words[MNM_CR_ACTOR] >= 256 || words[MNM_CR_READY] || words[MNM_CR_REQUEST] ||
             words[MNM_CR_REPLY]) throw std::runtime_error("invalid combat route channel");
         if (group) {
-            const unsigned count = words[MNM_CR_GROUP_COUNT];
-            if (words[MNM_CR_ACTOR] || count < 2 || count > MNM_CR_MAX_GROUP)
+            const unsigned* roster = words + MNM_CR_GROUP_COUNT;
+            if (words[MNM_CR_ACTOR] || (automatic ?
+                std::any_of(roster, roster+1+MNM_CR_MAX_GROUP, [](unsigned word) { return word != 0; }) :
+                !valid_roster(words)))
                 throw std::runtime_error("invalid combat route roster");
-            for (unsigned i = 0; i < count; ++i) {
-                const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
-                if (slot >= 256 || (i && slot <= words[MNM_CR_GROUP_SLOTS+i-1]))
-                    throw std::runtime_error("invalid combat route roster");
-            }
         }
         __atomic_store_n(words + MNM_CR_READY, 1u, __ATOMIC_RELEASE);
         unsigned previous = 0;
