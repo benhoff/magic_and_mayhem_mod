@@ -197479,7 +197479,8 @@
         "CROWD.detail-post-queue-profile-20261127",
         "CROWD.main-surface-unlock-20261127",
         "NR.packed-cpu-lease-unlock-20261127",
-        "NR.packed-cpu-lease-unlock-combined-20261127"
+        "NR.packed-cpu-lease-unlock-combined-20261127",
+        "CROWD.engine-loop-baseline-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -467865,6 +467866,36 @@
           "equals": 824
         }
       ]
+    },
+    {
+      "id": "CROWD.engine-loop-baseline-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/engine-loop-baseline-20261127.json",
+      "sha256": "8b8e72b22d71c540f01d2020668b402c958cbcf3bd6939016fb10eae576a44c3",
+      "scope": "Matched accepted-to-accepted engine-thread partitions, exact World subspans and scene follow-up on one 18-creature saved battle. Timing remains scoped to the instrumented run.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/results/counts/complete",
+          "equals": 1215
+        },
+        {
+          "pointer": "/results/measurement/minimum_endpoint_population",
+          "equals": 18
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -508654,7 +508685,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105.json",
-    "sha256": "849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105"
+    "path": "research/runtime/coverage/evidence-dependencies-657ef3d656ce3bc272548b1d66a2c86e8c42233ed974b9cda4d5f12cc3e70c67.json",
+    "sha256": "657ef3d656ce3bc272548b1d66a2c86e8c42233ed974b9cda4d5f12cc3e70c67"
   }
 }

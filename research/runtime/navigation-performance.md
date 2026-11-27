@@ -663,3 +663,81 @@ the original 18-actor window. Both replays used the diagnostic window
 close. [Combined-tree witness](main-surface-unlock-production-combined-20261127.json).
 
 [Current byte-identical rebuild and sanitizer checks](main-surface-unlock-production-current-20261127.json).
+
+### End-to-end engine-loop baseline
+
+This capture rebuilt the Release Qt host and staged the PE32 adapters at
+`3a543ac54`. It reused the 18-creature temple save, two
+active movers, full RTS diagnostic controls, idle yield and completed
+Move holds. The ARM64/FEX replay advanced 1,236 times in
+62.09 seconds at 19.91
+updates/s. The tables use the same 1,215 complete accepted-to-accepted
+partitions after dropping the first 20.
+[Traces and reproduction inputs](engine-loop-baseline-20261127.json).
+
+| Stage | Mean engine CPU (ms) | Mean elapsed (ms) |
+| --- | ---: | ---: |
+| Early update to first animation call | 2.18 | 2.69 |
+| Animation and scene setup to World queue | 1.51 | 2.96 |
+| World queue call | 8.89 | 14.16 |
+| Post-queue rendering and messages | 5.37 | 6.35 |
+| Pacer call | 22.92 | 23.81 |
+| Pacer return to next accepted update | 0.18 | 0.27 |
+| Accepted update to next accepted update | 41.05 | 50.23 |
+
+Outside the pacer, the engine thread used 18.12 ms
+CPU across 26.43 ms elapsed on average.
+The full interval median was 50.00 ms and
+p95 was 50.68 ms. 23 of
+1,215 intervals exceeded 51 ms.
+
+The pacer accounted for about 56% of engine-thread CPU. The World
+queue and post-queue work used about 79% of the CPU outside pacing.
+In the 23 intervals over 51 ms, the World queue averaged 10.96 ms
+more elapsed time than in the other intervals. The pacer averaged
+14.07 ms less elapsed time in that cohort. These are descriptive
+differences within the marked window.
+
+#### Inside the World queue
+
+| Stage | Mean engine CPU (ms) | Mean elapsed (ms) |
+| --- | ---: | ---: |
+| Entry setup | 0.08 | 0.08 |
+| World traversal and callbacks | 7.38 | 7.64 |
+| Batch packaging and checksums | 0.88 | 1.01 |
+| Request to ACK | 0.12 | 4.88 |
+| ACK to queue probe completion | 0.35 | 0.41 |
+| Outer queue boundary remainder | 0.07 | 0.13 |
+
+#### After the World queue
+
+| Stage | Mean engine CPU (ms) | Mean elapsed (ms) |
+| --- | ---: | ---: |
+| Scene surface and overlay cleanup | 1.14 | 1.22 |
+| Finish scene method | 0.06 | 0.12 |
+| Interface follow-up | 4.03 | 4.78 |
+| Remaining message dispatch | 0.12 | 0.19 |
+| Message drain to pacer | 0.02 | 0.05 |
+
+#### Inside interface follow-up
+
+| Stage | Mean engine CPU (ms) | Mean elapsed (ms) |
+| --- | ---: | ---: |
+| DC and initial setup | 0.01 | 0.05 |
+| First conditional interface group | 1.89 | 2.03 |
+| Conditional `0x4d84b0` | 0.04 | 0.11 |
+| Interface call `0x4da460` | 0.03 | 0.05 |
+| Minimap | 1.94 | 2.27 |
+| Conditional `0x4dac90` | 0.02 | 0.10 |
+| Tooltip | 0.06 | 0.06 |
+| Overlay and copy setup | 0.02 | 0.04 |
+| Deferred copy drain | 0.02 | 0.07 |
+
+The queue table subdivides the queue-call row. The two post-queue tables
+subdivide the post-queue and interface-follow-up rows. Engine CPU is
+thread-local and quantized. Elapsed time includes waiting and descheduling.
+Host-worker activity can overlap the engine spans. The trace retains
+the interleaved callback sampling cohorts and clock overhead context.
+These are inclusive instrumented timings on this workload. Early
+update and animation spans include adjacent work and do not isolate
+individual simulation or animation functions.

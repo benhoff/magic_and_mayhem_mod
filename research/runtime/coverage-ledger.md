@@ -34753,3 +34753,14 @@ state, allocation and reachability order across 1,024 cases, including
 461 native merges. The Griffin battle recorded 7 admitted cache builds, 14 native merges, 670 forwarded loop entries, 10 successful preparations and 9 candidate completions across 824 advancing World updates. The game shut down normally.
 Campaign-wide equivalence and performance remain open.
 [Implementation and evidence](hostile-memory-grouping-pe32.md)
+
+### End-to-end engine-loop baseline (2026-11-27)
+
+`HOST.navigation-performance` records 1,215 matched engine updates
+with one resident World trace per interval. The same accepted-to-accepted
+cohort accounts for engine CPU and elapsed time, including the pacer,
+and subdivides World queue delivery and post-queue caller work. The
+capture uses the Release host rebuilt from `3a543ac54`
+on the held 18-creature temple route. Evidence remains scoped to the
+instrumented original engine thread.
+[Baseline and nested costs](navigation-performance.md#end-to-end-engine-loop-baseline).
