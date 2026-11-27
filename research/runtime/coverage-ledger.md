@@ -34461,3 +34461,16 @@ The repeat verified 41 returns with the current host and 35 with the
 older host. Native fixtures exercised both versions and rejected invalid
 offers and corrupted descriptors. The saved-battle captures qualify
 version selection on ARM64/FEX. [Validation and controls](world-descriptor-negotiation-confirmed-20261127.json).
+
+### Incremental minimap terrain traversal (2026-11-27)
+
+The batched WORD planner and scalar fallback step through wrapped source
+cells and rotated destination coordinates incrementally. Eight paired FEX
+samples reduced median CPU from 88.0 to 61.5 µs per 10,000-cell plan. The
+production splice matched original terrain pixels and caller state in 63
+admitted cases and one invalid-fog forward. The private 18-creature retry
+measured 923 complete updates at the feature source snapshot. Mean engine
+CPU was 3.55 ms for the minimap, 3.23 ms for the first interface group and
+1.93 ms for surface and overlay cleanup. A matched live speed comparison
+and per-call attribution within the interface group remain pending.
+[Timing and original comparison](minimap-pixel-takeover.md#incremental-terrain-traversal).

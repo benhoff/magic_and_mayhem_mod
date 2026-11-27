@@ -79454,7 +79454,9 @@
         "RS.optional-pixel-routes.matrix-20261017",
         "RS.optional-pixel-routes.matrix-final-20261017",
         "RS.optional-pixel-routes.matrix-empty-fix-20261017",
-        "NT17.native-writer-original-comparisons-20261023"
+        "NT17.native-writer-original-comparisons-20261023",
+        "MINWALK.original-terrain-20261127",
+        "MINWALK.combined-original-terrain-20261127"
       ],
       "status": {
         "understanding": "partial",
@@ -79509,7 +79511,9 @@
         "MINHOT.fog-i386-20261126",
         "MINHOT.live-20261126",
         "MINHOT.combined-live-20261126",
-        "MINHOT.final-live-20261126"
+        "MINHOT.final-live-20261126",
+        "MINWALK.original-terrain-20261127",
+        "MINWALK.combined-original-terrain-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -203076,7 +203080,12 @@
       "evidence": [
         "MINBATCH.i386-controls-dual-20261127",
         "MINBATCH.live-20261127",
-        "MINBATCH.combined-live-20261127"
+        "MINBATCH.combined-live-20261127",
+        "MINWALK.original-terrain-20261127",
+        "MINWALK.i386-plan-timing-20261127",
+        "MINWALK.live-reservation-refusal-20261127",
+        "MINWALK.holds-live-observation-20261127",
+        "MINWALK.combined-original-terrain-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -203087,7 +203096,8 @@
       },
       "remaining_gaps": [
         "The two ARM64/FEX timing runs cover one 12-actor, 10,000-WORD saved battle. Aggregate cadence, other maps and providers remain outside this timing scope.",
-        "Isolated original terrain and provider controls cover the stated pixel and owner-state boundaries. Whole-game pixel equivalence and other providers remain separate."
+        "Isolated original terrain and provider controls cover the stated pixel and owner-state boundaries. Whole-game pixel equivalence and other providers remain separate.",
+        "Row traversal matches the targeted original terrain and isolated plan controls. The single completed 18-creature live replay confirms the current writer was staged through both measurement markers. A matched before-and-after live comparison remains pending. Historical batch live timings bind the earlier traversal."
       ]
     }
   ],
@@ -465902,6 +465912,180 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "MINWALK.original-terrain-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/minimap-traversal-host-20261127.json",
+      "sha256": "20e58e7089e91649b1e98ec2365db27b4a2b182211c9c29d4a428934cf04661a",
+      "sources_pointer": "/sources",
+      "scope": "Current terrain traversal versus pinned No-CD terrain instructions through the production splice with supplied i386 APIs. Checks visible and padded pixels, caller and object state, batch and scalar paths, and an invalid-fog forward.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/batch_commits",
+          "equals": 32
+        },
+        {
+          "pointer": "/scalar_fallbacks",
+          "equals": 31
+        },
+        {
+          "pointer": "/protected_store_controls",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MINWALK.i386-plan-timing-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/minimap-traversal-benchmark-20261127.json",
+      "sha256": "2010d1b45750dc7a932eb0c69ba81476aaf204adeef95eb57be6ca08388928f6",
+      "sources_pointer": "/sources",
+      "scope": "Paired i386/FEX thread CPU for the isolated 10,000-cell WORD plan versus the exact parent. Direct parity covers ordered plans, scalar bytes, all orientations, wrapped rectangular sizes, and two refusals. Excludes provider commits and live update timing.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_cases",
+          "equals": 80
+        },
+        {
+          "pointer": "/refused_cases",
+          "equals": 2
+        },
+        {
+          "pointer": "/paired_repeats",
+          "equals": 8
+        },
+        {
+          "pointer": "/cells_per_plan",
+          "equals": 10000
+        },
+        {
+          "pointer": "/every_candidate_sample_faster",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "MINWALK.live-reservation-refusal-20261127",
+      "kind": "static",
+      "record": "research/runtime/minimap-traversal-live-reservation-20261127.json",
+      "sha256": "6afad9c278f79b51f677abc1177fd1da1613bbff4eb1c3a3ea9a608b1ce179f8",
+      "sources_pointer": "/sources",
+      "scope": "Preflight recorded the floor and reservation for a private 18-creature replay. No game was launched.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/launched",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "MINWALK.holds-live-observation-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-traversal-live-20261127.json",
+      "sha256": "d6a6d93770e97f33a535297067daf83f314902bcc93b6f24be5640209cb448c0",
+      "scope": "Single 18-creature holds-on replay after a deadline interruption. Current staged minimap writer and retained Qt host were hash-checked. Both window markers and 923 follow-up partitions were recorded. Host and source differences against the earlier profile exclude a causal timing comparison.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_updates",
+          "equals": 923
+        },
+        {
+          "pointer": "/measurement/minimum_endpoint_population",
+          "equals": 18
+        }
+      ]
+    },
+    {
+      "id": "MINWALK.combined-original-terrain-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/minimap-traversal-combined-original-20261127.json",
+      "sha256": "123341ea41bb298d3a387a31db89db6c9a0504db25410bc28117e81089c4c718",
+      "sources_pointer": "/sources",
+      "scope": "Fresh i386 original terrain comparison under the merged World descriptor tree. Rebuilt PE32 minimap writer matches the writer staged in the feature live replay.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/batch_commits",
+          "equals": 32
+        },
+        {
+          "pointer": "/scalar_fallbacks",
+          "equals": 31
+        },
+        {
+          "pointer": "/protected_store_controls",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "classifications": [],
@@ -504545,6 +504729,25 @@
         "CDEFAULT.v4-public-attack-20261127",
         "CDEFAULT.v4-public-attack-combined-20261127"
       ]
+    },
+    {
+      "id": "minimap.terrain-incremental-traversal",
+      "level": "headless",
+      "scope": "Isolated i386/FEX comparisons of the terrain at the guarded 0x553a6f splice and the complete ordered WORD plans under the same source and history inputs.",
+      "behaviors": [
+        "RS.minimap-pixel-passes",
+        "NP.minimap-fog-region",
+        "NP.minimap-batched-word-stores"
+      ],
+      "tests": [
+        "tests/minimap-fog-splice-test.c",
+        "tools/test-minimap-fog-admission.py"
+      ],
+      "evidence": [
+        "MINWALK.original-terrain-20261127",
+        "MINWALK.i386-plan-timing-20261127",
+        "MINWALK.combined-original-terrain-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -506372,8 +506575,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4bc6b7080b00d820fda271a1e65fc18c5717a129e8d1b7c492712b78e1a9e6e3.json",
-    "sha256": "4bc6b7080b00d820fda271a1e65fc18c5717a129e8d1b7c492712b78e1a9e6e3"
+    "path": "research/runtime/coverage/source-index-bef3b48324afb4802e76389f0498827e1781eeebe3ffa439586777f1c66734cb.json",
+    "sha256": "bef3b48324afb4802e76389f0498827e1781eeebe3ffa439586777f1c66734cb"
   },
   "evidence_applicability": [
     {
@@ -506418,7 +506621,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b0cf89c59551932fba701645644d7063ecd3f8c85cdf6eb97fd77a4f84d923e7.json",
-    "sha256": "b0cf89c59551932fba701645644d7063ecd3f8c85cdf6eb97fd77a4f84d923e7"
+    "path": "research/runtime/coverage/evidence-dependencies-ad732a97aa20388b62d94c74791f142afb982b92d3ffa94be0b83a741c1e338a.json",
+    "sha256": "ad732a97aa20388b62d94c74791f142afb982b92d3ffa94be0b83a741c1e338a"
   }
 }
