@@ -166,6 +166,11 @@ from this mode. The existing CMake target lives under
 [regional coverage entry](../research/runtime/coverage-ledger.md#native-regional-corridors-and-terrain-repair)
 for the tested terrain, repair and replay scope.
 
+Step 4 runs the same native planner through the Qt scene preview on the
+installed Celtic Plains crop with the configured Redcap ANI. The
+[installed scene instructions](../apps/world-scene/README.md#native-routing-on-celtic-plains)
+include the interactive entry point and tested passage.
+
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
 not just allocation of generation handles. Native rollback protects internal

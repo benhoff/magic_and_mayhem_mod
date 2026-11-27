@@ -4,6 +4,7 @@
 #include <QBuffer>
 #include <QComboBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QJsonArray>
@@ -34,7 +35,9 @@ void mouse(QWidget& widget,int x,int y,Qt::MouseButton button) {
 }
 class Driver final:public QObject {
     QWidget& window_;SceneCanvas& canvas_;const game::MovementSession& session_;std::function<Frame()> frame_;
-    Playback& playback_;std::function<void()>& observer_;QString output_;QJsonArray actions_,captures_;int index_=0;
+    Playback& playback_;std::function<void(const game::TickReport&)>& observer_;QString output_;
+    QElapsedTimer elapsed_;
+    QJsonArray actions_,captures_,ticks_,inputs_;int index_=0;
     unsigned remaining_=0;bool finished_=false;std::set<QString> names_;
     void fail(const std::string& reason) {if(finished_) return;finished_=true;observer_={};playback_.pause();std::cerr<<reason<<'\n';QApplication::closeAllWindows();QApplication::exit(1);}
     template<class F> void guard(F f) {try {f();} catch(const std::exception& e) {fail(e.what());}}
@@ -71,6 +74,45 @@ class Driver final:public QObject {
         auto* status=window_.findChild<QLabel*>("sceneStatus");auto* cell=window_.findChild<QLabel*>("spawnCell");check(status && cell,"Spawn status widgets missing");
         captures_.append(QJsonObject{{"status",status->text()},{"spawn_enabled",button("spawnCreature").isEnabled()},{"spawn_cell",cell->text()},{"name",name},{"tick",qint64(state.tick)},{"playing",playback_.playing()},{"selected_index",choices->currentIndex()},{"pending",pending}});
     }
+    qint64 elapsedUs() const {return elapsed_.nsecsElapsed()/1000;}
+    void canvasInput(const QJsonObject& action) {
+        const int x=action.value("x").toInt(-1),y=action.value("y").toInt(-1);
+        check(x>=0 && x<512 && y>=0 && y<256,"Window click outside canvas");
+        const auto b=action.value("button").toString();
+        check(b=="left" || b=="right","Unknown canvas mouse button");
+        const auto& state=session_.world().state();
+        const auto pending=state.pending.size();
+        const auto time=elapsedUs();
+        mouse(canvas_,x,y,b=="left"?Qt::LeftButton:Qt::RightButton);
+        if(state.pending.size()>pending) {
+            const auto& order=state.pending.back();
+            if(order.destination) inputs_.append(QJsonObject{{"tick",qint64(state.tick)},{"elapsed_us",time},
+                {"slot",int(order.subject.slot)},{"destination",QJsonArray{order.destination->x,order.destination->y,order.destination->z}}});
+        }
+    }
+    void recordTick(const game::TickReport& report) {
+        check(ticks_.size()<4096,"Window trace exceeds tick bound");
+        const auto& state=session_.world().state();
+        QJsonObject row{{"tick",qint64(state.tick)},{"elapsed_us",elapsedUs()},
+            {"work",qint64(report.searchExpansions)},{"waits",qint64(report.movementWaits)}};
+        const auto& slots=state.slots;
+        if(!slots.empty() && slots.front().entity && slots.front().entity->motion) {
+            const auto& actor=*slots.front().entity;
+            const auto& motion=*actor.motion;
+            const auto fine=session_.finePosition(actor);
+            row.insert("actor",QJsonObject{{"position",QJsonArray{actor.x,actor.y,actor.z}},
+                {"fine",QJsonArray{fine.x,fine.y,fine.z}},{"action",int(motion.action)},
+                {"destination",QJsonArray{motion.destination.x,motion.destination.y,motion.destination.z}},
+                {"animated",bool(motion.fine && motion.fine->animation)},
+                {"pending_work",motion.planning?qint64(motion.planning->work):0}});
+        }
+        ticks_.append(row);
+    }
+    void report(bool closing=false) {
+        QJsonObject result{{"all_match",true},{"captures",captures_},{"ticks",ticks_},{"inputs",inputs_}};
+        if(closing) result.insert("closing_while_playing",playback_.playing());
+        write(output_+"/window-report.json",QJsonDocument(result).toJson());
+    }
     void acceptSave(const QString& path,unsigned tries=0) {
         guard([&] {
             check(tries<100,"Native Save dialog did not appear");auto* dialog=qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
@@ -82,22 +124,25 @@ class Driver final:public QObject {
     void next() {
         if(finished_) return;
         guard([&] {
-            if(index_==actions_.size()) {check(!playback_.playing(),"Window script ended while playing");write(output_+"/window-report.json",QJsonDocument(QJsonObject{{"all_match",true},{"captures",captures_}}).toJson());finished_=true;observer_={};QApplication::exit(0);return;}
+            if(index_==actions_.size()) {check(!playback_.playing(),"Window script ended while playing");report();finished_=true;observer_={};QApplication::exit(0);return;}
             check(actions_[index_].isObject(),"Window action must be an object");const auto a=actions_[index_++].toObject();const auto op=a.value("op").toString();
             if(op=="capture") capture(label(a));
             else if(op=="button") click(a.value("button").toString());
-            else if(op=="mouse") {
-                const int x=a.value("x").toInt(-1),y=a.value("y").toInt(-1);check(x>=0 && x<512 && y>=0 && y<256,"Window click outside canvas");
-                const auto b=a.value("button").toString();check(b=="left" || b=="right","Unknown canvas mouse button");mouse(canvas_,x,y,b=="left"?Qt::LeftButton:Qt::RightButton);
+            else if(op=="mouse") canvasInput(a);
+            else if(op=="steps") {
+                const int count=a.value("count").toInt(0);
+                check(count>0 && count<=256 && !playback_.playing(),"Window step batch outside bounds");
+                for(int i=0;i<count;++i) click("stepSimulation");
             } else if(op=="wait") {const int ms=a.value("ms").toInt(-1);check(ms>=0 && ms<=500,"Window wait outside bounds");schedule(ms);return;}
             else if(op=="ticks" || op=="run") {
-                const int ticks=a.value("count").toInt(0);check(ticks>0 && ticks<=32,"Window tick wait outside bounds");remaining_=unsigned(ticks);
+                const int ticks=a.value("count").toInt(0);check(ticks>0 && ticks<=64,"Window tick wait outside bounds");remaining_=unsigned(ticks);
                 if(!playback_.playing()) click("playSimulation");
                 const auto before=a.value("before").toArray();check(before.size()<=4,"Too many atomic window inputs");
                 for(const auto& item:before) {
                     const auto input=item.toObject();const auto kind=input.value("op").toString();
                     if(kind=="button") click(input.value("button").toString());
                     else if(kind=="capture") capture(label(input));
+                    else if(kind=="mouse") canvasInput(input);
                     else throw std::runtime_error("Invalid atomic window input");
                 }
                 return;
@@ -109,25 +154,25 @@ class Driver final:public QObject {
             } else if(op=="close") {
                 check(index_==actions_.size(),"Close must be the final window action");
                 if(a.value("play").toBool() && !playback_.playing()) click("playSimulation");
-                write(output_+"/window-report.json",QJsonDocument(QJsonObject{
-                    {"all_match",true},{"captures",captures_},{"closing_while_playing",playback_.playing()}}).toJson());
+                report(true);
                 finished_=true;observer_={};check(window_.close(),"Native window refused close");return;
             } else throw std::runtime_error("Unknown window action");
             schedule();
         });
     }
 public:
-    Driver(const QString& script,const QString& output,QWidget& w,SceneCanvas& c,const game::MovementSession& s,std::function<Frame()> f,Playback& p,std::function<void()>& o):window_(w),canvas_(c),session_(s),frame_(std::move(f)),playback_(p),observer_(o),output_(output) {
+    Driver(const QString& script,const QString& output,QWidget& w,SceneCanvas& c,const game::MovementSession& s,std::function<Frame()> f,Playback& p,std::function<void(const game::TickReport&)>& o):window_(w),canvas_(c),session_(s),frame_(std::move(f)),playback_(p),observer_(o),output_(output) {
         QFile file(script);check(file.open(QIODevice::ReadOnly) && file.size()<=65536,"Window script outside bounds");QJsonParseError error;const auto doc=QJsonDocument::fromJson(file.readAll(),&error);
         check(error.error==QJsonParseError::NoError && doc.isArray() && doc.array().size()>0 && doc.array().size()<=64,"Invalid bounded window script");actions_=doc.array();
         check(!QFile::exists(output_) && QDir().mkpath(output_),"Window output directory already exists or cannot be created");
-        observer_=[this] {guard([&] {if(remaining_ && --remaining_==0) {click("pauseSimulation");schedule();}});};
+        elapsed_.start();
+        observer_=[this](const auto& tick) {guard([&] {recordTick(tick);if(remaining_ && --remaining_==0) {click("pauseSimulation");schedule();}});};
         QTimer::singleShot(45000,this,[this] {fail("Native window script timeout");});schedule();
     }
     ~Driver() override {observer_={};}
 };
 }
-std::shared_ptr<QObject> startWindowScript(const QString& script,const QString& output,QWidget& w,SceneCanvas& c,const game::MovementSession& s,std::function<Frame()> f,Playback& p,std::function<void()>& o) {
+std::shared_ptr<QObject> startWindowScript(const QString& script,const QString& output,QWidget& w,SceneCanvas& c,const game::MovementSession& s,std::function<Frame()> f,Playback& p,std::function<void(const game::TickReport&)>& o) {
     return std::make_shared<Driver>(script,output,w,c,s,std::move(f),p,o);
 }
 }

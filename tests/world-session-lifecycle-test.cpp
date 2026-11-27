@@ -124,7 +124,7 @@ int main(int argc,char** argv) try {
     {
         auto n=std::make_shared<Navigation>();scene::SceneSession next(initial(n),n);
         check(!next.orders().selected() && !next.playback().playing() && next.simulation().world().state().tick==0,"New scene cannot inherit retired selection/clock");
-        next.afterTick=[&] {next.close();};next.playback().step();check(!next.active(),"Close from committed-tick observer");
+        next.afterTick=[&](const auto&) {next.close();};next.playback().step();check(!next.active(),"Close from committed-tick observer");
     }
     {
         auto n=std::make_shared<Navigation>();scene::SceneSession zero(initial(n),n,{},0);

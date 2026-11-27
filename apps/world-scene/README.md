@@ -267,3 +267,44 @@ unsupported and unfinished movement cells refuse placement. Save preserves every
 spawned actor; reload clears transient selection, so pick the body again.
 `spawn-terrain-ani` now creates a scene with room for 32 same-profile creatures.
 See [scene spawning evidence](../../research/runtime/native-scene-spawning.md).
+
+## Native routing on Celtic Plains
+
+Create a playable Redcap checkpoint on the installed Plains crop. The local
+start cell is `3,4,4`. Select the Redcap and right-click the exposed terrain
+at `5,4,4` to cross the sloping passage at `4,4,4`.
+
+```bash
+cmake -S apps/world-scene -B working/build/world-scene
+cmake --build working/build/world-scene -j4
+./tools/original-manifest.sh verify
+working/build/world-scene/mnm-map-navigation-export --native-routing \
+  working/game-clean Realms/Celtic/Plains/CPsec01.map Realms/Celtic/Plains \
+  14 30 9 9 working/plains-native 10 3 4 4
+working/build/world-scene/mnm-world-scene-preview --native-routing \
+  --checkpoint working/plains-native.mnms --root working/game-clean \
+  --realm Realms/Celtic/Plains --terrain-map working/plains-native.geometry
+./tools/original-manifest.sh verify
+```
+
+Save from the window and reopen the new checkpoint with the same
+`--native-routing`, installation and geometry. The v9 checkpoint owns the
+movement ANI and binds the exact frozen navigation resource. The scene shows
+ordinary Redcap movement and admits Stop, another Move, and paused creature
+placement through its existing controls.
+
+The installed input check runs in a private Xvfb display and measures elapsed
+time from the Qt click to first animated displacement, first cell completion,
+and arrival at the 10 Hz preview rate. It also verifies the shared planning
+allowance, a new creature blocking the passage, Stop, replacement of an active
+Move, and a byte-identical cold continuation of an animated checkpoint.
+The check uses a sealed crop and one installed creature profile. The window
+trace is a preview measurement. See the
+[coverage ledger](../../research/runtime/coverage-ledger.md#installed-celtic-plains-native-redcap-movement).
+
+Run the installed check with a new diagnostic output directory.
+
+```bash
+python3 -B tools/test-native-installed-movement.py \
+  working/build/world-scene working/game-clean working/plains-native-check
+```
