@@ -45,14 +45,14 @@ def decode(data):
      call_size) = HEADER.unpack_from(data)
     frequency = frequency_low | frequency_high << 32
     row_layout, state_layout = (ROW, STATE) if version >= 3 else (ROW_V2, STATE_V2)
-    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4, 5, 6, 7) or mode not in (1, 2, 3, 4) or
+    if (magic != b'MNMNWQ01' or version not in (1, 2, 3, 4, 5, 6, 7, 8) or mode not in (1, 2, 3, 4) or
             ((version >= 5) != (mode == 4)) or
             (version == 4 and mode != 1) or
             (turn_size, row_size, call_size) != (TURN.size, row_layout.size, CALL.size) or
             not frequency or turns > (4096 if version >= 4 else 512) or rows > 12320 or calls > 24576 or
             sources > rows * (4 if version >= 3 else 1) or failed or pending):
         raise ValueError('Invalid, failed, or incomplete World queue trace header')
-    terrain_layout = {6: TERRAIN, 7: TERRAIN_V7}.get(version)
+    terrain_layout = TERRAIN_V7 if version >= 7 else TERRAIN if version == 6 else None
     terrain_size = terrain_layout.size if terrain_layout else 0
     expected = (HEADER.size + turns * (TURN.size + terrain_size) + 2 * (state_layout.size + FINAL.size) +
                 rows * row_layout.size + calls * CALL.size + FOOTER.size)
@@ -80,7 +80,7 @@ def decode(data):
     if any(t[3] + t[4] > row[29] or (not t[3] and any(t[:3]))
            for row, t in zip(turn_rows, terrain_rows)):
         raise ValueError('Invalid terrain callback subdivision')
-    if version == 7 and any(not t[3] >= t[8] >= t[9] or (not t[8] and t[5]) or
+    if version >= 7 and any(not t[3] >= t[8] >= t[9] or (not t[8] and t[5]) or
                             (not t[9] and any(t[6:8])) or sum(t[5:8]) > t[0] for t in terrain_rows):
         raise ValueError('Invalid terrain request subdivision')
     if any(row[1] > sources or row[10] > 1 or row[13] & ~63 for row in result.rows):
@@ -109,8 +109,8 @@ def timing_summary(trace):
         generation, high, tick, counter, caller, flags, source, request = turn[:8]
         wake_flags = flags & 7 if trace.version >= 6 else flags
         allowed_flags = (0, 1, 3, 7) if trace.version >= 4 else (0,)
-        flag_mask = 31 if trace.version >= 7 else 15
-        if (not generation or high or caller not in CALLERS or wake_flags not in allowed_flags or flags & ~flag_mask or
+        flag_mask = 63 if trace.version >= 8 else 31 if trace.version >= 7 else 15
+        if (not generation or high or caller not in CALLERS or wake_flags not in allowed_flags or flags & ~flag_mask or flags & 48 == 48 or
                 not source or not request or (trace.mode != 4 and turn[-1]) or (last and generation <= last[0])):
             raise ValueError('Queue timing identity, stage, or ordering differs')
         stamps = [turn[i:i + 3] for i in range(8, 26, 3)]
