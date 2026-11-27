@@ -11,6 +11,58 @@
   ],
   "behaviors": [
     {
+      "id": "HOST.world-terrain-validation-reuse",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Exact reuse of indexed terrain frame validation",
+      "scope": "The admitted continuous indexed No-CD terrain callback at 0x59603e reuses a full family 3 validation only after equal current frame header, row table and run-control bytes. A 256-entry private cache holds up to 1024 prefix bytes and the last opaque run through each of up to 64 rows. Compute placement, clip, flags and the caller workspace for each draw, retaining live pixel and palette bytes, the exact wire, and full validation on a miss or unsupported extent. The paired control measures relative saved-route work.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_queue_probe.h"
+      ],
+      "tests": [
+        "tests/world-terrain-caller-state-test.cpp",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_packet_equal.h",
+        "runtime/canvas-writers/raster_workspace.h",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "evidence": [
+        "TPREFIX.state-20261127",
+        "TPREFIX.paired-20261127",
+        "TPREFIX.replay-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "One ordinary saved battle and first-World replay on No-CD ARM64 FEX. Broader campaign maps, hardware and deadline tails remain open.",
+        "The reuse cache covers caller-state validation. Publishing and native ingestion remain separate costs."
+      ]
+    },
+    {
       "id": "HOST.campaign-ai-energy",
       "kind": "native_policy",
       "subsystem": "navigation",
@@ -201634,6 +201686,104 @@
     }
   ],
   "evidence": [
+    {
+      "id": "TPREFIX.state-20261127",
+      "kind": "native_integration",
+      "scope": "Sanitized native controls compare the cached and both ordinary terrain preparers across generated and captured clipping cases, changed run bytes and preserved refusal state.",
+      "record": "research/runtime/terrain-prefix-state-check-20261127.json",
+      "sha256": "746b15d3349d4796bf8f870a94fc4aa1cd9f206bb7b02551869a79fcabb91708",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/synthetic",
+          "equals": 28000
+        },
+        {
+          "pointer": "/captured",
+          "equals": 4516
+        }
+      ]
+    },
+    {
+      "id": "TPREFIX.paired-20261127",
+      "kind": "live_observation",
+      "scope": "Factory default cache and fresh validation interleaved within the same saved No-CD route on ARM64 FEX. Inclusive engine CPU and elapsed time, with terrain validation samples at two rates.",
+      "record": "research/runtime/terrain-prefix-paired-20261127.json",
+      "sha256": "93dfa43c4d93b58cbb7e2d7267f2bdb89707a011322f637f6b93d2ed9c2951da",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_validation_cache_control/arms/scalar/updates",
+          "equals": 363
+        },
+        {
+          "pointer": "/terrain_validation_cache_control/arms/wide/updates",
+          "equals": 362
+        }
+      ]
+    },
+    {
+      "id": "TPREFIX.replay-20261127",
+      "kind": "live_observation",
+      "scope": "Fresh first-World original capture with default cache and retained original baseline. Ordered raster payloads and observed caller state agree, with complete native CPU and software GL pixel comparisons.",
+      "record": "research/runtime/terrain-prefix-replay-check-20261127.json",
+      "sha256": "bfcd2b310deb4b4f94fe514bc581e8b124df9d5c2ec0cbd4d5d197485c9ac244",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/ordered_packets",
+          "equals": 3732
+        },
+        {
+          "pointer": "/pixels/cached/words_compared",
+          "equals": 480000
+        }
+      ]
+    },
     {
       "id": "AIENERGY.inference-profile-20261126",
       "kind": "live_observation",
@@ -472010,6 +472160,23 @@
   ],
   "scenarios": [
     {
+      "id": "rendering.terrain-validation-prefix-reuse",
+      "level": "live_observation",
+      "scope": "Fixed twelve-actor No-CD saved battle with balanced validation cohorts and a separate default-path first-World ordered replay.",
+      "behaviors": [
+        "HOST.world-terrain-validation-reuse"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "TPREFIX.paired-20261127",
+        "TPREFIX.replay-20261127"
+      ]
+    },
+    {
       "id": "navigation.campaign-ai-energy-saved-route",
       "level": "live_observation",
       "scope": "Same saved No-CD route for filtered original inference attribution, profiled x87/SSE2 update assignment and ordinary ARM64 FEX activation.",
@@ -501216,8 +501383,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6a61cbd1889d89760e7c2cefb6c11b795b83ebe0b32948e2987611dd01768e2d.json",
-    "sha256": "6a61cbd1889d89760e7c2cefb6c11b795b83ebe0b32948e2987611dd01768e2d"
+    "path": "research/runtime/coverage/source-index-d23b73552b0649c9918bc97b8a4872e4e90af85608a5317664510aa9c4f20eb9.json",
+    "sha256": "d23b73552b0649c9918bc97b8a4872e4e90af85608a5317664510aa9c4f20eb9"
   },
   "evidence_applicability": [
     {
@@ -501262,7 +501429,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c49412daaee3c9ab6cfe07b0723d0859b2e05b0c2a7a1311b1962f0d12dedd37.json",
-    "sha256": "c49412daaee3c9ab6cfe07b0723d0859b2e05b0c2a7a1311b1962f0d12dedd37"
+    "path": "research/runtime/coverage/evidence-dependencies-493ec4d578095b923c6539d1eee167299d1ce221abbf8910dfe6ca71f8bdd3ff.json",
+    "sha256": "493ec4d578095b923c6539d1eee167299d1ce221abbf8910dfe6ca71f8bdd3ff"
   }
 }

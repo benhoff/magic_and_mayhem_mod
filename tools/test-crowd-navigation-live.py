@@ -185,6 +185,8 @@ def main():
     world_control.add_argument('--world-palette-control',action='store_true',help='Interleave scalar and SSE2 terrain palette packing')
     world_control.add_argument('--world-sprite-control',action='store_true',help='Interleave existing and SSE2 terrain sprite copying')
     world_control.add_argument('--world-state-control',action='store_true',help='Interleave existing and fused terrain caller-state preparation')
+    world_control.add_argument('--world-validation-cache-control',action='store_true',
+                               help='Interleave fresh validation and exact terrain prefix reuse')
     p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
@@ -196,7 +198,7 @@ def main():
         if a.yielding:p.error('Choose explicit arm or --yielding')
         a.yielding=a.arm=='yield'
     if not 10<=a.measure_seconds<=300:p.error('Measurement must be10..300seconds')
-    if a.world_state_load and (not a.world_state_control or a.seed_save is not None or a.controller_fixture):
+    if a.world_state_load and (not (a.world_state_control or a.world_validation_cache_control) or a.seed_save is not None or a.controller_fixture):
         p.error('Caller-state load uses the retained dense save without an ordinary input route')
     if a.world_queue_probe == 4 and (not a.profile_stages or not (a.controller_fixture or a.world_state_load)):
         p.error('Sampled World spans require call stages and a verified route fixture')
@@ -205,6 +207,7 @@ def main():
         'terrain_palette_control': ('MNM_WORLD_PALETTE_CONTROL',a.world_palette_control),
         'terrain_sprite_control': ('MNM_WORLD_SPRITE_CONTROL',a.world_sprite_control),
         'terrain_state_control': ('MNM_WORLD_STATE_CONTROL',a.world_state_control),
+        'terrain_validation_cache_control': ('MNM_WORLD_STATE_CONTROL',a.world_validation_cache_control),
     }
     terrain_control=next((key for key,(_,selected) in terrain_controls.items() if selected),None)
     if terrain_control and a.world_queue_probe!=4:
@@ -381,7 +384,7 @@ def main():
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
-        if terrain_control:activation[terrain_controls[terrain_control][0]]='1'
+        if terrain_control:activation[terrain_controls[terrain_control][0]]='2' if a.world_validation_cache_control else '1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
                               MNM_CAMPAIGN_PRECISE_CLOCK='1',MNM_WORLD_REPLY_WAKE='1')
@@ -704,7 +707,7 @@ raise SystemExit(owned.main())
                         from world_span_attribution import compare_terrain_equal
                         report[terrain_control]=compare_terrain_equal(decoded,trace,
                             palette=a.world_palette_control,sprite=a.world_sprite_control,
-                            state=a.world_state_control,population=population)
+                            state=a.world_state_control or a.world_validation_cache_control,population=population)
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False

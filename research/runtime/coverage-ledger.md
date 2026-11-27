@@ -33964,3 +33964,19 @@ active flight. V1–V3 retain their Crocodile scope. Original campaign route
 installation and pacing for the new attacker domain remain open.
 
 [Behavior and controls](combat-auto-cohort.md#ordinary-ground-melee-attackers)
+
+
+### Exact terrain run validation reuse (2026-11-27)
+
+`HOST.world-terrain-validation-reuse` caches an owned copy of the exact
+frame structure for the continuous indexed terrain callback at `0x59603e`.
+It compares the current structure bytes before reusing validation. The
+per-row summary supplies the last opaque run for the current clip. New
+packets still supply the live palette and colour values.
+
+Alternating the two validation paths in one saved battle reduced mean
+World queue elapsed from 25.07 to 22.53 ms and engine CPU from 13.17 to
+10.19 ms. The pre-pacer mean fell from 49.42 to 45.65 ms and p95 was
+82.62 versus 82.24 ms. These measurements cover one ordinary ARM64 FEX
+saved route.
+[Method and evidence](world-queue-attribution.md#exact-reuse-of-terrain-run-validation-2026-11-27)

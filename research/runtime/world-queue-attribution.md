@@ -476,3 +476,52 @@ It compares admission, general registers and flags, scratch words, and
 x87/SSE state after commit. The [current first-World replay](terrain-caller-state-replay-check-20261126.json)
 checks 3,732 ordered raster payloads and the observed queue return state.
 CPU and software OpenGL native replay produce the same 480,000 RGB565 words.
+
+## Exact reuse of terrain run validation (2026-11-27)
+
+The continuous indexed terrain callback at `0x59603e` now reuses validation
+of the frame header, row table and run controls. A hit compares every byte
+through the start of the first colour row with a privately owned prefix from
+successful full validation. The header includes the frame extent. The validator checks pixel bounds
+from the recorded offsets. The raster payload takes its palette and colour
+values from the current draw.
+
+The cache retains the last opaque run at or before each row so a draw can
+reconstruct the terminal run for its current vertical clip. Each callback
+computes its own placement, horizontal clip, flags and scratch state. The
+cache holds 256 entries of up to 1,024 prefix bytes and 64 rows. Larger
+frames, missing entries and changed prefixes use the existing full check.
+A rejected check leaves no partial summary available for reuse.
+
+The twelve-actor saved-battle test interleaves fresh validation and prefix
+reuse in balanced eight-update blocks in one process. Both use the fused
+caller-state reconstruction and the same draw and World protocol. The
+table reports mean milliseconds per accepted update. The queue wall
+means use the engine call entry and the matching caller continuation. The
+callback samples use the two interleaved sampling rates.
+
+| Measure | Fresh validation | Prefix reuse |
+| --- | ---: | ---: |
+| Complete updates | 363 | 362 |
+| Frame validation elapsed, 1/32 sample | 3.61 | 2.66 |
+| Frame validation elapsed, 1/64 sample | 3.92 | 1.13 |
+| World queue elapsed | 25.07 | 22.53 |
+| World queue engine CPU | 13.17 | 10.19 |
+| Engine CPU outside the pacer | 31.85 | 28.12 |
+| Elapsed before the pacer | 49.42 | 45.65 |
+| Elapsed before the pacer, p95 | 82.62 | 82.24 |
+| Full updates longer than 51 ms | 117 of 363 | 97 of 362 |
+
+The mean World queue saving was 2.54 ms elapsed and 2.97 ms engine CPU in
+this run. The p95 before the pacer moved by 0.38 ms. Wider campaign and
+hardware timings remain open. [Paired saved-battle data](terrain-prefix-paired-20261127.json).
+
+The sanitizer fixture compares 28,000 synthetic and 4,516 retained and
+clipped cases with both caller-state implementations. It also exercises
+changed prefix bytes, pixel-only mutations and refusal after a cache hit.
+[State controls](terrain-prefix-state-check-20261127.json).
+
+A separate default-path first-World capture matched 3,123 normalized queue
+rows, all 3,732 ordered raster payloads and the observed caller AX and clip.
+Independent native CPU and software OpenGL replay matched all 480,000
+RGB565 words. [Default-path replay](terrain-prefix-replay-check-20261127.json).

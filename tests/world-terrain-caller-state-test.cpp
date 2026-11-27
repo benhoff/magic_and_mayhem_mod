@@ -48,6 +48,14 @@ bool equal(const MnmWorldGenericState& a,const MnmWorldGenericState& b) {
            a.flags==b.flags && a.clear_c1==b.clear_c1 && a.x==b.x && a.y==b.y;
 }
 
+MnmWorldTerrainValidation terrain_validation{};
+unsigned copied_prefixes=0;
+const MnmWorldTerrainReuse reuse={
+    &terrain_validation,
+    [](const uint8_t* a,const uint8_t* b,uint32_t n)->int{return std::memcmp(a,b,n)==0;},
+    [](void* dst,const void* src,uint32_t n){++copied_prefixes;std::memcpy(dst,src,n);},
+};
+
 bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsigned right,
              unsigned bottom,unsigned random_state,bool valid_fx=true) {
     uint32_t scratch[16], saved[13];
@@ -58,11 +66,14 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
     fx[1]=3;fx[3]=uint8_t((random_state&7)*8+2);
     MnmWorldGenericInput in={frame.data(),static_cast<uint32_t>(frame.size()),0x100000,
         0x200000u+(random_state&2),right,bottom,right+8,3,1,left,top,x,y};
-    MnmWorldGenericState previous={},fused={};
-    previous.eax=fused.eax=0xa98b7821u;
+    MnmWorldGenericState previous={},fused={},cached={};
+    previous.eax=fused.eax=cached.eax=0xa98b7821u;
     const bool refusal=mnm_world_generic_prepare(&in,scratch,fx,&previous)!=0;
     require(refusal==(mnm_world_generic_prepare_mode(&in,scratch,fx,&fused,1,nullptr)!=0),"terrain admission");
     require(equal(previous,fused),"terrain caller state");
+    require(refusal==(mnm_world_generic_prepare_cached(&in,scratch,fx,&cached,1,nullptr,&reuse)!=0),
+            "cached terrain admission");
+    require(equal(previous,cached),"cached terrain caller state");
     if (refusal) {
         require(fused.eax==0xa98b7821u,"refusal touched output");
         return false;
@@ -77,6 +88,29 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
             std::memcmp(saved,current_saved,sizeof(saved))==0 &&
             std::memcmp(fx,current_fx,sizeof(fx))==0,"terrain commit");
     return true;
+}
+
+void prefix_reuse() {
+    auto frame=make_frame({{1,3,2},{6},{0,4,2},{6}},6);
+    terrain_validation.prefix_size=0;
+    const unsigned start=copied_prefixes;
+    require(compare(frame,-1,1,0,0,10,9,23),"warm cache");
+    require(copied_prefixes==start+1,"cold prefix retained");
+    for (int y=-5; y<7; ++y)
+        require(compare(frame,5,y,0,0,10,4,75),"reuse across vertical clips");
+    frame.back()^=1;
+    require(compare(frame,-1,1,0,0,10,9,99),"pixel change keeps validation");
+    require(copied_prefixes==start+1,"pixel data is outside validation");
+    const uint32_t run=mnm_raster_word(frame.data()+40);
+    const uint8_t old=frame[run];
+    frame[run]=100;
+    require(!compare(frame,-1,1,0,0,10,9,37),"changed invalid run");
+    require(terrain_validation.prefix_size==0,"refusal does not seed cache");
+    frame[run]=old;
+    require(compare(frame,-1,1,0,0,10,9,37),"rebuild exact prefix");
+    require(copied_prefixes==start+2,"refusal invalidates partial summary");
+    word(frame,44,frame.size()+1);
+    require(!compare(frame,5,2,0,0,10,3,56),"out of range prefix");
 }
 
 unsigned synthetic() {
@@ -145,6 +179,8 @@ unsigned captured(const char* filename) {
 }
 
 int main(int argc,char** argv) {
+    prefix_reuse();
+    std::puts("Terrain prefix reuse and refusal checks passed");
     const unsigned cases=synthetic();
     std::printf("%u synthetic terrain state cases\n",cases);
     if (argc==2) std::printf("%u captured terrain state cases\n",captured(argv[1]));

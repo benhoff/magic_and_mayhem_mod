@@ -322,7 +322,7 @@ enum { TERRAIN_REQUEST, TERRAIN_REQUEST_END, TERRAIN_EMIT, TERRAIN_DONE,
        TERRAIN_MARKS };
 static inline void terrain_probe_mark(struct TerrainProbeSample* sample,u32 mark);
 static int continuous_palette_sse2, continuous_sprite_sse2;
-static int continuous_terrain_fused;
+static int continuous_terrain_fused,continuous_terrain_validation_reuse;
 static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
  u32 r[24]={0};r[22]=f->caller;u32 tag=f->tag;
  if(tag>=46 && tag<=51)return minimap_owned?owned_map_overlay(f):map_points(f);
@@ -486,6 +486,8 @@ static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
 }
 #include "world_word_state.h"
 #include "world_generic_state.h"
+enum { TERRAIN_VALIDATION_SLOTS=256 };
+static MnmWorldTerrainValidation terrain_validations[TERRAIN_VALIDATION_SLOTS];
 #include "world_effect_prepare.h"
 #include "world_rectangle_state.h"
 static int effect_row_state(u8* record,u32 tag){
@@ -637,7 +639,11 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
       (i32)r[10],(i32)r[11],(i32)f.args[1],(i32)f.args[2]};
     const MnmWorldGenericProbe probe={terrain_probe_caller,terrain};
     const int fused=f.scratch&&tag==16&&__atomic_load_n(&continuous_terrain_fused,__ATOMIC_ACQUIRE);
-    if(mnm_world_generic_prepare_mode(&input,(const u32*)0x5f1e50,fx,&generic_state,fused,terrain?&probe:0)){
+    const u32 address=input.frame_address;
+    const u32 slot=((address>>4)^(address>>12))&(TERRAIN_VALIDATION_SLOTS-1);
+    const MnmWorldTerrainReuse reuse={terrain_validations+slot,continuous_equal,copy};
+    if(mnm_world_generic_prepare_cached(&input,(const u32*)0x5f1e50,fx,&generic_state,fused,
+       terrain?&probe:0,fused&&__atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE)?&reuse:0)){
      raster_release(data);fail(17,tag);ExitProcess(95);
     }
     r[21]=generic_state.eax;
