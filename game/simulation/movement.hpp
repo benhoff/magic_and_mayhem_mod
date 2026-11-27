@@ -14,6 +14,11 @@ struct RoutePlan {
     std::vector<RoutePoint> route;
     std::uint32_t expansions=0; // Actual planner work, used by native shared-budget policy.
 };
+struct TileStep {
+    RoutePoint waypoint;
+    std::uint32_t cost;
+};
+using TileSteps = std::function<std::optional<TileStep>(Point,Point)>;
 // Native simulation consumes owned coordinates/results, never reconstruction
 // objects, raw game pointers or build-specific addresses.
 class Navigation {
@@ -34,6 +39,10 @@ public:
     virtual void validateOccupants(const State&) const {}
     virtual RoutePlan planInWorld(const State&,Handle,Point,std::uint32_t budget) const;
     virtual bool acceptsInWorld(const State&,Handle,const RoutePoint&) const;
+    // The callback owns a read-only, occupancy-free view for this creature
+    // profile. A provider with changing inputs must publish a new revision.
+    virtual std::uint64_t tileTerrainRevision() const {return binding().fingerprint;}
+    virtual TileSteps tileSteps(const Entity&) const;
     virtual void validateSpawnPosition(Point) const;
     virtual Point finePosition(const Entity&) const;
     // Optional driver; services without recovered sample evidence refuse it.
@@ -44,14 +53,22 @@ public:
     virtual bool advanceFineMotion(const Entity&,const RoutePoint&,FineMotion&) const;
     virtual void validateFineMotion(const Entity&,const RoutePoint&,const FineMotion&) const;
 };
+class MovementPlanner {
+public:
+    virtual ~MovementPlanner()=default;
+    virtual RoutePlan advance(const State&,const Navigation&,Handle,std::uint32_t,MovePlanning&) const=0;
+    virtual void validate(const State&,const Navigation&) const=0;
+    virtual void prune(const State&,const Navigation&) const=0;
+};
 using NavigationResolver=std::function<std::shared_ptr<const Navigation>(const State&)>;
 using MapResolver=std::function<std::shared_ptr<const Navigation>(const std::string&)>;
 class MovementSession {
     World world_;
     std::shared_ptr<const Navigation> navigation_;
-    static void validateBinding(const State&,const Navigation&);
+    std::shared_ptr<const MovementPlanner> planner_;
+    void validateBinding(const State&,const Navigation&) const;
 public:
-    MovementSession(World,std::shared_ptr<const Navigation>);
+    MovementSession(World,std::shared_ptr<const Navigation>,std::shared_ptr<const MovementPlanner> = {});
     const World& world() const {return world_;}
     Handle spawn(Entity,bool sampleMotion=false,bool continuousMotion=false,bool terrainMotion=false,bool initialDisplay=false);
     Handle spawnCreature(Point); // Explicit bound-profile terrain/ANI native placement.

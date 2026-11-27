@@ -23,6 +23,7 @@ bool known(Family f) {return static_cast<std::uint32_t>(f)<=2;}
 void cancel(Entity& e) {
     if(!e.motion) return;
     auto& m=*e.motion;m.pose=e.cleaned?std::nullopt:displayedPose(m);m.action=Action::cancelled;m.route.clear();m.next=0;m.goal.reset();m.origin={e.x,e.y,e.z};m.fine.reset();m.previous.reset();m.segmentTicks=0;
+    if(m.planning) m.planning=MovePlanning{};
 }
 bool apply(State& s,const Command& c) {
     if(!resolve(s,c.subject)) return false;
@@ -51,8 +52,11 @@ bool apply(State& s,const Command& c) {
         if(!contains(destination,*s.navigation)) return false;
         const auto budget=e.motion->budget;const auto sampleMotion=e.motion->sampleMotion;const auto continuousMotion=e.motion->continuousMotion;const auto terrainMotion=e.motion->terrainMotion;
         const auto pose=displayedPose(*e.motion);
+        const bool resumable=bool(e.motion->planning);
         e.motion=CreatureMotion{};e.motion->pose=pose;e.motion->sampleMotion=sampleMotion;e.motion->continuousMotion=continuousMotion;e.motion->terrainMotion=terrainMotion;e.motion->action=Action::planning;e.motion->origin={e.x,e.y,e.z};
-        e.motion->destination=destination;e.motion->goal=c.target;e.motion->budget=budget;break;
+        e.motion->destination=destination;e.motion->goal=c.target;e.motion->budget=budget;
+        if(resumable) e.motion->planning=MovePlanning{s.sequence,0,0};
+        break;
     }
     case Operation::stop:
         if(!slot.entity->motion || slot.entity->cleaned) return false;

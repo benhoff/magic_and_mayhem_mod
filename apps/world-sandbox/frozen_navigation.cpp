@@ -5,6 +5,7 @@
 #include "creature_motion.hpp"
 #include "segment_setup.hpp"
 #include "no_cd.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -335,6 +336,35 @@ public:
         if(!stationaryOccupancy_) return Navigation::acceptsInWorld(state,self,waypoint);
         const auto snapshot=occupiedInputs(state,self,waypoint.position);
         return acceptsSnapshot(*state.slots.at(self.slot).entity,waypoint,snapshot);
+    }
+    g::TileSteps tileSteps(const g::Entity& entity) const override {
+        if(!multiMovement_ || !entity.motion || entity.motion->sampleMotion ||
+           read<std::uint8_t>(&frozen_->object,0x722)!=0 ||
+           read<std::int32_t>(&frozen_->object,0x108)!=0)
+            throw std::invalid_argument("native tile planning requires a bounded ground occupancy profile");
+        const g::Point start{entity.x,entity.y,entity.z};
+        const auto snapshot=inputs(entity,start);
+        auto neighbors=checkedNeighbors(snapshot);
+        const auto descriptor=r::creature_descriptor(snapshot->object,snapshot->object_token,
+            snapshot->unknown_argument,{-1,-1,-1});
+        if(descriptor.mode || descriptor.linked)
+            throw std::invalid_argument("native tile planning requires ordinary local neighbors");
+        return [neighbors=std::move(neighbors),descriptor,expanded=std::optional<g::Point>{},
+                candidates=std::vector<r::Candidate>{}](g::Point from,g::Point to) mutable -> std::optional<g::TileStep> {
+            if(!expanded || *expanded!=from) {
+                candidates=r::generate_neighbors(neighbors.node_at(coordinate(from)),{},descriptor,neighbors);
+                expanded=from;
+            }
+            const auto node=neighbors.node_at(coordinate(to));
+            for(const auto& candidate:candidates) if(candidate.node==node) {
+                const auto movement=r::neighbor_movement(candidate.movement);
+                if(movement.category!=0 && movement.category!=4) continue;
+                if(candidate.edge_cost<0) throw std::invalid_argument("native tile step cost outside profile");
+                return g::TileStep{{to,movement.direction,movement.vertical_delta,movement.category,movement.scalar},
+                    static_cast<std::uint32_t>(std::max(1,candidate.edge_cost))};
+            }
+            return std::nullopt;
+        };
     }
     bool acceptsSnapshot(const g::Entity& e,const g::RoutePoint& waypoint,std::shared_ptr<r::RouteWorldSnapshot> snapshot) const {
         auto neighbors=checkedNeighbors(snapshot);

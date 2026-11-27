@@ -33728,3 +33728,27 @@ eight group Moves were recorded off and seven on. Outside-pacer CPU was
 cost attribution. Reproducible army-scale throughput and recovery remain
 open. Completed Move holds remain opt-in.
 [Passage, scale and failed preparations](held-blocker-passage-scale-review-20261126.json)
+
+### Native tile Move and Stop
+
+`NP.native-tile-movement` connects tile search to the native World command
+queue. Its opt-in movement sandbox supplies an owned frozen terrain/profile
+view with sealed XY boundaries. It uses ordinary recovered ground neighbor
+legality and costs computed from a fresh movement payload for each edge.
+The existing executor checks the route point and reserves the swept logical
+footprint against current occupancy before advancing.
+
+Each shared planning tick consumes at most 53 frontier entries across movers.
+An accepted replacement Move starts fresh, even at the same destination. Stop
+and actor release retire pending work. A changed live terrain revision starts
+a new search. A v9 checkpoint records the committed work and exact revision,
+then reconstructs the deterministic frontier once on cold resume. Warm ticks
+continue in memory. A failed tick publishes neither commands nor planner work.
+
+The headless fixture and fresh-process sandbox tests cover long travel,
+simultaneous orders, replacement and Stop, a new blocker, generation reuse,
+terrain revision refusal on restore, rollback and byte-identical continuation.
+The admitted sandbox uses logical steps on authored terrain. Regional routing,
+installed-terrain playback and animation-driven movement are later milestones.
+[Snapshot fields](../formats/native-world-snapshot.md#v9-native-tile-planning) ·
+[Execution evidence](native-tile-movement-controls-20261126.json)
