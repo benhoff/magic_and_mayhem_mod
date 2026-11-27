@@ -34493,3 +34493,15 @@ deadlines. The short replays
 measured 13.733 updates/s with the selector enabled and 15.025 in the original
 control. Live equivalence, grouped sources, other caller paths and performance
 qualification remain open. [Scope, setup and evidence](enemy-task-selection.md)
+
+### Detailed 18-creature post-queue profile (2026-11-27)
+
+Guarded caller markers produced 208 complete detailed samples in the
+holds-on temple battle. The two main-surface Unlock spans averaged
+2.64 ms for the minimap and 2.26 ms for scene cleanup. The first interface
+group was concentrated in the `0x46ed96` virtual call and `0x4d69e0`,
+at 2.40 and 1.11 ms respectively. The terrain wrapper averaged 1.06 ms
+CPU. Detailed post-queue observations averaged 13.03 ms CPU against
+11.12 ms in the coarse-only cohort within the same run. Provider internals
+and a controlled observer-overhead correction remain open.
+[Measured boundaries](navigation-performance.md#detailed-post-queue-costs-in-the-18-creature-battle).

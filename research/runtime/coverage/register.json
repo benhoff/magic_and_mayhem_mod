@@ -197457,7 +197457,8 @@
         "CROWD.busy-battle-detail-20261127",
         "CROWD.busy-battle-attribution-20261127",
         "CROWD.busy-battle-temple-18-20261127",
-        "CROWD.busy-battle-temple-retry-20261127"
+        "CROWD.busy-battle-temple-retry-20261127",
+        "CROWD.detail-post-queue-profile-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -466476,6 +466477,36 @@
           "equals": 30889
         }
       ]
+    },
+    {
+      "id": "CROWD.detail-post-queue-profile-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/post-queue-profile-detail-20261127.json",
+      "sha256": "4913a2d85769112ec3f4f878fc99348be1a53fe14c710538d95513a5d1781a5e",
+      "scope": "Private guarded caller timings in one holds-on 18-creature No-CD replay. A complete one-in-four sample measured inner cleanup, minimap, interface calls and conditional routes. Timing includes probe overhead; no new release behavior or live optimization is qualified.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/complete_samples",
+          "equals": 208
+        },
+        {
+          "pointer": "/timing/measurement/minimum_endpoint_population",
+          "equals": 18
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -505154,6 +505185,20 @@
       "evidence": [
         "AITASK.live-20261127"
       ]
+    },
+    {
+      "id": "navigation.post-queue-detail-temple-18",
+      "scope": "Private guarded caller timings in one holds-on 18-creature No-CD replay. A complete one-in-four sample measured inner cleanup, minimap, interface calls and conditional routes. Timing includes probe overhead; no new release behavior or live optimization is qualified.",
+      "behaviors": [
+        "HOST.navigation-performance"
+      ],
+      "tests": [
+        "tools/navigation_performance.py"
+      ],
+      "evidence": [
+        "CROWD.detail-post-queue-profile-20261127"
+      ],
+      "level": "live_observation"
     }
   ],
   "recovered_ranges": [
@@ -507027,7 +507072,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-63874b0b6bacd7f48a8e3a6367ebe3c5832af110daffa891b3bf46b00b281fef.json",
-    "sha256": "63874b0b6bacd7f48a8e3a6367ebe3c5832af110daffa891b3bf46b00b281fef"
+    "path": "research/runtime/coverage/evidence-dependencies-91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602.json",
+    "sha256": "91819ccc52fe14396ae0817d63a862d638135c21da9f06b5243cd3bdaeafd602"
   }
 }

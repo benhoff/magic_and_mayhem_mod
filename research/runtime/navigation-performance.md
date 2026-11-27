@@ -472,3 +472,101 @@ The two initial attempts stopped at the storage floor before gameplay.
 The completed run cloned the stopped, already-updated private Wine prefix.
 [First interruption](busy-battle-temple-18-20261127.json) ·
 [Second interruption](busy-battle-temple-retry-20261127.json).
+
+### Detailed post-queue costs in the 18-creature battle
+
+A private ARM64/FEX No-CD replay reused the temple-floor save, eight-leg
+ground Move route and retained Qt host. The clock window contained 833
+advancing updates in 62.52 seconds. The detailed probe sampled each fourth
+advancing tick and recovered 208 complete queue-return-to-pacer partitions.
+The probe recorded its time on the engine thread using QPC and
+`GetThreadTimes`. Original media verified before and after the replay.
+[Measured spans and raw traces](post-queue-profile-detail-20261127.json).
+
+| Top-level span | Mean engine CPU | Mean elapsed |
+| --- | ---: | ---: |
+| Queue return to pacer | 13.03 ms | 22.33 ms |
+| Scene surface and overlay cleanup | 2.84 ms | 4.09 ms |
+| Finish main scene method | 0.10 ms | 0.24 ms |
+| Scene caller follow-up | 9.81 ms | 17.30 ms |
+| Remaining message dispatch | 0.29 ms | 0.51 ms |
+| Message drain to pacer | Below CPU resolution | 0.19 ms |
+
+The detailed updates averaged 13.03 ms of coarse engine CPU after the queue.
+The other 624 updates averaged 11.12 ms in that same coarse span. The empty
+clock pair averaged 0.13 ms elapsed. These differences include probe cost
+and workload variation. CPU stamps are quantized, so compare means over
+the sample window. There were only 17 detailed intervals at or below
+51 ms, which fell short of the 20-sample minimum for a late-cohort contrast.
+
+#### Surface and overlay cleanup
+
+| Component | Mean engine CPU | Mean elapsed |
+| --- | ---: | ---: |
+| Surface Unlock at `0x4fd5a7` and its immediate continuation | 2.26 ms | 2.78 ms |
+| Overlay dispatch loop | 0.24 ms | 0.42 ms |
+| Clip bounds | 0.05 ms | 0.14 ms |
+| Other setup and bookkeeping | 0.29 ms | 0.76 ms |
+
+The alternate queue route entered its surface lock before the queue, so that
+lock belongs to an earlier engine span. The primary post-queue lock and the
+`0x594508` helper had no sampled calls. The cleanup Unlock and the minimap's
+main Unlock both load the surface interface from the wrapper at `0x6a49e0`
+and dispatch through slot `+0x80`. The timing spans together contained
+4.90 ms of measured engine CPU. These caller markers leave the provider's
+inner work unresolved.
+
+#### First interface group
+
+| Scoped call | Mean engine CPU | Mean elapsed |
+| --- | ---: | ---: |
+| Virtual call at `0x46ed96` through the gameplay object at `+0x100b3` | 2.40 ms | 3.16 ms |
+| `0x4d69e0` | 1.11 ms | 1.43 ms |
+| `0x4d9770` | 0.19 ms | 0.31 ms |
+| `0x463d70` | 0.10 ms | 0.46 ms |
+| `0x4de860` | 0.05 ms | 0.21 ms |
+| `0x4d3680` and the two `0x463cb0` getter spans | Below CPU resolution | 0.43 ms |
+| Branches and other work between calls | 0.24 ms | 0.78 ms |
+
+The whole group averaged 4.09 ms CPU. The two largest calls account for
+about 86% of that measured mean. The `0x463d70`, `0x4d9770`, and
+`0x4de860` surface wrappers selected the deferred-copy branches, measuring
+0.10, 0.14, and 0.05 ms CPU inside their enclosing calls. Immediate-copy and
+registration branches were unobserved for those wrappers. The conditional
+`0x4dca40` and `0x4de1c0` calls were also unobserved. The resolved identity
+and inner work of the expensive virtual call are still open.
+
+#### Minimap and remaining caller work
+
+| Minimap component | Mean engine CPU | Mean elapsed |
+| --- | ---: | ---: |
+| Main-surface Unlock and return | 2.64 ms | 3.06 ms |
+| Camera, terrain and camera overlays | 1.25 ms | 2.75 ms |
+| Final composition | 0.72 ms | 1.22 ms |
+| Main-surface lock | 0.10 ms | 0.21 ms |
+| Initial layout | 0.05 ms | 0.09 ms |
+| Creature markers, marker-state clear, other marker loop | Below CPU resolution | 0.34 ms |
+| Other work between markers | 0.14 ms | 0.43 ms |
+
+The minimap call averaged 4.90 ms CPU. The camera phase includes the 1.06 ms
+terrain wrapper and 0.19 ms of camera overlays after terrain returns. Inside
+terrain, the ordered provider submission span averaged 0.29 ms CPU, color
+and fog source copy 0.19 ms, plan generation 0.14 ms, auxiliary lock
+0.14 ms and scratch release 0.05 ms. Auxiliary Unlock and return averaged
+0.20 ms elapsed with CPU below resolution. The terrain-only remainder
+averaged 0.24 ms CPU. The provider submission marker covers the call path.
+The probe did not log the provider's outcome.
+
+Composition's first draw route covered 0.43 ms CPU, with 0.10 and 0.14 ms
+at its two clip calls. The unconditional interface and tooltip calls,
+the following conditional interface call, and the deferred-copy drain
+measured 0.07, 0.09, 0.11 and 0.14 ms elapsed. The adjacent interface and
+late overlay branches were unobserved. The retained analysis includes
+invocation counts and all measured boundaries.
+
+The sampler source, exact PE32 diagnostic patch, build manifests, traces
+and analyzer are retained with the report. The first private launch refused
+initialization. The successful diagnostic moved the terrain marker from
+the shared callee to its four original camera call sites.
+[First launch](post-queue-profile-refusal-20261127.json) ·
+[Warmed prefix inputs](post-queue-profile-prefix-20261127.json).
