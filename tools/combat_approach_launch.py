@@ -18,6 +18,7 @@ SIZE = HEADER.size + 4 * 1024 * 1024
 CHANNEL_ENV = 'MNM_COMBAT_ROUTE_CHANNEL'
 HANDOFF_ENV = 'MNM_COMBAT_CROWD_HANDOFF'
 AUTO_ENV = 'MNM_COMBAT_APPROACH'
+PUBLIC_DEFAULT_ENV = 'MNM_COMBAT_APPROACH_PUBLIC_DEFAULT'
 SLOT_ENV = 'MNM_COMBAT_APPROACH_SLOT'
 GROUP_ENV = 'MNM_COMBAT_APPROACH_SLOTS'
 AUTOMATIC = 'accepted-attack'
@@ -26,7 +27,7 @@ GROUP_HEADER = struct.Struct('<119I')
 GROUP_SIZE = GROUP_HEADER.size + 4 * 1024 * 1024
 
 
-def selection(environment):
+def selection(environment, metadata=None):
     value = environment.get(SLOT_ENV)
     group = environment.get(GROUP_ENV)
     automatic = environment.get(AUTO_ENV)
@@ -48,6 +49,13 @@ def selection(environment):
             raise ValueError(f'{GROUP_ENV} requires distinct creature slots from 0 to 255')
         return slots
     if value is None:
+        if (automatic is None and environment.get(PUBLIC_DEFAULT_ENV) == '1'
+                and metadata and metadata.get('origin') == 'menu_action_bridge'
+                and metadata.get('resident_world') and metadata.get('rts_controls')
+                and metadata.get('crowd_navigation') and not metadata.get('navigation_performance')
+                and 'MNM_ENGINE_CADENCE_TRACE' not in environment
+                and environment.get('MNM_CAMPAIGN_ORDER_ADMISSION') != '1'):
+            return AUTOMATIC
         return None
     if not re.fullmatch(r'[0-9]{1,3}', value) or int(value) >= 256:
         raise ValueError(f'{SLOT_ENV} requires a creature slot from 0 to 255')
@@ -105,7 +113,7 @@ def stage(root, metadata, slot):
 
 def validate(root, metadata, environment, ready):
     policy = metadata.get('combat_approach')
-    slot = selection(environment)
+    slot = selection(environment, metadata)
     if policy is None and slot is None:
         return None
     check_mode(metadata, slot)

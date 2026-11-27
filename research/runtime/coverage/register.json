@@ -199628,6 +199628,175 @@
       "remaining_gaps": [
         "Battle diversity and general rollout remain pending. Live sidestep recovery with automatic combat requires a suitable encounter. Default combat activation remains off."
       ]
+    },
+    {
+      "id": "NP.combat-public-default",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "title": "Automatic Attack groups by default in native play",
+      "scope": "The public Qt launcher requests the automatic combat default for staged native resident gameplay with RTS controls and crowd movement. The staged profile and explicit settings resolve the same policy at preparation, worker supervision and original game launch. Unqualified profiles and ownership diagnostics skip the public default. Guarded original combat, crowd movement and idle-yield order behavior retains its existing scope.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/combat-auto-cohort.md"
+      ],
+      "implementation": [
+        "tools/run-qt-shell.sh",
+        "tools/combat_approach_launch.py",
+        "tools/prepare-menu-observer.py"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-crowd-handoff.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "apps/combat-approach-replay/CMakeLists.txt",
+        "apps/combat-approach-replay/session_main.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "compat/legacy/combat_approach.hpp",
+        "game/combat-approach/approach.cpp",
+        "game/combat-approach/approach.hpp",
+        "game/combat-positioning/positions.cpp",
+        "game/combat-positioning/positions.hpp",
+        "game/input/rts_controls.c",
+        "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h",
+        "patches/rts-controls.json",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md",
+        "run-native.sh",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/observer.c",
+        "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h",
+        "tests/combat-auto-cohort-test.c",
+        "tests/combat-crowd-handoff-test.c",
+        "tests/combat-live-install-test.c",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S",
+        "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c",
+        "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py",
+        "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py",
+        "tools/campaign_gameplay.py",
+        "tools/combat_capture_driver.py",
+        "tools/combat_decisions.py",
+        "tools/combat_live.py",
+        "tools/combat_trace.py",
+        "tools/combat_trace_launch.py",
+        "tools/coverage_claims.py",
+        "tools/coverage_evidence.py",
+        "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py",
+        "tools/launch_build_cache.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/original_x86.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/test-combat-route-session.py",
+        "tools/test-crowd-navigation.py"
+      ],
+      "evidence": [
+        "CDEFAULT.launch-controls-combined-20261126",
+        "CDEFAULT.campaign-scope-combined-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Scoped to the exercised NoCD campaign encounters. Moving targets, general pathfinding, multiplayer and performance are outside this rollout evidence."
+      ]
     }
   ],
   "evidence": [
@@ -457904,6 +458073,68 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CDEFAULT.launch-controls-combined-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-default-combined-controls-20261126.json",
+      "sha256": "c9f5f380b6e095c3616f83950d8ab6bfa6c2e6f09dd1211234e6c771454fb0b7",
+      "scope": "Bounded public combat activation, compatibility and original-game behavior",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CDEFAULT.campaign-scope-combined-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-default-combined-qualified-20261126.json",
+      "sha256": "03acfed61d600a61f34c4e1cbcdb54e1cba13151905f7d0c8ef1dd7267ab5827",
+      "scope": "Bounded public combat activation, compatibility and original-game behavior",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/public_default_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/multiple_encounters",
+          "equals": true
+        },
+        {
+          "pointer": "/sidestep_verified",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -495731,6 +495962,40 @@
       "evidence": [
         "CNORMAL.controls-20261126"
       ]
+    },
+    {
+      "id": "combat.public-default-campaign",
+      "level": "live_observation",
+      "scope": "Use the actual public Qt launcher without explicit combat options. Confirm original accepted group Attack and spread Move interruptions, out-of-domain original Attacks, and a guarded live idle-yield sidestep with combat enabled.",
+      "behaviors": [
+        "NP.combat-public-default"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-crowd-handoff.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "CDEFAULT.campaign-scope-combined-20261126"
+      ]
+    },
+    {
+      "id": "combat.public-default-controls",
+      "level": "headless",
+      "scope": "Resolve an eligible public profile and refuse it in incompatible profiles, verify explicit disable and manual choice precedence, and verify the same automatic V3 selection during staging and supervision.",
+      "behaviors": [
+        "NP.combat-public-default"
+      ],
+      "tests": [
+        "tools/test-combat-auto-cohort.py",
+        "tools/test-combat-cohort-session.py",
+        "tools/test-combat-crowd-handoff.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "CDEFAULT.launch-controls-combined-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -497558,8 +497823,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f140ddf984f380d18630927081b9b065d6f3b78e3ec283fd7127f7148eff1453.json",
-    "sha256": "f140ddf984f380d18630927081b9b065d6f3b78e3ec283fd7127f7148eff1453"
+    "path": "research/runtime/coverage/source-index-4c226af57d71a5c4752e757dc17f655cab932e6bf90ccde1d94d3ccabf19e46f.json",
+    "sha256": "4c226af57d71a5c4752e757dc17f655cab932e6bf90ccde1d94d3ccabf19e46f"
   },
   "evidence_applicability": [
     {
@@ -497604,7 +497869,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee.json",
-    "sha256": "42c038ffa46c9cacb6f9a0040a3e1af754e6c2853305ba12e14000b845f30cee"
+    "path": "research/runtime/coverage/evidence-dependencies-d4dba65e762b9536bc2d3bcf0a9071d543f65ce1e33af67ffc09090f71f8b92c.json",
+    "sha256": "d4dba65e762b9536bc2d3bcf0a9071d543f65ce1e33af67ffc09090f71f8b92c"
   }
 }

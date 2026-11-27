@@ -1,9 +1,11 @@
 # Use the player’s Attack group for combat approaches
 
-Enable automatic combat approaches in the native campaign.
+Automatic combat approaches are enabled by default in the native campaign
+with the normal RTS controls and crowd movement settings. Use this command to
+keep the original combat route choices.
 
 ```sh
-MNM_COMBAT_APPROACH=1 ./run-native.sh
+MNM_COMBAT_APPROACH=0 ./run-native.sh
 ```
 
 Select two to five creatures and right-click one enemy. The guarded RTS
@@ -26,9 +28,12 @@ publishes a validated roster together with the request after the worker
 acknowledges the preceding request. The V1 single-slot and V2 fixed-group
 options continue to use their own launch settings. Choose one option for a
 session. The automatic option requires native resident single-player
-gameplay and RTS controls. It works with the normal crowd destination
-spreading and idle yielding settings. Navigation profiling requires a
-separate run. Automatic approaches remain opt-in.
+gameplay and RTS controls. Ordinary crowd destination spreading and idle
+yielding can run alongside it. The public default applies to the staged
+resident gameplay profile with crowd movement enabled. Navigation profiling,
+engine cadence tracing and the passive command observer skip the automatic
+default. An explicit combat setting or either manual slot option takes
+precedence.
 
 The channel controls exercise exact commit matching, later roster replacement,
 stale orders and lifetimes, and clearance of inherited raw activation.
@@ -73,8 +78,32 @@ The live run used full RTS shortcuts to select the group. Idle yielding was
 enabled. Its trace ended at the header, so the live proof covers coexistence
 and the original Attack/Move handoff. The x86 fixtures cover an actual original
 producer append for a sidestep and its effect on the addressed actor’s Attack
-identity. Several different battles and live sidestep recovery with automatic
-combat still need coverage before general rollout.
+identity. That earlier campaign did not encounter an eligible sidestep.
 
 [Campaign evidence](combat-normal-crowd-repeat-qualified-20261126.json) ·
 [Combined controls](combat-normal-crowd-controls-20261126.json)
+
+
+## Public default validation
+
+The public Qt launcher picked automatic combat, crowd destination spreading and
+idle yielding without a combat override. Five crocodiles used fresh accepted
+Attacks through two interruptions by spread Moves. The original engine
+installed a certified route for an active Attack. A three-zombie group and a
+single crocodile kept their original accepted Attack orders without automatic
+route requests.
+
+A separate temple replay used the public selection controls and explicitly
+enabled completed-Move hold to create the blocker. A held zombie at
+`(21, 46, 4)` received an ordinary sidestep Move. The combat observer saw its
+submission and matching original commit. The zombie settled at `(22, 46, 4)`
+before the crocodile passed the inspected route point. The automatic channel
+stayed active during the crossing.
+
+The probes use two retained campaign saves. The battle probes use full RTS
+shortcuts for repeatable selection and explicit diagnostics for order receipts.
+This rollout covers the current creature and target guards. Moving-target
+tactics, multiplayer and frame pacing need separate evidence.
+
+[Campaign suite](combat-default-combined-qualified-20261126.json) ·
+[Launch controls](combat-default-combined-controls-20261126.json)

@@ -46,6 +46,8 @@ if [[ $MNM_CROWD_NAVIGATION == 1 && ${MNM_CAMPAIGN_ORDER_ADMISSION:-0} != 1 ]]; 
     yield_default=1
 fi
 export MNM_CROWD_YIELD=${MNM_CROWD_YIELD-$yield_default}
+# Resolve the public combat default against the staged gameplay profile.
+export MNM_COMBAT_APPROACH_PUBLIC_DEFAULT=1
 # Public native sessions use the guarded glyph adapter unless explicitly disabled.
 # Standalone observation/comparison launchers keep their own mode selection.
 export MNM_GLYPH_BACKEND=${MNM_GLYPH_BACKEND-takeover}

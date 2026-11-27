@@ -33662,3 +33662,23 @@ workspace spans split in the v9 diagnostic.
 [Method and results](world-queue-attribution.md#terrain-caller-state-preparation-2026-11-26) ·
 [State comparison](terrain-caller-state-state-check-20261126.json) ·
 [Replay](terrain-caller-state-replay-check-20261126.json)
+
+
+### Automatic combat approaches in normal native play
+
+`NP.combat-public-default` resolves the public native default during
+preparation, worker supervision and original engine launch. The staged
+resident-world, RTS and crowd settings govern eligibility. Explicit combat
+settings and manual slot choices take precedence. The public default skips
+navigation profiling and conflicting command or cadence diagnostics.
+
+The original-engine cases checked five crocodiles through two spread Move
+interruptions, three zombies outside the planner's creature scope, and a
+single attacker. The distinct held-blocker fixture verified one original
+idle-yield Move append, its matching accepted order, the zombie settling
+aside and the crocodile reaching the cleared route point while automatic
+combat was active. Completed-Move hold was enabled specifically for that
+fixture. Performance, broader route support and multiplayer are outside this
+evidence.
+
+[Public default evidence](combat-auto-cohort.md#public-default-validation)

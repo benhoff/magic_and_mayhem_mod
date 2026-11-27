@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from combat_approach_launch import AUTOMATIC, AUTO_ENV, GROUP_ENV, HANDOFF_ENV, SLOT_ENV, authorize, check_mode, selection
+from combat_approach_launch import (AUTOMATIC, AUTO_ENV, GROUP_ENV, HANDOFF_ENV, PUBLIC_DEFAULT_ENV,
+                                    SLOT_ENV, authorize, check_mode, selection, stage, supervise)
 from combat_trace_launch import authorize as authorize_trace
 from coverage_claims import behavior_contract, required_sources, scenario_contract
 from coverage_evidence import write_report
@@ -45,6 +46,24 @@ def controls(out, parent):
                     original_gameplay=False, native_render=True, native_draw=True, campaign_observe=True,
                     combat_trace=True, crowd_navigation=True, crowd_yield=True)
     check_mode(metadata, AUTOMATIC)
+    public = {PUBLIC_DEFAULT_ENV: '1'}
+    require(selection(public, metadata) == AUTOMATIC, 'Eligible public profile did not select automatic Attack')
+    require(selection({}, metadata) is None, 'Private launch inherited the public default')
+    require(selection(dict(public, **{AUTO_ENV: '0'}), metadata) is None, 'Explicit opt-out was ignored')
+    require(selection(dict(public, **{SLOT_ENV: '11'}), metadata) == 11, 'Single slot lost precedence')
+    require(selection(dict(public, **{GROUP_ENV: '9,11'}), metadata) == (9,11), 'Manual group lost precedence')
+    for field,value in (('origin','menu_observation_only'), ('resident_world',False),
+                        ('rts_controls',False), ('crowd_navigation',False),
+                        ('navigation_performance',True)):
+        require(selection(public, dict(metadata, **{field:value})) is None, 'Public default escaped '+field)
+    for flag in ('MNM_ENGINE_CADENCE_TRACE', 'MNM_CAMPAIGN_ORDER_ADMISSION'):
+        require(selection(dict(public, **{flag:'1'}), metadata) is None, 'Public default disrupted '+flag)
+    default_stage = out/'public'
+    default_stage.mkdir()
+    staged = dict(metadata, **stage(default_stage, metadata, selection(public, metadata)))
+    with supervise(default_stage, staged, public):
+        authorize(default_stage, staged, public)
+        require(public[HANDOFF_ENV] == '2', 'Public staging and runner resolved different policies')
     for mode, profile in ((11, metadata), ((9, 11), metadata),
                           (AUTOMATIC, dict(metadata, crowd_navigation=False)),
                           (AUTOMATIC, dict(metadata, navigation_performance=True))):
@@ -81,7 +100,7 @@ def controls(out, parent):
         (out/name).mkdir()
     packet, record = single.retained_snapshot(parent)
     return dict(accepted_batch_fences=True, empty_and_replacement_rosters=True, default_off=True,
-                automatic_yield_admitted=True, unshared_yield_observer_refused=True,
+                automatic_yield_admitted=True, unshared_yield_observer_refused=True, public_default_verified=True,
                 automatic=cohort.channel_checks(out/'auto', automatic=True),
                 manual=cohort.channel_checks(out/'manual'),
                 single=single.check_launch(out/'single', packet), retained_single_input=record)
