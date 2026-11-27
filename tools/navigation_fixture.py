@@ -13,6 +13,9 @@ def load(path):
         if not isinstance(digest,str)or len(digest)!=64 or any(c not in '0123456789abcdef'for c in digest):raise ValueError('Invalid save digest')
     for name,lo,hi in [('group',1,9),('camera_rotations',0,3),('population',2,256),('leg_seconds',1,5)]:
         if type(data.get(name))is not int or not lo<=data[name]<=hi:raise ValueError('Invalid bounded fixture field: '+name)
+    warmup = data.get('warmup_seconds', 1)
+    if type(warmup) is not int or not 1 <= warmup <= 30:
+        raise ValueError('Invalid bounded fixture field: warmup_seconds')
     if type(data.get('focus_group'))is not bool:raise ValueError('Require explicit camera focus policy')
     actors=data.get('actors')
     if not isinstance(actors,list)or not 2<=len(actors)<=32 or any(type(v)is not int or not 0<=v<256 for v in actors)or len(set(actors))!=len(actors):raise ValueError('Invalid fixture cohort')

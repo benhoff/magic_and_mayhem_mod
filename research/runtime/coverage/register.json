@@ -195944,7 +195944,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -196000,7 +196000,8 @@
         "tests/test-navigation-baseline.py",
         "tools/run-native-owned.py",
         "tools/native_output_owner.py",
-        "protocols/include/mnm/rts_identity_v1.h"
+        "protocols/include/mnm/rts_identity_v1.h",
+        "tests/fixtures/navigation-active-route-18.json"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -196076,7 +196077,13 @@
         "CROWD.held-blocker-timing-active-off-repeat-20261126",
         "CROWD.held-blocker-timing-active-on-repeat-20261126",
         "CROWD.held-blocker-timing-temple-20261126",
-        "CROWD.held-blocker-timing-review-20261126"
+        "CROWD.held-blocker-timing-review-20261126",
+        "NAV18.arm-a-20261126",
+        "NAV18.arm-b-20261126",
+        "NAV18.arm-c-20261126",
+        "NAV18.arm-d-20261126",
+        "NAV18.arm-e-20261126",
+        "NAV18.review-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -459053,6 +459060,162 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NAV18.arm-a-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-nineteen-arm-a-20261126.json",
+      "sha256": "93355fd8bbebc3548d0e614a8f7b5265470fd53493fd9a3366459a56df9ad6bd",
+      "sources_pointer": "/sources",
+      "scope": "Private exact 18-creature save, ordinary two-mover temple-floor route and whole-window World timing. The retained report records actual capture, workload and cadence limits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/measurement/advancing_hz",
+          "equals": 18.30882975340529
+        }
+      ]
+    },
+    {
+      "id": "NAV18.arm-b-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-nineteen-arm-b-20261126.json",
+      "sha256": "557ecb6a1f3d0408e969fbd6355db7970705ff9840f815d14ea1d746f8fc640e",
+      "sources_pointer": "/sources",
+      "scope": "Private exact 18-creature save, ordinary two-mover temple-floor route and whole-window World timing. The retained report records actual capture, workload and cadence limits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAV18.arm-c-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-nineteen-arm-c-20261126.json",
+      "sha256": "a5ff4b6440a3f3c0df47739bd5c47386470a31a7897ae21acc0e2691f1490b6b",
+      "sources_pointer": "/sources",
+      "scope": "Private exact 18-creature save, ordinary two-mover temple-floor route and whole-window World timing. The retained report records actual capture, workload and cadence limits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAV18.arm-d-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-nineteen-arm-d-20261126.json",
+      "sha256": "7f481b96dfc3c22a645e4e320145a3115f92b8e8be94ebd68a91cc1566698467",
+      "sources_pointer": "/sources",
+      "scope": "Private exact 18-creature save, ordinary two-mover temple-floor route and whole-window World timing. The retained report records actual capture, workload and cadence limits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/measurement/advancing_hz",
+          "equals": 9.522376689286665
+        }
+      ]
+    },
+    {
+      "id": "NAV18.arm-e-20261126",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-nineteen-arm-e-20261126.json",
+      "sha256": "d9d523d47f0983d48288977a4233556850a08d344de156cc0caefbdf330f65da",
+      "sources_pointer": "/sources",
+      "scope": "Private exact 18-creature save, ordinary two-mover temple-floor route and whole-window World timing. The retained report records actual capture, workload and cadence limits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/measurement/advancing_hz",
+          "equals": 15.964037300967668
+        }
+      ]
+    },
+    {
+      "id": "NAV18.review-20261126",
+      "kind": "static",
+      "record": "research/runtime/navigation-nineteen-review-20261126.json",
+      "sha256": "edaf9dd4ccbba035e24b4184a5dd8a853b270a7f06558833b50f182e97e852ea",
+      "sources_pointer": "/sources",
+      "scope": "Retained-capture analysis of exact admitted temple-floor Moves and paired QPC markers. Separates completed route, 19 updates/s pass, startup refusal, and full matrix status.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/whole_marker_window_used",
+          "equals": true
+        },
+        {
+          "pointer": "/minimum_advancing_hz",
+          "equals": 19
+        },
+        {
+          "pointer": "/warmed_complete_trials",
+          "equals": 2
+        },
+        {
+          "pointer": "/warmed_passing_trials",
+          "equals": 0
+        },
+        {
+          "pointer": "/full_scale_matrix_executed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -497035,6 +497198,28 @@
         "CMOVING.live-20261126",
         "CMOVING.current-live-20261126"
       ]
+    },
+    {
+      "id": "navigation.eighteen-creature-temple-floor-cadence",
+      "level": "live_observation",
+      "scope": "18 sampled living creatures, exact ordinary two-creature Move shuttle, bounded pre-marker warmup and a 19 advancing World updates/s floor. Independent captures preserve both launch refusals and below-floor outcomes. Seven-mover workload, hold-toggle cost and army-scale remain separate.",
+      "behaviors": [
+        "HOST.navigation-performance"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py"
+      ],
+      "evidence": [
+        "NAV18.arm-a-20261126",
+        "NAV18.arm-b-20261126",
+        "NAV18.arm-c-20261126",
+        "NAV18.arm-d-20261126",
+        "NAV18.arm-e-20261126",
+        "NAV18.review-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -498862,8 +499047,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758.json",
-    "sha256": "c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758"
+    "path": "research/runtime/coverage/source-index-21135bd920ac9a902678217943d427c89cf6c04fe9ac2bec934611ecf3afd966.json",
+    "sha256": "21135bd920ac9a902678217943d427c89cf6c04fe9ac2bec934611ecf3afd966"
   },
   "evidence_applicability": [
     {
@@ -498908,7 +499093,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15.json",
-    "sha256": "197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15"
+    "path": "research/runtime/coverage/evidence-dependencies-8f81c84d3f5968eb3d63f630ae8e034c2d4ab4d9e9c97e7886f81d7ea38c6c21.json",
+    "sha256": "8f81c84d3f5968eb3d63f630ae8e034c2d4ab4d9e9c97e7886f81d7ea38c6c21"
   }
 }

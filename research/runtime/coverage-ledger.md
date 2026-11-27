@@ -33806,3 +33806,12 @@ for both crocodiles after the enemy changed position, under the same accepted
 Attack for each creature. Predictive pursuit, broader creature profiles,
 larger groups and performance remain open.
 [Campaign and control evidence](combat-auto-cohort.md#moving-ground-enemies)
+
+### Eighteen-creature cadence benchmark (2026-11-26)
+
+`HOST.navigation-performance` records a calibrated two-mover route on the
+existing 18-creature save, a 20-second pre-marker warmup, and per-arm
+reporting against 19 advancing World updates per second. The initial replay
+admitted eight Moves and averaged 18.31 updates per second. The initial replay admitted all eight Moves. A passing live run must meet the
+route and cadence gates in the same window.
+[Benchmark scope and results](navigation-performance.md#eighteen-creatures-and-two-movers-on-the-temple-floor)
