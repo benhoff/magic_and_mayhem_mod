@@ -34895,3 +34895,47 @@ remain unobserved in the original game.
 [Combined campaign](combat-waiting-position-campaign-combined-witness-20261127.json)
 [Earlier campaign](combat-waiting-position-campaign-retry-witness-20261127.json)
 [Closer-start attempt](combat-waiting-position-campaign-near-20261127.json)
+
+### Scope ordinary Move deadline retries to the accepted order
+
+Each missed slice still increments the diagnostic counter. A second
+consecutive miss on one accepted order abandons that order's native
+continuation. Only the first miss can preserve a pending cache for exact
+comparison on the next tick. Two missed orders without an intervening
+timely accepted, pending or declined reply retire delivery for the session.
+The existing 5 ms deadline and original fallback remain active.
+
+A private worker pause forced two misses while processing one 53-expansion
+Move. A later Move received a fresh native route and reached (78,30,6).
+Two subsequent pauses on distinct orders retired delivery. The game
+reached (74,25,4) through the original pathfinder after retirement.
+The native and sanitized deadline-policy controls passed.
+
+The original-only selection workload profiled at 19.554 World updates/s.
+The resident World queue averaged 17.261 ms over 1,114 samples, including
+5.482 ms from request to acknowledgement. Of 1,113 consecutive intervals,
+388 exceeded 52.63 ms. Those intervals averaged 60.28 ms. Their measured
+queue work averaged 18.23 ms, leaving 42.05 ms outside the queue. The other
+725 averaged 46.26 ms, including 16.75 ms in the queue and 29.51 ms outside.
+The profile does not subdivide the outside-queue span. Retained 53-expansion
+worker replay measured about 0.51–0.55 ms median CPU.
+
+The fresh uninstrumented pair measured 17.845 original and 19.253 native-enabled
+World updates/s. The game copied 3 native routes and recorded
+0 deadlines missed. The paired selection-only qualification remains open.
+[Profile, matched replay and deadline controls](ordinary-cadence-20261127-results.json).
+
+The rebuilt RTS bridge with hostile winner save disabled also passed the
+private deadline controls. Repeated misses on one Move allowed a later
+native route, and misses on separate orders retired automatic delivery.
+The cadence comparison retains its earlier build and source identities.
+[Combined bridge controls](ordinary-cadence-20261127-combined-faults.json).
+
+### Recheck ordinary Move deadline recovery with the V4 waiting-position build
+
+The build that gives V4 attackers a certified one-step waiting position also
+passed the focused live ordinary Move controls. The combined run retained
+native delivery after repeat misses on one order, retired delivery after two
+separate orders missed, and observed original movement after retirement.
+The earlier paired cadence still applies to its measured build.
+[Live deadline controls on the V4 build](ordinary-cadence-20261127-v4-faults.json).
