@@ -1,5 +1,5 @@
 #include "rts-controls-freestanding32.h"
-#include "../runtime/scene/world_packet_equal.h"
+#include "../runtime/scene/world_packet_palette_index.h"
 
 typedef unsigned char Byte;
 typedef unsigned Word;
@@ -8,7 +8,7 @@ typedef int (*Equal)(const Byte*,const Byte*,Word);
 struct Packet { const Byte* body; Word frame, palette, source; };
 enum { PACKETS=2258, SOURCES=4096 };
 static struct Packet packets[PACKETS];
-static Word heads[SOURCES], prior[PACKETS];
+static Word heads[SOURCES], prior[PACKETS], keys[PACKETS];
 static volatile Word observed;
 
 static const Byte* read_packets(Word* size){
@@ -51,23 +51,30 @@ __attribute__((noinline)) static int wide(const Byte* a,const Byte* b,Word n){
 
 /* Use the original packet comparison ordering: the selected palette is
  * compared first, then the canonical frame bytes. Keep exact hit ordinals. */
-static void replay(Equal equal, Word* out){
+static Word replay(Equal equal, Word* out, int indexed){
     memset(heads,0,sizeof(heads));
+    Word candidates=0;
     for(Word i=0;i<PACKETS;++i){
         const struct Packet p=packets[i];
-        Word cursor=heads[p.source];
+        const Word key=indexed?mnm_world_palette_key(p.body+p.frame):0;
+        const Word bucket=indexed?mnm_world_source_bucket(p.source*16,key):p.source;
+        Word cursor=heads[bucket];
         while(cursor){
             const struct Packet q=packets[cursor-1];
-            if(p.frame==q.frame && p.palette==q.palette &&
-               equal(p.body+p.frame,q.body+q.frame,p.palette) && equal(p.body,q.body,p.frame))break;
+            if(q.source==p.source && p.frame==q.frame && p.palette==q.palette && keys[cursor-1]==key){
+                ++candidates;
+                if(equal(p.body+p.frame,q.body+q.frame,p.palette) && equal(p.body,q.body,p.frame))break;
+            }
             cursor=prior[cursor-1];
         }
         if(!cursor){
-            prior[i]=heads[p.source];
-            heads[p.source]=i+1;
+            keys[i]=key;
+            prior[i]=heads[bucket];
+            heads[bucket]=i+1;
         }
         out[i]=cursor;
     }
+    return candidates;
 }
 
 static Byte* guarded(void){
@@ -107,7 +114,7 @@ int main(void){
     load();
     bounds();
     Word slow[PACKETS],fast[PACKETS];
-    replay(scalar,slow);replay(wide,fast);
+    replay(scalar,slow,0);replay(wide,fast,0);
     assert(!memcmp(slow,fast,sizeof(slow)));
     Word duplicates=0;
     for(Word i=0;i<PACKETS;++i)if(slow[i])++duplicates;
@@ -117,8 +124,28 @@ int main(void){
     for(Word group=0;group<8;++group){
         const Equal equal=group&1?wide:scalar;
         const Word start=micros();
-        for(Word i=0;i<48;++i){replay(equal,fast);observed+=fast[i];}
+        for(Word i=0;i<48;++i){replay(equal,fast,0);observed+=fast[i];}
         printf(group&1?"wide %u us\n":"scalar %u us\n",micros()-start);
     }
+#ifdef MNM_PALETTE_INDEX_TEST
+    Byte* const palette=guarded()-512;
+    Byte* const collision=guarded()-512;
+    for(Word i=0;i<512;++i)palette[i]=collision[i]=(Byte)(i*17);
+    const Word key=mnm_world_palette_key(palette);
+    collision[511]^=1;
+    assert(key==mnm_world_palette_key(collision) && !wide(palette,collision,512));
+    collision[384]^=1;
+    assert(key!=mnm_world_palette_key(collision));
+
+    const Word previous=replay(wide,slow,0), indexed=replay(wide,fast,1);
+    assert(indexed<previous && !memcmp(slow,fast,sizeof(slow)));
+    printf("previous candidates %u\n",previous);
+    printf("indexed candidates %u\n",indexed);
+    for(Word group=0;group<8;++group){
+        const Word start=micros();
+        for(Word i=0;i<48;++i){replay(wide,fast,group&1);observed+=fast[i];}
+        printf(group&1?"indexed %u us\n":"previous %u us\n",micros()-start);
+    }
+#endif
     return 0;
 }

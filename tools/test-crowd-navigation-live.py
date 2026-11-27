@@ -185,6 +185,8 @@ def main():
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
     world_control=p.add_mutually_exclusive_group()
     world_control.add_argument('--world-equal-control',action='store_true',help='Interleave both World packet comparators in the sampled fixture')
+    world_control.add_argument('--world-palette-index-control',action='store_true',
+                               help='Interleave the old and palette-keyed World source lookup')
     world_control.add_argument('--world-palette-control',action='store_true',help='Interleave scalar and SSE2 terrain palette packing')
     world_control.add_argument('--world-sprite-control',action='store_true',help='Interleave existing and SSE2 terrain sprite copying')
     world_control.add_argument('--world-state-control',action='store_true',help='Interleave existing and fused terrain caller-state preparation')
@@ -212,6 +214,7 @@ def main():
         p.error('Minimap store comparison requires detailed call stages and a verified route fixture')
     terrain_controls={
         'terrain_equal_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_equal_control),
+        'terrain_palette_index_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_palette_index_control),
         'terrain_palette_control': ('MNM_WORLD_PALETTE_CONTROL',a.world_palette_control),
         'terrain_sprite_control': ('MNM_WORLD_SPRITE_CONTROL',a.world_sprite_control),
         'terrain_state_control': ('MNM_WORLD_STATE_CONTROL',a.world_state_control),
@@ -305,7 +308,8 @@ def main():
         paths.update(('tools/world_queue_probe.py', 'tools/build-scene-observer.py',
                       'runtime/scene/world_queue_probe.h', 'runtime/scene/canvas_producers.c',
                       'runtime/scene/observer.c', 'runtime/scene/world_continuous.c',
-                      'runtime/scene/world_terrain_sprite_copy.h'))
+                      'runtime/scene/world_terrain_sprite_copy.h',
+                      'runtime/scene/world_packet_palette_index.h'))
     if a.pre_animation_profile:
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
                       'runtime/rts-controls/bridge.c','tools/early_update_profile.py',
@@ -436,7 +440,9 @@ def main():
         if a.production_cadence:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
             activation['MNM_CROWD_TRACE_INPUT'] = '0'
-        if terrain_control:activation[terrain_controls[terrain_control][0]]='2' if a.world_validation_cache_control else '1'
+        if terrain_control:
+            alternate = a.world_validation_cache_control or a.world_palette_index_control
+            activation[terrain_controls[terrain_control][0]]='2' if alternate else '1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
                               MNM_CAMPAIGN_PRECISE_CLOCK='1',MNM_WORLD_REPLY_WAKE='1')
@@ -819,7 +825,8 @@ raise SystemExit(owned.main())
                         from world_span_attribution import compare_terrain_equal
                         report[terrain_control]=compare_terrain_equal(decoded,trace,
                             palette=a.world_palette_control,sprite=a.world_sprite_control,
-                            state=a.world_state_control or a.world_validation_cache_control,population=population)
+                            state=a.world_state_control or a.world_validation_cache_control,
+                            palette_index=a.world_palette_index_control,population=population)
             except (OSError,ValueError) as e:
                 report['world_queue_probe_error']=str(e)
                 report['success']=False

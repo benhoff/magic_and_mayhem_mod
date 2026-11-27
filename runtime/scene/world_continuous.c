@@ -100,6 +100,9 @@ static int continuous_next(void) {
   put(slot + 12, continuous_generation_high);
   zero(source_packets, sizeof(source_packets));
   zero(continuous_source_heads, sizeof(continuous_source_heads));
+  // Fix the lookup policy before the first definition enters this slot.
+  continuous_palette_index = !continuous_palette_index_compare ||
+                             !mnm_world_previous_packet_lookup(continuous_generation_low);
   source_packet_count = source_packet_bytes = 0;
   sequence = oracle = oracle_bytes = queue = bypass_completed =
       batch_transfers = raster_preparations = 0;
@@ -176,6 +179,10 @@ static int continuous_init(void) {
   continuous_sprite_sse2=continuous_packet_sse2;
   continuous_terrain_fused=1;
   continuous_terrain_validation_reuse=1;
+  char equal_mode[2], probe_mode[2];
+  continuous_palette_index_compare =
+      GetEnvironmentVariableA("MNM_WORLD_EQUAL_CONTROL",equal_mode,2)==1&&equal_mode[0]=='2'&&
+      GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",probe_mode,2)==1&&probe_mode[0]=='4';
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }

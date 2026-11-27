@@ -15,10 +15,12 @@ from world_queue_probe import decode
 
 ROOT = Path(__file__).resolve().parents[1]
 CAPTURE = 'research/runtime/world-queue-replay-live05-20261125.json'
+PALETTE_CAPTURE = 'research/runtime/terrain-prefix-replay-20261127.json'
 SOURCES = (
     'tools/test-world-packet-equal.py', 'tools/resident_capture.py',
     'tools/world_queue_probe.py', 'tools/inspect-canvas-producers.py',
-    'runtime/scene/world_packet_equal.h', 'tests/world-packet-equal-test.c',
+    'runtime/scene/world_packet_equal.h', 'runtime/scene/world_packet_palette_index.h',
+    'tests/world-packet-equal-test.c',
     'tests/rts-controls-freestanding32.h',
 )
 
@@ -27,9 +29,9 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def materialize(root, out):
+def materialize(root, out, capture=CAPTURE):
     with Reader(root) as evidence:
-        report = evidence.json(CAPTURE)
+        report = evidence.json(capture)
         if not (report['success'] and report['sources_stable'] and report['original_unchanged']):
             raise ValueError('Unqualified original World capture')
         def artifact(name):
@@ -74,6 +76,7 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--report', type=Path, required=True)
     p.add_argument('--muvm', action='store_true')
+    p.add_argument('--palette-index', action='store_true', help='Compare the palette-keyed index on the retained current terrain capture')
     a = p.parse_args()
     out, report = a.output.resolve(), a.report.resolve()
     if (out.exists() or report.exists() or not out.is_relative_to(ROOT/'working')
@@ -83,6 +86,8 @@ def main():
     result = dict(schema=1, success=False, sources={name:sha((ROOT/name).read_bytes()) for name in SOURCES},
         scope='Deterministic i386 scalar and SSE2 comparison of the same canonical terrain packet publication decisions, with unreadable guard pages directly after the compared bytes.',
         commands=[], artifacts={})
+    if a.palette_index:
+        result['scope'] = 'Exact source decisions and indexed lookup cost on the retained terrain capture, including same-key different-byte refusal.'
 
     def run(label, command, cwd=ROOT):
         argv = list(map(str, command))
@@ -93,11 +98,12 @@ def main():
         return r.stdout
 
     try:
-        result['input'] = materialize(a.main_root.resolve(), out)
+        result['input'] = materialize(a.main_root.resolve(), out, PALETTE_CAPTURE if a.palette_index else CAPTURE)
         binary = out/'packet-i386'
         run('build', ['clang','--target=i386-linux-gnu','-O2','-ffreestanding','-fno-builtin',
             '-fno-stack-protector','-fno-pie','-mno-sse','-mno-mmx','-nostdlib','-static','-fuse-ld=lld',
             '-Wl,-e,_start,--image-base=0x10000000','-Wall','-Wextra','-Werror',
+            *(['-DMNM_PALETTE_INDEX_TEST'] if a.palette_index else []),
             ROOT/'tests/world-packet-equal-test.c','-o',binary])
         if a.muvm:
             launcher = out/'guest.sh'
@@ -111,15 +117,33 @@ def main():
         else:
             proof = run('i386',[binary],out)
         lines = proof.decode().splitlines()
-        if len(lines) != 10 or lines[0] != 'matched 2258 terrain packet decisions':
+        if len(lines) != (20 if a.palette_index else 10) or lines[0] != 'matched 2258 terrain packet decisions':
             raise ValueError('Incomplete decision proof')
         result['reused_sources'] = int(lines[1].split()[1])
         samples = dict(scalar=[],wide=[])
-        for index,line in enumerate(lines[2:]):
+        for index,line in enumerate(lines[2:10]):
             arm, value, unit = line.split()
             if arm != ('wide' if index&1 else 'scalar') or unit != 'us' or int(value) == 0:
                 raise ValueError('Invalid benchmark block')
             samples[arm].append(int(value) / 48 / 1000)
+        if a.palette_index:
+            counts = {}
+            for name, line in zip(('previous','indexed'), lines[10:12], strict=True):
+                arm, category, answer = line.split()
+                if (arm, category) != (name, 'candidates'):
+                    raise ValueError('Missing palette index proof')
+                counts[name] = int(answer)
+            result['palette_index_candidates'] = counts
+            if not 0 < counts['indexed'] < counts['previous']:
+                raise ValueError('Palette index did not prune candidates')
+            sampled = dict(previous=[], indexed=[])
+            for i, line in enumerate(lines[12:]):
+                arm, value, unit = line.split()
+                if arm != ('indexed' if i&1 else 'previous') or unit != 'us' or int(value) <= 0:
+                    raise ValueError('Invalid palette index benchmark block')
+                sampled[arm].append(int(value)/48/1000)
+            result['palette_index_replay_ms'] = sampled
+            result['palette_index_collision_guarded'] = True
         result.update(success=True, per_replay_ms=samples, guarded_lengths=258)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         result['error'] = str(error)

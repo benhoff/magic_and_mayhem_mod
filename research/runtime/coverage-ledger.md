@@ -34125,3 +34125,17 @@ Qualification of selection-only and seven-mover routes remains open, along
 with broader passage coverage.
 
 [Default navigation evidence](navigation-performance.md#selection-only-navigation-defaults)
+
+### Palette-keyed World raster lookup (2026-11-27)
+
+`HOST.terrain-palette-source-index` uses four palette words to narrow
+lookup candidates in continuous World publishing. Palette and frame bytes
+still determine equality. In the i386 replay, all 2,258 source choices match
+and candidate byte comparisons fall from 9,537 to 908. The default live first
+World matches the saved baseline's source selections, caller-visible AX and
+clip state, and raster payloads. CPU and software OpenGL replay match across
+480,000 RGB565 words. Both paired runs in the 12-actor saved battle reduce
+mean World queue elapsed by 0.47–0.63 ms. Whole-update counts above 51 ms
+move in opposite directions. The combined candidate rebuilds the same DLL and
+reproduces the timing summaries from the retained raw traces.
+[Implementation and measurements](world-queue-attribution.md#palette-keyed-world-source-publishing-2026-11-27)

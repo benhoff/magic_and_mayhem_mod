@@ -11,6 +11,62 @@
   ],
   "behaviors": [
     {
+      "id": "HOST.terrain-palette-source-index",
+      "kind": "native_policy",
+      "subsystem": "rendering",
+      "title": "Palette-keyed World raster source lookup",
+      "scope": "On the continuous No-CD World route, canonical indexed 512-byte raster palettes supply four sampled words to the local source table bucket and candidate filter. The table checks exact palette/frame bytes, original frame identity, format and size for each hit. Source selection, packet ownership, wire records, draw and descriptor order remain checked. The lookup policy stays fixed for its slot, including source-only prefix resets. The saved-battle diagnostic compares previous and indexed lookup with the same comparator and two elapsed callback probe rates.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_packet_palette_index.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_span_attribution.py"
+      ],
+      "tests": [
+        "tests/world-packet-equal-test.c",
+        "tools/test-world-packet-equal.py",
+        "tests/test-world-span-attribution.py",
+        "tests/test-world-queue-probe.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_packet_equal.h",
+        "runtime/scene/world_raster_batch.c",
+        "tools/world_queue_probe.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/resident_capture.py",
+        "tools/replay-world-queue.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "evidence": [
+        "TPIDX.controls-20261127",
+        "TPIDX.paired-20261127",
+        "TPIDX.repeat-20261127",
+        "TPIDX.default-replay-20261127",
+        "TPIDX.combined-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "One ordinary saved battle and first-World default replay on ARM64 FEX. Wider maps, camera routes and hosts remain open.",
+        "Published span includes source emission, descriptor work and caller-state commit. The i386 replay isolates candidate lookup."
+      ]
+    },
+    {
       "id": "NP.live-ordinary-search-comparison",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -202135,6 +202191,176 @@
     }
   ],
   "evidence": [
+    {
+      "id": "TPIDX.controls-20261127",
+      "kind": "native_integration",
+      "scope": "Exact i386 source selection and lookup benchmark on 2258 retained terrain packets. Includes same sampled key with a differing unsampled palette byte and guard-page comparison controls.",
+      "record": "research/runtime/terrain-palette-index-controls-final-20261127.json",
+      "sha256": "1ee1aea0f97a8c2f06bf00273eb86cfc76215b6f50294861110c6343f3240325",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/input/packet_count",
+          "equals": 2258
+        },
+        {
+          "pointer": "/palette_index_candidates/previous",
+          "equals": 9537
+        },
+        {
+          "pointer": "/palette_index_candidates/indexed",
+          "equals": 908
+        },
+        {
+          "pointer": "/palette_index_collision_guarded",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TPIDX.paired-20261127",
+      "kind": "live_observation",
+      "scope": "First ARM64/FEX saved-battle comparison of the previous and palette-keyed lookups, with two publishing sample rates and paired queue and pre-pacer times.",
+      "record": "research/runtime/terrain-palette-index-paired-20261127.json",
+      "sha256": "dc251b5326069da02c5d3c89430d7996b78976f5b2e631b28bd994c4fedad980",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_palette_index_control/arms/scalar/updates",
+          "equals": 387
+        },
+        {
+          "pointer": "/terrain_palette_index_control/arms/wide/updates",
+          "equals": 387
+        }
+      ]
+    },
+    {
+      "id": "TPIDX.repeat-20261127",
+      "kind": "live_observation",
+      "scope": "Independent repeat of the same-process assignment and route with the same native host and exact scene DLL.",
+      "record": "research/runtime/terrain-palette-index-repeat-20261127.json",
+      "sha256": "051a0ad0ab737f75515cb41ca6810301258f2548d8c82728ff17036f94b7da5e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_palette_index_control/arms/scalar/updates",
+          "equals": 401
+        },
+        {
+          "pointer": "/terrain_palette_index_control/arms/wide/updates",
+          "equals": 401
+        }
+      ]
+    },
+    {
+      "id": "TPIDX.default-replay-20261127",
+      "kind": "live_observation",
+      "scope": "Default-path first original World with normalized source selection, payload and caller-state comparison. CPU and software GL replay agree on the complete RGB565 plane.",
+      "record": "research/runtime/terrain-palette-index-replay-20261127.json",
+      "sha256": "cb8e818509996034d12e7089074d323253cc306a3f77d90c9e2f4b06004a4e96",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_source_decisions",
+          "equals": 2258
+        },
+        {
+          "pointer": "/ordered_packets",
+          "equals": 3732
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/pixels/indexed/words_compared",
+          "equals": 480000
+        }
+      ]
+    },
+    {
+      "id": "TPIDX.combined-20261127",
+      "kind": "native_integration",
+      "scope": "The combined source rebuilds the exact measured scene DLL and reproduces the original raw timing summaries. Intervening Python changes are audited against the unselected production-cadence path.",
+      "record": "research/runtime/terrain-palette-index-combined-20261127.json",
+      "sha256": "621352dc4f37b74a637a95edf67bc635e11fbd790fb5f29e00c49540d7a2d7c3",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/captures/paired/measurements_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/captures/repeat/measurements_unchanged",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "WMOVE.original-search-comparison-20261127",
       "kind": "live_observation",
@@ -473899,6 +474125,25 @@
   ],
   "scenarios": [
     {
+      "id": "rendering.world-palette-index-saved-route",
+      "level": "live_observation",
+      "scope": "Fixed twelve-actor No-CD saved campaign route with two paired lookup runs and a separate default first World.",
+      "behaviors": [
+        "HOST.terrain-palette-source-index"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "TPIDX.paired-20261127",
+        "TPIDX.repeat-20261127",
+        "TPIDX.default-replay-20261127",
+        "TPIDX.combined-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-search-comparison",
       "level": "live_observation",
       "scope": "Private original No-CD Crocodile slot 5 accepted ordinary Moves matched to initialized cached search at return 0x5131b8 with capture of original budget, best cell and route prefix. Native tile and reconstructed search replay of exactly the captured World inputs, with Release and sanitizer agreement.",
@@ -503266,8 +503511,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-62830c08ef5135414ca8959764f1b3eb7e4347a723b87d9b6c1e2159f7ca76c3.json",
-    "sha256": "62830c08ef5135414ca8959764f1b3eb7e4347a723b87d9b6c1e2159f7ca76c3"
+    "path": "research/runtime/coverage/source-index-3534baa2812ce3afa8bb95a272b611dde49f38164ba6ce35e88372e60f944824.json",
+    "sha256": "3534baa2812ce3afa8bb95a272b611dde49f38164ba6ce35e88372e60f944824"
   },
   "evidence_applicability": [
     {
@@ -503312,7 +503557,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7dd85bb2d3973aa051554ff0e5b8dc29cf2d58b74be667f3a6fdbfb8652d964d.json",
-    "sha256": "7dd85bb2d3973aa051554ff0e5b8dc29cf2d58b74be667f3a6fdbfb8652d964d"
+    "path": "research/runtime/coverage/evidence-dependencies-7fa079c88a00578c036617f7edafeddae6b72b371fbd26672d748382a9d0f70f.json",
+    "sha256": "7fa079c88a00578c036617f7edafeddae6b72b371fbd26672d748382a9d0f70f"
   }
 }

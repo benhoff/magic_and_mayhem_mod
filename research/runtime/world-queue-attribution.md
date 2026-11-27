@@ -525,3 +525,66 @@ A separate default-path first-World capture matched 3,123 normalized queue
 rows, all 3,732 ordered raster payloads and the observed caller AX and clip.
 Independent native CPU and software OpenGL replay matched all 480,000
 RGB565 words. [Default-path replay](terrain-prefix-replay-check-20261127.json).
+
+## Palette-keyed World source publishing (2026-11-27)
+
+A continuous indexed raster with a canonical 512-byte palette samples four
+32-bit words at offsets 0, 128, 256 and 384. The key and original frame
+identity select a bucket in the same per-slot source table. Candidate hits
+still compare the complete palette and frame bytes and select the newest
+eligible exact source definition. Other packet shapes use the frame bucket.
+The lookup policy is fixed when the slot enters WRITING and applies
+through any source-only prefixes. Payload ownership follows the checked
+slot return.
+
+The i386 replay checked all 2,258 terrain draws from the retained first
+World. It matched each source choice and reduced exact comparison
+candidates from 9,537 to 908. The guarded-page fixture changes an unsampled
+palette byte and verifies that the resulting key collision still fails
+exact comparison. In 48-replay timing blocks, the median elapsed per
+replay was 0.365 ms with the previous lookup and 0.222 ms with the key.
+[Exact i386 replay and timing](terrain-palette-index-controls-final-20261127.json).
+
+The live comparison uses `--world-palette-index-control` with mode 4.
+It measures frame and palette lookup policy as the sole switch and uses
+the existing exact comparator in both arms. Eight-generation blocks balance
+both arms at each of the two callback sampling rates. The publishing
+interval includes lookup, source definition and raster record emission,
+descriptor hashing and caller-state commit. The call span and pre-pacer
+time are measured separately.
+
+| Same-process comparison | Previous | Palette-keyed |
+| --- | ---: | ---: |
+| First run, complete updates | 387 | 387 |
+| First run, publishing mean, 1/32 sample | 5.33 ms | 5.49 ms |
+| First run, publishing mean, 1/64 sample | 6.53 ms | 5.31 ms |
+| First run, World queue elapsed mean | 20.21 ms | 19.74 ms |
+| First run, pre-pacer elapsed p95 | 68.05 ms | 67.25 ms |
+| First run, full updates over 51 ms | 74 of 387 | 86 of 387 |
+| Repeat, complete updates | 401 | 401 |
+| Repeat, publishing mean, 1/32 sample | 4.51 ms | 3.81 ms |
+| Repeat, publishing mean, 1/64 sample | 4.09 ms | 3.91 ms |
+| Repeat, World queue elapsed mean | 15.22 ms | 14.59 ms |
+| Repeat, pre-pacer elapsed p95 | 52.75 ms | 51.05 ms |
+| Repeat, full updates over 51 ms | 28 of 401 | 22 of 401 |
+
+Both runs used the same 12-actor saved battle, the same host, and the same
+scene DLL. Queue elapsed fell by 0.47–0.63 ms per update. The first run's
+1/32 estimate rose while the other three publishing estimates fell. The
+full-update deadline counts moved in opposite directions.
+[First paired capture](terrain-palette-index-paired-20261127.json)
+· [Paired repeat](terrain-palette-index-repeat-20261127.json).
+
+A separate default startup matched the retained original first World on
+all 2,258 normalized terrain source choices, 3,123 queue rows, and 3,732
+raster arguments and payloads. The ordered walker reproduced original
+AX and clip state with recorded lower-call returns. CPU and software OpenGL
+replay of both captures agreed on all 480,000 RGB565 words.
+[Default-path replay](terrain-palette-index-replay-20261127.json)
+
+The combined candidate rebuilt the exact scene DLL from both live runs
+and reproduced their timing summaries from the retained raw traces.
+The intervening navigation changes affect dedicated production cadence
+and confirmed ground moves. Both measurements used the original arm
+with ordinary clicks and the World route controller.
+[Combined source and retained analysis](terrain-palette-index-combined-20261127.json)

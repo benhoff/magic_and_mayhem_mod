@@ -166,23 +166,34 @@ static void primitive_lifetimes_close(void);
 static void caller_state_close(void);
 void canvas_producers_close(void){PRODUCER_TRACE_SCOPE;sao_close();producer_initial_history_close();primitive_lifetimes_close();copy_order_close();caller_state_close();storage_transitions_close();drawing_update_points_close();continuous_failure(1,(u32)__builtin_return_address(0));publication_close();continuous_cancel();glyph_live_close();if(file){journal_flush();CloseHandle(file);file=0;}stopped=1;}
 static void emit_raw(u32* r,const void* payload,u32 n){if((!file&&!continuous_map)||stopped)return;if(continuous_map){int deferred=continuous_defer(r,payload,n);if(deferred){if(deferred<0)canvas_producers_close();return;}}if(continuous_map && r[2]==MNM_PRODUCER_CHECKPOINT)r[14]=++oracle;if(sequence>=producer_record_budget()||bytes>producer_byte_budget()-96||n>producer_byte_budget()-bytes-96){canvas_producers_close();return;}r[0]=96+n;r[1]=++sequence;r[18]=n;if(!journal_write(r,96)||(n&&!journal_write(payload,n))){continuous_failure(2,r[2]);canvas_producers_close();return;}bytes+=96+n;}
-/* V3 source snapshots live on the private producer heap. No original pointers
- * or destination pixels enter this cache; equality includes every state byte. */
-static struct SourcePacket {u32 sequence,kind,tag,size,hash,original_frame,next;u8* data;} source_packets[MNM_PRODUCER_V4_SOURCES];
+/* Source payloads belong to the private producer heap or the current
+ * WRITING slot. The original frame address is only a local index. */
+static struct SourcePacket {
+ u32 sequence,kind,tag,size,hash,original_frame,next,palette_key;
+ u8* data;
+} source_packets[MNM_PRODUCER_V4_SOURCES];
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
+#include "world_packet_palette_index.h"
 #include "palette_observation.h"
 #include "font_observation.h"
 void canvas_palette_close(void){pal_close();fdc_close();}
 static u32 source_packet_count,source_packet_bytes;
 static u32 continuous_source_heads[1024];
+static int continuous_palette_index,continuous_palette_index_compare;
 static void emit_unlocked(u32* r,const void* payload,u32 n){
  if(!extended_stream()||(r[2]!=8&&r[2]!=9)||!n){emit_raw(r,payload,n);return;}
  const u8* data=payload;u32 hash=2166136261u;u32 original_frame=continuous_map?get((u8*)r+96+n):0;
  if(!continuous_map)for(u32 i=0;i<n;++i)hash=(hash^data[i])*16777619u;
  struct SourcePacket* source=0;
- const u32 bucket=((original_frame>>4)*2654435761u)&1023u;
+ const u32 palette_key=continuous_map&&continuous_palette_index&&r[2]==9&&r[17]==1&&
+     r[20]==512&&n>=512&&r[19]==n-512?mnm_world_palette_key(data+r[19]):0;
+ const u32 bucket=mnm_world_source_bucket(original_frame,palette_key);
  u32 cursor=continuous_map?continuous_source_heads[bucket]:source_packet_count?1:0;
- while(cursor){const u32 i=cursor-1;struct SourcePacket* s=source_packets+i;cursor=continuous_map?s->next:cursor<source_packet_count?cursor+1:0;if(s->kind!=r[2]||s->tag!=r[17]||s->size!=n||(continuous_map?s->original_frame!=original_frame:s->hash!=hash))continue;
+ while(cursor){
+  struct SourcePacket* s=source_packets+cursor-1;
+  cursor=continuous_map?s->next:cursor<source_packet_count?cursor+1:0;
+  if(s->kind!=r[2]||s->tag!=r[17]||s->size!=n)continue;
+  if(continuous_map?(s->original_frame!=original_frame||s->palette_key!=palette_key):s->hash!=hash)continue;
   if(continuous_map){if(continuous_equal(s->data+r[19],data+r[19],r[20])&&continuous_equal(s->data,data,r[19])){source=s;break;}}
   else{u32 j=0;while(j<n&&s->data[j]==data[j])++j;if(j==n){source=s;break;}}}
  if(continuous_map){if(source)hash=source->hash;else hash=mnm_cont_crc32c(data,n);put((u8*)r+96+n,hash);}
@@ -198,7 +209,13 @@ static void emit_unlocked(u32* r,const void* payload,u32 n){
     owned=continuous_payload(n);
     if(!owned){canvas_producers_close();return;}
    }else{copy(owned,data,n);emit_raw(definition,owned,n);}
-   source=source_packets+source_packet_count++;source->sequence=definition[1];source->kind=r[2];source->tag=r[17];source->size=n;source->hash=hash;source->original_frame=original_frame;source->data=owned;source_packet_bytes+=n;if(continuous_map){source->next=continuous_source_heads[bucket];continuous_source_heads[bucket]=source_packet_count;}
+   source=source_packets+source_packet_count++;
+   *source=(struct SourcePacket){definition[1],r[2],r[17],n,hash,original_frame,0,palette_key,owned};
+   source_packet_bytes+=n;
+   if(continuous_map){
+    source->next=continuous_source_heads[bucket];
+    continuous_source_heads[bucket]=source_packet_count;
+   }
   }
  }
  if(!source){emit_raw(r,payload,n);return;} /* Cache exhaustion keeps raw input. */

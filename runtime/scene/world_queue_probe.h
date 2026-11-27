@@ -64,7 +64,7 @@ static int queue_probe_open(void) {
             queue_probe_control=&continuous_terrain_fused;
         else if(state_n==1 && state[0]=='2')
             queue_probe_control=&continuous_terrain_validation_reuse;
-        else return 0;
+        else if(!continuous_palette_index_compare) return 0;
     }
     char name[260];
     u32 i=0;
@@ -231,7 +231,7 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
     if(!queue_probe_mode || high || (regs[9]!=0x4fd4b0 && regs[9]!=0x4fd559))return;
     /* The dense caller-state comparison measures the saved opening. */
     const int early=queue_probe_mode==2 || queue_probe_control==&continuous_terrain_fused ||
-                    queue_probe_control==&continuous_terrain_validation_reuse;
+                    queue_probe_control==&continuous_terrain_validation_reuse||continuous_palette_index_compare;
     if(generation<(early?1u:QUEUE_PROBE_FIRST))return;
     u32 thread=GetCurrentThreadId();
     if(!queue_probe_owner)queue_probe_owner=thread;
@@ -243,16 +243,14 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
         queue_probe_turn->tick=get((void*)0x6c4830);
         queue_probe_turn->sequence=get((void*)(0x6cbb78+0xfd62));
         queue_probe_turn->caller=regs[9];
-        if(queue_probe_control){
-            /* Each eight consecutive generators cover both methods at each
-             * sampling rate. Flip their order to vary engine tick phase. */
-            const u32 scalar=((generation>>2)^(generation>>3)^(generation>>5))&1;
+        if(queue_probe_control||continuous_palette_index_compare){
+            const u32 scalar=mnm_world_previous_packet_lookup(generation);
             if(scalar)queue_probe_turn->flags|=QUEUE_PROBE_SCALAR;
             if(queue_probe_control==&continuous_palette_sse2)queue_probe_turn->flags|=QUEUE_PROBE_PALETTE;
             if(queue_probe_control==&continuous_sprite_sse2)queue_probe_turn->flags|=QUEUE_PROBE_SPRITE;
             if(queue_probe_control==&continuous_terrain_fused || queue_probe_control==&continuous_terrain_validation_reuse)
                 queue_probe_turn->flags|=QUEUE_PROBE_STATE;
-            __atomic_store_n(queue_probe_control,!scalar,__ATOMIC_RELEASE);
+            if(queue_probe_control)__atomic_store_n(queue_probe_control,!scalar,__ATOMIC_RELEASE);
         }
         queue_probe_mark(PROBE_ENTER);
         return;

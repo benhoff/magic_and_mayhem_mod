@@ -170,11 +170,12 @@ def terrain_samples(queue, terrain, group, rate):
     return measurements, (4 * complete + request_clocks + caller_clocks) * empty * multiplier
 
 
-def compare_terrain_equal(nav, queue, *, palette=False, sprite=False, state=False, population=12):
+def compare_terrain_equal(nav, queue, *, palette=False, sprite=False, state=False,
+                          palette_index=False, population=12):
     """Pair each accepted update with its own controlled terrain path."""
-    require(sum((palette,sprite,state)) <= 1, 'Select one terrain control')
+    require(sum((palette,sprite,state,palette_index)) <= 1, 'Select one terrain control')
     control_flag = 64 if state else 32 if sprite else 16 if palette else 0
-    minimum_version = 9 if state else 8 if sprite else 7 if palette else 6
+    minimum_version = 9 if state or palette_index else 8 if sprite else 7 if palette else 6
     require(nav['version']==6 and minimum_version<=queue.version<=9 and nav['frequency']==queue.frequency,
             'Require the matching World comparison wire and clock')
     rows = nav['rows']
@@ -205,7 +206,7 @@ def compare_terrain_equal(nav, queue, *, palette=False, sprite=False, state=Fals
         elapsed_ms = elapsed(a,b,queue.frequency)
         outcomes['scalar' if scalar else 'wide'].append((
             turn, cpu_ms(a,b)-cpu_ms(pacer,returned), cpu_ms(queue_entry,queue_return), elapsed_ms,
-            elapsed(a,pacer,queue.frequency), a[19]))
+            elapsed(a,pacer,queue.frequency), a[19], elapsed(queue_entry,queue_return,queue.frequency)))
     result = {}
     for method in ('scalar','wide'):
         values = outcomes[method]
@@ -220,7 +221,9 @@ def compare_terrain_equal(nav, queue, *, palette=False, sprite=False, state=Fals
             str(rate):terrain_samples(queue,terrain,[t for t,*_ in values if t[0]%4==mod],rate)[0]
             for rate,mod in ((32,1),(64,3))
         }
-        if state:
+        if palette_index:
+            arms['queue_wall_ms']=distribution([v[6] for v in values])
+        if state or palette_index:
             arms['pre_pacer_wall_ms']=distribution([v[4] for v in values])
             arms['over_51ms']=sum(v[3]>51 for v in values)
             arms['population_range']=[min(v[5] for v in values),max(v[5] for v in values)]
