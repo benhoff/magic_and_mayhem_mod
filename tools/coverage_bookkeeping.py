@@ -5,6 +5,7 @@ approve a later tree: recording always recomputes both sides with today's gate.
 """
 from contextlib import contextmanager
 import fcntl
+import gc
 import hashlib
 import importlib.util
 import json
@@ -553,6 +554,17 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
                     - set(audit_report['findings'].get('unavailable_evidence', [])))) if lifecycle else [])
     if keep_backups and shared and backups[-1]['tree'] != checked_tree:
         raise ValueError('Index changed after source retention; review the new candidate')
+    limitations = {
+        key: audit_report['findings'][key]
+        for key in ('retired_evidence', 'unavailable_evidence',
+                    'unavailable_inventories', 'unavailable_applicability')
+        if audit_report['findings'].get(key)
+    } if lifecycle else {}
+    # The staged hook builds its own snapshot. Release the completed review
+    # data before starting that process, keeping only the acceptance inputs.
+    del before, after, audit_report, history, journal
+    del delta, review, additions, local, existing, candidate, result
+    gc.collect()
     measure('git_commit_with_hook', commit_with_hook)
     committed = subprocess.check_output(git + ['rev-parse', 'HEAD'], text=True).strip()
     if (subprocess.check_output(git+['rev-parse','HEAD^{tree}'],text=True).strip()!=checked_tree
@@ -560,8 +572,7 @@ def _finish(workspace, base, reason, validation_reason, message, index_reason=No
             or subprocess.check_output(git+['write-tree'],text=True).strip()!=checked_tree):
         raise ValueError('Committed candidate differs from checked tree/base; preserve and review it')
     accepted = acceptance(workspace.root, committed, checked_tree, head, exported, validation_reason, payloads,
-        limitations={key: audit_report['findings'][key] for key in ('retired_evidence', 'unavailable_evidence',
-            'unavailable_inventories', 'unavailable_applicability') if audit_report['findings'].get(key)}) if lifecycle else None
+        limitations=limitations) if lifecycle else None
     return {'commit': committed, 'checked_tree': checked_tree, 'base': head, 'receipts': exported, 'backups': backups,
             'acceptance': accepted,
             'publication': 'local only; evidence publication is optional'}
