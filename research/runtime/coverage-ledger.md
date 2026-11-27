@@ -34515,3 +34515,40 @@ integrity and mixed-version snapshot controls pass. The rebuilt PE32 scene
 DLL matches the retained descriptor negotiation build byte for byte. The
 performance result covers the host checksum component.
 [Timing and scope](world-reply-wake.md#arm64-world-envelope-checksum).
+
+
+
+
+### V4 recovery of an accepted Attack (2026-11-27)
+
+In the eight-attacker Plains save, slot 5 reproduced the route failure on
+low ground at (64, 28, 1). The V4 adapter preserved the same living target
+and let the original continuation retry at ten-World intervals. The
+original engine returned zero at Worlds 18193, 18203 and 18213. The
+Attack survived each result with phase 1 and cooldown 10. At World
+18223 the next failure used the original reset after three deferrals.
+The fixture supplies a bounded retention and fallback witness for the
+Crocodile. It leaves route reachability and other creature profiles open.
+
+The existing V4 proposal path still requires target sight. Recovery can
+keep an accepted hostile target so the original can search toward its
+last known destination. Pending commands and actor or target lifetime
+changes use the same intent checks as the route adapter. PE32 forwarding,
+branch-register preservation and installer rollback were exercised in
+the i386 controls. [Campaign witness](combat-attack-recovery-witness-20261127.json) ·
+[Assembly and installer controls](combat-attack-recovery-controls-final-20261127.json)
+
+The replay with the updated RTS bridge covered loss of sight throughout
+the retries. At Worlds 18214, 18224 and 18234 the original search reused
+the recorded last known destination (63, 19, 6). The target remained
+alive and the Attack stayed active. The next zero result at World
+18244 used the original reset. The combined i386 dispatcher and installer
+controls also passed. [Current campaign witness](combat-attack-recovery-current-witness-20261127.json) ·
+[Current controls](combat-attack-recovery-current-controls-20261127.json)
+
+The rebuilt host with the ARM64 World checksum optimization reproduced the
+bounded continuation. The accepted Attack survived failed searches at Worlds
+18210, 18220, 18230. The original reset ran at World 18240 after the retry
+budget was exhausted. The i386 forwarding and installer controls passed on
+this combined tree. [Campaign witness](combat-attack-recovery-checksum-witness-20261127.json) ·
+[Combined controls](combat-attack-recovery-checksum-controls-20261127.json)
