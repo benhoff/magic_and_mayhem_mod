@@ -1,5 +1,5 @@
 #include "../compat/legacy/world_snapshot_queue.hpp"
-#include "../protocols/include/mnm/world_continuous_checksum.h"
+#include "../protocols/include/mnm/world_raster_descriptor_crc.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <iostream>
@@ -75,22 +75,57 @@ void compareIngestion(const std::vector<unsigned char>& source,
  malformed.resize(malformed.size() - 1);
  refuses([&]{decodeOwnedWorldSources(malformed, get(request.data(), 6));});
 }
-void benchmarkSourceIndex(const std::vector<unsigned char>& source,
-                          const std::vector<unsigned char>& request) {
+std::vector<unsigned char> compareDescriptorCrc(const std::vector<unsigned char>& source,
+                                                const std::vector<unsigned char>& request) {
+ auto crcRequest = request;
+ put(crcRequest.data(), 2, MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6);
+ const auto decoded = decodeOwnedWorldSources(source, get(request.data(), 6));
+ for (std::size_t offset=64;offset<request.size();offset+=16) {
+  const auto sequence = get(request.data()+offset, 0);
+  const auto& draw = decoded.operations.at(sequence-1);
+  assert(draw.fields[2]==9 && draw.fields[1]==sequence);
+  const auto& payload = draw.bytes();
+  unsigned char canonical[100];
+  for (unsigned i=0;i<24;++i) put(canonical,i,draw.fields[i]);
+  const auto payloadCrc = mnm_cont_crc32c_portable(payload.data(),unsigned(payload.size()));
+  put(canonical,24,payloadCrc);
+  put(crcRequest.data()+offset,3,mnm_cont_crc32c_portable(canonical,sizeof(canonical)));
+ }
+ const auto seal = [](auto& bytes){
+  put(bytes.data(),12,worldBatchHash({bytes.begin()+64,bytes.end()}));
+ };
+ seal(crcRequest);
+ const auto fnv = prepareOwnedRollingHandoff(CanvasProducerStream(decoded),request);
+ const auto crc = prepareOwnedRollingHandoff(CanvasProducerStream(decoded),crcRequest);
+ assert(fnv.checkpointSequence==crc.checkpointSequence && fnv.checkpointOracle==crc.checkpointOracle);
+ assert(encodeRollingQueue(fnv.stream.operations)==encodeRollingQueue(crc.stream.operations));
+ auto corrupt = crcRequest;
+ corrupt.at(64+12)^=1;
+ seal(corrupt);
+ refuses([&]{prepareOwnedRollingHandoff(CanvasProducerStream(decoded),corrupt);});
+ auto relabelled = request;
+ put(relabelled.data(),2,MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6);
+ refuses([&]{prepareOwnedRollingHandoff(CanvasProducerStream(decoded),relabelled);});
+ return crcRequest;
+}
+void benchmarkHandoff(const std::vector<unsigned char>& source,
+                      const std::vector<unsigned char>& request,
+                      const std::vector<unsigned char>* crcRequest = nullptr) {
  std::array<std::vector<double>,2> timings;
  for (unsigned i=0;i<136;++i) {
-  const bool indexed = (i ^ (i >> 1)) & 1;
+  const bool selected = (i ^ (i >> 1)) & 1;
   auto decoded = decodeOwnedWorldSources(source, get(request.data(), 6));
+  const auto& batch = selected && crcRequest ? *crcRequest : request;
   const auto start = Clock::now();
-  const auto handoff = prepareOwnedRollingHandoff(std::move(decoded), request, indexed);
+  const auto handoff = prepareOwnedRollingHandoff(std::move(decoded), batch, crcRequest || selected);
   const auto elapsed = std::chrono::duration<double,std::milli>(Clock::now() - start).count();
   assert(handoff.batch.descriptors.size() == get(request.data(), 14));
-  if (i >= 8) timings[indexed].push_back(elapsed);
+  if (i >= 8) timings[selected].push_back(elapsed);
  }
  for (auto& samples : timings) std::sort(samples.begin(), samples.end());
  std::cout << "{\"samples_per_arm\":" << timings[0].size()
            << ",\"previous_p50_ms\":" << timings[0][timings[0].size()/2]
-           << ",\"indexed_p50_ms\":" << timings[1][timings[1].size()/2] << "}\n";
+           << (crcRequest ? ",\"crc_p50_ms\":" : ",\"indexed_p50_ms\":") << timings[1][timings[1].size()/2] << "}\n";
 }
 struct Peer {
  QFile file;unsigned char* map;std::vector<unsigned char> source,request;unsigned closes=0,oracle=0;
@@ -126,11 +161,40 @@ struct Peer {
 }
 int main(int argc,char** argv){
  QCoreApplication app(argc,argv);
- assert(argc==3 || (argc==4 && std::strcmp(argv[3],"--benchmark-source-index")==0));
+ assert(argc==3 || (argc==4 && (std::strcmp(argv[3],"--benchmark-source-index")==0 ||
+                              std::strcmp(argv[3],"--benchmark-descriptor-crc")==0)));
  auto source=read(argv[1]),request=read(argv[2]);
- if(argc==4){benchmarkSourceIndex(source,request);return 0;}
+ if(argc==4){
+  if(std::strcmp(argv[3],"--benchmark-descriptor-crc")==0){
+   const auto crcRequest=compareDescriptorCrc(source,request);
+   benchmarkHandoff(source,request,&crcRequest);
+  }else benchmarkHandoff(source,request);
+  return 0;
+ }
  QTemporaryDir temp;assert(temp.isValid());
  compareIngestion(source, request);
+ const auto crcRequest = compareDescriptorCrc(source,request);
+ {
+  auto path=temp.filePath("descriptor-crc-control");
+  WorldContinuousChannel::create(path,11,0,true,true);
+  WorldContinuousChannel channel(path);
+  Peer peer(path,source,request);
+  WorldSnapshotQueue q(channel,false,false,WorldSnapshotQueue::AckMode::CompareDescriptorCrc);
+  for(unsigned g=1;g<=16;++g){
+   const bool crc=((g>>2)^(g>>3)^(g>>5))&1;
+   peer.request=crc?crcRequest:request;
+   peer.publish(g);
+   peer.returned(g);
+   OwnedWorldSnapshot snapshot;
+   wait([&]{return q.take(snapshot);});
+   assert(snapshot.generation==g);
+   assert(snapshot.handoff.batch.header[2]==(crc?MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6:5u));
+   q.imported(g);
+  }
+  const auto samples=q.ackTimings();
+  assert(samples.size()==16 && q.stats().imports==16);
+  assert(std::count_if(samples.begin(),samples.end(),[](const auto& t){return t.optimized;})==8);
+ }
  {
   auto path=temp.filePath("owned");WorldContinuousChannel::create(path,0x100000007ULL,0,true,true);WorldContinuousChannel channel(path);assert(channel.snapshot()&&channel.resident());Peer peer(path,source,request);WorldSnapshotQueue q(channel,true,true);
   peer.publish(1);peer.returned(1);wait([&]{return q.stats().returned==1;});peer.publish(2);peer.returned(2);wait([&]{return q.stats().returned==2;});

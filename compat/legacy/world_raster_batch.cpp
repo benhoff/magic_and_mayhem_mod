@@ -4,6 +4,7 @@
 #include "world_raster_batch.hpp"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
 #include "../../protocols/include/mnm/world_raster_batch_v3.h"
+#include "../../protocols/include/mnm/world_raster_descriptor_crc.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -70,7 +71,9 @@ WorldRasterBatch validateWorldRasterBatch(
   for (unsigned i = 0; i < 16; ++i)
     b.header[i] = word(request, i * 4);
   const auto &h = b.header;
-  if (h[2] != (policy == WorldBatchSourcePolicy::canonicalV3 ? 3u : 5u) ||
+  const bool canonical = policy == WorldBatchSourcePolicy::canonicalV3;
+  const bool descriptorCrc = h[2] == MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6;
+  if ((canonical ? h[2] != 3 : h[2] != 5 && !descriptorCrc) ||
       h[3] != 64 || h[4] != ordinal || h[5] != queue || h[6] != sequence ||
       h[7] != canvas || h[8] != width || h[9] != height || h[10] != width ||
       !mnm_world_batch_extent(width, height, h[10]) || h[13] != 1 || !h[14] ||
@@ -90,7 +93,7 @@ WorldRasterBatch validateWorldRasterBatch(
   std::vector<PayloadDigest> indexedHashes(indexed ? sequence : 0);
   std::unordered_map<const std::vector<std::uint8_t> *, std::uint32_t> payloadHashes;
   auto sourceHash = [&](const CanvasProducer &c) {
-    if (policy == WorldBatchSourcePolicy::canonicalV3)
+    if (canonical)
       return worldRasterSourceHash(c);
     const auto *source = &c.bytes();
     const auto compute = [source] {
@@ -115,6 +118,8 @@ WorldRasterBatch validateWorldRasterBatch(
         found = payloadHashes.emplace(source, compute()).first;
       crc = found->second;
     }
+    if (descriptorCrc)
+      return mnm_world_descriptor_crc32c(c.fields.data(), crc);
     std::uint32_t h = 2166136261u;
     for (auto w : c.fields)
       for (unsigned k = 0; k < 4; ++k)
@@ -155,7 +160,7 @@ worldRasterBatchReply(const WorldRasterBatch &b,
     if (b.header[2] != 5)
       hash = ((hash ^ low) * 16777619u ^ high) * 16777619u;
   }
-  if (b.header[2] == 5)
+  if (b.header[2] == 5 || b.header[2] == MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6)
     hash = mnm_cont_crc32c(out.data() + 64, unsigned(out.size() - 64));
   auto h = b.header;
   std::memcpy(h.data(), MNM_WORLD_BATCH_REPLY, 8);

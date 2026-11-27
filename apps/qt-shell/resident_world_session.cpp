@@ -55,9 +55,13 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
     if(independent_){
-        const int ackComparison=qEnvironmentVariableIntValue("MNM_WORLD_ACK_COMPARE");
-        const auto ackMode=ackComparison==2 ? WorldSnapshotQueue::AckMode::CompareSourceChecksums
-            : ackComparison==1 ? WorldSnapshotQueue::AckMode::Compare : WorldSnapshotQueue::AckMode::Normal;
+        using AckMode=WorldSnapshotQueue::AckMode;
+        auto ackMode=AckMode::Normal;
+        switch(qEnvironmentVariableIntValue("MNM_WORLD_ACK_COMPARE")){
+        case 1: ackMode=AckMode::Compare; break;
+        case 2: ackMode=AckMode::CompareSourceChecksums; break;
+        case 3: ackMode=AckMode::CompareDescriptorCrc; break;
+        }
         snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode);
     }
 }

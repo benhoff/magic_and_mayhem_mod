@@ -218,3 +218,54 @@ The resumed-route candidate repeats the checks with the same host.
 The recorded manifest has no ordinary-route worker or budget fixture,
 and the disabled staging path returns the input image byte for byte.
 [Resumed-route combined check](world-ack-source-index-combined-resumed-20261127.json)
+
+## Versioned CRC for World draw descriptors (2026-11-27)
+
+The owned snapshot comparison alternates batch version 5 FNV-1a with
+version 6 CRC-32C. Both cover the canonical 96-byte little-endian draw
+header followed by the existing payload CRC. Each participant checks its
+own bytes. The descriptor table digest, outer transport CRCs, draw order,
+caller AX, return verification and import credits continue to apply. The
+guest adapter writes version 5 in normal play.
+
+The retained replay recovered all 8,580 descriptor hashes across two
+Worlds. The portable and hardware CRCs matched on all inputs. Native queue
+controls verify unchanged ordered operations and 16 completed imports across
+the two versions. The validator refuses a changed CRC even when the enclosing
+table checksum is recomputed, and refuses a V5 request relabelled V6.
+
+| Retained component, median elapsed per World | FNV-1a | CRC-32C |
+| --- | ---: | ---: |
+| ARM64 hash loop | 0.489 ms | 0.033 ms |
+| i386/FEX hash loop | 0.608 ms | 0.307 ms |
+| Native full handoff, first repeat | 1.177 ms | 0.890 ms |
+| Native full handoff, second repeat | 1.665 ms | 1.245 ms |
+| Native full handoff, third repeat | 1.955 ms | 1.049 ms |
+
+The hash loops cover two captured Worlds. The full-handoff runs each compare
+64 rounds per arm on the first World. Both arms use the index-based payload
+checksum lookup. These component timings characterize the retained workload.
+[Native and i386 controls](world-descriptor-crc-controls-final-20261127.json)
+
+One complete same-process comparison on the twelve-actor saved battle joined
+the guest and native clocks by World generation. The host verified every
+accepted return and import before the diagnostic window closed.
+
+| Saved-battle wall time | FNV-1a | CRC-32C |
+| --- | ---: | ---: |
+| Complete updates | 394 | 388 |
+| Mean original walk and callbacks | 7.50 ms | 6.86 ms |
+| Mean native handoff | 2.14 ms | 1.34 ms |
+| Mean request to ACK | 6.17 ms | 5.07 ms |
+| Mean World queue call | 15.39 ms | 13.55 ms |
+| Pre-pacer p95 | 69.30 ms | 59.43 ms |
+| Full updates over 51 ms | 55 of 394 | 39 of 388 |
+
+Median full-update elapsed was 50.00 ms in both arms. The retained data
+qualify one route on ARM64/FEX. The storage guard ended two earlier launches
+before the measured window. The comparison stays opt-in. Use
+`--arm original --world-queue-probe 1 --profile-stages
+--world-ack-compare descriptor-crc` with the World reply route controller.
+[Completed timing comparison](world-descriptor-crc-measured-analysis-20261127.json)
+· [First launch](world-descriptor-crc-paired-20261127.json)
+· [Guarded retry](world-descriptor-crc-confirm-20261127.json).

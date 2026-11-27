@@ -11,6 +11,57 @@
   ],
   "behaviors": [
     {
+      "id": "HOST.world-raster-descriptor-crc",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "title": "Owned World descriptor validation with a versioned CRC-32C experiment",
+      "scope": "Opt-in owned snapshot diagnostics alternate the batch descriptor checksum algorithm by generation. Batch version 6 computes CRC-32C over the canonical little-endian 96-byte draw record and existing payload CRC-32C. The host recomputes the descriptor from its independently validated owned source. Older batch versions retain their digest. The batch table digest, full transport CRCs, caller AX and queue lifetime checks continue to apply.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-reply-wake.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/world_raster_descriptor_crc.h",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_continuous.c",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "tools/build-scene-observer.py"
+      ],
+      "tests": [
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/world-continuous-hash-test.cpp",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "protocols/include/mnm/world_continuous_v5.h",
+        "tools/world_ack_timing.py",
+        "tools/world_queue_probe.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WDCRC.controls-final-20261127",
+        "WDCRC.measured-analysis-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Native benchmark covers two captured Worlds. One complete twelve-actor saved-battle capture on ARM64/FEX. Two older starts stopped under the disk guard.",
+        "The diagnostic is opt-in. Production selection, wider platform timing and other render routes remain open."
+      ]
+    },
+    {
       "id": "NP.live-ordinary-stock-budget",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -202845,6 +202896,70 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WDCRC.controls-final-20261127",
+      "kind": "native_integration",
+      "scope": "Retained canonical byte and existing FNV parity across 8,580 descriptors. Portable and hardware CRC match on native ARM64 and the i386 FEX guest. Native controls verify equivalent snapshot imports and refuse changed CRC and stale version relabelling.",
+      "record": "research/runtime/world-descriptor-crc-controls-final-20261127.json",
+      "sha256": "899a4464ede59b5638f27230a4a83d1ea6bc35d939a51102aef508d4390a76b1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/input/worlds",
+          "equals": 2
+        },
+        {
+          "pointer": "/input/descriptors",
+          "equals": 8580
+        },
+        {
+          "pointer": "/version_6_corruption_refused",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WDCRC.measured-analysis-20261127",
+      "kind": "live_observation",
+      "scope": "Saved No-CD battle interleaves version 5 FNV and version 6 CRC draw descriptor validation in one native host and original process. Timing uses the accepted original-call, ACK and pacing markers.",
+      "record": "research/runtime/world-descriptor-crc-measured-analysis-20261127.json",
+      "sha256": "9528bbc4b29e3173f4349334317ecf93e3d261f9a4dba2ad01a6372fc40ecd2c",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/world_ack_comparison/arms/previous/updates",
+          "equals": 394
+        },
+        {
+          "pointer": "/world_ack_comparison/arms/optimized/updates",
+          "equals": 388
+        }
+      ]
+    },
     {
       "id": "WMOVE.ordinary-stock-budget-20261127",
       "kind": "live_observation",
@@ -476143,6 +476258,22 @@
   ],
   "scenarios": [
     {
+      "id": "rendering.world-descriptor-crc-saved-route",
+      "level": "live_observation",
+      "scope": "Same-process V5 and V6 batch descriptor validation on the bounded original saved route.",
+      "behaviors": [
+        "HOST.world-raster-descriptor-crc"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "WDCRC.measured-analysis-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-stock-budget",
       "level": "live_observation",
       "scope": "Stock shared 53-expansion World budget, unchanged in both private No-CD sessions. One Crocodile in the five-creature selection delivers a complete v2 continuation through the original mode-1 caller after exhausting two shared leftover expansions, then reaches its accepted destination. Original fallback after a full 53-expansion slice, matching original 524 returned bytes and World-tick movement and arrival, and exact Release and sanitized reconstructions of captured slices.",
@@ -505723,8 +505854,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4aec2fabe69f14fc24abb371af57aa5d2298f46c4f2b7ed86532962dd7154ed3.json",
-    "sha256": "4aec2fabe69f14fc24abb371af57aa5d2298f46c4f2b7ed86532962dd7154ed3"
+    "path": "research/runtime/coverage/source-index-34f873923aa26b721e50aec9b62bbb7653ad6825983c6603e94be048fa8781ed.json",
+    "sha256": "34f873923aa26b721e50aec9b62bbb7653ad6825983c6603e94be048fa8781ed"
   },
   "evidence_applicability": [
     {
@@ -505769,7 +505900,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ac57b29645240be942d85b3a5f54bc65919b1c7cbf51f2521ecab18534d4a4ba.json",
-    "sha256": "ac57b29645240be942d85b3a5f54bc65919b1c7cbf51f2521ecab18534d4a4ba"
+    "path": "research/runtime/coverage/evidence-dependencies-019d30c7bea83e8b210fb25954591486e62c503e86ea3118c46023a35a76393b.json",
+    "sha256": "019d30c7bea83e8b210fb25954591486e62c503e86ea3118c46023a35a76393b"
   }
 }

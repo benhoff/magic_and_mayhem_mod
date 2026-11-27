@@ -34350,3 +34350,17 @@ specific to each capture. The v6 trace also decodes through the combined
 tree's v13-compatible decoder. This entry records performance observations
 for the existing policies.
 [Measurement, attribution and optimization order](navigation-performance.md#holds-on-profile-of-an-18-creature-battle-2026-11-27)
+
+### Versioned World descriptor CRC experiment (2026-11-27)
+
+`HOST.world-raster-descriptor-crc` adds an opt-in version 6 draw checksum
+for owned World snapshots. The producer and host checksum the same canonical
+header and payload digest. Exact retained verification covers 8,580
+descriptors, identical normalized ordered operations, mixed-version queue
+imports and changed checksum refusals. Per-World checksum medians fall
+from 0.489 to 0.033 ms on ARM64 and from 0.608 to 0.307 ms on i386/FEX.
+Three native full-handoff component repeats favour the CRC. One completed
+saved battle reduced mean World queue wall time from 15.39 to 13.55 ms,
+mean ACK from 6.17 to 5.07 ms, and pre-pacer p95 from 69.30 to 59.43 ms.
+The storage guard stopped two earlier launches. Broader performance remains
+open and the comparison stays opt-in. [Implementation and controls](world-reply-wake.md#versioned-crc-for-world-draw-descriptors-2026-11-27)

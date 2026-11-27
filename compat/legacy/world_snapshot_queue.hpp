@@ -36,7 +36,7 @@ public:
     std::uint64_t sourceChunks=0,sourceRecords=0;
     std::string error;
   };
-  enum class AckMode { Normal, Compare, CompareSourceChecksums };
+  enum class AckMode { Normal, Compare, CompareSourceChecksums, CompareDescriptorCrc };
   struct AckTiming {
     std::uint64_t generation;
     bool optimized;

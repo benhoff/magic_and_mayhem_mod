@@ -7,6 +7,7 @@ API i32 WIN UnmapViewOfFile(void *);
 static HANDLE continuous_file, continuous_mapping;
 static u32 continuous_prefixes, continuous_source_low=1, continuous_source_high;
 static u32 continuous_snapshot, continuous_nonce_low, continuous_nonce_high;
+static int descriptor_crc_compare;
 API void* WIN GetProcAddress(HANDLE,const char*);
 API u32 WIN GetCurrentThreadId(void);
 typedef int (WIN *ResidentWorldBind)(u32,u32,u32,u32,u32,u32,u32,u32);
@@ -103,6 +104,8 @@ static int continuous_next(void) {
   // Fix the lookup policy before the first definition enters this slot.
   continuous_palette_index = !continuous_palette_index_compare ||
                              !mnm_world_previous_packet_lookup(continuous_generation_low);
+  batch_descriptor_crc = descriptor_crc_compare &&
+                         mnm_world_previous_packet_lookup(continuous_generation_low);
   source_packet_count = source_packet_bytes = 0;
   sequence = oracle = oracle_bytes = queue = bypass_completed =
       batch_transfers = raster_preparations = 0;
@@ -183,6 +186,9 @@ static int continuous_init(void) {
   continuous_palette_index_compare =
       GetEnvironmentVariableA("MNM_WORLD_EQUAL_CONTROL",equal_mode,2)==1&&equal_mode[0]=='2'&&
       GetEnvironmentVariableA("MNM_WORLD_QUEUE_PROBE",probe_mode,2)==1&&probe_mode[0]=='4';
+  char ack_compare[2];
+  descriptor_crc_compare = continuous_snapshot &&
+      GetEnvironmentVariableA("MNM_WORLD_ACK_COMPARE",ack_compare,2)==1 && ack_compare[0]=='3';
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }

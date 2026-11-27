@@ -1,4 +1,5 @@
 #include "world_snapshot_queue.hpp"
+#include "../../protocols/include/mnm/world_raster_descriptor_crc.h"
 #include <chrono>
 #include <algorithm>
 #include <stdexcept>
@@ -110,8 +111,15 @@ void WorldSnapshotQueue::capture(){
    // Cover both paths in each eight-generation block and vary their order.
    const bool selected=((g>>2)^(g>>3)^(g>>5))&1;
    const bool optimized=ackMode_!=AckMode::Compare || selected;
-   const bool indexSourceChecksums=ackMode_==AckMode::Normal ||
-       (ackMode_==AckMode::CompareSourceChecksums && selected);
+   const bool checksumComparison=ackMode_==AckMode::CompareSourceChecksums;
+   const bool descriptorComparison=ackMode_==AckMode::CompareDescriptorCrc;
+   const bool indexSourceChecksums=ackMode_==AckMode::Normal || descriptorComparison ||
+       (checksumComparison && selected);
+   if(descriptorComparison){
+    const auto version=mnm_ack_word(block.request.data(),2);
+    const auto expected=selected?MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6:5u;
+    if(version!=expected)throw std::invalid_argument("World descriptor CRC comparison assignment");
+   }
    auto start=Clock::now();
    auto stream=optimized?decodeOwnedWorldSources(block.source,mnm_ack_word(block.request.data(),6))
                         :decodeCanvasProducers(block.source,false);
