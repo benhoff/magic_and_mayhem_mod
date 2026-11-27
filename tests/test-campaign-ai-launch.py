@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
-                                 authorize_hostile_candidate)
+                                 authorize_hostile_candidate, authorize_hostile_preparation)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -115,6 +115,30 @@ class HostileCandidateLaunch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 authorize_hostile_candidate(root, self.metadata, environment)
             self.assertNotIn(self.active, environment)
+
+
+class HostilePreparationLaunch(unittest.TestCase):
+    def test_independent_activation_and_observation(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_HOSTILE_PREPARATION': '1',
+                       'MNM_HOSTILE_PREPARATION_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_hostile_candidate(root, metadata, environment)
+            authorize_hostile_preparation(root, metadata, environment)
+            self.assertEqual(environment['MNM_HOSTILE_PREPARATION_ACTIVE'], '1')
+            self.assertNotIn('MNM_HOSTILE_CANDIDATE_ACTIVE', environment)
+            result = root / 'hostile-preparation.bin'
+            self.assertEqual(environment['MNM_HOSTILE_PREPARATION_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_hostile_preparation(root, metadata, environment)
+            environment['MNM_HOSTILE_PREPARATION_ACTIVE'] = '1'
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_hostile_preparation(root, metadata, environment)
+            self.assertNotIn('MNM_HOSTILE_PREPARATION_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_PREPARATION_RESULT', environment)
 
 
 if __name__ == '__main__':
