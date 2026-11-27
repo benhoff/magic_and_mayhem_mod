@@ -242,6 +242,7 @@ def main():
         if a.profile or a.profile_stages or a.profile_control or a.profile_stage_window:
             p.error('Production cadence measures gameplay without the navigation profiler')
         a.ai_energy_normal |= a.controls_mode == '1'
+    selection_route = a.ordinary_route_arm and a.controls_mode == 'selection'
     if a.ordinary_route_arm and not a.controller:
         p.error('Ordinary route comparison requires an input controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
@@ -304,7 +305,7 @@ def main():
                       'protocols/include/mnm/ordinary_route_v1.h',
                       'protocols/include/mnm/route_world_window.h',
                       'protocols/include/mnm/world_continuous_checksum.h'))
-    if a.production_cadence:
+    if a.production_cadence or selection_route:
         paths.update(('tools/navigation_production.py', 'tools/navigation-scale-controller.py',
                       'tools/campaign_gameplay.py', 'tools/campaign_input_observation.py',
                       'tools/campaign_input_admission.py', 'runtime/menu/campaign_input_admission_observe.h',
@@ -313,6 +314,7 @@ def main():
                       'runtime/scene/canvas_producers.c', 'runtime/scene/world_continuous.c',
                       'runtime/scene/world_generic_state.h', 'tools/build-scene-observer.py',
                       'tests/fixtures/navigation-performance-policy.json'))
+    if a.production_cadence:
         fixture_source = a.controller_fixture.resolve()
         if a.controller_fixture.is_symlink() or not fixture_source.is_relative_to(ROOT):
             p.error('Production fixture must belong to the owned checkout')
@@ -472,7 +474,7 @@ def main():
                 'ingestion': '1', 'source-index': '2', 'descriptor-crc': '3',
             }[a.world_ack_compare]
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
-        if a.production_cadence:
+        if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
             activation['MNM_CROWD_TRACE_INPUT'] = '0'
         if terrain_control:
@@ -609,8 +611,8 @@ raise SystemExit(owned.main())
                         if kind in('key','key_down','key_up','click','point','ground-move'):
                             keyboard=kind.startswith('key')
                             if kind == 'ground-move':
-                                if not a.production_cadence or session is None:
-                                    raise ValueError('Ground Move requires the active production cadence probe')
+                                if not (a.production_cadence or selection_route) or session is None:
+                                    raise ValueError('Ground Move requires the active input admission probe')
                                 from navigation_production import await_ground, picker_prefix
                                 picker = session/'input-admission.bin'
                                 seen = picker_prefix(picker)

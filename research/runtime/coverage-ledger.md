@@ -34251,6 +34251,32 @@ interruption and reload controls.
 [Native campaign](ordinary-croc-compact-20261127.json) ·
 [Original campaign](ordinary-croc-compact-original-20261127.json).
 
+### Standard selection controls on a second save
+
+The paired Crocodile sequence uses normal mouse selection, the original
+camera focus key, and two original World-return ground picks per Move.
+Both arms confirmed all six clicks with crowd spread, idle yielding,
+completed Move hold and public V4 Attack active. Four orders reached
+matching destinations from matching sampled starting cells. This
+sequence recorded zero hold events. The candidate and original measured
+14.771 and 16.330 advancing updates/s over 844 and 930 updates.
+
+The first eligible capture plus CRC took 9.897 ms against the 5 ms
+handoff deadline. The return leg produced a complete native reply after
+four expansions. Capture, reply wait, and recheck totalled 5.204 ms
+(2.195, 2.390, and 0.619 ms). The game declined the reply, retired native
+delivery for the session after the second miss, and continued with the
+original pathfinder. The candidate copied zero native routes.
+
+The first matched acquisition on the prior World build timed out during
+capture at 6.546 ms. Its retained slope request from (78,30,6) toward
+(85,24,8) uses all 53 expansions in the first slice when replayed offline.
+A live terminal continuation for that route remains open. Default-on
+qualification also still needs matching live delivery above the 19 Hz
+floor and pending-route interruption and reload checks.
+
+[Matched selection-control observations](ordinary-selection-route-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

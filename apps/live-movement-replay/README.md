@@ -202,3 +202,13 @@ missing reply, and a missed five-millisecond deadline use the original
 search. Two consecutive misses retire the worker from gameplay for the
 session. The channel records capture, wait, validation, compute and copy
 counters without writing per-request World or movement logs in this mode.
+
+The second-save selection-controls comparison uses
+`tools/ordinary-selection-controller.py` with
+`tools/test-crowd-navigation-live.py`. Use the exact save and host recorded
+in the matched report, then pass `--controls-mode selection --arm yield
+--hold-completed-move` with `--ordinary-route-arm candidate` or
+`--ordinary-route-arm original`. The private controller checks the
+original picker before each Move and records creature positions and
+World cadence. The report includes the handoff counters for each leg.
+[Matched selection-control observations](../../research/runtime/ordinary-selection-route-20261127.json)

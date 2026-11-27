@@ -132,7 +132,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "WMOVE.ordinary-windowed-route-20261127"
+        "WMOVE.ordinary-windowed-route-20261127",
+        "WMOVE.ordinary-selection-route-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -142,7 +143,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Repeat the completed route and match movement performance in the standard selection-only profile and on another save.",
+        "Repeat the second-save selection fixture after meeting the route deadline and normal campaign cadence floor. The matched acquisition retained original fallback and the observed deadline refusals.",
         "Live reachable continuation after a full 53-expansion initial slice. Qualify the other ordinary caller separately.",
         "Live worker interruption, Stop and reload with pending automatic route state remain qualification inputs."
       ]
@@ -203091,6 +203092,36 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.ordinary-selection-route-20261127",
+      "kind": "live_observation",
+      "scope": "Saved campaign Crocodile selected by normal mouse input and focused by the original camera key. Ordered right clicks require two original World-return ground picks. Compare sampled movement and World cadence with and without automatic ordinary route delivery under selection controls, crowd spread, idle yield, completed Move hold, and the production V4 Attack policy. Timing is a bounded session observation. The older acquisition and offline replay retain their own source identities.",
+      "record": "research/runtime/ordinary-selection-route-20261127.json",
+      "sha256": "eded49c70a5e4946b841166e4f5b9481609e0b27ccfee59aba3a468ed12609f1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/independent_save",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_pointer_moves",
+          "equals": 6
+        },
+        {
+          "pointer": "/qualification_passed",
+          "equals": false
+        }
+      ]
+    },
     {
       "id": "WMOVE.ordinary-windowed-route-20261127",
       "kind": "live_observation",
@@ -476663,6 +476694,21 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-selection-route",
+      "level": "live_observation",
+      "scope": "Saved campaign Crocodile selected by normal mouse input and focused by the original camera key. Ordered right clicks require two original World-return ground picks. Compare sampled movement and World cadence with and without automatic ordinary route delivery under selection controls, crowd spread, idle yield, completed Move hold, and the production V4 Attack policy. Timing is a bounded session observation. The older acquisition and offline replay retain their own source identities.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/ordinary-selection-controller.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-selection-route-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-windowed-route",
       "level": "live_observation",
       "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded.",
@@ -506326,8 +506372,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ec1c4427cea795b222ec0463524e3359b994f291c5c8ac1609add4143a660b20.json",
-    "sha256": "ec1c4427cea795b222ec0463524e3359b994f291c5c8ac1609add4143a660b20"
+    "path": "research/runtime/coverage/source-index-4bc6b7080b00d820fda271a1e65fc18c5717a129e8d1b7c492712b78e1a9e6e3.json",
+    "sha256": "4bc6b7080b00d820fda271a1e65fc18c5717a129e8d1b7c492712b78e1a9e6e3"
   },
   "evidence_applicability": [
     {
@@ -506372,7 +506418,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-403455fbb18ad056af42923916cfe2676105433d4e9771cea6211a59a5bbb4dc.json",
-    "sha256": "403455fbb18ad056af42923916cfe2676105433d4e9771cea6211a59a5bbb4dc"
+    "path": "research/runtime/coverage/evidence-dependencies-b0cf89c59551932fba701645644d7063ecd3f8c85cdf6eb97fd77a4f84d923e7.json",
+    "sha256": "b0cf89c59551932fba701645644d7063ecd3f8c85cdf6eb97fd77a4f84d923e7"
   }
 }
