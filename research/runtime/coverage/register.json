@@ -198198,6 +198198,63 @@
       ]
     },
     {
+      "id": "HOST.world-terrain-sprite-copy",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "title": "Bounded terrain sprite snapshot copy",
+      "scope": "Live indexed terrain callback at No-CD 0x59603e under the existing RS.world-raster-queue-replacement dispatch. Copies the current validated frame bytes into continuous raster scratch with a bounded SSE2 loop, preserving the original copy on unsupported hosts and short spans. The v8 diagnostic interleaves only sprite copy selection.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "implementation": [
+        "runtime/scene/world_terrain_sprite_copy.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_queue_probe.py",
+        "tools/world_span_attribution.py"
+      ],
+      "tests": [
+        "tests/world-terrain-sprite-copy-test.c",
+        "tools/test-world-terrain-sprite-copy.py",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_source_copy.h",
+        "runtime/scene/world_packet_equal.h",
+        "runtime/scene/canvas_producers.S",
+        "tests/rts-controls-freestanding32.h",
+        "tools/build-scene-observer.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "tools/inspect-canvas-producers.py",
+        "tools/resident_capture.py",
+        "apps/world-queue-replay/main.cpp",
+        "apps/world-queue-replay/pixels.cpp"
+      ],
+      "evidence": [
+        "TSC.benchmark-20261126",
+        "TSC.paired-20261126",
+        "TSC.replay-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "CPU and deadline results are specific to the recorded FEX host and saved battle.",
+        "Default-path replay covers the selected opening World, recorded return witnesses and native renderer pixel outputs."
+      ]
+    },
+    {
       "id": "HOST.world-span-breakdown",
       "subsystem": "rendering",
       "kind": "native_policy",
@@ -454408,6 +454465,80 @@
       ]
     },
     {
+      "id": "TSC.benchmark-20261126",
+      "kind": "native_integration",
+      "scope": "Guarded i386 copy and CPU comparison using the retained opening terrain frame identities, bytes and order.",
+      "record": "research/runtime/terrain-sprite-copy-bench-20261126.json",
+      "sha256": "b33a150257f1cca76d68acc7cca25d8113392a4e37452fb28f7ef37dadc72e69",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/guarded_lengths",
+          "equals": 4096
+        }
+      ]
+    },
+    {
+      "id": "TSC.paired-20261126",
+      "kind": "live_observation",
+      "scope": "One saved route with existing and SSE2 sprite copying assigned in balanced Worlds in the same process. CPU outside pacing and elapsed deadline counts.",
+      "record": "research/runtime/terrain-sprite-copy-paired-20261126.json",
+      "sha256": "f721839cc4e6cd75f2a7073f322f60440d39869908e5fb85204e6f1eaa255e74",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "TSC.replay-20261126",
+      "kind": "native_integration",
+      "scope": "Fresh default-path first-World replay checks ordered raster bytes, recorded AX and clip, observed return state and native RGB565 pixels.",
+      "record": "research/runtime/terrain-sprite-copy-replay-check-20261126.json",
+      "sha256": "c6fcd4786a21abdfb6f9a9359de25d2f9eb1893b71663a41d8b7f91f0afc34de",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_queue_state_equal",
+          "equals": true
+        },
+        {
+          "pointer": "/original_caller_ax_and_clip_equal",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WQUEUE.timing-20261125",
       "kind": "live_observation",
       "scope": "One separate coarse saved-route window with six queue timestamps and the v3 accepted-update, queue and pacer markers. Nested traversal callbacks, observer costs and reply polling remain inside the measured components. Lacks a paired probe-off run.",
@@ -494404,6 +494535,26 @@
       ]
     },
     {
+      "id": "rendering.terrain-sprite-copy",
+      "level": "live_observation",
+      "scope": "Same-process saved-route copy comparison and fresh first-World replay with default SSE2 selection.",
+      "behaviors": [
+        "HOST.world-terrain-sprite-copy"
+      ],
+      "tests": [
+        "tests/world-terrain-sprite-copy-test.c",
+        "tools/test-world-terrain-sprite-copy.py",
+        "tests/test-world-queue-probe.py",
+        "tests/test-world-span-attribution.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "TSC.benchmark-20261126",
+        "TSC.paired-20261126",
+        "TSC.replay-20261126"
+      ]
+    },
+    {
       "id": "navigation.same-session-baseline",
       "level": "live_observation",
       "scope": "One process, four original UI reloads of the exact settled twelve-actor fixture, identical alternating route input and off/on/on/off coarse sampling. Strict source/epoch/population/order/footer/quality checks. No actor writes, affinity/power policy change, speedup or navigation-scale validation.",
@@ -496753,8 +496904,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-04014984199fe5525b632261a8eeee6cbba023247a3710a0183caeef33500c8d.json",
-    "sha256": "04014984199fe5525b632261a8eeee6cbba023247a3710a0183caeef33500c8d"
+    "path": "research/runtime/coverage/source-index-1941013958001637031517f1669dd313140dcc75c76aa5e0c7b9e9dfa533e25a.json",
+    "sha256": "1941013958001637031517f1669dd313140dcc75c76aa5e0c7b9e9dfa533e25a"
   },
   "evidence_applicability": [
     {
@@ -496799,7 +496950,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ff4c80d96aa5468a0a964d38f0f0b111d48f71dd00f3734fe6ed2d87b0042f39.json",
-    "sha256": "ff4c80d96aa5468a0a964d38f0f0b111d48f71dd00f3734fe6ed2d87b0042f39"
+    "path": "research/runtime/coverage/evidence-dependencies-6ad145c9a887803c525cf0b2abc6544cf8f56338b3667d65d37085b12616d690.json",
+    "sha256": "6ad145c9a887803c525cf0b2abc6544cf8f56338b3667d65d37085b12616d690"
   }
 }

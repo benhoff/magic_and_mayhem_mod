@@ -33605,3 +33605,16 @@ the crocodile passed. The callback measurement includes all navigation work in
 that call. This diagnostic used the input and gameplay observers and supplies
 no isolated added-cost or army-scale timing claim.
 [Matched timing and crossing analysis](held-blocker-timing-review-20261126.json)
+
+### Terrain sprite snapshot copy (2026-11-26)
+
+The continuous terrain callback selects a bounded SSE2 copy for validated
+sprite spans on capable CPUs. The guarded i386 fixture matches the captured
+terrain sequence and exact byte bounds. The combined saved-battle sample
+measures 21.57 and 19.88 ms
+of CPU outside the pacer, with 199/400 and
+194/404 intervals over 50 ms. The default first-World
+replay matches ordered packets, observed return state and native pixels.
+[Method and scope](world-queue-attribution.md#terrain-sprite-snapshot-copy-2026-11-26) ·
+[Paired timing](terrain-sprite-copy-paired-20261126.json) ·
+[Replay](terrain-sprite-copy-replay-check-20261126.json)

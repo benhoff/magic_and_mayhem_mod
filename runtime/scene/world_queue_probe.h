@@ -30,7 +30,7 @@ static struct QueueProbeCall queue_probe_calls[QUEUE_PROBE_CALLS];
 static u32 queue_probe_sources[65536], queue_probe_ids[65536];
 static u32 queue_probe_wake, queue_probe_mode, queue_probe_count, queue_probe_errors, queue_probe_owner;
 static int* queue_probe_control;
-enum { QUEUE_PROBE_SCALAR = 8, QUEUE_PROBE_PALETTE = 16 };
+enum { QUEUE_PROBE_SCALAR = 8, QUEUE_PROBE_PALETTE = 16, QUEUE_PROBE_SPRITE = 32 };
 static u32 queue_probe_capture, queue_probe_receiver, queue_probe_backing, queue_probe_row_count;
 static u32 queue_probe_call_count, queue_probe_source_count, queue_probe_state[2][17];
 static unsigned long long queue_probe_frequency;
@@ -46,15 +46,19 @@ static int queue_probe_open(void) {
     queue_probe_wake=(queue_probe_mode==1||queue_probe_mode==4) && reply_wake_available();
     if(!queue_probe_mode || !continuous_map || !continuous_resident ||
        !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
-    char equal[2], palette[2];
+    char equal[2], palette[2], sprite[2];
     const u32 equal_n=GetEnvironmentVariableA("MNM_WORLD_EQUAL_CONTROL",equal,sizeof(equal));
     const u32 palette_n=GetEnvironmentVariableA("MNM_WORLD_PALETTE_CONTROL",palette,sizeof(palette));
-    if(equal_n || palette_n){
-        if(queue_probe_mode!=4 || (equal_n && palette_n))return 0;
+    const u32 sprite_n=GetEnvironmentVariableA("MNM_WORLD_SPRITE_CONTROL",sprite,sizeof(sprite));
+    const u32 controls=!!equal_n+!!palette_n+!!sprite_n;
+    if(controls){
+        if(queue_probe_mode!=4 || controls!=1)return 0;
         if(equal_n==1 && equal[0]=='1' && continuous_packet_sse2)
             queue_probe_control=&continuous_packet_sse2;
         else if(palette_n==1 && palette[0]=='1' && continuous_palette_sse2)
             queue_probe_control=&continuous_palette_sse2;
+        else if(sprite_n==1 && sprite[0]=='1' && continuous_sprite_sse2)
+            queue_probe_control=&continuous_sprite_sse2;
         else return 0;
     }
     char name[260];
@@ -223,6 +227,7 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
             const u32 scalar=((generation>>2)^(generation>>3)^(generation>>5))&1;
             if(scalar)queue_probe_turn->flags|=QUEUE_PROBE_SCALAR;
             if(queue_probe_control==&continuous_palette_sse2)queue_probe_turn->flags|=QUEUE_PROBE_PALETTE;
+            if(queue_probe_control==&continuous_sprite_sse2)queue_probe_turn->flags|=QUEUE_PROBE_SPRITE;
             __atomic_store_n(queue_probe_control,!scalar,__ATOMIC_RELEASE);
         }
         queue_probe_mark(PROBE_ENTER);
@@ -306,7 +311,7 @@ static void queue_probe_done(void) {
 }
 void canvas_queue_probe_close(void) {
     if(!queue_probe_file)return;
-    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_mode==4?7:queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
+    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_mode==4?8:queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
         queue_probe_row_count,queue_probe_call_count,queue_probe_errors,
         (u32)queue_probe_frequency,(u32)(queue_probe_frequency>>32),
         queue_probe_completed_capture,!!queue_probe_turn,queue_probe_source_count,

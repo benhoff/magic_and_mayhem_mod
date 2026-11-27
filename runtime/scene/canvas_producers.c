@@ -3,6 +3,7 @@ extern void boundary_trace_world(unsigned,unsigned,unsigned,unsigned,unsigned);
 #include "../shadow/win32_min.h"
 #include "glyph_live.h"
 #include "world_palette_pack.h"
+#include "world_terrain_sprite_copy.h"
 extern void font_trace_glyph(u32,u32,u32,u32,u32,u32);
 #include "../../protocols/include/mnm/canvas_producers_v2.h"
 #include "../../protocols/include/mnm/canvas_producers_v3.h"
@@ -319,7 +320,7 @@ enum { TERRAIN_REQUEST, TERRAIN_REQUEST_END, TERRAIN_EMIT, TERRAIN_DONE,
        TERRAIN_SPRITE, TERRAIN_SPRITE_END, TERRAIN_LOOKUP, TERRAIN_PACK, TERRAIN_PACK_END,
        TERRAIN_MARKS };
 static inline void terrain_probe_mark(struct TerrainProbeSample* sample,u32 mark);
-static int continuous_palette_sse2;
+static int continuous_palette_sse2, continuous_sprite_sse2;
 static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
  u32 r[24]={0};r[22]=f->caller;u32 tag=f->tag;
  if(tag>=46 && tag<=51)return minimap_owned?owned_map_overlay(f):map_points(f);
@@ -432,7 +433,9 @@ static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
   }else out=HeapAlloc(producer_heap(),0,allocation);
   if(!out){fail(7,tag);return 0;}r[0]=total;r[18]=size+r[20];copy(out,r,96);
   terrain_probe_mark(terrain,TERRAIN_SPRITE);
-  copy(out+96,(void*)frame,size);
+  if(f->scratch&&tag==16&&size>=64&&__atomic_load_n(&continuous_sprite_sse2,__ATOMIC_ACQUIRE))
+   mnm_world_terrain_sprite_copy_sse2(out+96,(const u8*)frame,size);
+  else copy(out+96,(void*)frame,size);
   terrain_probe_mark(terrain,TERRAIN_SPRITE_END);
   put(out+96+28,0);if(continuous_map)put(out+total,frame);
   u8* colours=out+96+size;

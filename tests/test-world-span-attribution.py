@@ -127,6 +127,18 @@ class AttributionTests(unittest.TestCase):
                 for phase, ticks in (('sprite_copy', 10), ('palette_lookup', 20), ('palette_pack', 30)):
                     self.assertAlmostEqual(result['request_detail_ms_per_world'][phase], ticks * rate / 1000)
 
+    def test_sprite_control_pairs_only_sprite_updates(self):
+        nav, queue = fixture(version=6, updates=256, controlled=True)
+        turns = tuple((*t[:5], t[5] | 32, *t[6:]) for t in queue.turns)
+        terrain = tuple((140,60,80,10,0,20,30,40,10,10) if t[0]&1 else (0,)*10
+                        for t in turns)
+        queue = replace(queue, version=8, turns=turns, terrain=terrain)
+        arms = compare_terrain_equal(nav, queue, sprite=True)['arms']
+        self.assertEqual(arms['wide']['updates'],128)
+        self.assertIn('sprite_copy',arms['wide']['terrain_by_rate']['32']['request_detail_ms_per_world'])
+        with self.assertRaisesRegex(ValueError, 'Unbalanced terrain control assignment'):
+            compare_terrain_equal(nav, queue, palette=True)
+
     def test_incomplete_copy_and_wrong_clock_refuse(self):
         nav, queue = fixture()
         nav['rows'] = [r for r in nav['rows'] if r[1] != 16]

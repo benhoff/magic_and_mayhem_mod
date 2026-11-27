@@ -396,3 +396,37 @@ update, and CPU outside the pacer averaged 22.83 and
 202/406 and 206/408.
 The [fresh combined replay](terrain-palette-latest-replay-check-20261126.json)
 verifies the same first-World payloads, observed state and native RGB565 digest.
+
+## Terrain sprite snapshot copy (2026-11-26)
+
+The continuous terrain callback at `0x59603e` copies the current frame into
+owned scratch after the existing readable-span check. For spans of at least
+64 bytes, the SSE2 path transfers 64-byte groups, then exact 16-byte groups
+and byte tails. Short spans and hosts without SSE2 use the existing copy.
+
+The [guarded i386 comparison](terrain-sprite-copy-bench-20261126.json) reuses
+341 distinct frames across 2,258 ordered terrain draws. Each replay copies
+5,043,360 frame bytes into scratch. Median guest thread CPU per replay was
+1.119 ms for `rep movsl` and 0.109 ms for SSE2.
+The bounds check covers lengths 0–4095 with an unreadable page after each
+source and destination plus independently unaligned endpoints.
+
+World probe v8 marks the `--world-sprite-control` test and keeps the existing
+sample row sizes. The [one-process saved battle](terrain-sprite-copy-paired-20261126.json)
+selects the method in balanced blocks while both cohorts retain the optimized
+palette packer and packet comparison.
+
+| Measured value | Existing copy | SSE2 |
+| --- | ---: | ---: |
+| Complete accepted updates | 400 | 404 |
+| Sprite-copy elapsed per World, 1/32 sample | 1.78 ms | 0.31 ms |
+| Sprite-copy elapsed per World, 1/64 sample | 1.70 ms | 0.30 ms |
+| World queue CPU per update | 10.15 ms | 8.61 ms |
+| CPU per update outside the pacer | 21.57 ms | 19.88 ms |
+| Accepted updates over 50 ms | 199/400 | 194/404 |
+
+The [fresh default-path replay](terrain-sprite-copy-replay-check-20261126.json)
+matches 3,123 observed queue rows and 3,732
+ordered raster payloads, recorded AX and clip state, and the queue return
+state from the previous selected World. Independent native CPU and
+software GL replay match all 480,000 RGB565 values for both inputs.
