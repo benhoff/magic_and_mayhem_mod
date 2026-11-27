@@ -638,3 +638,28 @@ cancellation after all accepted work returned. Production adoption needs a
 versioned packed lease contract and the supported rendering and shutdown
 controls.
 [Timing, samples, build identities and prototypes](main-surface-unlock-20261127.json).
+
+#### Production packed-mask path
+
+The render bridge negotiates `NativeDrawCpuLeaseBitmapV1` at load time.
+Resident Unlock consumes that bitmap directly, with a fallback to
+expanded masks on older providers. Bulk color-row copies retain the
+existing MASKED_UPDATE payload and order. See the
+[lease contract](native-cpu-lease-coherence.md#packed-dirty-flags-at-unlock).
+
+The production PE32 same-input benchmarks compared the current shared
+planner and row packing with their earlier implementations. Mask
+preparation and scanning fell from 0.485 to 0.288 ms for cleanup and
+0.498 to 0.292 ms for the minimap. Minimap payload packing fell from
+0.113 to 0.034 ms. The tests matched the rectangle order, flags and
+identical payload bytes. The production DLLs also completed a fresh
+saved-battle replay with 1,144 advancing updates in the measurement
+window. The benchmark measures components and the live run exercises
+the production path. Both runs use the isolated ARM64/FEX setup.
+[Production controls and original replay](main-surface-unlock-production-20261127.json).
+The shortened replay on the newer launcher and RTS baseline loaded
+byte-identical production renderer and DirectDraw DLLs and completed
+the original 18-actor window. Both replays used the diagnostic window
+close. [Combined-tree witness](main-surface-unlock-production-combined-20261127.json).
+
+[Current byte-identical rebuild and sanitizer checks](main-surface-unlock-production-current-20261127.json).

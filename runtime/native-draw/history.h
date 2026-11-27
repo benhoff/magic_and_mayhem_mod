@@ -181,7 +181,7 @@ __declspec(dllexport) i32 WIN NativeDrawCpuGuardWorldV2(const void* pixels,u32 b
  * action0 copies one byte flag per tight image byte; action1 clears after FIFO
  * commit; action2 returns bit0=dirty and bit1=incomplete WORD writes. No public
  * pages are opened. Layout and active owner are checked on every operation. */
-__declspec(dllexport) i32 WIN NativeDrawCpuLeaseMaskV1(void* object,const u32* layout,u8* out,u32 bytes,u32 action){
+static i32 ns_cpu_lease_mask(void* object,const u32* layout,u8* out,u32 bytes,u32 action,int packed){
  struct NsLifeGuard lifetime __attribute__((cleanup(ns_life_guard_leave)))=ns_life_guard_enter();
  struct NsState* s=0;
  for(struct NsState* p=ns_owned;p;p=p->next_owned)for(u32 i=0;i<5;++i)if(object==&p->aliases[i])s=p;
@@ -190,9 +190,25 @@ __declspec(dllexport) i32 WIN NativeDrawCpuLeaseMaskV1(void* object,const u32* l
  if(s->dc || s->storage_dc || (s->locked && s->lock_owner!=GetCurrentThreadId()) || s->cpu_guard_world)return NS_BUSY;
  if(layout[0]!=(u32)s->pixels || layout[1]!=s->width || layout[2]!=s->height || layout[3]!=s->pitch)return ND_INVALID;
  if(action){if(out || bytes)return ND_INVALID;if(action==2)return (s->cpu_dirty_count?1:0)|(s->cpu_dirty_partial?2:0);ns_guard_dirty_clear(s);return 1;}
- if(!out || bytes!=s->width*s->height*2 || (u32)out>0xffffffffu-bytes)return ND_INVALID;
+ u32 tight_bytes=s->width*s->height*2;
+ u32 expected=packed?(tight_bytes+7)/8:tight_bytes;
+ if(!out || bytes!=expected || (u32)out>0xffffffffu-bytes)return ND_INVALID;
  for(struct NsState* p=ns_owned;p;p=p->next_owned){u32 at=(u32)out,base=(u32)p->pixels,alias=(u32)p->pixels_alias;
   if((at<base+ns_guard_bytes(p) && base<at+bytes) || (alias && at<alias+ns_guard_bytes(p) && alias<at+bytes))return ND_INVALID;}
- ns_expand_dirty_mask(out,s->cpu_dirty,bytes);
+ if(packed){
+  const u8* source=s->cpu_dirty;
+  if((u32)out<(u32)source+bytes && (u32)source<(u32)out+bytes)return ND_INVALID;
+  __asm__ volatile("cld; rep movsb" : "+D"(out), "+S"(source), "+c"(bytes) : : "memory", "cc");
+ }else ns_expand_dirty_mask(out,s->cpu_dirty,bytes);
  return 1;
+}
+
+__declspec(dllexport) i32 WIN NativeDrawCpuLeaseMaskV1(void* object,const u32* layout,u8* out,u32 bytes,u32 action){
+ return ns_cpu_lease_mask(object,layout,out,bytes,action,0);
+}
+
+/* The packed read returns one bit per tight image byte, low bit first.
+ * Geometry, owner, guards and return values match the V1 expanded read. */
+__declspec(dllexport) i32 WIN NativeDrawCpuLeaseBitmapV1(void* object,const u32* layout,u8* out,u32 bytes){
+ return ns_cpu_lease_mask(object,layout,out,bytes,0,1);
 }

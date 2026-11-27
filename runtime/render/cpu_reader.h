@@ -59,7 +59,7 @@ __declspec(dllexport) i32 WIN RenderRequireCpuHistoryV1(void* object,const void*
  }
  u32 layout[4]={identity[0],identity[1],identity[2],identity[3]};
  if(game_native_cpu_lease_snapshot(object,layout,(u16*)pending.data,pending.length))game_cpu_read_refuse(10,object,0);
- u8* mask=game_cpu_lease_mask(lock,result.length,0);
+ u8* mask=game_cpu_lease_mask(lock,result.length,0,0);
  if(!mask){
   u32 reserved=__atomic_load_n(&lock_capture_reserved,__ATOMIC_RELAXED);
   if(reserved>GAME_SURFACE_LIMIT-game_surface_bytes || result.length>GAME_SURFACE_LIMIT-game_surface_bytes-reserved)game_cpu_read_refuse(17,object,0);
@@ -129,7 +129,7 @@ __declspec(dllexport) i32 WIN RenderRequireCpuHistoryV1(void* object,const void*
   * bytes written by this lease into the native snapshot, then publish those
   * complete WORDs before exposing current pixels to the CPU operation. */
  for(u32 i=0;i<result.length;++i)if(mask[i])result.data[i]=pending.data[i];
- if(!session_resident_unlock(surface,&result,&result,mask) ||
+ if(!session_resident_unlock(surface,&result,&result,(struct CommandDirtyMask){mask,0}) ||
     game_native_cpu_lease_transfer(object,identity,(const u16*)result.data,result.length))game_cpu_read_refuse(14,object,0);
  copy(lock->base.data,result.data,result.length);
  cpu_journal_surface(MNM_CRJ_COMPLETE,object,0,ticket,!family&&!route&&!caller?2:1,fields,identity[0],identity[3],generation,MNM_CRJ_VALIDATED,0,0);

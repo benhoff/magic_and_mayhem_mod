@@ -15,29 +15,66 @@ static int command_dirty_pixel(const unsigned char* a,const unsigned char* b,con
  for(unsigned i=0;i<bytes;++i)if(a[i]!=b[i]||(mask&&mask[i]))return 1;
  return 0;
 }
+/* A packed mask has one bit per image byte. A WORD starts at an even
+ * offset, so its two bits are always in the same bitmap byte. */
+struct CommandDirtyMask {const unsigned char* data;int packed;};
+static unsigned command_dirty_bits2(const unsigned char* mask,unsigned at){
+ return mask[at>>3]&(3u<<(at&7));
+}
+static unsigned command_dirty_bits16(const unsigned char* mask,unsigned at){
+ unsigned index=at>>3,shift=at&7;
+ unsigned bits=(unsigned)mask[index]|(unsigned)mask[index+1]<<8;
+ if(shift)bits|=(unsigned)mask[index+2]<<16;
+ return (bits>>shift)&0xffffu;
+}
+static inline int command_dirty_block(const unsigned char* before,const unsigned char* after,
+ struct CommandDirtyMask mask,unsigned at){
+ if(mask.packed)return !command_clean16(before+at,after+at,0) || command_dirty_bits16(mask.data,at);
+ return !command_clean16(before+at,after+at,mask.data?mask.data+at:0);
+}
+static inline int command_dirty_at(const unsigned char* before,const unsigned char* after,
+ struct CommandDirtyMask mask,unsigned at,unsigned bytes){
+ if(mask.packed)return command_dirty_half(before+at)!=command_dirty_half(after+at) || command_dirty_bits2(mask.data,at);
+ return command_dirty_pixel(before+at,after+at,mask.data?mask.data+at:0,bytes);
+}
+/* The color plane is copied by row. Write the existing one-byte wire flags. */
+static inline void command_dirty_row_flags(unsigned char* out,const unsigned char* before,const unsigned char* after,
+ unsigned offset,unsigned width,struct CommandDirtyMask mask){
+ if(mask.packed){
+  for(unsigned x=0;x<width;++x){
+   unsigned at=offset+x*2;
+   out[x]=command_dirty_half(before+at)!=command_dirty_half(after+at) || command_dirty_bits2(mask.data,at);
+  }
+ }else{
+  for(unsigned x=0;x<width;++x){
+   unsigned at=offset+x*2;
+   out[x]=command_dirty_pixel(before+at,after+at,mask.data?mask.data+at:0,2);
+  }
+ }
+}
 /* An envelope needs only the first and last dirty pixel of each row.
  * Skip clean storage blocks at both edges; never rescan the dirty interior.
  * A nonzero pending-byte mask remains dirty even when values compare equal.
  * All loads stay within this row's requested half-open pixel interval. */
 static int command_dirty_scan(const unsigned char* before,const unsigned char* after,unsigned stride,unsigned bytes,
- const unsigned char* mask,unsigned x0,unsigned y0,unsigned x1,unsigned y1,unsigned region[4]){
+ struct CommandDirtyMask mask,unsigned x0,unsigned y0,unsigned x1,unsigned y1,unsigned region[4]){
  unsigned left=x1,top=y1,right=0,bottom=0,block=bytes==1?16:bytes==2?8:bytes==4?4:0;
  for(unsigned y=y0;y<y1;++y){
   unsigned first=x0,last=x1;
   while(first<last){
    unsigned at=y*stride+first*bytes;
-   if(block && block<=last-first && command_clean16(before+at,after+at,mask?mask+at:0)){first+=block;continue;}
-   if(command_dirty_pixel(before+at,after+at,mask?mask+at:0,bytes))break;
+   if(block && block<=last-first && !command_dirty_block(before,after,mask,at)){first+=block;continue;}
+   if(command_dirty_at(before,after,mask,at,bytes))break;
    ++first;
   }
   if(first==last)continue;
   while(last>first+1){
    if(block && block<=last-first-1){
     unsigned at=y*stride+(last-block)*bytes;
-    if(command_clean16(before+at,after+at,mask?mask+at:0)){last-=block;continue;}
+    if(!command_dirty_block(before,after,mask,at)){last-=block;continue;}
    }
    unsigned at=y*stride+(last-1)*bytes;
-   if(command_dirty_pixel(before+at,after+at,mask?mask+at:0,bytes))break;
+   if(command_dirty_at(before,after,mask,at,bytes))break;
    --last;
   }
   if(first<left)left=first;
@@ -48,11 +85,11 @@ static int command_dirty_scan(const unsigned char* before,const unsigned char* a
  if(!right)return 0;
  region[0]=left;region[1]=top;region[2]=right;region[3]=bottom;return 1;
 }
-static int command_dirty_region_mask(const unsigned char* before,const unsigned char* after,
+static inline int command_dirty_region_mask(const unsigned char* before,const unsigned char* after,
  unsigned width,unsigned height,unsigned bytes,const unsigned char* mask,unsigned region[4]){
- return command_dirty_scan(before,after,width*bytes,bytes,mask,0,0,width,height,region);
+ return command_dirty_scan(before,after,width*bytes,bytes,(struct CommandDirtyMask){mask,0},0,0,width,height,region);
 }
-static int command_dirty_region(const unsigned char* before,const unsigned char* after,
+static inline int command_dirty_region(const unsigned char* before,const unsigned char* after,
  unsigned width,unsigned height,unsigned bytes,unsigned region[4]){
  return command_dirty_region_mask(before,after,width,height,bytes,0,region);
 }
@@ -61,10 +98,10 @@ static int command_dirty_region(const unsigned char* before,const unsigned char*
  * choose it only when pixel bytes plus the 32-byte UPDATE envelope cost less
  * than the single rectangle. Dense input retains one UPDATE. No wire change. */
 #define COMMAND_DIRTY_REGIONS 32u
-static unsigned command_dirty_regions_mask(const unsigned char* before,const unsigned char* after,
-    unsigned width,unsigned height,unsigned bytes,const unsigned char* mask,unsigned regions[COMMAND_DIRTY_REGIONS][4]){
+static unsigned command_dirty_regions_layout(const unsigned char* before,const unsigned char* after,
+    unsigned width,unsigned height,unsigned bytes,struct CommandDirtyMask mask,unsigned regions[COMMAND_DIRTY_REGIONS][4]){
     unsigned whole[4];
-    if(!(mask?command_dirty_region_mask(before,after,width,height,bytes,mask,whole):command_dirty_region(before,after,width,height,bytes,whole)))return 0;
+    if(!command_dirty_scan(before,after,width*bytes,bytes,mask,0,0,width,height,whole))return 0;
     unsigned count=0,cost=0,stride=width*bytes;
     for(unsigned cy=0;cy<8;++cy)for(unsigned cx=0;cx<4;++cx){
         unsigned x0=whole[0]+(whole[2]-whole[0])*cx/4,x1=whole[0]+(whole[2]-whole[0])*(cx+1)/4;
@@ -81,6 +118,10 @@ static unsigned command_dirty_regions_mask(const unsigned char* before,const uns
         return 1;
     }
     return count;
+}
+static inline unsigned command_dirty_regions_mask(const unsigned char* before,const unsigned char* after,
+    unsigned width,unsigned height,unsigned bytes,const unsigned char* mask,unsigned regions[COMMAND_DIRTY_REGIONS][4]){
+    return command_dirty_regions_layout(before,after,width,height,bytes,(struct CommandDirtyMask){mask,0},regions);
 }
 static unsigned command_dirty_regions(const unsigned char* before,const unsigned char* after,
     unsigned width,unsigned height,unsigned bytes,unsigned regions[COMMAND_DIRTY_REGIONS][4]){

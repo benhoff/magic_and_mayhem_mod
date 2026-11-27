@@ -124,3 +124,23 @@ live. Ordinary64-World/FPS acceptance remains false, with no original GPU pixel
 equivalence or full live-replacement promotion. The final current code is the
 joined-shutdown source version; earlier control/acquisition records retain their
 hashes and explicit historical limitations.
+
+### Packed dirty flags at Unlock
+
+`NativeDrawCpuLeaseBitmapV1` copies a private bitmap with one bit per
+tight image byte, least significant bit first. The caller supplies the
+surface interface, the same four-DWORD layout as the existing lease
+mask, an output buffer of `(width × height × 2 + 7) / 8` bytes, and its
+size. Return 1 means a copied bitmap, 0 means no bitmap storage, and a
+negative result rejects the read. The copy holds the same lifetime guard
+and enforces the same layout, owner and World handoff checks as the
+expanded read. The output cannot overlap surface storage or the bitmap.
+
+The render bridge looks up this optional export for resident and
+GPU-history Unlocks. Providers that expose only the expanded V1 mask
+continue to work. For an RGB565 pixel, either of its two bits marks a
+pending write, including writes of equal values. The bridge keeps the
+existing ordered dirty rectangles and masked UPDATE format and bulk
+copies each color row. Dirty state clears after the existing FIFO
+publication succeeds. Partial-WORD restoration continues to merge the
+expanded per-byte flags before making public pixels readable.

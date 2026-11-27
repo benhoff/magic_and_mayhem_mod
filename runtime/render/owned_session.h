@@ -153,6 +153,7 @@ static i32 (WIN *game_native_cpu_snapshot)(void*,u32*,u8*,u32);
 static i32 (WIN *game_native_cpu_lease_snapshot)(void*,const u32*,u16*,u32);
 static i32 (WIN *game_native_cpu_lease_transfer)(void*,u32*,const u16*,u32);
 static i32 (WIN *game_native_cpu_lease_mask)(void*,const u32*,u8*,u32,u32);
+static i32 (WIN *game_native_cpu_lease_bitmap)(void*,const u32*,u8*,u32);
 __declspec(dllexport) i32 WIN RenderRequireCpuHistoryV1(void*,const void*,u32,u32,u32);
 #include "../native-draw/initial_history.h"
 /* Called exactly at successful CreateSurface return, before the fresh result
@@ -652,12 +653,12 @@ static int session_unlock_region(struct SessionSurface* s,const struct Snapshot*
     return ok;
 }
 
-static int session_resident_unlock(struct SessionSurface* surface,const struct Snapshot* before,const struct Snapshot* after,const u8* dirty){
+static int session_resident_unlock(struct SessionSurface* surface,const struct Snapshot* before,const struct Snapshot* after,struct CommandDirtyMask dirty){
     if(!before->data || before->width!=after->width || before->height!=after->height ||
        before->length!=after->length || before->bits!=16 || after->bits!=16){game_session_gap(4);return 0;}
     u32 regions[COMMAND_DIRTY_REGIONS][4];
     game_copy_stage(40);
-    u32 count=command_dirty_regions_mask(before->data,after->data,after->width,after->height,2,dirty,regions);
+    u32 count=command_dirty_regions_layout(before->data,after->data,after->width,after->height,2,dirty,regions);
     game_copy_stage(41);
     for(u32 i=0;i<count;++i){u32 width=regions[i][2]-regions[i][0],height=regions[i][3]-regions[i][1];
         /* Bound record/scratch bytes even for a dense full-canvas UI write. */
@@ -669,8 +670,11 @@ static int session_resident_unlock(struct SessionSurface* surface,const struct S
             __atomic_add_fetch(&lock_capture_reserved,length,__ATOMIC_RELAXED);
             u32 fields[5]={surface->id,regions[i][0],regions[i][1]+row,width,rows};
             game_copy_stage(42);
-            for(u32 y=0;y<rows;++y)for(u32 x=0;x<width;++x){u32 at=(fields[2]+y)*after->width+fields[1]+x,p=y*width+x;
-                copy(packed+p*2,after->data+at*2,2);packed[pixels*2+p]=!same(before->data+at*2,after->data+at*2,2) || (dirty && (dirty[at*2] || dirty[at*2+1]));}
+            for(u32 y=0;y<rows;++y){
+                u32 offset=((fields[2]+y)*after->width+fields[1])*2;
+                copy(packed+y*width*2,after->data+offset,width*2);
+                command_dirty_row_flags(packed+pixels*2+y*width,before->data,after->data,offset,width,dirty);
+            }
             game_copy_stage(43);
             int ok=session_record(MNM_RENDER_STREAM_V4_OPERATION_MASKED_UPDATE,fields,20,packed,length);
             capture_storage_release(packed,length);__atomic_sub_fetch(&lock_capture_reserved,length,__ATOMIC_RELAXED);if(!ok)return 0;
@@ -686,14 +690,20 @@ static i32 game_cpu_lease_dirty(const struct GameLock* lock,u8* out,u32 action){
  if(!game_native_cpu_lease_mask)return 0;u32 layout[4];game_cpu_lease_layout(lock,layout);
  return game_native_cpu_lease_mask(lock->object,layout,out,out?layout[1]*layout[2]*2:0,action);
 }
-static u8* game_cpu_lease_mask(const struct GameLock* lock,u32 bytes,u32 extra){
+static u8* game_cpu_lease_mask(const struct GameLock* lock,u32 bytes,u32 extra,int packed){
  i32 flags=game_cpu_lease_dirty(lock,0,2);if(flags<0)game_cpu_read_refuse(16,lock->object,(u32)flags);
  if(!flags)return 0;
  u32 reserved=__atomic_load_n(&lock_capture_reserved,__ATOMIC_RELAXED);
  if(reserved>GAME_SURFACE_LIMIT-game_surface_bytes || extra>GAME_SURFACE_LIMIT-game_surface_bytes-reserved || bytes>GAME_SURFACE_LIMIT-game_surface_bytes-reserved-extra)game_cpu_read_refuse(17,lock->object,bytes);
  u8* mask=game_buffer_allocate_extra(0,bytes,extra);if(!mask)game_cpu_read_refuse(18,lock->object,bytes);
  __atomic_add_fetch(&lock_capture_reserved,bytes,__ATOMIC_RELAXED);
- if(game_cpu_lease_dirty(lock,mask,0)!=1)game_cpu_read_refuse(19,lock->object,0);return mask;
+ i32 copied;
+ if(packed){
+  u32 layout[4];game_cpu_lease_layout(lock,layout);
+  copied=game_native_cpu_lease_bitmap(lock->object,layout,mask,bytes);
+ }else copied=game_cpu_lease_dirty(lock,mask,0);
+ if(copied!=1)game_cpu_read_refuse(19,lock->object,0);
+ return mask;
 }
 static void game_session_unlock(struct GameLock* lock,const struct Snapshot* after,u32 primary){
     if(!game_session_enabled)return;
@@ -708,9 +718,12 @@ static void game_session_unlock(struct GameLock* lock,const struct Snapshot* aft
     }
     s=session_surface(lock->object,lock->rectangle?&lock->base:after,0);if(!s)return;
     if(lock->resident || lock->gpu_history){
-        u8* mask=game_cpu_lease_mask(lock,after->length,after->length);
-        int ok=existing && session_resident_unlock(s,&lock->base,after,mask);
-        if(mask){capture_storage_release(mask,after->length);__atomic_sub_fetch(&lock_capture_reserved,after->length,__ATOMIC_RELAXED);}
+        int packed=game_native_cpu_lease_bitmap!=0;
+        u32 mask_bytes=packed?(after->length+7)/8:after->length;
+        u8* mask=game_cpu_lease_mask(lock,mask_bytes,after->length,packed);
+        struct CommandDirtyMask dirty={mask,packed && mask!=0};
+        int ok=existing && session_resident_unlock(s,&lock->base,after,dirty);
+        if(mask)game_reserved_buffer_free(mask,mask_bytes);
         if(!ok)return;
         if(game_cpu_lease_dirty(lock,0,1)<0)game_cpu_read_refuse(20,lock->object,0);
         goto present;

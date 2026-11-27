@@ -47,6 +47,27 @@ static void masked_unaligned_check(void){
    unsigned found=command_dirty_region_mask(before,after,width,height,bytes,mask,actual);
    check(found==(expected[2]!=0));if(found)check(!memcmp(actual,expected,sizeof(actual)));
    unsigned count=command_dirty_regions_mask(before,after,width,height,bytes,mask,regions);check((count!=0)==found&&count<=32);
+   if(bytes==2){
+    unsigned length_bytes=(length+7)/8;
+    unsigned char* bitmap=calloc(length_bytes+align,1);check(bitmap!=0);
+    unsigned char* packed=bitmap+align;
+    for(unsigned i=0;i<length;++i)if(mask[i])packed[i>>3]|=1u<<(i&7);
+    unsigned packed_regions[COMMAND_DIRTY_REGIONS][4];
+    struct CommandDirtyMask dirty={packed,1};
+    unsigned packed_count=command_dirty_regions_layout(before,after,width,height,bytes,dirty,packed_regions);
+    check(packed_count==count && !memcmp(packed_regions,regions,count*sizeof(regions[0])));
+    for(unsigned y=0;y<height;++y){
+     unsigned char flags[41],expanded_flags[41];
+     command_dirty_row_flags(flags,before,after,y*width*2,width,dirty);
+     command_dirty_row_flags(expanded_flags,before,after,y*width*2,width,(struct CommandDirtyMask){mask,0});
+     check(!memcmp(flags,expanded_flags,width));
+     for(unsigned x=0;x<width;++x){
+      unsigned at=(y*width+x)*2;
+      check(flags[x]==(before[at]!=after[at] || before[at+1]!=after[at+1] || mask[at] || mask[at+1]));
+     }
+    }
+    free(bitmap);
+   }
    for(unsigned i=0;i<length;++i)if(before[i]!=after[i]||mask[i]){
     unsigned x=(i/bytes)%width,y=i/(width*bytes),covered=0;
     for(unsigned j=0;j<count;++j){covered+=x>=regions[j][0]&&x<regions[j][2]&&y>=regions[j][1]&&y<regions[j][3];}

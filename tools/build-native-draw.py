@@ -78,6 +78,7 @@ def build(output, declared=None):
                'NativeDrawCpuReaderV1': ('NativeDrawCpuReaderV1', 4),
                'NativeDrawCpuSnapshotV1': ('NativeDrawCpuSnapshotV1', 16),
                'NativeDrawCpuLeaseMaskV1': ('NativeDrawCpuLeaseMaskV1', 20),
+               'NativeDrawCpuLeaseBitmapV1': ('NativeDrawCpuLeaseBitmapV1', 16),
                'NativeDrawCpuLeaseSnapshotV1': ('NativeDrawCpuLeaseSnapshotV1', 16),
                'NativeDrawCpuGuardWorldV1': ('NativeDrawCpuGuardWorldV1', 4),
                'NativeDrawCpuGuardWorldV2': ('NativeDrawCpuGuardWorldV2', 8),

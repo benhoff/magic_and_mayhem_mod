@@ -34643,3 +34643,18 @@ The saved battle with a hostile Griffin ran eight native completions over
 340 advancing World updates and shut down normally. That replay covers a
 single saved battle and the candidate call boundary.
 [Scope, launch and comparison](hostile-candidate-pe32.md).
+
+### Production packed CPU lease at Unlock (2026-11-27)
+
+`NR.owned-session-unlock-packed` now negotiates
+`NativeDrawCpuLeaseBitmapV1` for resident RGB565 Unlock and retains the
+expanded mask path for older providers and partial-WORD materialization.
+`NP.protected-cpu-lease-storage` retains the same layout, owner, history
+and World guard checks. The packed path keeps the existing ordered
+rectangles and MASKED_UPDATE format and bulk copies color rows.
+Current native, sanitizer and PE32 controls checked exact regions,
+same-value dirty flags, payload bytes and protected backing. The
+production DLLs completed the 18-creature saved-battle trace. Broader
+rendering, normal Mini Quit and whole-frame timing remain outside the
+recorded validation.
+[Production evidence](navigation-performance.md#production-packed-mask-path).

@@ -762,6 +762,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved){
         game_native_cpu_snapshot=(i32 (WIN *)(void*,u32*,u8*,u32))GetProcAddress(native_draw,"NativeDrawCpuSnapshotV1");
         game_native_cpu_lease_snapshot=(i32 (WIN *)(void*,const u32*,u16*,u32))GetProcAddress(native_draw,"NativeDrawCpuLeaseSnapshotV1");
         game_native_cpu_lease_transfer=(i32 (WIN *)(void*,u32*,const u16*,u32))GetProcAddress(native_draw,"NativeDrawCpuLeaseTransferV1");
+        game_native_cpu_lease_bitmap=(i32 (WIN *)(void*,const u32*,u8*,u32))GetProcAddress(native_draw,"NativeDrawCpuLeaseBitmapV1");
         game_native_cpu_lease_mask=(i32 (WIN *)(void*,const u32*,u8*,u32,u32))GetProcAddress(native_draw,"NativeDrawCpuLeaseMaskV1");
     }
     input_init();media_init();command_channel_init();

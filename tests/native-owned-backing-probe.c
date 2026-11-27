@@ -69,6 +69,13 @@ void start(void){
  require(observed[0]==0x1234&&observed[1]==0xabcd&&observed[2]==0x5678,239);
  require(mask(surface,layout,dirty_flags,sizeof(dirty_flags),0)==1,240);
  for(u32 i=0;i<234;++i)require(dirty_flags[i]==(i<6),241);
+ i32(WIN* bitmap)(void*,const u32*,u8*,u32)=GetProcAddress(module,"NativeDrawCpuLeaseBitmapV1");
+ u8 packed[32];packed[0]=0xa5;packed[31]=0x5a;
+ require(bitmap && bitmap(surface,layout,packed+1,29)<0,161);
+ require(bitmap(surface,layout,(u8*)pixels,30)<0,162);
+ require(bitmap(surface,layout,packed+1,30)==1 && packed[0]==0xa5 && packed[31]==0x5a,163);
+ for(u32 i=0;i<234;++i)require(((packed[1+(i>>3)]>>(i&7))&1)==dirty_flags[i],164);
+ require(mask(surface,layout,0,0,2)==1,165);
  require(VirtualQuery((void*)pixels,memory,28)==28&&memory[5]==1,242);
  require(direct_store((u8*)pixels+memory[3]-1,1,2)<0&&direct_store((void*)pixels,1,3)<0,243);
  foreign_target=(void*)pixels;HANDLE thread=CreateThread(0,0,foreign_store,0,0,0);require(thread&&WaitForSingleObject(thread,2000)==0&&CloseHandle(thread)&&foreign_result==(i32)0x887601aeu,244);
@@ -123,6 +130,7 @@ void start(void){
  require(VirtualQuery((void*)pixels,memory,28)==28 && memory[5]==4,259);
  require(!history((void*)pixels,1,9,0,17,34),245);
  i32(WIN* world)(const void*,u32)=GetProcAddress(module,"NativeDrawCpuGuardWorldV2");require(world&&world((void*)pixels,1)==1,246);
+ require(bitmap(surface,layout,packed+1,30)<0,166);
  require(direct_store((void*)pixels,1,2)==(i32)0x887601aeu&&world((void*)pixels,0)==0,247);
  require(!history((void*)pixels,1,10,0,17,34),248);
  require(!((i32(WIN*)(void*,void*))table(surface)[32])(surface,(void*)pixels),184);
