@@ -203275,6 +203275,50 @@
         "Candidate enumeration, regional probing, yields, feature prefix, inference and task installation remain original.",
         "The single saved Griffin battle records eight native completions. Broader campaign coverage, paired live equivalence and performance remain open."
       ]
+    },
+    {
+      "id": "AI.live-hostile-preparation",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded PE32 hostile task preparation",
+      "scope": "Opt-in No-CD campaign preparation vtable slot 0x5c596c for kind 6 (original 0x431be0, AI.owner-task6-admission). Count mode and a living hostile singleton source. PE32 clears eligibility, applies the ordered original predicates, requests the original memory group cache and publishes cursor, wizard flag, fresh-candidate state and wrapped preparation deadline. Unadmitted hook calls forward before changing evaluator state.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-preparation-pe32.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tests/hostile-preparation-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIHP.isolated-preparation",
+        "AIHP.griffin-preparation-live"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Original grouping and regional probing remain separate routines.",
+        "Broader campaign equivalence and speed impact remain pending."
+      ]
     }
   ],
   "evidence": [
@@ -467296,6 +467340,98 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIHP.isolated-preparation",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-preparation-pe32-compare.json",
+      "sha256": "98979fbec74016c02585cce0efdf9f8550bbafcf7324eb2946a595fb9cd6bf8b",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned i386 kind 6 vtable comparison with supplied special-cell, distress and group services. Full packed state, iterator writes, callback order and deadline wrap across 4096 inputs.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/prepared",
+          "equals": 12
+        },
+        {
+          "pointer": "/comparison/rejected",
+          "equals": 2036
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 2048
+        }
+      ]
+    },
+    {
+      "id": "AIHP.griffin-preparation-live",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-preparation-pe32-live.json",
+      "sha256": "a4dc17ffdb4ce907c2689e551ec876b4a5f52e50950b8cf85cb9509840da5bdb",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Current No-CD saved battle with a living hostile Griffin present. Both preparation and candidate completion hooks activate with full RTS controls. Observe eight successful preparations, eight candidate completions, 401 advancing World updates and normal shutdown.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_preparation/rejected",
+          "equals": 439
+        },
+        {
+          "pointer": "/hostile_preparation/forwarded",
+          "equals": 458
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 401
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506116,6 +506252,21 @@
       "evidence": [
         "WMOVE.ordinary-route-latency-hostile-20261127"
       ]
+    },
+    {
+      "id": "ai.hostile-preparation-griffin",
+      "scope": "Private No-CD saved battle with a living hostile Griffin. Load via ordinary menu input, require successful native hostile task preparation and at least 100 advancing World updates with normal shutdown.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-preparation"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHP.griffin-preparation-live"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -507943,8 +508094,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9e9da6be056760e7e52eb7d390da7f103f49f9ac061512b6bcb5f0e070140f58.json",
-    "sha256": "9e9da6be056760e7e52eb7d390da7f103f49f9ac061512b6bcb5f0e070140f58"
+    "path": "research/runtime/coverage/source-index-c94f5d7d3b5b887af04aa55b59b1c1bf221685eb6e719df989e78017e9d5584b.json",
+    "sha256": "c94f5d7d3b5b887af04aa55b59b1c1bf221685eb6e719df989e78017e9d5584b"
   },
   "evidence_applicability": [
     {
@@ -507989,7 +508140,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-50892ea2dc187583a72ecd0aae1ff9b018d70de9080d0d1377a54795bdbaa3ad.json",
-    "sha256": "50892ea2dc187583a72ecd0aae1ff9b018d70de9080d0d1377a54795bdbaa3ad"
+    "path": "research/runtime/coverage/evidence-dependencies-0debdcacaa2f1c09984110dd373dd53b186d316634aa878bea4e11f68aca3b75.json",
+    "sha256": "0debdcacaa2f1c09984110dd373dd53b186d316634aa878bea4e11f68aca3b75"
   }
 }

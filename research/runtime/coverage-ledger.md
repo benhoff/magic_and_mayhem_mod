@@ -34658,3 +34658,17 @@ production DLLs completed the 18-creature saved-battle trace. Broader
 rendering, normal Mini Quit and whole-frame timing remain outside the
 recorded validation.
 [Production evidence](navigation-performance.md#production-packed-mask-path).
+
+### Opt-in PE32 hostile task preparation
+
+`AI.live-hostile-preparation` replaces the guarded kind 6 preparation slot at
+`0x5c596c` for count-mode living hostile singleton sources. The compiled
+callback makes the admission decision and publishes the preparation state and
+deadline using the original actor, source traversal and memory-group services.
+
+The i386 comparison matches the original evaluator and traversal state and
+callback order on 4,096 fixtures, including accepted, rejected and forwarded
+calls. [Scope and comparison](hostile-preparation-pe32.md).
+The saved Griffin battle saw eight successful native preparations and eight
+native candidate completions across 401 advancing World updates, then shut
+down normally. [Live evidence](hostile-preparation-pe32-live.json).
