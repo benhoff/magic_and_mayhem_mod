@@ -1,4 +1,4 @@
-# Native world snapshots v1, v2, v3, v4 and v5
+# Native world snapshots
 
 This is an owned native checkpoint format, independent of original Magic &
 Mayhem saves. Extension `.mnw` is a sandbox convention. No original save
@@ -8,7 +8,7 @@ encoding; signed coordinates use 32-bit two's-complement bit patterns.
 | Header offset | Size | Meaning |
 | --- | --- | --- |
 | 0 | 8 | `MNMNWLD` followed by NUL |
-| 8 | 4 | Version: 1 lifecycle, 2 waypoint movement, 3 sample motion, 4 segment continuity, 5 ANI-driven continuity |
+| 8 | 4 | Version, currently 1 through 9 |
 | 12 | 4 | Payload byte count, exactly file length minus 24 |
 | 16 | 8 | FNV-1a-64 of the payload |
 
@@ -63,7 +63,7 @@ invalid states, and split-process continuation. See
 
 The header/checksum and existing fields retain their meaning. Encoders select
 v2 when a navigation binding is present and otherwise retain exact v1 encoding.
-All five versions decode; no original game save is converted by this codec.
+The codec decodes the native versions documented below.
 
 After the three blobs, v2 adds a binding-presence byte (must be 1), signed XYZ
 dimension DWORDs and a 64-bit FNV-1a fingerprint of the entire external frozen
@@ -299,12 +299,31 @@ values follow: ANI sequence index and sequence-relative displayed record index.
 The reference is static; no clock or player continuation is encoded. All motion
 records in a v8 file carry the flag, including records without a pose.
 
-Writers use v8 iff any motion owns a retained pose, even with pending opcode-5
-Stop commands. Without poses, existing minimum v1-v7 selection remains unchanged.
-Readers accept v1-v8; v8 permits the v6/v7 optional ANI binding form but a pose
+Among v1 through v8, writers use v8 when any motion owns a retained pose,
+including when operation-5 Stop commands are pending.
+Version 8 permits the v6/v7 optional ANI binding form but a pose
 requires a binding and continuous motion, and cannot belong to a cleaned entity.
 Core limits are sequence <4096 and record <65536. Resource rebound additionally
 requires one of the selected eight movement sequences and an opcode-0 bitmap
 with nonnegative frame. Scene composition validates the available SPR frame.
 Invalid flags, truncation, bounds or downgrading the v8 payload are rejected.
 This format is native policy and does not claim original version-20 compatibility.
+
+## V9 native tile planning
+
+Version 9 appends a presence byte after the v8 pose field on every motion
+record. A present record contains the Move acceptance sequence (DWORD),
+consumed frontier entries for the current segment (DWORD), and terrain revision
+(unsigned little-endian 64-bit word). The enclosing slot supplies actor identity
+and generation. The existing motion fields supply the origin and destination.
+Any motion with tile planning selects v9. Existing motion without tile planning
+continues to use its minimum v1 through v8 encoding.
+
+An accepted Move resets work and stamps the staged World sequence. Stop and
+cleanup clear progress while retaining the planner selection. Work belongs
+only to a planning actor. Zero work carries a zero revision. A loaded planning
+session binds the map and profile, verifies the terrain revision, bounds the
+work count from the grid dimensions and replays that prefix once. The replay
+must still be pending at the recorded count. The frontier stays in memory for
+later ticks. The existing World transaction publishes the new work count with
+the actor state after a successful tick.

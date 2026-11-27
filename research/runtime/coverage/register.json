@@ -199866,7 +199866,8 @@
         "tests/native-tile-search-test.cpp"
       ],
       "evidence": [
-        "NTILE.component-20261126"
+        "NTILE.component-20261126",
+        "NTILEMOVE.controls-20261126"
       ],
       "status": {
         "understanding": "scoped",
@@ -199880,6 +199881,117 @@
         "game/navigation/tile-search/CMakeLists.txt",
         "game/simulation/world.hpp"
       ]
+    },
+    {
+      "id": "NP.native-tile-movement",
+      "kind": "native_policy",
+      "subsystem": "native_world",
+      "title": "Native tile Move, Stop and checkpoint continuation",
+      "scope": "Opt-in headless native World Move and Stop with sealed XY, stable authored ground terrain and profile, current logical occupancy and swept reservations, shared 53-entry planning allowance, generation/accepted-order/revision binding and deterministic v9 cold replay. Cold and warm tests use synthetic directed corridors and an authored frozen terrain provider. Regional routing, installed terrain play, animation execution for this planner and live replacement are pending.",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/formats/native-world-snapshot.md"
+      ],
+      "implementation": [
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/tile_movement_main.cpp",
+        "game/navigation/tile-movement/tile_movement.cpp",
+        "game/navigation/tile-movement/tile_movement.hpp",
+        "game/persistence/snapshot.cpp",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/world.cpp",
+        "game/simulation/world.hpp"
+      ],
+      "tests": [
+        "tests/native-tile-movement-test.cpp",
+        "tests/test-native-tile-movement.py"
+      ],
+      "evidence": [
+        "NTILEMOVE.controls-20261126"
+      ],
+      "validation_dependencies": [
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "game/CMakeLists.txt",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp",
+        "reconstruction/animation/body_placement.cpp",
+        "reconstruction/animation/body_placement.hpp",
+        "reconstruction/animation/controller.cpp",
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp",
+        "reconstruction/motion/CMakeLists.txt",
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp",
+        "reconstruction/motion/segment_setup.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/replay_trace.cpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbor_replay.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "tools/create-movement-fixture.py"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope"
     }
   ],
   "evidence": [
@@ -458469,6 +458581,41 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NTILEMOVE.controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/native-tile-movement-controls-20261126.json",
+      "sha256": "9e11a82069a37fef79488753c65f04b8974c8a64a93332d80b154c0733ff8419",
+      "scope": "Opt-in headless native World Move and Stop with sealed XY, stable authored ground terrain and profile, current logical occupancy and swept reservations, shared 53-entry planning allowance, generation/accepted-order/revision binding and deterministic v9 cold replay. Cold and warm tests use synthetic directed corridors and an authored frozen terrain provider. Regional routing, installed terrain play, animation execution for this planner and live replacement are pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 49
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 3
+        },
+        {
+          "pointer": "/unit",
+          "equals": "Native tile orders, occupancy, rollback and v9 continuation passed"
+        },
+        {
+          "pointer": "/fresh_process",
+          "equals": "Native frozen terrain Move, Stop and byte-identical cold resume passed"
+        },
+        {
+          "pointer": "/tile_search_oracle",
+          "equals": "7344 weighted layered routes matched the independent oracle"
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -496385,6 +496532,22 @@
         "CROWD.held-blocker-scale-profile-off-b-20261126",
         "CROWD.held-blocker-scale-profile-on-b-20261126"
       ]
+    },
+    {
+      "id": "movement.native-tile-cold-resume",
+      "level": "headless",
+      "scope": "Author two long corridor Moves and one fresh-process Move over the frozen terrain adapter. Check frontier budget, identical cold continuation bytes, Stop and replacement, generation reuse, new blocker waiting and release, resource refusal and a retry after rejected work.",
+      "behaviors": [
+        "NP.native-tile-movement"
+      ],
+      "tests": [
+        "tests/native-tile-movement-test.cpp",
+        "tests/test-native-tile-movement.py",
+        "tools/create-movement-fixture.py"
+      ],
+      "evidence": [
+        "NTILEMOVE.controls-20261126"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -498212,8 +498375,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4351c0e631b244614f8efc1963229c6298bf099c5d2729eb13cf2e217f1e40ad.json",
-    "sha256": "4351c0e631b244614f8efc1963229c6298bf099c5d2729eb13cf2e217f1e40ad"
+    "path": "research/runtime/coverage/source-index-808822f715cb455f92c279f8784b10b57ffa8ef34cf57d6ce624fc9737201d87.json",
+    "sha256": "808822f715cb455f92c279f8784b10b57ffa8ef34cf57d6ce624fc9737201d87"
   },
   "evidence_applicability": [
     {
@@ -498258,7 +498421,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3accf89397f734938e3747364266c4a05635e2e7e6188cf0eef03f4a3b6de785.json",
-    "sha256": "3accf89397f734938e3747364266c4a05635e2e7e6188cf0eef03f4a3b6de785"
+    "path": "research/runtime/coverage/evidence-dependencies-a0bfa370e3316cf2d81f8851f1ced34f5acb097fdb0a749d62f1feed37494813.json",
+    "sha256": "a0bfa370e3316cf2d81f8851f1ced34f5acb097fdb0a749d62f1feed37494813"
   }
 }

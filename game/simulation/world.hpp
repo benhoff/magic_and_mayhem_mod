@@ -58,6 +58,11 @@ struct SegmentHistory {
     Point origin{}; // v6 previous edge origin, needed for slopes and layer changes.
 };
 static_assert(sizeof(FineMotion)<=112 && sizeof(SegmentHistory)<=136,"motion storage charges must cover owned records");
+struct MovePlanning {
+    std::uint32_t order=0; // Staged World sequence at acceptance of the current Move.
+    std::uint32_t work=0;  // Deterministic frontier work consumed for this segment.
+    std::uint64_t terrainRevision=0;
+};
 struct CreatureMotion {
     Action action=Action::idle;
     Point origin,destination;
@@ -71,6 +76,7 @@ struct CreatureMotion {
     std::uint32_t segmentTicks=0;
     bool terrainMotion=false; // Explicit v6 terrain-height/setup policy.
     std::optional<DisplayPose> pose={}; // Native last display, persisted in v8.
+    std::optional<MovePlanning> planning={}; // Opt-in native tile planner, persisted in v9.
 };
 std::optional<DisplayPose> displayedPose(const CreatureMotion&);
 struct Entity {

@@ -23,6 +23,7 @@ void Navigation::validateSegmentHistory(const Entity&,const SegmentHistory&) con
 FineMotion Navigation::prepareFineMotion(const Entity&,const RoutePoint&) const {throw std::invalid_argument("sample motion driver unavailable");}
 bool Navigation::advanceFineMotion(const Entity&,const RoutePoint&,FineMotion&) const {throw std::invalid_argument("sample motion driver unavailable");}
 void Navigation::validateFineMotion(const Entity&,const RoutePoint&,const FineMotion&) const {throw std::invalid_argument("sample motion driver unavailable");}
+TileSteps Navigation::tileSteps(const Entity&) const {throw std::invalid_argument("native tile terrain provider unavailable");}
 namespace {
 const Entity& actor(const State& state,Handle h) {
     const auto& slot=state.slots.at(h.slot);
@@ -51,6 +52,9 @@ void validateMotion(const Entity& e,const NavigationBinding& binding) {
     if(e.family!=Family::creature || !contains(position,binding) || !contains(m.origin,binding) || !contains(m.destination,binding) ||
        static_cast<std::uint32_t>(m.action)>6 || m.budget<2 || m.budget>4096 || m.route.size()>16 || m.next>m.route.size() ||
        (e.cleaned && active(m.action))) throw std::invalid_argument("invalid creature movement state");
+    if(m.planning && ((m.planning->work && m.action!=Action::planning) ||
+       (!m.planning->work && m.planning->terrainRevision)))
+        throw std::invalid_argument("invalid resumable planning state");
     if((m.action==Action::moving && (m.route.empty() || m.next==m.route.size())) ||
        (m.action!=Action::moving && m.action!=Action::arrived && (!m.route.empty() || m.next)) ||
        (m.action==Action::arrived && (position!=m.destination || m.next!=m.route.size())))
@@ -123,7 +127,7 @@ void validateMotion(const Entity& e,const NavigationBinding& binding) {
     }
     if(position!=(m.next?m.route[m.next-1].position:m.origin)) throw std::invalid_argument("position disagrees with route progress");
 }
-void MovementSession::validateBinding(const State& state,const Navigation& navigation) {
+void MovementSession::validateBinding(const State& state,const Navigation& navigation) const {
     if(!state.navigation || !(*state.navigation==navigation.binding()) || state.map.empty())
         throw std::invalid_argument("movement map identity mismatch");
     if(!(state.animation==navigation.animationBinding())) throw std::invalid_argument("movement animation resource mismatch");
@@ -131,6 +135,8 @@ void MovementSession::validateBinding(const State& state,const Navigation& navig
     unsigned creatures=0;
     for(const auto& slot:state.slots) if(slot.entity && slot.entity->motion) {
         const auto& e=*slot.entity;
+        if(bool(e.motion->planning)!=bool(planner_))
+            throw std::invalid_argument("movement checkpoint planner mismatch");
         (void)navigation.actorFootprint(e);
         if(++creatures>navigation.maxMovingCreatures()) throw std::invalid_argument("movement slice exceeds the bound captured profile/count");
         validateMotion(e,*state.navigation);
@@ -152,14 +158,20 @@ void MovementSession::validateBinding(const State& state,const Navigation& navig
         }
     }
     for(const auto& c:state.pending) if(c.operation==Operation::motion) throw std::invalid_argument("internal motion update cannot be pending at checkpoint boundary");
+    if(planner_) planner_->validate(state,navigation);
 }
-MovementSession::MovementSession(World world,std::shared_ptr<const Navigation> navigation):world_(std::move(world)),navigation_(std::move(navigation)) {
+MovementSession::MovementSession(World world,std::shared_ptr<const Navigation> navigation,
+    std::shared_ptr<const MovementPlanner> planner):world_(std::move(world)),navigation_(std::move(navigation)),planner_(std::move(planner)) {
     if(!navigation_) throw std::invalid_argument("navigation resource required");
     validateBinding(world_.state(),*navigation_);
 }
 Handle MovementSession::spawn(Entity entity,bool sampleMotion,bool continuousMotion,bool terrainMotion,bool initialDisplay) {
     if(entity.family==Family::creature) {
         entity.motion=CreatureMotion{};entity.motion->sampleMotion=sampleMotion;entity.motion->continuousMotion=continuousMotion;entity.motion->terrainMotion=terrainMotion;entity.motion->origin=entity.motion->destination={entity.x,entity.y,entity.z};
+        if(planner_) {
+            entity.motion->planning.emplace();
+            (void)navigation_->tileSteps(entity);
+        }
         (void)navigation_->actorFootprint(entity);
         unsigned creatures=0;for(const auto& slot:world_.state().slots) if(slot.entity && slot.entity->motion) ++creatures;
         if(creatures>=navigation_->maxMovingCreatures()) throw std::invalid_argument("moving creature limit reached");
@@ -207,8 +219,10 @@ TickReport MovementSession::step(TickInput input) {
         if(!state.navigation || !(*state.navigation==navigation_->binding())) throw std::invalid_argument("movement resource changed");
         navigation_->validateOccupants(state);
         const bool multi=navigation_->maxMovingCreatures()>1;
+        const bool budgeted=multi || bool(planner_);
+        if(planner_ && phase==Phase::decisions) planner_->prune(state,*navigation_);
         std::optional<MovementReservations> reservations;
-        if(multi && phase==Phase::maintenance) reservations.emplace(state,navigation_->binding().dimensions,[this](const Entity& e){return navigation_->actorFootprint(e);});
+        if(budgeted && phase==Phase::maintenance) reservations.emplace(state,navigation_->binding().dimensions,[this](const Entity& e){return navigation_->actorFootprint(e);});
         auto scheduled=state;std::vector<std::uint32_t> actors;
         for(std::uint32_t i=0;i<state.slots.size();++i) if(state.slots[i].entity && state.slots[i].entity->motion && !state.slots[i].entity->cleaned) actors.push_back(i);
         if(multi && phase==Phase::decisions && !actors.empty())
@@ -218,7 +232,7 @@ TickReport MovementSession::step(TickInput input) {
             const auto& e=*scheduled.slots[i].entity;auto motion=*e.motion;Point position{e.x,e.y,e.z};bool changed=false;
             if(phase==Phase::maintenance && motion.action==Action::moving) {
                 const auto waypoint=motion.route.at(motion.next);
-                if(multi && navigation_->accepts(e,waypoint) &&
+                if(reservations && navigation_->accepts(e,waypoint) &&
                    (!navigation_->acceptsInWorld(scheduled,{i,state.slots[i].generation},waypoint) ||
                     !reservations->tryReserve({i,state.slots[i].generation},position,waypoint.position))) {
                     ++movementWaits;continue; // Keep route/fine state; retry at the next maintenance tick.
@@ -244,15 +258,17 @@ TickReport MovementSession::step(TickInput input) {
                 changed=true;
             }
             if(phase==Phase::decisions && motion.action==Action::planning && !input.suppressSearch) {
-                if(multi && available<2) continue;
-                const auto budget=multi?std::min(motion.budget,available):motion.budget;
-                auto plan=navigation_->planInWorld(scheduled,{i,state.slots[i].generation},motion.destination,budget);
-                if(multi) {
+                if(budgeted && available<(planner_?1U:2U)) continue;
+                const auto budget=budgeted?std::min(motion.budget,available):motion.budget;
+                const Handle identity{i,state.slots[i].generation};
+                auto plan=planner_?planner_->advance(scheduled,*navigation_,identity,budget,*motion.planning):
+                                   navigation_->planInWorld(scheduled,identity,motion.destination,budget);
+                if(budgeted) {
                     if(plan.expansions>budget) throw std::invalid_argument("planner exceeded shared expansion allowance");
                     available-=plan.expansions;searchExpansions+=plan.expansions;
                 }
                 motion.origin=position;motion.next=0;motion.route=std::move(plan.route);
-                if(plan.status==PlanStatus::budgetExhausted) motion.action=multi?Action::planning:Action::searchLimited;
+                if(plan.status==PlanStatus::budgetExhausted) motion.action=budgeted?Action::planning:Action::searchLimited;
                 else if(plan.status==PlanStatus::unreachable) motion.action=Action::blocked;
                 else motion.action=position==motion.destination?Action::arrived:Action::moving;
                 if(motion.action==Action::searchLimited || motion.action==Action::blocked || motion.action==Action::planning) motion.route.clear();
