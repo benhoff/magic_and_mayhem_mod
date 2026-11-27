@@ -194469,7 +194469,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded idle-creature yield through original campaign command producer",
-      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. With completed Move hold explicitly enabled, the first unique occupied step of the short original route prefix can certify an already held ally before contact. Route bytes, current hold eligibility, and the first original occupancy witness are checked again before append. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Synthetic and authored-map original helper and producer checks plus a bounded live held-blocker crossing. Wider recovery, active player interruption, opposing traffic and original gameplay equivalence remain pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Earlier campaign captures preserve separately scoped placement, progress and negative yielding outcomes. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
+      "scope": "Public launches default yielding on when crowd navigation is active; MNM_CROWD_YIELD=0 disables it. Standalone research activation remains explicit. Conflicting diagnostics preserve hook ownership. Single friendly living unselected nonwizard idle blocker outside the current group; no queued work,follow,targets,engagement or command mode; supported ground profile and stable local route occupancy. With completed Move hold enabled, the first unique occupied step of the short original route prefix can certify an already held ally before contact. Route bytes, current hold eligibility, and the first original occupancy witness are checked again before append. Original terrain,occupancy,line providers certify one same-layer sidestep. Guarded537bd0 entry observes external command intent including queued moves; preserves original mov/test,GPR,flags,x87,SSE,MXCSR,LastError. Original producer appends one verified21byte opcode5 command; no actor writes. No restoration over player orders. Original engine decides movement/return to idle.64x128byte buffered completed action trace. Synthetic and authored-map original helper and producer checks plus a bounded live held-blocker crossing. Wider recovery, active player interruption, opposing traffic and original gameplay equivalence remain pending. Mana producers(+0xfc nonzero) and types24..26 are excluded consistently with the shared idle-finder boundary. Bounded admission V2 retains rejected actor positions/goals, including mixed original destination heights. Yield trace V2 adds the original process clock for joining GP poses; V1 remains readable. Command appends alone never establish movement recovery. Earlier campaign captures preserve separately scoped placement, progress and negative yielding outcomes. Optional input-only prefix flushing enables original-goal calibration; tick callbacks remain memory-only, normal-detach footer remains mandatory and incomplete prefixes cannot support recovery. Original-created checkpoint restoration and input calibration are separate from a qualified congestion fixture; no recovery or active-sidestep interruption promotion. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -194657,7 +194657,8 @@
         "CROWD.hold-budget-live-off-disk-20261127",
         "CROWD.hold-budget-live-off-final-20261127",
         "CROWD.hold-budget-live-on-disk-20261127",
-        "CROWD.hold-budget-live-on-repeat-20261127"
+        "CROWD.hold-budget-live-on-repeat-20261127",
+        "CROWD.hold-rollout-crossing-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -199632,14 +199633,15 @@
       "id": "HOST.crowd-completed-move-hold",
       "subsystem": "navigation",
       "kind": "native_policy",
-      "title": "Opt-in hold at a completed campaign group Move destination",
-      "scope": "Optional campaign policy for guarded ordinary 2..32-actor Move batches. Independent per-actor movement confirmation spans successive groups and refused right-clicks, and checks the original assigned destination, live World, generation, and footprint. The same actor must be idle with matching cell, move goal and home at arrival. The guarded 518585 call can return zero for the original world-object selector 51db30 while the hold is eligible. Later 537bd0 actor commands release it, including ordinary Move and Stop. Tag-zero header-only World pause opcode26 and resume opcode27 preserve actor orders. The selector forwards ineligible actor slots without calling the guarded policy. No policy for wizards, special actors or single orders. Existing route solver, motion and earlier autonomy producers execute normally. Default off.",
+      "title": "Hold at a completed campaign group Move destination",
+      "scope": "Campaign policy for guarded ordinary 2..32-actor Move batches. Independent per-actor movement confirmation spans successive groups and refused right-clicks, and checks the original assigned destination, live World, generation, and footprint. The same actor must be idle with matching cell, move goal and home at arrival. The guarded 518585 call can return zero for the original world-object selector 51db30 while the hold is eligible. Later 537bd0 actor commands release it, including ordinary Move and Stop. Tag-zero header-only World pause opcode26 and resume opcode27 preserve actor orders. The selector forwards ineligible actor slots without calling the guarded policy. No policy for wizards, special actors or single orders. Existing route solver, motion and earlier autonomy producers execute normally. The native player launcher defaults holds on with compatible crowd navigation. MNM_CROWD_HOLD_MOVE=0 opts out. Profiling probes and standalone diagnostics select holds explicitly.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
         "research/runtime/crowd-navigation.md",
         "research/runtime/creature-autonomy.md",
-        "research/runtime/rts-controls.md"
+        "research/runtime/rts-controls.md",
+        "docs/native-player-launch.md"
       ],
       "implementation": [
         "runtime/crowd-navigation/hold.h",
@@ -199647,14 +199649,16 @@
         "runtime/crowd-navigation/yield.h",
         "runtime/rts-controls/bridge.c",
         "tools/rts_controls_launch.py",
-        "tools/build-rts-controls.py"
+        "tools/build-rts-controls.py",
+        "tools/run-qt-shell.sh"
       ],
       "tests": [
         "tests/crowd-navigation-adapter-test.c",
         "tests/rts-controls-bridge-test.c",
         "tools/test-crowd-navigation.py",
         "tests/test-crowd-navigation-live.py",
-        "tools/test-crowd-navigation-live.py"
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-qt-launcher-startup.py"
       ],
       "evidence": [
         "CROWD.completed-move-hold-solo-20261126",
@@ -199695,7 +199699,10 @@
         "CROWD.hold-budget-live-off-disk-20261127",
         "CROWD.hold-budget-live-off-final-20261127",
         "CROWD.hold-budget-live-on-disk-20261127",
-        "CROWD.hold-budget-live-on-repeat-20261127"
+        "CROWD.hold-budget-live-on-repeat-20261127",
+        "CROWD.hold-rollout-controls-20261127",
+        "CROWD.hold-rollout-live-20261127",
+        "CROWD.hold-rollout-crossing-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -464036,6 +464043,346 @@
           "equals": 18.525277941201754
         }
       ]
+    },
+    {
+      "id": "CROWD.hold-rollout-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-rollout-controls-20261127.json",
+      "sha256": "cc8630ff029d8e6bd62a8950aee596458699e5582ab8ca51e9bcdb825bf1b63d",
+      "scope": "Exact launcher and compatibility tests with fake shell execution. Covers default selection and full controls, explicit opt-outs, passive control and profiling arms.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-rollout-live-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-rollout-live-20261127.json",
+      "sha256": "a2dee35f0e98c19feccb8030e95ed047b6b4bbbdc8518dfc6d82fc6e8f361069",
+      "scope": "Production Qt launcher stages selection controls, spreading, idle yield and completed Move holds without navigation overrides. The first private run missed its menu observation deadline before gameplay.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        },
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h": "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/drawing_region_input.h": "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route-18-selection.json": "tests/fixtures/navigation-active-route-18-selection.json",
+        "tests/fixtures/navigation-active-route-18.json": "tests/fixtures/navigation-active-route-18.json",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-navigation-production.py": "tests/test-navigation-production.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/campaign_input_admission.py": "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py": "tools/campaign_input_observation.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/navigation_production.py": "tools/navigation_production.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation-live.py": "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
+      }
+    },
+    {
+      "id": "CROWD.hold-rollout-crossing-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-rollout-crossing-20261127.json",
+      "sha256": "4353c3ae4eb0af4d6d7a670489f6e9ee752773f6ea79cd3d3880d73857c98673",
+      "scope": "Normally closed No-CD temple run with production navigation defaults and a retained Qt host. Ordinary input produces completed two-actor Move holds, followed by a held-blocker sidestep during a fresh crossing Move.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/rts_controls_mode",
+          "equals": "selection"
+        },
+        {
+          "pointer": "/staged_activation/crowd_navigation",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_yield",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/crowd_hold_move",
+          "equals": true
+        },
+        {
+          "pointer": "/staged_activation/navigation_performance",
+          "equals": false
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/crowd_summary/completed",
+          "equals": true
+        },
+        {
+          "pointer": "/hold_events/0/event",
+          "equals": "hold"
+        },
+        {
+          "pointer": "/hold_events/0/slot",
+          "equals": 19
+        },
+        {
+          "pointer": "/hold_events/1/event",
+          "equals": "hold"
+        },
+        {
+          "pointer": "/hold_events/1/slot",
+          "equals": 20
+        },
+        {
+          "pointer": "/hold_events/2/event",
+          "equals": "command"
+        },
+        {
+          "pointer": "/hold_events/2/slot",
+          "equals": 19
+        },
+        {
+          "pointer": "/yield_summary/events/appended",
+          "equals": 1
+        },
+        {
+          "pointer": "/yield_summary/rows/0/blocker",
+          "equals": 19
+        },
+        {
+          "pointer": "/yield_summary/rows/0/goal",
+          "equals": [
+            22,
+            46,
+            4
+          ]
+        }
+      ],
+      "source_bindings": {
+        "apps/qt-shell/input_forwarder.cpp": "apps/qt-shell/input_forwarder.cpp",
+        "apps/qt-shell/input_forwarder.hpp": "apps/qt-shell/input_forwarder.hpp",
+        "apps/qt-shell/main.cpp": "apps/qt-shell/main.cpp",
+        "apps/qt-shell/rts_input_policy.hpp": "apps/qt-shell/rts_input_policy.hpp",
+        "game/input/rts_controls.c": "game/input/rts_controls.c",
+        "game/input/rts_controls.h": "game/input/rts_controls.h",
+        "game/navigation/CMakeLists.txt": "game/navigation/CMakeLists.txt",
+        "game/navigation/crowd_navigation.c": "game/navigation/crowd_navigation.c",
+        "game/navigation/crowd_navigation.h": "game/navigation/crowd_navigation.h",
+        "game/navigation/idle_yield.c": "game/navigation/idle_yield.c",
+        "game/navigation/idle_yield.h": "game/navigation/idle_yield.h",
+        "patches/rts-controls.json": "patches/rts-controls.json",
+        "protocols/include/mnm/idle_creatures_v1.h": "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/rts_identity_v1.h": "protocols/include/mnm/rts_identity_v1.h",
+        "research/runtime/engine-cadence.md": "research/runtime/engine-cadence.md",
+        "research/runtime/entity-lifetimes.md": "research/runtime/entity-lifetimes.md",
+        "research/runtime/native-creature-fine-motion.md": "research/runtime/native-creature-fine-motion.md",
+        "research/runtime/pathfinding-occupancy-test.md": "research/runtime/pathfinding-occupancy-test.md",
+        "runtime/crowd-navigation/adapter.h": "runtime/crowd-navigation/adapter.h",
+        "runtime/crowd-navigation/admission.h": "runtime/crowd-navigation/admission.h",
+        "runtime/crowd-navigation/hold.h": "runtime/crowd-navigation/hold.h",
+        "runtime/crowd-navigation/performance.h": "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h": "runtime/crowd-navigation/stages.h",
+        "runtime/crowd-navigation/tick.h": "runtime/crowd-navigation/tick.h",
+        "runtime/crowd-navigation/yield.h": "runtime/crowd-navigation/yield.h",
+        "runtime/crowd-navigation/yield_trace.h": "runtime/crowd-navigation/yield_trace.h",
+        "runtime/menu/drawing_region_input.h": "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c": "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/idle_creatures.h": "runtime/rts-controls/idle_creatures.h",
+        "runtime/shadow/win32_min.h": "runtime/shadow/win32_min.h",
+        "tests/crowd-navigation-adapter-test.c": "tests/crowd-navigation-adapter-test.c",
+        "tests/crowd-navigation-test.c": "tests/crowd-navigation-test.c",
+        "tests/crowd-navigation-tick-test.S": "tests/crowd-navigation-tick-test.S",
+        "tests/fixtures/navigation-active-route-18-selection.json": "tests/fixtures/navigation-active-route-18-selection.json",
+        "tests/fixtures/navigation-active-route-18.json": "tests/fixtures/navigation-active-route-18.json",
+        "tests/fixtures/navigation-active-route.json": "tests/fixtures/navigation-active-route.json",
+        "tests/fixtures/navigation-performance-policy.json": "tests/fixtures/navigation-performance-policy.json",
+        "tests/idle-creatures-adapter-test.c": "tests/idle-creatures-adapter-test.c",
+        "tests/idle-yield-test.c": "tests/idle-yield-test.c",
+        "tests/navigation-scale-benchmark.c": "tests/navigation-scale-benchmark.c",
+        "tests/qt-input-test.cpp": "tests/qt-input-test.cpp",
+        "tests/rts-controls-bridge-test.c": "tests/rts-controls-bridge-test.c",
+        "tests/rts-controls-freestanding32.h": "tests/rts-controls-freestanding32.h",
+        "tests/test-crowd-admission-trace.py": "tests/test-crowd-admission-trace.py",
+        "tests/test-crowd-navigation-live.py": "tests/test-crowd-navigation-live.py",
+        "tests/test-crowd-navigation-trace.py": "tests/test-crowd-navigation-trace.py",
+        "tests/test-crowd-recovery.py": "tests/test-crowd-recovery.py",
+        "tests/test-crowd-yield-trace.py": "tests/test-crowd-yield-trace.py",
+        "tests/test-native-player-launcher.py": "tests/test-native-player-launcher.py",
+        "tests/test-navigation-baseline.py": "tests/test-navigation-baseline.py",
+        "tests/test-navigation-fixture.py": "tests/test-navigation-fixture.py",
+        "tests/test-navigation-performance.py": "tests/test-navigation-performance.py",
+        "tests/test-navigation-production.py": "tests/test-navigation-production.py",
+        "tests/test-qt-launcher-startup.py": "tests/test-qt-launcher-startup.py",
+        "tests/test-rts-controls-config.py": "tests/test-rts-controls-config.py",
+        "tools/benchmark-navigation.py": "tools/benchmark-navigation.py",
+        "tools/build-rts-controls.py": "tools/build-rts-controls.py",
+        "tools/campaign_input_admission.py": "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py": "tools/campaign_input_observation.py",
+        "tools/coverage_claims.py": "tools/coverage_claims.py",
+        "tools/crowd_admission_trace.py": "tools/crowd_admission_trace.py",
+        "tools/crowd_navigation_trace.py": "tools/crowd_navigation_trace.py",
+        "tools/crowd_recovery.py": "tools/crowd_recovery.py",
+        "tools/crowd_yield_trace.py": "tools/crowd_yield_trace.py",
+        "tools/export-menu-support.py": "tools/export-menu-support.py",
+        "tools/launch_build_cache.py": "tools/launch_build_cache.py",
+        "tools/native_output_owner.py": "tools/native_output_owner.py",
+        "tools/navigation-baseline-controller.py": "tools/navigation-baseline-controller.py",
+        "tools/navigation-scale-controller.py": "tools/navigation-scale-controller.py",
+        "tools/navigation_baseline.py": "tools/navigation_baseline.py",
+        "tools/navigation_fixture.py": "tools/navigation_fixture.py",
+        "tools/navigation_performance.py": "tools/navigation_performance.py",
+        "tools/navigation_production.py": "tools/navigation_production.py",
+        "tools/original-manifest.sh": "tools/original-manifest.sh",
+        "tools/original_x86.py": "tools/original_x86.py",
+        "tools/prepare-menu-observer.py": "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py": "tools/prepare-shadow-experiment.py",
+        "tools/rts_controls_config.py": "tools/rts_controls_config.py",
+        "tools/rts_controls_launch.py": "tools/rts_controls_launch.py",
+        "tools/rts_controls_source.py": "tools/rts_controls_source.py",
+        "tools/run-native-owned.py": "tools/run-native-owned.py",
+        "tools/run-navigation-scale.py": "tools/run-navigation-scale.py",
+        "tools/run-qt-shell.sh": "tools/run-qt-shell.sh",
+        "tools/test-crowd-navigation-live.py": "tools/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation.py": "tools/test-crowd-navigation.py"
+      }
     }
   ],
   "classifications": [],
@@ -502448,6 +502795,24 @@
         "CROWD.hold-budget-live-on-disk-20261127",
         "CROWD.hold-budget-live-on-repeat-20261127"
       ]
+    },
+    {
+      "id": "navigation.completed-move-hold-public-default",
+      "level": "live_observation",
+      "scope": "Normally closed No-CD temple run with production navigation defaults and a retained Qt host. Ordinary input produces completed two-actor Move holds, followed by a held-blocker sidestep during a fresh crossing Move.",
+      "behaviors": [
+        "HOST.crowd-completed-move-hold",
+        "HOST.crowd-idle-yield"
+      ],
+      "tests": [
+        "tests/test-qt-launcher-startup.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "CROWD.hold-rollout-controls-20261127",
+        "CROWD.hold-rollout-live-20261127",
+        "CROWD.hold-rollout-crossing-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -504275,8 +504640,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-48e4f846cfa59d1cc14c1d6823c9b821f06e2ad8042c3aa85dcb7f01627ba06b.json",
-    "sha256": "48e4f846cfa59d1cc14c1d6823c9b821f06e2ad8042c3aa85dcb7f01627ba06b"
+    "path": "research/runtime/coverage/source-index-15076434f24f35a672dbcda024837b9976eea0fdf8247a54c0abb27322d2ed1f.json",
+    "sha256": "15076434f24f35a672dbcda024837b9976eea0fdf8247a54c0abb27322d2ed1f"
   },
   "evidence_applicability": [
     {
@@ -504321,7 +504686,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2efa1d57e6a9ecdac9013aca7d0df3ff399071d0755ef3383c7ff37483ee4019.json",
-    "sha256": "2efa1d57e6a9ecdac9013aca7d0df3ff399071d0755ef3383c7ff37483ee4019"
+    "path": "research/runtime/coverage/evidence-dependencies-cf8bf9112a34d7b3ef4371ae666b561234e55e4f9d89ed4811576edcdf6968c3.json",
+    "sha256": "cf8bf9112a34d7b3ef4371ae666b561234e55e4f9d89ed4811576edcdf6968c3"
   }
 }

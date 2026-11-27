@@ -6,7 +6,8 @@ replace route search, change creature collision, or solve opposing passage traff
 
 ## Playable adapter
 
-The normal native launcher enables crowd navigation and bounded idle yielding:
+The normal native launcher enables group destination spreading, bounded idle
+yielding and completed Move holds.
 
 ```sh
 ./run-native.sh
@@ -14,11 +15,11 @@ The normal native launcher enables crowd navigation and bounded idle yielding:
 
 The normal launcher supplies the selection-only controls adapter. If overriding
 that setting, use `MNM_RTS_CONTROLS=selection` or `1`. Set
-`MNM_CROWD_NAVIGATION=0` for original move destinations and no idle yielding,
-or `MNM_CROWD_YIELD=0` to disable yielding alone. `MNM_RTS_CONTROLS=0` defaults
-both policies off and refuses explicit crowd activation. Conflicting diagnostics
-retain their existing hook ownership; standalone research launchers require
-explicit activation. No settings or saves are rewritten by this feature.
+`MNM_CROWD_HOLD_MOVE=0` to disable holding or `MNM_CROWD_YIELD=0` to disable
+yielding. `MNM_CROWD_NAVIGATION=0` selects original Move destinations and
+defaults both dependent policies off. Both also default off with
+`MNM_RTS_CONTROLS=0` or passive campaign order admission. The navigation
+profiler and standalone research launchers require explicit hold activation.
 
 This first adapter admits unmodified ordinary right-click ground moves for
 2..32 selected living player-owned creatures in a settled campaign World. It
@@ -62,7 +63,7 @@ is dereferenced across callbacks.
 MNM_CROWD_HOLD_MOVE=1 MNM_CROWD_YIELD=0 MNM_RTS_CONTROLS=1 ./run-native.sh
 ```
 
-The optional hold applies to eligible creatures in the verified ordinary group
+The hold applies to eligible creatures in the verified ordinary group
 Move batch. It becomes eligible after the original World is observed moving the actor
 toward its assigned destination. On arrival the actor's cell, route destination
 and home must all agree. The adapter then declines the original world-object
@@ -72,8 +73,8 @@ and Stop inputs, release the hold. The original header-only pause and resume
 records preserve buffered and completed Move orders. World, generation, owner, profile, eligibility
 and goal checks constrain the hold to the live actor and its current order.
 
-The hold defaults off. The launch above reproduces the full controls and
-yield-disabled setup. Eligibility is sampled independently for each pending
+The launch above reproduces the full controls and yield-disabled setup.
+Eligibility is sampled independently for each pending
 actor while its original order remains eligible. This includes rapid group
 orders and right-clicks that end progress tracing. Sampling requires a
 captured World and the original engine's live movement, goal, and footprint. Selection-only mode also supports the hold
@@ -90,7 +91,6 @@ earlier holds, and the zombies moved to their new goals. An earlier full-
 controls replay also exercised Stop. In the calibrated crossing the two
 crocodiles received their original ground Moves. Both zombie holds released
 before that order. The producer trace below identifies the intervening pause.
-The hold stays opt-in.
 [Selection replay](completed-move-default-final-contact-20261126.json) · [Ground crossing trial](completed-move-default-final-ground-crossing-20261126.json)
 
 The earlier paired profiles had inconsistent hold-off cadence and CPU. The
@@ -101,8 +101,6 @@ by +1.31 ms per World update. The pair exceeded the 1 ms added CPU budget. The
 mean update interval changed by +0.46%. Army-scale timing remains open.
 [Rollout analysis](completed-move-default-rollout-review-20261126.json)
 
-Normal play keeps destination spreading and bounded idle yielding enabled.
-Completed Move holds remain available through `MNM_CROWD_HOLD_MOVE=1`.
 The retained temple crossing qualifies one held-blocker approach. Existing
 coverage includes the two-mover full-controls cadence passes. The selection-only
 shuttle reached 19.863 updates/s, with seven of eight inputs admitted as ground
@@ -170,8 +168,8 @@ actors reached their exact goals on every Move. The hold-on capture witnessed
 
 The 2.704 ms increase exceeds the 1 ms budget. The earlier pair used a
 different source base. Both pairs include original and native work across the
-update, so they leave the selector's exclusive cost unresolved. The hold
-remains opt-in.
+update, so they leave the selector's exclusive cost unresolved. The rollout
+accepts the measured CPU cost and enables the hold in normal play.
 [Faster selector pair](hold-budget-entry-comparison-20261127.json)
 
 ### Clearing a held creature from an approaching route

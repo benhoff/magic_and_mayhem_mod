@@ -34219,3 +34219,29 @@ two arrivals per Move. Holds added 2.704 ms mean engine CPU outside the pacer,
 including 1.496 ms in the accepted-to-animation span. The 1 ms budget remains
 unqualified. The hold stays opt-in.
 [Hold CPU and retained comparisons](crowd-navigation.md#completed-move-hold-cpu-budget)
+
+### Completed Move hold default (2026-11-27)
+
+The public native launcher enables completed Move holds with compatible
+group destination spreading. Explicit `MNM_CROWD_HOLD_MOVE=0` restores the
+prior Move policy. Navigation profiling and standalone probes select holding
+explicitly. Passive order admission retains its hook ownership.
+
+The public Qt launcher staged selection controls, spreading, yielding and
+holds without navigation overrides in a private No-CD temple run. Ordinary
+input moved two zombies to their assigned cells, and both entered hold.
+A later crossing Move triggered one original sidestep command for slot 19.
+It released its hold and moved from `(21,46,4)` to `(22,46,4)` while slot
+20 stayed at `(22,45,4)`. Both crossing creatures progressed. The trace
+closed normally with the original files verified. The earlier startup
+deadline refusal is retained separately.
+
+The rollout accepts the measured 2.704 ms mean engine CPU increase
+outside the pacer from the 12-creature pair. That pair reached 19.992
+updates/s with holds enabled. The 1 ms CPU budget and army-scale timing
+remain open.
+
+[Launcher controls](hold-rollout-controls-20261127.json) ·
+[Default-launch temple replay](hold-rollout-crossing-20261127.json) ·
+[Startup deadline refusal](hold-rollout-live-20261127.json) ·
+[Matched timing](hold-budget-entry-comparison-20261127.json).

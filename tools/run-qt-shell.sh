@@ -46,6 +46,12 @@ if [[ $MNM_CROWD_NAVIGATION == 1 && ${MNM_CAMPAIGN_ORDER_ADMISSION:-0} != 1 ]]; 
     yield_default=1
 fi
 export MNM_CROWD_YIELD=${MNM_CROWD_YIELD-$yield_default}
+# Keep profiling arms explicit about whether they measure completed Move holds.
+hold_default=0
+if [[ $yield_default == 1 && ${MNM_NAV_PERFORMANCE:-0} == 0 ]]; then
+    hold_default=1
+fi
+export MNM_CROWD_HOLD_MOVE=${MNM_CROWD_HOLD_MOVE-$hold_default}
 # Resolve the public combat default against the staged gameplay profile.
 export MNM_COMBAT_APPROACH_PUBLIC_DEFAULT=1
 # Public native sessions use the guarded glyph adapter unless explicitly disabled.

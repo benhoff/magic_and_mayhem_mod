@@ -354,12 +354,11 @@ applied the guarded campaign AI with zero disagreements. These runs meet the
 
 ### Selection-only navigation defaults
 
-`./run-native.sh` defaults to group destination spreading and idle yielding
-with selection-only RTS controls. Completed Move holds are off. The guarded
-campaign AI acceleration requires full controls on the supported ARM64/FEX
-path. The private benchmark pins the navigation settings and available
-observers. It uses original terrain lighting and skips native music and
-movies.
+The runs in this section use selection-only RTS controls with group destination
+spreading and idle yielding enabled. The private benchmark pins completed Move
+holds off. The guarded campaign AI acceleration requires full controls on
+the supported ARM64/FEX path. This benchmark uses original terrain lighting
+and skips native music and movies.
 
 The cadence captures below precede the batched minimap terrain store
 integration. The combined checkout rechecks the benchmark controls. The rates

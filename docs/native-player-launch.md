@@ -20,6 +20,12 @@ original selection, or `1` to opt into the wider [RTS shortcut pack](../research
 These selection defaults have bounded policy/original-callback checks; a complete
 live playtest and Quick Battle/multiplayer validation remain pending.
 
+In campaign play, eligible creatures hold their assigned positions after a
+completed group Move. A new actor order releases the hold. Set
+`MNM_CROWD_HOLD_MOVE=0 ./run-native.sh` to disable it. The measured 12-creature
+replay reached 19.992 World updates/s with holds enabled and added 2.704 ms
+of engine CPU per update outside the pacer. [Hold behavior and timing](../research/runtime/crowd-navigation.md#completed-move-hold-cpu-budget)
+
 In campaign gameplay, **Idle: N (F2)** shows the count of eligible waiting
 summons. Click it or press **F2** to select and center on the next one; feedback
 confirms the selection. Recognized guard/follow, queued/moving/fighting and mana
