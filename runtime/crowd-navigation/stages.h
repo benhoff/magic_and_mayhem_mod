@@ -68,13 +68,35 @@ static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
     {0x4246a7,5,0xe8,{0xe8,0x34,0x3e,0,0}},
     {0x4246d2,5,0xe9,{0x8d,0x7e,0x25,0x8b,0xcf}},
     {0x423c91,5,0xe8,{0xe8,0xda,0x55,0,0}},
-    {0x423c96,7,0xe9,{0x8b,0x4d,0,0x8d,0x54,0x24,0x6c}}
+    {0x423c96,7,0xe9,{0x8b,0x4d,0,0x8d,0x54,0x24,0x6c}},
+    {0x428554,5,0xe9,{0x51,0x52,0x57,0x8b,0xcb}},
+    {0x428657,5,0xe9,{0x50,0x51,0x57,0x8b,0xcb}},
+    {0x42855b,5,0xe9,{0x8b,0x47,0x39,0x85,0xc0}},
+    {0x428661,5,0xe9,{0x8b,0x46,0x14,0x8b,0x0b}},
+    {0x42866c,5,0xe9,{0x50,0x8d,0x45,0x08,0x50}},
+    {0x4288cb,6,0xe9,{0x8d,0x45,0x08,0x8b,0x11,0x50}},
+    {0x428674,8,0xe9,{0x84,0xc0,0x0f,0x84,0x63,0x02,0x00,0x00}},
+    {0x4288d4,8,0xe9,{0x84,0xc0,0x0f,0x85,0xa0,0xfd,0xff,0xff}},
+    {0x432889,5,0xe8,{0xe8,0x22,0x3e,0x04,0x00}},
+    {0x43288e,7,0xe9,{0x8d,0x8c,0x24,0x18,0x01,0x00,0x00}},
+    {0x435a47,5,0xe8,{0xe8,0x64,0x0c,0x04,0x00}},
+    {0x435a4c,7,0xe9,{0x8d,0x94,0x24,0x2c,0x01,0x00,0x00}},
+    {0x437609,5,0xe8,{0xe8,0xa2,0xf0,0x03,0x00}},
+    {0x43760e,7,0xe9,{0x8d,0x8c,0x24,0x20,0x01,0x00,0x00}},
+    {0x43c33d,5,0xe8,{0xe8,0x6e,0xa3,0x03,0x00}},
+    {0x43c342,7,0xe9,{0x8d,0x94,0x24,0x2c,0x01,0x00,0x00}},
+    {0x4769f9,6,0xe9,{0x8b,0x44,0x24,0x2c,0x3b,0xc2}},
+    {0x476a15,6,0xe9,{0x83,0xc6,0x04,0x83,0xc7,0x10}}
 };
 enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
-       NAV_EVAL_DETAIL_FIRST=NAV_DETAIL_COUNT-20,
+       NAV_ENERGY_DETAIL_FIRST=NAV_DETAIL_COUNT-2,
+       NAV_EVAL_DETAIL_FIRST=NAV_ENERGY_DETAIL_FIRST-36,
        NAV_EARLY_DETAIL_FIRST=NAV_EVAL_DETAIL_FIRST-16 };
-static u32 nav_detail_begin(void){return nav_perf_detail?0:NAV_EARLY_DETAIL_FIRST;}
-static u32 nav_detail_end(void){return nav_perf_evaluator?NAV_DETAIL_COUNT:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;}
+static u32 nav_detail_begin(void){
+    if(nav_energy_live)return NAV_ENERGY_DETAIL_FIRST;
+    return nav_perf_detail?0:NAV_EARLY_DETAIL_FIRST;
+}
+static u32 nav_detail_end(void){return (nav_energy_live||nav_energy_trial)?NAV_DETAIL_COUNT:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;}
 static int nav_stage_guards(void){
     for(u32 i=0;i<4;++i)if(!same(nav_stage_sites[i].site,nav_stage_sites[i].bytes,5))return 0;
     for(u32 i=0;i<3;++i)if(!same(nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size))return 0;
@@ -84,17 +106,20 @@ static int nav_stage_guards(void){
 }
 static void nav_stage_observe(u32 kind){
     if(nav_perf_evaluator){
-        if(kind==36)nav_perf_primary=1;
-        if(kind==37||kind==38)nav_perf_primary=0;
+        if(kind==36){
+            nav_perf_primary=1;
+            if(nav_energy_trial)nav_energy_begin_update(get((void*)0x6c4830));
+        }
+        if(kind==37||kind==38){nav_perf_primary=0;nav_perf_callback_pending=0;nav_energy_arm=0;}
         if(kind>=49&&!nav_perf_primary)return;
     }
     u32 error=GetLastError(),start[2];
     if(world()&&nav_perf_start(start))nav_perf_record(kind,start);
     SetLastError(error);
 }
-#define NAV_STAGE(name,kind,target,replay) \
-static void nav_stage_##name(void) __asm__("mnm_nav_stage_" #name) __attribute__((used)); \
-static void nav_stage_##name(void){nav_stage_observe(kind);} \
+#define NAV_STAGE_INPUT(name,target,replay,observe) \
+static void nav_stage_##name(const u32* saved,const u32* fpu) __asm__("mnm_nav_stage_" #name) __attribute__((used)); \
+static void nav_stage_##name(const u32* saved,const u32* fpu){(void)saved;(void)fpu;observe;} \
 static const u32 nav_target_##name __asm__("mnm_nav_target_" #name) __attribute__((used))=target; \
 static void __attribute__((naked)) nav_entry_##name(void){ \
     __asm__ volatile( \
@@ -102,12 +127,13 @@ static void __attribute__((naked)) nav_entry_##name(void){ \
         "pushfl\n pushal\n movl %esp,%ebx\n subl $271,%esp\n andl $-16,%esp\n fnsave (%esp)\n" \
         "movups %xmm0,112(%esp)\n movups %xmm1,128(%esp)\n movups %xmm2,144(%esp)\n movups %xmm3,160(%esp)\n" \
         "movups %xmm4,176(%esp)\n movups %xmm5,192(%esp)\n movups %xmm6,208(%esp)\n movups %xmm7,224(%esp)\n stmxcsr 240(%esp)\n cld\n" \
-        "call mnm_nav_stage_" #name "\n frstor (%esp)\n ldmxcsr 240(%esp)\n" \
+        "movl %esp,%eax\n subl $8,%esp\n pushl %eax\n pushl %ebx\n call mnm_nav_stage_" #name "\n addl $16,%esp\n frstor (%esp)\n ldmxcsr 240(%esp)\n" \
         "movups 112(%esp),%xmm0\n movups 128(%esp),%xmm1\n movups 144(%esp),%xmm2\n movups 160(%esp),%xmm3\n" \
         "movups 176(%esp),%xmm4\n movups 192(%esp),%xmm5\n movups 208(%esp),%xmm6\n movups 224(%esp),%xmm7\n" \
         "movl %ebx,%esp\n popal\n popfl\n" replay "jmp *mnm_nav_target_" #name "\n" \
         "1: popfl\n" replay "jmp *mnm_nav_target_" #name "\n"); \
 }
+#define NAV_STAGE(name,kind,target,replay) NAV_STAGE_INPUT(name,target,replay,nav_stage_observe(kind))
 NAV_STAGE(animation,6,0x464ec0,"")
 NAV_STAGE(queue,7,0x5002a0,"")
 NAV_STAGE(pacer,8,0x4e3e40,"")
@@ -161,6 +187,44 @@ NAV_STAGE(planner_task_after_424390,50,0x4243bf,"movl %edi,%eax\n movl (%eax),%e
 NAV_STAGE(planner_task_after_4246a7,50,0x4246d7,"leal 37(%esi),%edi\n movl %edi,%ecx\n")
 NAV_STAGE(planner_merge_distance,51,0x429270,"")
 NAV_STAGE(planner_merge_distance_after,52,0x423c9d,"movl (%ebp),%ecx\n leal 108(%esp),%edx\n")
+static const u32 task_next_failure __asm__("mnm_task_next_failure") __attribute__((used))=0x4288df;
+static const u32 task_next_repeat __asm__("mnm_task_next_repeat") __attribute__((used))=0x42867c;
+
+static void perf_callback_begin(u32 kind,u32 vtable,u32 offset){
+    if(!nav_perf_primary)return;
+    u32 target=get((void*)(vtable+offset));
+    if(kind!=55||(target!=0x434500&&target!=0x4369d0&&target!=0x43b4c0))return;
+    nav_perf_callback_target=target;
+    nav_perf_callback_pending=kind;
+    nav_stage_observe(kind);
+}
+
+static void perf_callback_end(u32 kind){
+    if(!nav_perf_primary||nav_perf_callback_pending!=kind-1)return;
+    nav_stage_observe(kind);
+    nav_perf_callback_pending=0;
+}
+NAV_STAGE_INPUT(task_prepare_first,0x428559,"pushl %ecx\n pushl %edx\n pushl %edi\n movl %ebx,%ecx\n",perf_callback_begin(53,saved[7],0))
+NAV_STAGE_INPUT(task_prepare_next,0x42865c,"pushl %eax\n pushl %ecx\n pushl %edi\n movl %ebx,%ecx\n",perf_callback_begin(53,saved[5],0))
+NAV_STAGE_INPUT(task_prepare_first_end,0x428560,"movl 57(%edi),%eax\n testl %eax,%eax\n",perf_callback_end(54))
+NAV_STAGE_INPUT(task_prepare_next_end,0x428666,"movl 20(%esi),%eax\n movl (%ebx),%ecx\n",perf_callback_end(54))
+NAV_STAGE_INPUT(task_next_first,0x428671,"pushl %eax\n leal 8(%ebp),%eax\n pushl %eax\n",perf_callback_begin(55,saved[5],8))
+NAV_STAGE_INPUT(task_next_more,0x4288d1,"leal 8(%ebp),%eax\n movl (%ecx),%edx\n pushl %eax\n",perf_callback_begin(55,get((void*)saved[6]),8))
+NAV_STAGE_INPUT(task_next_first_end,0x42867c,"testb %al,%al\n jnz 2f\n jmp *mnm_task_next_failure\n 2:\n",perf_callback_end(56))
+NAV_STAGE_INPUT(task_next_more_end,0x4288dc,"testb %al,%al\n jz 2f\n jmp *mnm_task_next_repeat\n 2:\n",perf_callback_end(56))
+static void perf_inference_begin(const u32* fpu){
+    if(!nav_perf_primary)return;
+    nav_perf_fp_control=fpu[0]&0xffff;
+    nav_stage_observe(57);
+}
+NAV_STAGE_INPUT(task_inference,0x4766b0,"",perf_inference_begin(fpu))
+NAV_STAGE_INPUT(task_inference_end,0x432895,"leal 280(%esp),%ecx\n",nav_stage_observe(58))
+NAV_STAGE_INPUT(wizard_inference_435a,0x4766b0,"",perf_inference_begin(fpu))
+NAV_STAGE(wizard_inference_return_435a,58,0x435a53,"leal 300(%esp),%edx\n")
+NAV_STAGE_INPUT(wizard_inference_4376,0x4766b0,"",perf_inference_begin(fpu))
+NAV_STAGE(wizard_inference_return_4376,58,0x437615,"leal 288(%esp),%ecx\n")
+NAV_STAGE_INPUT(wizard_inference_43c3,0x4766b0,"",perf_inference_begin(fpu))
+NAV_STAGE(wizard_inference_return_43c3,58,0x43c349,"leal 300(%esp),%edx\n")
 static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_cleanup_done,nav_entry_scene_done,nav_entry_scene_followup_done,
     nav_entry_screen_copy,nav_entry_screen_copy_done,nav_entry_messages_drained,
@@ -181,6 +245,24 @@ static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_planner_task_selector,nav_entry_planner_task_after_423aba,
     nav_entry_planner_task_selector,nav_entry_planner_task_after_424390,
     nav_entry_planner_task_selector,nav_entry_planner_task_after_4246a7,
-    nav_entry_planner_merge_distance,nav_entry_planner_merge_distance_after
+    nav_entry_planner_merge_distance,nav_entry_planner_merge_distance_after,
+    nav_entry_task_prepare_first,
+    nav_entry_task_prepare_next,
+    nav_entry_task_prepare_first_end,
+    nav_entry_task_prepare_next_end,
+    nav_entry_task_next_first,
+    nav_entry_task_next_more,
+    nav_entry_task_next_first_end,
+    nav_entry_task_next_more_end,
+    nav_entry_task_inference,
+    nav_entry_task_inference_end,
+    nav_entry_wizard_inference_435a,
+    nav_entry_wizard_inference_return_435a,
+    nav_entry_wizard_inference_4376,
+    nav_entry_wizard_inference_return_4376,
+    nav_entry_wizard_inference_43c3,
+    nav_entry_wizard_inference_return_43c3,
+    nav_entry_energy_row,nav_entry_energy_row_end
 };
 #undef NAV_STAGE
+#undef NAV_STAGE_INPUT

@@ -1,4 +1,4 @@
-"""Partition the optional No-CD v7–v9 pre-animation timing window."""
+"""Partition the optional No-CD v7–v12 pre-animation timing window."""
 from statistics import fmean
 
 from navigation_baseline import clock, cpu
@@ -23,6 +23,8 @@ AI_PHASES = ('primary_ai', 'secondary_ai', 'budgeted_ai_pair')
 AI_INNER = (39, 40, 41, 42)
 PLANNER_CALLS = {43: 'general_evaluator', 45: 'grouped_evaluator', 47: 'planning_snapshot'}
 GROUPED_CALLS = {49: 'task_selector', 51: 'merge_distance'}
+SELECTOR_CALLBACKS = {53: 'prepare', 55: 'next'}
+INFERENCE = {57: 'task_inference'}
 
 
 def paired_calls(rows, begin, end, kinds):
@@ -45,7 +47,7 @@ def add_call(total, elapsed):
     total[2] += engine_cpu
 
 
-def planner_calls(rows, begin, end, span, detailed):
+def planner_calls(rows, begin, end, span, level):
     totals = {phase: [0, 0., 0.] for phase in PLANNER_CALLS.values()}
     grouped = []
     for a, b in paired_calls(rows, begin, end, PLANNER_CALLS):
@@ -53,17 +55,39 @@ def planner_calls(rows, begin, end, span, detailed):
         if a[1] == 45:
             grouped.append((a[0], b[0]))
     inner = {}
-    if detailed:
+    if level >= 9:
         inner = {phase: [0, 0., 0.] for phase in GROUPED_CALLS.values()}
+        selectors = []
         for a, b in paired_calls(rows, begin, end, GROUPED_CALLS):
             if not any(lo < a[0] < b[0] < hi for lo, hi in grouped):
                 raise ValueError('Grouped subcall outside its original evaluator')
             add_call(inner[GROUPED_CALLS[a[1]]], span(a, b))
+            if a[1] == 49:
+                selectors.append((a[0], b[0]))
+        if level >= 10:
+            inner.update({name: [0, 0., 0.] for name in (*SELECTOR_CALLBACKS.values(),
+                                                       *INFERENCE.values())})
+            for a, b in paired_calls(rows, begin, end, SELECTOR_CALLBACKS):
+                if not any(lo < a[0] < b[0] < hi for lo, hi in selectors):
+                    raise ValueError('Task callback outside its selector')
+                if a[23] != b[23] or not 0x401000 <= a[23] < 0x5c5000:
+                    raise ValueError('Task callback target changed or is outside original text')
+                label = SELECTOR_CALLBACKS[a[1]]
+                elapsed = span(a, b)
+                add_call(inner[label], elapsed)
+                add_call(inner.setdefault(f'{label}_{a[23]:06x}', [0, 0., 0.]), elapsed)
+            for a, b in paired_calls(rows, begin, end, INFERENCE):
+                if not any(lo < a[0] < b[0] < hi for lo, hi in selectors):
+                    raise ValueError('Inference outside its selector')
+                elapsed = span(a, b)
+                add_call(inner['task_inference'], elapsed)
+                if level >= 11:
+                    add_call(inner.setdefault(f'inference_cw_{a[23]:04x}', [0, 0., 0.]), elapsed)
     return totals, inner
 
 def analyze_early_update(trace, population):
-    if trace['version'] not in (7, 8, 9):
-        raise ValueError('Require No-CD early update stage profile v7–v9')
+    if trace['version'] not in (7, 8, 9, 10, 11, 12):
+        raise ValueError('Require No-CD early update stage profile v7–v12')
     timed_calls = trace['version'] >= 8
     summary = markers(trace)
     rows = trace['rows']
@@ -77,6 +101,8 @@ def analyze_early_update(trace, population):
     cohorts = {'on_time': [], 'over_51ms': []}
     modes, allocations = {}, {}
     skipped_ai = refreshed_ai = 0
+    energy_arms = {i: [] for i in range(4)}
+    max_disputed = 0
     scale = 1000 / trace['frequency']
     for lo, hi in zip(members, members[1:]):
         first, final = window[lo], window[hi]
@@ -104,6 +130,7 @@ def analyze_early_update(trace, population):
         sample['early_total'] = span(first, early[-1])
         sample['pre_pacer'] = span(first, stages[-2])
         counts = {}
+        energy = None
         sample['update'] = span(first, final)
         if kinds == AI_BUDGET:
             a, b, c = ai
@@ -126,11 +153,19 @@ def analyze_early_update(trace, population):
                 if 42 in states:
                     sample[prefix + '_planning'] = span(states[41], states[42])
                     sample[prefix + '_execution'] = span(states[42], stop)
+                    if trace['version'] == 12 and prefix == 'primary':
+                        eligible, applied, refused, disputed = states[42][15:19]
+                        mode = states[42][23]
+                        if (mode not in energy_arms or applied > eligible or
+                                (mode != 3 and applied) or (mode in (0, 2) and (eligible or refused))):
+                            raise ValueError('AI energy trial record is inconsistent')
+                        energy = mode, eligible, applied, refused
+                        max_disputed = max(max_disputed, disputed)
                     if timed_calls:
                         calls, grouped = planner_calls(
                             [row for row in window[lo + 1:hi] if begin[0] < row[0] < stop[0]],
                             states[41], states[42], span,
-                            trace['version'] == 9 and prefix == 'primary')
+                            trace['version'] if prefix == 'primary' else 8)
                         remaining_wall, remaining_cpu = sample[prefix + '_planning']
                         for phase, (count, wall, engine_cpu) in calls.items():
                             name = prefix + '_' + phase
@@ -150,6 +185,9 @@ def analyze_early_update(trace, population):
             skipped_ai += 1
         key = 'over_51ms' if sample['update'][0] > 51 else 'on_time'
         cohorts[key].append((sample, counts))
+        if energy is not None:
+            mode, eligible, applied, refused = energy
+            energy_arms[mode].append((sample, counts, eligible, applied, refused))
 
     all_updates = cohorts['on_time'] + cohorts['over_51ms']
     if len(all_updates) < 100:
@@ -160,7 +198,11 @@ def analyze_early_update(trace, population):
             return None
         result = {}
         for name in dict.fromkeys(name for row, _ in group for name in row):
-            values = [row[name] for row, _ in group if name in row]
+            label, _, target = name.rpartition('_')
+            if target and label in ('primary_prepare', 'primary_next'):
+                values = [row.get(name, (0., 0.)) for row, _ in group if label in row]
+            else:
+                values = [row[name] for row, _ in group if name in row]
             result[name] = {'wall_ms': distribution([wall for wall, _ in values]),
                             'mean_engine_cpu_ms': fmean(cpu for _, cpu in values)}
             counts = [calls[name] for _, calls in group if name in calls]
@@ -169,8 +211,34 @@ def analyze_early_update(trace, population):
                 result[name]['updates_with_calls'] = sum(count > 0 for count in counts)
         return result
 
-    return dict(measurement=summary, updates=len(all_updates), over_51ms=len(cohorts['over_51ms']),
+    result = dict(measurement=summary, updates=len(all_updates), over_51ms=len(cohorts['over_51ms']),
                 ai_budget_modes=modes, ai_allocations=allocations, skipped_ai=skipped_ai,
                 refreshed_ai=refreshed_ai, all=means(all_updates), cohorts={name: means(group) for name, group in cohorts.items()},
                 scope='Disjoint instrumented No-CD early update intervals. Compare cohort averages '
                       'for quantized engine-thread CPU. Elapsed includes scheduling and any waits.')
+
+    if trace['version'] == 12:
+        arms = {}
+        for mode, name in ((1,'shadow'),(2,'original'),(3,'sse2')):
+            arm = energy_arms[mode]
+            calls = sum(counts.get('primary_task_inference', 0) for _, counts, *_ in arm)
+            wall = sum(sample['primary_task_inference'][0] for sample, *_ in arm)
+            cpu_time = sum(sample['primary_task_inference'][1] for sample, *_ in arm)
+            arms[name] = dict(
+                updates=len(arm), inference_calls=calls,
+                eligible_rows=sum(eligible for _, _, eligible, _, _ in arm),
+                applied_rows=sum(applied for _, _, _, applied, _ in arm),
+                refused_rows=sum(refused for *_, refused in arm),
+                inference_wall_ms_per_call=wall/calls if calls else None,
+                inference_cpu_ms_per_call=cpu_time/calls if calls else None,
+                pre_pacer_wall_ms=distribution([sample['pre_pacer'][0] for sample, *_ in arm]),
+                over_51ms=sum(sample['update'][0]>51 for sample, *_ in arm))
+        result['energy_trial']=dict(
+            arms=arms, mismatched_rows=max_disputed,
+            parity_pass=not max_disputed and arms['shadow']['eligible_rows']>=1000,
+            timing_qualified=not max_disputed and arms['shadow']['eligible_rows']>=1000
+                and arms['sse2']['applied_rows']>=1000
+                and all(arms[name]['inference_calls']>=30 for name in ('original','sse2')),
+            scope='Same-process update assignment after a 96-update exact score shadow. '
+                  'Conditional inference means include original callback work and probe costs.')
+    return result

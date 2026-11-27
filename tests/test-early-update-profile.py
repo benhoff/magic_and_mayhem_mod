@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 from early_update_profile import AI_BUDGET, EARLY, LATE, analyze_early_update
-from navigation_performance import FOOTER, HEADER, LIMIT, ROW, decode
+from navigation_performance import EVALUATOR_LIMIT, FOOTER, HEADER, LIMIT, ROW, decode
 
 
 class EarlyUpdateProfile(unittest.TestCase):
@@ -40,21 +40,33 @@ class EarlyUpdateProfile(unittest.TestCase):
                                 inner_wall = stamp - 1000 + i * 200 + j * 20
                                 inner_cpu = usage - 5000 + i * 500 + j * 50
                                 emit(sub, tick, update - 1, inner_wall, inner_cpu)
+                                if version == 12 and ai_kind == 36 and sub == 42:
+                                    mode = 1 if update < 32 else 2 + update % 2
+                                    rows[-1][15:19] = [64 if mode != 2 else 0, 64 if mode == 3 else 0, 0, 0]
+                                    rows[-1][23] = mode
                                 if version >= 8 and ai_kind == 36 and sub == 41:
                                     for offset, stage in enumerate((43, 44, 45, 46, 47, 48), 1):
-                                        step = 3 if version == 9 else 2
+                                        step = 3 if version >= 9 else 2
                                         emit(stage, tick, update - 1, inner_wall + offset * step,
                                              inner_cpu + offset * step)
-                                        if version == 9 and stage == 45:
+                                        if version >= 9 and stage == 45:
                                             for j, detail in enumerate((49, 50), 1):
                                                 emit(detail, tick, update - 1,
                                                      inner_wall + offset * step + j,
                                                      inner_cpu + offset * step + j)
+                                                if version == 12 and detail == 49:
+                                                    emit(57, tick, update - 1,
+                                                         inner_wall + offset * step + j,
+                                                         inner_cpu + offset * step + j)
+                                                    rows[-1][23] = 0x023f
+                                                    emit(58, tick, update - 1,
+                                                         inner_wall + offset * step + j + 1,
+                                                         inner_cpu + offset * step + j)
                 emit(kind, tick, update - 1, stamp, usage)
             wall += 50_000 if update % 2 else 52_000
             cpu += 80_000
         emit(5, 92, 101, wall, cpu)
-        header = HEADER.pack(b'MNMNPF01', version, ROW.size, 1_000_000, 0, LIMIT, 8, *([0] * 8))
+        header = HEADER.pack(b'MNMNPF01', version, ROW.size, 1_000_000, 0, EVALUATOR_LIMIT if version >= 10 else LIMIT, 8, *([0] * 8))
         footer = FOOTER.pack(b'MNMNPEND', len(rows), 0, 0, 0, owner, 0)
         return header + b''.join(ROW.pack(*row) for row in rows) + footer
 
@@ -115,6 +127,19 @@ class EarlyUpdateProfile(unittest.TestCase):
         trace['rows'][row + 3] = list(trace['rows'][row + 3])
         trace['rows'][row + 3][1] = 48
         with self.assertRaisesRegex(ValueError, 'outside its original evaluator'):
+            analyze_early_update(trace, 12)
+
+    def test_energy_trial_qualification_and_original_arm(self):
+        trace = decode(self.capture(12))
+        result = analyze_early_update(trace, 12)['energy_trial']
+        self.assertTrue(result['parity_pass'])
+        self.assertTrue(result['timing_qualified'])
+        self.assertEqual(result['arms']['sse2']['applied_rows'], 34 * 64)
+        self.assertEqual(result['arms']['original']['applied_rows'], 0)
+        row = next(i for i, row in enumerate(trace['rows']) if row[1] == 42 and row[23] == 2)
+        trace['rows'][row] = list(trace['rows'][row])
+        trace['rows'][row][16] = 1
+        with self.assertRaisesRegex(ValueError, 'AI energy trial record is inconsistent'):
             analyze_early_update(trace, 12)
 
     def test_previous_wire_version_refuses_early_markers(self):

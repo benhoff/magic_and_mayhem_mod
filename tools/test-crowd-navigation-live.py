@@ -171,6 +171,8 @@ def main():
     p.add_argument('--profile',action='store_true')
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
+    p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
+    p.add_argument('--ai-energy-trial',action='store_true',help='Compare guarded SSE2 energy with the original x87 loop')
     p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
     p.add_argument('--profile-stage-window',action='store_true',help='Record one active call-body window')
@@ -216,6 +218,11 @@ def main():
         p.error('Pacer load capture requires the retained dense save and ordinary profiling')
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
         p.error('Pacer route comparison requires call stages and a verified route fixture')
+    if a.ai_energy_normal and (a.profile or a.profile_stages or a.profile_control
+                               or a.profile_stage_window or not a.controller_fixture):
+        p.error('Default campaign AI validation uses a saved route without profiling')
+    if a.ai_energy_trial and not a.planner_evaluator_profile:
+        p.error('AI energy trials require the planner-evaluator profile')
     if a.planner_evaluator_profile and not a.pre_animation_profile:
         p.error('Evaluator profiling requires the early World stage profile')
     if a.pre_animation_profile and (not a.profile_stages or a.world_queue_probe!=1 or
@@ -255,6 +262,9 @@ def main():
         'tools/run-native-owned.py','tools/native_output_owner.py',
         'apps/qt-shell/main.cpp','apps/qt-shell/input_forwarder.cpp','apps/qt-shell/input_forwarder.hpp',
         'apps/qt-shell/rts_input_policy.hpp','tests/qt-input-test.cpp'}
+    if a.ai_energy_normal or a.ai_energy_trial:
+        paths.update(('runtime/crowd-navigation/ai_energy.h', 'tools/menu-game-runner.py',
+                      'tools/rts_controls_launch.py'))
     if a.hold_completed_move:
         paths.update(('runtime/crowd-navigation/hold.h', 'tools/rts_controls_launch.py'))
     if a.world_queue_probe:
@@ -265,7 +275,7 @@ def main():
     if a.pre_animation_profile:
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
                       'runtime/rts-controls/bridge.c','tools/early_update_profile.py',
-                      'tools/world-queue-controller.py','tools/navigation_baseline.py',
+                      'tools/world-queue-controller.py','tools/navigation_baseline.py','runtime/crowd-navigation/ai_energy.h',
                       'tools/navigation_performance.py'))
     if a.world_queue_probe == 4:
         paths.update(('runtime/crowd-navigation/stages.h','runtime/crowd-navigation/performance.h',
@@ -369,6 +379,8 @@ def main():
             activation['MNM_WORLD_QUEUE_PROBE']=str(a.world_queue_probe)
         if a.pre_animation_profile:activation['MNM_NAV_EARLY_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
+        if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
+        if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if terrain_control:activation[terrain_controls[terrain_control][0]]='1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
@@ -545,6 +557,7 @@ raise SystemExit(owned.main())
                     if a.hold_completed_move:expected.append(('crowd-hold.bin',16,b'MNMEND01'))
                     if a.yielding:expected.append(('crowd-yield.bin',16,b'MNMEND01'))
                     if a.profile:expected.append(('navigation-performance.bin',32,b'MNMNPEND'))
+                    if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
                     if not report['normal_close_request']['requested']:break
@@ -588,6 +601,21 @@ raise SystemExit(owned.main())
                 from crowd_yield_trace import inspect as inspect_yield
                 report['yield_summary']=inspect_yield((session/'crowd-yield.bin').read_bytes())
             except ValueError as e:report['yield_trace_error']=str(e)
+        if a.ai_energy_normal and session:
+            try:
+                raw=(session/'campaign-ai-result.bin').read_bytes()
+                if len(raw)!=24 or raw[:8]!=b'MNMAIE01':
+                    raise ValueError('Truncated default campaign AI result')
+                compared,applied,refused,disputed=struct.unpack_from('<4I',raw,8)
+                report['ai_energy_normal']=dict(compared_rows=compared,applied_rows=applied,
+                                               refused_rows=refused,disputed_rows=disputed)
+                report['success']=(compared==1000 and applied>=1000 and not disputed
+                    and report['original_unchanged'] and report['sources_stable']
+                    and report.get('controller_exit')==0 and not report.get('error'))
+                report['original_game_executed'] |= bool(applied)
+            except (OSError,ValueError) as e:
+                report['performance_error']=str(e)
+                report['success']=False
         if a.profile and session and (session/'navigation-performance.bin').exists():
             from navigation_performance import decode,summarize,markers
             try:
@@ -621,7 +649,7 @@ raise SystemExit(owned.main())
                     measurement=report['stage_window']['measurement']
                 elif a.profile_stages and a.world_queue_probe:
                     from navigation_baseline import stages
-                    expected=9 if a.planner_evaluator_profile else 7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
+                    expected=12 if a.ai_energy_trial else 11 if a.planner_evaluator_profile else 7 if a.pre_animation_profile else 6 if a.world_queue_probe==4 else 3
                     if decoded['version']!=expected:raise ValueError('Queue timing trace version differs')
                     if a.pre_animation_profile:
                         from early_update_profile import analyze_early_update
@@ -691,7 +719,7 @@ raise SystemExit(owned.main())
             if wake:inputs.append(wake_file)
             if a.reply_wake=='poll' and wake:
                 report.update(success=False,error='Polling opt-out created a reply notification sidecar')
-            inputs += [session/n for n in('navigation-performance.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
+            inputs += [session/n for n in('navigation-performance.bin','campaign-ai-result.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.

@@ -518,6 +518,6 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0){crowd_close();nav_perf_close();}
+    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

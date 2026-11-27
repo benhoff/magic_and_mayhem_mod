@@ -275,3 +275,51 @@ as the largest live opportunity. The native merge-shortlist improvement applies
 to the skirmish implementation and has a separate component benchmark.
 [Detailed original capture](planner-evaluator-detail-20261126.json) ·
 [Native shortlist benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26).
+
+### Campaign inference acceleration on ARM64 FEX
+
+The callback-target profile identified three wizard task callbacks
+(`0x434500`, `0x4369d0` and `0x43b4c0`) that call the original inference routine
+`0x4766b0`. The first callback census overflowed. A filtered capture measured
+336 inference calls across 564 complete updates. Inference averaged 6.61 ms
+elapsed and 5.92 ms of engine CPU per update. Every measured call entered with
+x87 control word `0x023f`. [Filtered capture](campaign-ai-inference-profile-20261126.json)
+· [Overflowed census](campaign-ai-callback-profile-20261126.json).
+
+The guarded hooks at `0x4769f9` and `0x476a15` run the inner row sum with SSE2.
+The routine keeps the original term order and the binary32 score rounding at
+each term. It uses the same 53-bit, nearest-even rounding for the two
+multiplications and the addition. Unsupported arithmetic state, row bounds,
+special operands and extreme scores use the original path. Shadow mode compares
+the score's 32 bits and all six sticky exception flags. The first live trial
+qualified zero rows because it required a precision flag FEX leaves clear.
+The corrected guard compares the actual flags produced by both paths.
+[First trial](campaign-ai-energy-trial-20261126.json)
+· [i386 comparison](campaign-ai-energy-kernel-20261126.json).
+
+In the profiled trial, all 6,078 shadow rows matched. Subsequent updates were
+assigned to one of the two paths in the same process using a hash of the update
+tick. The original arm had 333 complete updates and 251 inference calls. The
+SSE2 arm had 335 updates and 261 calls, and applied 56,619 fast rows with no
+refusals.
+
+| Metric | Original x87 | Guarded SSE2 |
+| --- | ---: | ---: |
+| Mean inference elapsed per call | 11.47 ms | 0.39 ms |
+| Mean inference engine CPU per call | 10.40 ms | 0.31 ms |
+| Pre-pacer elapsed p95 | 75.0 ms | 63.8 ms |
+| Full updates longer than 51 ms | 131 of 333 (39.3%) | 60 of 335 (17.9%) |
+
+These timings come from the instrumented single saved route. The separate
+normal-launch run measured path use after adding production launch wiring.
+[Profiled A/B trial](campaign-ai-energy-corrected-20261126.json).
+
+The normal native-rendered, resident-World ARM64 launch with full RTS controls
+now verifies the original bytes, SSE2 support and 1,000 matching runtime rows
+before applying the fast path. A disagreement during startup keeps the
+original path. `MNM_CAMPAIGN_AI_SSE2=0` disables the feature for the run. The
+unprofiled saved route logged 1,000 matching rows followed by 127,034 fast rows,
+with zero refusals or disagreements. Other campaign saves and executable
+builds remain outside this validation scope.
+[Normal launch](campaign-ai-normal-20261126.json)
+· [Adapter and staging checks](campaign-ai-production-controls-20261126.json).

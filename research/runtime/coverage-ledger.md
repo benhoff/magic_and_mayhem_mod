@@ -33779,9 +33779,8 @@ The observed primary evaluator made zero merge-distance calls.
 `AI.native-owner-merge-shortlist` keeps just the nearest two distinct distances
 with original first-tie ordering. The native fixture decisions and RNG agree
 with the prior implementation. The ARM64 component benchmark showed about a
-fivefold gain with eight candidates. Live campaign planning remains an
-original-engine path, with task-selection callback attribution and equivalence
-at the next narrower boundary still open.
+fivefold gain with eight candidates. The campaign inference result below
+covers the inner scoring loop within original task selection.
 
 [Original evaluator timing](navigation-call-bodies.md#evaluator-calls-inside-planning) ·
 [Native benchmark](owner-native-skirmish.md#native-merge-shortlist-timing-2026-11-26)
@@ -33833,3 +33832,18 @@ animation, campaign terrain producers, an installed-map performance
 comparison and live replacement remain pending.
 
 [Native regional routing execution](native-regional-routing-controls-20261126.json)
+
+### Guarded campaign AI inference (2026-11-26)
+
+`HOST.campaign-ai-energy` records the guarded inner inference row at
+`0x4766b0` on the ARM64 FEX hosted No-CD build. The live A/B comparison on one
+saved campaign route matched 6,078 shadow scores and exception states. Inference
+elapsed fell from 11.47 to 0.39 ms per call and pre-pacer p95 from 75.0 to
+63.8 ms in that trial.
+
+On the ordinary ARM64 native-rendered launch with a resident World and full
+RTS controls, the fast path begins after 1,000 matching shadow rows at the
+original patch anchors. A separate run without profiling matched those rows
+and applied 127,034 fast rows. The scope remains the inner scoring loop on
+the tested build and route. The original evaluator still selects tasks.
+[Guard, profiling and live evidence](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex)

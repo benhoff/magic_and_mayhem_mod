@@ -5,6 +5,7 @@ import json
 from launch_asset_checks import verify_staged_assets
 import os
 from pathlib import Path
+import platform
 import sys
 root=Path(os.environ['MNM_MENU_EXPERIMENT']).resolve();game=root/'game'
 metadata=json.loads((root/'manifest.json').read_text())
@@ -29,8 +30,9 @@ from panel_backend_launch import authorize as authorize_panels
 authorize_panels(root,metadata,os.environ)
 from pixel_backend_launch import authorize as authorize_pixels
 authorize_pixels(root,metadata,os.environ)
-from rts_controls_launch import authorize as authorize_rts
+from rts_controls_launch import authorize as authorize_rts, authorize_campaign_ai
 authorize_rts(root,metadata,os.environ)
+authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 from combat_approach_launch import authorize as authorize_combat_approach
 authorize_combat_approach(root,metadata,os.environ)
 from jpeg_backend_launch import authorize as authorize_jpeg

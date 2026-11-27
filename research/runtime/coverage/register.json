@@ -11,6 +11,61 @@
   ],
   "behaviors": [
     {
+      "id": "HOST.campaign-ai-energy",
+      "kind": "native_policy",
+      "subsystem": "navigation",
+      "title": "Guarded ARM64 FEX campaign inference row",
+      "scope": "On a resident-World native-rendered No-CD campaign launch with full RTS controls, replace the inner row sum in original 0x4766b0 after checking SSE2, bytes at 0x4769f9 and 0x476a15, and 1000 matching scores and sticky exception states. Preserve term order, intermediate rounding and per-term binary32 stores. Refuse unsupported inputs or control state before writing. Opt-in timing identifies three wizard callers and compares original and SSE2 scoring in one saved route.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/navigation-call-bodies.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py",
+        "tools/early_update_profile.py",
+        "tools/navigation_performance.py"
+      ],
+      "tests": [
+        "tests/campaign-ai-energy-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-early-update-profile.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "AIENERGY.inference-profile-20261126",
+        "AIENERGY.profiled-trial-20261126",
+        "AIENERGY.kernel-20261126",
+        "AIENERGY.controls-20261126",
+        "AIENERGY.default-launch-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Original saved-route evidence covers one No-CD ARM64 FEX route. Other maps, loads, original builds and execution backends remain unvalidated.",
+        "Arithmetic coverage is the admitted inner row. Task decisions, outer normalization and evaluator state use the original engine.",
+        "Timing uses the profiled trial. Separate production evidence verifies automatic activation and runtime rows."
+      ]
+    },
+    {
       "id": "MV.request",
       "subsystem": "movement",
       "kind": "recovered",
@@ -200391,6 +200446,148 @@
     }
   ],
   "evidence": [
+    {
+      "id": "AIENERGY.inference-profile-20261126",
+      "kind": "live_observation",
+      "scope": "Filtered wizard caller and inference timing with incoming x87 control word on the saved No-CD route.",
+      "record": "research/runtime/campaign-ai-inference-profile-20261126.json",
+      "sha256": "723e70fdbd3934732f0a0cb6a8d6b7fe567f7403005cbbda79a19580c61c14f5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AIENERGY.profiled-trial-20261126",
+      "kind": "live_observation",
+      "scope": "Saved-route shadow score and exception state comparison followed by same-process original and SSE2 timing arms. Predates default launch wiring.",
+      "record": "research/runtime/campaign-ai-energy-corrected-20261126.json",
+      "sha256": "d26b0136d9c2f29d71c3023a0636ee6787b7638cb6b4fe50acaa613dfdc74490",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/pre_animation_profile/energy_trial/timing_qualified",
+          "equals": true
+        },
+        {
+          "pointer": "/pre_animation_profile/energy_trial/mismatched_rows",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "AIENERGY.kernel-20261126",
+      "kind": "native_integration",
+      "scope": "Freestanding i386 FEX arithmetic and control-state comparison at the guarded row boundary.",
+      "record": "research/runtime/campaign-ai-energy-kernel-20261126.json",
+      "sha256": "4b51e80ade546d8891ca3faa9595827678c3d2292e12b2041ad61d9e83de59a0",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_rows",
+          "equals": 2048
+        }
+      ]
+    },
+    {
+      "id": "AIENERGY.controls-20261126",
+      "kind": "native_integration",
+      "scope": "Native, sanitizer, PE32 install, i386 adapter and staged original section checks for the production sources.",
+      "record": "research/runtime/campaign-ai-production-controls-20261126.json",
+      "sha256": "873985484043f18cfb08a22fd2e612f1e9bd025e5f79f06918026d649c7769ae",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AIENERGY.default-launch-20261126",
+      "kind": "live_observation",
+      "scope": "Ordinary native-rendered, resident-World ARM64 FEX launch and saved No-CD route without navigation profiling.",
+      "record": "research/runtime/campaign-ai-normal-20261126.json",
+      "sha256": "581e833f16f774162ad5134a6215a677e39bdaf6c0ea68c4975237f737540f97",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/ai_energy_normal/compared_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/ai_energy_normal/applied_rows",
+          "equals": 127034
+        },
+        {
+          "pointer": "/ai_energy_normal/disputed_rows",
+          "equals": 0
+        }
+      ]
+    },
     {
       "id": "NS04.setup",
       "kind": "isolated_original",
@@ -470056,6 +470253,24 @@
   ],
   "scenarios": [
     {
+      "id": "navigation.campaign-ai-energy-saved-route",
+      "level": "live_observation",
+      "scope": "Same saved No-CD route for filtered original inference attribution, profiled x87/SSE2 update assignment and ordinary ARM64 FEX activation.",
+      "behaviors": [
+        "HOST.campaign-ai-energy"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "AIENERGY.inference-profile-20261126",
+        "AIENERGY.profiled-trial-20261126",
+        "AIENERGY.default-launch-20261126"
+      ]
+    },
+    {
       "id": "movement.frozen-continuation",
       "level": "headless",
       "scope": "Recorded native v5 independent wire and fresh-process event/boundary/repeat/fractional/turn/prefix continuation with owned ANI and exact map binding; no installed dynamic occupancy or presentation.",
@@ -499092,8 +499307,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9effbb943afb96c2b2151c6e7028de327cc9a11950d2c19dc1a6df5a1a5f8707.json",
-    "sha256": "9effbb943afb96c2b2151c6e7028de327cc9a11950d2c19dc1a6df5a1a5f8707"
+    "path": "research/runtime/coverage/source-index-0e5429fa0dcc356ce7e125d1fad8bfbbd3b3537ece08ad18d7e9dba68c3d1813.json",
+    "sha256": "0e5429fa0dcc356ce7e125d1fad8bfbbd3b3537ece08ad18d7e9dba68c3d1813"
   },
   "evidence_applicability": [
     {
@@ -499138,7 +499353,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-beaa7127a7f00e9cc1f9874bea2bf1e55504446b70ccdd3108405292cb75f3dc.json",
-    "sha256": "beaa7127a7f00e9cc1f9874bea2bf1e55504446b70ccdd3108405292cb75f3dc"
+    "path": "research/runtime/coverage/evidence-dependencies-8087471b1c4be8a4aab56b3ce8ab97a0912084e3b73243d06fd95fb7a792657c.json",
+    "sha256": "8087471b1c4be8a4aab56b3ce8ab97a0912084e3b73243d06fd95fb7a792657c"
   }
 }

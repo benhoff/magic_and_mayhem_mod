@@ -260,3 +260,20 @@ def authorize(root, metadata, environment):
         environment['MNM_CROWD_ADMISSION_TRACE'] = 'Z:' + str(admission).replace('/', '\\')
         environment['MNM_CROWD_NAVIGATION_ACTIVE'] = '1'
         environment['MNM_CROWD_NAVIGATION_TRACE'] = 'Z:' + str(trace).replace('/', '\\')
+
+
+def authorize_campaign_ai(root, metadata, environment, machine):
+    environment.pop('MNM_CAMPAIGN_AI_ACTIVE', None)
+    environment.pop('MNM_CAMPAIGN_AI_RESULT', None)
+    if (machine != 'aarch64' or not metadata.get('resident_world')
+            or not metadata.get('native_render')
+            or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
+            or environment.get('MNM_NAV_PERFORMANCE_TRACE')
+            or environment.get('MNM_CAMPAIGN_AI_SSE2', '1') != '1'):
+        return
+    environment['MNM_CAMPAIGN_AI_ACTIVE'] = '1'
+    if environment.get('MNM_CAMPAIGN_AI_OBSERVE') == '1':
+        result = root / 'campaign-ai-result.bin'
+        if result.exists() or result.is_symlink():
+            raise ValueError('Stale campaign AI result')
+        environment['MNM_CAMPAIGN_AI_RESULT'] = 'Z:' + str(result).replace('/', '\\')

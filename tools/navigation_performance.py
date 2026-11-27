@@ -4,6 +4,7 @@ import statistics
 import struct
 
 LIMIT=32768
+EVALUATOR_LIMIT=65536
 HEADER=struct.Struct('<8s6I8I')
 ROW=struct.Struct('<24I')
 FOOTER=struct.Struct('<8s6I')
@@ -15,23 +16,23 @@ def distribution(values):
         p95=ordered[math.ceil(len(values)*.95)-1],p99=ordered[math.ceil(len(values)*.99)-1],maximum=ordered[-1])
 
 def decode(data):
-    if not HEADER.size+FOOTER.size<=len(data)<=HEADER.size+ROW.size*LIMIT+FOOTER.size:
+    if not HEADER.size+FOOTER.size<=len(data)<=HEADER.size+ROW.size*EVALUATOR_LIMIT+FOOTER.size:
         raise ValueError('Navigation performance size')
     magic,version,size,lo,hi,limit,flags,*reserved=HEADER.unpack_from(data)
-    if magic!=b'MNMNPF01' or version not in (1,2,3,4,5,6,7,8,9) or size!=96 or limit!=LIMIT or (flags not in (0,1,3,4)if version==1 else flags not in (8,9,11)) or any(reserved):
+    if magic!=b'MNMNPF01' or version not in (1,2,3,4,5,6,7,8,9,10,11,12) or size!=96 or limit!=(EVALUATOR_LIMIT if version>=10 else LIMIT) or (flags not in (0,1,3,4)if version==1 else flags not in (8,9,11)) or any(reserved):
         raise ValueError('Navigation performance identity')
     frequency=lo+(hi<<32)
     end,count,dropped,foreign,failed,owner,zero=FOOTER.unpack_from(data,len(data)-FOOTER.size)
-    if end!=b'MNMNPEND' or not frequency or not owner or dropped or foreign or failed or zero or not count or len(data)!=64+count*96+32:
+    if end!=b'MNMNPEND' or not frequency or not owner or dropped or foreign or failed or zero or not 0<count<=limit or len(data)!=64+count*96+32:
         raise ValueError('Incomplete, overflowed or failed navigation performance trace')
     rows=list(ROW.iter_unpack(data[64:-32]));previous=0;cpu=None
-    kind_limit = {1:6, 2:10, 3:12, 4:18, 5:25, 6:26, 7:43, 8:49, 9:53}[version]
+    kind_limit = {1:6, 2:10, 3:12, 4:18, 5:25, 6:26, 7:43, 8:49, 9:53, 10:59, 11:59, 12:59}[version]
     cpu_kinds = (3, 5, *range(6, kind_limit)) if version != 1 else (3, 5)
     for index,r in enumerate(rows,1):
         start=r[4]+(r[5]<<32);finish=r[6]+(r[7]<<32)
         if r[0]!=index or r[1] not in range(1,kind_limit) or r[3]!=(0 if r[1]==4 else owner) or finish<start or finish<previous:
             raise ValueError('Navigation performance sequence/thread/clock')
-        if r[13]>32 or r[14]>r[13] or r[19] not in range(257) and r[19]!=0xffffffff or (r[23] and (version<7 or r[1] not in (36,37))) or r[21]&~(23 if version==1 else 63) or r[21]&(7 if version==1 else 15)!=flags:
+        if r[13]>32 or r[14]>r[13] or r[19] not in range(257) and r[19]!=0xffffffff or (r[23] and r[1] not in ((36,37,42,53,54,55,56,57) if version==12 else (36,37,53,54,55,56,57) if version==11 else (36,37,53,54,55,56) if version==10 else (36,37) if version>=7 else ())) or r[21]&~(23 if version==1 else 63) or r[21]&(7 if version==1 else 15)!=flags:
             raise ValueError('Navigation performance counters/flags')
         if r[1] not in cpu_kinds and any(r[8:12]):raise ValueError('CPU timestamps require accepted-update boundary')
         if r[1] in cpu_kinds:
