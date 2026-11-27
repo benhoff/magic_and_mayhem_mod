@@ -327,3 +327,8 @@ work count from the grid dimensions and replays that prefix once. The replay
 must still be pending at the recorded count. The frontier stays in memory for
 later ticks. The existing World transaction publishes the new work count with
 the actor state after a successful tick.
+
+The opt-in regional planner folds the graph revision into the saved stamp.
+Its consumed work includes the corridor search and any subsequent full-map
+search. Restore replays the same deterministic transition with the same
+terrain and routing mode. The v9 field layout is shared by both planners.

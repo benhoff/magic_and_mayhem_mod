@@ -199950,7 +199950,9 @@
       ],
       "evidence": [
         "NTILE.component-20261126",
-        "NTILEMOVE.controls-20261126"
+        "NTILEMOVE.controls-20261126",
+        "NREGTILE.controls-20261126",
+        "NREGTILE.combined-20261126-84910b0e3"
       ],
       "status": {
         "understanding": "scoped",
@@ -199992,7 +199994,9 @@
         "tests/test-native-tile-movement.py"
       ],
       "evidence": [
-        "NTILEMOVE.controls-20261126"
+        "NTILEMOVE.controls-20261126",
+        "NREGTILE.controls-20261126",
+        "NREGTILE.combined-20261126-84910b0e3"
       ],
       "validation_dependencies": [
         "apps/world-sandbox/frozen_navigation.hpp",
@@ -200247,6 +200251,143 @@
       "remaining_gaps": [
         "Ground type-17 groups of two to five. Predictive interception, other profiles, multiplayer, and pacing are outside the moving-target scope."
       ]
+    },
+    {
+      "id": "NP.native-regional-tile-movement",
+      "kind": "native_policy",
+      "subsystem": "native_world",
+      "title": "Native regional corridors, tile fallback and terrain repair",
+      "scope": "Opt-in headless regional hints for native World Move and Stop on bounded, authored, sealed-XY frozen ground terrain. Recovered terrain graph construction, lookup and local reconnection feed native restricted tile A* and full-map fallback under a shared 53-entry tile allowance. Staged terrain edit repair suspends hints until publication and declines unusable intermediate nodes. The v9 revision binds the terrain and graph for exact warm and cold tile continuation. Installed-map performance or route-quality comparisons, live terrain producers, animation and live replacement remain pending.",
+      "original": [],
+      "documents": [
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md",
+        "research/formats/native-world-snapshot.md",
+        "research/runtime/regional-graph-maintenance.md"
+      ],
+      "implementation": [
+        "apps/world-sandbox/frozen_regional_routing.cpp",
+        "apps/world-sandbox/frozen_regional_routing.hpp",
+        "apps/world-sandbox/tile_movement_main.cpp",
+        "game/navigation/tile-movement/tile_movement.cpp",
+        "game/navigation/tile-movement/tile_movement.hpp"
+      ],
+      "tests": [
+        "tests/native-regional-routing-test.cpp",
+        "tests/test-native-regional-routing.py"
+      ],
+      "evidence": [
+        "NREGTILE.controls-20261126",
+        "NREGTILE.combined-20261126-84910b0e3"
+      ],
+      "validation_dependencies": [
+        "apps/world-sandbox/frozen_navigation.cpp",
+        "apps/world-sandbox/frozen_navigation.hpp",
+        "assets/animation.hpp",
+        "assets/animation_decode.cpp",
+        "game/CMakeLists.txt",
+        "game/navigation/tile-movement/CMakeLists.txt",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/persistence/snapshot.cpp",
+        "game/persistence/snapshot.hpp",
+        "game/persistence/store_posix.cpp",
+        "game/simulation/movement.cpp",
+        "game/simulation/movement.hpp",
+        "game/simulation/occupancy.cpp",
+        "game/simulation/occupancy.hpp",
+        "game/simulation/tick_clock.cpp",
+        "game/simulation/tick_clock.hpp",
+        "game/simulation/world.cpp",
+        "game/simulation/world.hpp",
+        "reconstruction/animation/CMakeLists.txt",
+        "reconstruction/animation/attachment.cpp",
+        "reconstruction/animation/attachment.hpp",
+        "reconstruction/animation/body_placement.cpp",
+        "reconstruction/animation/body_placement.hpp",
+        "reconstruction/animation/controller.cpp",
+        "reconstruction/animation/controller.hpp",
+        "reconstruction/animation/no_cd.cpp",
+        "reconstruction/animation/no_cd.hpp",
+        "reconstruction/animation/placement.cpp",
+        "reconstruction/animation/placement.hpp",
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/creature-ai/action_callbacks.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/creature-ai/actor_routing.hpp",
+        "reconstruction/creature-ai/death_behavior.hpp",
+        "reconstruction/creature-ai/execution.hpp",
+        "reconstruction/creature-ai/full_motion_action.hpp",
+        "reconstruction/creature-ai/full_segment_setup.hpp",
+        "reconstruction/creature-ai/maintenance.hpp",
+        "reconstruction/creature-ai/movement_behavior.hpp",
+        "reconstruction/creature-ai/regional_graph.cpp",
+        "reconstruction/creature-ai/regional_graph.hpp",
+        "reconstruction/creature-ai/regional_maintenance.cpp",
+        "reconstruction/creature-ai/regional_maintenance.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/segment_completion.hpp",
+        "reconstruction/motion/CMakeLists.txt",
+        "reconstruction/motion/creature_motion.cpp",
+        "reconstruction/motion/creature_motion.hpp",
+        "reconstruction/motion/creature_profile.cpp",
+        "reconstruction/motion/creature_profile.hpp",
+        "reconstruction/motion/segment_setup.cpp",
+        "reconstruction/motion/segment_setup.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/replay_trace.cpp",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_footprint_height.cpp",
+        "reconstruction/pathfinding/route_footprint_height.hpp",
+        "reconstruction/pathfinding/route_line.cpp",
+        "reconstruction/pathfinding/route_line.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbor_replay.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "tests/native-tile-movement-test.cpp",
+        "tests/test-native-tile-movement.py",
+        "tools/create-movement-fixture.py"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope"
     }
   ],
   "evidence": [
@@ -459053,6 +459194,76 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NREGTILE.controls-20261126",
+      "kind": "native_integration",
+      "record": "research/runtime/native-regional-routing-controls-20261126.json",
+      "sha256": "8b57b23a9fb3d78cff81021d85222a2e8a4aa4e5ec678a2a7b2099d83d49b641",
+      "scope": "Opt-in headless regional hints for native World Move and Stop on bounded, authored, sealed-XY frozen ground terrain. Recovered terrain graph construction, lookup and local reconnection feed native restricted tile A* and full-map fallback under a shared 53-entry tile allowance. Staged terrain edit repair suspends hints until publication and declines unusable intermediate nodes. The v9 revision binds the terrain and graph for exact warm and cold tile continuation. Installed-map performance or route-quality comparisons, live terrain producers, animation and live replacement remain pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 50
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 4
+        },
+        {
+          "pointer": "/graph_and_fallback",
+          "equals": "Regional terrain repair and deterministic full-map fallback passed"
+        },
+        {
+          "pointer": "/fresh_process",
+          "equals": "Opt-in regional Move, Stop and byte-identical process resume passed"
+        },
+        {
+          "pointer": "/tile_search_oracle",
+          "equals": "7344 weighted layered routes matched the independent oracle"
+        }
+      ]
+    },
+    {
+      "id": "NREGTILE.combined-20261126-84910b0e3",
+      "kind": "native_integration",
+      "record": "research/runtime/native-regional-combined-controls-84910b0e3.json",
+      "sha256": "96a3910dc84ee4114049300545f9249f2e676638572e396a4ee8e2f49f9bbd81",
+      "scope": "Opt-in headless regional hints for native World Move and Stop on bounded, authored, sealed-XY frozen ground terrain. Recovered terrain graph construction, lookup and local reconnection feed native restricted tile A* and full-map fallback under a shared 53-entry tile allowance. Staged terrain edit repair suspends hints until publication and declines unusable intermediate nodes. The v9 revision binds the terrain and graph for exact warm and cold tile continuation. Installed-map performance or route-quality comparisons, live terrain producers, animation and live replacement remain pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 50
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 4
+        },
+        {
+          "pointer": "/graph_and_fallback",
+          "equals": "Regional terrain repair and deterministic full-map fallback passed"
+        },
+        {
+          "pointer": "/fresh_process",
+          "equals": "Opt-in regional Move, Stop and byte-identical process resume passed"
+        },
+        {
+          "pointer": "/tile_search_oracle",
+          "equals": "7344 weighted layered routes matched the independent oracle"
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -496999,7 +497210,9 @@
         "tools/create-movement-fixture.py"
       ],
       "evidence": [
-        "NTILEMOVE.controls-20261126"
+        "NTILEMOVE.controls-20261126",
+        "NREGTILE.controls-20261126",
+        "NREGTILE.combined-20261126-84910b0e3"
       ]
     },
     {
@@ -497034,6 +497247,23 @@
       "evidence": [
         "CMOVING.live-20261126",
         "CMOVING.current-live-20261126"
+      ]
+    },
+    {
+      "id": "movement.native-regional-corridor-repair",
+      "level": "headless",
+      "scope": "Build an authored frozen graph and execute a long regional Move. Close and reopen a passage through staged repair, supersede a pending edit, detour outside a deliberately blocked corridor, and compare warm and fresh-process continuation, stopped movement and wrong-mode refusal.",
+      "behaviors": [
+        "NP.native-regional-tile-movement"
+      ],
+      "tests": [
+        "tests/native-regional-routing-test.cpp",
+        "tests/test-native-regional-routing.py",
+        "tools/create-movement-fixture.py"
+      ],
+      "evidence": [
+        "NREGTILE.controls-20261126",
+        "NREGTILE.combined-20261126-84910b0e3"
       ]
     }
   ],
@@ -498862,8 +499092,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758.json",
-    "sha256": "c29b5e513549795ce7660c032220412b44ff2cd7d308faa10b4a94fcfc2cb758"
+    "path": "research/runtime/coverage/source-index-9effbb943afb96c2b2151c6e7028de327cc9a11950d2c19dc1a6df5a1a5f8707.json",
+    "sha256": "9effbb943afb96c2b2151c6e7028de327cc9a11950d2c19dc1a6df5a1a5f8707"
   },
   "evidence_applicability": [
     {
@@ -498908,7 +499138,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15.json",
-    "sha256": "197bcd65be4b120bc4ce5732658e0ed9559da6f9bdf09473c7d330527fe21b15"
+    "path": "research/runtime/coverage/evidence-dependencies-beaa7127a7f00e9cc1f9874bea2bf1e55504446b70ccdd3108405292cb75f3dc.json",
+    "sha256": "beaa7127a7f00e9cc1f9874bea2bf1e55504446b70ccdd3108405292cb75f3dc"
   }
 }
