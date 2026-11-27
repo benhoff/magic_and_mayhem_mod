@@ -22,21 +22,25 @@ PUBLIC_DEFAULT_ENV = 'MNM_COMBAT_APPROACH_PUBLIC_DEFAULT'
 SLOT_ENV = 'MNM_COMBAT_APPROACH_SLOT'
 GROUP_ENV = 'MNM_COMBAT_APPROACH_SLOTS'
 AUTOMATIC = 'accepted-attack'
+LARGE_AUTOMATIC = 'large-accepted-attack'
 MAX_GROUP = 5
+MAX_LARGE_GROUP = 8
 GROUP_HEADER = struct.Struct('<119I')
 GROUP_SIZE = GROUP_HEADER.size + 4 * 1024 * 1024
+LARGE_GROUP_HEADER = struct.Struct(f'<{34 + MAX_LARGE_GROUP * 17}I')
+LARGE_GROUP_SIZE = LARGE_GROUP_HEADER.size + 4 * 1024 * 1024
 
 
 def selection(environment, metadata=None):
     value = environment.get(SLOT_ENV)
     group = environment.get(GROUP_ENV)
     automatic = environment.get(AUTO_ENV)
-    if automatic not in (None, '0', '1'):
-        raise ValueError(f'{AUTO_ENV} must be 0 or 1')
-    if automatic == '1':
+    if automatic not in (None, '0', '1', 'large'):
+        raise ValueError(f'{AUTO_ENV} must be 0, 1 or large')
+    if automatic in ('1', 'large'):
         if value is not None or group is not None:
-            raise ValueError(f'{AUTO_ENV}=1 selects the accepted Attack without slot overrides')
-        return AUTOMATIC
+            raise ValueError(f'{AUTO_ENV} selects the accepted Attack without slot overrides')
+        return LARGE_AUTOMATIC if automatic == 'large' else AUTOMATIC
     if group is not None:
         if value is not None:
             raise ValueError(f'Choose either {SLOT_ENV} or {GROUP_ENV}')
@@ -63,6 +67,8 @@ def selection(environment, metadata=None):
 
 
 def wire_policy(selection_value):
+    if selection_value == LARGE_AUTOMATIC:
+        return 4, LARGE_GROUP_HEADER, LARGE_GROUP_SIZE, 0, (), {'automatic': True}
     if selection_value == AUTOMATIC:
         return 3, GROUP_HEADER, GROUP_SIZE, 0, (), {'automatic': True}
     if isinstance(selection_value, tuple):
@@ -82,7 +88,7 @@ def check_mode(metadata, slot):
     if (metadata['origin'] != 'menu_action_bridge' or not metadata.get('resident_world')
             or not metadata.get('rts_controls') or metadata.get('navigation_performance')):
         raise ValueError('Combat approach requires native resident gameplay and RTS controls without navigation profiling')
-    if metadata.get('crowd_yield') and (slot != AUTOMATIC or not metadata.get('crowd_navigation')):
+    if metadata.get('crowd_yield') and (slot not in (AUTOMATIC, LARGE_AUTOMATIC) or not metadata.get('crowd_navigation')):
         raise ValueError('Idle yielding with combat approach requires automatic Attack groups and crowd navigation')
 
 

@@ -33806,3 +33806,16 @@ for both crocodiles after the enemy changed position, under the same accepted
 Attack for each creature. Predictive pursuit, broader creature profiles,
 larger groups and performance remain open.
 [Campaign and control evidence](combat-auto-cohort.md#moving-ground-enemies)
+
+### Larger automatic attack groups (2026-11-26)
+
+`NP.combat-larger-groups` adds an opt-in V4 channel for up to eight members of
+one accepted Attack. For six to eight attackers, certify the current caller's
+route against prior destinations from the full cohort under the same work
+budget. The existing wire versions retain their original limits.
+
+Native tests cover the launcher exchange for six, seven and eight attackers,
+destinations reserved by the last member, the last caller and oversized
+refusal. The original-game adapter compiled for PE32. This validation stops
+at headless integration. Larger-group campaign behavior and pacing remain open.
+[Scope and controls](combat-auto-cohort.md#larger-attack-groups)

@@ -9,7 +9,8 @@ typedef struct {
     unsigned epoch, generation, target, target_generation, target_pose[6];
     unsigned goal[3], width, height;
 } MnmCombatRouteMember;
-static MnmCombatRouteMember combat_route_members[MNM_CR_MAX_GROUP];
+static MnmCombatRouteMember combat_route_members[MNM_CR_MAX_LARGE_GROUP];
+static MnmCombatGroupLayout combat_route_layout;
 static unsigned combat_route_thread, combat_route_world, combat_route_map;
 static unsigned combat_route_count, combat_route_auto, combat_route_group_tick, combat_route_group_attempted;
 static unsigned combat_route_order_floor;
@@ -19,13 +20,13 @@ static MnmCombatAttackBatch combat_route_batch;
 static unsigned combat_route_batch_map, combat_route_batch_floor;
 static struct {
     unsigned depth, invalid, epoch, target, count;
-    unsigned slots[MNM_CR_MAX_GROUP];
+    unsigned slots[MNM_CR_MAX_LARGE_GROUP];
 } combat_route_click;
 
 static void combat_route_record(unsigned kind,unsigned slot,unsigned target) {
     if(!combat_route_click.depth||combat_route_click.invalid)return;
     const unsigned count=combat_route_click.count;
-    if(kind!=1||count==MNM_CR_MAX_GROUP||(count&&target!=combat_route_click.target)) {
+    if(kind!=1||count>=combat_route_layout.capacity||(count&&target!=combat_route_click.target)) {
         combat_route_click.invalid=1;
         return;
     }
@@ -45,7 +46,8 @@ void WIN MenuCombatAttackClickV1(unsigned begin) {
         }else if(combat_route_click.depth&&!--combat_route_click.depth&&
                  !combat_route_click.invalid&&combat_route_click.epoch==combat_live_identity.epoch){
             if(mnm_combat_attack_batch(&combat_route_batch,&combat_live_identity,combat_route_click.slots,
-                                       combat_route_click.count,combat_route_click.target)){
+                                       combat_route_click.count,combat_route_click.target,
+                                       combat_route_layout.capacity)){
                 combat_route_batch_map=get((void*)0x6c54dc);
                 combat_route_batch_floor=combat_live_identity.serial;
                 combat_route_channel[MNM_CR_GAME_STATUS]|=MNM_CR_BATCH_BOUND;
@@ -68,13 +70,13 @@ static void combat_route_adopt(void) {
         channel[MNM_CR_GAME_STATUS]|=MNM_CR_BATCH_RETIRED;
         return;
     }
-    unsigned orders[MNM_CR_MAX_GROUP];
+    unsigned orders[MNM_CR_MAX_LARGE_GROUP];
     const int ready=mnm_combat_attack_ready(&combat_route_batch,&combat_live_identity,
                                            combat_route_batch_floor,orders);
     if(!ready)return;
     if(ready>0){
         combat_route_count=combat_route_batch.count;
-        for(unsigned i=MNM_CR_GROUP_SLOTS;i<MNM_CR_GROUP_HEADER_WORDS;++i)channel[i]=0;
+        for(unsigned i=MNM_CR_GROUP_SLOTS;i<combat_route_layout.words;++i)channel[i]=0;
         channel[MNM_CR_GROUP_COUNT]=combat_route_count;
         for(unsigned i=0;i<combat_route_count;++i){
             const unsigned slot=combat_route_batch.members[i].slot;
@@ -261,13 +263,13 @@ static void combat_route_request(const unsigned* registers) {
     member->last_tick=tick;
     combat_route_group_attempted=1;
     combat_route_group_tick=tick;
-    unsigned char* payload=(unsigned char*)(channel+(group?MNM_CR_GROUP_HEADER_WORDS:MNM_CR_HEADER_WORDS));
+    unsigned char* payload=(unsigned char*)(channel+(group?combat_route_layout.words:MNM_CR_HEADER_WORDS));
     const unsigned trailer=group?combat_route_count*MNM_CR_ACTOR_BYTES:0;
     /* MNMWLD01 follows the lower search ABI: actor, mode, XYZ. */
     const unsigned search_args[]={object,original[3],original[0],original[1],original[2]};
     const unsigned budget=group?(unsigned)MNM_CR_GROUP_BUDGET:(unsigned)MNM_CR_BUDGET;
     const unsigned bytes=mnm_search_world(combat_trace_read,0,object,search_args,budget,payload,MNM_CR_CAPACITY-trailer);
-    unsigned* rows=channel+MNM_CR_GROUP_ROWS;
+    unsigned* rows=channel+combat_route_layout.rows;
     if(!bytes||(group&&!combat_route_group(slot,enemy,globals,rows,payload+bytes))){
         ++channel[MNM_CR_REJECTED];
         return;
@@ -324,7 +326,7 @@ static void combat_route_request(const unsigned* registers) {
         ++channel[MNM_CR_REJECTED];
         return;
     }
-    unsigned after_rows[MNM_CR_GROUP_ROW_WORDS*MNM_CR_MAX_GROUP];
+    unsigned after_rows[MNM_CR_GROUP_ROW_WORDS*MNM_CR_MAX_LARGE_GROUP];
     if((group&&(!combat_route_group(slot,after_enemy,after_globals,after_rows,combat_route_check+bytes)||
                 !mnm_combat_route_equal(rows,after_rows,combat_route_count*MNM_CR_GROUP_ROW_WORDS)))||
        !equal(payload,combat_route_check,bytes+trailer)||
@@ -346,11 +348,11 @@ static void combat_route_request(const unsigned* registers) {
         member->width=source[6];
         member->height=source[7];
         for(unsigned i=0;i<6;++i)member->target_pose[i]=enemy[8+i];
-        unsigned* receipt=channel+MNM_CR_GROUP_RECEIPTS+index*MNM_CR_GROUP_RECEIPT_WORDS;
+        unsigned* receipt=channel+combat_route_layout.receipts+index*MNM_CR_GROUP_RECEIPT_WORDS;
         receipt[0]=binding->order;
         for(unsigned i=0;i<3;++i)member->goal[i]=receipt[1+i]=arguments[i];
         receipt[4]=tick;
-        receipt[5]=channel[MNM_CR_GROUP_HOLDING];
+        receipt[5]=channel[combat_route_layout.holding];
     }
     channel[MNM_CR_APPLIED_REQUEST]=observation.revision;
     channel[MNM_CR_APPLIED_TICK]=tick;
@@ -378,7 +380,9 @@ static int __attribute__((noinline)) combat_route_open(void) {
     if(file==(HANDLE)-1)return 0;
     unsigned high=0;
     const unsigned size=GetFileSize(file,&high);
-    const int group=size==MNM_CR_GROUP_BYTES;
+    const int large=size==MNM_CR_LARGE_GROUP_BYTES;
+    const int group=large||size==MNM_CR_GROUP_BYTES;
+    const MnmCombatGroupLayout layout=mnm_combat_group_layout(large?MNM_CR_MAX_LARGE_GROUP:MNM_CR_MAX_GROUP);
     HANDLE mapping=!high&&(size==MNM_CR_BYTES||group)?
         CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
@@ -386,9 +390,9 @@ static int __attribute__((noinline)) combat_route_open(void) {
     unsigned* channel=MapViewOfFile(mapping,2,0,0,size);
     CloseHandle(mapping);
     if(!channel)return 0;
-    const int automatic=group&&channel[MNM_CR_SCHEMA]==MNM_CR_V3;
-    if(channel[MNM_CR_SIGNATURE]!=MNM_CR_MAGIC||
-       (!automatic&&channel[MNM_CR_SCHEMA]!=(group?(unsigned)MNM_CR_V2:(unsigned)MNM_CR_VERSION))||
+    const int automatic=large||(group&&channel[MNM_CR_SCHEMA]==MNM_CR_V3);
+    const unsigned schema=large?MNM_CR_V4:automatic?MNM_CR_V3:group?MNM_CR_V2:MNM_CR_VERSION;
+    if(channel[MNM_CR_SIGNATURE]!=MNM_CR_MAGIC||channel[MNM_CR_SCHEMA]!=schema||
        automatic!=(combat_live_shared_submit()==2)||
        channel[MNM_CR_LENGTH]!=size||channel[MNM_CR_ACTOR]>=256||
        __atomic_load_n(channel+MNM_CR_READY,__ATOMIC_ACQUIRE)!=1||
@@ -401,13 +405,13 @@ static int __attribute__((noinline)) combat_route_open(void) {
         if(channel[MNM_CR_ACTOR]||channel[MNM_CR_GROUP_COUNT]){
             UnmapViewOfFile(channel);return 0;
         }
-        for(unsigned i=0;i<MNM_CR_MAX_GROUP;++i)if(channel[MNM_CR_GROUP_SLOTS+i]){
+        for(unsigned i=0;i<layout.capacity;++i)if(channel[MNM_CR_GROUP_SLOTS+i]){
             UnmapViewOfFile(channel);return 0;
         }
         count=0;
     }else if(group){
         count=channel[MNM_CR_GROUP_COUNT];
-        if(channel[MNM_CR_ACTOR]||count<2||count>MNM_CR_MAX_GROUP){UnmapViewOfFile(channel);return 0;}
+        if(channel[MNM_CR_ACTOR]||count<2||count>layout.capacity){UnmapViewOfFile(channel);return 0;}
         for(unsigned i=0;i<count;++i){
             const unsigned slot=channel[MNM_CR_GROUP_SLOTS+i];
             if(slot>=256||(i&&slot<=channel[MNM_CR_GROUP_SLOTS+i-1])){
@@ -422,6 +426,7 @@ static int __attribute__((noinline)) combat_route_open(void) {
     combat_route_channel=channel;
     channel[MNM_CR_GAME_STATUS]=MNM_CR_MAPPED;
     combat_route_count=count;
+    combat_route_layout=layout;
     combat_route_auto=automatic;
     combat_live_attack_record=automatic?combat_route_record:0;
     combat_live_attack_accepted=automatic?combat_route_adopt:0;

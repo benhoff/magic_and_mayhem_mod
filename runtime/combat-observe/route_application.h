@@ -10,14 +10,15 @@ typedef struct {
 
 typedef struct {
     unsigned count, epoch, target, target_generation;
-    MnmCombatAttackMember members[MNM_CR_MAX_GROUP];
+    MnmCombatAttackMember members[MNM_CR_MAX_LARGE_GROUP];
 } MnmCombatAttackBatch;
 
 /* Slots come from one original input callback in original submission order.
  * Bind the exact pending submissions, then store slots in channel order. */
 static inline int mnm_combat_attack_batch(MnmCombatAttackBatch *batch, const MnmLiveIdentity *identity,
-                                          const unsigned *slots, unsigned count, unsigned target) {
-    if (count < 2 || count > MNM_CR_MAX_GROUP || identity->submitted < count || !identity->epoch ||
+                                          const unsigned *slots, unsigned count, unsigned target,
+                                          unsigned capacity) {
+    if (count < 2 || count > capacity || capacity > MNM_CR_MAX_LARGE_GROUP || identity->submitted < count || !identity->epoch ||
         identity->failed || target >= 256 || !identity->actors[target].generation) return 0;
     MnmCombatAttackBatch next = {count, identity->epoch, target, identity->actors[target].generation, {{0}}};
     for (unsigned i = 0; i < count; ++i) {
@@ -41,7 +42,7 @@ static inline int mnm_combat_attack_batch(MnmCombatAttackBatch *batch, const Mnm
  * member must have accepted that exact submission and still own the order. */
 static inline int mnm_combat_attack_ready(const MnmCombatAttackBatch *batch,
                                           const MnmLiveIdentity *identity, unsigned order_floor,
-                                          unsigned orders[MNM_CR_MAX_GROUP]) {
+                                          unsigned *orders) {
     if (!batch->count || identity->failed || batch->epoch != identity->epoch ||
         batch->target_generation != identity->actors[batch->target].generation) return -1;
     int ready = 1;

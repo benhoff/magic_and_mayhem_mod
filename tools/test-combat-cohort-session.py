@@ -10,7 +10,8 @@ import struct
 import time
 
 from combat_approach_launch import (
-    AUTO_ENV, CHANNEL_ENV, GROUP_ENV, GROUP_HEADER, HANDOFF_ENV, SLOT_ENV, authorize, selection, stage, supervise,
+    AUTO_ENV, CHANNEL_ENV, GROUP_ENV, GROUP_HEADER, HANDOFF_ENV, LARGE_GROUP_HEADER, MAX_GROUP,
+    MAX_LARGE_GROUP, SLOT_ENV, authorize, selection, stage, supervise,
 )
 from coverage_claims import behavior_contract, required_sources, scenario_contract
 from coverage_evidence import write_report
@@ -30,7 +31,7 @@ def require(condition, reason):
 
 
 def fixture(starts, slots=SLOTS, target=TARGET):
-    """Flat authored map with two occupied 2×2 units and one target sample."""
+    """Flat authored map with occupied 2×2 units and one target sample."""
     stride = SIDE * SIDE
     cells = bytearray(stride * LAYERS * 12)
     for i in range(stride):
@@ -66,7 +67,7 @@ def occupied(goal):
     return {((x+dx)%SIDE, (y+dy)%SIDE, z+dz) for dx in range(2) for dy in range(2) for dz in range(2)}
 
 
-def channel_checks(out, automatic=False):
+def channel_checks(out, automatic=False, large=False):
     for bad in ('10', '10,10', '11,256', '10,', '1,2,3,4,5,6'):
         try:
             selection({GROUP_ENV: bad})
@@ -79,13 +80,16 @@ def channel_checks(out, automatic=False):
         pass
     else:
         raise ValueError('Simultaneous single and group options were accepted')
-    environment = {AUTO_ENV: '1'} if automatic else {GROUP_ENV: '11,10'}
+    automatic = automatic or large
+    header = LARGE_GROUP_HEADER if large else GROUP_HEADER
+    limit = MAX_LARGE_GROUP if large else MAX_GROUP
+    environment = {AUTO_ENV: 'large' if large else '1'} if automatic else {GROUP_ENV: '11,10'}
     metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True)
     if automatic:
         metadata.update(crowd_navigation=True, crowd_yield=True)
     metadata.update(stage(out, metadata, selection(environment)))
     if automatic:
-        require(metadata['combat_approach']['automatic'] and metadata['combat_approach']['version'] == 3,
+        require(metadata['combat_approach']['automatic'] and metadata['combat_approach']['version'] == (4 if large else 3),
                 'Expected an automatic channel with an empty staged roster')
     else:
         require(metadata['combat_approach']['slots'] == list(SLOTS), 'Roster not canonical')
@@ -94,7 +98,7 @@ def channel_checks(out, automatic=False):
         require(CHANNEL_ENV in environment, 'No authorized group channel')
         with (out/'combat-route.bin').open('r+b') as f, mmap.mmap(f.fileno(), 0) as channel:
             if automatic:
-                require(environment[HANDOFF_ENV] == '2' and not any(GROUP_HEADER.unpack_from(channel)[32:38]),
+                require(environment[HANDOFF_ENV] == '2' and not any(header.unpack_from(channel)[32:33+limit]),
                         'Automatic sessions must start with no slots and share input ownership')
 
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
@@ -120,13 +124,13 @@ def channel_checks(out, automatic=False):
                         row = (1, 1, 100+i, *starts[i], 2, 2, 0x1200000+peer*0xe4b, 0)
                     if malformed and i == caller:
                         row = (*row[:1], 17, *row[2:])
-                    struct.pack_into('<10I', channel, (38+10*i)*4, *row)
+                    struct.pack_into('<10I', channel, (33+limit+10*i)*4, *row)
                     tail.extend(body)
                 packet = primary+tail
-                channel[GROUP_HEADER.size:GROUP_HEADER.size+len(packet)] = packet
+                channel[header.size:header.size+len(packet)] = packet
                 if automatic:
                     slots = tuple(reversed(roster)) if invalid_roster else roster
-                    struct.pack_into('<6I', channel, 32*4, len(slots), *slots, 0, 0, 0)
+                    struct.pack_into(f'<{1+limit}I', channel, 32*4, len(slots), *slots, *([0] * (limit-len(slots))))
                 struct.pack_into('<I', channel, 12, slot)
                 struct.pack_into('<12I', channel, 28, len(packet), 1, 100+caller, 1, 2, 1,
                                  *target, 1, 2, 16)
@@ -148,7 +152,7 @@ def channel_checks(out, automatic=False):
             recovered = exchange(6, 1, [(0, first[1:4])])
             contact = (6, 7, 1)
             beside_contact = exchange(7, 1, starts=(contact, START[1]))
-            holding, = struct.unpack_from('<I', channel, GROUP_HEADER.size-4)
+            holding, = struct.unpack_from('<I', channel, header.size-4)
             # Both actors can advance on the same enemy. Retain exact goals
             # on later calls from closer positions and exclude the other pin.
             resumed_first = exchange(8, 0, [(1, second[1:4])],
@@ -171,6 +175,32 @@ def channel_checks(out, automatic=False):
                         'A nearby target step lost the still-certified arrival cell')
                 require(stale[0] == 0 and follow[0] == 1 and follow[1:4] != first[1:4] and follow[5] >= 2,
                         'A displaced target must reject the old cell and admit a fresh route')
+            large_results = []
+            if large:
+                starts = (*START, (0, 0, 1), (8, 0, 1), (0, 8, 1), (8, 8, 1), (4, 9, 1), (9, 4, 1))
+                sequence = 18
+                for count in (6, 7, 8):
+                    roster = tuple(range(10, 10+count))
+                    samples = starts[:count]
+                    base = exchange(sequence, 0, roster=roster, starts=samples)
+                    require(base[0] == 1 and base[5] >= 2, 'Larger roster did not route the caller')
+                    pinned = exchange(sequence+1, 0, [(count-1, base[1:4])], roster=roster, starts=samples)
+                    require(pinned[0] == 1 and not occupied(base[1:4]) & occupied(pinned[1:4]),
+                            'Caller overlapped the final member reservation')
+                    last = exchange(sequence+2, count-1, [(0, base[1:4])], roster=roster, starts=samples)
+                    require(last[0] == 1 and last[5] >= 2 and not occupied(base[1:4]) & occupied(last[1:4]),
+                            'An attacker beyond the original roster limit could not route')
+                    large_results.append(dict(count=count, goal=base[1:4],
+                                              pinned_goal=pinned[1:4], last_goal=last[1:4]))
+                    sequence += 3
+                struct.pack_into('<I', channel, 32*4, limit+1)
+                struct.pack_into('<I', channel, 20, sequence)
+                deadline = time.monotonic()+3
+                while struct.unpack_from('<I', channel, 24)[0] != sequence:
+                    require(time.monotonic() < deadline, 'Oversized request was not acknowledged')
+                    time.sleep(.001)
+                require(not any(struct.unpack_from('<6I', channel, 19*4)),
+                        'An oversized request published a route')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -188,6 +218,7 @@ def channel_checks(out, automatic=False):
                 nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
                 continuations=[list(resumed_first), list(resumed_second)], unsafe_continuations_declined=True,
                 worker_sha256=metadata['combat_approach']['worker_sha256'],
+                **(dict(larger_groups=large_results, oversized_request_declined=True) if large else {}),
                 **(dict(target_step_recertified=True, displaced_target_replanned=True) if automatic else {}))
 
 
