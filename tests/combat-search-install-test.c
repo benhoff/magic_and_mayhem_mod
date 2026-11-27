@@ -48,5 +48,15 @@ int main(void){
     for(unsigned i=1;i<=3;++i){reset();fail_flush=i;CHECK(!combat_search_open());unchanged();for(unsigned j=0;j<3;++j)CHECK(protection[j]==0x20);}
     for(unsigned i=1;i<=2;++i){reset();fail_open=i;CHECK(!combat_search_open());unchanged();reset();fail_write=i;CHECK(!combat_search_open());unchanged();}
     reset();missing_world=1;CHECK(!combat_search_open());unchanged();reset();fail_read=1;CHECK(!combat_search_open()&&opens==0);
+    reset();*(u8*)combat_search_sites[2].address=0x90;
+    CHECK(combat_search_install(1)&&protects==2&&flushes==1);
+    for(unsigned i=0;i<9;++i){
+        const MnmSearchSite* site=combat_search_sites+i;
+        if(i==0||i==1||i==8)CHECK(*(u8*)site->address==0xe9&&site->address+5+get((void*)(site->address+1))==site->target);
+        else CHECK(*(u8*)site->address==(i==2?0x90:site->bytes[0]));
+    }
+    for(unsigned i=0;i<3;++i)CHECK(protection[i]==0x20);
+    reset();fail_flush=1;CHECK(!combat_search_install(1));unchanged();
+    reset();*(u8*)combat_search_sites[8].address=0x90;CHECK(!combat_search_install(1)&&!protects);
     printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);return 0;
 }

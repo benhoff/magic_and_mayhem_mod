@@ -181,12 +181,18 @@ uses the pinned No-CD commits at `0x50fc67` and `0x50fc99`. A private session
 runs one native planning slice for each admitted Move and retires its
 diagnostic result when the original order, actor, or World changes.
 
-The next gameplay boundary is to pair ordinary Move with its actual caller of
-the shared search at `0x54b800`. Capture the original input and output for the
-same accepted order, then compare endpoints, path steps, and search work.
-Use that comparison to define where a guarded native route prefix can be
-published. The original planner handles unsupported requests and work that
-exceeds the freshness or budget limits.
+The [original search comparison](../apps/live-movement-replay/README.md#compare-the-original-search-call)
+pairs an accepted Move with initialized calls to `0x54b800` through
+`0x5131b3`. It replays each entry World through the native tile planner
+and the recovered No-CD search. The captured calls distinguish a reached
+route from the prefixes returned at budget exhaustion.
+
+The next gameplay boundary is route delivery for a guarded subset of
+the cached caller. Start with the recovered search contract and verify
+its route bytes, marker updates and budget debit at the caller boundary.
+Then qualify actual route consumption on the current World and accepted
+order. The original search handles unsupported requests, continuation
+without an owned search state, and freshness or budget refusals.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,

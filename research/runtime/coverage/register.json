@@ -11,6 +11,121 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-ordinary-search-comparison",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Original ordinary Move search and native tile plan comparison",
+      "scope": "Read-only bounded No-CD accepted ordinary Move pairing with initialized 0x54b800 calls at return PCs 0x512852 or 0x5131b8. Same-slot lifetime, order, submission, map, caller, receiver and stack fences. Compare the captured search entry World to original stop, best cell, emitted waypoint prefix and consumed budget and to native tile planning on the same inputs.",
+      "original": [],
+      "implementation": [
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "tools/compare-ordinary-search.py",
+        "tools/combat_trace_launch.py"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py",
+        "tests/combat-search-install-test.c",
+        "tests/test-ordinary-search-comparison.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/main.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_replay.cpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/hold.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/rts-controls/bridge.c",
+        "tests/combat-search-abi.S",
+        "tests/combat-search-abi.c",
+        "tests/native-tile-search-test.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-live-move-shadow.py",
+        "tests/test-live-movement-replay.py",
+        "tools/build-menu-observer.py",
+        "tools/build-rts-controls.py",
+        "tools/combat_live.py",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py",
+        "tools/observe-live-move-shadow.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/test-live-movement-capture.py"
+      ],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/pathfinding-search-sequence.md"
+      ],
+      "confidence": "provisional",
+      "evidence": [
+        "WMOVE.original-search-comparison-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Initialized calls whose searched goal equals the accepted Move. Adjusted regional goals, continuation, terrain variation, additional actors and callers require qualification.",
+        "This records search work units and returned route data. It does not measure timing or install native route delivery.",
+        "Original cached caller was observed on Crocodile slot 5. Original fixed-budget wrapper, Redcap, and other maps remain unqualified."
+      ]
+    },
+    {
       "id": "NP.live-ordinary-move-shadow",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -104,7 +219,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Original ordinary search caller and entry inputs at 0x54b800 remain unpaired.",
+        "This post-World shadow stops short of the lower search. NP.live-ordinary-search-comparison pairs initialized calls at 0x54b800 with a separate entry capture.",
         "No original route parity, path publication, cross-tick continuation, timing claim or default launcher enablement.",
         "Live footage exercises Crocodile slot 5. Slot reuse and the same-update Stop or replacement record path have synthetic coverage."
       ]
@@ -201855,6 +201970,69 @@
     }
   ],
   "evidence": [
+    {
+      "id": "WMOVE.original-search-comparison-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-search-comparison-20261127-paired.json",
+      "sha256": "1de3fb6613bbbfec00014a02ef840c93c4698c447984b61f6b5cb9c0e2977508",
+      "scope": "Private original No-CD Crocodile slot 5 accepted ordinary Moves matched to initialized cached search at return 0x5131b8 with capture of original budget, best cell and route prefix. Native tile and reconstructed search replay of exactly the captured World inputs, with Release and sanitizer agreement.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/simulation_writes",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/capture_completed",
+          "equals": true
+        },
+        {
+          "pointer": "/release_and_sanitizer_match",
+          "equals": true
+        },
+        {
+          "pointer": "/calls",
+          "equals": 4
+        },
+        {
+          "pointer": "/cached_calls",
+          "equals": 4
+        },
+        {
+          "pointer": "/both_reached",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_budget_exhausted",
+          "equals": 3
+        },
+        {
+          "pointer": "/reconstructed_full_scratch_matches",
+          "equals": 4
+        },
+        {
+          "pointer": "/reconstructed_budget_and_stop_matches",
+          "equals": 4
+        },
+        {
+          "pointer": "/reconstructed_flag_and_best_matches",
+          "equals": 4
+        }
+      ]
+    },
     {
       "id": "WMOVE.accepted-move-live-20261127",
       "kind": "live_observation",
@@ -472781,6 +472959,22 @@
   ],
   "scenarios": [
     {
+      "id": "native-world.ordinary-search-comparison",
+      "level": "live_observation",
+      "scope": "Private original No-CD Crocodile slot 5 accepted ordinary Moves matched to initialized cached search at return 0x5131b8 with capture of original budget, best cell and route prefix. Native tile and reconstructed search replay of exactly the captured World inputs, with Release and sanitizer agreement.",
+      "behaviors": [
+        "NP.live-ordinary-search-comparison"
+      ],
+      "tests": [
+        "tools/test-combat-capture-session.py",
+        "tests/combat-search-install-test.c",
+        "tests/test-ordinary-search-comparison.py"
+      ],
+      "evidence": [
+        "WMOVE.original-search-comparison-20261127"
+      ]
+    },
+    {
       "id": "native-world.ordinary-move-shadow-live",
       "level": "live_observation",
       "scope": "Bounded private original No-CD campaign observations of a player-owned Crocodile in slot 5. Native slices run while the original session is open. Pair accepted ordinary Move, the original S move-to-current commit, a newer Move and the observed reload epoch with checksummed captured records.",
@@ -502067,8 +502261,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-57798432bf2c074b92d1dd7c7bcf8759bc5ed1370222ede2e195d0449a26509e.json",
-    "sha256": "57798432bf2c074b92d1dd7c7bcf8759bc5ed1370222ede2e195d0449a26509e"
+    "path": "research/runtime/coverage/source-index-5257378ad37de860459edc36bc3bc752d3b931580ce11950f28656b445455dbb.json",
+    "sha256": "5257378ad37de860459edc36bc3bc752d3b931580ce11950f28656b445455dbb"
   },
   "evidence_applicability": [
     {
@@ -502113,7 +502307,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7440e10711ca14589b641e793b1cba0e5aefeee3c68425d9ac0178b0a8d3f8b5.json",
-    "sha256": "7440e10711ca14589b641e793b1cba0e5aefeee3c68425d9ac0178b0a8d3f8b5"
+    "path": "research/runtime/coverage/evidence-dependencies-41829af2967eba56d77edfafec3f5bf6c0327ce3cceecef18e7573e9e768d096.json",
+    "sha256": "41829af2967eba56d77edfafec3f5bf6c0327ce3cceecef18e7573e9e768d096"
   }
 }

@@ -1,6 +1,8 @@
 #include "search.h"
 #include "search_world.h"
 static MnmSearchState combat_search_state;
+static void (*move_search_probe)(unsigned,const unsigned*);
+static unsigned move_search_thread;
 static HANDLE combat_search_file,combat_search_world_file;
 static unsigned char* combat_search_world_buffer;
 static unsigned combat_search_world_used,combat_search_world_count,combat_search_world_total,combat_search_io;
@@ -20,6 +22,11 @@ static void combat_search_outer(unsigned kind,const unsigned* regs){
     if(combat_search_file&&combat_search_state.phase)mnm_search_outer(&combat_search_state,combat_trace_read,0,GetCurrentThreadId(),kind,regs);
 }
 void combat_search_observe(unsigned kind,const unsigned* regs){
+    if(move_search_probe&&move_search_thread==GetCurrentThreadId()){
+        const unsigned error=GetLastError();
+        move_search_probe(kind,regs);
+        SetLastError(error);
+    }
     if(!combat_search_file||!combat_search_state.phase)return;unsigned error=GetLastError();
     unsigned* r=mnm_search_probe(&combat_search_state,combat_trace_read,0,GetCurrentThreadId(),kind,regs);
     if(r&&kind==3){
@@ -39,11 +46,36 @@ void combat_search_observe(unsigned kind,const unsigned* regs){
     }
     mnm_search_seal(r);SetLastError(error);
 }
+static int combat_search_sites_match(int ordinary){
+    for(unsigned i=0;i<9;++i){
+        if(ordinary&&i!=0&&i!=1&&i!=8)continue;
+        const MnmSearchSite* site=combat_search_sites+i;
+        if(!readable((void*)site->address,site->length)||
+           !equal((void*)site->address,site->bytes,site->length))return 0;
+    }
+    return 1;
+}
+static int combat_search_install(int ordinary){
+    if(!combat_search_sites_match(ordinary))return 0;
+    /* Acquire each distinct original page once, before modifying any bytes. */
+    const unsigned pages[]={0x512000,0x513000,0x54b000};unsigned old[3],restore;
+    const unsigned first=ordinary?2:0;
+    unsigned acquired=first;
+    int ok=1;
+    for(;acquired<3;++acquired)if(!VirtualProtect((void*)pages[acquired],4096,0x40,old+acquired)){ok=0;break;}
+    if(ok){
+        for(unsigned i=0;i<9;++i){if(ordinary&&i!=0&&i!=1&&i!=8)continue;const MnmSearchSite* s=combat_search_sites+i;*(u8*)s->address=i==2?0xe8:0xe9;put((void*)(s->address+1),s->target-s->address-5);for(unsigned j=5;j<s->length;++j)*(u8*)(s->address+j)=0x90;}
+        for(unsigned i=first;i<3;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096))ok=0;
+        if(!ok){for(unsigned i=0;i<9;++i)if(!ordinary||i==0||i==1||i==8)copy((void*)combat_search_sites[i].address,combat_search_sites[i].bytes,combat_search_sites[i].length);for(unsigned i=first;i<3;++i)FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096);}
+    }
+    while(acquired>first){--acquired;if(!VirtualProtect((void*)pages[acquired],4096,old[acquired],&restore))ok=0;}
+    return ok;
+}
 static int combat_search_open(void){
     char path[2048];unsigned n=GetEnvironmentVariableA("MNM_COMBAT_SEARCH",path,sizeof(path));if(!n)return 1;if(n>=sizeof(path))return 0;
     char selected[16];unsigned len=GetEnvironmentVariableA("MNM_COMBAT_SEARCH_SLOT",selected,sizeof(selected)),slot=0;
     if(!len||len>=sizeof(selected))return 0;for(unsigned i=0;i<len;++i){if(selected[i]<'0'||selected[i]>'9')return 0;slot=slot*10+selected[i]-'0';if(slot>=256)return 0;}combat_search_state.slot=slot;
-    for(unsigned i=0;i<9;++i){const MnmSearchSite* s=combat_search_sites+i;if(!readable((void*)s->address,s->length)||!equal((void*)s->address,s->bytes,s->length))return 0;}
+    if(!combat_search_sites_match(0))return 0;
     combat_search_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);if(combat_search_file==(HANDLE)-1){combat_search_file=0;return 0;}
     n=GetEnvironmentVariableA("MNM_COMBAT_SEARCH_WORLD",path,sizeof(path));if(!n||n>=sizeof(path))goto fail;
     combat_search_world_file=CreateFileA(path,0x40000000,1,0,1,0x80,0);if(combat_search_world_file==(HANDLE)-1){combat_search_world_file=0;goto fail;}
@@ -51,22 +83,21 @@ static int combat_search_open(void){
     const unsigned a[16]={0x434d4e4d,0x31305253,1,320,8192,2048,0x40209ca7,slot,16,64u*1024u*1024u,0,0,0,0,0,0};
     const unsigned b[16]={0x434d4e4d,0x31305753,1,16,16,32u*1024u*1024u,0x40209ca7,slot,64u*1024u*1024u,0,0,0,0,0,0,0};
     if(!combat_discovery_write(&combat_search_file,a,16)||!combat_discovery_write(&combat_search_world_file,b,16))goto fail;
-    /* Acquire each distinct original page once, before modifying any bytes. */
-    const unsigned pages[]={0x512000,0x513000,0x54b000};unsigned old[3],restore,acquired=0;int ok=1;
-    for(;acquired<3;++acquired)if(!VirtualProtect((void*)pages[acquired],4096,0x40,old+acquired)){ok=0;break;}
-    if(ok){
-        for(unsigned i=0;i<9;++i){const MnmSearchSite* s=combat_search_sites+i;*(u8*)s->address=i==2?0xe8:0xe9;put((void*)(s->address+1),s->target-s->address-5);for(unsigned j=5;j<s->length;++j)*(u8*)(s->address+j)=0x90;}
-        for(unsigned i=0;i<3;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096))ok=0;
-        if(!ok){for(unsigned i=0;i<9;++i)copy((void*)combat_search_sites[i].address,combat_search_sites[i].bytes,combat_search_sites[i].length);for(unsigned i=0;i<3;++i)FlushInstructionCache(GetCurrentProcess(),(void*)pages[i],4096);}
-    }
-    while(acquired){--acquired;if(!VirtualProtect((void*)pages[acquired],4096,old[acquired],&restore))ok=0;}
-    if(!ok)goto fail;combat_decision_lower_observe=combat_search_outer;return 1;
+    if(!combat_search_install(0))goto fail;
+    combat_decision_lower_observe=combat_search_outer;
+    return 1;
 fail:combat_search_io=1;combat_search_close(3);return 0;
 }
 static void combat_search_begin(void* object){
-    if(!combat_search_file||combat_capture_state.frames>=512)return;unsigned error=GetLastError();
-    if(object==(void*)0x6cbb78&&readable(object,8)&&get(object)==0x5c5dd8&&get((u8*)object+4)==2&&get((void*)0x6f34e0)==(u32)object&&!get((void*)0x68991c)&&!get((void*)0x6c4634)&&!*(u8*)0x6c4859)
-        mnm_search_begin(&combat_search_state,combat_trace_read,0,GetCurrentThreadId(),combat_capture_state.epoch,combat_capture_state.frames);
+    move_search_thread=0;
+    if(!move_search_probe&&(!combat_search_file||combat_capture_state.frames>=512))return;
+    unsigned error=GetLastError();
+    if(object==(void*)0x6cbb78&&readable(object,8)&&get(object)==0x5c5dd8&&get((u8*)object+4)==2&&get((void*)0x6f34e0)==(u32)object&&!get((void*)0x68991c)&&!get((void*)0x6c4634)&&!*(u8*)0x6c4859){
+        const unsigned thread=GetCurrentThreadId();
+        if(move_search_probe)move_search_thread=thread;
+        if(combat_search_file&&combat_capture_state.frames<512)
+            mnm_search_begin(&combat_search_state,combat_trace_read,0,thread,combat_capture_state.epoch,combat_capture_state.frames);
+    }
     SetLastError(error);
 }
 static void combat_search_end(unsigned post){
