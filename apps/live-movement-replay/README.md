@@ -118,3 +118,31 @@ channel reply before the next request replaces it. The trace verifier uses
 those replies, `combat-live.bin` and the recovered `route-replay` tool to
 check the accepted order, all 524 route bytes, stock budget debits, route
 markers, actor movement and a subsequent original-search fallback.
+
+## Observe a cached search across gameplay ticks
+
+Enable the original search comparison profile and add
+`MNM_ORDINARY_CONTINUATION=1`. The private capture harness accepts
+`--ordinary-move --ordinary-search --ordinary-continuation --live-slot 5`.
+The two route delivery modes require separate sessions.
+
+```sh
+python3 tools/observe-ordinary-continuation.py \
+  OWNED_SESSION/ordinary-search.bin OWNED_SESSION/combat-live.bin \
+  OWNED_SESSION/ordinary-move-shadow.bin BUILD/pathfinding/route-replay
+```
+
+The observer accepts up to 16 completed cached calls and 56 MiB of packets.
+It follows the original zero initialization flag back to the preceding
+exhausted call for the same actor generation, order, start, goal and World.
+Each native slice uses the newly recorded World and the budget supplied by
+the original caller. One owned reconstruction process preserves the queue
+and node records across the paired calls. It checks all 524 route bytes,
+budget, stop, flag and best node fields against the original. The observer
+retires pending results on the original Move and World fences. For an
+acquisition with a search footer, `--compare-only` repeats the comparisons
+from the retained files. Add `--allow-sealed-prefix` for a stopped capture
+whose complete packets end at EOF before the footer.
+
+The continuation observer produces diagnostic results. The original search
+owns gameplay continuation and route publication in this mode.

@@ -34118,6 +34118,36 @@ gameplay cadence remain open.
 [Missing host binary](ordinary-route-private02-20261127.json) ·
 [Private desktop bind refusal](ordinary-route-private03-20261127.json).
 
+### Native shadow for cached ordinary Move continuation
+
+`NP.live-ordinary-search-continuation` follows initialized and zero-flag
+calls on No-CD cached receiver `0x6c4bd0` at original return `0x5131b8`.
+The observer only admits a continuation with a sealed, exhausted call for
+the same accepted player Move, actor generation, start and World. Each
+call captures a fresh World and the actual original budget. The native
+reconstruction owns its open queue and node records across calls.
+
+The original fallback Move from `(64,34,4)` to `(61,34,1)` spent all 53
+expansions in its first call. The next World tick resumed that request and
+spent another 42 before the queue emptied. Both native builds matched
+the stop, budget, flag, best cell, heuristic, priority and all 524 route
+bytes on each call. The live shadow evaluated the sealed packets while
+the original session was open. The private trace also shows the original
+Stop, replacement Move and a new World after reload. In separate controls
+the exact native continuation was held after the first slice, retired
+through each fence and refused when its second slice arrived. The private
+comparisons use complete checksummed packets through EOF. The original
+campaign owns route publication in this mode.
+
+Remaining work includes delivering a completed resumed route in gameplay,
+bounding World copy and wait costs, and qualifying other actor and caller
+domains. The ledger records search work counts for this run.
+
+[Source-bound replay and controls](ordinary-continuation-20261127.json) ·
+[Exact private campaign](ordinary-continuation-campaign03-20261127.json) ·
+[Earlier initialization and continuation](ordinary-continuation-campaign-20261127.json) ·
+[Previous RTS base replay](ordinary-continuation-campaign02-20261127.json).
+
 ### Batched minimap terrain stores (2026-11-27)
 
 `NP.minimap-batched-word-stores` prepares ordered WORD offsets and colours

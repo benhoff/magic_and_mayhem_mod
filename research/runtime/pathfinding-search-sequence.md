@@ -3,7 +3,7 @@
 Build: no-CD SHA-256
 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
 This milestone changes tracing and offline replay; no live replacement or game
-executable patch is installed. End-to-end real-game sequence agreement is pending.
+executable patch is installed. The cached ordinary Move now has a separate live sequence witness below.
 
 ## Entry and return evidence
 
@@ -120,5 +120,14 @@ ownership; the sequential approach deliberately does not restore raw pointers.
 The [ordinary Move comparison](coverage-ledger.md#ordinary-move-at-the-original-search-entry)
 now validates four initialized live calls through the cached receiver against
 the recovered search on the same captured World. It fixes the live caller
-at `0x5131b3` for that encounter. The original fixed-budget receiver and an
-original continuation after budget exhaustion remain separate milestones.
+at `0x5131b3` for that encounter.
+
+The [cached continuation observer](coverage-ledger.md#native-shadow-for-cached-ordinary-move-continuation)
+uses the same recovered search state during live ordinary Moves. A v2
+`MNMOMS02` packet adds the entry initialization byte, best heuristic,
+best priority and exhausted predecessor sequence. The observer consumes
+the predecessor on any new entry using the cached receiver. Only a
+completed, matching exhausted call can rearm it. Every continuation has
+its own freshly captured World, and the live observer joins it to the
+original accepted player order. The fixed-budget receiver and original
+engine heap import remain open.

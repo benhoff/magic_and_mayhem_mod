@@ -70,6 +70,7 @@ def main():
     p.add_argument('--live-slot',type=int,help='Observe accepted orders/lifecycles and bounded frozen worlds for one slot')
     p.add_argument('--ordinary-move',action='store_true',help='Capture accepted ordinary Move inputs for the live slot')
     p.add_argument('--ordinary-search',action='store_true',help='Capture the original search call for an accepted ordinary Move')
+    p.add_argument('--ordinary-continuation', action='store_true', help='Capture original cached Move continuations')
     p.add_argument('--ordinary-route',action='store_true',help='Admit guarded native delivery for the live Move slot')
     p.add_argument('--host-binary',type=Path,help='Use an existing Qt shell build and record its SHA-256')
     p.add_argument('--decisions',action='store_true',help='Observe bounded original combat request/reset CALL sites')
@@ -82,6 +83,7 @@ def main():
     if a.live_slot is not None and not 0<=a.live_slot<256:p.error('Live slot must be0..255')
     if a.ordinary_move and a.live_slot is None:p.error('Ordinary Move capture requires a live slot')
     if a.ordinary_search and (not a.ordinary_move or a.decisions):p.error('Ordinary search requires Move capture and exclusive probes')
+    if a.ordinary_continuation and not a.ordinary_search:p.error('Ordinary continuation requires original search observation')
     if a.ordinary_route and (a.live_slot is None or a.decisions or a.ordinary_move):p.error('Ordinary route delivery requires an exclusive live slot')
     out.mkdir(parents=True)
     write_report(ROOT,a.report.as_posix().removesuffix('.json')+'-driver.bin',Path(__file__).read_bytes())
@@ -93,6 +95,7 @@ def main():
     if a.live_slot is not None:bs += [b for b in register['behaviors']if b['id']=='NP.combat-live-shadow']
     if a.ordinary_move:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-move-shadow']
     if a.ordinary_search:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-search-comparison']
+    if a.ordinary_continuation:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-search-continuation']
     if a.ordinary_route:bs += [b for b in register['behaviors']if b['id']=='NP.live-ordinary-route-delivery']
     paths=set().union(*(required_sources(b)for b in bs))|{'tools/test-combat-capture-session.py'}
     sources={n:sha(ROOT/n)for n in sorted(paths)}
@@ -109,7 +112,7 @@ def main():
             if f.is_file() and f.is_relative_to(ROOT) and not f.is_relative_to(ROOT/'working'):
                 sources[f.relative_to(ROOT).as_posix()]=sha(f)
     report=dict(schema=1,success=False,sources=sources,claims=[],
-        ordinary_route=a.ordinary_route,ordinary_search=a.ordinary_search,ordinary_move=a.ordinary_move,live_slot=a.live_slot,live_requested=a.live_slot is not None,search_slot=a.search_slot,search_requested=a.search_slot is not None,decisions_requested=a.decisions,geometry_requested=a.geometry,component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
+        ordinary_continuation=a.ordinary_continuation,ordinary_route=a.ordinary_route,ordinary_search=a.ordinary_search,ordinary_move=a.ordinary_move,live_slot=a.live_slot,live_requested=a.live_slot is not None,search_slot=a.search_slot,search_requested=a.search_slot is not None,decisions_requested=a.decisions,geometry_requested=a.geometry,component_contracts={b['id']:behavior_contract(b,{v['id']:v for v in register['builds']})for b in bs},
         scope=('Private ordinary Move route delivery with normal player input and opt-in writes to original search scratch and call-local budget.'
                if a.ordinary_route else 'Private native RTS combat capture with ordinary physical input. Only actual qualified records count; no simulation writes, causal, timing, full graphics or shadow allocation claim.'),
         simulation_writes=a.ordinary_route,original_game_executed=False,crowd_navigation=False,actions=[])
@@ -172,6 +175,7 @@ os.environ.update(MNM_COMBAT_LIVE_ACTIVE='''+repr('1'if a.live_slot is not None 
 if '''+repr(a.ordinary_move)+''':os.environ['MNM_ORDINARY_MOVE_SHADOW']='1'
 if '''+repr(a.ordinary_route)+''':os.environ['MNM_ORDINARY_ROUTE']='1'
 if '''+repr(a.ordinary_search)+''':os.environ['MNM_ORDINARY_SEARCH']='1'
+if '''+repr(a.ordinary_continuation)+''':os.environ['MNM_ORDINARY_CONTINUATION']='1'
 if not os.environ.get('MNM_COMBAT_LIVE_ACTIVE'):os.environ.pop('MNM_COMBAT_LIVE_ACTIVE',None);os.environ.pop('MNM_COMBAT_LIVE_SLOT',None)
 if not os.environ.get('MNM_COMBAT_SEARCH_ACTIVE'):os.environ.pop('MNM_COMBAT_SEARCH_ACTIVE',None);os.environ.pop('MNM_COMBAT_SEARCH_SLOT',None)
 if not os.environ.get('MNM_COMBAT_DECISIONS_ACTIVE'):os.environ.pop('MNM_COMBAT_DECISIONS_ACTIVE',None)

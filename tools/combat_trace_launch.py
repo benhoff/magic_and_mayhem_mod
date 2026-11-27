@@ -35,6 +35,9 @@ def authorize(root, metadata, environment):
     if ordinary_search not in (None, '1') or (ordinary_search == '1' and
             (move_shadow != '1' or search is not None or decisions is not None)):
         raise ValueError('Ordinary search requires the Move shadow and exclusive search probes')
+    continuation = environment.get('MNM_ORDINARY_CONTINUATION')
+    if continuation not in (None, '1') or (continuation == '1' and ordinary_search != '1'):
+        raise ValueError('Ordinary continuation requires the exclusive ordinary search observer')
     if not enabled:
         if requested is not None:
             raise ValueError('Combat trace was not staged')

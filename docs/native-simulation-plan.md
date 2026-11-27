@@ -192,10 +192,15 @@ uses the recovered search for complete routes on the cached caller. The
 original caller retains its budget debit, route copy and markers. The
 original search handles declined requests and owns search continuation.
 
-Qualify an owned continuation and a bounded schedule for delivering results
-before widening to other actors and callers. Measure the World capture,
-planner and reply costs against a matched original session before promoting
-the experimental path for routine play.
+The [continuation observer](../apps/live-movement-replay/README.md#observe-a-cached-search-across-gameplay-ticks)
+retains the recovered planner's queue across original budget exhaustion for
+one accepted cached Move. It compares each observed slice and withdraws its
+pending diagnostic result when the original order or World changes.
+
+Qualify delivery of a resumed result and bound the work per tick before
+widening to other actors and callers. Measure World capture, planner and
+reply costs against a matched original session before promoting the
+experimental path for routine play.
 
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
