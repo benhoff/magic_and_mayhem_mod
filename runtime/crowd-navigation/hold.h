@@ -143,24 +143,40 @@ static int hold_select(const u8* actor) {
 
 /* Forward the exact original CALL arguments and return PC on fallthrough.
  * On suppression only EAX becomes zero for the following TEST instruction. */
+#define HOLD_SLOT_INVERSE 0x72cfcb63
+#define HOLD_ASM_LITERAL_(value) #value
+#define HOLD_ASM_LITERAL(value) HOLD_ASM_LITERAL_(value)
+_Static_assert((u32)HOLD_SLOT_INVERSE*0xe4bu==1u,"hold actor stride inverse");
 static void __attribute__((naked)) hold_entry(void) {
     __asm__ volatile(
-        /* Avoid the host call and floating-point save for ineligible slots.
-         * ECX is the original actor pointer. The pool value is read without
-         * touching the actor until the full guarded path below. */
-        "pushfl\n pushl %eax\n pushl %edx\n pushl %ebx\n"
-        "movl %ecx,%eax\n subl 0x6def58,%eax\n cmpl $0xe4b00,%eax\n jae 2f\n"
-        "xorl %edx,%edx\n movl $0xe4b,%ebx\n divl %ebx\n testl %edx,%edx\n jnz 2f\n"
+        /* An actor offset times the modular inverse must be a slot <256.
+         * Those slots times the stride fit without wrapping, so this also
+         * rejects non-slot pointers before touching the actor. */
+        "pushfl\n pushl %eax\n movl %ecx,%eax\n subl 0x6def58,%eax\n"
+        "imull $" HOLD_ASM_LITERAL(HOLD_SLOT_INVERSE) ",%eax\n cmpl $256,%eax\n jae 2f\n"
         "shll $6,%eax\n cmpl $2,mnm_hold_slots(%eax)\n jb 2f\n"
-        "popl %ebx\n popl %edx\n popl %eax\n popfl\n"
-        "pushfl\n pushal\n movl %esp,%ebx\n subl $655,%esp\n andl $-16,%esp\n"
-        "fnsave 512(%esp)\n fxsave (%esp)\n cld\n"
+        "popl %eax\n popfl\n"
+        "pushfl\n pushal\n movl %esp,%ebx\n"
+        /* Preserve x87, MXCSR and XMM as in the World tick bridge. */
+        "subl $271,%esp\n andl $-16,%esp\n fnsave (%esp)\n"
+        "movups %xmm0,112(%esp)\n movups %xmm1,128(%esp)\n"
+        "movups %xmm2,144(%esp)\n movups %xmm3,160(%esp)\n"
+        "movups %xmm4,176(%esp)\n movups %xmm5,192(%esp)\n"
+        "movups %xmm6,208(%esp)\n movups %xmm7,224(%esp)\n stmxcsr 240(%esp)\n cld\n"
         "subl $12,%esp\n pushl 24(%ebx)\n call mnm_hold_select\n addl $16,%esp\n"
-        "fxrstor (%esp)\n frstor 512(%esp)\n movl %ebx,%esp\n"
+        "frstor (%esp)\n ldmxcsr 240(%esp)\n"
+        "movups 112(%esp),%xmm0\n movups 128(%esp),%xmm1\n"
+        "movups 144(%esp),%xmm2\n movups 160(%esp),%xmm3\n"
+        "movups 176(%esp),%xmm4\n movups 192(%esp),%xmm5\n"
+        "movups 208(%esp),%xmm6\n movups 224(%esp),%xmm7\n"
+        "movl %ebx,%esp\n"
         "testl %eax,%eax\n jnz 1f\n popal\n popfl\n jmp *mnm_hold_original\n"
         "1: movl $0,28(%esp)\n popal\n popfl\n ret\n"
-        "2: popl %ebx\n popl %edx\n popl %eax\n popfl\n jmp *mnm_hold_original\n");
+        "2: popl %eax\n popfl\n jmp *mnm_hold_original\n");
 }
+#undef HOLD_ASM_LITERAL
+#undef HOLD_ASM_LITERAL_
+#undef HOLD_SLOT_INVERSE
 
 static void hold_close(void) {
     char path[2048];

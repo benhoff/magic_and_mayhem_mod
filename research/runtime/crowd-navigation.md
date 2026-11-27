@@ -137,6 +137,43 @@ are recorded separately. Rollout timing remains unqualified. Army-scale timing
 remains open.
 [Rollout analysis](hold-command-review-20261126.json)
 
+### Completed Move hold CPU budget
+
+The held-blocker approach checks for an overlap between the route prefix and
+the live cells of held creatures before validating the map and reading its
+occupancy. The first possible contact still goes through the existing checks
+for map identity, intervening occupants, actor lifetime and command admission.
+The overlap uses the largest supported footprint and wrapped coordinates.
+
+The selector rejects out-of-pool and non-slot pointers using the modular
+inverse of the original actor stride. It saves x87, MXCSR and the eight XMM
+registers using the same layout as the World tick bridge. The FEX fixture
+checks registers, flags and floating-point state on fallback and successful
+suppression. The original-helper fixture includes the held-blocker crossing.
+[Focused controls](hold-budget-controls-entry-20261127.json)
+
+The first matched pair with the route-prefix filter measured 19.020 and
+18.525 updates/s with the hold off and on, respectively. Mean engine-thread
+CPU outside the pacer increased by 5.346 ms per update.
+[Route-prefix filter pair](hold-budget-comparison-20261127.json)
+
+The fresh pair with the faster selector used the same 12-creature checkpoint,
+host artifact, full controls, idle yielding and eight ordinary Moves. Both
+actors reached their exact goals on every Move. The hold-on capture witnessed
+16 holds and 14 releases.
+
+| Metric | Hold off | Hold on |
+| --- | ---: | ---: |
+| Advancing World updates/s | 19.967 | 19.992 |
+| Mean engine-thread CPU outside the pacer | 16.529 ms | 19.233 ms |
+| Mean CPU from accepted update to animation | 5.263 ms | 6.759 ms |
+
+The 2.704 ms increase exceeds the 1 ms budget. The earlier pair used a
+different source base. Both pairs include original and native work across the
+update, so they leave the selector's exclusive cost unresolved. The hold
+remains opt-in.
+[Faster selector pair](hold-budget-entry-comparison-20261127.json)
+
 ### Clearing a held creature from an approaching route
 
 The temple replay recorded one original sidestep command for the zombie at (21,

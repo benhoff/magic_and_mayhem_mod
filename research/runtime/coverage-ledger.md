@@ -34172,3 +34172,20 @@ mean World queue elapsed by 0.47–0.63 ms. Whole-update counts above 51 ms
 move in opposite directions. The combined candidate rebuilds the same DLL and
 reproduces the timing summaries from the retained raw traces.
 [Implementation and measurements](world-queue-attribution.md#palette-keyed-world-source-publishing-2026-11-27)
+
+### Completed Move hold cost (2026-11-27)
+
+The opt-in hold skips the held-blocker occupancy pass when the route prefix
+cannot meet a live held creature. It uses wrapped coordinates and the maximum
+admitted footprint. The original guarded occupancy and command checks still
+verify every possible contact. The selector's slot filter uses an exact
+modular inverse and its guard preserves the original x87, flags, MXCSR and
+XMM state. The i386/FEX fixture exercised fallback, suppression and the
+held-blocker crossing with original geometry helpers.
+
+The matched 12-creature pair on the faster selector reached 19.967 updates/s
+with holds off and 19.992 with holds on. Both completed eight exact Moves with
+two arrivals per Move. Holds added 2.704 ms mean engine CPU outside the pacer,
+including 1.496 ms in the accepted-to-animation span. The 1 ms budget remains
+unqualified. The hold stays opt-in.
+[Hold CPU and retained comparisons](crowd-navigation.md#completed-move-hold-cpu-budget)

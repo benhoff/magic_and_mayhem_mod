@@ -173,16 +173,35 @@ static int yield_consider(u32 index,u8* mover,const u32* contact,
 }
 
 
+static int yield_route_near_hold(const MnmCrowdActor* mover,const MnmCrowdCell* points,
+                                u32 length,MnmCrowdCell dimensions) {
+    u32 pool=get((void*)0x6def58); /* Validated by this update's capture. */
+    for(u32 word=0;word<8;++word) {
+        u32 slots=hold_arrived_slots[word];
+        while(slots) {
+            u32 slot=word*32+(u32)__builtin_ctz(slots);
+            slots&=slots-1;
+            if(slot==mover->slot||slot>=snapshot.count||crowd_holds[slot].state!=HOLD_ARRIVED||
+               !snapshot.actors[slot].active||snapshot.actors[slot].health<=0)continue;
+            /* Use the live cell so the existing occupancy checks can still
+             * invalidate a hold whose actor has been displaced. */
+            MnmCrowdCell at=crowd_cell((const u8*)(pool+slot*0xe4b+8));
+            for(u32 i=0;i<length;++i)
+                if(mnm_crowd_overlap(points[i],mover->width,mover->height,
+                                     at,2,5,dimensions))return 1; /* Maximum admitted footprint. */
+        }
+    }
+    return 0;
+}
+
 /* Only an already held ally can step aside for an approaching group. A
  * different or ambiguous occupant ends the scan at the first blocked point. */
-static int yield_held_approach(u32 index,u8* mover,MnmCrowdCell* dimensions,int* map_checked) {
+static int yield_held_approach(u32 index,u8* mover,int* map_checked) {
     if(get(mover+0x5ec)!=2)return 0;
     u32 cursor=get(mover+0x977),count=get(mover+0x97b);
     if(count>16||cursor>=count)return 0;
-    if(!*map_checked)
-        *map_checked=crowd_map(dimensions)&&crowd_equal(*dimensions,crowd_last_request.dimensions)?1:-1;
     if(*map_checked<0)return 0;
-    const MnmCrowdCell d=*dimensions;
+    const MnmCrowdCell d=crowd_last_request.dimensions;
     const MnmCrowdActor* actor=crowd_last_request.actors+index;
     MnmCrowdCell points[MNM_YIELD_ROUTE_PREFIX],from=crowd_cell(mover+8);
     u32 length=0;
@@ -192,6 +211,12 @@ static int yield_held_approach(u32 index,u8* mover,MnmCrowdCell* dimensions,int*
         points[length++]=next;
         from=next;
     }
+    if(!length||!yield_route_near_hold(actor,points,length,d))return 0;
+    if(!*map_checked){
+        MnmCrowdCell dimensions;
+        *map_checked=crowd_map(&dimensions)&&crowd_equal(dimensions,d)?1:-1;
+    }
+    if(*map_checked<0)return 0;
     for(u32 i=0;i<length;++i){
         u32 contact[CROWD_WORDS];
         crowd_occupants(contact,actor->slot,points[i],d,actor->width,actor->height);

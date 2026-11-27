@@ -194530,7 +194530,19 @@
         "NAVCLOSE.selection-pair-b-20261127",
         "NAVCLOSE.selection-pair-c-20261127",
         "NAVCLOSE.selection-pair-d-20261127",
-        "NAVCLOSE.selection-pair-e-20261127"
+        "NAVCLOSE.selection-pair-e-20261127",
+        "CROWD.hold-budget-comparison-20261127",
+        "CROWD.hold-budget-controls-20261127",
+        "CROWD.hold-budget-controls-entry-20261127",
+        "CROWD.hold-budget-controls-final-20261127",
+        "CROWD.hold-budget-entry-comparison-20261127",
+        "CROWD.hold-budget-live-entry-off-a-20261127",
+        "CROWD.hold-budget-live-entry-on-a-20261127",
+        "CROWD.hold-budget-live-off-20261127",
+        "CROWD.hold-budget-live-off-disk-20261127",
+        "CROWD.hold-budget-live-off-final-20261127",
+        "CROWD.hold-budget-live-on-disk-20261127",
+        "CROWD.hold-budget-live-on-repeat-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -196756,7 +196768,19 @@
         "NAVCLOSE.selection-pair-d-20261127",
         "NAVCLOSE.selection-pair-e-20261127",
         "NAVCLOSE.seven-20261127",
-        "NAVCLOSE.seven-review-20261127"
+        "NAVCLOSE.seven-review-20261127",
+        "CROWD.hold-budget-comparison-20261127",
+        "CROWD.hold-budget-controls-20261127",
+        "CROWD.hold-budget-controls-entry-20261127",
+        "CROWD.hold-budget-controls-final-20261127",
+        "CROWD.hold-budget-entry-comparison-20261127",
+        "CROWD.hold-budget-live-entry-off-a-20261127",
+        "CROWD.hold-budget-live-entry-on-a-20261127",
+        "CROWD.hold-budget-live-off-20261127",
+        "CROWD.hold-budget-live-off-disk-20261127",
+        "CROWD.hold-budget-live-off-final-20261127",
+        "CROWD.hold-budget-live-on-disk-20261127",
+        "CROWD.hold-budget-live-on-repeat-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -199544,7 +199568,19 @@
         "CROWD.held-blocker-timing-active-off-repeat-20261126",
         "CROWD.held-blocker-timing-active-on-repeat-20261126",
         "CROWD.held-blocker-timing-temple-20261126",
-        "CROWD.held-blocker-timing-review-20261126"
+        "CROWD.held-blocker-timing-review-20261126",
+        "CROWD.hold-budget-comparison-20261127",
+        "CROWD.hold-budget-controls-20261127",
+        "CROWD.hold-budget-controls-entry-20261127",
+        "CROWD.hold-budget-controls-final-20261127",
+        "CROWD.hold-budget-entry-comparison-20261127",
+        "CROWD.hold-budget-live-entry-off-a-20261127",
+        "CROWD.hold-budget-live-entry-on-a-20261127",
+        "CROWD.hold-budget-live-off-20261127",
+        "CROWD.hold-budget-live-off-disk-20261127",
+        "CROWD.hold-budget-live-off-final-20261127",
+        "CROWD.hold-budget-live-on-disk-20261127",
+        "CROWD.hold-budget-live-on-repeat-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -463518,6 +463554,314 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "CROWD.hold-budget-comparison-20261127",
+      "kind": "static",
+      "record": "research/runtime/hold-budget-comparison-20261127.json",
+      "sha256": "6790e041c6e53e238005b9b61a1bfbd1221ec3043195cc37e858ddec16c6938f",
+      "scope": "Original 12-creature campaign and exact two-creature hold timing comparison. Whole-update CPU outside the pacer, route and clock gates.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/qualified",
+          "equals": false
+        },
+        {
+          "pointer": "/hold_added_mean_outside_pacer_cpu_ms",
+          "equals": 5.3459186677320325
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-budget-controls-20261127.json",
+      "sha256": "7c1e00b13a0d4817318eaa87b263d2b7fe1c8d45d9a6b557781d7ce238adc5b1",
+      "scope": "Focused native, sanitized, and FEX controls with synthetic and original-helper held-blocker fixtures.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-controls-entry-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-budget-controls-entry-20261127.json",
+      "sha256": "b6a87c73aebf0bf20c616463acab1f8121ec2f662f80a83c84279c9a0df8dd83",
+      "scope": "Focused native, sanitized, and FEX controls with synthetic and original-helper held-blocker fixtures.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-controls-final-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/hold-budget-controls-final-20261127.json",
+      "sha256": "005cecbb238e4b5b7fb53cd5d3d0d3a58eb85d644464ed0f64bba4c1f19b8d1b",
+      "scope": "Focused native, sanitized, and FEX controls with synthetic and original-helper held-blocker fixtures.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-entry-comparison-20261127",
+      "kind": "static",
+      "record": "research/runtime/hold-budget-entry-comparison-20261127.json",
+      "sha256": "9e479b59388f38d70458f038e0f971df5bfb8f9c8f2780a1acea4f7443acab21",
+      "scope": "Original 12-creature campaign and exact two-creature hold timing comparison. Whole-update CPU outside the pacer, route and clock gates.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/qualified",
+          "equals": false
+        },
+        {
+          "pointer": "/hold_added_mean_outside_pacer_cpu_ms",
+          "equals": 2.703904184858473
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-entry-off-a-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-entry-off-a-20261127.json",
+      "sha256": "c957344038d05893a170b3d7f7279621946fc0f3c9e24f0246fcd00127c09edf",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": false
+        },
+        {
+          "pointer": "/stage_window/measurement/advancing_hz",
+          "equals": 19.967396687359223
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-entry-on-a-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-entry-on-a-20261127.json",
+      "sha256": "1f1ac9ddaebfdaccda629cb282b5418f26cf89f909f1a61f11436f7e24c6ccdb",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": true
+        },
+        {
+          "pointer": "/stage_window/measurement/advancing_hz",
+          "equals": 19.992010170282597
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-off-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-off-20261127.json",
+      "sha256": "94ecd018d4a1d5a2168ecec093b1380ca02faf26de0024dbbebe234854aaf880",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-off-disk-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-off-disk-20261127.json",
+      "sha256": "ad43f8bc8a541251cf8bb9e8a698599f04a9a583443cda4eb119802668b395db",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": false
+        },
+        {
+          "pointer": "/stage_window/measurement/advancing_hz",
+          "equals": 19.019674631556796
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-off-final-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-off-final-20261127.json",
+      "sha256": "c0bd0b6c204c4e974f54492031634b3fbfc7b13793ccc7688558b1cb1039aae8",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-on-disk-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-on-disk-20261127.json",
+      "sha256": "386117fd48da021fccad2708fa1a01f17b46061890696efaab16dc4a06543d3d",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "CROWD.hold-budget-live-on-repeat-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hold-budget-live-on-repeat-20261127.json",
+      "sha256": "794544efe6198783474fb39ad2b478cfabf65037dc71010e23e34dc6c813f2e6",
+      "scope": "Owned 12-creature campaign hold timing, or retained preparation refusal. Idle yielding and the original saved route are specified in the retained probe.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/holding",
+          "equals": true
+        },
+        {
+          "pointer": "/stage_window/measurement/advancing_hz",
+          "equals": 18.525277941201754
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -501886,6 +502230,35 @@
         "NAVCLOSE.selection-pair-d-20261127",
         "NAVCLOSE.selection-pair-e-20261127"
       ]
+    },
+    {
+      "id": "navigation.completed-move-hold-budget",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.crowd-completed-move-hold",
+        "HOST.crowd-idle-yield",
+        "HOST.navigation-performance"
+      ],
+      "scope": "Identical restored 12-creature campaigns, two moving creatures, eight ordinary Moves, full controls and idle yielding. Compare admitted goals, arrivals, hold/release, outside-pacer CPU, whole update cadence and fixed interval budgets.",
+      "tests": [
+        "tests/crowd-navigation-adapter-test.c",
+        "tests/test-crowd-navigation-live.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "CROWD.hold-budget-comparison-20261127",
+        "CROWD.hold-budget-controls-20261127",
+        "CROWD.hold-budget-controls-entry-20261127",
+        "CROWD.hold-budget-controls-final-20261127",
+        "CROWD.hold-budget-entry-comparison-20261127",
+        "CROWD.hold-budget-live-entry-off-a-20261127",
+        "CROWD.hold-budget-live-entry-on-a-20261127",
+        "CROWD.hold-budget-live-off-20261127",
+        "CROWD.hold-budget-live-off-disk-20261127",
+        "CROWD.hold-budget-live-off-final-20261127",
+        "CROWD.hold-budget-live-on-disk-20261127",
+        "CROWD.hold-budget-live-on-repeat-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -503713,8 +504086,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ddb2b0e5f3090c5fcbd0bfe9fd0ec883b17d7481d8870d27a0fa461f360f8866.json",
-    "sha256": "ddb2b0e5f3090c5fcbd0bfe9fd0ec883b17d7481d8870d27a0fa461f360f8866"
+    "path": "research/runtime/coverage/source-index-96fd439ad13a19d9bdf17d46c84dfed7726b58da5e2da31329df22d4709a6bce.json",
+    "sha256": "96fd439ad13a19d9bdf17d46c84dfed7726b58da5e2da31329df22d4709a6bce"
   },
   "evidence_applicability": [
     {
@@ -503759,7 +504132,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b437dd5fc548a8eca6252b092d11bfe6c2113415a7e084bc745c268996217a1c.json",
-    "sha256": "b437dd5fc548a8eca6252b092d11bfe6c2113415a7e084bc745c268996217a1c"
+    "path": "research/runtime/coverage/evidence-dependencies-718a7f4e7d9f4fda9d662ba8bf78c1334f6e7562c3112783a99acdece2bf1900.json",
+    "sha256": "718a7f4e7d9f4fda9d662ba8bf78c1334f6e7562c3112783a99acdece2bf1900"
   }
 }

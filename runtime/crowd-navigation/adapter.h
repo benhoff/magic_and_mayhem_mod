@@ -234,7 +234,6 @@ static void crowd_sample(void) {
     crowd_last_sample=tick;
     u32 yield_seen=0;
     int watch_holds=yield_enabled&&hold_has_arrivals(),approach_map_checked=0;
-    MnmCrowdCell approach_dimensions;
     for(u32 i=0;i<crowd_last_request.count;++i)if(crowd_progress[i].order) {
         u32 slot=crowd_last_request.actors[i].slot,result=MNM_CROWD_IDENTITY_CHANGED;
         if(slot<snapshot.count&&snapshot.actors[slot].active&&snapshot.actors[slot].health>0&&
@@ -251,7 +250,7 @@ static void crowd_sample(void) {
         }
         if(yield_enabled&&!yield_seen&&(result==MNM_CROWD_MOVED||result==MNM_CROWD_QUIET)){
             u8* p=(void*)(pool+slot*0xe4b);
-            if(watch_holds)yield_seen=yield_held_approach(i,p,&approach_dimensions,&approach_map_checked);
+            if(watch_holds)yield_seen=yield_held_approach(i,p,&approach_map_checked);
             if(!yield_seen&&result==MNM_CROWD_QUIET){
                 u32 contact[CROWD_WORDS];yield_zero(contact,sizeof(contact));
                 crowd_contact(contact,p,slot);yield_seen=yield_consider(i,p,contact,0,0,0);

@@ -50,6 +50,7 @@ static u32 THIS batch_peer(void* p,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     SetLastError(0x9090);return 0xabcdef;
 }
 static void setup(void) {
+    original_mouse=(MouseFn)0x4fdad0; /* Replace the preceding composition fixture's peer. */
     crowd_stream_input=crowd_flushed=0;
     yield_enabled=0;yield_reset();
     crowd_trace_started=1;crowd_records=0;crowd_tracking=0;crowd_file=0;crowd_enabled=1;selection_only=1;enabled=1;
@@ -447,6 +448,15 @@ static void held_approach_tests(void){
         MnmCrowdCell route[]={{3,2,3},{4,2,2},{5,2,3}};
         put(mover+0x97b,3);
         for(u32 i=0;i<3;++i)copy(mover+0x97f+i*28,route+i,12);
+        if(!fault){
+            /* A displaced width-two held actor can intersect a wrapped route
+             * one layer above its old profile. Certify that conservatively. */
+            const MnmCrowdCell shifted={15,15,0},wrapped={0,15,4},distant={8,8,4};
+            copy(blocker+8,&shifted,12);
+            CHECK(yield_route_near_hold(crowd_last_request.actors,&wrapped,1,crowd_last_request.dimensions));
+            CHECK(!yield_route_near_hold(crowd_last_request.actors,&distant,1,crowd_last_request.dimensions));
+            copy(blocker+8,&goal,12);
+        }
         if(fault==1)hold_disarm(1);
         if(fault==2)put(blocker+0x68,1);
         if(fault==3)put(mover+0x97f,7);
@@ -667,14 +677,18 @@ static void hold_tests(void){
      * pointer outside the pool, an unarmed slot or a non-slot pool address. */
     static u8 baseline[560] __attribute__((aligned(16))),observed[560] __attribute__((aligned(16)));
     *(u8*)0x51db30=0xc3;
-    const u32 excluded[]={0x11223344,(u32)actor(0),(u32)p+1};
+    const u32 excluded[]={0x11223344,(u32)actor(0),(u32)p+1,(u32)actor(256),f.pool-0xe4b};
     for(u32 i=0;i<sizeof(excluded)/sizeof(*excluded);++i){
         crowd_fixture_invoke((void*)0x51db30,baseline,17,excluded[i]);
         crowd_fixture_invoke(&hold_entry,observed,17,excluded[i]);
         CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
     }
-    jump_peer(0x51db30,&hold_original_peer);
     put(p+0x5ec,1);
+    crowd_fixture_invoke((void*)0x51db30,baseline,0,(u32)p);
+    crowd_fixture_invoke(&hold_entry,observed,0,(u32)p);
+    CHECK(memcmp(baseline,observed,36)==0&&memcmp(baseline+48,observed+48,512)==0);
+    CHECK(hold_count==1&&crowd_holds[2].state==HOLD_ARRIVED);
+    jump_peer(0x51db30,&hold_original_peer);
     SetLastError(0x172);
     CHECK(!invoke(p)&&GetLastError()==0x172&&hold_original_calls==1&&hold_count==1);
     CHECK(!invoke(p)&&hold_count==1&&hold_rows[0][2]==37&&hold_rows[0][4]==2);
