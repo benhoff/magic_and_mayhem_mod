@@ -80,19 +80,21 @@ static void hostile_candidate_score(float* score, const float* probability, u32 
         : : [percent] "m"(percent), [score] "r"(score) : "eax", "cc", "memory");
 }
 
+#include "hostile_feature_generation.h"
+
+static void hostile_candidate_prefix(u8* source, u8* target, int lifetime, u8* features) {
+    if (!hostile_features_try(source, target, lifetime, features))
+        ((HostilePrefix)HOSTILE_PREFIX_ENTRY)(source, target, lifetime, features,
+                                            HOSTILE_PREFIX_COUNT, HOSTILE_FEATURE_IDS);
+}
+
 static void hostile_candidate_build(u8* task, float* score) {
     u8* features = task + HOSTILE_FEATURES;
     u8* target = (u8*)get(task + HOSTILE_TARGET);
     u8* source = (u8*)get(task + HOSTILE_SOURCE);
     const int lifetime = hostile_candidate_lifetime(task + HOSTILE_TRAVEL);
     put(task + HOSTILE_LIFETIME, lifetime);
-    ((HostilePrefix)0x40b420)(source, target, lifetime, features,
-        HOSTILE_PREFIX_COUNT,
-        28, 29, 30, 31, 8, 13, 27, 3, 32, 33, 26, 34, 35, 36, 37,
-        38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
-        52, 53, 54, 55, 57, 58, 86, 87, 88, 89, 66, 71, 85, 61,
-        90, 91, 84, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101,
-        102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112);
+    hostile_candidate_prefix(source, target, lifetime, features);
     /* Source counting also advances its traversal slots in the original. */
     const int members = ((HostileSourceCount)0x4078f0)(source);
     /* The admitted destination region has a nonzero assignment parameter. */

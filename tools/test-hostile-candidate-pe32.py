@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'features': ('AI.live-hostile-features',
+                 'Isolated i386 comparison of the 67-feature prefix with original iterator, allocation, danger, mana and income helpers and a supplied spell-wait endpoint'),
     'candidate': ('AI.live-hostile-candidate',
                   'Isolated i386 candidate completion and fallback with supplied inference and allocator'),
     'preparation': ('AI.live-hostile-preparation',
@@ -39,8 +41,11 @@ def main():
                         help='Compare the kind 6 preparation slot instead of candidate completion')
     choice.add_argument('--grouping', action='store_true',
                         help='Compare the kind 6 hostile cache-miss grouping detour')
+    choice.add_argument('--features', action='store_true',
+                        help='Compare the hostile candidate model prefix')
     args = parser.parse_args()
-    stage = 'grouping' if args.grouping else 'preparation' if args.preparation else 'candidate'
+    stage = next((name for name in ('features', 'grouping', 'preparation') if getattr(args, name)),
+                 'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()
     if (output.exists() or not output.is_relative_to(ROOT / 'working')

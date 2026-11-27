@@ -44,6 +44,7 @@ def build(output=None, config=DEFAULT):
                     *map(str,objects),str(output/'kernel32.lib')],check=True)
     sources += ['runtime/rts-controls/idle_creatures.h',
                 'runtime/rts-controls/hostile_candidate.h','runtime/rts-controls/hostile_candidate_hook.h',
+                'runtime/rts-controls/hostile_feature_generation.h',
                 'runtime/rts-controls/hostile_preparation.h','runtime/rts-controls/hostile_memory_grouping.h',
                 'runtime/rts-controls/owner_task_hook.h','runtime/rts-controls/owner_task_selection.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',

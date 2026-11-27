@@ -10,6 +10,8 @@ MNM_RTS_CONTROLS=1 MNM_HOSTILE_CANDIDATE=1 ./run-native.sh
 The hook can also run with `MNM_ENEMY_TASK_SELECTION=1`. Each switch is opt-in.
 `MNM_HOSTILE_CANDIDATE_OBSERVE=1` records completed calls and guard refusal counts
 at normal game shutdown in the owned session's `hostile-candidate.bin`.
+With `MNM_HOSTILE_FEATURES=1`, admitted groups use the compiled
+[67-feature builder](hostile-feature-generation-pe32.md).
 
 ## Replaced branch
 

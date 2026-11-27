@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
-                                 authorize_hostile_candidate, authorize_hostile_grouping,
+                                 authorize_hostile_candidate, authorize_hostile_features, authorize_hostile_grouping,
                                  authorize_hostile_preparation)
 
 
@@ -162,6 +162,30 @@ class HostileGroupingLaunch(unittest.TestCase):
             authorize_hostile_grouping(root, metadata, environment)
             self.assertNotIn('MNM_HOSTILE_GROUPING_ACTIVE', environment)
             self.assertNotIn('MNM_HOSTILE_GROUPING_RESULT', environment)
+
+
+class HostileFeatureLaunch(unittest.TestCase):
+    def test_features_require_the_authorized_candidate_hook(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', 'MNM_HOSTILE_FEATURES': '1',
+                       'MNM_HOSTILE_FEATURES_OBSERVE': '1', 'MNM_HOSTILE_FEATURES_ACTIVE': '1',
+                       'MNM_HOSTILE_FEATURES_RESULT': 'stale'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_hostile_candidate(root, metadata, environment)
+            authorize_hostile_features(root, metadata, environment)
+            self.assertNotIn('MNM_HOSTILE_FEATURES_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_FEATURES_RESULT', environment)
+            environment['MNM_HOSTILE_CANDIDATE'] = '1'
+            authorize_hostile_candidate(root, metadata, environment)
+            authorize_hostile_features(root, metadata, environment)
+            self.assertEqual(environment['MNM_HOSTILE_FEATURES_ACTIVE'], '1')
+            result = root / 'hostile-features.bin'
+            self.assertEqual(environment['MNM_HOSTILE_FEATURES_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_hostile_features(root, metadata, environment)
 
 
 if __name__ == '__main__':

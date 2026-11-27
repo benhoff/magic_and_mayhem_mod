@@ -40,6 +40,36 @@ static void hostile_candidate_configure(void) {
     hostile_candidate_enabled = 1;
 }
 
+static void hostile_features_configure(void) {
+    static const u8 entry_bytes[] = {0x81, 0xec, 0xcc, 0, 0, 0};
+    char active[2];
+    hostile_features_enabled = 0;
+    hostile_features_result_path[0] = 0;
+    if (!hostile_candidate_enabled ||
+        GetEnvironmentVariableA("MNM_HOSTILE_FEATURES_ACTIVE", active, 2) != 1 ||
+        active[0] != '1' || !same(HOSTILE_PREFIX_ENTRY, entry_bytes, sizeof(entry_bytes)))
+        return;
+    const u32 length = GetEnvironmentVariableA("MNM_HOSTILE_FEATURES_RESULT",
+            hostile_features_result_path, sizeof(hostile_features_result_path));
+    if (length >= sizeof(hostile_features_result_path))
+        hostile_features_result_path[0] = 0;
+    hostile_features_enabled = 1;
+}
+
+static void hostile_features_close(void) {
+    if (!hostile_features_enabled || !hostile_features_result_path[0])
+        return;
+    HANDLE file = CreateFileA(hostile_features_result_path, 0x40000000, 0, 0, 1, 0x80, 0);
+    if (file == (HANDLE)-1)
+        return;
+    const u32 result[] = {0x414d4e4d, 0x32304654, /* MNMATF02 */
+        hostile_features_applied, hostile_features_refused[FEATURE_MAP],
+        hostile_features_refused[FEATURE_SOURCE], hostile_features_refused[FEATURE_TARGET]};
+    u32 written;
+    WriteFile(file, result, sizeof(result), &written, 0);
+    CloseHandle(file);
+}
+
 static int hostile_candidate_guard(const u8* task) {
     if (!world() || get((void*)0x6e1f64) || get(task + HOSTILE_KIND) != 6)
         return HOSTILE_CANDIDATE_MODE;
