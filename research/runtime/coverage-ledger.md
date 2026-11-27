@@ -33932,3 +33932,22 @@ route hook sent twelve requests under that order. The replay kept the
 original routing. Live Redcap admission, mixed-group campaign behavior,
 route installation for the expanded types and pacing remain unverified.
 [Behavior and controls](combat-auto-cohort.md#redcaps-and-zombies)
+
+### Native tile planning on captured World inputs
+
+`NP.live-captured-tile-replay` binds the existing native tile search to owned
+No-CD World captures with canonical row and layer tables. It uses captured
+ordinary ground movement inputs, current captured occupancy without a
+selected-goal exemption, wrapped XY and a 53-entry tile slice. The input
+adapter covers full-size maps beyond the earlier 4,096-cell preview slice.
+
+Release and ASan/UBSan agree on six cases from four retained 100×100×25
+Crocodile World captures. Two adjacent destinations are reachable. The four
+captured search goals exhaust the native frontier, each in two slices.
+Those captures came from original combat search calls. The requested
+adjacent destinations are replay inputs. Fresh ordinary Move capture,
+order and lifetime binding inside the live World, and route publication
+remain open.
+
+[Captured-world execution](native-captured-tile-replay-20261127.json) ·
+[Live integration sequence](../../docs/native-simulation-plan.md#ordinary-movement-replacement)

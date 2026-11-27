@@ -171,6 +171,20 @@ installed Celtic Plains crop with the configured Redcap ANI. The
 [installed scene instructions](../apps/world-scene/README.md#native-routing-on-celtic-plains)
 include the interactive entry point and tested passage.
 
+The live launcher still runs the original World for gameplay. The
+[captured World adapter](../apps/live-movement-replay/README.md) runs the
+native tile planner on full-size recorded terrain with original occupancy.
+It verifies the input boundary for a live integration.
+
+The next live boundary is a read-only run keyed to an accepted ordinary Move.
+The pinned Move commits at `0x50fc67` and `0x50fc99` provide order evidence.
+Pair them with the actual caller of the shared search at `0x54b800`, and bind
+the snapshot and result to one World epoch, actor lifetime and accepted order.
+Stop, a newer command, slot reuse and map retirement must invalidate pending
+work. Compare admitted routes and planner work in a private campaign session
+before enabling guarded publication of a native route prefix. The original
+planner handles unsupported cases and budget or freshness refusals.
+
 The first scheduling task is the actual tick/admission contract, not a chosen
 fixed frequency. The first ownership task is a real spawn-to-release journey,
 not just allocation of generation handles. Native rollback protects internal

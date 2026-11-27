@@ -201350,6 +201350,80 @@
       "remaining_gaps": [
         "Live route installation for expanded types, live Redcap and mixed-cohort admission, other profiles and pacing remain unverified."
       ]
+    },
+    {
+      "id": "NP.live-captured-tile-replay",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Native tile planner on captured live World input",
+      "scope": "Headless native tile planning of explicitly supplied ordinary destinations against recorded No-CD MNMWLD01 World bytes. Canonical wrapped maps through 256\u00d7256\u00d732, supported active ground Redcap and Crocodile profiles, captured occupancy including goals, bounded 53-entry slices, exact path and cost on reached goals. Synthetic controls and six replay cases over four retained 100\u00d7100\u00d725 original combat-search worlds. Fresh live ordinary-order observation, live cancellation/lifetime bindings, original timing and route publication remain pending.",
+      "original": [],
+      "documents": [
+        "apps/live-movement-replay/README.md",
+        "docs/native-simulation-plan.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/live-movement-replay/main.cpp"
+      ],
+      "tests": [
+        "tests/test-live-movement-replay.py",
+        "tools/test-live-movement-capture.py"
+      ],
+      "validation_dependencies": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp",
+        "game/simulation/world.hpp",
+        "reconstruction/pathfinding/CMakeLists.txt",
+        "reconstruction/pathfinding/route_boundary.cpp",
+        "reconstruction/pathfinding/route_boundary.hpp",
+        "reconstruction/pathfinding/route_cell.cpp",
+        "reconstruction/pathfinding/route_cell.hpp",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_support.hpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_cell_validity.hpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_clearance.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "reconstruction/pathfinding/route_movement.cpp",
+        "reconstruction/pathfinding/route_movement.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_record_query.cpp",
+        "reconstruction/pathfinding/route_record_query.hpp",
+        "reconstruction/pathfinding/route_request.cpp",
+        "reconstruction/pathfinding/route_request.hpp",
+        "reconstruction/pathfinding/route_scalar.cpp",
+        "reconstruction/pathfinding/route_scalar.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_validity.cpp",
+        "reconstruction/pathfinding/route_validity.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "tests/native-tile-search-test.cpp",
+        "tools/combat_search.py",
+        "tools/combat_trace.py",
+        "tools/coverage_evidence.py",
+        "tools/create-movement-fixture.py"
+      ],
+      "evidence": [
+        "WMOVE.capture-controls-20261127"
+      ],
+      "confidence": "high_within_scope",
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "evidence": [
@@ -460867,6 +460941,53 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WMOVE.capture-controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/native-captured-tile-replay-20261127.json",
+      "sha256": "1d7bd893bf8e37273e7443830895b20120ac29b70a9a562f00c0d2a8f9ddeadc",
+      "scope": "Headless native tile planning of explicitly supplied ordinary destinations against recorded No-CD MNMWLD01 World bytes. Canonical wrapped maps through 256\u00d7256\u00d732, supported active ground Redcap and Crocodile profiles, captured occupancy including goals, bounded 53-entry slices, exact path and cost on reached goals. Synthetic controls and six replay cases over four retained 100\u00d7100\u00d725 original combat-search worlds. Fresh live ordinary-order observation, live cancellation/lifetime bindings, original timing and route publication remain pending.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release_ctest",
+          "equals": 20
+        },
+        {
+          "pointer": "/sanitized_ctest",
+          "equals": 2
+        },
+        {
+          "pointer": "/cases",
+          "equals": 6
+        },
+        {
+          "pointer": "/reachable",
+          "equals": 2
+        },
+        {
+          "pointer": "/blocked",
+          "equals": 4
+        },
+        {
+          "pointer": "/dimensions",
+          "equals": [
+            100,
+            100,
+            25
+          ]
+        },
+        {
+          "pointer": "/captured_worlds",
+          "equals": 4
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -499003,6 +499124,23 @@
       "evidence": [
         "CPROFILE.zombie-campaign-20261126"
       ]
+    },
+    {
+      "id": "movement.captured-world-tile-replay",
+      "level": "headless",
+      "scope": "Headless native tile planning of explicitly supplied ordinary destinations against recorded No-CD MNMWLD01 World bytes. Canonical wrapped maps through 256\u00d7256\u00d732, supported active ground Redcap and Crocodile profiles, captured occupancy including goals, bounded 53-entry slices, exact path and cost on reached goals. Synthetic controls and six replay cases over four retained 100\u00d7100\u00d725 original combat-search worlds. Fresh live ordinary-order observation, live cancellation/lifetime bindings, original timing and route publication remain pending.",
+      "behaviors": [
+        "NP.live-captured-tile-replay"
+      ],
+      "tests": [
+        "tests/test-live-movement-replay.py",
+        "tools/test-live-movement-capture.py",
+        "tools/create-movement-fixture.py",
+        "tools/combat_search.py"
+      ],
+      "evidence": [
+        "WMOVE.capture-controls-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -500830,8 +500968,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6921a9ddb63a5e062ecccd7b450c3c6218e429bbda30aef1a5f98a1f404c1156.json",
-    "sha256": "6921a9ddb63a5e062ecccd7b450c3c6218e429bbda30aef1a5f98a1f404c1156"
+    "path": "research/runtime/coverage/source-index-fa225324a554db55450747dbe0737e6b5981dcac264ac986739e79593ed84edf.json",
+    "sha256": "fa225324a554db55450747dbe0737e6b5981dcac264ac986739e79593ed84edf"
   },
   "evidence_applicability": [
     {
@@ -500876,7 +501014,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bc371e94f672ef508207fff89a165606968dc2f3e3f489a65ec31ca4197bf5b3.json",
-    "sha256": "bc371e94f672ef508207fff89a165606968dc2f3e3f489a65ec31ca4197bf5b3"
+    "path": "research/runtime/coverage/evidence-dependencies-8e11e42a12eb26fffd47607179d956f6e97e5ffd1fde05db16ee25bbd1f6a7ae.json",
+    "sha256": "8e11e42a12eb26fffd47607179d956f6e97e5ffd1fde05db16ee25bbd1f6a7ae"
   }
 }

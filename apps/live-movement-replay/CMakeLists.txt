@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(mnm_live_movement_replay LANGUAGES CXX)
+set(CMAKE_CXX_EXTENSIONS OFF)
+include(CTest)
+
+add_subdirectory(../../game/navigation/tile-search tile-search)
+add_subdirectory(../../reconstruction/pathfinding pathfinding)
+
+add_executable(mnm-live-movement-replay main.cpp)
+target_link_libraries(mnm-live-movement-replay PRIVATE mnm-tile-search mnm_pathfinding)
+target_compile_options(mnm-live-movement-replay PRIVATE -Wall -Wextra -Werror -pedantic)
+
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME live-movement-replay COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/test-live-movement-replay.py"
+        "$<TARGET_FILE:mnm-live-movement-replay>")
+endif()
