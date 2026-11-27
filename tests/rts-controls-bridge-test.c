@@ -25,10 +25,16 @@ static unsigned yield_trace_requested;
 static unsigned crowd_trace_requested,crowd_trace_size,crowd_trace_fail,crowd_trace_closed;
 static u8 crowd_trace_bytes[16384];
 static void* menu_key_peer;
+static void* menu_mouse_peer;
 static const void* command_readable;
 #define CHECK(v) do {assert(v);++checks;} while(0)
 void* WIN GetModuleHandleA(const char* name){(void)name;return (void*)0x400000;}
-void* WIN GetProcAddress(void* module,const char* name){(void)module;(void)name;return menu_key_peer;}
+void* WIN GetProcAddress(void* module,const char* name){
+    (void)module;
+    if(!strcmp(name,"MenuWorldKeyV1"))return menu_key_peer;
+    if(!strcmp(name,"MenuWorldMouseV1"))return menu_mouse_peer;
+    return 0;
+}
 u32 WIN GetLastError(void){return error_value;}
 void WIN SetLastError(u32 n){error_value=n;}
 u32 WIN GetCurrentThreadId(void){return thread_id;}
@@ -367,7 +373,13 @@ int MNM_RTS_TEST_MAIN(void){
     put((void*)0x5c5dec,(u32)&menu_key_callback);
     CHECK(!install()); /* Unknown callback refuses. */
     menu_key_peer=(void*)&menu_key_callback;
+    put((void*)0x5c6a54,(u32)&mouse_peer);
+    CHECK(!install()&&get((void*)0x5c6a54)==(u32)&mouse_peer);
+    menu_mouse_peer=(void*)&mouse_peer;
     CHECK(install()&&enabled&&selection_only);
+    unsigned mouse_before=mouse_count;
+    CHECK(callback((void*)0x689930,0x10,2,3,4,5,6,7,8,0,1,0)==99);
+    CHECK(mouse_count==mouse_before+1&&last_mouse[0]==0x10&&last_mouse[9]==1&&error_value==0x88);
     unsigned peer_before=menu_key_calls;
     CHECK(press(123,0,0)==777&&menu_key_calls==peer_before+1&&error_value==0x88);
     CHECK(!install()); /* Reinitialization cannot create a callback cycle. */

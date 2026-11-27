@@ -55,7 +55,7 @@ void start(void){
  copy((void*)MNM_REGION_INPUT_CALLBACK,prefix,sizeof(prefix));put((void*)(MNM_REGION_INPUT_CALLBACK+21),(u32)&original-(MNM_REGION_INPUT_CALLBACK+25));
  put((void*)MNM_REGION_INPUT_VTABLE,(MNM_REGION_INPUT_CALLBACK+1));require(!region_input_open()&&!region_input_file&&get((void*)MNM_REGION_INPUT_VTABLE)==(MNM_REGION_INPUT_CALLBACK+1),204);
  put((void*)MNM_REGION_INPUT_VTABLE,MNM_REGION_INPUT_CALLBACK);*(u8*)MNM_REGION_INPUT_CALLBACK=0x90;require(!region_input_open()&&!region_input_file,205);*(u8*)MNM_REGION_INPUT_CALLBACK=prefix[0];
- require(region_input_open()&&get((void*)MNM_REGION_INPUT_VTABLE)==(u32)&region_input_callback&&!region_input_open(),206);
+ require(region_input_open()&&get((void*)MNM_REGION_INPUT_VTABLE)==(u32)&MenuWorldMouseV1&&!region_input_open(),206);
  u32 actor=(u32)owned+0x1000;put((void*)MNM_REGION_INPUT_ACTOR,actor);put((void*)MNM_REGION_INPUT_POOL,actor);put((void*)(MNM_REGION_INPUT_POOL+4),1);
  put((void*)actor,0);put((void*)(actor+4),1);put((void*)(actor+0xa8),27);put((void*)(actor+0x174),0);put((void*)(actor+0xe4),100);
  put((void*)MNM_REGION_INPUT_CLASS,2);put((void*)MNM_REGION_INPUT_INDEX,7);put((void*)(MNM_REGION_INPUT_CAMERA+4),3);put((void*)(MNM_REGION_INPUT_CAMERA+8),1);

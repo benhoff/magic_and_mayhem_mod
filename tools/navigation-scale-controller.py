@@ -13,7 +13,7 @@ from navigation_fixture import load,verify_seed,legs
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');a=p.parse_args()
     database=a.output/'control.sqlite3'
     def state():
         with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
@@ -73,15 +73,39 @@ def main():
         warmup_seconds = fixture.get('warmup_seconds', 1)
         for elapsed in range(0, warmup_seconds, 5):
             send('wait', seconds=min(5, warmup_seconds - elapsed))
-        start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
+        if a.production_cadence:
+            from campaign_gameplay import read_rows
+            from navigation_production import await_arrivals, picker_prefix
+            session = Path(state()['session'])
+            gameplay = session / 'gameplay-events.bin'
+            first_gameplay_sequence = len(read_rows(gameplay))
+            targets = {tuple(point['pixel']): point for point in fixture['points']}
+        start = {} if a.production_cadence else key(65480)
+        initial=tick();start_ns=time.monotonic_ns();samples=[]
         # Alternate calibrated endpoints; fixed even command count in every arm.
         for point in route:
-            key(48+fixture['group']);send('click',x=point[0],y=point[1],button=3,settle_ms=100)
+            key(48+fixture['group'])
+            if a.production_cadence:
+                target = targets[tuple(point)]
+                move = send('ground-move', x=point[0], y=point[1], ground=target['ground'])
+            else:
+                send('click',x=point[0],y=point[1],button=3,settle_ms=100)
             send('wait',seconds=fixture['leg_seconds'])
+            if a.production_cadence:
+                await_arrivals(gameplay, target['goals'], move['ground_hover']['gameplay_sequence'])
             samples.append(dict(point=point,tick=tick(),host_ns=time.monotonic_ns()))
-        send('wait',seconds=1);end=key(65480);final=tick();end_ns=time.monotonic_ns()
+        send('wait',seconds=1)
+        if a.production_cadence:
+            worlds = [row for row in picker_prefix(session/'input-admission.bin') if row['kind'] == 1]
+            if not worlds:
+                raise ValueError('No original World observation before timing ended')
+            mark('last_original_world', worlds[-1]['world_counter'])
+        end = {} if a.production_cadence else key(65480)
+        final=tick();end_ns=time.monotonic_ns()
         if initial[0]!=final[0]or final[1]<=initial[1]:raise ValueError('Simulation epoch changed or counter did not advance')
         mark('measurement',dict(start_clock_ms=start.get('game_clock_ms'),end_clock_ms=end.get('game_clock_ms'),initial=initial,final=final,start_ns=start_ns,end_ns=end_ns,samples=samples,advancing_hz=(final[1]-initial[1])*1e9/(end_ns-start_ns)))
+        if a.production_cadence:
+            mark('gameplay_window', [first_gameplay_sequence, len(read_rows(gameplay))])
         mark('complete',True);status=0
     except Exception as e:mark('error',str(e))
     finally:

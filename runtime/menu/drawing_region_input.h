@@ -61,7 +61,7 @@ static void region_input_snapshot(u32* row,void* object,u32 mask,RegionMouseReco
 #ifdef MNM_FRAME_INPUT_OBSERVATION
 #include "drawing_frame_input.h"
 #endif
-static u32 THIS region_input_callback(void* object,u32 mask,RegionMouseRecord mouse){
+u32 THIS MenuWorldMouseV1(void* object,u32 mask,RegionMouseRecord mouse){
  u8 fp[512] __attribute__((aligned(16)));u32 error=GetLastError();region_input_fp_save(fp);
 #ifdef MNM_CAMPAIGN_ORDER_OBSERVER
  u32 order_before[9]={0},order_call=0;
@@ -116,7 +116,7 @@ static int region_input_open(void){
  if(!readable((void*)MNM_REGION_INPUT_VTABLE,4)||get((void*)MNM_REGION_INPUT_VTABLE)!=MNM_REGION_INPUT_CALLBACK||!readable((void*)MNM_REGION_INPUT_CALLBACK,sizeof(bytes))||!equal((void*)MNM_REGION_INPUT_CALLBACK,bytes,sizeof(bytes)))return 0;
  HANDLE file=CreateFileA(name,0x40000000,3,0,1,0x80,0);if(file==(HANDLE)-1)return 0;
  u32 old,restore;if(!VirtualProtect((void*)MNM_REGION_INPUT_VTABLE,4,0x40,&old)){CloseHandle(file);return 0;}
- region_input_original=(RegionMouseFn)MNM_REGION_INPUT_CALLBACK;put((void*)MNM_REGION_INPUT_VTABLE,(u32)&region_input_callback);
+ region_input_original=(RegionMouseFn)MNM_REGION_INPUT_CALLBACK;put((void*)MNM_REGION_INPUT_VTABLE,(u32)&MenuWorldMouseV1);
  VirtualProtect((void*)MNM_REGION_INPUT_VTABLE,4,old,&restore);region_input_file=file;return 1;
 }
 static void region_input_close(void){

@@ -34012,3 +34012,21 @@ remain pending.
 [Initial storage-floor stop](move-shadow-private-20261127.json) ·
 [Active motion guard investigation](move-shadow-private03-20261127.json) ·
 [Private display collision](move-shadow-private04-20261127-socket-error.bin).
+
+### Production gameplay cadence (2026-11-27)
+
+The lightweight 18-creature temple-floor benchmark keeps the guarded campaign
+AI active and times the complete route with the original advancing gameplay
+counter. RTS controls chain the exact earlier-installed menu mouse observer.
+Each right press follows a fresh original World-confirmed ground pick, and
+each leg waits for both movers to reach the calibrated standing cells. The
+absolute World witnesses grade Move and arrival order separately from the
+session-relative cadence counter.
+
+Two matched fresh ARM/FEX launches on the terrain validation reuse base
+measured 19.888 and 19.996 updates/s. Both recorded all eight original
+group Moves and both arrivals on every leg. The first fixed-wait repeat below
+19 Hz and the setup/calibration refusals remain retained. Seven active movers,
+crowd recovery throughput and matched navigation CPU cost remain open.
+
+[Production cadence evidence](navigation-performance.md#gameplay-cadence-with-the-production-ai-path)

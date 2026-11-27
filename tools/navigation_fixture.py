@@ -23,7 +23,11 @@ def load(path):
     points=data.get('points')
     if not isinstance(points,list)or len(points)!=2:raise ValueError('Require two calibrated endpoints')
     for p in points:
-        if not isinstance(p,dict)or set(p)!= {'pixel','goals'} or not isinstance(p['pixel'],list)or len(p['pixel'])!=2 or any(type(v)is not int for v in p['pixel'])or not 0<=p['pixel'][0]<1100 or not 40<=p['pixel'][1]<828:raise ValueError('Invalid calibrated viewport point')
+        if not isinstance(p,dict)or set(p)-{'ground'}!= {'pixel','goals'} or not isinstance(p['pixel'],list)or len(p['pixel'])!=2 or any(type(v)is not int for v in p['pixel'])or not 0<=p['pixel'][0]<1100 or not 40<=p['pixel'][1]<828:raise ValueError('Invalid calibrated viewport point')
+        if 'ground' in p:
+            ground = p['ground']
+            if not isinstance(ground, list) or len(ground) != 3 or any(type(v) is not int or not 0 <= v < 256 for v in ground):
+                raise ValueError('Invalid calibrated original ground pick')
         if not isinstance(p['goals'],dict)or set(p['goals'])!={str(v)for v in actors}:raise ValueError('Endpoint must bind each actor goal')
         for goal in p['goals'].values():
             if not isinstance(goal,list)or len(goal)!=3 or any(type(v)is not int or not 0<=v<256 for v in goal):raise ValueError('Invalid original goal')

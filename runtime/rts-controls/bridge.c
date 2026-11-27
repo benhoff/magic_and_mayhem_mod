@@ -9,6 +9,7 @@ typedef u32 (THIS *KeyFn)(void*,u32,u32,u32,u32);
 static KeyFn original_key=(KeyFn)0x46c070;
 static u32 key_installed;
 typedef u32 (THIS *MouseFn)(void*,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32);
+static MouseFn original_mouse=(MouseFn)0x4fdad0;
 typedef void (THIS *ActorFn)(void*);
 typedef u32 (THIS *ResetFn)(void*,u32);
 typedef short (WIN *KeyStateFn)(int);
@@ -353,7 +354,7 @@ static u32 THIS mouse_impl(void* object,u32 a,u32 b,u32 c,u32 d,u32 e,u32 f,
     if(crowd_enabled&&(a&4u))crowd_tracking=0;
     if(observing)combat_attack_click(1);
     SetLastError(error);
-    u32 returned=((MouseFn)0x4fdad0)(object,a,b,c,d,e,f,g,h,shift,control,alt);
+    u32 returned=original_mouse(object,a,b,c,d,e,f,g,h,shift,control,alt);
     u32 original_error=GetLastError();
     if(observing)combat_attack_click(0);
     if(spreading)crowd_finish(&crowd);
@@ -399,8 +400,13 @@ static int install(void) {
         void* entry=peer?GetProcAddress(peer,"MenuWorldKeyV1"):0;
         if(!entry||previous_key!=(u32)entry)return 0;
     }
-    if(
-       !readable((void*)0x5c6a54,4)||get((void*)0x5c6a54)!=0x4fdad0)return 0;
+    if(!readable((void*)0x5c6a54,4))return 0;
+    u32 previous_mouse=get((void*)0x5c6a54);
+    if(previous_mouse!=0x4fdad0){
+        void* peer=GetModuleHandleA("MnmMenu.dll");
+        void* entry=peer?GetProcAddress(peer,"MenuWorldMouseV1"):0;
+        if(!entry||previous_mouse!=(u32)entry)return 0;
+    }
     u8* trampoline=VirtualAlloc(0,12,0x3000,0x40);if(!trampoline)return 0;
     for(u32 i=0;i<7;++i)trampoline[i]=*(u8*)(0x5060a0+i);
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
@@ -421,7 +427,7 @@ static int install(void) {
             return 0;
         }
     }
-    original_key=(KeyFn)previous_key;
+    original_key=(KeyFn)previous_key;original_mouse=(MouseFn)previous_mouse;
     put((void*)sites[0],(u32)&RtsControlsWorldKeyV1);put((void*)sites[1],(u32)&mouse);
     *(u8*)sites[2]=0xe9;put((void*)(sites[2]+1),(u32)&reset_actor-sites[2]-5);
     *(u8*)(sites[2]+5)=*(u8*)(sites[2]+6)=0x90;
@@ -455,7 +461,7 @@ static int install(void) {
         if(active[13]){copy((void*)sites[13],hold_call_bytes,5);FlushInstructionCache(GetCurrentProcess(),(void*)sites[13],5);}
         if(active[5]){const u8 bytes[]={0x89,0xbe,0x62,0xfd,0,0};copy((void*)sites[5],bytes,6);FlushInstructionCache(GetCurrentProcess(),(void*)sites[5],6);}
         if(nav_perf_stages)for(u32 i=0;i<7;++i){copy((void*)sites[6+i],i<4?nav_stage_sites[i].bytes:nav_stage_returns[i-4].bytes,sizes[6+i]);FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],sizes[6+i]);}
-        put((void*)sites[0],previous_key);put((void*)sites[1],0x4fdad0);
+        put((void*)sites[0],previous_key);put((void*)sites[1],previous_mouse);
         for(u32 i=0;i<7;++i)*(u8*)(sites[2]+i)=trampoline[i];
         if(active[3]){const u8 bytes[]={0xa3,0x30,0x48,0x6c,0};copy((void*)sites[3],bytes,5);
             FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5);}
