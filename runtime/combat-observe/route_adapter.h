@@ -9,6 +9,7 @@ typedef struct {
     unsigned slot, cohort_order, last_tick, attempted, applied_order;
     unsigned epoch, generation, target, target_generation, target_pose[6];
     unsigned goal[3], width, height;
+    unsigned recovery_count, recovery_tick;
 } MnmCombatRouteMember;
 static MnmCombatRouteMember combat_route_members[MNM_CR_MAX_LARGE_GROUP];
 static MnmCombatGroupLayout combat_route_layout;
@@ -123,7 +124,8 @@ static void combat_route_begin(void* object) {
     __atomic_store_n(&combat_route_thread,GetCurrentThreadId(),__ATOMIC_RELEASE);
 }
 
-static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* source, unsigned* enemy, const unsigned* globals) {
+static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* source, unsigned* enemy,
+                              const unsigned* globals, int require_visible) {
     const unsigned slot=member->slot;
     if(!mnm_live_attack(&combat_live_identity,slot)||slot>=globals[1])return 0;
     const MnmLiveActor* actor=combat_live_identity.actors+slot;
@@ -152,7 +154,7 @@ static int combat_route_actor(const MnmCombatRouteMember* member, unsigned* sour
     }else if(enemy[35])return 0;
     /* Match the recovered original route decision's per-owner target access. */
     unsigned visible;
-    if(combat_route_auto&&(!mnm_combat_word(combat_trace_read,0,
+    if(require_visible&&combat_route_auto&&(!mnm_combat_word(combat_trace_read,0,
         globals[0]+actor->target*0xe4b+0x24+source[2]*4,&visible)||!visible))return 0;
     unsigned char relation=255;
     return combat_trace_read(0,0x643a80+source[2]*340+0x18+enemy[2],&relation,1)&&!relation;
@@ -186,7 +188,7 @@ static int combat_route_sample(unsigned object, const MnmCombatRouteMember* memb
     if(combat_live_error||combat_live_foreign||!combat_route_owned_world((void*)0x6cbb78)||
        !combat_live_sync()||!mnm_combat_globals(combat_trace_read,0,globals)||
        combat_route_map!=globals[2]||globals[0]!=combat_live_identity.pool||
-       object!=globals[0]+member->slot*0xe4b||!combat_route_actor(member,source,enemy,globals))
+       object!=globals[0]+member->slot*0xe4b||!combat_route_actor(member,source,enemy,globals,1))
         return 0;
     if(combat_route_count==1)return combat_live_identity.actors[member->slot].order!=member->applied_order;
     return combat_route_member_kind(member,source,enemy,globals,member->slot)!=MNM_CR_GROUP_ABSENT;
@@ -208,7 +210,7 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         for(unsigned j=0;j<MNM_CR_ACTOR_BYTES;++j)body[j]=0;
         if(actor->target!=active->target||actor->target_generation!=active->target_generation)continue;
         unsigned source[64],target[64];
-        if(!combat_route_actor(member,source,target,globals))continue;
+        if(!combat_route_actor(member,source,target,globals,1))continue;
         if(!mnm_combat_route_equal(enemy,target,64))return 0;
         const unsigned kind=combat_route_member_kind(member,source,enemy,globals,current);
         if(kind==MNM_CR_GROUP_ABSENT)continue;
@@ -364,6 +366,41 @@ static void combat_route_request(const unsigned* registers) {
     ++channel[MNM_CR_APPLIED];
 }
 
+/* Phase 1 has no pending search after a result-0 continuation. Restore only the
+ * phase cleared by this branch. The original epilogue sets its ten-World delay. */
+static int combat_route_recover(const unsigned* registers) {
+    if(__atomic_load_n(&combat_route_thread,__ATOMIC_ACQUIRE)!=GetCurrentThreadId()||
+       combat_live_error||combat_live_foreign||!combat_route_owned_world((void*)0x6cbb78)||
+       !combat_live_sync())return 0;
+    unsigned globals[8],phase;
+    if(!mnm_combat_globals(combat_trace_read,0,globals)||globals[0]!=combat_live_identity.pool||
+       globals[2]!=combat_route_map||
+       !mnm_combat_word(combat_trace_read,0,registers[3]+4+0x30,&phase)||phase!=1)return 0;
+    const unsigned object=registers[2];
+    unsigned index=0;
+    while(index<combat_route_count&&object!=globals[0]+combat_route_members[index].slot*0xe4b)
+        ++index;
+    if(index==combat_route_count)return 0;
+    MnmCombatRouteMember* member=combat_route_members+index;
+    unsigned source[64],enemy[64];
+    /* The original continuation can resume at cooldown 1 and can search toward
+     * the last known destination. The V4 planner still requires sight. */
+    if(member->recovery_count>=3||
+       (member->recovery_count&&globals[3]-member->recovery_tick<9)||
+       !combat_route_actor(member,source,enemy,globals,0)||
+       source[15]||source[16]!=15||source[24]||source[25]||source[34]||source[35]||
+       source[36]||source[38]>1||source[39]||source[40]||
+       source[59]||source[60]||source[61])return 0;
+    ++member->recovery_count;
+    member->recovery_tick=globals[3];
+    /* Ask the V4 planner for a fresh standing position on the next eligible
+     * continuation. A failed leg no longer reserves its old destination. */
+    member->applied_order=0;
+    member->attempted=0;
+    put((void*)(object+0x688),phase);
+    return 1;
+}
+
 static void combat_route_close(void) {
     combat_route_end();
     combat_live_route_tracking=0;
@@ -371,6 +408,7 @@ static void combat_route_close(void) {
     combat_live_attack_accepted=0;
     combat_route_auto=combat_route_batch.count=0;
     combat_decision_route_request=0;
+    combat_decision_route_recover=0;
     if(combat_route_channel)UnmapViewOfFile(combat_route_channel);
     combat_route_channel=0;
     if(combat_route_check)HeapFree(GetProcessHeap(),0,combat_route_check);
@@ -437,5 +475,6 @@ static int __attribute__((noinline)) combat_route_open(void) {
     combat_live_attack_accepted=automatic?combat_route_adopt:0;
     combat_live_route_tracking=1;
     combat_decision_route_request=combat_route_request;
+    combat_decision_route_recover=large?combat_route_recover:0;
     return 1;
 }

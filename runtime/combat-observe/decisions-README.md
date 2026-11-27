@@ -85,3 +85,23 @@ Slot9 does not supply the earlier second witness in this bounded run; differing
 counts imply no deterministic timing or scheduling result. See the
 [combined analysis](../../research/runtime/combat-reset-combined-analysis01-20261125.json)
 and [scoped summary](../../research/runtime/coverage/summary-combat-decisions-20261125.md).
+
+## V4 Attack continuation recovery
+
+The No-CD behavior-3 continuation at `0x519ae0` clears its route phase
+after the `0x51a038` request. The failure branch at `0x51a060` then
+reaches the behavior reset at `0x51a3fb`. The V4 adapter can retain the
+Attack after a phase-1 request returns zero. It restores phase 1 and
+uses the original epilogue at `0x51a571` to wait ten World updates.
+The next continuation can request a new standing position for the same
+hostile target. Releasing the failed standing position also lets other
+attackers consider it when they plan.
+
+The recovery uses the accepted group Attack, both creature generations,
+the current hostile target and the existing ordinary ground profile
+checks. V4 still requires sight for a new standing position. When the
+target is out of sight, the engine can retry its last known destination. A newer pending command, replaced order, target loss,
+unsupported phase or non-empty route uses the original branch. The
+adapter allows at most three deferrals per accepted order. Exhausting
+the deferrals uses the original reset. The optional diagnostics still
+record the original request result and any reset the engine performs.
