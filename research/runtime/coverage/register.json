@@ -102,7 +102,16 @@
         "AIENERGY.profiled-trial-20261126",
         "AIENERGY.kernel-20261126",
         "AIENERGY.controls-20261126",
-        "AIENERGY.default-launch-20261126"
+        "AIENERGY.default-launch-20261126",
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -72986,7 +72995,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "title": "Bounded original Region mouse callback entry/return observer",
-      "scope": "Opt-in pinned Region virtual-slot0observer: one original thiscall eventmask/40byte by-value record forward, exact result/LastError/512FXstate, bounded owner-thread paired phase records and read-only slot-validated hit/camera/scalars, V2correctedtype/owner/activity offsets and raw actor+68/+70/count fields; strictV1normalization preserves older raw bytes. No persistent selection/tooltip meaning, allocation generations, complete control routes or presentation/source/native parity. Optional V3same-size records append a requested read-only actor-slot sample independent of currenthit, validated against current bounded pool/slot and recorded under the same local pool identity. Invalid requested slots/pools refuse data; numeric pool IDs still do not prove allocation/generation. V1/V2raw formats remain separately strict.",
+      "scope": "Opt-in pinned Region virtual-slot0observer: one original thiscall eventmask/40byte by-value record forward, exact result/LastError/512FXstate, bounded owner-thread paired phase records and read-only slot-validated hit/camera/scalars, V2correctedtype/owner/activity offsets and raw actor+68/+70/count fields; strictV1normalization preserves older raw bytes. No persistent selection/tooltip meaning, allocation generations, complete control routes or presentation/source/native parity. Optional V3same-size records append a requested read-only actor-slot sample independent of currenthit, validated against current bounded pool/slot and recorded under the same local pool identity. Invalid requested slots/pools refuse data; numeric pool IDs still do not prove allocation/generation. V1/V2raw formats remain separately strict. The versioned MenuWorldMouseV1 export identifies the same Region observer entry to the later, guarded RTS controls installer in the composed benchmark.",
       "confidence": "provisional",
       "original": [
         {
@@ -73004,7 +73013,8 @@
       "documents": [
         "research/runtime/draw02-end-to-end.md",
         "research/formats/drawing-region-input.md",
-        "research/runtime/rendering-ninth-ten-closeouts-20261022.md"
+        "research/runtime/rendering-ninth-ten-closeouts-20261022.md",
+        "research/runtime/navigation-performance.md"
       ],
       "implementation": [
         "runtime/menu/drawing_region_input.h",
@@ -73066,7 +73076,20 @@
         "RREC04.rendering-tranche1-source-review-20261019",
         "RREC05.native-ownership-harness-fix-20261019",
         "RREC06.concurrent-dependency-links-pending-20261019",
-        "NT9.observer-completion-20261022"
+        "NT9.observer-completion-20261022",
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127",
+        "NAVPROD.controls-20261127",
+        "NAVPROD.controls-final-20261127",
+        "NAVPROD.repeat-review-20261127",
+        "NAVPROD.repeat-review-current-20261127"
       ],
       "status": {
         "understanding": "partial",
@@ -78042,12 +78065,13 @@
       "subsystem": "native_input",
       "kind": "native_policy",
       "title": "Configured campaign RTS shortcut adapter without new UI",
-      "scope": "Opt-in pinned No-CD campaign screen2/mode5 owner/thread admission: configured key/system-key routing,repeat suppression,existing selection/camera/spell helpers,exclusive team edits,Ctrl-left additive extension,slot-reset generations,four camera bookmarks and ordinary move-to-current-cell Stop command production. Full hash/entry/table guards,preflight selection/producer dependencies,DLL lifetime on restore failure and staged numeric mouse preference/config/hash admission and isolated canonical source derivation from an import-extended working install whose original sections remain byte-identical. Synthetic32 API/service peers and PE32/staging checks only; no original body execution,full mouse/target/idle semantics,Quick Battle/multiplayer,transformed wizard,Hold Position,attack-move,live playtest or replacement claim. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion.",
+      "scope": "Opt-in pinned No-CD campaign screen2/mode5 owner/thread admission: configured key/system-key routing,repeat suppression,existing selection/camera/spell helpers,exclusive team edits,Ctrl-left additive extension,slot-reset generations,four camera bookmarks and ordinary move-to-current-cell Stop command production. Full hash/entry/table guards,preflight selection/producer dependencies,DLL lifetime on restore failure and staged numeric mouse preference/config/hash admission and isolated canonical source derivation from an import-extended working install whose original sections remain byte-identical. Synthetic32 API/service peers and PE32/staging checks only; no original body execution,full mouse/target/idle semantics,Quick Battle/multiplayer,transformed wizard,Hold Position,attack-move,live playtest or replacement claim. Optional navigation performance diagnostics compose the existing tick hook with a guarded accepted-sequence store. Timing/CPU observations are independent of gameplay and scale qualification; no performance or scale promotion. The verified MenuWorldMouseV1 observation peer can already own the Region vtable entry at RTS installation. The adapter chains that exact export and preserves the previous peer on install rollback. Other non-original entries still refuse.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/rts-controls.md",
-        "research/runtime/crowd-checkpoint.md"
+        "research/runtime/crowd-checkpoint.md",
+        "research/runtime/navigation-performance.md"
       ],
       "implementation": [
         "runtime/rts-controls/bridge.c",
@@ -78107,7 +78131,20 @@
         "CROWD.fixture-on06-20261125",
         "CROWD.fixture-on08-20261125",
         "CROWD.fixture-analysis-20261125",
-        "INPUT.rts-pan-combined-20261125"
+        "INPUT.rts-pan-combined-20261125",
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127",
+        "NAVPROD.controls-20261127",
+        "NAVPROD.controls-final-20261127",
+        "NAVPROD.repeat-review-20261127",
+        "NAVPROD.repeat-review-current-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -133436,10 +133473,11 @@
       "subsystem": "runtime_and_hosting",
       "kind": "native_policy",
       "title": "Headless summon/combat admission composition",
-      "scope": "Native helper composition under controlled callbacks and byte fixtures: select/center the known wizard and settle readiness before invoking the admitted distinct-spell selector; read state after centering before computing a bounded shared isometric approach; refuse dead/inactive or type/owner-mismatched wizard and absent living enemy. Preserve hover/press-receipt and accepted additional-summon interfaces. Physical X11/original-world execution, complete frame freshness, same-type/same-owner slot recycling, ordinary-session acceptance and live replacement are separate.",
+      "scope": "Native helper composition under controlled callbacks and byte fixtures: select/center the known wizard and settle readiness before invoking the admitted distinct-spell selector; read state after centering before computing a bounded shared isometric approach; refuse dead/inactive or type/owner-mismatched wizard and absent living enemy. Preserve hover/press-receipt and accepted additional-summon interfaces. Physical X11/original-world execution, complete frame freshness, same-type/same-owner slot recycling, ordinary-session acceptance and live replacement are separate. The private production-cadence route composes the Region observer and RTS controls at the guarded original mouse entry and confirms calibrated picks with a later World return before each right press.",
       "original": [],
       "documents": [
-        "research/runtime/native-campaign-combat-input-20261020.md"
+        "research/runtime/native-campaign-combat-input-20261020.md",
+        "research/runtime/navigation-performance.md"
       ],
       "implementation": [
         "tools/campaign-combat-input.py"
@@ -133465,7 +133503,20 @@
         "runtime/menu/observer.c"
       ],
       "evidence": [
-        "CINPUT.admission-composition-controls-20261020"
+        "CINPUT.admission-composition-controls-20261020",
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127",
+        "NAVPROD.controls-20261127",
+        "NAVPROD.controls-final-20261127",
+        "NAVPROD.repeat-review-20261127",
+        "NAVPROD.repeat-review-current-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -196051,7 +196102,7 @@
       "subsystem": "navigation",
       "kind": "native_policy",
       "title": "Bounded composable navigation timing and scale gates",
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -196069,7 +196120,8 @@
         "tools/navigation-scale-controller.py",
         "tools/run-navigation-scale.py",
         "tools/benchmark-navigation.py",
-        "tools/navigation_fixture.py"
+        "tools/navigation_fixture.py",
+        "tools/navigation_production.py"
       ],
       "tests": [
         "tests/test-navigation-performance.py",
@@ -196077,7 +196129,8 @@
         "tests/crowd-navigation-tick-test.S",
         "tests/navigation-scale-benchmark.c",
         "tests/test-crowd-navigation-live.py",
-        "tests/test-navigation-fixture.py"
+        "tests/test-navigation-fixture.py",
+        "tests/test-navigation-production.py"
       ],
       "validation_dependencies": [
         "runtime/crowd-navigation/adapter.h",
@@ -196108,7 +196161,10 @@
         "tools/run-native-owned.py",
         "tools/native_output_owner.py",
         "protocols/include/mnm/rts_identity_v1.h",
-        "tests/fixtures/navigation-active-route-18.json"
+        "tests/fixtures/navigation-active-route-18.json",
+        "tools/campaign_input_admission.py",
+        "tools/campaign_input_observation.py",
+        "runtime/menu/drawing_region_input.h"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -196190,7 +196246,20 @@
         "NAV18.arm-c-20261126",
         "NAV18.arm-d-20261126",
         "NAV18.arm-e-20261126",
-        "NAV18.review-20261126"
+        "NAV18.review-20261126",
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127",
+        "NAVPROD.controls-20261127",
+        "NAVPROD.controls-final-20261127",
+        "NAVPROD.repeat-review-20261127",
+        "NAVPROD.repeat-review-current-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -461368,6 +461437,380 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NAVPROD.first-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-first-20261127.json",
+      "sha256": "9098f99f48e99867f0759612fb570722becbc65610f5a7f92ce4c18325e02a5f",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.composed-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-composed-20261127.json",
+      "sha256": "ef6d2b41ca472f42637e15b50bdf71a2015e8f7df13c8437c5bd7d0df05b5d1c",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.calibrated-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-calibrated-20261127.json",
+      "sha256": "30f605e9afd0343c54dfb346bdf2554c148f76fedc92ee2e583eeeb227b4c7c2",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": false
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 19.193963168327056
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 0
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.verified-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-verified-20261127.json",
+      "sha256": "0da4e9f60ecbba5d69e6b31e46d64581f3d338a60687efbba19cff8101d965da",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.full-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-full-20261127.json",
+      "sha256": "5f977503b4765ab08bcb79d616e684294543c3a2f81d0e37cd830d3c42c4fe69",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 20.00707391222697
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.repeat-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-repeat-20261127.json",
+      "sha256": "3a850b28582454205a568f338385bad98024242ca69be6d0b9ffc6241f296627",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": false
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 18.89502896650248
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 7
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.settled-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-settled-20261127.json",
+      "sha256": "cb2397adeb961e8ae0f51d3539d2f7d8d561394025fa3b58fd3f5723dcd9c545",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 19.99826116834431
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.current-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-current-20261127.json",
+      "sha256": "5460d623288b2f22dcec37ba02a76848de6c2318d0258c0be55654fab75d78dd",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 19.887938483898605
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.current-repeat-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/navigation-production-current-repeat-20261127.json",
+      "sha256": "d2bf655e774be411a4c18b3d2057f483fffab377f748b5923f7f9aa89e34cb81",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/passed",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/advancing_hz",
+          "equals": 19.996418873087574
+        },
+        {
+          "pointer": "/production_cadence/exact_moves",
+          "equals": 8
+        },
+        {
+          "pointer": "/production_cadence/arrived_moves",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.controls-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/navigation-production-controls-20261127.json",
+      "sha256": "9de656871a61c85f1394c11275fd84c5b2efbd3c7b3ef90feaf876d5607aa363",
+      "sources_pointer": "/sources",
+      "scope": "Focused synthetic FEX key and mouse prologue, callback identity, argument and LastError forwarding, plus private driver checks.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/bridge/checks",
+          "equals": 127
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.controls-final-20261127",
+      "kind": "native_integration",
+      "record": "research/runtime/navigation-production-controls-final-20261127.json",
+      "sha256": "424da1e1c8ebbaafda6374dcc072cf11a6353653254723e8903b4ba36b3f6e8c",
+      "sources_pointer": "/sources",
+      "scope": "Focused synthetic FEX key and mouse prologue, callback identity, argument and LastError forwarding, plus private driver checks.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/bridge/checks",
+          "equals": 127
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.repeat-review-20261127",
+      "kind": "static",
+      "record": "research/runtime/navigation-production-repeat-review-20261127.json",
+      "sha256": "358ec75a03634434df305478d0618bc61c038fcc843ebe141c1613e2b3ca31e9",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_inputs",
+          "equals": true
+        },
+        {
+          "pointer": "/repeated_pass",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "NAVPROD.repeat-review-current-20261127",
+      "kind": "static",
+      "record": "research/runtime/navigation-production-repeat-review-current-20261127.json",
+      "sha256": "bf63e661cb97756ab138787e9d56b9b8c2cdddfef3773f371630ef922dc3a740",
+      "sources_pointer": "/sources",
+      "scope": "Exact private No-CD production-cadence replay or retained refusal. Full-window World rate and accepted Moves are independently graded. No wide crowd or completed-Move hold cost claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_inputs",
+          "equals": true
+        },
+        {
+          "pointer": "/repeated_pass",
+          "equals": true
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -499556,6 +499999,38 @@
         "CGROUND.profile-controls-20261127"
       ],
       "scope": "Exercise newly admitted narrow and wide ground attacker profiles around one raised enemy, separated body reservations, a mixed six-attacker selection, current airborne-state rejection, special class and profile refusals, and earlier channel compatibility."
+    },
+    {
+      "id": "navigation.production-cadence-ground-shuttle",
+      "level": "live_observation",
+      "scope": "Fixed 18-creature save, two active movers, normal guarded AI and eight commanded ground legs. A pass needs a single complete window at 19 advancing World updates/s with all eight group arrivals and sampled population.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.rts-controls",
+        "NR.drawing-region-mouse-observation",
+        "HOST.campaign-input-admission-composition",
+        "HOST.campaign-ai-energy"
+      ],
+      "tests": [
+        "tests/test-navigation-production.py",
+        "tests/test-crowd-navigation-live.py",
+        "tests/rts-controls-bridge-test.c"
+      ],
+      "evidence": [
+        "NAVPROD.first-20261127",
+        "NAVPROD.composed-20261127",
+        "NAVPROD.calibrated-20261127",
+        "NAVPROD.verified-20261127",
+        "NAVPROD.full-20261127",
+        "NAVPROD.repeat-20261127",
+        "NAVPROD.settled-20261127",
+        "NAVPROD.current-20261127",
+        "NAVPROD.current-repeat-20261127",
+        "NAVPROD.controls-20261127",
+        "NAVPROD.controls-final-20261127",
+        "NAVPROD.repeat-review-20261127",
+        "NAVPROD.repeat-review-current-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -501383,8 +501858,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d23b73552b0649c9918bc97b8a4872e4e90af85608a5317664510aa9c4f20eb9.json",
-    "sha256": "d23b73552b0649c9918bc97b8a4872e4e90af85608a5317664510aa9c4f20eb9"
+    "path": "research/runtime/coverage/source-index-a21c1f23d9a58fc7d271a608477c29b3432af01ccba9b203895e2766bc264b5a.json",
+    "sha256": "a21c1f23d9a58fc7d271a608477c29b3432af01ccba9b203895e2766bc264b5a"
   },
   "evidence_applicability": [
     {
@@ -501429,7 +501904,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-493ec4d578095b923c6539d1eee167299d1ce221abbf8910dfe6ca71f8bdd3ff.json",
-    "sha256": "493ec4d578095b923c6539d1eee167299d1ce221abbf8910dfe6ca71f8bdd3ff"
+    "path": "research/runtime/coverage/evidence-dependencies-ec5839f7a0799b2bb3dd2d285b23956c307849ea6c0f7fee07527a04e9bff58d.json",
+    "sha256": "ec5839f7a0799b2bb3dd2d285b23956c307849ea6c0f7fee07527a04e9bff58d"
   }
 }

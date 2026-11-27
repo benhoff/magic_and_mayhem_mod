@@ -264,3 +264,89 @@ run used `taskset -c 4-7` on this ARM host. Completed Move holds were off in
 all measured runs. The independent timing and movement verdicts come from
 the same untrimmed marker window.
 [Retained captures and qualification](navigation-nineteen-review-20261126.json)
+
+### Gameplay cadence with the production AI path
+
+The lightweight saved-route benchmark uses ordinary idle yielding and the
+default campaign AI on ARM64 FEX. It keeps the original 18-creature checkpoint,
+two movers, eight scheduled Moves and the 20-second startup warmup. It times
+the complete route with the session-relative advancing World counter and the
+host monotonic clock. Route waits and ground confirmation take place inside
+that measured window. The guarded AI report must show the
+startup comparisons succeeded and the fast path applied during the session.
+
+For each point, the controller sends ordinary pointer motion and waits for an
+original World-return sample after the motion callback. The observed pick must
+match the calibrated cell before the original right press is sent. Each leg
+keeps the usual five-second wait. Fresh gameplay snapshots can extend the
+active leg by up to three seconds while either creature is short of its
+standing goal. A leg that exhausts that bound fails. The return
+pick is on layer 3 and produces submitted standing goals on layer 4. The
+completed crowd trace must show all eight orders in sequence, both exact
+original goals for each order and both actors arriving. The verifier joins
+plans and arrivals to the absolute original World ticks of the observed
+picks, with a final original World sample taken before timing ends. The
+gameplay trace checks sampled population throughout the measured window.
+
+The first replay stopped before the menu with a DLL initialization failure.
+The Region observer owned the same original mouse vtable entry the RTS controls
+expected. The RTS adapter now accepts the exact exported `MenuWorldMouseV1`
+entry from the staged menu module and calls it once. The observer forwards the
+original Region callback with its existing argument, return and LastError
+contract. Unknown vtable entries still refuse; the existing production staging
+order loads the menu observer before the RTS controls.
+[Startup refusal](navigation-production-first-20261127.json) ·
+[Picker calibration](navigation-production-composed-20261127.json)
+
+The calibrated run measured 957 advancing updates in 49.859 seconds
+(19.194 updates/s), 18 living actors in 176 population samples and 122,753
+fast AI rows with zero disagreements. Its completed raw trace shows all eight
+original group orders and sixteen individual arrivals. The initial verifier
+used session-relative ticks to filter the original Move trace and reported zero
+orders. The guarded follow-up ended during staging when the workstation fell
+below its 10 GiB floor.
+[Calibration replay](navigation-production-calibrated-20261127.json) ·
+[Storage interruption](navigation-production-verified-20261127.json)
+
+With the corrected clock join, the fixed-wait replay passed at 20.007 updates/s.
+Its matched repeat reached 18.895 updates/s, recorded all eight exact Moves and
+arrived on seven legs. On leg four, slot 19 was still one tile short when the
+next Move was sent. After adding the bounded arrival wait, the first replay
+passed at 19.998 updates/s with eight exact Moves and eight group arrivals.
+[Fixed-wait repeat](navigation-production-repeat-review-20261127.json) ·
+[Arrival-gated replay](navigation-production-settled-20261127.json)
+
+Use the same retained checkpoint and host as the temple-floor benchmark above.
+Run the command in an owned checkout under the workstation storage guard.
+
+```sh
+python3 tools/test-crowd-navigation-live.py --main-root /path/to/main \
+  --shell working/checkpoint/mnm-qt-shell --seed-save working/checkpoint/navigation.sav \
+  --controller tools/navigation-scale-controller.py \
+  --controller-fixture tests/fixtures/navigation-active-route-18.json \
+  --arm yield --production-cadence --measure-seconds 40 --seconds 330 \
+  --output working/tests/production-cadence \
+  --report research/runtime/production-cadence.json
+```
+
+Exit 0 means the full window met both the Move and 19 updates/s requirements.
+Exit 2 records a completed collection that missed either requirement.
+Exit 1 reports an incomplete collection, including missing AI proof or an
+unconfirmed ground pick. This benchmark measures end-to-end gameplay cadence
+with light observers. The original/spread/yield timing matrix remains the
+separate test for added engine-thread CPU and seven movers need their own
+calibration and throughput result.
+
+Two further fresh launches used the refreshed base with terrain validation
+reuse, the same guarded AI, the same exact save and launcher inputs, and
+arrival confirmation before each subsequent Move.
+
+| Replay | Advancing updates | Elapsed seconds | Updates/s | Exact Moves | Group arrivals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 986 | 49.578 | 19.888 | 8/8 | 8/8 |
+| Repeat | 989 | 49.459 | 19.996 | 8/8 | 8/8 |
+
+Each run sampled 18 living creatures throughout the window and applied the
+guarded campaign AI with zero disagreements. The repeated production
+benchmark meets the 19 updates/s floor for this two-mover saved route.
+[Matched inputs and results](navigation-production-repeat-review-current-20261127.json)

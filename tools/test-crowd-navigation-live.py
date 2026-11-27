@@ -172,6 +172,8 @@ def main():
     p.add_argument('--profile-control',action='store_true')
     p.add_argument('--profile-stages',action='store_true')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
+    p.add_argument('--production-cadence', action='store_true',
+                   help='Measure the full saved route with default campaign AI and ground-pick confirmation')
     p.add_argument('--ai-energy-trial',action='store_true',help='Compare guarded SSE2 energy with the original x87 loop')
     p.add_argument('--planner-evaluator-profile',action='store_true',help='Time the original evaluators and snapshot refresh')
     p.add_argument('--pre-animation-profile',action='store_true',help='Split the accepted update up to the first global animation')
@@ -221,6 +223,10 @@ def main():
         p.error('Pacer load capture requires the retained dense save and ordinary profiling')
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
         p.error('Pacer route comparison requires call stages and a verified route fixture')
+    if a.production_cadence:
+        if a.arm not in ('spread','yield') or not a.controller or a.controls_mode != '1':
+            p.error('Production cadence requires the full controls, a fixture controller and a spread or yield arm')
+        a.ai_energy_normal = True
     if a.ai_energy_normal and (a.profile or a.profile_stages or a.profile_control
                                or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses a saved route without profiling')
@@ -268,6 +274,23 @@ def main():
     if a.ai_energy_normal or a.ai_energy_trial:
         paths.update(('runtime/crowd-navigation/ai_energy.h', 'tools/menu-game-runner.py',
                       'tools/rts_controls_launch.py'))
+    if a.production_cadence:
+        paths.update(('tools/navigation_production.py', 'tools/navigation-scale-controller.py',
+                      'tools/campaign_gameplay.py', 'tools/campaign_input_observation.py',
+                      'tools/campaign_input_admission.py', 'runtime/menu/campaign_input_admission_observe.h',
+                      'runtime/menu/campaign_gameplay_observe.h', 'runtime/menu/campaign_world_observe.h',
+                      'runtime/menu/drawing_region_input.h', 'tools/build-menu-observer.py',
+                      'runtime/scene/canvas_producers.c', 'runtime/scene/world_continuous.c',
+                      'runtime/scene/world_generic_state.h', 'tools/build-scene-observer.py',
+                      'tests/fixtures/navigation-performance-policy.json'))
+        fixture_source = a.controller_fixture.resolve()
+        if a.controller_fixture.is_symlink() or not fixture_source.is_relative_to(ROOT):
+            p.error('Production fixture must belong to the owned checkout')
+        paths.add(fixture_source.relative_to(ROOT).as_posix())
+        controller_source = a.controller.resolve()
+        if not controller_source.is_relative_to(ROOT):
+            p.error('Production controller must belong to the owned checkout')
+        paths.add(controller_source.relative_to(ROOT).as_posix())
     if a.hold_completed_move:
         paths.update(('runtime/crowd-navigation/hold.h', 'tools/rts_controls_launch.py'))
     if a.world_queue_probe:
@@ -384,6 +407,9 @@ def main():
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
+        if a.production_cadence:
+            activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
+            activation['MNM_CROWD_TRACE_INPUT'] = '0'
         if terrain_control:activation[terrain_controls[terrain_control][0]]='2' if a.world_validation_cache_control else '1'
         if a.pacer_deadline:
             activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
@@ -441,6 +467,7 @@ raise SystemExit(owned.main())
                 fixture_path=a.controller_fixture.resolve()
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
+            if a.production_cadence:controller_command.append('--production-cadence')
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
             if a.world_state_load:controller_command+=['--world-state-load']
             if pacer_load:controller_command+=['--pacer-load']
@@ -490,8 +517,12 @@ raise SystemExit(owned.main())
                     state('activation',report['staged_activation'])
                 ch=session/'channel.bin'
                 if ch.exists():state('menu',list(struct.unpack_from('<9I',ch.read_bytes(),128)))
+                if a.production_cadence and (session/'original-process-exit.txt').is_file():
+                    exit_code = int((session/'original-process-exit.txt').read_text())
+                    if exit_code:
+                        raise ValueError(f'Original game exited before completing the route ({exit_code})')
                 gp=session/'gameplay-events.bin'
-                if gp.exists() and gp.stat().st_size>=16:
+                if not a.production_cadence and gp.exists() and gp.stat().st_size>=16:
                     from campaign_gameplay import read_rows,creatures
                     observed=read_rows(gp)
                     state('actors',list(creatures(observed).values()))
@@ -507,21 +538,34 @@ raise SystemExit(owned.main())
                 if window:
                     for ident,kind,body in db.execute('SELECT id,kind,payload FROM commands WHERE done=0 ORDER BY id').fetchall():
                         value=json.loads(body);x.XSetInputFocus(display,window,2,0);x.XFlush(display)
-                        if kind in('key','key_down','key_up','click','point'):
+                        hover = None
+                        if kind in('key','key_down','key_up','click','point','ground-move'):
                             keyboard=kind.startswith('key')
-                            if kind in('click','point'):
+                            if kind == 'ground-move':
+                                if not a.production_cadence or session is None:
+                                    raise ValueError('Ground Move requires the active production cadence probe')
+                                from navigation_production import await_ground, picker_prefix
+                                picker = session/'input-admission.bin'
+                                seen = picker_prefix(picker)
+                                after = seen[-1]['sequence'] if seen else 0
+                            if kind in('click','point','ground-move'):
                                 rx=c.c_int();ry=c.c_int();child=c.c_ulong()
                                 x.XTranslateCoordinates(display,window,x.XDefaultRootWindow(display),int(value['x']),int(value['y']),c.byref(rx),c.byref(ry),c.byref(child))
                                 motion=Event(type=6,display=display,window=window,root=x.XDefaultRootWindow(display),x=int(value['x']),y=int(value['y']),x_root=rx.value,y_root=ry.value,state=int(value.get('modifiers',0)),same_screen=1)
                                 settle=value.get('settle_ms',800)
                                 if type(settle)is not int or not 50<=settle<=800:raise ValueError('Private motion settle must be50..800ms')
-                                x.XSendEvent(display,window,1,64,c.byref(motion));x.XFlush(display);time.sleep(settle/1000)
-                            code=x.XKeysymToKeycode(display,int(value['keysym']))if keyboard else int(value.get('button',1))
+                                x.XSendEvent(display,window,1,64,c.byref(motion));x.XFlush(display)
+                                if kind == 'ground-move':
+                                    hover = await_ground(picker, after, value['ground'])
+                                else:
+                                    time.sleep(settle/1000)
+                            code = (x.XKeysymToKeycode(display, int(value['keysym'])) if keyboard
+                                    else 3 if kind == 'ground-move' else int(value.get('button', 1)))
                             edges=() if kind=='point' else (1,) if kind=='key_down' else (0,) if kind=='key_up' else (1,0)
                             for down in edges:
                                 event=Event(type=(2 if down else 3)if keyboard else(4 if down else 5),display=display,window=window,
                                     root=x.XDefaultRootWindow(display),x=int(value.get('x',0)),y=int(value.get('y',0)),
-                                    x_root=rx.value if kind=='click'else 0,y_root=ry.value if kind=='click'else 0,
+                                    x_root=rx.value if kind in ('click','ground-move') else 0,y_root=ry.value if kind in ('click','ground-move') else 0,
                                     state=int(value.get('modifiers',0))|(0 if down or keyboard else (256<<(code-1))),code=code,same_screen=1)
                                 x.XSendEvent(display,window,1,(1 if down else 2)if keyboard else(4 if down else 8),c.byref(event));x.XFlush(display);time.sleep(.12)
                         elif kind=='motion':
@@ -536,7 +580,9 @@ raise SystemExit(owned.main())
                             state('finish_requested',True);stop_requested=True
                         else:raise ValueError('Unknown private input')
                         receipt=dict(sent=True,host_monotonic_ns=time.monotonic_ns())
-                        if session and (session/'gameplay-events.bin').exists():
+                        if hover is not None:
+                            receipt['ground_hover'] = hover
+                        if not a.production_cadence and session and (session/'gameplay-events.bin').exists():
                             from campaign_gameplay import read_rows
                             current=read_rows(session/'gameplay-events.bin')
                             receipt['gameplay_sequence']=current[-1][0] if current else 0
@@ -619,6 +665,36 @@ raise SystemExit(owned.main())
             except (OSError,ValueError) as e:
                 report['performance_error']=str(e)
                 report['success']=False
+        if a.production_cadence and session:
+            try:
+                from crowd_navigation_trace import inspect
+                from navigation_fixture import legs, load
+                from navigation_production import assess, population_window
+                scenario = {key: json.loads(value) for key, value in db.execute('SELECT key,value FROM scenario')}
+                if not scenario.get('complete') or report.get('controller_exit') != 0:
+                    raise ValueError('Incomplete production cadence controller')
+                fixture = load(out/'controller-fixture.json')
+                points = legs(fixture, a.measure_seconds)
+                moves = [(json.loads(payload), done, json.loads(receipt) if receipt else {})
+                         for payload, done, receipt in db.execute(
+                             "SELECT payload,done,result FROM commands WHERE kind='ground-move' ORDER BY id")]
+                targets = {tuple(point['pixel']): point['ground'] for point in fixture['points']}
+                measurement = scenario['measurement']
+                if ([[move['x'], move['y']] for move, _, _ in moves] != points
+                        or any(not done or receipt.get('ground_hover', {}).get('ground') != targets[move['x'], move['y']]
+                               or not measurement['start_ns'] <= receipt['host_monotonic_ns'] <= measurement['end_ns']
+                               for move, done, receipt in moves)):
+                    raise ValueError('Missing ordered ground confirmations')
+                population = population_window(session/'gameplay-events.bin', *scenario['gameplay_window'])
+                report['production_cadence'] = assess(
+                    fixture, measurement, inspect((session/'crowd-navigation.bin').read_bytes()),
+                    population, points, json.loads((ROOT/'tests/fixtures/navigation-performance-policy.json').read_bytes()),
+                    [receipt['ground_hover']['world_counter'] for _, _, receipt in moves],
+                    scenario['last_original_world'])
+                report['production_cadence']['passed'] &= report['success']
+            except (OSError, ValueError, KeyError, sqlite3.Error) as e:
+                report['production_cadence_error'] = str(e)
+                report['success'] = False
         if a.profile and session and (session/'navigation-performance.bin').exists():
             from navigation_performance import decode,summarize,markers
             try:
@@ -722,7 +798,7 @@ raise SystemExit(owned.main())
             if wake:inputs.append(wake_file)
             if a.reply_wake=='poll' and wake:
                 report.update(success=False,error='Polling opt-out created a reply notification sidecar')
-            inputs += [session/n for n in('navigation-performance.bin','campaign-ai-result.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
+            inputs += [session/n for n in('navigation-performance.bin','campaign-ai-result.bin','crowd-navigation.bin','crowd-admission.bin','crowd-yield.bin','crowd-hold.bin','gameplay-events.bin','order-admission.bin','input-admission.bin','manifest.json','rts-controls.json','rts-controls-build.json','render-input.bin','native-only-session.json','original-process-result.json','resident-world-report.json','resident-world-terminal.json','native-output-admission.json','events.bin','channel.bin','channel.bin.admission','channel.bin.gameplay')if(session/n).is_file()]
             # Normal original Save completes in the staged game before the host
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.
@@ -742,6 +818,14 @@ raise SystemExit(owned.main())
         write_report(ROOT,a.report,(json.dumps(report,indent=2)+'\n').encode());state('complete',dict(success=report['success'],error=report.get('error'),report=str(a.report)));db.close()
         try:print(json.dumps({k:report.get(k)for k in('success','error','session','crowd_summary','trace_error')}),flush=True)
         except BrokenPipeError:pass
+    if a.production_cadence and report['success']:
+        result = report['production_cadence']
+        verdict = 'pass' if result['passed'] else 'fail'
+        print(f"Production cadence {verdict}: {result['advancing_hz']:.3f} World updates/s "
+              f"(minimum {result['minimum_advancing_hz']:g}), "
+              f"{result['exact_moves']}/{result['expected_moves']} exact Moves, "
+              f"{result['arrived_moves']} group arrivals", flush=True)
+        return 0 if result['passed'] else 2
     return 0 if report['success']else 1
 
 
