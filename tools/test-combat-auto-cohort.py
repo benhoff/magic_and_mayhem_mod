@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from combat_approach_launch import (AUTOMATIC, AUTO_ENV, GROUP_ENV, HANDOFF_ENV, PUBLIC_DEFAULT_ENV,
+from combat_approach_launch import (AUTOMATIC, AUTO_ENV, GROUP_ENV, HANDOFF_ENV, LARGE_AUTOMATIC, PUBLIC_DEFAULT_ENV,
                                     SLOT_ENV, authorize, check_mode, selection, stage, supervise)
 from combat_trace_launch import authorize as authorize_trace
 from coverage_claims import behavior_contract, required_sources, scenario_contract
@@ -44,10 +44,11 @@ def controls(out, parent):
     require(not defaults and selection({AUTO_ENV: '0'}) is None, 'Raw automatic activation survived')
     metadata = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True,
                     original_gameplay=False, native_render=True, native_draw=True, campaign_observe=True,
-                    combat_trace=True, crowd_navigation=True, crowd_yield=True)
+                    combat_trace=True, crowd_navigation=True, crowd_yield=True, crowd_hold_move=True)
     check_mode(metadata, AUTOMATIC)
     public = {PUBLIC_DEFAULT_ENV: '1'}
-    require(selection(public, metadata) == AUTOMATIC, 'Eligible public profile did not select automatic Attack')
+    require(selection(public, metadata) == LARGE_AUTOMATIC, 'Eligible public profile did not select V4')
+    require(selection(dict(public, **{AUTO_ENV: '1'}), metadata) == AUTOMATIC, 'Explicit V3 was ignored')
     require(selection({}, metadata) is None, 'Private launch inherited the public default')
     require(selection(dict(public, **{AUTO_ENV: '0'}), metadata) is None, 'Explicit opt-out was ignored')
     require(selection(dict(public, **{SLOT_ENV: '11'}), metadata) == 11, 'Single slot lost precedence')
@@ -61,6 +62,7 @@ def controls(out, parent):
     default_stage = out/'public'
     default_stage.mkdir()
     staged = dict(metadata, **stage(default_stage, metadata, selection(public, metadata)))
+    require(staged['combat_approach']['version'] == 4, 'Public staging did not use a V4 channel')
     with supervise(default_stage, staged, public):
         authorize(default_stage, staged, public)
         require(public[HANDOFF_ENV] == '2', 'Public staging and runner resolved different policies')
