@@ -34,6 +34,7 @@
         "runtime/combat-observe/menu_adapter.h",
         "runtime/combat-observe/ordinary_route.h",
         "runtime/combat-observe/ordinary_route_entry.S",
+        "runtime/combat-observe/ordinary_snapshot_copy.h",
         "runtime/combat-observe/search_world.h",
         "runtime/crowd-navigation/adapter.h",
         "runtime/menu/campaign_world_observe.h",
@@ -50,7 +51,8 @@
         "tests/route-occupancy-test.cpp",
         "tests/test-ordinary-stock-budget.py",
         "tests/test-ordinary-route-worker.py",
-        "tests/test-ordinary-resumed-delivery.py"
+        "tests/test-ordinary-resumed-delivery.py",
+        "tests/ordinary-route-snapshot-copy-test.c"
       ],
       "validation_dependencies": [
         "apps/live-movement-replay/CMakeLists.txt",
@@ -133,7 +135,10 @@
       ],
       "evidence": [
         "WMOVE.ordinary-windowed-route-20261127",
-        "WMOVE.ordinary-selection-route-20261127"
+        "WMOVE.ordinary-selection-route-20261127",
+        "WMOVE.ordinary-route-latency-20261127",
+        "WMOVE.ordinary-route-latency-checksum-20261127",
+        "WMOVE.ordinary-route-latency-v4-paired-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -143,7 +148,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Repeat the second-save selection fixture after meeting the route deadline and normal campaign cadence floor. The matched acquisition retained original fallback and the observed deadline refusals.",
+        "The feature comparison confirms two native routes on the second save. The minimap-combined pair recorded late full-budget replies and the 19 Hz cadence gate remains open.",
         "Live reachable continuation after a full 53-expansion initial slice. Qualify the other ordinary caller separately.",
         "Live worker interruption, Stop and reload with pending automatic route state remain qualification inputs."
       ]
@@ -466747,6 +466752,99 @@
           "equals": 5187
         }
       ]
+    },
+    {
+      "id": "WMOVE.ordinary-route-latency-20261127",
+      "kind": "live_observation",
+      "scope": "Use guarded SSE2 copy and fault in shared route payload pages before normal input. The benchmark replays the retained 1,237,424-byte aligned and unaligned packet extents with guard pages in i386 FEX. The matched live comparison exercises the staged original game, native ordinary candidate and original-only baseline with the same second save, selection controls, group spread, idle yield, completed Move hold and V4 Attack enabled.",
+      "record": "research/runtime/ordinary-route-latency-20261127.json",
+      "sha256": "814cc223db875033d4bb6f9cddebbfa3306e3a5110f68b539b5243cf781b7ecd",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_move_count",
+          "equals": 6
+        },
+        {
+          "pointer": "/matched_native_deliveries",
+          "equals": [
+            4,
+            5
+          ]
+        },
+        {
+          "pointer": "/timing/misses",
+          "equals": 1
+        },
+        {
+          "pointer": "/default_on_cadence_passed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "WMOVE.ordinary-route-latency-checksum-20261127",
+      "kind": "live_observation",
+      "scope": "Single live arm with the rebuilt ARM64 route worker and current PE32 bridge, the pinned retained host binary, and ordinary selection inputs with enemy task selection disabled. Current route scratch controls use the same rebuilt worker. Paired timings and the earlier three-copy smoke retain their captured source identities.",
+      "record": "research/runtime/ordinary-route-latency-checksum-20261127.json",
+      "sha256": "62915d7f029531e71f4f6cc46de8dd3a663283eaeeafd7d5be447faa05748877",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/enemy_task_selection",
+          "equals": false
+        },
+        {
+          "pointer": "/timing/deliveries",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WMOVE.ordinary-route-latency-v4-paired-20261127",
+      "kind": "live_observation",
+      "scope": "Matched saved campaign ground inputs with the combined V4 recovery bridge and rebuilt ordinary route worker. Original selection controls, V4 Attack, crowd spread, idle yield and completed hold are active, enemy tasks are disabled, and both arms use the exact same retained Qt host binary. One bounded pair.",
+      "record": "research/runtime/ordinary-route-latency-v4-paired-20261127.json",
+      "sha256": "7607a568c03fea822ee8215e28d54a3b2c9538189f2687bbf28cfe0cb76f4b3e",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/timing/deliveries",
+          "equals": 3
+        },
+        {
+          "pointer": "/timing/misses",
+          "equals": 1
+        },
+        {
+          "pointer": "/default_on_cadence_passed",
+          "equals": false
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -505473,6 +505571,53 @@
         "CREC.phase1-native-current-20261127",
         "CREC.phase1-native-checksum-20261127"
       ]
+    },
+    {
+      "id": "native-world.ordinary-route-copy-latency",
+      "level": "live_observation",
+      "scope": "Use guarded SSE2 copy and fault in shared route payload pages before normal input. The benchmark replays the retained 1,237,424-byte aligned and unaligned packet extents with guard pages in i386 FEX. The matched live comparison exercises the staged original game, native ordinary candidate and original-only baseline with the same second save, selection controls, group spread, idle yield, completed Move hold and V4 Attack enabled.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tests/ordinary-route-snapshot-copy-test.c",
+        "tests/test-ordinary-route-automatic.py",
+        "tools/ordinary-selection-controller.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-route-latency-20261127"
+      ]
+    },
+    {
+      "id": "native-world.ordinary-route-current-checksum",
+      "level": "live_observation",
+      "scope": "Single live arm with the rebuilt ARM64 route worker and current PE32 bridge, the pinned retained host binary, and ordinary selection inputs with enemy task selection disabled. Current route scratch controls use the same rebuilt worker. Paired timings and the earlier three-copy smoke retain their captured source identities.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/ordinary-selection-controller.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-route-latency-checksum-20261127"
+      ]
+    },
+    {
+      "id": "native-world.ordinary-route-v4-bridge",
+      "level": "live_observation",
+      "scope": "Matched saved campaign ground inputs with the combined V4 recovery bridge and rebuilt ordinary route worker. Original selection controls, V4 Attack, crowd spread, idle yield and completed hold are active, enemy tasks are disabled, and both arms use the exact same retained Qt host binary. One bounded pair.",
+      "behaviors": [
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/ordinary-selection-controller.py"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-route-latency-v4-paired-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -507300,8 +507445,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1e453234b7ad4026b8f1667fa7c94741bd2fe6bdfacb932df74635785bde0113.json",
-    "sha256": "1e453234b7ad4026b8f1667fa7c94741bd2fe6bdfacb932df74635785bde0113"
+    "path": "research/runtime/coverage/source-index-6ad9f07ee46c2f233b81da0fb2e54dc29aa9b3a2fe0628f21311eca23a12ea3a.json",
+    "sha256": "6ad9f07ee46c2f233b81da0fb2e54dc29aa9b3a2fe0628f21311eca23a12ea3a"
   },
   "evidence_applicability": [
     {
@@ -507346,7 +507491,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502.json",
-    "sha256": "95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502"
+    "path": "research/runtime/coverage/evidence-dependencies-064bf033dc964796eccac78f1ef94cabfbbf120baffe30dd2021c2b196a9ce61.json",
+    "sha256": "064bf033dc964796eccac78f1ef94cabfbbf120baffe30dd2021c2b196a9ce61"
   }
 }
