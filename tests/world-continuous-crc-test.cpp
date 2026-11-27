@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   (void)argv;
   assert(mnm_cont_crc32c((const unsigned char *)"123456789", 9) == 0xe3069283u);
   assert(mnm_cont_crc32c(0, 0) == 0);
-  unsigned char data[8208];
+  unsigned char data[12320];
   for (unsigned i = 0; i < sizeof(data); ++i)
     data[i] = (unsigned char)(i * 37u + (i >> 3));
   for (unsigned offset = 0; offset < 16; ++offset) {
@@ -43,6 +43,11 @@ int main(int argc, char **argv) {
     for (unsigned n = 129; n <= 8192; n += 127)
       assert(mnm_cont_crc32c(data + offset, n) ==
              mnm_cont_crc32c_portable(data + offset, n));
+    constexpr unsigned boundaries[] = {6144u, 12288u};
+    for (unsigned boundary : boundaries)
+      for (unsigned n = boundary - 1; n <= boundary + 8; ++n)
+        assert(mnm_cont_crc32c(data + offset, n) ==
+               mnm_cont_crc32c_portable(data + offset, n));
   }
 #if defined(TEST_ARM64_CRC)
   assert(test_queries == 1);

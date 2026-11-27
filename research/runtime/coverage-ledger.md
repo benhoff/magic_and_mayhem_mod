@@ -34435,3 +34435,13 @@ The repeat verified 41 returns with the current host and 35 with the
 older host. Native fixtures exercised both versions and rejected invalid
 offers and corrupted descriptors. The saved-battle captures qualify
 version selection on ARM64/FEX. [Validation and controls](world-descriptor-negotiation-confirmed-20261127.json).
+
+### ARM64 World envelope checksum throughput (2026-11-27)
+
+`NP.arm64-crc32c-dispatch` uses three CRC chains on accelerated native inputs
+of at least 6,144 bytes. All four retained World source digests match the
+serial and portable implementations. Fallback, lane boundaries, channel
+integrity and mixed-version snapshot controls pass. The rebuilt PE32 scene
+DLL matches the retained descriptor negotiation build byte for byte. The
+performance result covers the host checksum component.
+[Timing and scope](world-reply-wake.md#arm64-world-envelope-checksum).
