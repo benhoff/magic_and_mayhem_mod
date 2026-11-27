@@ -34753,3 +34753,22 @@ state, allocation and reachability order across 1,024 cases, including
 461 native merges. The Griffin battle recorded 7 admitted cache builds, 14 native merges, 670 forwarded loop entries, 10 successful preparations and 9 candidate completions across 824 advancing World updates. The game shut down normally.
 Campaign-wide equivalence and performance remain open.
 [Implementation and evidence](hostile-memory-grouping-pe32.md)
+
+### Opt-in PE32 hostile feature generation
+
+The kind 6 candidate detour can build the fixed 67-input prefix for a
+hostile singleton and a bounded target tree. It preserves the original
+traversal, integer aggregation, spell weights and wizard health logic
+and calls the game's lower feature and vector helpers. Unsupported requests use the
+original prefix. The existing candidate detour supplies the five path
+features and score.
+
+The isolated i386 comparison matched 2,048 inputs including 1,920 native
+prefixes, 128 original fallbacks and 1,378 admitted vector-growth cases.
+The comparison also matched 190,044 ordered native spell-wait calls.
+The saved Griffin battle produced 9 native feature prefixes, 0 forwarded
+prefixes, 9 candidate completions, 9 successful preparations and 14
+grouping merges over 497 advancing World updates. The game shut down
+normally.
+Timing and broader campaign equivalence remain open.
+[Implementation and evidence](hostile-feature-generation-pe32.md)

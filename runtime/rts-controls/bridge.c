@@ -384,6 +384,7 @@ static int install(void) {
     if((!selection_only&&(n!=1||activation[0]!='1'))||(u32)GetModuleHandleA(0)!=0x400000||!crowd_configure()||!nav_perf_configure())return 0;
     owner_task_configure();
     hostile_candidate_configure();
+    hostile_features_configure();
     hostile_preparation_configure();
     hostile_grouping_configure();
     const struct {u32 at;u8 bytes[8];u32 size;} guards[]={
@@ -563,6 +564,6 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();}
+    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

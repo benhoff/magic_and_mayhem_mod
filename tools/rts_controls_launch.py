@@ -310,6 +310,15 @@ def authorize_hostile_grouping(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment, 'MNM_HOSTILE_GROUPING', 'hostile-grouping.bin')
 
 
+def authorize_hostile_features(root, metadata, environment):
+    option = 'MNM_HOSTILE_FEATURES'
+    if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':
+        environment.pop(option + '_ACTIVE', None)
+        environment.pop(option + '_RESULT', None)
+        return
+    _authorize_hostile_stage(root, metadata, environment, option, 'hostile-features.bin')
+
+
 def _authorize_hostile_stage(root, metadata, environment, option, filename):
     active = option + '_ACTIVE'
     result_key = option + '_RESULT'

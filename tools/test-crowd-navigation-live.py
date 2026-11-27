@@ -179,6 +179,8 @@ def main():
                    help='Require a successful PE32 hostile task preparation in the saved battle')
     p.add_argument('--hostile-grouping', action='store_true',
                    help='Require guarded PE32 hostile-memory cache-miss grouping')
+    p.add_argument('--hostile-features', action='store_true',
+                   help='Require the guarded PE32 feature prefix in the hostile candidate detour')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -213,6 +215,7 @@ def main():
                    help='Use a fixed prefix of the production cadence route')
     p.add_argument('--controller-fixture',type=Path,help='Exact authored route contract passed to the controller')
     a = p.parse_args()
+    a.hostile_candidate |= a.hostile_features
     if a.controller_fixture is not None and not a.controller:p.error('A controller fixture requires a controller')
     if a.arm is not None:
         if a.yielding:p.error('Choose explicit arm or --yielding')
@@ -266,8 +269,8 @@ def main():
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
-    if (a.hostile_preparation or a.hostile_grouping) and a.production_cadence:
-        p.error('Hostile preparation and grouping use the saved battle observation controller')
+    if (a.hostile_preparation or a.hostile_grouping or a.hostile_features) and a.production_cadence:
+        p.error('Hostile preparation, grouping and features use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
         p.error('Default campaign AI validation uses full controls and a saved route without profiling')
@@ -357,6 +360,14 @@ def main():
         selector_claims.append(dict(
             behavior=grouping['id'],
             contract_sha256=behavior_contract(grouping, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.hostile_features:
+        features = next(b for b in register['behaviors'] if b['id'] == 'AI.live-hostile-features')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.hostile-features-griffin')
+        paths.update(required_sources(features) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=features['id'],
+            contract_sha256=behavior_contract(features, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -548,6 +559,9 @@ def main():
         activation['MNM_HOSTILE_GROUPING'] = str(int(a.hostile_grouping))
         if a.hostile_grouping:
             activation['MNM_HOSTILE_GROUPING_OBSERVE'] = '1'
+        activation['MNM_HOSTILE_FEATURES'] = str(int(a.hostile_features))
+        if a.hostile_features:
+            activation['MNM_HOSTILE_FEATURES_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -761,6 +775,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-preparation.bin',20,b'MNMATP01'))
                     if a.hostile_grouping:
                         expected.append(('hostile-grouping.bin',20,b'MNMATG01'))
+                    if a.hostile_features:
+                        expected.append(('hostile-features.bin',24,b'MNMATF02'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -871,6 +887,18 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not witness native cache-miss grouping')
             except (OSError, ValueError) as e:
                 report['hostile_grouping_error'] = str(e)
+        if a.hostile_features:
+            try:
+                raw = (session / 'hostile-features.bin').read_bytes() if session else b''
+                if len(raw) != 24 or raw[:8] != b'MNMATF02':
+                    raise ValueError('Missing or truncated hostile feature result')
+                applied, *refusals = struct.unpack_from('<4I', raw, 8)
+                report['hostile_features'] = dict(applied=applied, forwarded=sum(refusals),
+                                                  refused=dict(zip(('map', 'source', 'target'), refusals)))
+                if not applied:
+                    raise ValueError('The battle did not witness native hostile feature generation')
+            except (OSError, ValueError) as e:
+                report['hostile_features_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -884,7 +912,8 @@ raise SystemExit(owned.main())
                 report.get('controller_exit') == 0 and
                 report.get('normal_close_request', {}).get('requested') is True and
                 not any(report.get(key) for key in ('error', 'hostile_candidate_error',
-                    'hostile_preparation_error', 'hostile_grouping_error', 'hostile_observation_error')))
+                    'hostile_preparation_error', 'hostile_grouping_error', 'hostile_features_error',
+                    'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1052,8 +1081,11 @@ raise SystemExit(owned.main())
             if a.hostile_preparation:
                 inputs.append(session / 'hostile-preparation.bin')
             if a.hostile_grouping:
-                inputs += [session / 'hostile-grouping.bin', session / 'game/MnmRtsControls.dll',
-                           session / 'bridge-build.json']
+                inputs.append(session / 'hostile-grouping.bin')
+            if a.hostile_features:
+                inputs.append(session / 'hostile-features.bin')
+            if a.hostile_grouping or a.hostile_features:
+                inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())
                 report['ordinary_route_policy']=staged.get('ordinary_route')

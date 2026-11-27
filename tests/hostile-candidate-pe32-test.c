@@ -20,6 +20,7 @@ static void put(void* value, u32 n) {
 typedef void* HANDLE;
 static int selection_only;
 static int world(void) { return 1; }
+static int readable(const void* p, u32 size) { return p && size; }
 static int same(u32 p, const u8* bytes, u32 size) {
     return !memcmp((const void*)p, bytes, size);
 }

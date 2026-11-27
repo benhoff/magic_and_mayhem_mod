@@ -203267,7 +203267,8 @@
         "AIHC.griffin-initial-20261127",
         "AIHC.griffin-refusal-20261127",
         "AIHC.griffin-profile-20261127",
-        "AIHC.griffin-live-20261127"
+        "AIHC.griffin-live-20261127",
+        "AIHF.candidate-default-control"
       ],
       "status": {
         "understanding": "scoped",
@@ -203365,7 +203366,8 @@
       "evidence": [
         "AIHP.isolated-preparation",
         "AIHP.griffin-preparation-live",
-        "AIHG.griffin-cache-miss"
+        "AIHG.griffin-cache-miss",
+        "AIHF.griffin-prefix"
       ],
       "status": {
         "understanding": "scoped",
@@ -203410,7 +203412,8 @@
       ],
       "evidence": [
         "AIHG.isolated-cache-miss",
-        "AIHG.griffin-cache-miss"
+        "AIHG.griffin-cache-miss",
+        "AIHF.griffin-prefix"
       ],
       "status": {
         "understanding": "scoped",
@@ -203421,6 +203424,51 @@
       },
       "remaining_gaps": [
         "Campaign-wide equivalence and performance remain open."
+      ]
+    },
+    {
+      "id": "AI.live-hostile-features",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded PE32 hostile candidate feature prefix",
+      "scope": "Opt-in PE32 code at the existing kind 6 candidate detour for the fixed 67-feature request to original 0x40b420 (AI.owner-hostile-group-features). Admit the living hostile singleton source and bounded target tree, preserving active-leaf traversal, wrapped spread, signed totals and averages, casting availability weights, wizard health and ordinary no-wizard values and ordered vector growth. Engine iterator, danger, mana, income, maximum health and spell-wait helpers supply the original lower services. Unadmitted requests use the complete original prefix before prefix state changes.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-feature-generation-pe32.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-features-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIHF.isolated-prefix",
+        "AIHF.griffin-prefix"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Other feature requests and unsupported trees use the original builder. Broader campaign equivalence and timing remain open."
       ]
     }
   ],
@@ -467865,6 +467913,139 @@
           "equals": 824
         }
       ]
+    },
+    {
+      "id": "AIHF.isolated-prefix",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-feature-generation-pe32-compare-casting.json",
+      "sha256": "05ed701897c7b2b1ca25f43f37d17c6641c11bd67b9690b2b836da869ca6a4f4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Compare original and compiled full fixed feature prefix across 2,048 paired i386 inputs. All 67 entries, packed state, iterator and allocation effects and x87 state match.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 2048
+        },
+        {
+          "pointer": "/comparison/features_per_case",
+          "equals": 67
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 1920
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 128
+        },
+        {
+          "pointer": "/comparison/with_vector_growth",
+          "equals": 1378
+        },
+        {
+          "pointer": "/comparison/native_spell_wait_calls",
+          "equals": 190044
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHF.candidate-default-control",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-feature-generation-pe32-candidate-default.json",
+      "sha256": "463465601001d1cef320ae623a606e305fcb65850e6b76f8371f81004864e900",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Repeat the existing 4,096-pair candidate fixture with the feature option disabled. Exact vector, numeric and fallback results match the original.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHF.griffin-prefix",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-feature-generation-pe32-live-final.json",
+      "sha256": "fb1df24d940f6d82c03120621c23fbc502c215f345353ca79be1d0dc205df989",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The saved Griffin battle produced 9 native feature prefixes, 0 forwarded prefixes, 9 candidate completions, 9 successful preparations and 14 grouping merges over 497 advancing World updates. The game shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_features/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 497
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -506764,7 +506945,8 @@
       ],
       "evidence": [
         "AIHP.griffin-preparation-live",
-        "AIHG.griffin-cache-miss"
+        "AIHG.griffin-cache-miss",
+        "AIHF.griffin-prefix"
       ]
     },
     {
@@ -506779,7 +506961,23 @@
         "tools/navigation-scale-controller.py"
       ],
       "evidence": [
-        "AIHG.griffin-cache-miss"
+        "AIHG.griffin-cache-miss",
+        "AIHF.griffin-prefix"
+      ]
+    },
+    {
+      "id": "ai.hostile-features-griffin",
+      "scope": "Private No-CD saved battle with a living hostile Griffin. Enable the kind 6 candidate detour and feature prefix, observe a native prefix and candidate completion during at least 100 advancing World updates and shut down normally.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-features"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHF.griffin-prefix"
       ]
     }
   ],
@@ -508608,8 +508806,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1.json",
-    "sha256": "5c0a0ac99e53840446015d8358fb773930971fbb95daf84d2499b9d88f4cdec1"
+    "path": "research/runtime/coverage/source-index-b6fdc6a95f4ace13691520107a32f47800dfa8dd369995209b3d855fc274a2e0.json",
+    "sha256": "b6fdc6a95f4ace13691520107a32f47800dfa8dd369995209b3d855fc274a2e0"
   },
   "evidence_applicability": [
     {
@@ -508654,7 +508852,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105.json",
-    "sha256": "849af111b4ff2ba7f180e007d949e731b712dab596ec3a5be76467457c076105"
+    "path": "research/runtime/coverage/evidence-dependencies-51079a36c8b1b7187a20a6bd037da59b031ad01eeb8f5471054cfbf8c218e860.json",
+    "sha256": "51079a36c8b1b7187a20a6bd037da59b031ad01eeb8f5471054cfbf8c218e860"
   }
 }
