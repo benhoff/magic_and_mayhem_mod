@@ -174,6 +174,7 @@ static int continuous_init(void) {
   continuous_packet_sse2=mnm_world_packet_sse2();
   continuous_palette_sse2=continuous_packet_sse2;
   continuous_sprite_sse2=continuous_packet_sse2;
+  continuous_terrain_fused=1;
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }

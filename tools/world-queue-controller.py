@@ -22,8 +22,9 @@ def main():
     arms.add_argument('--reply-wake-abba', action='store_true')
     arms.add_argument('--pacer-deadline-abba', nargs='?', const='compare', choices=('compare','reverse'))
     arms.add_argument('--pacer-load', action='store_true')
+    arms.add_argument('--world-state-load', action='store_true')
     args = p.parse_args()
-    if not args.pacer_load and args.fixture is None:
+    if not (args.pacer_load or args.world_state_load) and args.fixture is None:
         p.error('A verified ordinary route fixture is required')
     database = args.output/'control.sqlite3'
 
@@ -77,7 +78,7 @@ def main():
         return None
 
     try:
-        if not args.pacer_load:
+        if not (args.pacer_load or args.world_state_load):
             fixture = load(args.fixture)
             verify_seed(fixture, args.output/'saves/navigation.sav')
             route = legs(fixture, args.seconds)
@@ -96,6 +97,17 @@ def main():
             wait(lambda values: (current := world(values)) and current[0] == first[0]
                  and current[1] >= first[1]+120, 30)
             record('dense_load', world(state()))
+            return 0
+        if args.world_state_load:
+            send('key', keysym=65481)
+            send('key', keysym=65480)
+            start = world(state())
+            if not start:
+                raise ValueError('Dense caller-state opening missing')
+            wait(lambda values: (current := world(values)) and current[0] == start[0]
+                 and current[1] >= start[1]+256, 120)
+            send('key', keysym=65480)
+            record('dense_load', dict(start=start, end=world(state())))
             return 0
         if args.capture_only:
             send('wait', seconds=1)

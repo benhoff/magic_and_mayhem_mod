@@ -318,9 +318,11 @@ static void raster_release(u8* p){
 struct TerrainProbeSample;
 enum { TERRAIN_REQUEST, TERRAIN_REQUEST_END, TERRAIN_EMIT, TERRAIN_DONE,
        TERRAIN_SPRITE, TERRAIN_SPRITE_END, TERRAIN_LOOKUP, TERRAIN_PACK, TERRAIN_PACK_END,
+       TERRAIN_VALIDATION, TERRAIN_VALIDATION_END, TERRAIN_WORKSPACE, TERRAIN_WORKSPACE_END,
        TERRAIN_MARKS };
 static inline void terrain_probe_mark(struct TerrainProbeSample* sample,u32 mark);
 static int continuous_palette_sse2, continuous_sprite_sse2;
+static int continuous_terrain_fused;
 static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
  u32 r[24]={0};r[22]=f->caller;u32 tag=f->tag;
  if(tag>=46 && tag<=51)return minimap_owned?owned_map_overlay(f):map_points(f);
@@ -527,6 +529,9 @@ static void frame_enter(u32* registers,u32 tag){
 }
 static int continuous_packet_sse2;
 #include "world_queue_probe.h"
+static void terrain_probe_caller(void* sample,unsigned mark){
+ terrain_probe_mark(sample,TERRAIN_VALIDATION+mark);
+}
 #include "world_producer_bypass.c"
 #include "drawing_caller_state.h"
 static void producer_source_region_begin(u32 owner){
@@ -630,7 +635,9 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
     const u32 family=tag==12?4:tag==23||tag==24?6:tag-13;
     MnmWorldGenericInput input={data+96,r[19],f.args[0],s->pixels,r[12],r[13],s->stride,family,r[17],
       (i32)r[10],(i32)r[11],(i32)f.args[1],(i32)f.args[2]};
-    if(mnm_world_generic_prepare(&input,(const u32*)0x5f1e50,fx,&generic_state)){
+    const MnmWorldGenericProbe probe={terrain_probe_caller,terrain};
+    const int fused=f.scratch&&tag==16&&__atomic_load_n(&continuous_terrain_fused,__ATOMIC_ACQUIRE);
+    if(mnm_world_generic_prepare_mode(&input,(const u32*)0x5f1e50,fx,&generic_state,fused,terrain?&probe:0)){
      raster_release(data);fail(17,tag);ExitProcess(95);
     }
     r[21]=generic_state.eax;

@@ -30,7 +30,7 @@ static struct QueueProbeCall queue_probe_calls[QUEUE_PROBE_CALLS];
 static u32 queue_probe_sources[65536], queue_probe_ids[65536];
 static u32 queue_probe_wake, queue_probe_mode, queue_probe_count, queue_probe_errors, queue_probe_owner;
 static int* queue_probe_control;
-enum { QUEUE_PROBE_SCALAR = 8, QUEUE_PROBE_PALETTE = 16, QUEUE_PROBE_SPRITE = 32 };
+enum { QUEUE_PROBE_SCALAR = 8, QUEUE_PROBE_PALETTE = 16, QUEUE_PROBE_SPRITE = 32, QUEUE_PROBE_STATE = 64 };
 static u32 queue_probe_capture, queue_probe_receiver, queue_probe_backing, queue_probe_row_count;
 static u32 queue_probe_call_count, queue_probe_source_count, queue_probe_state[2][17];
 static unsigned long long queue_probe_frequency;
@@ -46,11 +46,12 @@ static int queue_probe_open(void) {
     queue_probe_wake=(queue_probe_mode==1||queue_probe_mode==4) && reply_wake_available();
     if(!queue_probe_mode || !continuous_map || !continuous_resident ||
        !QueryPerformanceFrequency(&queue_probe_frequency) || !queue_probe_frequency)return 0;
-    char equal[2], palette[2], sprite[2];
+    char equal[2], palette[2], sprite[2], state[2];
     const u32 equal_n=GetEnvironmentVariableA("MNM_WORLD_EQUAL_CONTROL",equal,sizeof(equal));
     const u32 palette_n=GetEnvironmentVariableA("MNM_WORLD_PALETTE_CONTROL",palette,sizeof(palette));
     const u32 sprite_n=GetEnvironmentVariableA("MNM_WORLD_SPRITE_CONTROL",sprite,sizeof(sprite));
-    const u32 controls=!!equal_n+!!palette_n+!!sprite_n;
+    const u32 state_n=GetEnvironmentVariableA("MNM_WORLD_STATE_CONTROL",state,sizeof(state));
+    const u32 controls=!!equal_n+!!palette_n+!!sprite_n+!!state_n;
     if(controls){
         if(queue_probe_mode!=4 || controls!=1)return 0;
         if(equal_n==1 && equal[0]=='1' && continuous_packet_sse2)
@@ -59,6 +60,8 @@ static int queue_probe_open(void) {
             queue_probe_control=&continuous_palette_sse2;
         else if(sprite_n==1 && sprite[0]=='1' && continuous_sprite_sse2)
             queue_probe_control=&continuous_sprite_sse2;
+        else if(state_n==1 && state[0]=='1')
+            queue_probe_control=&continuous_terrain_fused;
         else return 0;
     }
     char name[260];
@@ -128,6 +131,8 @@ struct TerrainProbeTurn {
     u32 completed, missed;
     unsigned long long request_detail[3];
     u32 sprite_samples, palette_samples;
+    unsigned long long caller_detail[2];
+    u32 caller_samples, reserved;
 };
 static struct TerrainProbeTurn terrain_probe_turns[QUEUE_PROBE_WAKE_CAP];
 static inline void terrain_probe_mark(struct TerrainProbeSample* sample,u32 mark){
@@ -140,7 +145,9 @@ static void terrain_probe_finish(const struct TerrainProbeSample* sample){
     struct TerrainProbeTurn* turn=terrain_probe_turns+queue_probe_count;
     const u32 sprite_mask=(1u<<TERRAIN_SPRITE)|(1u<<TERRAIN_SPRITE_END);
     const u32 palette_mask=(1u<<TERRAIN_LOOKUP)|(1u<<TERRAIN_PACK)|(1u<<TERRAIN_PACK_END);
+    const u32 caller_mask=((1u<<4)-1)<<TERRAIN_VALIDATION;
     const u32 sprite=sample->observed&sprite_mask, palette=sample->observed&palette_mask;
+    const u32 caller=sample->observed&caller_mask;
     const unsigned long long* marks=sample->marks;
     if((sample->observed&15)!=15){++turn->missed;return;}
     for(u32 i=0;i<3;++i)
@@ -151,7 +158,12 @@ static void terrain_probe_finish(const struct TerrainProbeSample* sample){
        (palette && (palette!=palette_mask || !sprite || marks[TERRAIN_LOOKUP]<marks[TERRAIN_SPRITE_END] ||
                     marks[TERRAIN_PACK]<marks[TERRAIN_LOOKUP] ||
                     marks[TERRAIN_PACK_END]<marks[TERRAIN_PACK] ||
-                    marks[TERRAIN_PACK_END]>marks[TERRAIN_REQUEST_END]))){
+                    marks[TERRAIN_PACK_END]>marks[TERRAIN_REQUEST_END])) ||
+       (caller && (caller!=caller_mask || marks[TERRAIN_VALIDATION]<marks[TERRAIN_REQUEST_END] ||
+                    marks[TERRAIN_VALIDATION_END]<marks[TERRAIN_VALIDATION] ||
+                    marks[TERRAIN_WORKSPACE]<marks[TERRAIN_VALIDATION_END] ||
+                    marks[TERRAIN_WORKSPACE_END]<marks[TERRAIN_WORKSPACE] ||
+                    marks[TERRAIN_WORKSPACE_END]>marks[TERRAIN_EMIT]))){
         ++queue_probe_errors;return;
     }
     for(u32 i=0;i<3;++i)turn->elapsed[i]+=marks[i+1]-marks[i];
@@ -163,6 +175,11 @@ static void terrain_probe_finish(const struct TerrainProbeSample* sample){
         turn->request_detail[1]+=marks[TERRAIN_PACK]-marks[TERRAIN_LOOKUP];
         turn->request_detail[2]+=marks[TERRAIN_PACK_END]-marks[TERRAIN_PACK];
         ++turn->palette_samples;
+    }
+    if(caller){
+        turn->caller_detail[0]+=marks[TERRAIN_VALIDATION_END]-marks[TERRAIN_VALIDATION];
+        turn->caller_detail[1]+=marks[TERRAIN_WORKSPACE_END]-marks[TERRAIN_WORKSPACE];
+        ++turn->caller_samples;
     }
     ++turn->completed;
 }
@@ -210,7 +227,9 @@ static void queue_probe_state_read(u32* out,u32 receiver) {
 static u32 queue_probe_final[2][3];
 static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
     if(!queue_probe_mode || high || (regs[9]!=0x4fd4b0 && regs[9]!=0x4fd559))return;
-    if(generation<(queue_probe_mode==2?1u:QUEUE_PROBE_FIRST))return;
+    /* The dense caller-state comparison measures the saved opening. */
+    const int early=queue_probe_mode==2 || queue_probe_control==&continuous_terrain_fused;
+    if(generation<(early?1u:QUEUE_PROBE_FIRST))return;
     u32 thread=GetCurrentThreadId();
     if(!queue_probe_owner)queue_probe_owner=thread;
     if(queue_probe_owner!=thread || queue_probe_turn){++queue_probe_errors;return;}
@@ -228,6 +247,7 @@ static void queue_probe_entry(u32* regs,u32 generation,u32 high) {
             if(scalar)queue_probe_turn->flags|=QUEUE_PROBE_SCALAR;
             if(queue_probe_control==&continuous_palette_sse2)queue_probe_turn->flags|=QUEUE_PROBE_PALETTE;
             if(queue_probe_control==&continuous_sprite_sse2)queue_probe_turn->flags|=QUEUE_PROBE_SPRITE;
+            if(queue_probe_control==&continuous_terrain_fused)queue_probe_turn->flags|=QUEUE_PROBE_STATE;
             __atomic_store_n(queue_probe_control,!scalar,__ATOMIC_RELEASE);
         }
         queue_probe_mark(PROBE_ENTER);
@@ -311,7 +331,7 @@ static void queue_probe_done(void) {
 }
 void canvas_queue_probe_close(void) {
     if(!queue_probe_file)return;
-    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_mode==4?8:queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
+    u32 header[16]={0x4e4d4e4du,0x31305157u,queue_probe_mode==4?9:queue_probe_wake?4:3,queue_probe_mode,queue_probe_count,
         queue_probe_row_count,queue_probe_call_count,queue_probe_errors,
         (u32)queue_probe_frequency,(u32)(queue_probe_frequency>>32),
         queue_probe_completed_capture,!!queue_probe_turn,queue_probe_source_count,
