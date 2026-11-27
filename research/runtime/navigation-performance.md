@@ -3,8 +3,10 @@
 This harness measures cost and refuses missing workload coverage. It does not
 establish that navigation succeeds at army scale. Use the
 [settled active fixture](navigation-active-fixture.md) for twelve living actors
-and two movers with repeated calibrated ground orders. The earlier fourteen-actor
-checkpoint remains a historical plumbing smoke with combat and falling population.
+and two movers with repeated calibrated ground orders. The
+[18-creature temple-floor route](#eighteen-creatures-and-two-movers-on-the-temple-floor)
+uses the same ground points with a fixed startup warmup. The earlier
+fourteen-actor checkpoint used combat and had a falling population.
 
 ## Reproduce
 
@@ -31,7 +33,9 @@ python3 tools/run-navigation-scale.py --main-root /path/to/main \
 The requested workload must match its calibrated fixture; larger demands need
 a corresponding fixture/controller. Exit 0 means the requested performance budget
 passed, 1 means collection/analysis failed, and 2 means complete measurements
-failed a budget or coverage requirement. Reports separately expose collection
+failed a budget or coverage requirement. The runner prints each measured arm’s
+advancing World updates per second and whether it met the policy minimum. Reports
+separately expose collection
 `success`, `performance_pass`, and always-false `large_scale_verified` /
 `gameplay_success_verified`. Preserve failed runs. A successful retry does not
 erase a startup failure or establish reliability.
@@ -225,3 +229,38 @@ the hold toggle. Population and arrival were observed at this size. Sustained
 matched cost, successful completion of all legs, higher populations and
 concurrent-group coverage remain open.
 [Retained larger-crowd analysis](held-blocker-passage-scale-review-20261126.json)
+
+### Eighteen creatures and two movers on the temple floor
+
+The [18-creature route](../../tests/fixtures/navigation-active-route-18.json)
+uses the same campaign save as the hillside run and recalls the two zombies on
+the temple floor. It binds all three save hashes, checks that 18 creatures are
+sampled throughout the measurement, and requires eight ordinary group Moves
+with the exact calibrated goals for both movers in the nominal 40-second workload.
+The controller lets the
+resumed World run for 20 seconds before the first marker. It then measures
+every advancing World update from the first marker to the last against the
+existing 19 updates/s minimum. The fixture's startup warmup is separate from
+the timing analyzer's per-update warmup for callback and CPU distributions.
+
+Restore `navigation.sav` and its two companions from the `seed` records of
+the [retained 18-creature run](held-blocker-scale-profile-off-b-20261126.json)
+using `coverage_evidence.Reader`. Verify the hashes against the route. Use the
+same matrix command above with `--fixture tests/fixtures/navigation-active-route-18.json`
+and `--population 18 --group-size 2 --groups 1`. The route measures one active
+group. Seven active movers and the incremental cost of completed Move holds
+require their own matched results.
+
+| Run | Startup warmup | World updates/s | Accepted group Moves | 19 Hz route gate |
+| --- | ---: | ---: | ---: | --- |
+| Initial replay | 1 s | 18.31 | 8/8 | Fail |
+| Warmup replay | 20 s | 9.52 | 4/8 | Fail |
+| Warmup, CPUs 4–7 | 20 s | 15.96 | 6/8 | Fail |
+
+The initial replay admitted all eight Moves. A passing live run must meet the
+route and cadence gates in the same window.
+Both RAM-backed attempts stopped during private session setup. The fast-core
+run used `taskset -c 4-7` on this ARM host. Completed Move holds were off in
+all measured runs. The independent timing and movement verdicts come from
+the same untrimmed marker window.
+[Retained captures and qualification](navigation-nineteen-review-20261126.json)

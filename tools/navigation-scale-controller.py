@@ -70,7 +70,9 @@ def main():
         send('wait',seconds=1);key(32)
         if state().get('activation', {}).get('navigation_performance_stages', False):
             key(65481)  # F12 enables byte-guarded call-body sampling.
-        send('wait',seconds=1)
+        warmup_seconds = fixture.get('warmup_seconds', 1)
+        for elapsed in range(0, warmup_seconds, 5):
+            send('wait', seconds=min(5, warmup_seconds - elapsed))
         start=key(65480);initial=tick();start_ns=time.monotonic_ns();samples=[]
         # Alternate calibrated endpoints; fixed even command count in every arm.
         for point in route:

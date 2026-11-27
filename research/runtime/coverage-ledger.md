@@ -33862,3 +33862,12 @@ destinations reserved by the last member, the last caller and oversized
 refusal. The original-game adapter compiled for PE32. This validation stops
 at headless integration. Larger-group campaign behavior and pacing remain open.
 [Scope and controls](combat-auto-cohort.md#larger-attack-groups)
+
+### Eighteen-creature cadence benchmark (2026-11-26)
+
+`HOST.navigation-performance` records a calibrated two-mover route on the
+existing 18-creature save, a 20-second pre-marker warmup, and per-arm
+reporting against 19 advancing World updates per second. The initial replay
+admitted eight Moves and averaged 18.31 updates per second. The retained captures use the earlier controls bridge. The combined
+benchmark still needs a passing live run.
+[Benchmark scope and results](navigation-performance.md#eighteen-creatures-and-two-movers-on-the-temple-floor)
