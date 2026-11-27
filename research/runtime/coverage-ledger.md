@@ -33682,3 +33682,21 @@ fixture. Performance, broader route support and multiplayer are outside this
 evidence.
 
 [Public default evidence](combat-auto-cohort.md#public-default-validation)
+
+
+
+### Native tile search foundation
+
+`NP.native-tile-search` adds a deterministic A* planner for weighted, directed
+steps on a layered grid with sealed or wrapped XY boundaries. A caller supplies
+stable step legality and positive costs for the creature profile. Each advance
+caps frontier work, resumes the same search, and distinguishes budget exhaustion
+from an exhausted frontier. The planner returns a complete route to the goal.
+
+The focused test compares 7,344 endpoint pairs against an independent
+shortest-path implementation, checks identical routes and work across slice
+sizes, and exercises seams, narrow axes, large costs and provider interruption.
+This is component-level native execution. Move and Stop binding, cold resume,
+installed terrain legality, regional routing and playable movement are pending.
+[Component results](native-tile-search-component-20261126.json) ·
+[Replacement stages](../../docs/native-simulation-plan.md#ordinary-movement-replacement)

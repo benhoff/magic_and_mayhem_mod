@@ -199797,6 +199797,40 @@
       "remaining_gaps": [
         "Scoped to the exercised NoCD campaign encounters. Moving targets, general pathfinding, multiplayer and performance are outside this rollout evidence."
       ]
+    },
+    {
+      "id": "NP.native-tile-search",
+      "subsystem": "native_world",
+      "kind": "native_policy",
+      "title": "Budgeted native tile search",
+      "scope": "Deterministic A* on a bounded layered graph with caller-supplied immutable directed step costs, sealed or wrapped XY, reusable frontier and capped per-slice frontier work. Component execution on synthetic graphs. Installed terrains, Move and Stop, checkpoint continuation, regional routing and live replacement are pending.",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "docs/native-simulation-plan.md"
+      ],
+      "implementation": [
+        "game/navigation/tile-search/tile_search.cpp",
+        "game/navigation/tile-search/tile_search.hpp"
+      ],
+      "tests": [
+        "tests/native-tile-search-test.cpp"
+      ],
+      "evidence": [
+        "NTILE.component-20261126"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "confidence": "high_within_scope",
+      "validation_dependencies": [
+        "game/navigation/tile-search/CMakeLists.txt",
+        "game/simulation/world.hpp"
+      ]
     }
   ],
   "evidence": [
@@ -458135,6 +458169,33 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NTILE.component-20261126",
+      "kind": "native_integration",
+      "scope": "Component execution on synthetic directed layered graphs. Sealed and wrapped XY, one-shot and resumable search, independent shortest-path costs and bounded frontier work.",
+      "record": "research/runtime/native-tile-search-component-20261126.json",
+      "sha256": "f45b77ae1ca600db6ed6ff2fb82af3ea27774ea129f90c07f62077603f3761cf",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/endpoint_pairs",
+          "equals": 7344
+        },
+        {
+          "pointer": "/game_ctest_passed",
+          "equals": 46
+        },
+        {
+          "pointer": "/sanitized",
+          "equals": "7344 weighted layered routes matched the independent oracle"
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "classifications": [],
@@ -497823,8 +497884,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4c226af57d71a5c4752e757dc17f655cab932e6bf90ccde1d94d3ccabf19e46f.json",
-    "sha256": "4c226af57d71a5c4752e757dc17f655cab932e6bf90ccde1d94d3ccabf19e46f"
+    "path": "research/runtime/coverage/source-index-e5065ca0a69aecdeb549a0ef22363e5f846005f930ce92af6d2de1ab42339b71.json",
+    "sha256": "e5065ca0a69aecdeb549a0ef22363e5f846005f930ce92af6d2de1ab42339b71"
   },
   "evidence_applicability": [
     {
@@ -497869,7 +497930,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d4dba65e762b9536bc2d3bcf0a9071d543f65ce1e33af67ffc09090f71f8b92c.json",
-    "sha256": "d4dba65e762b9536bc2d3bcf0a9071d543f65ce1e33af67ffc09090f71f8b92c"
+    "path": "research/runtime/coverage/evidence-dependencies-41f01f3ed061f438b421b7ce2a28de7ddc46372d252ddc2ad579b1a9eb9aa7fc.json",
+    "sha256": "41f01f3ed061f438b421b7ce2a28de7ddc46372d252ddc2ad579b1a9eb9aa7fc"
   }
 }
