@@ -13,7 +13,7 @@ from navigation_fixture import load,verify_seed,legs
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));p.add_argument('--hostile-observation', action='store_true');a=p.parse_args()
     database=a.output/'control.sqlite3'
     def state():
         with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
@@ -49,7 +49,8 @@ def main():
         raise ValueError('Unstable gameplay counter')
     status=1
     try:
-        fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)[:a.route_legs]
+        if not a.hostile_observation:
+            fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)[:a.route_legs]
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
         send('click',x=550,y=540)
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[12,1],40,'ready Load menu')
@@ -57,7 +58,27 @@ def main():
         def world_ready(d):
             try:return tick()[1]>0
             except (OSError,ValueError):return False
-        wait(world_ready,120,'loaded World counter');mark('fixture',fixture);send('click',x=550,y=400)
+        wait(world_ready,120,'loaded World counter')
+        send('click',x=550,y=400)
+        if a.hostile_observation:
+            def has_griffin(data):
+                return any(actor['active'] and actor['health'] > 0 and
+                           actor['owner'] == 4 and actor['type'] == 4
+                           for actor in data.get('actors', ()))
+            wait(has_griffin, 20, 'living hostile Griffin')
+            before = tick()[1]
+            send('wait', seconds=1)
+            if tick()[1] == before:
+                key(32)
+            first = tick()[1]
+            for elapsed in range(0, a.seconds, 5):
+                send('wait', seconds=min(5, a.seconds - elapsed))
+            last = tick()[1]
+            if last - first < 100:
+                raise ValueError('Hostile observation requires at least 100 advancing ticks')
+            mark('hostile_observation', dict(first=first, last=last, updates=last-first))
+            return 0
+        mark('fixture',fixture)
         before=tick();send('wait',seconds=1)
         if tick()!=before:
             key(32)

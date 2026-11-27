@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Compare the PE32 kind 6 candidate detour with the pinned No-CD body."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import platform
+import shlex
+import subprocess
+
+from coverage_claims import behavior_contract, required_sources
+from coverage_evidence import write_report
+from original_x86 import PE32
+from rts_controls_launch import HASH
+
+ROOT = Path(__file__).resolve().parents[1]
+BEHAVIOR = 'AI.live-hostile-candidate'
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--original-root', required=True, type=Path)
+    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--report', required=True, type=Path)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if (output.exists() or not output.is_relative_to(ROOT / 'working')
+            or (ROOT / args.report).exists()):
+        parser.error('Use fresh owned output and report paths')
+    register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
+    behavior = next(b for b in register['behaviors'] if b['id'] == BEHAVIOR)
+    sources = {path: digest(ROOT / path) for path in sorted(required_sources(behavior))}
+    report = dict(success=False, sources=sources, original_sha256=HASH, commands=[],
+                  claims=[dict(behavior=BEHAVIOR, scenarios={}, contract_sha256=behavior_contract(
+                      behavior, {b['id']: b for b in register['builds']}))],
+                  scope='Isolated i386 candidate completion and fallback with supplied inference and allocator')
+    output.mkdir()
+
+    def run(label, command):
+        command = [str(arg) for arg in command]
+        report['commands'].append(command)
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
+        (output / (label + '.log')).write_text(result.stdout + result.stderr)
+        if result.returncode:
+            raise ValueError(label + ' failed: ' + (result.stdout + result.stderr)[-2000:])
+        return result.stdout
+
+    original_root = args.original_root.resolve()
+    manifest = original_root / 'tools/original-manifest.sh'
+    executable = original_root / 'original/Arcane_Nocd/Chaos.exe'
+    try:
+        run('original-before', [manifest, 'verify'])
+        image = PE32(executable.read_bytes())
+        if image.sha256 != HASH:
+            raise ValueError('Unsupported original image')
+        (output / 'original.S').write_text(
+            '.section .rodata\n.global original_bytes\noriginal_bytes:\n.incbin '
+            + json.dumps(str(executable)) + '\n')
+        sections = ',\n'.join('{' + f"{s['address']},{s['offset']},{s['stored']}" + '}'
+                              for s in image.sections if s['stored'])
+        (output / 'hostile-original-image.h').write_text(
+            f'#define ORIGINAL_BASE {image.base}\n#define ORIGINAL_LENGTH {image.length}\n'
+            'extern const unsigned char original_bytes[];\n'
+            'static const struct {unsigned address, offset, size;} original_sections[] = {\n'
+            + sections + '\n};\n')
+        binary = output / 'candidate'
+        report['compiler'] = run('compiler', ['clang', '--version']).splitlines()[0]
+        run('build', ['clang', '--target=i386-linux-gnu', '-std=c11', '-O2', '-Wall', '-Wextra',
+                      '-Werror', '-Wno-unused-function', '-mno-sse', '-mno-mmx', '-ffreestanding',
+                      '-fno-builtin', '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static',
+                      '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000', '-I', output,
+                      'tests/hostile-candidate-pe32-test.c', output / 'original.S', '-o', binary])
+        report['binary_sha256'] = digest(binary)
+        if platform.machine() == 'aarch64':
+            log = output / 'guest.log'
+            script = output / 'guest.sh'
+            script.write_text('exec > ' + shlex.quote(str(log)) + ' 2>&1\nexec '
+                              + shlex.join(['FEXInterpreter', str(binary)]) + '\n')
+            try:
+                run('execute', ['muvm', '--', '/bin/sh', script])
+            except ValueError as error:
+                if log.exists():
+                    raise ValueError(str(error) + '\n' + log.read_text()[-2000:]) from error
+                raise
+            result = log.read_text()
+        else:
+            result = run('execute', [binary])
+        report['comparison'] = json.loads(result)
+        report['success'] = True
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        report['error'] = str(error)
+    finally:
+        try:
+            run('original-after', [manifest, 'verify'])
+            report['original_unchanged'] = digest(executable) == HASH
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            report['original_unchanged'] = False
+            report['original_error'] = str(error)
+        report['sources_stable'] = all(digest(ROOT / path) == value for path, value in sources.items())
+        report['success'] &= report['original_unchanged'] and report['sources_stable']
+        write_report(ROOT, args.report, (json.dumps(report, indent=2) + '\n').encode())
+    print(json.dumps({k: report[k] for k in ('success', 'comparison', 'error') if k in report}))
+    return 0 if report['success'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

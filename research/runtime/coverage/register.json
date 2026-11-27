@@ -203207,6 +203207,59 @@
         "The original live regression covers a type17 Crocodile in one eight-creature campaign group. Different terrain and creature profiles require their own replay evidence.",
         "The bounded retry does not establish reachability of the observed target or validate large-group pacing."
       ]
+    },
+    {
+      "id": "AI.live-hostile-candidate",
+      "kind": "native_policy",
+      "subsystem": "creature_ai",
+      "title": "Guarded PE32 hostile candidate completion",
+      "scope": "Opt-in No-CD single-player campaign adapter for the successful 0x432535 branch of 0x431ce0 (AI.owner-hostile-task-candidate and AI.owner-hostile-task-probes). Admit count-mode living hostile singleton sources, 53-bit nearest-even masked x87 state, nonnegative target radius, assigned destination region and a valid feature vector. Build the candidate lifetime and feature suffix and calculate the score in PE32 while calling the game's feature-prefix, vector-growth, inference, owner lookup and RNG helpers. Preserve the original success epilogue. The guard forwards before mutation.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-candidate-pe32.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tests/hostile-candidate-pe32-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIHC.initial-compare-20261127",
+        "AIHC.vector-compare-20261127",
+        "AIHC.actor-compare-20261127",
+        "AIHC.singleton-compare-20261127",
+        "AIHC.temple-startup-20261127",
+        "AIHC.temple-forward-20261127",
+        "AIHC.griffin-initial-20261127",
+        "AIHC.griffin-refusal-20261127",
+        "AIHC.griffin-profile-20261127",
+        "AIHC.griffin-live-20261127"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      },
+      "remaining_gaps": [
+        "Candidate enumeration, regional probing, yields, feature prefix, inference and task installation remain original.",
+        "The single saved Griffin battle records eight native completions. Broader campaign coverage, paired live equivalence and performance remain open."
+      ]
     }
   ],
   "evidence": [
@@ -466747,6 +466800,304 @@
           "equals": 5187
         }
       ]
+    },
+    {
+      "id": "AIHC.initial-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-candidate-pe32-compare03-20261127.json",
+      "sha256": "5aa8d8347c99a884d865ed26d163f05c10b7ae198e7fbdc02063e92e74aff78c",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "Historical initial i386 original and detour on the same 4,096 packed successful candidate inputs, with supplied inference probabilities and preallocated feature storage. 512 alternate x87 calls exercise replay and forward.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3584
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 512
+        }
+      ]
+    },
+    {
+      "id": "AIHC.temple-startup-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-live01-20261127.json",
+      "sha256": "ec5275043d9c9e7a5d6a08d471cce3f188c0cc134ba709575592e9cb44495172",
+      "sources_pointer": "/sources",
+      "scope": "Historical source-bound negative startup observation. Both hooks produced detach counters. The outer startup window closed before the loaded Temple World ran the evaluator or route.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_candidate/forwarded",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "AIHC.temple-forward-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-live02-20261127.json",
+      "sha256": "51aa200547b253c964c48f2fa368620bbbd4372e0dadb322204d065c34539fea",
+      "sources_pointer": "/sources",
+      "scope": "Historical source-bound Temple forwarding witness with both AI hooks activated. Both ordinary Move legs reached their targets. No hostile candidate completion qualified for PE32 admission.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/production_cadence/route_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_candidate/forwarded",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "AIHC.griffin-initial-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-redcap01-20261127.json",
+      "sha256": "4d4aaefb36fe5ad19d80830fec36537369ce3df03cd67325a3c0b3680abd799b",
+      "sources_pointer": "/sources",
+      "scope": "Historical negative observation with a living hostile Griffin and 844 advancing updates on the initial preallocated-vector hook. Nine calls forwarded. The controller duplicate finish was diagnosed separately.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 844
+        },
+        {
+          "pointer": "/hostile_candidate/forwarded",
+          "equals": 9
+        }
+      ]
+    },
+    {
+      "id": "AIHC.vector-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-candidate-pe32-compare04-20261127.json",
+      "sha256": "9721c971d4a08cd0020bdfb5db62bce54d8a7267f63b175b6a6eede201c75715",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "Historical isolated i386 detour and original on 4,096 packed successful candidate inputs, supplied probabilities and guarded allocator. Checks complete fixture bytes, feature order, allocator and release sequences, lifetime, score, budget, RNG state and x87 flags and depth. Alternate x87 calls exercise original forwards.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3584
+        },
+        {
+          "pointer": "/comparison/feature_growth",
+          "equals": 1427
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 512
+        }
+      ]
+    },
+    {
+      "id": "AIHC.griffin-refusal-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-griffin02-20261127.json",
+      "sha256": "dc5d8994153bf18e02e14771e7262c701b25b0c03ad43781bd6bbc1239a5f5f1",
+      "sources_pointer": "/sources",
+      "scope": "Historical guarded Griffin save with the first refusal counters. All nine candidate completions forwarded at the actor check. The recorded 724 World updates do not give replacement credit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 724
+        },
+        {
+          "pointer": "/hostile_candidate/refused/actor",
+          "equals": 9
+        }
+      ]
+    },
+    {
+      "id": "AIHC.actor-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-candidate-pe32-compare05-20261127.json",
+      "sha256": "81f60fcfec0c55585e71fef4daae915e8f68007780e2d12233357964c23f816a",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "Historical isolated i386 candidate completion with the live physical-state check. Original and detour match full fixture bytes including score, allocator sizes and releases, RNG and budget. Comparing 3072 admissions, 1282 admitted vector-growth cases and 1024 original forwards for x87 state, ownership or physical state.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3072
+        },
+        {
+          "pointer": "/comparison/feature_growth",
+          "equals": 1282
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 1024
+        }
+      ]
+    },
+    {
+      "id": "AIHC.griffin-profile-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-griffin03-20261127.json",
+      "sha256": "dccdba378d96d8054ba20d21a26a333b38a2876db2671fe77868535fdf8fac22",
+      "sources_pointer": "/sources",
+      "scope": "Historical guarded Griffin save. 444 advancing World updates and nine fallback calls at the original physical-state filter. The actor, ownership and earlier checks accepted those singleton inputs.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/hostile_candidate/refused/profile",
+          "equals": 9
+        }
+      ]
+    },
+    {
+      "id": "AIHC.singleton-compare-20261127",
+      "kind": "isolated_original",
+      "record": "research/runtime/hostile-candidate-pe32-compare06-20261127.json",
+      "sha256": "f76a5ce10fe44db2a1dc90ebcfe6fd8217bf9624570f24df299492a1ce05248e",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Current i386 detour and original on prepared kind 6 successful candidate inputs using supplied inference and allocator. Compare full fixture bytes, lifetime, feature vector and allocation, score, budget, RNG and x87 status. Includes nonphysical singleton admissions and original replay on refused x87 modes and ownership.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3328
+        },
+        {
+          "pointer": "/comparison/feature_growth",
+          "equals": 1355
+        },
+        {
+          "pointer": "/comparison/nonphysical",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 768
+        }
+      ]
+    },
+    {
+      "id": "AIHC.griffin-live-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/hostile-candidate-pe32-griffin04-20261127.json",
+      "sha256": "730203723187afd1dc2a81e12529529c98676450d87e2f3c2513afa487221739",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Private campaign replay with a living hostile Griffin present, full RTS controls, original selector and current candidate hook. Observe eight applied calls and 340 advancing World updates, then close normally. No paired gameplay equivalence or timing inference.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 340
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        }
+      ]
     }
   ],
   "classifications": [],
@@ -505473,6 +505824,38 @@
         "CREC.phase1-native-current-20261127",
         "CREC.phase1-native-checksum-20261127"
       ]
+    },
+    {
+      "id": "ai.hostile-candidate-temple",
+      "scope": "Private 18-creature Temple campaign on ARM64/FEX. Require PE32 hostile candidate completion, ordinary Move arrivals on the calibrated route and normal shutdown with full RTS controls.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-candidate"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tests/fixtures/navigation-active-route-18.json"
+      ],
+      "evidence": [
+        "AIHC.temple-startup-20261127",
+        "AIHC.temple-forward-20261127"
+      ]
+    },
+    {
+      "id": "ai.hostile-candidate-griffin",
+      "scope": "Private No-CD saved battle with a living hostile Griffin. Load through ordinary menu input and observe at least 100 advancing World ticks, native hostile candidate completion and normal shutdown with full RTS controls.",
+      "level": "live_observation",
+      "behaviors": [
+        "AI.live-hostile-candidate"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHC.griffin-live-20261127"
+      ]
     }
   ],
   "recovered_ranges": [
@@ -507300,8 +507683,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1e453234b7ad4026b8f1667fa7c94741bd2fe6bdfacb932df74635785bde0113.json",
-    "sha256": "1e453234b7ad4026b8f1667fa7c94741bd2fe6bdfacb932df74635785bde0113"
+    "path": "research/runtime/coverage/source-index-d6435ae11df3cbf85974c094b68920ef0630734ce2e7f0e3d05050b8ca94ccdc.json",
+    "sha256": "d6435ae11df3cbf85974c094b68920ef0630734ce2e7f0e3d05050b8ca94ccdc"
   },
   "evidence_applicability": [
     {
@@ -507346,7 +507729,7 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502.json",
-    "sha256": "95fb39cdccb9937f64e7cf0a3cc07faee284f610225b1d29d6637a308ff56502"
+    "path": "research/runtime/coverage/evidence-dependencies-1f19d3b2147bd69d95284ea8735f7e95c022fdb8b5e5b9afc7ab3ae2b370b3c2.json",
+    "sha256": "1f19d3b2147bd69d95284ea8735f7e95c022fdb8b5e5b9afc7ab3ae2b370b3c2"
   }
 }
