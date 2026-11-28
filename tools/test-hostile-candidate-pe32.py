@@ -2,19 +2,26 @@
 """Compare guarded hostile PE32 stages with the pinned No-CD bodies."""
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import platform
 import shlex
 import subprocess
+import struct
+import tarfile
 
-from coverage_claims import behavior_contract, required_sources
+from coverage_claims import behavior_contract, required_sources, scenario_contract
 from coverage_evidence import write_report
 from original_x86 import PE32
 from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-maintenance')
+SOURCE_QUEUE_SCENARIO = 'ai.source-queue-pe32-fixture'
 STAGES = {
+    'source-queue': (SOURCE_QUEUE_BEHAVIORS,
+                     'Isolated i386 source admission and maintenance with original traversal, deque growth, pruning and destruction'),
     'kind13-candidate': ('AI.live-kind13-candidate',
                          'Isolated i386 kind 13 target selection, probes, feature order and candidate continuation through original 0x43b4c0'),
     'spell-readiness': ('AI.live-spell-readiness',
@@ -55,11 +62,87 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def source_queue_wine(run, output, prefix, executable, expected, sources):
+    dll = Path(run('wine-release', ['python3', '-B', 'tools/build-rts-controls.py',
+                                   '--output', output]).strip())
+    build = json.loads((output / 'manifest.json').read_bytes())
+    for name, value in build['sources'].items():
+        if digest(ROOT / name) != value or (name in sources and sources[name] != value):
+            raise ValueError('Release DLL dependency changed during compilation: ' + name)
+        sources[name] = value
+    if digest(dll) != build['sha256']:
+        raise ValueError('Unexpected release DLL SHA-256')
+    definition = output / 'fixture-kernel32.def'
+    imports = {'VirtualAlloc': 16, 'VirtualProtect': 16, 'GetFileSize': 8, 'LoadLibraryA': 4,
+               'FreeLibrary': 4, 'GetModuleHandleA': 4, 'GetProcessHeap': 0, 'HeapAlloc': 12,
+               'HeapFree': 12, 'GetEnvironmentVariableA': 12, 'GetLastError': 0, 'SetLastError': 4,
+               'GetCurrentProcess': 0, 'FlushInstructionCache': 12, 'CreateFileA': 28,
+               'ReadFile': 20, 'WriteFile': 20, 'CloseHandle': 4, 'ExitProcess': 4}
+    definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'
+                          + ''.join(f'{key}@{size}\n' for key, size in imports.items()))
+    library, obj, program = (output / name for name in ('fixture-kernel32.lib', 'fixture.obj', 'fixture.exe'))
+    run('wine-imports', ['llvm-dlltool', '-m', 'i386', '-k', '-d', definition, '-l', library])
+    run('wine-build', ['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding',
+                       '-fno-builtin', '-fno-stack-protector', '-mno-sse', '-mno-mmx', '-Wall', '-Wextra',
+                       '-Werror', '-Wno-unused-function', '-DMNM_SOURCE_WINE', '-c',
+                       'tests/hostile-source-queue-pe32-test.c', '-o', obj])
+    run('wine-link', ['lld-link', '/machine:x86', '/entry:start', '/subsystem:console',
+                      '/base:0x400000', '/dynamicbase:no', '/include:_original_reservation',
+                      '/nodefaultlib', '/safeseh:no', '/timestamp:0', f'/out:{program}', obj, library])
+    script = output / 'wine.sh'
+    options = {
+        'WINEPREFIX': str(prefix), 'WINEDEBUG': '-all',
+        'MNM_ORIGINAL_IMAGE': 'Z:' + str(executable).replace('/', chr(92)),
+        'MNM_RTS_CONTROLS_ACTIVE': '1',
+        'MNM_SOURCE_QUEUE_ADMISSION_ACTIVE': '1', 'MNM_SOURCE_QUEUE_ADMISSION_RESULT': 'admission.bin',
+        'MNM_SOURCE_MAINTENANCE_ACTIVE': '1', 'MNM_SOURCE_MAINTENANCE_RESULT': 'maintenance.bin',
+    }
+    script.write_text('cd ' + shlex.quote(str(output)) + ' || exit 2\nunset DISPLAY WAYLAND_DISPLAY\n'
+                      + ''.join('export ' + shlex.quote(f'{key}={value}') + '\n'
+                                for key, value in options.items())
+                      + 'code=0\ntimeout 60 wine ./fixture.exe > wine-guest.log 2>&1 || code=$?\n'
+                        'wineserver -k || true\nwineserver -w\ncat wine-guest.log\nexit "$code"\n')
+    command = ['/bin/sh', script]
+    if platform.machine() == 'aarch64':
+        command = ['muvm', '--', *command]
+    run('wine-execute', command)
+    values = struct.unpack('<3I', (output / 'compared.bin').read_bytes())
+    result = dict(zip(('cases', 'admission_calls', 'maintenance_calls'), values))
+    for filename, signature, keys in (
+        ('admission.bin', b'MNMSQA01',
+         ('admission_native', 'admission_forwarded', 'general_pushes', 'wizard_pushes', 'other_pushes')),
+        ('maintenance.bin', b'MNMSQM01', ('maintenance_native', 'maintenance_forwarded', 'maintained', 'removed')),
+    ):
+        magic, *counters = struct.unpack(f'<8s{len(keys)}I', (output / filename).read_bytes())
+        if magic != signature or not all(counters):
+            raise ValueError('Missing source queue release counters: ' + filename)
+        result.update(zip(keys, counters))
+    if result != expected:
+        raise ValueError(f'Wine release counters disagree with isolated comparison: {result}')
+    return {'result': result, 'dll_sha256': build['sha256'], 'fixture_sha256': digest(program)}
+
+
+def source_queue_wine_bundle(output, report_path):
+    path = report_path.with_suffix('.tar.gz')
+    payload = io.BytesIO()
+    members = ('MnmRtsControls.dll', 'manifest.json', 'fixture.exe', 'fixture-kernel32.def',
+               'wine.sh', 'wine-execute.log', 'wine-guest.log', 'compared.bin', 'admission.bin',
+               'maintenance.bin', 'original-before.log', 'original-after.log', 'difference.bin')
+    with tarfile.open(fileobj=payload, mode='w:gz') as archive:
+        for name in members:
+            if (output / name).is_file():
+                archive.add(output / name, arcname=name, recursive=False)
+    raw = payload.getvalue()
+    write_report(ROOT, path, raw)
+    return {'record': str(path.relative_to(ROOT)), 'sha256': hashlib.sha256(raw).hexdigest()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--original-root', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--wine-prefix', type=Path, help='Owned initialized Wine prefix for the source queue release comparison')
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument('--preparation', action='store_true',
                         help='Compare the kind 6 preparation slot instead of candidate completion')
@@ -91,20 +174,33 @@ def main():
                         help='Compare spell-mana readiness and actor-pool traversal')
     choice.add_argument('--kind13-candidate', action='store_true',
                         help='Compare kind 13 target selection, search budget and candidate assembly')
+    choice.add_argument('--source-queue', action='store_true',
+                        help='Compare source queue admission followed by source maintenance')
     args = parser.parse_args()
-    stage = next((name for name in ('kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    prefix = args.wine_prefix.resolve() if args.wine_prefix else None
+    if prefix and (not args.source_queue or not prefix.is_relative_to(ROOT / 'working')
+                   or not (prefix / 'system.reg').is_file()):
+        parser.error('Source queue Wine comparison requires an owned, initialized working/ prefix')
+    stage = next((name for name in ('source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
-    behavior_id, scope = STAGES[stage]
+    behavior_ids, scope = STAGES[stage]
+    ids = (behavior_ids,) if isinstance(behavior_ids, str) else behavior_ids
     output = args.output.resolve()
+    report_path = (ROOT / args.report).resolve()
     if (output.exists() or not output.is_relative_to(ROOT / 'working')
-            or (ROOT / args.report).exists()):
+            or report_path.exists() or (prefix and report_path.with_suffix('.tar.gz').exists())):
         parser.error('Use fresh owned output and report paths')
     register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
-    behavior = next(b for b in register['behaviors'] if b['id'] == behavior_id)
-    sources = {path: digest(ROOT / path) for path in sorted(required_sources(behavior))}
+    behaviors = [next(row for row in register['behaviors'] if row['id'] == bid) for bid in ids]
+    builds = {row['id']: row for row in register['builds']}
+    scenario = next(row for row in register['scenarios'] if row['id'] == SOURCE_QUEUE_SCENARIO) if prefix else None
+    names = set().union(*(required_sources(row) for row in behaviors))
+    if scenario:
+        names.update(scenario['tests'])
+    sources = {path: digest(ROOT / path) for path in sorted(names)}
     report = dict(success=False, sources=sources, original_sha256=HASH, commands=[],
-                  claims=[dict(behavior=behavior_id, scenarios={}, contract_sha256=behavior_contract(
-                      behavior, {b['id']: b for b in register['builds']}))],
+                  claims=[dict(behavior=row['id'], scenarios={},
+                               contract_sha256=behavior_contract(row, builds)) for row in behaviors],
                   scope=scope)
     output.mkdir()
 
@@ -158,8 +254,12 @@ def main():
         else:
             result = run('execute', [binary])
         report['comparison'] = json.loads(result)
+        if prefix:
+            report['wine_release'] = source_queue_wine(run, output, prefix, executable, report['comparison'], sources)
+            for claim in report['claims']:
+                claim['scenarios'][scenario['id']] = scenario_contract(scenario)
         report['success'] = True
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
         report['error'] = str(error)
     finally:
         try:
@@ -170,8 +270,10 @@ def main():
             report['original_error'] = str(error)
         report['sources_stable'] = all(digest(ROOT / path) == value for path, value in sources.items())
         report['success'] &= report['original_unchanged'] and report['sources_stable']
-        write_report(ROOT, args.report, (json.dumps(report, indent=2) + '\n').encode())
-    print(json.dumps({k: report[k] for k in ('success', 'comparison', 'error') if k in report}))
+        if prefix:
+            report['artifact_bundle'] = source_queue_wine_bundle(output, report_path)
+        write_report(ROOT, report_path, (json.dumps(report, indent=2) + '\n').encode())
+    print(json.dumps({k: report[k] for k in ('success', 'comparison', 'wine_release', 'error') if k in report}))
     return 0 if report['success'] else 1
 
 

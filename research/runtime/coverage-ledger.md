@@ -35323,3 +35323,13 @@ the release DLL in Wine each matched 7,680 paired calls. The release
 fixture emitted 180 candidates. The campaign replay remains pending
 after the launcher exited before the World phase.
 [Implementation and evidence](kind13-candidate-pe32.md)
+
+### Opt-in PE32 source queue admission and maintenance
+
+The guarded `0x416fe0` and `0x417580` entries preserve queue admission,
+wizard classification, source protection and pruning decisions while
+calling the original container and destruction services. Both the
+isolated comparison and the packaged DLL in Wine matched 1,024 admission
+and 512 maintenance calls across 512 paired cases. Campaign execution
+and performance remain unmeasured.
+[Implementation and validation](source-queue-pe32.md)

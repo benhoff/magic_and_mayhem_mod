@@ -204471,6 +204471,96 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-source-queue-admission",
+      "title": "Guarded PE32 source queue admission",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD source admission 0x416fe0 for brain families 0 and 1. Preserve recipient-gated general admission, wizard and other classification, complete source cursor traversal, push-front order and queue deduplication. Use original deque growth and source iterators. The original entry and its original-code proof are mapped by AI.source-pending-registration.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/source-queue-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-source-queue-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AISQ.isolated-source-queue",
+        "AISQ.wine-release-source-queue"
+      ],
+      "remaining_gaps": [
+        "Source traversal, wizard classification, block growth and allocation use original services. Campaign World behavior and performance remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.live-source-maintenance",
+      "title": "Guarded PE32 source maintenance",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD source maintenance 0x417580 for brain families 0 and 1. Preserve task, active-member and resumed-ancestor protection, swap-removal order, pending queue and vector cleanup, owned actor root clearing, destruction and restoration of the shared traversal mode. The original entry and its original-code proof are mapped by AI.source-task-ownership.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/source-queue-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-source-queue-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AISQ.isolated-source-queue",
+        "AISQ.wine-release-source-queue"
+      ],
+      "remaining_gaps": [
+        "Original deque and vector removal, source traversal, actor root setter and node destruction remain engine services. Campaign World behavior and performance remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -204482,14 +204572,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4b8e034e1a9ab8d2ea89846c870bd03b0defb67df521acd154b8f6cab1113418.json",
-    "sha256": "4b8e034e1a9ab8d2ea89846c870bd03b0defb67df521acd154b8f6cab1113418"
+    "path": "research/runtime/coverage/evidence-dependencies-3b24d4d45a82554b036dd6abacf8fd02d66dcd4fa89a7ce2f0e53163a069e6cc.json",
+    "sha256": "3b24d4d45a82554b036dd6abacf8fd02d66dcd4fa89a7ce2f0e53163a069e6cc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-960844d28cd4c377fbdc309bcdeb7faa49f46c3c27b73a643efc848e20875e0c.json",
-    "sha256": "960844d28cd4c377fbdc309bcdeb7faa49f46c3c27b73a643efc848e20875e0c"
+    "path": "research/runtime/coverage/source-index-1070a9475931d03bbc785b5bb8e9cedb048601c51e1c76622076dc81b2b2c5c5.json",
+    "sha256": "1070a9475931d03bbc785b5bb8e9cedb048601c51e1c76622076dc81b2b2c5c5"
   },
   "dispatch_tables": [
     {
@@ -483016,6 +483106,154 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AISQ.isolated-source-queue",
+      "record": "research/runtime/source-queue-pe32-compare.json",
+      "kind": "isolated_original",
+      "scope": "Paired i386 fixture compares packed source nodes and cursors, owner vectors, queue maps, deque backing bytes and allocator traffic after admission and after admission followed by maintenance. It uses original traversal, block allocation and map growth, compaction, actor root setters and destruction. An authored arena supplies allocation and deallocation endpoints.",
+      "sha256": "943123952bd79dae6b76ce32cfa054e5247d50c2402d1d6ebd0d09288a0df7d5",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/admission_calls",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/maintenance_calls",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/admission_native",
+          "equals": 910
+        },
+        {
+          "pointer": "/comparison/admission_forwarded",
+          "equals": 114
+        },
+        {
+          "pointer": "/comparison/general_pushes",
+          "equals": 112
+        },
+        {
+          "pointer": "/comparison/wizard_pushes",
+          "equals": 36
+        },
+        {
+          "pointer": "/comparison/other_pushes",
+          "equals": 90
+        },
+        {
+          "pointer": "/comparison/maintenance_native",
+          "equals": 455
+        },
+        {
+          "pointer": "/comparison/maintenance_forwarded",
+          "equals": 57
+        },
+        {
+          "pointer": "/comparison/maintained",
+          "equals": 2509
+        },
+        {
+          "pointer": "/comparison/removed",
+          "equals": 939
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISQ.wine-release-source-queue",
+      "record": "research/runtime/source-queue-pe32-wine.json",
+      "kind": "native_integration",
+      "scope": "The packaged controls DLL installs both guarded entries in Wine on a private pinned No-CD mapping. Its dispatch, forwarded contexts, packed state, Win32 LastError and shutdown counts agree with the paired comparison across 512 authored cases.",
+      "sha256": "4925604fc058cd4821f5f434797c43858c0e7bc32b1b327c48998318168f3593",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "b6c3dbfb6c4a6019b2ab76bfc3a0653714e2bc5ea872417dec169b46873d004e"
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/wine_release/result/admission_calls",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/maintenance_calls",
+          "equals": 512
+        },
+        {
+          "pointer": "/wine_release/result/admission_native",
+          "equals": 910
+        },
+        {
+          "pointer": "/wine_release/result/admission_forwarded",
+          "equals": 114
+        },
+        {
+          "pointer": "/wine_release/result/general_pushes",
+          "equals": 112
+        },
+        {
+          "pointer": "/wine_release/result/wizard_pushes",
+          "equals": 36
+        },
+        {
+          "pointer": "/wine_release/result/other_pushes",
+          "equals": 90
+        },
+        {
+          "pointer": "/wine_release/result/maintenance_native",
+          "equals": 455
+        },
+        {
+          "pointer": "/wine_release/result/maintenance_forwarded",
+          "equals": 57
+        },
+        {
+          "pointer": "/wine_release/result/maintained",
+          "equals": 2509
+        },
+        {
+          "pointer": "/wine_release/result/removed",
+          "equals": 939
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -513586,6 +513824,24 @@
       ],
       "evidence": [
         "AI13.wine-release-fixture"
+      ]
+    },
+    {
+      "id": "ai.source-queue-pe32-fixture",
+      "behaviors": [
+        "AI.live-source-queue-admission",
+        "AI.live-source-maintenance"
+      ],
+      "level": "headless",
+      "scope": "Load the actual release PE32 controls DLL in Wine, then compare the installed source admission and maintenance entries with the pinned No-CD image on the same authored packed source forest. Exercise native dispatch and the original forwarding path.",
+      "tests": [
+        "tests/hostile-source-queue-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AISQ.wine-release-source-queue"
       ]
     }
   ],

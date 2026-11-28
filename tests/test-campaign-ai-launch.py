@@ -13,7 +13,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_hostile_task_retirement, authorize_hostile_winner_save,
                                  authorize_creature_memory, authorize_owner_scheduler,
                                  authorize_task_target_refresh, authorize_spell_readiness,
-                                 authorize_kind13_candidate)
+                                 authorize_kind13_candidate, authorize_source_queues)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -457,6 +457,35 @@ class Kind13CandidateLaunch(unittest.TestCase):
             authorize_kind13_candidate(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
+
+
+class SourceQueueLaunch(unittest.TestCase):
+    def test_source_hooks_are_independent_and_clear_inherited_activation(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        options = (('MNM_SOURCE_QUEUE_ADMISSION', 'source-queue-admission.bin'),
+                   ('MNM_SOURCE_MAINTENANCE', 'source-maintenance.bin'))
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for index, (option, filename) in enumerate(options):
+                with self.subTest(option=option):
+                    other = options[1 - index][0]
+                    environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1',
+                                   option + '_OBSERVE': '1', other + '_ACTIVE': '1',
+                                   other + '_RESULT': 'inherited'}
+                    authorize_source_queues(root, metadata, environment)
+                    self.assertEqual(environment[option + '_ACTIVE'], '1')
+                    self.assertNotIn(other + '_ACTIVE', environment)
+                    self.assertNotIn(other + '_RESULT', environment)
+                    result = root / filename
+                    self.assertEqual(environment[option + '_RESULT'],
+                                     'Z:' + result.as_posix().replace('/', chr(92)))
+                    result.touch()
+                    with self.assertRaises(ValueError):
+                        authorize_source_queues(root, metadata, environment)
+                    environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+                    authorize_source_queues(root, metadata, environment)
+                    self.assertNotIn(option + '_ACTIVE', environment)
+                    self.assertNotIn(option + '_RESULT', environment)
 
 
 if __name__ == '__main__':
