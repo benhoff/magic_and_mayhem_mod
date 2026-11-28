@@ -35174,3 +35174,17 @@ synthetic rows. The production candidate exercises the retained
 18-creature No-CD route; the 0.446 ms CPU saving is from the separate
 paired benchmark build.
 [Copy contract, timing, and evidence](keyed-word-rows.md).
+
+### Opt-in PE32 ordinary hostile melee task execution
+
+The kind 6 slot at `0x5c5980` redirects `0x432900` for living hostile
+melee singleton and flat group sources. The PE32 code handles risk,
+readiness, target priority and shared assigned threat, and chooses
+attack, move, stop or completion.
+
+The isolated i386 comparison and the release DLL loaded in Wine each
+matched the original in 2,048 paired calls. The saved Griffin battle recorded 212 original forwards over 1943 World
+updates and shut down normally. The instrumented replay attributed 142
+forwards to wizard-class sources. An ordinary-melee order in an unmodified
+campaign remains open.
+[Implementation and evidence](hostile-task-execution-pe32.md)
