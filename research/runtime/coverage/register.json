@@ -203579,7 +203579,8 @@
         "CW01.campaign-capacity-matched-20261127",
         "CW01.capacity-wait-combined-controls-20261127",
         "CW01.campaign-capacity-combined-repeat-20261127",
-        "WP01.campaign-combined-20261127"
+        "WP01.campaign-combined-20261127",
+        "WL01.stock-capacity-followup-20261127"
       ],
       "id": "NP.combat-capacity-wait",
       "implementation": [
@@ -203780,8 +203781,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a.json",
-    "sha256": "4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a"
+    "path": "research/runtime/coverage/evidence-dependencies-09d028963a39aee73389f1c24c0e1c9b2a80747010a14d072b0c193dabe59e0f.json",
+    "sha256": "09d028963a39aee73389f1c24c0e1c9b2a80747010a14d072b0c193dabe59e0f"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -479953,6 +479954,37 @@
       "scope": "A saved 18-creature route with actual capped sleeps interleaved with polling in one process, plus separately identified prototype results.",
       "sha256": "4c5438f86fa0f85be1d7fa7defcba7fd0786e6cccefc9338a839b9f3deb3e5f0",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WL01.stock-capacity-followup-20261127",
+      "kind": "live_observation",
+      "scope": "A physical eight-creature default V4 Attack retained the same accepted order through a capacity wait and a later fighting-route handoff. Both waiting-position requests were beyond the staging band. The capture does not establish arrival or damage.",
+      "record": "research/runtime/combat-waiting-live-stock-followup-20261127.json",
+      "sha256": "25ffa395a5ce5d48df3f0a4ebede7812d0b4083ccd0b507db420141a9241d331",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/capacity_wait_admitted",
+          "equals": true
+        },
+        {
+          "pointer": "/followup_applied_same_order",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -510038,7 +510070,8 @@
       "evidence": [
         "CW01.campaign-capacity-matched-20261127",
         "CW01.campaign-capacity-combined-repeat-20261127",
-        "WP01.campaign-combined-20261127"
+        "WP01.campaign-combined-20261127",
+        "WL01.stock-capacity-followup-20261127"
       ],
       "id": "combat.v4-capacity-wait-campaign",
       "level": "live_observation",

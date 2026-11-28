@@ -34967,3 +34967,43 @@ late-arrival and late-wake fallback. The 18-creature experiments saved
 gate in both orders. Polling is the default. The current selector has
 bounded execution coverage on the retained route.
 [Pacer policy, activation and evidence](pacer-deadline-wait.md#capped-sleep-opt-in)
+
+### Live V4 capacity wait and fighting-route handoff
+
+On No-CD build `d1d585796`, one physical Attack ordered eight campaign
+creatures against the same enemy. The game admitted a capacity wait for
+creature 11 under order 9. A later request for that same order saw the enemy
+move one cell and returned a 22-node fighting route. The original adapter
+recorded application at World 18674 to `(53, 24, 5)`, with one accepted Attack
+throughout. The gameplay trace ended before that application, so the original
+route return, arrival, and damage remain unobserved for this handoff. The two
+waiting-position requests were 18 and 19 footprint cells from the enemy. The
+waiting step requires a separation of four to six cells. The 77 isolated i386
+adapter controls also passed on these sources.
+[Stock campaign handoff and source scope](combat-waiting-live-stock-followup-20261127.json).
+
+The authored Plains scenario reached the first World update, after which the
+native renderer stopped accepting gameplay input. Loading the arena through
+an original-game Save UI checkpoint reproduced the presentation failure.
+The authored Swamp scenario used stock Swamp terrain and a delayed enemy
+spawn. The physical Attack at World 125 kept all eight selected creatures
+on the primary target. The complete replay retained 14 sampled requests,
+five capacity replies and four waiting-position retries. Those retries
+were at footprint distances of 7, 7, 3 and 2 cells.
+[Plains checkpoint replay](combat-waiting-live-arena-loaded-20261127.json),
+[delayed Swamp campaign trace and request witness](combat-waiting-live-swamp-delayed-witness-20261127.json),
+[authored encounter inputs](combat-waiting-live-fixture-inputs-20261127.json).
+
+Moving the first attacker brought its capacity reply within five footprint
+cells. In that replay the original adapter admitted none of the three
+capacity replies, so no attacker retried from an admitted wait. Neither
+Swamp run installed a one-tile waiting position. The release, arrival,
+damage, Stop and retarget checks after such an installation remain open.
+[Swamp distance-variant witness](combat-waiting-live-swamp-in-band-witness-20261127.json),
+[distance-variant inputs](combat-waiting-live-fixture-distance-inputs-20261127.json).
+
+These live captures and adapter controls retain their `d1d585796` source
+hashes. The combined branch adds the separately qualified opt-in pacer
+mode. The pacer changes modify two hashed launcher or replay dependencies,
+`tools/menu-game-runner.py` and `tools/test-crowd-navigation-live.py`.
+This entry records the measured campaign scope on the earlier revision.
