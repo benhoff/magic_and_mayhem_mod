@@ -34895,3 +34895,19 @@ remain unobserved in the original game.
 [Combined campaign](combat-waiting-position-campaign-combined-witness-20261127.json)
 [Earlier campaign](combat-waiting-position-campaign-retry-witness-20261127.json)
 [Closer-start attempt](combat-waiting-position-campaign-near-20261127.json)
+
+### Opt-in PE32 active-task replacement
+
+The direct-root type-0 winner branch at `0x425a70` within `0x423590`
+uses the guarded PE32 replacement decision. Its x87 comparisons use
+the original thresholds and engine progress and power helpers. The
+original branch handles other inputs, and the existing continuations
+retire or install tasks and clean up the sweep.
+
+The isolated i386 comparison matched 4,096 paired calls.
+The saved Griffin battle recorded 1 native replacements (0 completed, 1
+improved, 0 below the progress threshold), 546 native retentions, 542
+out-of-scope calls and 41 without a previous task. The game advanced 538
+World updates and shut down normally.
+Grouped proposal variants, broader equivalence, and performance remain open.
+[Implementation and evidence](hostile-task-replacement-pe32.md)

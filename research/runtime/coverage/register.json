@@ -203214,7 +203214,8 @@
         "AITASK.live-control-20261127",
         "AITASK.repeat-pending-20261127",
         "AITASK.combined-compare-20261127",
-        "AITASK.minimap-combined-compare-20261127"
+        "AITASK.minimap-combined-compare-20261127",
+        "AIHR.selector-regression"
       ],
       "id": "AI.live-enemy-task-selection",
       "implementation": [
@@ -203425,7 +203426,8 @@
         "AIHP.griffin-preparation-live",
         "AIHG.griffin-cache-miss",
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203471,7 +203473,8 @@
         "AIHG.isolated-cache-miss",
         "AIHG.griffin-cache-miss",
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203516,7 +203519,8 @@
       "evidence": [
         "AIHF.isolated-prefix",
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203617,7 +203621,8 @@
       ],
       "evidence": [
         "AIHW.isolated-save-slot",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203705,6 +203710,52 @@
         "tools/build-menu-observer.py",
         "tools/combat_approach_launch.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-task-replacement-pe32.md"
+      ],
+      "evidence": [
+        "AIHR.isolated-direct-root",
+        "AIHR.griffin-direct-root"
+      ],
+      "id": "AI.live-hostile-task-replacement",
+      "implementation": [
+        "runtime/rts-controls/hostile_task_replacement.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Other proposal kinds, full campaign equivalence, and performance are unverified. Engine task installation, retirement, and progress services remain in use."
+      ],
+      "scope": "Opt-in No-CD direct-root branch 0x425a70 within 0x423590 (AI.owner-task-replacement). Decide whether to replace a present previous task for a selected type-0 proposal from a count-mode living hostile singleton. Preserve completion, exact-one weighted, normalized improvement, and progress tests with pinned x87 arithmetic. Forward absent tasks and calls outside admission.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-task-replacement-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "title": "Guarded PE32 direct-root active-task replacement",
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/crowd-navigation/adapter.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ]
     }
   ],
   "builds": [
@@ -203716,14 +203767,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e1e3f33b5b812e34f4bc48fdb12bf461d12eadac4d1fe4d416089b551f43b08a.json",
-    "sha256": "e1e3f33b5b812e34f4bc48fdb12bf461d12eadac4d1fe4d416089b551f43b08a"
+    "path": "research/runtime/coverage/evidence-dependencies-6bf18d58efa6019eeba3ef8e2a0a3e39c222d2f5f87049714c363232d6dc7b54.json",
+    "sha256": "6bf18d58efa6019eeba3ef8e2a0a3e39c222d2f5f87049714c363232d6dc7b54"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a4324c20c80c239b06bc3fc88d1ecfc4c6f0f6c8585a7dd7d46bfa5b8807c89b.json",
-    "sha256": "a4324c20c80c239b06bc3fc88d1ecfc4c6f0f6c8585a7dd7d46bfa5b8807c89b"
+    "path": "research/runtime/coverage/source-index-ab095f7edca167b3accfff29d17f81351f482f378fff8d532bf13e37b3f0e261.json",
+    "sha256": "ab095f7edca167b3accfff29d17f81351f482f378fff8d532bf13e37b3f0e261"
   },
   "dispatch_tables": [
     {
@@ -479472,6 +479523,187 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIHR.isolated-direct-root",
+      "record": "research/runtime/hostile-task-replacement-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "0dd9fbeb97e4d446111f368cfa13a39a524c5717f41db0bfda712fc4a98df127",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "4,096 paired calls execute the original or detoured tail at 0x425a70 with real owner lookup, progress and power. Compare continuation, two stack locals, packed state, x87 observations and last error.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/improved",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/expired",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/retained",
+          "equals": 1280
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 1280
+        },
+        {
+          "pointer": "/comparison/no_previous",
+          "equals": 256
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHR.griffin-direct-root",
+      "record": "research/runtime/hostile-task-replacement-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "5e21b0c8889a6f496e72c7f2a354c5837e679060956233d412ff0950ff86405e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The saved Griffin battle recorded 1 native replacements (0 completed, 1 improved, 0 below the progress threshold), 546 native retentions, 542 out-of-scope calls and 41 without a previous task. The game advanced 538 World updates and shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/allocated",
+          "equals": 2
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 538
+        },
+        {
+          "pointer": "/hostile_task_replacement/completed",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_replacement/improved",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_task_replacement/expired",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 546
+        },
+        {
+          "pointer": "/hostile_task_replacement/forwarded",
+          "equals": 542
+        },
+        {
+          "pointer": "/hostile_task_replacement/no_previous",
+          "equals": 41
+        }
+      ]
+    },
+    {
+      "id": "AIHR.selector-regression",
+      "record": "research/runtime/hostile-task-replacement-pe32-selector-regression.json",
+      "kind": "isolated_original",
+      "sha256": "f32ea2e3ca2e84f4800fbd8cef8e3d47517135e504a773ab92f27ae31ecf90f6",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Existing selector body compared after sharing two admission helpers with the replacement detour. Supplied evaluators, real source traversal and RNG. No live shared-selector claim.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 30889
+        },
+        {
+          "pointer": "/comparison/saved_slices",
+          "equals": 9995
+        },
+        {
+          "pointer": "/comparison/candidates",
+          "equals": 79860
+        },
+        {
+          "pointer": "/comparison/yielded_slices",
+          "equals": 26793
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -509447,7 +509679,8 @@
         "AIHP.griffin-preparation-live",
         "AIHG.griffin-cache-miss",
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -509464,7 +509697,8 @@
       "evidence": [
         "AIHG.griffin-cache-miss",
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -509512,7 +509746,8 @@
       ],
       "evidence": [
         "AIHF.griffin-prefix",
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -509565,7 +509800,8 @@
         "AI.live-hostile-winner-save"
       ],
       "evidence": [
-        "AIHW.griffin-save-slot"
+        "AIHW.griffin-save-slot",
+        "AIHR.griffin-direct-root"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -509591,6 +509827,21 @@
         "tools/test-combat-cohort-session.py",
         "tools/test-combat-auto-cohort.py",
         "tools/test-combat-decisions.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.live-hostile-task-replacement"
+      ],
+      "evidence": [
+        "AIHR.griffin-direct-root"
+      ],
+      "id": "ai.hostile-task-replacement-griffin",
+      "level": "live_observation",
+      "scope": "Private No-CD saved Griffin battle. Observe a guarded direct-root active-task decision across at least 100 advancing World updates with normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
       ]
     }
   ],
