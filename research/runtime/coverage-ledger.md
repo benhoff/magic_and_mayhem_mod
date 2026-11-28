@@ -35252,3 +35252,19 @@ releases, 19419 freshness marks, 24 new sightings, 6399 old-memory
 matches, 0 stale-memory erasures and 0 original forwards over 1157 World
 updates. The game shut down normally.
 [Implementation and evidence](creature-memory-pe32.md)
+
+### Opt-in PE32 owner scheduling
+
+The `0x415c9c` detour in `0x415c40` runs independent count budgets,
+the four planning queues and the pending execution map. It preserves
+resume and retirement ordering, task-body dispatch and the original
+clock and disabled-family prologue.
+
+The isolated comparison matched 4,608 calls across both brain families.
+
+The Griffin replay recorded 1830 scheduler slices, 2999 planning calls, 78
+completed resumes, 2550 task-body calls and 1008 retirement passes over
+868 World updates. It recorded 260 skipped pending entries, 1280
+execution-map refills and 0 original forwards. The game shut down
+normally.
+[Implementation and evidence](owner-scheduler-pe32.md)

@@ -86,11 +86,57 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
+        "research/runtime/owner-scheduler-pe32.md"
+      ],
+      "evidence": [
+        "AIOS.griffin-owner-scheduler",
+        "AIOS.isolated-owner-scheduler"
+      ],
+      "id": "AI.live-owner-scheduler",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/owner_scheduler.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Timed and rdtsc modes, World-level allocation, full campaign equivalence and performance remain outside this scope. The original prologue, snapshot, maintenance, memory, planning, retirement and body services remain the engine boundaries."
+      ],
+      "scope": "Opt-in No-CD count-mode 0x415c40 scheduler detour after the original clock, perception and disable checks. Split independent planning and execution budgets, schedule the general/wizard/other/root queues, preserve spent and resumed phase ordering and copy/drain the pending execution map with original container and lifecycle services. Original anchors AI.owner-brain-count-driver and AI.owner-task6-scheduler.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-owner-scheduler-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "title": "Guarded PE32 count-mode owner scheduling"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
         "research/runtime/creature-memory-pe32.md"
       ],
       "evidence": [
         "AICM.griffin-memory",
-        "AICM.isolated-memory"
+        "AICM.isolated-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-creature-memory",
       "kind": "native_policy",
@@ -135,7 +181,8 @@
       "evidence": [
         "AIHD.griffin-retirement",
         "AIHD.isolated-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-task-retirement",
       "kind": "native_policy",
@@ -203432,7 +203479,8 @@
         "AIHF.candidate-default-control",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203543,7 +203591,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203599,7 +203648,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203654,7 +203704,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203766,7 +203817,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203872,7 +203924,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203926,7 +203979,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203981,7 +204035,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -204032,7 +204087,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "AI.live-hostile-initial-groups",
       "kind": "native_policy",
@@ -204221,14 +204277,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cb252a0e48f1fcd726d90889ab5d7511d18bf5fe8197fffd70cf40f6a600503d.json",
-    "sha256": "cb252a0e48f1fcd726d90889ab5d7511d18bf5fe8197fffd70cf40f6a600503d"
+    "path": "research/runtime/coverage/evidence-dependencies-7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc.json",
+    "sha256": "7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-76ed0e850fe234c6ee49eab5aca0f4f96ab22ad80684e6fc26806c888b80fb91.json",
-    "sha256": "76ed0e850fe234c6ee49eab5aca0f4f96ab22ad80684e6fc26806c888b80fb91"
+    "path": "research/runtime/coverage/source-index-698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513.json",
+    "sha256": "698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513"
   },
   "dispatch_tables": [
     {
@@ -481900,6 +481956,182 @@
           "equals": 112
         }
       ]
+    },
+    {
+      "id": "AIOS.isolated-owner-scheduler",
+      "record": "research/runtime/owner-scheduler-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "b96146d21128fd223cfc720c43954cef1276b0e50b3082360373b63b9e561dff",
+      "scope": "192 paired episodes and 4,608 original driver calls through both brain families. Compare signed independent budgets, all planning queues, deque-block boundaries, active and pending task maps, real retirement and source traversal, and ordered supplied lifecycle, snapshot, perception, planning and task body calls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/episodes",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 4608
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 3696
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 528
+        },
+        {
+          "pointer": "/comparison/plans",
+          "equals": 6986
+        },
+        {
+          "pointer": "/comparison/resumes",
+          "equals": 1574
+        },
+        {
+          "pointer": "/comparison/executed",
+          "equals": 329
+        },
+        {
+          "pointer": "/comparison/skipped",
+          "equals": 2376
+        },
+        {
+          "pointer": "/comparison/refills",
+          "equals": 3428
+        },
+        {
+          "pointer": "/comparison/retirements",
+          "equals": 3033
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIOS.griffin-owner-scheduler",
+      "record": "research/runtime/owner-scheduler-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "6533772ebb182b6d42d0b0ec20d84e63adf340f7144275c245e751d14ef0ce14",
+      "scope": "The Griffin replay recorded 1830 scheduler slices, 2999 planning calls, 78 completed resumes, 2550 task-body calls and 1008 retirement passes over 868 World updates. It recorded 260 skipped pending entries, 1280 execution-map refills and 0 original forwards. The game shut down normally.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 868
+        },
+        {
+          "pointer": "/owner_scheduler/slices",
+          "equals": 1830
+        },
+        {
+          "pointer": "/owner_scheduler/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/owner_scheduler/plans",
+          "equals": 2999
+        },
+        {
+          "pointer": "/owner_scheduler/resumes",
+          "equals": 78
+        },
+        {
+          "pointer": "/owner_scheduler/executed",
+          "equals": 2550
+        },
+        {
+          "pointer": "/owner_scheduler/skipped",
+          "equals": 260
+        },
+        {
+          "pointer": "/owner_scheduler/refills",
+          "equals": 1280
+        },
+        {
+          "pointer": "/owner_scheduler/retirements",
+          "equals": 1008
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 10
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 968
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_retirement/expired",
+          "equals": 89
+        },
+        {
+          "pointer": "/creature_memory/matches",
+          "equals": 5424
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -483770,10 +484002,26 @@
   "scenarios": [
     {
       "behaviors": [
+        "AI.live-owner-scheduler"
+      ],
+      "evidence": [
+        "AIOS.griffin-owner-scheduler"
+      ],
+      "id": "ai.owner-scheduler-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle witnessing native planning, execution and retirement dispatch alongside prior hostile AI stages across at least 100 World updates with normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
         "AI.live-creature-memory"
       ],
       "evidence": [
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.creature-memory-griffin",
       "level": "live_observation",
@@ -483789,7 +484037,8 @@
       ],
       "evidence": [
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-task-retirement-griffin",
       "level": "live_observation",
@@ -511767,7 +512016,8 @@
         "AIHC.griffin-live-20261127",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-candidate-griffin",
       "level": "live_observation",
@@ -511919,7 +512169,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -511946,7 +512197,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -512004,7 +512256,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -512068,7 +512321,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -512156,7 +512410,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -512194,7 +512449,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -512214,7 +512470,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -512270,7 +512527,8 @@
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
-        "AICM.griffin-memory"
+        "AICM.griffin-memory",
+        "AIOS.griffin-owner-scheduler"
       ],
       "id": "ai.hostile-initial-groups-griffin",
       "level": "live_observation",

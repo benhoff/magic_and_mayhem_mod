@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'owner-scheduler': ('AI.live-owner-scheduler',
+                        'Isolated i386 count-mode owner scheduling through both original brain families and their queue continuations'),
     'creature-memory': ('AI.live-creature-memory',
                         'Isolated i386 creature-memory cache, sightings and matching through the original owner update'),
     'task-retirement': ('AI.live-hostile-task-retirement',
@@ -75,8 +77,10 @@ def main():
                         help='Compare the active task retirement decisions and cleanup dispatch')
     choice.add_argument('--creature-memory', action='store_true',
                         help='Compare both cache banks and the original mode 1/2 creature-memory lifecycle')
+    choice.add_argument('--owner-scheduler', action='store_true',
+                        help='Compare independent budgets, queues and resume order in the count-mode scheduler')
     args = parser.parse_args()
-    stage = next((name for name in ('creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()

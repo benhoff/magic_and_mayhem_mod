@@ -197,6 +197,8 @@ def main():
                    help='Require a native active-task retirement in the saved battle')
     p.add_argument('--creature-memory', action='store_true',
                    help='Require native memory-cache invalidation, new sightings and matches in the saved battle')
+    p.add_argument('--owner-scheduler', action='store_true',
+                   help='Require native planning, execution and retirement dispatch in the saved battle')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -286,14 +288,14 @@ def main():
                            a.hostile_grouping or a.hostile_winner_save or
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
-                           a.hostile_task_retirement or a.creature_memory)
+                           a.hostile_task_retirement or a.creature_memory or a.owner_scheduler)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
     if (a.hostile_preparation or a.hostile_grouping or a.hostile_features or
             a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
             a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
-            a.hostile_task_retirement or a.creature_memory) and a.production_cadence:
+            a.hostile_task_retirement or a.creature_memory or a.owner_scheduler) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -456,6 +458,14 @@ def main():
         selector_claims.append(dict(
             behavior=memory['id'],
             contract_sha256=behavior_contract(memory, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.owner_scheduler:
+        scheduler = next(b for b in register['behaviors'] if b['id'] == 'AI.live-owner-scheduler')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.owner-scheduler-griffin')
+        paths.update(required_sources(scheduler) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=scheduler['id'],
+            contract_sha256=behavior_contract(scheduler, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -675,6 +685,9 @@ def main():
         activation['MNM_CREATURE_MEMORY'] = str(int(a.creature_memory))
         if a.creature_memory:
             activation['MNM_CREATURE_MEMORY_OBSERVE'] = '1'
+        activation['MNM_OWNER_SCHEDULER'] = str(int(a.owner_scheduler))
+        if a.owner_scheduler:
+            activation['MNM_OWNER_SCHEDULER_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -907,6 +920,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-task-retirement.bin', 32, b'MNMATD01'))
                     if a.creature_memory:
                         expected.append(('creature-memory.bin', 44, b'MNMATM01'))
+                    if a.owner_scheduler:
+                        expected.append(('owner-scheduler.bin', 40, b'MNMATS01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -1126,6 +1141,19 @@ raise SystemExit(owned.main())
                     raise ValueError('The saved battle did not exercise the native cache, sightings and matches')
             except (OSError, ValueError) as e:
                 report['creature_memory_error'] = str(e)
+        if a.owner_scheduler:
+            try:
+                raw = (session / 'owner-scheduler.bin').read_bytes() if session else b''
+                if len(raw) != 40 or raw[:8] != b'MNMATS01':
+                    raise ValueError('Missing or truncated owner scheduler result')
+                fields = ('slices', 'forwarded', 'plans', 'resumes', 'executed', 'skipped',
+                          'refills', 'retirements')
+                counts = dict(zip(fields, struct.unpack_from('<8I', raw, 8)))
+                report['owner_scheduler'] = counts
+                if not all(counts[key] for key in ('slices', 'plans', 'executed', 'retirements')):
+                    raise ValueError('The saved battle did not exercise native planning and execution')
+            except (OSError, ValueError) as e:
+                report['owner_scheduler_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1143,7 +1171,8 @@ raise SystemExit(owned.main())
                     'hostile_winner_save_error', 'hostile_task_replacement_error',
                     'hostile_target_probes_error', 'hostile_task_install_error',
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
-                    'hostile_task_retirement_error', 'creature_memory_error', 'hostile_observation_error')))
+                    'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
+                    'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1331,10 +1360,12 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'hostile-task-retirement.bin')
             if a.creature_memory:
                 inputs.append(session / 'creature-memory.bin')
+            if a.owner_scheduler:
+                inputs.append(session / 'owner-scheduler.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or
                     a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install or
                     a.hostile_initial_groups or a.hostile_task_execution or a.hostile_task_retirement or
-                    a.creature_memory):
+                    a.creature_memory or a.owner_scheduler):
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())
