@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'spell-readiness': ('AI.live-spell-readiness',
+                        'Isolated i386 spell mana, ordered inventory, production and shared pool cursors through original 0x51e530'),
     'task-target-refresh': ('AI.live-task-target-refresh',
                             'Isolated i386 task-owned target resolution, source cursors and center through original 0x407c10'),
     'owner-scheduler': ('AI.live-owner-scheduler',
@@ -83,8 +85,10 @@ def main():
                         help='Compare independent budgets, queues and resume order in the count-mode scheduler')
     choice.add_argument('--task-target-refresh', action='store_true',
                         help='Compare installed-task sighting resolution and centering')
+    choice.add_argument('--spell-readiness', action='store_true',
+                        help='Compare spell-mana readiness and actor-pool traversal')
     args = parser.parse_args()
-    stage = next((name for name in ('task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()

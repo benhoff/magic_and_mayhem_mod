@@ -35300,3 +35300,16 @@ across 869 World updates. It also recorded 70 stale and 0 missing
 sightings. Native owner scheduling and creature-memory updates ran, and
 the game shut down normally.
 [Implementation and evidence](task-target-refresh-pe32.md)
+
+### Opt-in PE32 spell readiness
+
+The `0x51e530` detour calculates spell mana readiness, including the
+42-slot inventory scan and same-owner production wait. The paired
+i386 comparison matched 8,192 original calls and all shared pool cursor
+words. It also checked read-only actor and inventory access.
+
+The saved Griffin replay recorded 1,671 native spell-readiness calls, 2
+immediate-ready returns, 0 maximum-cost rejections, 1,669 inventory scans,
+1,669 production scans and 647 calculated waits over 745 World updates.
+The game shut down normally.
+[Implementation and evidence](spell-readiness-pe32.md)

@@ -12,7 +12,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_hostile_initial_groups, authorize_hostile_task_execution,
                                  authorize_hostile_task_retirement, authorize_hostile_winner_save,
                                  authorize_creature_memory, authorize_owner_scheduler,
-                                 authorize_task_target_refresh)
+                                 authorize_task_target_refresh, authorize_spell_readiness)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -412,6 +412,27 @@ class TaskTargetRefreshLaunch(unittest.TestCase):
                 authorize_task_target_refresh(root, metadata, environment)
             environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
             authorize_task_target_refresh(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+
+class SpellReadinessLaunch(unittest.TestCase):
+    def test_readiness_has_an_independent_opt_in(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_SPELL_READINESS'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_spell_readiness(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_TASK_TARGET_REFRESH_ACTIVE', environment)
+            result = root / 'spell-readiness.bin'
+            self.assertEqual(environment[option + '_RESULT'], 'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_spell_readiness(root, metadata, environment)
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_spell_readiness(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
 

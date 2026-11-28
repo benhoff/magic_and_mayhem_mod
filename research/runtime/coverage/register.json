@@ -204331,6 +204331,49 @@
       ]
     },
     {
+      "id": "AI.live-spell-readiness",
+      "title": "Guarded PE32 spell mana readiness",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD World entry 0x51e530. Preserve unsigned spell cost admission, signed and wrapping mana arithmetic, the 42-slot inventory scan, qualifying same-owner production, interval rounding and the shared actor-pool iterator state. Original mapping and logical comparison are linked through AI.wizard-spell-control.",
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/spell-readiness-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-spell-readiness-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AISR.isolated-spell-readiness",
+        "AISR.griffin-spell-readiness"
+      ],
+      "remaining_gaps": [
+        "The query relies on valid original spell definitions, actor and pool storage. Spell availability, casting and resource changes are separate. Campaign-wide performance and equivalence remain unmeasured."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "AI.live-task-target-refresh",
       "title": "Installed task target refresh in PE32",
       "subsystem": "creature_ai",
@@ -204386,14 +204429,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-42924ded26ec806efd689683953fe480736d823db670539adc0bbfe91a09772b.json",
-    "sha256": "42924ded26ec806efd689683953fe480736d823db670539adc0bbfe91a09772b"
+    "path": "research/runtime/coverage/evidence-dependencies-2ac465b6e998ad6dabeb13aa774006b32b7fd18f335ddadafaf0e56f74c92fb6.json",
+    "sha256": "2ac465b6e998ad6dabeb13aa774006b32b7fd18f335ddadafaf0e56f74c92fb6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-59cb281c54902d20376afaff8694f24a7d03ccfddc9eb87e8e5bb9493ef32be6.json",
-    "sha256": "59cb281c54902d20376afaff8694f24a7d03ccfddc9eb87e8e5bb9493ef32be6"
+    "path": "research/runtime/coverage/source-index-eecb2c62a1ee3d95e572267b0404e6ce640e1a9bc17db72d5e2b181cf4dd24f7.json",
+    "sha256": "eecb2c62a1ee3d95e572267b0404e6ce640e1a9bc17db72d5e2b181cf4dd24f7"
   },
   "dispatch_tables": [
     {
@@ -482618,6 +482661,138 @@
           "equals": 2548
         }
       ]
+    },
+    {
+      "id": "AISR.isolated-spell-readiness",
+      "record": "research/runtime/spell-readiness-pe32-compare.json",
+      "kind": "isolated_original",
+      "scope": "Compare the real No-CD entry against its PE32 detour across signed and unsigned spell arithmetic, 42 ordered inventory slots, actual original active/living actor admission, pool cursors, unaffected actor state and the forwarding trampoline.",
+      "sha256": "14cf278174c777c5ca485058b5d83f8a62130c3a840399de495b1d8b92c749a1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 8192
+        },
+        {
+          "pointer": "/comparison/native",
+          "equals": 7710
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 482
+        },
+        {
+          "pointer": "/comparison/ready",
+          "equals": 2538
+        },
+        {
+          "pointer": "/comparison/finite",
+          "equals": 1543
+        },
+        {
+          "pointer": "/comparison/impossible",
+          "equals": 4111
+        },
+        {
+          "pointer": "/comparison/wrapped_waits",
+          "equals": 1026
+        },
+        {
+          "pointer": "/comparison/cursor_scans",
+          "equals": 2730
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 4141
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 1452
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISR.griffin-spell-readiness",
+      "record": "research/runtime/spell-readiness-pe32-validated-live.json",
+      "kind": "live_observation",
+      "scope": "The saved Griffin replay recorded 1,671 native spell-readiness calls, 2 immediate-ready returns, 0 maximum-cost rejections, 1,669 inventory scans, 1,669 production scans and 647 calculated waits over 745 World updates. The game shut down normally.",
+      "sha256": "1d1572e971dbe325b902bb82dc26f1b3429577c26ba90152ceb2eb387f167ad9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 745
+        },
+        {
+          "pointer": "/spell_readiness/native",
+          "equals": 1671
+        },
+        {
+          "pointer": "/spell_readiness/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/spell_readiness/max_cost",
+          "equals": 0
+        },
+        {
+          "pointer": "/spell_readiness/inventory_scans",
+          "equals": 1669
+        },
+        {
+          "pointer": "/spell_readiness/ready",
+          "equals": 2
+        },
+        {
+          "pointer": "/spell_readiness/production_scans",
+          "equals": 1669
+        },
+        {
+          "pointer": "/spell_readiness/calculated_wait",
+          "equals": 647
+        },
+        {
+          "pointer": "/spell_readiness/unavailable",
+          "equals": 1022
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -513124,6 +513299,21 @@
         "tests/fixtures/world-reply-wake-route.json",
         "tools/replay-world-queue.py",
         "tools/world_queue_probe.py"
+      ]
+    },
+    {
+      "id": "ai.spell-readiness-griffin",
+      "behaviors": [
+        "AI.live-spell-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle calling native spell mana readiness with at least 100 World updates and normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISR.griffin-spell-readiness"
       ]
     },
     {
