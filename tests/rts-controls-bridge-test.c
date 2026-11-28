@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested, general_candidates_requested;
+static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -79,6 +79,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_FRIENDLY_SOURCE_PROPOSALS_ACTIVE")){
         if(!proposals_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_WIZARD_TASK_EXECUTION_ACTIVE")){
+        if(!wizard_execution_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_GENERAL_QUEUE_CANDIDATES_ACTIVE")){
@@ -346,6 +350,36 @@ static void wizard_availability_hook_test(void) {
     CHECK(get((void*)(WIZARD_AVAILABILITY_SITE+1))+WIZARD_AVAILABILITY_SITE+5==(u32)&wizard_availability_entry);
     copy((void*)WIZARD_AVAILABILITY_SITE,wizard_availability_bytes,sizeof(wizard_availability_bytes));
     wizard_availability_requested=0;
+}
+
+static void wizard_execution_hook_test(void) {
+    activation_mode="1";
+    wizard_execution_requested=1;
+    for(u32 i=0;i<WIZARD_EXECUTION_SITES;++i)
+        copy((void*)wizard_execution_sites[i].address,wizard_execution_sites[i].bytes,wizard_execution_sites[i].size);
+    for(u32 i=0;i<WIZARD_EXECUTION_SITES;++i){
+        const u32 site=wizard_execution_sites[i].address;
+        key_installed=0;anchors();
+        *(u8*)site=0xcc;
+        CHECK(install()&&!wizard_execution_enabled&&*(u8*)site==0xcc);
+        copy((void*)site,wizard_execution_sites[i].bytes,wizard_execution_sites[i].size);
+        for(u32 j=0;j<WIZARD_EXECUTION_SITES;++j)
+            if(j!=i)CHECK(same(wizard_execution_sites[j].address,wizard_execution_sites[j].bytes,wizard_execution_sites[j].size));
+
+        key_installed=0;anchors();
+        flush_refused_site=site;
+        CHECK(!install()&&!flush_refused_site);
+        for(u32 j=0;j<WIZARD_EXECUTION_SITES;++j)
+            CHECK(same(wizard_execution_sites[j].address,wizard_execution_sites[j].bytes,wizard_execution_sites[j].size));
+    }
+    anchors();CHECK(install()&&enabled&&wizard_execution_enabled&&!spell_readiness_enabled);
+    for(u32 i=0;i<WIZARD_EXECUTION_SITES;++i){
+        const u32 site=wizard_execution_sites[i].address;
+        CHECK(*(u8*)site==0xe9);
+        CHECK(get((void*)(site+1))+site+5==(u32)wizard_execution_sites[i].entry);
+        copy((void*)site,wizard_execution_sites[i].bytes,wizard_execution_sites[i].size);
+    }
+    wizard_execution_requested=0;
 }
 
 static void general_candidates_hook_test(void) {
@@ -632,6 +666,7 @@ int MNM_RTS_TEST_MAIN(void){
     wizard_availability_hook_test();
     wizard_features_hook_test();
     general_candidates_hook_test();
+    wizard_execution_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);

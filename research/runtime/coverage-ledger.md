@@ -35458,3 +35458,14 @@ original goal and region enumeration, pathfinding and scoring services.
 Isolated and packaged Wine fixtures each matched 1,024 paired block calls.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](general-queue-candidates-pe32.md)
+
+### Opt-in PE32 Cure and Magic Sphere execution
+
+The task bodies at `0x4466f0` and `0x44ae70` now run the health, readiness,
+inventory and positioning decisions in PE32 for resident single-player
+sessions. Magic Sphere restores the saved order on target death and after
+casting. Both use the original command endpoints and can use the native
+spell-readiness hook. Isolated and packaged Wine fixtures each matched
+8,192 paired calls, including 4,096 with native readiness on the adapter
+side. Campaign cast effects and performance remain unverified.
+[Implementation and validation](wizard-task-execution-pe32.md)

@@ -205195,6 +205195,60 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-wizard-task-execution",
+      "title": "Guarded PE32 Cure and Magic Sphere task execution",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD active Cure 41 at 0x4466f0 and Magic Sphere 73 at 0x44ae70 in a resident single-player World. Preserve target health, issued and readiness gates, inventory use, Cure health reread, Magic Sphere raw XYZ and action admission, engine positioning and cast descriptors and saved order restoration. Call the existing readiness entry and retain original lower inventory, cast and order services. Nonresident and network calls use the original bodies.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-task-execution-pe32.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_task_execution.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-task-execution-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIWX.isolated-candidates",
+        "AIWX.wine-release-candidates",
+        "AIWX.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "The original execution entries are mapped by AI.wizard-target-task and AI.wizard-projectile-task. The paired execution fixture supplies lower command endpoints. Campaign cast effects, live use and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205206,14 +205260,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d6386b7102af3ea03e85f3707bcbd183e067001b203f30415badf0c3f255123c.json",
-    "sha256": "d6386b7102af3ea03e85f3707bcbd183e067001b203f30415badf0c3f255123c"
+    "path": "research/runtime/coverage/evidence-dependencies-161c12bb163b22350d15f14960dca55d5d49d56dac9c83d16df88fe5b7be1c56.json",
+    "sha256": "161c12bb163b22350d15f14960dca55d5d49d56dac9c83d16df88fe5b7be1c56"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-04eecc74fba985b9f664a01b7de3d6fc18f0b5e0bb401ae97c2f4833325e66ee.json",
-    "sha256": "04eecc74fba985b9f664a01b7de3d6fc18f0b5e0bb401ae97c2f4833325e66ee"
+    "path": "research/runtime/coverage/source-index-d88068fe3190b83b6763461f36f225fdaf3f094e2bdd15c2dc139925ae60bff9.json",
+    "sha256": "d88068fe3190b83b6763461f36f225fdaf3f094e2bdd15c2dc139925ae60bff9"
   },
   "dispatch_tables": [
     {
@@ -486582,6 +486636,286 @@
           "equals": 445
         }
       ]
+    },
+    {
+      "id": "AIWX.isolated-candidates",
+      "record": "research/runtime/wizard-task-execution-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Compare both full execution callbacks and their exact task, actor and transport state with supplied command endpoints. Check health and cast gates, call order and descriptor words, saved orders and composed readiness.",
+      "sha256": "cd784cc20237a2f8f4e370b3eea4f1f95636e83b87669a589e1041176af3caea",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 8192
+        },
+        {
+          "pointer": "/comparison/cure_finished",
+          "equals": 2048
+        },
+        {
+          "pointer": "/comparison/sphere_finished",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/cure_casts",
+          "equals": 145
+        },
+        {
+          "pointer": "/comparison/sphere_casts",
+          "equals": 25
+        },
+        {
+          "pointer": "/comparison/orders",
+          "equals": 1049
+        },
+        {
+          "pointer": "/comparison/composed_cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/rebound",
+          "equals": 231
+        },
+        {
+          "pointer": "/comparison/erased_health",
+          "equals": 183
+        },
+        {
+          "pointer": "/comparison/native_cure",
+          "equals": 3857
+        },
+        {
+          "pointer": "/comparison/native_sphere",
+          "equals": 3857
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 478
+        },
+        {
+          "pointer": "/comparison/native_finished",
+          "equals": 2892
+        },
+        {
+          "pointer": "/comparison/native_mana",
+          "equals": 434
+        },
+        {
+          "pointer": "/comparison/native_cure_casts",
+          "equals": 135
+        },
+        {
+          "pointer": "/comparison/native_sphere_casts",
+          "equals": 23
+        },
+        {
+          "pointer": "/comparison/native_orders",
+          "equals": 987
+        },
+        {
+          "pointer": "/comparison/readiness_calls",
+          "equals": 1245
+        },
+        {
+          "pointer": "/comparison/readiness_forwarded",
+          "equals": 35
+        },
+        {
+          "pointer": "/comparison/max_cost",
+          "equals": 98
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 575
+        },
+        {
+          "pointer": "/comparison/readiness_ready",
+          "equals": 863
+        },
+        {
+          "pointer": "/comparison/production_scans",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/unavailable",
+          "equals": 284
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4466f0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x44ae70",
+          "equals": "83ec305356"
+        }
+      ]
+    },
+    {
+      "id": "AIWX.wine-release-candidates",
+      "record": "research/runtime/wizard-task-execution-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Repeat 8,192 paired calls with the packaged PE32 DLL in Wine and verify both activation and readiness shutdown counters.",
+      "sha256": "cd784cc20237a2f8f4e370b3eea4f1f95636e83b87669a589e1041176af3caea",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 8192
+        },
+        {
+          "pointer": "/wine_release/result/cure_finished",
+          "equals": 2048
+        },
+        {
+          "pointer": "/wine_release/result/sphere_finished",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/cure_casts",
+          "equals": 145
+        },
+        {
+          "pointer": "/wine_release/result/sphere_casts",
+          "equals": 25
+        },
+        {
+          "pointer": "/wine_release/result/orders",
+          "equals": 1049
+        },
+        {
+          "pointer": "/wine_release/result/composed_cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/wine_release/result/rebound",
+          "equals": 231
+        },
+        {
+          "pointer": "/wine_release/result/erased_health",
+          "equals": 183
+        },
+        {
+          "pointer": "/wine_release/result/native_cure",
+          "equals": 3857
+        },
+        {
+          "pointer": "/wine_release/result/native_sphere",
+          "equals": 3857
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 478
+        },
+        {
+          "pointer": "/wine_release/result/native_finished",
+          "equals": 2892
+        },
+        {
+          "pointer": "/wine_release/result/native_mana",
+          "equals": 434
+        },
+        {
+          "pointer": "/wine_release/result/native_cure_casts",
+          "equals": 135
+        },
+        {
+          "pointer": "/wine_release/result/native_sphere_casts",
+          "equals": 23
+        },
+        {
+          "pointer": "/wine_release/result/native_orders",
+          "equals": 987
+        },
+        {
+          "pointer": "/wine_release/result/readiness_calls",
+          "equals": 1245
+        },
+        {
+          "pointer": "/wine_release/result/readiness_forwarded",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/result/max_cost",
+          "equals": 98
+        },
+        {
+          "pointer": "/wine_release/result/inventory_scans",
+          "equals": 575
+        },
+        {
+          "pointer": "/wine_release/result/readiness_ready",
+          "equals": 863
+        },
+        {
+          "pointer": "/wine_release/result/production_scans",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/result/calculated_wait",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/result/unavailable",
+          "equals": 284
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "32dc127a28b64cf013ce5fe33170721ba9b8a2ba83eed03a494f2b8a5db65c0a"
+        }
+      ]
+    },
+    {
+      "id": "AIWX.adapter-guards",
+      "kind": "static",
+      "record": "research/runtime/wizard-task-execution-pe32-adapter-guard.json",
+      "sha256": "6b2f83038a0290f1aa6ad629a478cb4d1ba6ce445a5898065c5aefb9a4767ac9",
+      "scope": "Synthetic bridge checks require every pinned site and roll back each patch if any cache flush fails.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 475
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -517365,6 +517699,23 @@
       ],
       "evidence": [
         "AIGC.wine-release-candidates"
+      ]
+    },
+    {
+      "id": "ai.wizard-task-execution-pe32-fixture",
+      "behaviors": [
+        "AI.live-wizard-task-execution"
+      ],
+      "level": "headless",
+      "scope": "Run both original entries against the paired PE32 adapter on the pinned image and packaged Wine DLL. Compare complete packed task and actor state, arguments and order of lower calls, Cure health gates, Magic Sphere restoration, timer/rows preservation, readiness composition, and nonresident and network forwarding.",
+      "tests": [
+        "tests/hostile-wizard-task-execution-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIWX.wine-release-candidates"
       ]
     }
   ],
