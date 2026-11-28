@@ -35033,3 +35033,16 @@ The Griffin replay recorded kind 6 installations in 1 calls, kind 0
 installations in 0 calls and 55 forwards over 574 World updates. The game
 shut down normally.
 [Implementation and evidence](hostile-task-install-pe32.md)
+
+### Opt-in PE32 initial hostile-memory groups
+
+The `0x41336d` cache-miss detour inside `0x413330` filters remembered
+actors and assembles the root and ordered singleton groups in PE32.
+The existing factories own the allocations. The native stage rejoins
+the optional merge detour and engine clone path.
+
+The isolated i386 suite matched 1,024 paired misses and 1,024 cache hits.
+The Griffin replay recorded 6 native cache builds, 27 singleton wrappers,
+0 filtered observations, and 258 forwarded misses over 579 World updates.
+The game shut down normally.
+[Implementation and evidence](hostile-initial-groups-pe32.md)

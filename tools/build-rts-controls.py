@@ -48,6 +48,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/hostile_task_replacement.h','runtime/rts-controls/hostile_target_probes.h',
                 'runtime/rts-controls/hostile_task_install.h',
                 'runtime/rts-controls/hostile_preparation.h','runtime/rts-controls/hostile_memory_grouping.h',
+                'runtime/rts-controls/hostile_initial_groups.h',
                 'runtime/rts-controls/owner_task_hook.h','runtime/rts-controls/owner_task_selection.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',
                 'game/navigation/idle_yield.h','runtime/crowd-navigation/yield.h',
