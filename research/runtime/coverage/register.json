@@ -16792,7 +16792,8 @@
         "research/runtime/draw02-canvas-storage-generations.md",
         "research/runtime/native-copy-route-reachability.md",
         "research/runtime/copy-caller-provenance-20261102.md",
-        "research/runtime/cursor-copy-callers-20261102.md"
+        "research/runtime/cursor-copy-callers-20261102.md",
+        "research/runtime/keyed-word-rows.md"
       ],
       "evidence": [
         "RI.static-callers-final-20261006",
@@ -203998,6 +203999,49 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/keyed-word-rows.md"
+      ],
+      "evidence": [
+        "KEYROWS.production-20261127",
+        "KEYROWS.production-combined-20261127"
+      ],
+      "id": "NP.keyed-word-rows",
+      "implementation": [
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/surfaces.h",
+        "runtime/render/bridge.c",
+        "runtime/render/lock_surfaces.h",
+        "runtime/shadow/keyed_words.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Default SSE2 kernel for full at-least-64-word, exact source-keyed 16-bit disjoint copies in the admitted owned provider and borrowed renderer mirror. Preserve transparent destination words, original flags, copy order and scalar fallback. i386 guarded independent row controls and unprofiled original 18-creature production replay with matching keyed GPU commands. Private A/B benefit is separate from production replay. No universal game FPS, arbitrary driver equivalence or whole-frame pixel comparison. The original wrapper attribution is linked through the existing RI.copies recovery boundary.",
+      "remaining_gaps": [
+        "Normal Mini Quit, original driver equivalence, whole-scene output equality and production loop speedup remain unmeasured. The replay confirms inferred fast-path eligibility from matched production builds, active SSE2 and the known keyed operation. It has no branch-count hook."
+      ],
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/keyed-word-rows-test.c"
+      ],
+      "title": "Default SSE2 source-keyed WORD rows",
+      "validation_dependencies": [
+        "runtime/shadow/win32_min.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/build-native-draw.py",
+        "tools/build-render-bridge.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
     }
   ],
   "builds": [
@@ -204009,14 +204053,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c6782fcd02360ab9d051b364c44ab38f0a2ac6404e1bde253371af18235ee754.json",
-    "sha256": "c6782fcd02360ab9d051b364c44ab38f0a2ac6404e1bde253371af18235ee754"
+    "path": "research/runtime/coverage/evidence-dependencies-48ccb43397a8c28fcb0faaabca1ed0f9e4cca07ab45e3735d2852afdf08fdf2b.json",
+    "sha256": "48ccb43397a8c28fcb0faaabca1ed0f9e4cca07ab45e3735d2852afdf08fdf2b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-adff7f6ea235aea3e0b11231741c8e93b4d7b5ac27548bfd9fa0397616952300.json",
-    "sha256": "adff7f6ea235aea3e0b11231741c8e93b4d7b5ac27548bfd9fa0397616952300"
+    "path": "research/runtime/coverage/source-index-7c40945a0aa4960c944eee96a8138ef2b5cb35d3ff7999820b551ce21c3f4c46.json",
+    "sha256": "7c40945a0aa4960c944eee96a8138ef2b5cb35d3ff7999820b551ce21c3f4c46"
   },
   "dispatch_tables": [
     {
@@ -481031,6 +481075,80 @@
           "equals": 2
         }
       ]
+    },
+    {
+      "id": "KEYROWS.production-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/keyed-word-rows-20261127/default-feature-live.json",
+      "sha256": "68c8019c8134128f38378d24fed43750185308bff8248e6c54adba0eb273b77e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Exact default production source and PE32 build validation. Command order proves the keyed operation persists. Standalone i386 tests compare row semantics on real source and guards. Production timing and portable hardware characterization remain unmeasured.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/byte_comparison_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/default_on",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/fixture_population",
+          "equals": 18
+        }
+      ]
+    },
+    {
+      "id": "KEYROWS.production-combined-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/keyed-word-rows-20261127/default-combined-live.json",
+      "sha256": "a3cd63bb4e8799b43b7617f6122a5119ea64d0cc668c1a37c0b3112a6742ca85",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Fresh unprofiled saved-battle replay and i386 parity on the combined default build. Production draw and render DLLs match the feature proof byte-for-byte. Whole-loop timing and normal Mini Quit remain outside the scenario.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/byte_comparison_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/default_on",
+          "equals": true
+        },
+        {
+          "pointer": "/fixture_population",
+          "equals": 18
+        },
+        {
+          "pointer": "/production_dlls_byte_identical",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -511366,6 +511484,21 @@
       "evidence": [
         "FH01.capacity-approach-retry-controls-20261127",
         "FH01.capacity-approach-retry-latest-combined-20261127"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.keyed-word-rows"
+      ],
+      "evidence": [
+        "KEYROWS.production-20261127",
+        "KEYROWS.production-combined-20261127"
+      ],
+      "id": "SC.default-keyed-word-rows",
+      "level": "live_observation",
+      "scope": "Unprofiled original 18-creature route with scoped default-on renderer and DirectDraw binaries, exact-key ordered command suffix, native AI active, diagnostic window close, and independent i386 row parity.",
+      "tests": [
+        "tests/keyed-word-rows-test.c"
       ]
     }
   ],

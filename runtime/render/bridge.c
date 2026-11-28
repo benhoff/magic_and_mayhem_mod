@@ -66,6 +66,7 @@ struct GameCopyLease {u32 held,observe,deferred;};
 static struct GameCopyLease game_copy_bind_enter(void);
 static void game_copy_leave(struct GameCopyLease*);
 #include "copy_timing.h"
+#include "../shadow/keyed_words.h"
 #include "lock_lifecycle.h"
 #include "lock_flip.h"
 #include "lock_dc.h"

@@ -209,6 +209,19 @@ static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src
   if(s && !conversion && !stretch && d->bits==16){
    const u8* input=(const u8*)(s->pixels_alias?s->pixels_alias:s->pixels);
    u8* output=(u8*)(d->pixels_alias?d->pixels_alias:d->pixels);
+   /* The existing admission has excluded borrowed surfaces and conversion.
+    * A full exact-key source can skip transparent words without sampling a
+    * destination that still has resident GPU-owned pixels. */
+   if (!clips && !frozen && input != output && (flags&0x8000) &&
+       s->key_low == s->key_high && sx == 0 && sy == 0 &&
+       (u32)(right-left) == s->width && (u32)(bottom-top) == s->height &&
+       s->width >= MNM_KEYED_WORD_MIN_WIDTH &&
+       !(((u32)input|(u32)output|s->pitch|d->pitch)&1u) &&
+       mnm_keyed_word_rows_available()) {
+    mnm_keyed_word_rows((u16*)(output+(u32)top*d->pitch+(u32)left*2),d->pitch/2,
+                        (const u16*)input,s->pitch/2,s->width,s->height,(u16)s->key_low);
+    continue;
+   }
    for(i32 y=top;y<bottom;++y){
     const u16* in=(const u16*)(input+((u32)sy+(u32)(y-top))*s->pitch+(u32)sx*2);
     u16* out=(u16*)(output+(u32)y*d->pitch+(u32)left*2);

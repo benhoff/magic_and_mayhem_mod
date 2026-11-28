@@ -50,6 +50,7 @@ static u32 WIN nd_release(struct NdObject* self) {
 #include "refusal.h"
 #include "palette.h"
 #include "clipper.h"
+#include "../shadow/keyed_words.h"
 #include "surfaces.h"
 #include "history.h"
 #include "cpu_copy_boundary.h"

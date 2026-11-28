@@ -337,6 +337,15 @@ static void game_blit_apply(const struct GameBlit* p,const struct Snapshot* src,
         for(u32 y=1;y<height;++y)copy(first+y*dst->width*bytes,first,width*bytes);
         return;
     }
+    /* In-place replay retains its own snapshot and command semantics. Use
+     * the same exact-key kernel only for disjoint, complete borrowed sources. */
+    if (bytes == 2 && p->src_borrowed && p->dst_borrowed && src->data != dst->data &&
+        f[8] && f[9] <= 0xffffu && !f[2] && !f[3] &&
+        width == src->width && height == src->height && width >= MNM_KEYED_WORD_MIN_WIDTH &&
+        !(((u32)first|(u32)src->data)&1u) && mnm_keyed_word_rows_available()) {
+        mnm_keyed_word_rows((u16*)first,dst->width,(const u16*)src->data,src->width,width,height,(u16)f[9]);
+        return;
+    }
     for(u32 y=0;y<height;++y){const u8* in=src->data+((f[3]+y)*src->width+f[2])*bytes;u8* out=first+y*dst->width*bytes;
         if(!f[8]){copy(out,in,width*bytes);continue;}
         if(bytes==2){

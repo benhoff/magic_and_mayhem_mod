@@ -10,7 +10,7 @@ FLAGS = ['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding',
          '-fno-builtin', '-fno-stack-protector', '-mno-sse', '-mno-mmx',
          '-Wall', '-Wextra', '-Werror']
 IMPORTS = {
-    'kernel32': {'GetModuleHandleA': 4, 'GetEnvironmentVariableA': 12, 'GetProcessHeap': 0, 'HeapAlloc': 12, 'HeapFree': 12,
+    'kernel32': {'GetModuleHandleA': 4, 'IsProcessorFeaturePresent': 4, 'GetEnvironmentVariableA': 12, 'GetProcessHeap': 0, 'HeapAlloc': 12, 'HeapFree': 12,
                  'GetLastError': 0, 'SetLastError': 4, 'ExitProcess': 4,
                  'GetProcAddress':8,'GetCurrentProcess':0,'DuplicateHandle':28,'WaitForSingleObject':8,'ReleaseMutex':4,
                  'InitializeCriticalSection':4,'EnterCriticalSection':4,'LeaveCriticalSection':4,

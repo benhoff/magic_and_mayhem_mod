@@ -35161,3 +35161,16 @@ retry is active in automatic V4 under its recorded guards. The Swamp
 captures retain their tested source revisions and leave live retry
 delivery, arrival, and attributed damage open.
 [Combined source and bridge controls](combat-fighting-handoff-latest-merge-controls-20261127.json).
+
+
+
+### Default SSE2 source-keyed WORD copies (2026-11-27)
+
+`NP.keyed-word-rows` records a shared default-on kernel for complete
+eligible 16-bit source-keyed copies in the native provider and renderer
+CPU mirror. Hardware, layout, and copy admission guard the fast path.
+The scalar pixel oracle covers real spell-bar inputs and guarded
+synthetic rows. The production candidate exercises the retained
+18-creature No-CD route; the 0.446 ms CPU saving is from the separate
+paired benchmark build.
+[Copy contract, timing, and evidence](keyed-word-rows.md).
