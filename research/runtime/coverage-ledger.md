@@ -35456,3 +35456,35 @@ holder released its order after slot 18's relevant requests. Slot 18
 never received a fighting reservation in either run, so a live occupied
 wait and the same Attack's arrival and damage remain open.
 [Live qualification attempts](combat-reservation-wait-swamp-qualification-20261128.json).
+
+### Live release of an occupied fighting reservation
+
+The default automatic V4 adapter held slot 18 on Attack order 8 against
+slot 26 at the reserved cell `(70, 56, 5)` from World 166 through 220
+while slot 20 occupied it. The strict prefix preserves the six wait
+windows and the original mode-1 fallback at World 221. This acquisition
+ended before the original footer. Two exact retained input Worlds
+reproduced decline with the previous worker and wait with the current
+worker. The earlier original build separately installed its ordinary
+fallback at World 190 in the same Swamp layout with slot 25 blocking.
+The historical original run and the matched native worker replays have
+different evidence scopes.
+
+The private authored fixture starts the eighth Crocodile farther from
+the junction and disables the scripted one-cell target Move. A
+state-bound original Attack at the World gate and a complete 512-World
+trace reproduced six holds and the fallback after the limit at World
+222. The input driver then used the original creature-cycle key to
+verify sole selection of the occupying ally and send its ordinary Move
+after the wait. The full release trace covers the following sequence.
+
+- World 201. Slot 20 took the Move order while still occupying the fighting cell.
+- World 204. Slot 20 was absent from the Attack cohort row. V4 sent a continuation for slot 18 on the same order and the worker declined. The original search returned 1 and changed the destination to `(72, 58, 5)`.
+- World 252. Slot 20 physically cleared the fighting footprint. Slot 18 still held the original fallback destination. No resumed fighting route or attributed hit was observed.
+
+The release test fails because the adapter retires the blocking ally's
+Attack membership before its body clears. The captured World certifies
+continuation to `(70, 56, 5)` in an offline control after removing the
+blocker's occupancy. Keep the wait, release and original melee outcome
+separate when validating the handoff.
+[Live regression trace and paired worker results](combat-reservation-chain-evaluation-20261128.json).

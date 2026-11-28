@@ -203533,7 +203533,8 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "ORW01.occupied-reservation-wait-controls-20261128"
+        "ORW01.occupied-reservation-wait-controls-20261128",
+        "ORW01.swamp-occupied-wait-live-window-20261128"
       ],
       "id": "NP.combat-occupied-reservation-wait",
       "kind": "native_policy",
@@ -203544,7 +203545,7 @@
         "protocols/include/mnm/combat_route_v2.h"
       ],
       "remaining_gaps": [
-        "Original arrival and melee damage after this occupied-reservation wait require a live linked trace.",
+        "The live release trace showed the departing ally removed from the Attack cohort at World 204 while its footprint blocked the anchor through World 251. The original search changed to the enemy destination before physical clearance. Same-order arrival and attributed melee damage remain open.",
         "Only one actual sampled PEER body can certify release. Logical pins, outside actors, multiple physical blockers and later blocked waypoints remain separate."
       ],
       "scope": "At No-CD 0x51a038 automatic V4 phase-1 mode-1 occupied-reservation repair, prefer a certified free fighting cell. After a complete blocked plan, a private counterfactual can certify the installed fighting cell would regain standing, melee reach and a complete route if its sole occupying sampled same-Attack peer vacated. The adapter rechecks the exact snapshot and arguments and takes the original 0x51a571 epilogue. The shared six-wait limit, fresh reply per eligible call and order/visibility bindings apply. The original route search owns any later certified continuation or fallback.",
@@ -204970,8 +204971,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-54a9fcef8215c1832c61560321338c22d135733a8eef36f7f2394da7d566e93f.json",
-    "sha256": "54a9fcef8215c1832c61560321338c22d135733a8eef36f7f2394da7d566e93f"
+    "path": "research/runtime/coverage/evidence-dependencies-8694fbc0dd9a1d1e9d4134c8dea8aa8f6828d30f91a4b25e96cd5d6528e27a00.json",
+    "sha256": "8694fbc0dd9a1d1e9d4134c8dea8aa8f6828d30f91a4b25e96cd5d6528e27a00"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -481944,6 +481945,29 @@
         {
           "pointer": "/hostile_initial_groups/forwarded",
           "equals": 271
+        }
+      ]
+    },
+    {
+      "id": "ORW01.swamp-occupied-wait-live-window-20261128",
+      "kind": "live_observation",
+      "scope": "Live automatic V4 occupied-reservation wait and original fallback after the limit in an authored Swamp encounter. An exact retained native World pair compares worker replies. The live release, route continuation and attributed hit are assessed separately.",
+      "record": "research/runtime/combat-reservation-chain-live-window-20261128.json",
+      "sha256": "19082f78186401cded4888e6e45148c1368ca18c856fa090b3d81b515a8edfbf",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/authored_repeat/complete_original_footer",
+          "equals": true
         }
       ]
     },
