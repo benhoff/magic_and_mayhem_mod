@@ -35066,3 +35066,16 @@ The live artifacts keep the tested `32aa8bd30` source hashes. The combined
 checkout includes the separately qualified opt-in chosen-task installation
 and its changes to the input launcher and RTS bridge. The observed game
 routes and timing here apply to the captured revision.
+
+### Opt-in PE32 initial hostile-memory groups
+
+The `0x41336d` cache-miss detour inside `0x413330` filters remembered
+actors and assembles the root and ordered singleton groups in PE32.
+The existing factories own the allocations. The native stage rejoins
+the optional merge detour and engine clone path.
+
+The isolated i386 suite matched 1,024 paired misses and 1,024 cache hits.
+The Griffin replay recorded 6 native cache builds, 27 singleton wrappers,
+0 filtered observations, and 258 forwarded misses over 579 World updates.
+The game shut down normally.
+[Implementation and evidence](hostile-initial-groups-pe32.md)
