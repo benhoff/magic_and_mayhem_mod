@@ -164,3 +164,65 @@ keep one destination. Stop, retarget, target displacement, the loss of a
 valid certificate or a changed original route all forward normally. The
 adapter keeps mode 0. The original routine determines the result and owns
 movement and recovery.
+
+### Replan an occupied fighting reservation
+
+A stationary automatic V4 attacker at a phase-1 mode-1 request can seek
+another fighting cell after it has followed part of its reserved route.
+The live route must still name the reserved destination. The Attack,
+visible target pose and attacker identity must still match the reservation.
+A living attacker from the same cohort must physically overlap the reserved
+footprint. The overlap check uses the two widths, vertical extents and
+wraparound on the current map.
+
+V4 sends an occupied-repair row with the occupied cell as the excluded
+anchor. The row uses the existing V4 framing. The worker uses its existing route budget and checks standing,
+melee reach and peer reservations. The adapter resamples the World and
+cohort before it gives the original search a different destination. Each
+Attack can receive one replacement through this path. Peers see the new
+reservation once the engine's destination agrees with it.
+
+Declined, timed-out or stale replies leave the original request in charge.
+Stop or retarget invalidates the Attack binding. The original routine
+installs the route and owns movement. This case uses phase 1 and keeps the
+separate phase-2 first-leg retry window tied to the initial approach from a
+capacity wait.
+
+### Wait for an occupied fighting reservation
+
+After checking for a free approach, the worker can return the existing
+capacity-wait result for a blocked occupied repair. The installed anchor
+must be blocked by one cohort member with a sampled physical position.
+On a private copy of the World, the worker removes only that member's
+occupancy in its sampled footprint. If the original anchor then passes
+standing, melee reach and complete-route checks within the remaining
+budget, the worker returns a wait with zero goal and route length. A
+pending search, unresolved occupant, peer pin overlapping the anchor,
+or unsuccessful release probe leaves the original request in control.
+
+The adapter checks the original partly traversed route, phase, caller,
+Attack, visibility and current snapshot before taking the same ten-World
+epilogue as a reservation wait. The same six waits per Attack cover
+both cases. On a later eligible request the worker can certify an
+approach after the occupant clears. The original engine installs it.
+
+### Wait for the known blocker to finish leaving
+
+A certified occupied wait records the sole overlapping cohort member's
+slot, lifetime, Attack and body shape. A pending or accepted Move can
+start one departure window per waiting Attack. The adapter keeps
+checking the known ground footprint through that Move. It uses the
+original ten-World epilogue while the footprint still overlaps, for up
+to 64 World updates. Fine-position changes reset the 32-update stall
+limit. Order, lifetime, profile, target pose and route checks apply at
+each eligible call.
+
+After clearance, a V4 departure continuation names the same installed
+goal. It works with the caller alone after the other attackers have
+left. The worker checks current standing, melee reach, reservations and
+the complete route. The adapter rechecks the blocker and World before
+giving the original search its certified destination. When the original
+request already names that destination, the certificate completes the
+handoff without a stack write. Both paths retain the existing first-leg
+retry for an eligible original mode-0 call. A failed check leaves the
+original request in control.

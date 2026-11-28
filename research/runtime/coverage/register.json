@@ -205308,6 +205308,166 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.combat-departing-fighting-blocker",
+      "title": "Preserve a V4 Attack during a known blocker departure",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "subsystem": "combat",
+      "scope": "At No-CD 0x51a038, a live automatic V4 Attack retains the normal phase-1 epilogue after a certified occupied-reservation wait when its sole recorded blocker submits or starts Move and still physically overlaps the installed goal. The caller must keep its exact partial route, order, visible enemy pose, local phase and identity. Track the same ground body and Move for one window per Attack, with a 64-World limit and a 32-World fine-position stall limit. After fresh clearance, use a V4 caller-only continuation and the unchanged standing, melee reach and complete route checks to certify the same goal. The original engine installs the route and owns movement.",
+      "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "evidence": [
+        "ORWD01.departing-fighting-blocker-controls-20261128",
+        "ORWD01.departing-fighting-blocker-swamp-20261128",
+        "ORWD01.departing-fighting-blocker-qualified-swamp-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128",
+        "ORWI01.combat-reservation-combined-swamp-20261128"
+      ],
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "remaining_gaps": [
+        "Two same-cell arrivals and first hits qualify the authored Swamp fixture. Other combat layouts and early target displacement may prevent the occupied-wait trigger.",
+        "Movement blockers other than the recorded ground lifetime, repeated departures and later waypoint blockage remain separate."
+      ],
+      "validation_dependencies": [
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/route_application.h",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "game/combat-approach/attacker_scope.h",
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "tests/rts-controls-freestanding32.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "ORW01.occupied-reservation-wait-controls-20261128",
+        "ORW01.swamp-occupied-wait-live-window-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128"
+      ],
+      "id": "NP.combat-occupied-reservation-wait",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "remaining_gaps": [
+        "The live release trace showed the departing ally removed from the Attack cohort at World 204 while its footprint blocked the anchor through World 251. The original search changed to the enemy destination before physical clearance. Same-order arrival and attributed melee damage remain open.",
+        "Only one actual sampled PEER body can certify release. Logical pins, outside actors, multiple physical blockers and later blocked waypoints remain separate."
+      ],
+      "scope": "At No-CD 0x51a038 automatic V4 phase-1 mode-1 occupied-reservation repair, prefer a certified free fighting cell. After a complete blocked plan, a private counterfactual can certify the installed fighting cell would regain standing, melee reach and a complete route if its sole occupying sampled same-Attack peer vacated. The adapter rechecks the exact snapshot and arguments and takes the original 0x51a571 epilogue. The shared six-wait limit, fresh reply per eligible call and order/visibility bindings apply. The original route search owns any later certified continuation or fallback.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "title": "Wait for a physically occupied V4 fighting reservation",
+      "validation_dependencies": [
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "game/combat-approach/attacker_scope.h",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "tests/rts-controls-freestanding32.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "ORR01.occupied-reservation-replan-controls-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128"
+      ],
+      "id": "NP.combat-occupied-reservation-replan",
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Live installation of an alternate route after this specific occupied reservation and arrival with attributed damage remain open.",
+        "Later blocked waypoints and occupancy by actors outside the admitted cohort remain open."
+      ],
+      "scope": "At an original No-CD 0x51a038 phase-1 mode-1 search, allow one replacement on the same automatic V4 Attack after partial route progress when a living same-cohort attacker overlaps its reserved fighting cell. Reuse the repair row to exclude the occupied anchor and certify a different reachable standing position under the existing route budget and peer reservations. Recheck the exact World and cohort before argument substitution; the original search owns installation, movement and fallback.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "title": "Replan an occupied V4 fighting reservation",
+      "validation_dependencies": [
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "game/combat-approach/attacker_scope.h",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_identity.h",
+        "tests/rts-controls-freestanding32.h"
+      ]
     }
   ],
   "builds": [
@@ -205319,14 +205479,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4a97c2d5997ead9d704e07b6aa423e36446d7c6a72732c4fefae372055f005e9.json",
-    "sha256": "4a97c2d5997ead9d704e07b6aa423e36446d7c6a72732c4fefae372055f005e9"
+    "path": "research/runtime/coverage/evidence-dependencies-8d85af7dbd82a19bd3406a6f33beb4666ce931858a6e167ec1153e0bd27e00a7.json",
+    "sha256": "8d85af7dbd82a19bd3406a6f33beb4666ce931858a6e167ec1153e0bd27e00a7"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f71524cc4c880f7a1f5f5a90414cc403dc20472eb157d652648c5bc7b1575740.json",
-    "sha256": "f71524cc4c880f7a1f5f5a90414cc403dc20472eb157d652648c5bc7b1575740"
+    "path": "research/runtime/coverage/source-index-845ef9caa291f9ef42f1d95d1182650031e9f7e167a2cfd1a84cf0c0fbf5b8d8.json",
+    "sha256": "845ef9caa291f9ef42f1d95d1182650031e9f7e167a2cfd1a84cf0c0fbf5b8d8"
   },
   "dispatch_tables": [
     {
@@ -487214,6 +487374,193 @@
       "scope": "Retained original packet parity for both descriptor versions, portable CRC comparison at medium and large block boundaries, and native resident owned queue controls. Performance is same-process host thread CPU after decode.",
       "sha256": "2a0ec49b110286dff9b73e218fdcbe8b3e74538bd48af98bbc5ee8d0feeb55a0",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "ORW01.swamp-occupied-wait-live-window-20261128",
+      "kind": "live_observation",
+      "scope": "Live automatic V4 occupied-reservation wait and original fallback after the limit in an authored Swamp encounter. An exact retained native World pair compares worker replies. The live release, route continuation and attributed hit are assessed separately.",
+      "record": "research/runtime/combat-reservation-chain-live-window-20261128.json",
+      "sha256": "19082f78186401cded4888e6e45148c1368ca18c856fa090b3d81b515a8edfbf",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/authored_repeat/complete_original_footer",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "ORWD01.departing-fighting-blocker-controls-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-reservation-departure-controls-same-goal-20261128.json",
+      "sha256": "a60bf955644949f8d764902f5fd1748b15411e4f1013134505c3faa915c24392",
+      "scope": "Production i386 admission controls and native V2, V3 and V4 tests for a known moving blocker, bounded hold, same reservation recertification and refusals.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "ORWD01.departing-fighting-blocker-swamp-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-reservation-departure-swamp-witness-20261128.json",
+      "sha256": "f587ae2f8d34216ff63474f19532ff5873230dfafca5f8318007a95c5e4c9a3a",
+      "sources_pointer": "/sources",
+      "scope": "Original automatic V4 in the matched authored Swamp fixture. The first instrumented build holds through departure and the original search resumes the reserved route, then installs an alternate and hits. Follow-up captures test the accepted identical-destination handoff.",
+      "assertions": [
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/frames",
+          "equals": 512
+        },
+        {
+          "pointer": "/scope/initial_build_held_until_clear",
+          "equals": true
+        },
+        {
+          "pointer": "/scope/initial_build_hit_after_alternate_route",
+          "equals": true
+        },
+        {
+          "pointer": "/scope/final_build_completed_live_handoff",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "ORWD01.departing-fighting-blocker-qualified-swamp-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-reservation-departure-qualified-swamp-20261128.json",
+      "sha256": "7203fd7919a15069145696aaf9000a1bd4e4b335181ab0e5ef6c028ca83470b6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Two original V4 Swamp captures of a known departing blocker through same-Attack, same-cell first hit. Paired retained continuation World comparisons and exact headless controls.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/qualified_runs",
+          "equals": 2
+        },
+        {
+          "pointer": "/complete_same_cell_hits",
+          "equals": 2
+        },
+        {
+          "pointer": "/lookahead_replays",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "ORW01.occupied-reservation-wait-controls-20261128",
+      "kind": "native_integration",
+      "scope": "Production i386 admission and all three supported group worker modes. Exact retained Swamp input and authored single-body release controls in the native worker. No original execution in these controls.",
+      "record": "research/runtime/combat-reservation-wait-controls-20261128.json",
+      "sha256": "809e08ad411f722f1898c5c9ee3ffefaeb4cb5e7ed86ad4e8f0cb5cd2d8213c3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "ORR01.occupied-reservation-replan-controls-20261128",
+      "kind": "native_integration",
+      "scope": "Authored World with the production i386 combat adapter, plus the native V2, V3 and V4 worker channel controls. Checks the occupied standing footprint, scoped repair and ordinary refusal, interruption and retry limits.",
+      "record": "research/runtime/combat-reservation-replan-controls-20261128.json",
+      "sha256": "d5aea587569bf61586692b9a8f19ccb2815ce06803ae311a702de7fc41766715",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "ORWI01.combat-reservation-combined-headless-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/combat-reservation-integration-headless-20261128.json",
+      "sha256": "55dde6a5f8ff511ee6dbefbebc4ca23ee3a241be7911e5fe4a3a6a56292dab1d",
+      "scope": "Exact combined adapter, launcher and V2 through V4 worker controls. Exact retained occupied-wait World comparison.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "ORWI01.combat-reservation-combined-swamp-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-reservation-integration-swamp-20261128.json",
+      "sha256": "2f6952b240112d05c9be42a4e9157e6eb8c3f3cbded0f69b388728211ed912c4",
+      "scope": "Exact combined original Swamp run through occupied wait, clearance, original route installation and attributed first hit while the reservation remains installed.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/observation/continuous_attack_and_goal_to_first_hit",
+          "equals": true
+        },
+        {
+          "pointer": "/observation/no_enemy_tile_call_before_first_hit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -518032,6 +518379,87 @@
       "evidence": [
         "AIRT.wine-release-producers"
       ]
+    },
+    {
+      "id": "combat.v4-fighting-blocker-departure",
+      "behaviors": [
+        "NP.combat-departing-fighting-blocker"
+      ],
+      "evidence": [
+        "ORWD01.departing-fighting-blocker-controls-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "level": "headless",
+      "scope": "The calling attacker already waits on an occupied fighting reservation. Follow its sole blocker through Move, including original-pace clearance, local stall and total limits, interruption or lifetime changes, and fresh continuation when the other cohort rows are absent."
+    },
+    {
+      "id": "combat.v4-fighting-blocker-swamp",
+      "behaviors": [
+        "NP.combat-departing-fighting-blocker"
+      ],
+      "evidence": [
+        "ORWD01.departing-fighting-blocker-qualified-swamp-20261128"
+      ],
+      "level": "live_observation",
+      "scope": "Two original Swamp runs under default V4 with eight Crocodiles. A known blocking body takes an ordinary Move only after the occupied-reservation wait. Match the accepted Attack and unchanged destination through clearance, original route installation, arrival, and first attributed melee damage from the reserved cell. Replay the exact later V4 continuation inputs.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py"
+      ]
+    },
+    {
+      "id": "combat.v4-occupied-reservation-wait",
+      "behaviors": [
+        "NP.combat-occupied-reservation-wait"
+      ],
+      "level": "headless",
+      "scope": "A partly traversed V4 fighting reservation is physically blocked and no free approach is certified. Verify a bounded same-Attack wait, certified continuation in the release control, and forwarding on bad replies or stale snapshots.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "evidence": [
+        "ORW01.occupied-reservation-wait-controls-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128"
+      ]
+    },
+    {
+      "id": "combat.v4-occupied-reservation-replan",
+      "behaviors": [
+        "NP.combat-occupied-reservation-replan"
+      ],
+      "level": "headless",
+      "scope": "An allied footprint conflicts with a standing position on an already started route. Verify replacement arguments, old-anchor exclusion, pending reservation, one replacement and refusal cases.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "evidence": [
+        "ORR01.occupied-reservation-replan-controls-20261128",
+        "ORWI01.combat-reservation-combined-headless-20261128"
+      ]
+    },
+    {
+      "id": "combat.v4-fighting-blocker-combined-first-hit",
+      "behaviors": [
+        "NP.combat-departing-fighting-blocker"
+      ],
+      "evidence": [
+        "ORWI01.combat-reservation-combined-swamp-20261128"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py"
+      ],
+      "scope": "Default V4 in the combined No-CD eight-Crocodile Swamp fixture. After an acknowledged reservation wait and original blocker Move, confirm uninterrupted Attack and the same reserved destination through certified clearance, original route installation and the first attributed melee hit. Original melee reach may end travel short of the reserved cell."
     }
   ],
   "schema": 1,

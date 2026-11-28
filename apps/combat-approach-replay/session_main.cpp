@@ -76,6 +76,54 @@ bool overlaps(cp::Cell cell, cp::Footprint shape, const ReservedFootprint& pin, 
     return axis(cell.x, pin.cell.x, dims.x) && axis(cell.y, pin.cell.y, dims.y);
 }
 
+// Probe one installed fighting cell with its sole occupying cohort body
+// removed from a private snapshot. The result can authorize waiting only.
+bool occupied_goal_can_open(unsigned* words, const MnmCombatGroupLayout& layout,
+                            const mnm::reconstruction::RouteWorldSnapshot& primary,
+                            const legacy::TargetSample& target, const cp::Attacker& actor,
+                            cp::Cell goal, cp::Cell dims, unsigned budget) {
+    const auto visit = [&](auto& world, cp::Cell position, cp::Footprint shape, auto check) {
+        for (unsigned z = 0; z < shape.height; ++z)
+            for (unsigned y = 0; y < shape.width; ++y)
+                for (unsigned x = 0; x < shape.width; ++x) {
+                    const auto index = world.layers[position.z+z] +
+                        world.rows[(position.y+y)%dims.y] + (position.x+x)%dims.x;
+                    check(world.cells[index]);
+                }
+    };
+    unsigned blocker = 0xffff;
+    bool multiple = false;
+    visit(primary, goal, actor.footprint, [&](const auto& cell) {
+        const unsigned slot = cell.occupant_04;
+        if (!(cell.flags_0a & 3) || slot == 0xffff || slot == actor.identity.slot) return;
+        if (blocker != 0xffff && blocker != slot) multiple = true;
+        blocker = slot;
+    });
+    if (multiple || blocker == 0xffff) return false;
+    const auto* slots = words + MNM_CR_GROUP_SLOTS;
+    const auto* end = slots + words[MNM_CR_GROUP_COUNT];
+    const auto* member = std::find(slots, end, blocker);
+    if (member == end) return false;
+    const auto* row = words + layout.rows + (member-slots)*MNM_CR_GROUP_ROW_WORDS;
+    // A PEER row carries an actual validated body position. Logical pins
+    // do not carry a snapshot of the peer's current footprint.
+    if (row[MNM_CR_GROUP_KIND] != MNM_CR_GROUP_PEER) return false;
+    const cp::Cell peer{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
+    const cp::Footprint body{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
+    if (!overlaps(goal, actor.footprint, {peer, body}, dims)) return false;
+    auto vacated = primary;
+    visit(vacated, peer, body, [&](auto& cell) {
+        if (cell.occupant_04 == blocker) cell.occupant_04 = 0xffff;
+    });
+    const legacy::Provider provider(std::move(vacated), actor, target, false, MNM_COMBAT_ORDINARY_GROUND_MELEE);
+    const auto services = provider.services();
+    if (!services.standing(actor, target.target, goal) || !services.attackReach(actor, target.target, goal))
+        return false;
+    const auto route = services.approach(actor, target.target, goal, budget);
+    words[MNM_CR_WORK] += route.work;
+    return route.verdict == ca::Verdict::reachable;
+}
+
 // Chebyshev separation of occupied XY cells on the wrapped map. Adjacent
 // footprints have distance one, even for a broad attacker or target.
 int footprint_distance(cp::Cell position, cp::Footprint shape, const cp::Target& target, cp::Cell dims) {
@@ -127,6 +175,17 @@ void offer_waiting_step(unsigned* words, const cp::Attacker& actor, const cp::Ta
     }
 }
 
+bool installed_partial_route(const mnm::reconstruction::RouteWorldSnapshot& primary, cp::Cell cell) {
+    const unsigned cursor = load<unsigned>(&primary.object, 0x977);
+    const unsigned steps = load<unsigned>(&primary.object, 0x97b);
+    const cp::Cell destination{load<int>(&primary.object, 0x96b),
+                              load<int>(&primary.object, 0x96f),
+                              load<int>(&primary.object, 0x973)};
+    return cursor && cursor < steps && steps <= 16 && destination == cell &&
+        load<unsigned>(&primary.object, 0x688) == 1 && load<unsigned>(&primary.object, 0x694) == 1 &&
+        !load<unsigned>(&primary.object, 0x618) && load<unsigned>(&primary.object, 0x5fc) == 15;
+}
+
 void continue_approach(unsigned* words, const mnm::reconstruction::RouteWorldSnapshot& primary,
                        const legacy::TargetSample& target, const ReservedFootprint& resume,
                        const std::vector<ReservedFootprint>& pins, cp::Cell dims,
@@ -168,6 +227,8 @@ void group_plan(unsigned* words, unsigned sequence,
         ? MNM_COMBAT_ORDINARY_GROUND_MELEE : MNM_COMBAT_CROCODILES;
     unsigned other_peers = 0;
     bool allow_waiting_step = false;
+    bool occupied_repair = false;
+    bool departure_continue = false;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
         const auto* row = words + layout.rows + i*MNM_CR_GROUP_ROW_WORDS;
@@ -186,9 +247,13 @@ void group_plan(unsigned* words, unsigned sequence,
         const cp::Cell cell{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
         const cp::Footprint shape{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
         const bool stage_pin = kind == MNM_CR_GROUP_STAGE_PIN;
-        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE || stage_pin) {
+        const bool departed = kind == MNM_CR_GROUP_DEPARTURE_CONTINUE;
+        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE || stage_pin || departed) {
             if (row[MNM_CR_GROUP_TOKEN] || (stage_pin && layout.capacity != MNM_CR_MAX_LARGE_GROUP)) return;
-            if (kind == MNM_CR_GROUP_CONTINUE) {
+            if (kind == MNM_CR_GROUP_CONTINUE || departed) {
+                if (departed && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || !installed_partial_route(primary, cell)))
+                    return;
+                departure_continue = departed;
                 if (slot != words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_GENERATION] != words[MNM_CR_ACTOR_GENERATION] ||
                     row[MNM_CR_GROUP_ORDER] != words[MNM_CR_ORDER]) return;
                 resume = ReservedFootprint{cell, shape};
@@ -198,7 +263,8 @@ void group_plan(unsigned* words, unsigned sequence,
             }
             continue;
         }
-        const bool repair = kind == MNM_CR_GROUP_REPAIR;
+        const bool occupied = kind == MNM_CR_GROUP_OCCUPIED_REPAIR;
+        const bool repair = occupied || kind == MNM_CR_GROUP_REPAIR;
         const bool waiting = kind == MNM_CR_GROUP_WAITING;
         if ((kind != MNM_CR_GROUP_PEER && !repair && !waiting) || !row[MNM_CR_GROUP_TOKEN] ||
             ((repair || waiting) && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || slot != words[MNM_CR_ACTOR])))
@@ -231,6 +297,12 @@ void group_plan(unsigned* words, unsigned sequence,
              world.scalar_type != primary.scalar_type || world.generator_type != primary.generator_type))
             return;
         if (repair) failed_goal = cell;
+        if (occupied) {
+            // The special row must name the actor's installed partial route
+            // in the primary captured World as well as in the live adapter.
+            if (!installed_partial_route(primary, cell) || actor.position == cell) return;
+            occupied_repair = true;
+        }
         if (waiting) allow_waiting_step = true;
         actors.push_back(actor);
         providers.emplace_back(std::move(world), actor, target, false, attackerScope);
@@ -239,7 +311,7 @@ void group_plan(unsigned* words, unsigned sequence,
     auto reservations = pins;
     reservations.insert(reservations.end(), stage_pins.begin(), stage_pins.end());
     if (resume) {
-        if (!actors.empty() || !reservations.empty() || other_peers)
+        if (departure_continue || !actors.empty() || !reservations.empty() || other_peers)
             continue_approach(words, primary, target, *resume, reservations, dims, attackerScope);
         return;
     }
@@ -297,8 +369,17 @@ void group_plan(unsigned* words, unsigned sequence,
     const auto& intent = result.intents[current];
     publish(words, intent, providers[current], *selected, result.routeWork);
     if (layout.capacity != MNM_CR_MAX_LARGE_GROUP || intent.phase != ca::Phase::blocked ||
-        pins.empty() || !remaining[current] || result.providerCalls == request.positions.providerBudget)
+        !remaining[current] || result.providerCalls == request.positions.providerBudget)
         return;
+    if (occupied_repair && request.positions.providerBudget-result.providerCalls >= 4 &&
+        !reserved(reservations, *selected, *failed_goal) &&
+        occupied_goal_can_open(words, layout, primary, target, *selected, *failed_goal, dims, remaining[current])) {
+        words[MNM_CR_RESULT] = MNM_CR_WAIT_SPACE;
+        return;
+    }
+    // The physical release probe uses a separate snapshot and may spend
+    // route work. Its reply cannot be combined with a reservation probe.
+    if (occupied_repair || pins.empty()) return;
 
     // Check only accepted peer reservations. Provisional assignments, pending
     // searches and terrain refusals cannot authorize waiting. Reuse the same

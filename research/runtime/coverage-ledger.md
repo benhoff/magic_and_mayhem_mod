@@ -35490,3 +35490,208 @@ operations and descriptors across three retained Worlds. The 18-creature
 diagnostic replay measured 1.21 to 0.96 ms mean host handoff CPU. The
 existing behavior and integration statuses retain their scope.
 [Controls and live timing](world-ack-validation.md#arm64-sprite-payload-crc).
+
+
+
+### Replan an occupied V4 fighting reservation
+
+The retained Swamp World 190 trace shows allied slot 25 overlapping slot
+18's allocated fighting footprint while the visible target stayed still.
+The observed next waypoint was clear. The retrieved continuation reply
+declined with no counted route work. The exact worker rejection check is
+open because its full World payload was outside the capture window. In
+the separate World 222–228 case an ally overlapped the next waypoint
+and the original engine took its phase-two fallback.
+
+`NP.combat-occupied-reservation-replan` covers the first case. At an
+eligible stationary phase-1 call during a partly traversed route, the
+automatic V4 adapter checks whether a live attacker from the same
+cohort overlaps the reserved cell. It uses the existing repair request
+to exclude that anchor and consider other reachable fighting cells
+under the same Attack. This branch supplies at most one replacement
+destination to the original search per Attack. A replacement becomes
+a peer reservation when its destination matches the original actor state.
+
+[Adapter, worker and launch controls](combat-reservation-replan-controls-20261128.json).
+
+The i386 adapter passed 165 checks, including accepting a different certified
+fighting cell and handling changes to orders or occupancy while planning.
+The V2, V3 and V4 worker controls and 25 launch checks passed. The live Swamp
+replay reproduced the overlap at game tick 190. Automatic V4 sent a repair
+for slot 18's same Attack excluding `(70, 56, 5)`. The worker acknowledged
+it with decline and zero counted route work. The original search installed
+its fallback to `(72, 58, 5)`. This confirms live dispatch and fallback.
+Live replacement installation and improved movement remain open.
+[Swamp replay](combat-reservation-replan-swamp-live-witness-20261128.json).
+
+Replaying the retained request with the exact worker reproduced the decline.
+A diagnostic build found that all 11 alternate same-layer perimeter cells
+failed the standing check before melee reach or route search. This result
+applies to the captured World and the cells the worker considered.
+[Worker replay](combat-reservation-replan-swamp-worker-diagnosis-20261128.json).
+
+### Wait for a physically occupied fighting reservation
+
+At Swamp tick 190, all 11 alternate cells on the enemy's layer had
+blocking occupants. Two also failed movement or terrain checks. Of the
+24 cells on the immediately adjacent layers, none passed standing.
+Clearing slot 25 in a private copy admitted the original reservation
+`(70, 56, 5)` and the adjacent alternative `(70, 57, 5)` through the
+unchanged standing, melee reach and complete-route checks. The retained
+World supplies the diagnosis and the counterfactual test input.
+
+`NP.combat-occupied-reservation-wait` uses the occupied-repair row to
+separate this case from a previously failed destination. If no free
+approach is certified, the worker tests whether the installed reservation
+would be usable after a single sampled cohort body left. The test uses
+remaining route work and cannot install a route. A fresh successful
+wait reply permits the original ten-World epilogue after live snapshot
+revalidation. Each wait counts toward the existing six-wait limit.
+The next eligible call can certify a free approach on the same Attack.
+[Focused controls](combat-reservation-wait-controls-20261128.json).
+
+The exact retained request returned a wait with five route expansions
+and no movement goal. The release control certified continuation to the
+original cell. The i386 fixture passed 184 checks covering bounded wait,
+fallthrough, order and snapshot guards, and same-order continuation. The
+V2, V3 and V4 worker controls and 25 launch tests passed.
+
+Two default-mode original Swamp runs captured 512 Worlds each. In the
+first, slot 20 took the earlier opening. In the timed replay, the first
+holder released its order after slot 18's relevant requests. Slot 18
+never received a fighting reservation in either run, so a live occupied
+wait and the same Attack's arrival and damage remain open.
+[Live qualification attempts](combat-reservation-wait-swamp-qualification-20261128.json).
+
+### Live release of an occupied fighting reservation
+
+The default automatic V4 adapter held slot 18 on Attack order 8 against
+slot 26 at the reserved cell `(70, 56, 5)` from World 166 through 220
+while slot 20 occupied it. The strict prefix preserves the six wait
+windows and the original mode-1 fallback at World 221. This acquisition
+ended before the original footer. Two exact retained input Worlds
+reproduced decline with the previous worker and wait with the current
+worker. The earlier original build separately installed its ordinary
+fallback at World 190 in the same Swamp layout with slot 25 blocking.
+The historical original run and the matched native worker replays have
+different evidence scopes.
+
+The private authored fixture starts the eighth Crocodile farther from
+the junction and disables the scripted one-cell target Move. A
+state-bound original Attack at the World gate and a complete 512-World
+trace reproduced six holds and the fallback after the limit at World
+222. The input driver then used the original creature-cycle key to
+verify sole selection of the occupying ally and send its ordinary Move
+after the wait. The full release trace covers the following sequence.
+
+- World 201. Slot 20 took the Move order while still occupying the fighting cell.
+- World 204. Slot 20 was absent from the Attack cohort row. V4 sent a continuation for slot 18 on the same order and the worker declined. The original search returned 1 and changed the destination to `(72, 58, 5)`.
+- World 252. Slot 20 physically cleared the fighting footprint. Slot 18 still held the original fallback destination. No resumed fighting route or attributed hit was observed.
+
+The release test fails because the adapter retires the blocking ally's
+Attack membership before its body clears. The captured World certifies
+continuation to `(70, 56, 5)` in an offline control after removing the
+blocker's occupancy. Keep the wait, release and original melee outcome
+separate when validating the handoff.
+[Live regression trace and paired worker results](combat-reservation-chain-evaluation-20261128.json).
+
+### Wait through a known fighting blocker's departure
+
+`NP.combat-departing-fighting-blocker` preserves the physical body
+binding from a certified occupied-reservation wait through the original
+Move order. The caller retains its exact installed partial route and
+visible target. Departure uses the bounded original epilogue for up to
+64 World updates, with a 32-update limit without fine-position change.
+Once the known footprint clears, the V4 worker must certify the same
+destination against the current World, even when the caller is the only
+remaining attacker. The original route search installs that destination.
+
+The i386 test reproduces slow initial movement and clearance over 54
+updates, pending Move followed by commit, expiry, stall, changed orders,
+reused lifetime, moved target and a changed blocker during worker
+planning. All 256 adapter checks and 25 launch tests passed. The V4
+worker recertified the caller with no remaining peer rows and declined a
+stale route or occupied anchor. V2 and V3 declined the V4 row.
+[Focused controls](combat-reservation-departure-controls-same-goal-20261128.json).
+
+The first 512-World Swamp capture used the same authored layout and
+ordinary inputs as the regression. Slot 20 accepted Move at World
+203. Slot 18 held Attack order 8 and destination `(70, 56, 5)` through
+World 246. The blocker cleared at World 247. At World 251 the V4
+worker certified the held cell and the original search returned 1.
+The original search had already asked for that cell. The first build
+therefore reinstalled the route while rejecting the redundant rewrite.
+At World 271 the next continuation declined and the original search
+installed `(71, 56, 5)`. The attacker arrived there at World 327 and
+landed its first attributed hit after World 342. It did not arrive at
+the original reservation or route to the enemy's tile in that trace.
+
+The final adapter accepts a matching certificate without changing the
+original arguments. The i386 control covers that handoff. Two complete
+original repeats with the final build observed the blocking ally but
+did not produce the occupied-wait reply that gates its Move, so they
+did not exercise the corrected handoff. Uninterrupted arrival at the
+original reservation remains open.
+[Swamp captures and scope](combat-reservation-departure-swamp-witness-20261128.json).
+
+### Qualified Swamp fighting reservation through first hit
+
+Two complete original No-CD traces with default V4 qualify the same
+authored eight-Crocodile layout at `e7b0f02d0`. The player Attack targets
+slot 26. Slot 18 claims `(70, 56, 5)` on order 8. The input driver selects
+slot 20 and sends its ordinary Move only after the worker acknowledges
+a wait for the occupied reservation.
+
+| Replay | Ally takes Move | Footprint clears | Original route resumes | Slot 18 reaches the reserved cell | First attributed hit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Matched geometry | 204 | 248 | 252 | 310 | After World 341 |
+| Matched geometry repeat | 199 | 250 | 258 | 393 | After World 412 |
+
+The caller retains the same Attack and reserved destination through
+the first damage event in both traces. The worker certified the same
+cell even when the original search already named it. The adapter
+acknowledged that handoff, and the original search returned 1. Eight
+retained continuation Worlds reproduced their exact V4 replies. In
+the repeat, two later original requests aimed at the enemy's tile.
+The certified reply redirected each original call to `(70, 56, 5)`.
+The first hit caused 3 damage in the first run and 11 in the repeat.
+
+The wider spacing variation moved slot 21 from `(75, 57, 5)` to
+`(76, 63, 5)`. V4 then offered slot 20 a different approach, and the
+driver observed no qualifying occupation of the caller's installed
+reservation. The two earlier missed replays also show a one-cell
+target displacement after damage and before the occupied-wait check.
+These results qualify one layout and the observed wait trigger. The
+historical decline at World 271 still lacks its complete worker input.
+
+The report retains the exact authored files, bounded acquisition and
+input drivers, original command and damage traces, worker World
+payloads and replay probes. The 256 adapter checks, 25 launch tests and
+V2, V3 and V4 worker controls also passed at the same source.
+[Qualified captures and reproducible inputs](combat-reservation-departure-qualified-swamp-20261128.json).
+
+### Combined V4 reservation through first hit
+
+The observations below used the earlier combined base `df68d38b5`.
+Master then incorporated the ARM64 World handoff change. The combat
+behavior sources and headless control dependencies are identical.
+The final pinned merge receives its own original replay.
+
+The combined combat and PE32 candidate passed 256 adapter checks,
+33 campaign launcher tests and V2–V4 worker controls. The exact
+combined-source Swamp run kept slot 18 on Attack order 8 as slot 20
+left. The footprint cleared at World 249, and the original search
+installed the certified reservation `(70, 56, 5)` in the same World.
+Slot 18 kept that destination and landed its first hit after World
+421 from `(69, 56, 5)`. The accepted original routes through that hit
+all named `(70, 56, 5)`. Seven captured wait and continuation requests
+reproduced their exact worker replies.
+
+The two original feature-branch runs reached and hit from the reserved
+cell. The combined runs also exposed two boundaries. Target displacement
+during departure ended the first wait, and a later crowded approach in
+the third run fell back before the first hit. The combined first-hit
+scenario records the preserved Attack and destination through damage
+from an adjacent cell. Each capture retains its original inputs and
+route results.
+[Combined replay and source provenance](combat-reservation-integration-swamp-20261128.json).
