@@ -106,3 +106,25 @@ matching baselines privately during full writable locks and publishes only the
 changed storage-pixel envelope after a successful Unlock. Unchanged unlocks retain
 PRESENT and ownership/counter handling. The bounded policy and partial regions
 above remain unchanged; historical evidence retains its original source hashes.
+
+## Packed RGB565 scan on SSE2
+
+The resident Unlock planner scans clean stretches in 32-pixel blocks when the
+lease supplies a packed mask and Windows reports SSE2 support. It checks the
+edge pixel first for dense rows. The comparison covers the exact snapshot bytes
+and in-range pending flags, including writes that store the same value. The
+planner uses the existing rectangle order, cost test, and MASKED_UPDATE layout.
+
+The isolated i386 FEX comparison matched rectangle counts and coordinates
+across 1,540 cases. Median button-sized scan CPU fell from 0.235 to 0.163 ms.
+The larger sparse input fell from 0.196 to 0.142 ms. In a separate replay, the
+current and parent resident Unlock emitters produced byte-identical masked
+updates on eight captured No-CD minimap and scene-cleanup snapshots. The test
+also checked every emitted flag against the snapshot pair and the pending
+mask.
+[Validation and reproduction inputs](shared-unlock-sse2-validation-20261128.json)
+
+The candidate DLL loaded in the original saved battle. The host verified
+all 52 World returns and imported all 52 before the storage guard ended the
+run during warmup. Live frame time remains unmeasured.
+[Saved-battle smoke](shared-unlock-sse2-live-smoke-20261128.json)

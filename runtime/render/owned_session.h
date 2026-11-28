@@ -653,12 +653,28 @@ static int session_unlock_region(struct SessionSurface* s,const struct Snapshot*
     return ok;
 }
 
+API i32 WIN IsProcessorFeaturePresent(u32);
+static int game_dirty_sse2_available(void){
+    static u32 availability;
+    u32 state=__atomic_load_n(&availability,__ATOMIC_ACQUIRE);
+    if(!state){
+        const u32 error=GetLastError();
+        /* PF_XMMI64_INSTRUCTIONS_AVAILABLE includes OS support for SSE2. */
+        state=IsProcessorFeaturePresent(10)?2:1;
+        __atomic_store_n(&availability,state,__ATOMIC_RELEASE);
+        SetLastError(error);
+    }
+    return state==2;
+}
+
 static int session_resident_unlock(struct SessionSurface* surface,const struct Snapshot* before,const struct Snapshot* after,struct CommandDirtyMask dirty){
     if(!before->data || before->width!=after->width || before->height!=after->height ||
        before->length!=after->length || before->bits!=16 || after->bits!=16){game_session_gap(4);return 0;}
     u32 regions[COMMAND_DIRTY_REGIONS][4];
     game_copy_stage(40);
-    u32 count=command_dirty_regions_layout(before->data,after->data,after->width,after->height,2,dirty,regions);
+    u32 count=dirty.packed && game_dirty_sse2_available()
+        ?command_dirty_regions_packed_sse2(before->data,after->data,after->width,after->height,dirty.data,regions)
+        :command_dirty_regions_layout(before->data,after->data,after->width,after->height,2,dirty,regions);
     game_copy_stage(41);
     for(u32 i=0;i<count;++i){u32 width=regions[i][2]-regions[i][0],height=regions[i][3]-regions[i][1];
         /* Bound record/scratch bytes even for a dense full-canvas UI write. */
