@@ -57,6 +57,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/spell_readiness.h',
                 'runtime/rts-controls/kind13_candidate.h',
                 'runtime/rts-controls/source_queue.h',
+                'runtime/rts-controls/general_queue_evaluator.h',
                 'runtime/rts-controls/friendly_source_commit.h',
                 'runtime/rts-controls/friendly_source_formation.h',
                 'runtime/rts-controls/friendly_source_proposals.h',

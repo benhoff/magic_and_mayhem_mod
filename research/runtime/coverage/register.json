@@ -92,7 +92,8 @@
         "AIOS.griffin-owner-scheduler",
         "AIOS.isolated-owner-scheduler",
         "AITR.griffin-target-refresh",
-        "AITR.combined-griffin-target-refresh"
+        "AITR.combined-griffin-target-refresh",
+        "AIGQ.isolated-owner-scheduler-regression"
       ],
       "id": "AI.live-owner-scheduler",
       "kind": "native_policy",
@@ -204974,6 +204975,53 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-general-queue-evaluator",
+      "title": "Guarded PE32 general-queue evaluator",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x421f70 resident count-mode evaluator. Preserve traversal mode and cursor draining, first-owner lookup and the idle wizard test, kind 5 or 12 followed by eligible kind 14, evaluator slot selection, preparation and count-budget resume. Save, refresh and install the first successful candidate in stock order, and enter original 0x4222c1 for the specialized deque and pending-root cleanup with its kind 14 exception. Timed and nonresident calls use the original entry.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/general-queue-evaluator-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/general_queue_evaluator.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-general-queue-evaluator-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIGQ.isolated-evaluator",
+        "AIGQ.wine-release-evaluator"
+      ],
+      "remaining_gaps": [
+        "Isolated fixtures supply evaluator methods and snapshot-refresh and task-install endpoints. Campaign execution and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -204985,14 +205033,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8b9a532b01a2e16c64a02cc34addaf0ace9da1e81ea198230c569ec52d324721.json",
-    "sha256": "8b9a532b01a2e16c64a02cc34addaf0ace9da1e81ea198230c569ec52d324721"
+    "path": "research/runtime/coverage/evidence-dependencies-ddc165dd430a6803b078d1ae072d2bd9144d2cfea405b3c3094be84bdab92443.json",
+    "sha256": "ddc165dd430a6803b078d1ae072d2bd9144d2cfea405b3c3094be84bdab92443"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-acd0633d2a1ca56554f1af972af3400eef1d28936275401117023eaeb1ae82ea.json",
-    "sha256": "acd0633d2a1ca56554f1af972af3400eef1d28936275401117023eaeb1ae82ea"
+    "path": "research/runtime/coverage/source-index-1201c37f49235c1b685d519c94d0839705724c79e8dcf56a4c36ed41a7b09736.json",
+    "sha256": "1201c37f49235c1b685d519c94d0839705724c79e8dcf56a4c36ed41a7b09736"
   },
   "dispatch_tables": [
     {
@@ -485277,6 +485325,213 @@
           "equals": "20f579bd062d807665f21b3196648b32a1e165082ad158726ca4cab5a8b8a29b"
         }
       ]
+    },
+    {
+      "id": "AIGQ.isolated-evaluator",
+      "record": "research/runtime/general-queue-evaluator-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Compare original 0x421f70 with native count-mode routing in 136 paired cases across 152 calls. Real traversal, owner readiness, discard, and specialized queue cleanup. Supplied evaluator, snapshot-refresh and install endpoints.",
+      "sha256": "1b73ac8001fe9197bbfba220c78096ef8022654dc86edb040dc23c556b53b49b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 136
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 152
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 80
+        },
+        {
+          "pointer": "/comparison/retained_specialized",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 136
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/kind5_prepared",
+          "equals": 80
+        },
+        {
+          "pointer": "/comparison/kind12_prepared",
+          "equals": 8
+        },
+        {
+          "pointer": "/comparison/kind14_prepared",
+          "equals": 24
+        },
+        {
+          "pointer": "/comparison/yielded",
+          "equals": 16
+        },
+        {
+          "pointer": "/comparison/installed",
+          "equals": 72
+        }
+      ]
+    },
+    {
+      "id": "AIGQ.wine-release-evaluator",
+      "record": "research/runtime/general-queue-evaluator-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Load the exact packaged PE32 DLL in Wine. Repeat all paired scenarios and verify installation, score and source cursors, both resume stages, specialized deque and pending-root effects, timed and nonresident fallbacks, and observation counters.",
+      "sha256": "1b73ac8001fe9197bbfba220c78096ef8022654dc86edb040dc23c556b53b49b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 136
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 152
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 80
+        },
+        {
+          "pointer": "/wine_release/result/retained_specialized",
+          "equals": 16
+        },
+        {
+          "pointer": "/wine_release/result/applied",
+          "equals": 136
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 16
+        },
+        {
+          "pointer": "/wine_release/result/kind5_prepared",
+          "equals": 80
+        },
+        {
+          "pointer": "/wine_release/result/kind12_prepared",
+          "equals": 8
+        },
+        {
+          "pointer": "/wine_release/result/kind14_prepared",
+          "equals": 24
+        },
+        {
+          "pointer": "/wine_release/result/yielded",
+          "equals": 16
+        },
+        {
+          "pointer": "/wine_release/result/installed",
+          "equals": 72
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "2534a2ca05643cf878261b4704c7f39cc636b2c36b0e7cc31a9d5828a1200f1a"
+        }
+      ]
+    },
+    {
+      "id": "AIGQ.isolated-owner-scheduler-regression",
+      "record": "research/runtime/general-queue-evaluator-pe32-owner-scheduler-regression.json",
+      "kind": "isolated_original",
+      "scope": "Repeat the accepted owner scheduling control after wiring the general-queue evaluator entry. This control supplies the planning callbacks and independently checks both families, queues, budgets and transitions.",
+      "sha256": "87cfa0ccdc264e9a28f8aa961aa0fa84fd219608adadbb862f7067a70c129cd9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/episodes",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 4608
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 3696
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 528
+        },
+        {
+          "pointer": "/comparison/plans",
+          "equals": 6986
+        },
+        {
+          "pointer": "/comparison/resumes",
+          "equals": 1574
+        },
+        {
+          "pointer": "/comparison/executed",
+          "equals": 329
+        },
+        {
+          "pointer": "/comparison/skipped",
+          "equals": 2376
+        },
+        {
+          "pointer": "/comparison/refills",
+          "equals": 3428
+        },
+        {
+          "pointer": "/comparison/retirements",
+          "equals": 3033
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -515990,6 +516245,23 @@
       ],
       "evidence": [
         "AIFP.wine-release-generation"
+      ]
+    },
+    {
+      "id": "ai.general-queue-evaluator-pe32-fixture",
+      "behaviors": [
+        "AI.live-general-queue-evaluator"
+      ],
+      "level": "headless",
+      "scope": "Compare original 0x421f70 with the shipped PE32 entry in Wine, retaining original traversal, owner and readiness checks, discard and queue cleanup. Exercise both resume phases, the kind 14 cleanup exception, guarded fallbacks, and supplied evaluator/installation endpoints.",
+      "tests": [
+        "tests/hostile-general-queue-evaluator-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIGQ.wine-release-evaluator"
       ]
     }
   ],

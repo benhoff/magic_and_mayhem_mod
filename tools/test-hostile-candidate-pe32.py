@@ -21,6 +21,13 @@ SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-main
 WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
 WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
 WINE_FIXTURES = {
+    'general-queue-evaluator': (
+        'ai.general-queue-evaluator-pe32-fixture',
+        ('cases', 'slices', 'completed', 'retained_specialized'),
+        (('MNM_GENERAL_QUEUE_EVALUATOR', 'general-queue-evaluator.bin', b'MNMGQE01',
+          ('applied', 'forwarded', 'kind5_prepared', 'kind12_prepared', 'kind14_prepared',
+           'yielded', 'installed')),),
+    ),
     'friendly-source-proposals': (
         'ai.friendly-source-proposals-pe32-fixture',
         ('cases', 'slices', 'composed_cases', 'committed_splits', 'committed_merges', 'allocation_refusals'),
@@ -69,6 +76,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'general-queue-evaluator': (
+        'AI.live-general-queue-evaluator',
+        'Isolated i386 0x421f70 routing, budget continuation and first-candidate installation with original queue cleanup',
+    ),
     'friendly-source-proposals': (
         'AI.live-friendly-source-proposals',
         'Original 0x423590 split and merge generation, temporary tree assembly and count-mode continuation',
@@ -252,8 +263,10 @@ def main():
                         help='Compare leaf and group formation with original and native queue admission')
     choice.add_argument('--friendly-source-proposals', action='store_true',
                         help='Compare proposal generation and optional native selector composition')
+    choice.add_argument('--general-queue-evaluator', action='store_true',
+                        help='Compare the general queue evaluator and its original queue cleanup')
     args = parser.parse_args()
-    stage = next((name for name in ('friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
