@@ -84,15 +84,9 @@ static void formation_append(u8* vector, u8* node) {
     ((FormationAppend)0x42a340)(vector, get(vector + SOURCE_VECTOR_END), 1, &node);
 }
 
-static u8* formation_create(u8* brain, u8* actor, u8 hint) {
-    u8* node = ((void* (*)(u32))0x597850)(TASK_SOURCE_BYTES);
-    if (!node) {
-        ++friendly_formation_counts[FORMATION_OOM];
-        return 0;
-    }
-    const u32 family = get(brain);
+static void formation_initialize_node(u8* node, u32 family, int direct, u8* actor, u8 hint) {
     put(node, family);
-    node[4] = !family;
+    node[4] = direct;
     put(node + SOURCE_RECIPIENT, 0);
     put(node + 0xd, 0);
     put(node + 0x11, 0);
@@ -111,6 +105,16 @@ static u8* formation_create(u8* brain, u8* actor, u8 hint) {
         put(node + 9, ~0u);
         put(node + TASK_SOURCE_MODE, 3);
     }
+}
+
+static u8* formation_create(u8* brain, u8* actor, u8 hint) {
+    u8* node = ((void* (*)(u32))0x597850)(TASK_SOURCE_BYTES);
+    if (!node) {
+        ++friendly_formation_counts[FORMATION_OOM];
+        return 0;
+    }
+    const u32 family = get(brain);
+    formation_initialize_node(node, family, !family, actor, hint);
     formation_append(brain + SOURCE_LIST, node);
     return node;
 }

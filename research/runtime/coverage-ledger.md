@@ -35396,3 +35396,13 @@ cursors when child storage grows. Isolated i386 and packaged Wine comparisons
 each matched 1,024 paired calls. Campaign execution and performance remain
 unverified.
 [Implementation and validation](friendly-source-formation-pe32.md)
+
+### Opt-in PE32 friendly split and merge proposal generation
+
+The native `0x423590` detours build the distinct-distance merge shortlist, rank
+the first split partition by adjusted speed, and build both types of temporary
+source. The original planner coordinates stage entry, evaluation, winner
+selection, and cleanup. Isolated and packaged Wine fixtures each matched 1,338
+paired slices, with the native selector enabled in half the cases. Campaign
+execution and performance remain unverified.
+[Implementation and validation](friendly-source-proposals-pe32.md)

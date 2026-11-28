@@ -15,7 +15,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_wizard_probed_candidates,
-                                 authorize_friendly_source_formation)
+                                 authorize_friendly_source_formation, authorize_friendly_source_proposals)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -562,6 +562,30 @@ class FriendlySourceFormationLaunch(unittest.TestCase):
                 authorize_friendly_source_formation(root, metadata, environment)
             environment['MNM_NAV_PERFORMANCE_TRACE'] = 'configured'
             authorize_friendly_source_formation(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+
+
+class FriendlySourceProposalsLaunch(unittest.TestCase):
+    def test_proposals_are_independent_of_selection_and_commit(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_FRIENDLY_SOURCE_PROPOSALS'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_friendly_source_proposals(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_ENEMY_TASK_SELECTION_ACTIVE', environment)
+            self.assertNotIn('MNM_FRIENDLY_SOURCE_COMMIT_ACTIVE', environment)
+            result = root / 'friendly-source-proposals.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_friendly_source_proposals(root, metadata, environment)
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_friendly_source_proposals(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
 

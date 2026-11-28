@@ -21,6 +21,16 @@ SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-main
 WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
 WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
 WINE_FIXTURES = {
+    'friendly-source-proposals': (
+        'ai.friendly-source-proposals-pe32-fixture',
+        ('cases', 'slices', 'composed_cases', 'committed_splits', 'committed_merges', 'allocation_refusals'),
+        (('MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin', b'MNMFSP01',
+          ('shortlists', 'matches', 'draws', 'split_proposals', 'proposal_leaves',
+           'combined', 'proposal_forwarded', 'out_of_memory')),
+         ('MNM_ENEMY_TASK_SELECTION', 'enemy-task-selection.bin', b'MNMATS01',
+          ('selector_applied', 'selector_forwarded', 'selector_candidates',
+           'selector_saved_slices', 'selector_completed_sweeps'))),
+    ),
     'friendly-source-formation': (
         'ai.friendly-source-formation-pe32-fixture',
         ('cases', 'formed', 'composed_cases', 'allocation_refusals'),
@@ -59,6 +69,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'friendly-source-proposals': (
+        'AI.live-friendly-source-proposals',
+        'Original 0x423590 split and merge generation, temporary tree assembly and count-mode continuation',
+    ),
     'friendly-source-formation': (
         'AI.live-friendly-source-formation',
         'Isolated i386 0x416590 formation, vector growth, recipient transfer and source admission',
@@ -236,8 +250,10 @@ def main():
                         help='Compare direct, grouped split and biased merge selection')
     choice.add_argument('--friendly-source-formation', action='store_true',
                         help='Compare leaf and group formation with original and native queue admission')
+    choice.add_argument('--friendly-source-proposals', action='store_true',
+                        help='Compare proposal generation and optional native selector composition')
     args = parser.parse_args()
-    stage = next((name for name in ('friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')

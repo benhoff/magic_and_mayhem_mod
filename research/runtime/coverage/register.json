@@ -204649,7 +204649,8 @@
         "AIFC.isolated-friendly-source-commit",
         "AIFC.wine-release-friendly-source-commit",
         "AIFC.combined-wine-friendly-source-commit",
-        "AIFS.wine-friendly-source-commit-regression"
+        "AIFS.wine-friendly-source-commit-regression",
+        "AIFP.wine-friendly-source-commit-regression"
       ],
       "remaining_gaps": [
         "Proposal generation, scoring and acceptance remain original. Task maps, training, task installation, source traversal and vector storage use the engine services. Campaign behavior, performance and allocator failures are outside the paired fixture."
@@ -204848,7 +204849,8 @@
       "evidence": [
         "AIGS.isolated-grouped-selector",
         "AIGS.wine-release-grouped-selector",
-        "AIFS.wine-grouped-selector-regression"
+        "AIFS.wine-grouped-selector-regression",
+        "AIFP.wine-grouped-selector-regression"
       ],
       "remaining_gaps": [
         "The fixture supplies evaluator and progress owner lookup callbacks. Campaign execution and performance remain unverified."
@@ -204902,10 +204904,67 @@
       ],
       "evidence": [
         "AIFS.isolated-formation",
-        "AIFS.wine-release-formation"
+        "AIFS.wine-release-formation",
+        "AIFP.wine-friendly-source-formation-regression"
       ],
       "remaining_gaps": [
         "The paired fixture uses an arena allocator. Null node allocations route through native recovery controls. Campaign execution and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.live-friendly-source-proposals",
+      "title": "Guarded PE32 friendly split and merge proposal generation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x423590 stage 1 shortlist at 0x423be0, stage 3 first split at 0x423fcb, and stage 2 combined source construction at 0x4245d6. Preserve active and same-owner root checks, first distinct distance keys, nearest-two sampling and RNG, unique adjusted speed keys, the first split mask, temporary leaves, cursor relocation and the planner selector handoff. Uses pinned proposal caps of one and original engine tree and vector storage. Reset admission, bias, selection coordination and cleanup remain original. Recovered anchors are AI.owner-source-decision and AI.owner-three-member-proposals.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/friendly-source-proposals-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/friendly_source_proposals.h",
+        "runtime/rts-controls/friendly_source_formation.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-friendly-source-proposals-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/friendly_source_commit.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/kind13_candidate.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIFP.isolated-generation",
+        "AIFP.wine-release-generation"
+      ],
+      "remaining_gaps": [
+        "The paired fixture starts at the generation stages and supplies evaluators, allocator, task lifetime endpoints, and queue registration. Campaign execution and performance remain unverified."
       ],
       "status": {
         "understanding": "scoped",
@@ -204925,14 +204984,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-869c7c6c9204b1b63f2c4521de670d3d5dfa8f290ced5520ae4fe1f068d9fbe3.json",
-    "sha256": "869c7c6c9204b1b63f2c4521de670d3d5dfa8f290ced5520ae4fe1f068d9fbe3"
+    "path": "research/runtime/coverage/evidence-dependencies-8b9a532b01a2e16c64a02cc34addaf0ace9da1e81ea198230c569ec52d324721.json",
+    "sha256": "8b9a532b01a2e16c64a02cc34addaf0ace9da1e81ea198230c569ec52d324721"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8f3cc8983d2b64b87340fe28e3fd2b0bdb33c10c523dd8614297ee8a4a31f83c.json",
-    "sha256": "8f3cc8983d2b64b87340fe28e3fd2b0bdb33c10c523dd8614297ee8a4a31f83c"
+    "path": "research/runtime/coverage/source-index-acd0633d2a1ca56554f1af972af3400eef1d28936275401117023eaeb1ae82ea.json",
+    "sha256": "acd0633d2a1ca56554f1af972af3400eef1d28936275401117023eaeb1ae82ea"
   },
   "dispatch_tables": [
     {
@@ -484768,6 +484827,455 @@
           "equals": "9386546ab419a4e16e9515d46de7935c5955d2a30ff559c9177a7356e2a09600"
         }
       ]
+    },
+    {
+      "id": "AIFP.isolated-generation",
+      "record": "research/runtime/friendly-source-proposals-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Paired original 0x423590 planner slices from merge and split generation. Compare distance and speed keys, RNG sampling, partition masks, temporary packed sources and cursors, evaluator order, winner commits, allocator traffic and continuation. Uses engine distance, adjusted speed and tree/vector services with explicit fixture evaluators and task endpoints.",
+      "sha256": "57a5e6f6c45df72763adee6cf126163cf1d14b06daad8537e5f173fee45d37c8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1338
+        },
+        {
+          "pointer": "/comparison/composed_cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/committed_splits",
+          "equals": 374
+        },
+        {
+          "pointer": "/comparison/committed_merges",
+          "equals": 338
+        },
+        {
+          "pointer": "/comparison/allocation_refusals",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/shortlists",
+          "equals": 352
+        },
+        {
+          "pointer": "/comparison/matches",
+          "equals": 1567
+        },
+        {
+          "pointer": "/comparison/draws",
+          "equals": 320
+        },
+        {
+          "pointer": "/comparison/split_proposals",
+          "equals": 350
+        },
+        {
+          "pointer": "/comparison/proposal_leaves",
+          "equals": 1385
+        },
+        {
+          "pointer": "/comparison/combined",
+          "equals": 576
+        },
+        {
+          "pointer": "/comparison/proposal_forwarded",
+          "equals": 88
+        },
+        {
+          "pointer": "/comparison/out_of_memory",
+          "equals": 2
+        },
+        {
+          "pointer": "/comparison/selector_applied",
+          "equals": 619
+        },
+        {
+          "pointer": "/comparison/selector_forwarded",
+          "equals": 19
+        },
+        {
+          "pointer": "/comparison/selector_candidates",
+          "equals": 688
+        },
+        {
+          "pointer": "/comparison/selector_saved_slices",
+          "equals": 391
+        },
+        {
+          "pointer": "/comparison/selector_completed_sweeps",
+          "equals": 344
+        }
+      ]
+    },
+    {
+      "id": "AIFP.wine-release-generation",
+      "record": "research/runtime/friendly-source-proposals-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Load the packaged controls DLL in headless Wine, validate all three generation hooks and compare packed planner and source state across all budget slices. Compose with the native selector in half the cases and separately inject split allocation refusals.",
+      "sha256": "57a5e6f6c45df72763adee6cf126163cf1d14b06daad8537e5f173fee45d37c8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 1338
+        },
+        {
+          "pointer": "/wine_release/result/composed_cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/committed_splits",
+          "equals": 374
+        },
+        {
+          "pointer": "/wine_release/result/committed_merges",
+          "equals": 338
+        },
+        {
+          "pointer": "/wine_release/result/allocation_refusals",
+          "equals": 2
+        },
+        {
+          "pointer": "/wine_release/result/shortlists",
+          "equals": 352
+        },
+        {
+          "pointer": "/wine_release/result/matches",
+          "equals": 1567
+        },
+        {
+          "pointer": "/wine_release/result/draws",
+          "equals": 320
+        },
+        {
+          "pointer": "/wine_release/result/split_proposals",
+          "equals": 350
+        },
+        {
+          "pointer": "/wine_release/result/proposal_leaves",
+          "equals": 1385
+        },
+        {
+          "pointer": "/wine_release/result/combined",
+          "equals": 576
+        },
+        {
+          "pointer": "/wine_release/result/proposal_forwarded",
+          "equals": 88
+        },
+        {
+          "pointer": "/wine_release/result/out_of_memory",
+          "equals": 2
+        },
+        {
+          "pointer": "/wine_release/result/selector_applied",
+          "equals": 619
+        },
+        {
+          "pointer": "/wine_release/result/selector_forwarded",
+          "equals": 19
+        },
+        {
+          "pointer": "/wine_release/result/selector_candidates",
+          "equals": 688
+        },
+        {
+          "pointer": "/wine_release/result/selector_saved_slices",
+          "equals": 391
+        },
+        {
+          "pointer": "/wine_release/result/selector_completed_sweeps",
+          "equals": 344
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "20f579bd062d807665f21b3196648b32a1e165082ad158726ca4cab5a8b8a29b"
+        }
+      ]
+    },
+    {
+      "id": "AIFP.wine-friendly-source-formation-regression",
+      "record": "research/runtime/friendly-source-proposals-pe32-friendly-source-formation-regression.json",
+      "kind": "native_integration",
+      "scope": "Repeat the accepted friendly-source-formation control in the exact proposal DLL and match the packed-state checks and shutdown counters.",
+      "sha256": "46eeb412594cfe8b6052c3dc5cd9cf4659584022ef6871d151c249598b0eb5b8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/formed",
+          "equals": 895
+        },
+        {
+          "pointer": "/wine_release/result/composed_cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/wine_release/result/allocation_refusals",
+          "equals": 2
+        },
+        {
+          "pointer": "/wine_release/result/formation_native",
+          "equals": 943
+        },
+        {
+          "pointer": "/wine_release/result/formation_forwarded",
+          "equals": 83
+        },
+        {
+          "pointer": "/wine_release/result/blocked",
+          "equals": 119
+        },
+        {
+          "pointer": "/wine_release/result/draws",
+          "equals": 201
+        },
+        {
+          "pointer": "/wine_release/result/leaves",
+          "equals": 823
+        },
+        {
+          "pointer": "/wine_release/result/new_groups",
+          "equals": 403
+        },
+        {
+          "pointer": "/wine_release/result/joined_groups",
+          "equals": 115
+        },
+        {
+          "pointer": "/wine_release/result/recipient_transfers",
+          "equals": 116
+        },
+        {
+          "pointer": "/wine_release/result/registered",
+          "equals": 707
+        },
+        {
+          "pointer": "/wine_release/result/out_of_memory",
+          "equals": 2
+        },
+        {
+          "pointer": "/wine_release/result/admission_native",
+          "equals": 420
+        },
+        {
+          "pointer": "/wine_release/result/admission_forwarded",
+          "equals": 15
+        },
+        {
+          "pointer": "/wine_release/result/general_pushes",
+          "equals": 420
+        },
+        {
+          "pointer": "/wine_release/result/wizard_pushes",
+          "equals": 65
+        },
+        {
+          "pointer": "/wine_release/result/other_pushes",
+          "equals": 355
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "20f579bd062d807665f21b3196648b32a1e165082ad158726ca4cab5a8b8a29b"
+        }
+      ]
+    },
+    {
+      "id": "AIFP.wine-grouped-selector-regression",
+      "record": "research/runtime/friendly-source-proposals-pe32-grouped-selector-regression.json",
+      "kind": "native_integration",
+      "scope": "Repeat the accepted grouped-selector control in the exact proposal DLL and match the packed-state checks and shutdown counters.",
+      "sha256": "94b64dba85e42108dcd6bfb11e56351b0923f8510944f46565fd25385e3f99a2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 2048
+        },
+        {
+          "pointer": "/wine_release/result/direct_slices",
+          "equals": 2691
+        },
+        {
+          "pointer": "/wine_release/result/split_slices",
+          "equals": 4050
+        },
+        {
+          "pointer": "/wine_release/result/merge_slices",
+          "equals": 4034
+        },
+        {
+          "pointer": "/wine_release/result/applied",
+          "equals": 8474
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 2301
+        },
+        {
+          "pointer": "/wine_release/result/candidates",
+          "equals": 28920
+        },
+        {
+          "pointer": "/wine_release/result/saved_slices",
+          "equals": 2165
+        },
+        {
+          "pointer": "/wine_release/result/completed_sweeps",
+          "equals": 1599
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "20f579bd062d807665f21b3196648b32a1e165082ad158726ca4cab5a8b8a29b"
+        }
+      ]
+    },
+    {
+      "id": "AIFP.wine-friendly-source-commit-regression",
+      "record": "research/runtime/friendly-source-proposals-pe32-friendly-source-commit-regression.json",
+      "kind": "native_integration",
+      "scope": "Repeat the accepted friendly-source-commit control in the exact proposal DLL and match the packed-state checks and shutdown counters.",
+      "sha256": "da86e76cef24a4b2cb5a80e3c0a4833a339a43efda5587812d91885400069b51",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 945
+        },
+        {
+          "pointer": "/wine_release/result/released",
+          "equals": 698
+        },
+        {
+          "pointer": "/wine_release/result/training_releases",
+          "equals": 467
+        },
+        {
+          "pointer": "/wine_release/result/splits",
+          "equals": 427
+        },
+        {
+          "pointer": "/wine_release/result/merges",
+          "equals": 413
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 105
+        },
+        {
+          "pointer": "/wine_release/result/native_retired",
+          "equals": 619
+        },
+        {
+          "pointer": "/wine_release/result/moved",
+          "equals": 1218
+        },
+        {
+          "pointer": "/wine_release/result/groups",
+          "equals": 528
+        },
+        {
+          "pointer": "/wine_release/result/out_of_memory",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "20f579bd062d807665f21b3196648b32a1e165082ad158726ca4cab5a8b8a29b"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -515391,7 +515899,8 @@
       "evidence": [
         "AIFC.wine-release-friendly-source-commit",
         "AIFC.combined-wine-friendly-source-commit",
-        "AIFS.wine-friendly-source-commit-regression"
+        "AIFS.wine-friendly-source-commit-regression",
+        "AIFP.wine-friendly-source-commit-regression"
       ]
     },
     {
@@ -515443,7 +515952,8 @@
       ],
       "evidence": [
         "AIGS.wine-release-grouped-selector",
-        "AIFS.wine-grouped-selector-regression"
+        "AIFS.wine-grouped-selector-regression",
+        "AIFP.wine-grouped-selector-regression"
       ]
     },
     {
@@ -515460,7 +515970,25 @@
         "tools/build-rts-controls.py"
       ],
       "evidence": [
-        "AIFS.wine-release-formation"
+        "AIFS.wine-release-formation",
+        "AIFP.wine-friendly-source-formation-regression"
+      ]
+    },
+    {
+      "id": "ai.friendly-source-proposals-pe32-fixture",
+      "behaviors": [
+        "AI.live-friendly-source-proposals"
+      ],
+      "level": "headless",
+      "scope": "Run the original planner from split and merge generation and compare the release DLL detours under Wine. Use the original distance, speed, RNG and packed tree/vector services and compose the native selector in half the cases.",
+      "tests": [
+        "tests/hostile-friendly-source-proposals-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIFP.wine-release-generation"
       ]
     }
   ],

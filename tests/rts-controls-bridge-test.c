@@ -10,7 +10,7 @@
 #endif
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
-static unsigned owner_task_requested, formation_requested, flush_refused_site;
+static unsigned owner_task_requested, formation_requested, proposals_requested, flush_refused_site;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -74,6 +74,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_FRIENDLY_SOURCE_FORMATION_ACTIVE")){
         if(!formation_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_FRIENDLY_SOURCE_PROPOSALS_ACTIVE")){
+        if(!proposals_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WORLD_QUEUE_PROBE"))return 0;
@@ -247,6 +251,35 @@ static void original_selection(void) {
     CHECK(team_calls==0&&get(actor(1)+0x8e9)==2&&get(actor(4)+0x8e9)==7);
 }
 #endif
+static void proposals_hook_test(void) {
+    activation_mode="1";
+    proposals_requested=1;
+    for(u32 i=0;i<FRIENDLY_PROPOSAL_SITES;++i)
+        copy((void*)friendly_proposal_sites[i].address,friendly_proposal_sites[i].bytes,
+             friendly_proposal_sites[i].size);
+    for(u32 i=0;i<FRIENDLY_PROPOSAL_SITES;++i){
+        const u32 site=friendly_proposal_sites[i].address;
+        key_installed=0;anchors();
+        *(u8*)site=0xcc;
+        CHECK(install()&&!friendly_proposals_enabled&&*(u8*)site==0xcc);
+        copy((void*)site,friendly_proposal_sites[i].bytes,friendly_proposal_sites[i].size);
+        key_installed=0;anchors();
+        flush_refused_site=site;
+        CHECK(!install()&&!flush_refused_site);
+        for(u32 j=0;j<FRIENDLY_PROPOSAL_SITES;++j)
+            CHECK(same(friendly_proposal_sites[j].address,friendly_proposal_sites[j].bytes,
+                       friendly_proposal_sites[j].size));
+    }
+    anchors();CHECK(install()&&enabled&&friendly_proposals_enabled);
+    for(u32 i=0;i<FRIENDLY_PROPOSAL_SITES;++i){
+        const u32 site=friendly_proposal_sites[i].address;
+        CHECK(*(u8*)site==0xe9);
+        CHECK(get((void*)(site+1))+site+5==(u32)friendly_proposal_sites[i].entry);
+        copy((void*)site,friendly_proposal_sites[i].bytes,friendly_proposal_sites[i].size);
+    }
+    proposals_requested=0;
+}
+
 static void formation_hook_test(void) {
     activation_mode="1";
     formation_requested=1;
@@ -465,6 +498,7 @@ int MNM_RTS_TEST_MAIN(void){
     CHECK(!install()); /* Reinitialization cannot create a callback cycle. */
     jump_peer(0x46c070,&fallback);CHECK(press(112,0,0)==777);
     activation_mode="bad";CHECK(!install());
+    proposals_hook_test();
     formation_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION

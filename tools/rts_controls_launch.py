@@ -381,6 +381,11 @@ def authorize_friendly_source_formation(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_FORMATION', 'friendly-source-formation.bin')
 
 
+def authorize_friendly_source_proposals(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin')
+
+
 def authorize_friendly_source_commit(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_FRIENDLY_SOURCE_COMMIT', 'friendly-source-commit.bin')

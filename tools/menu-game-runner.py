@@ -41,7 +41,7 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_friendly_source_formation,
-                                 authorize_wizard_probed_candidates)
+                                 authorize_friendly_source_proposals, authorize_wizard_probed_candidates)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 authorize_enemy_task_selection(root,metadata,os.environ)
@@ -62,6 +62,7 @@ authorize_kind13_candidate(root,metadata,os.environ)
 authorize_source_queues(root,metadata,os.environ)
 authorize_friendly_source_commit(root,metadata,os.environ)
 authorize_friendly_source_formation(root,metadata,os.environ)
+authorize_friendly_source_proposals(root,metadata,os.environ)
 authorize_wizard_probed_candidates(root,metadata,os.environ)
 authorize_hostile_preparation(root,metadata,os.environ)
 authorize_hostile_grouping(root,metadata,os.environ)
