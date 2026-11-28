@@ -319,6 +319,11 @@ def authorize_hostile_task_replacement(root, metadata, environment):
                              'MNM_HOSTILE_TASK_REPLACEMENT', 'hostile-task-replacement.bin')
 
 
+def authorize_hostile_target_probes(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_HOSTILE_TARGET_PROBES', 'hostile-target-probes.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':
