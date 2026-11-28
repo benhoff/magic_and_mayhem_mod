@@ -83,6 +83,52 @@
   ],
   "behaviors": [
     {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-task-retirement-pe32.md"
+      ],
+      "evidence": [
+        "AIHD.griffin-retirement",
+        "AIHD.isolated-retirement"
+      ],
+      "id": "AI.live-hostile-task-retirement",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/hostile_task_retirement.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Alternate scheduler modes, broader live outcome equivalence and performance are outside the validation scope. The original task map, feedback, expiry virtual and cleanup retain ownership."
+      ],
+      "scope": "Opt-in per-task retirement decision detour at 0x428b64 inside 0x428b40 (AI.owner-task6-scheduler). Use the common installed task prefix in the count-mode World scheduler to select progress, forced retirement, signed expiry, completion or retention. Preserve branch precedence, x87 progress arithmetic and the original expiry callback and cleanup continuations.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-task-retirement-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_task_replacement.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "title": "Guarded PE32 active task retirement decisions"
+    },
+    {
       "id": "NP.live-ordinary-automatic",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -203339,7 +203385,8 @@
         "AIHC.griffin-profile-20261127",
         "AIHC.griffin-live-20261127",
         "AIHF.candidate-default-control",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203448,7 +203495,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203502,7 +203550,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203555,7 +203604,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203665,7 +203715,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203769,7 +203820,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203821,7 +203873,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203874,7 +203927,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -203923,7 +203977,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-isolated-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "AI.live-hostile-initial-groups",
       "kind": "native_policy",
@@ -204112,14 +204167,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-27b6b42bf085ae00d501eead93cd3dea57e5bb05b644b143952d197babb09e26.json",
-    "sha256": "27b6b42bf085ae00d501eead93cd3dea57e5bb05b644b143952d197babb09e26"
+    "path": "research/runtime/coverage/evidence-dependencies-53b340fbe26458581433cb69d0416a4f3f9d97576545fc17ce739b375e3e3c75.json",
+    "sha256": "53b340fbe26458581433cb69d0416a4f3f9d97576545fc17ce739b375e3e3c75"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-980433864ac8a6cd6c77e26a513110b807feb661784b2978ae49613268de27cc.json",
-    "sha256": "980433864ac8a6cd6c77e26a513110b807feb661784b2978ae49613268de27cc"
+    "path": "research/runtime/coverage/source-index-e0a8d17a6d39067562db8870f9ba138bbf9e9053c44ba0132b542f40198e6a03.json",
+    "sha256": "e0a8d17a6d39067562db8870f9ba138bbf9e9053c44ba0132b542f40198e6a03"
   },
   "dispatch_tables": [
     {
@@ -481459,6 +481514,158 @@
         }
       ],
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "AIHD.isolated-retirement",
+      "record": "research/runtime/hostile-task-retirement-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "b744d25e00cb2716f2e5f3ec0af50fc7b515a23bed4a985a2c27f8f7ce98f7a7",
+      "scope": "1,024 paired sweeps with 4,096 decisions through the actual retirement function. Compare original map operations and source traversal, x87 exception and stack state, packed task and map state and ordered expiry, feedback, requeue, destruction and free service calls.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/sweeps",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/decisions",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/retained",
+          "equals": 1512
+        },
+        {
+          "pointer": "/comparison/progress",
+          "equals": 896
+        },
+        {
+          "pointer": "/comparison/expired",
+          "equals": 697
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 443
+        },
+        {
+          "pointer": "/comparison/forced",
+          "equals": 36
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHD.griffin-retirement",
+      "record": "research/runtime/hostile-task-retirement-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "8f5b98423e9423ee3da7682d0eedfbc0c617be5b0de1e0c9dd8320203bc31060",
+      "scope": "The Griffin replay recorded 1617 retained tasks, 0 progress retirements, 69 expiries, 3 completions, 0 forced retirements and 0 original forwards over 726 World updates. The game shut down normally.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 726
+        },
+        {
+          "pointer": "/hostile_task_retirement/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_retirement/retained",
+          "equals": 1617
+        },
+        {
+          "pointer": "/hostile_task_retirement/progress",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_retirement/expired",
+          "equals": 69
+        },
+        {
+          "pointer": "/hostile_task_retirement/completed",
+          "equals": 3
+        },
+        {
+          "pointer": "/hostile_task_retirement/forced",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 781
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 6
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -483327,6 +483534,21 @@
     }
   ],
   "scenarios": [
+    {
+      "behaviors": [
+        "AI.live-hostile-task-retirement"
+      ],
+      "evidence": [
+        "AIHD.griffin-retirement"
+      ],
+      "id": "ai.hostile-task-retirement-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle witnessing native retirement dispatch and normal shutdown across at least 100 World updates.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ]
+    },
     {
       "behaviors": [
         "NP.live-ordinary-automatic"
@@ -511293,7 +511515,8 @@
       ],
       "evidence": [
         "AIHC.griffin-live-20261127",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-candidate-griffin",
       "level": "live_observation",
@@ -511443,7 +511666,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -511468,7 +511692,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -511524,7 +511749,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -511586,7 +511812,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -511672,7 +511899,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -511708,7 +511936,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -511726,7 +511955,8 @@
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -511780,7 +512010,8 @@
       "evidence": [
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
-        "AIHE.griffin-prior-stages"
+        "AIHE.griffin-prior-stages",
+        "AIHD.griffin-retirement"
       ],
       "id": "ai.hostile-initial-groups-griffin",
       "level": "live_observation",

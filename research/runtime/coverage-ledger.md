@@ -35188,3 +35188,15 @@ updates and shut down normally. The instrumented replay attributed 142
 forwards to wizard-class sources. An ordinary-melee order in an unmodified
 campaign remains open.
 [Implementation and evidence](hostile-task-execution-pe32.md)
+
+### Opt-in PE32 active task retirement
+
+The `0x428b64` detour within `0x428b40` evaluates progress, force,
+signed deadline and execution completion in original order. The engine
+retains the expiry virtual and the original map, source and object
+cleanup. The isolated comparison matches 4,096 task decisions.
+
+The Griffin replay recorded 1617 retained tasks, 0 progress retirements,
+69 expiries, 3 completions, 0 forced retirements and 0 original forwards
+over 726 World updates. The game shut down normally.
+[Implementation and evidence](hostile-task-retirement-pe32.md)

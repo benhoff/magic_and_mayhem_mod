@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'task-retirement': ('AI.live-hostile-task-retirement',
+                        'Isolated i386 task-map retirement with original progress, expiry dispatch and cleanup continuations'),
     'task-execution': ('AI.live-hostile-task-execution',
                        'Isolated i386 kind 6 active-body slot with original refresh, danger, traversal and distance, and supplied command endpoints'),
     'initial-groups': ('AI.live-hostile-initial-groups',
@@ -67,8 +69,10 @@ def main():
                         help='Compare initial hostile-memory cache construction')
     choice.add_argument('--task-execution', action='store_true',
                         help='Compare ordinary-melee hostile active task execution')
+    choice.add_argument('--task-retirement', action='store_true',
+                        help='Compare the active task retirement decisions and cleanup dispatch')
     args = parser.parse_args()
-    stage = next((name for name in ('task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()
