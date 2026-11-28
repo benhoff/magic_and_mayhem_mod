@@ -35313,3 +35313,13 @@ immediate-ready returns, 0 maximum-cost rejections, 1,669 inventory scans,
 1,669 production scans and 647 calculated waits over 745 World updates.
 The game shut down normally.
 [Implementation and evidence](spell-readiness-pe32.md)
+
+### Opt-in PE32 kind 13 candidate generation
+
+The `0x43b4c0` replacement selects effects, handles source and budget
+continuation, and builds kind 13 candidate features around the engine
+regional search and model inference. The original i386 comparison and
+the release DLL in Wine each matched 7,680 paired calls. The release
+fixture emitted 180 candidates. The campaign replay remains pending
+after the launcher exited before the World phase.
+[Implementation and evidence](kind13-candidate-pe32.md)

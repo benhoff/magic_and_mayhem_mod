@@ -204331,6 +204331,59 @@
       ]
     },
     {
+      "id": "AI.live-kind13-candidate",
+      "title": "Guarded PE32 kind 13 candidate generation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD count-mode kind 13 next-candidate virtual 0x43b4c0 at slot 0x5c5a38. Preserve ordered effect selection, existing assignments, source member and budget continuation, path-derived candidate features, duration draw order and scoring. Regional expansion, engine feature services, inference and score adjustment remain engine calls.",
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/kind13-candidate-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/kind13_candidate.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-kind13-candidate-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AI13.isolated-kind13-candidate",
+        "AI13.wine-release-fixture",
+        "AI13.campaign-launch-attempt"
+      ],
+      "remaining_gaps": [
+        "Original preparation, regional search internals, shared feature evaluation, scoring, winner save and installed task body are retained engine boundaries. Timed and other unsupported contexts forward. Campaign-wide performance and equivalence remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "AI.live-spell-readiness",
       "title": "Guarded PE32 spell mana readiness",
       "subsystem": "creature_ai",
@@ -204429,14 +204482,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2ac465b6e998ad6dabeb13aa774006b32b7fd18f335ddadafaf0e56f74c92fb6.json",
-    "sha256": "2ac465b6e998ad6dabeb13aa774006b32b7fd18f335ddadafaf0e56f74c92fb6"
+    "path": "research/runtime/coverage/evidence-dependencies-4b8e034e1a9ab8d2ea89846c870bd03b0defb67df521acd154b8f6cab1113418.json",
+    "sha256": "4b8e034e1a9ab8d2ea89846c870bd03b0defb67df521acd154b8f6cab1113418"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-eecb2c62a1ee3d95e572267b0404e6ce640e1a9bc17db72d5e2b181cf4dd24f7.json",
-    "sha256": "eecb2c62a1ee3d95e572267b0404e6ce640e1a9bc17db72d5e2b181cf4dd24f7"
+    "path": "research/runtime/coverage/source-index-960844d28cd4c377fbdc309bcdeb7faa49f46c3c27b73a643efc848e20875e0c.json",
+    "sha256": "960844d28cd4c377fbdc309bcdeb7faa49f46c3c27b73a643efc848e20875e0c"
   },
   "dispatch_tables": [
     {
@@ -482793,6 +482846,176 @@
           "equals": 1022
         }
       ]
+    },
+    {
+      "id": "AI13.isolated-kind13-candidate",
+      "record": "research/runtime/kind13-candidate-pe32-compare.json",
+      "kind": "isolated_original",
+      "scope": "Compare kind 13 vtable calls using real original region graph and search, source and effect traversal, budget conversion, random draw and vector allocation paths. Recorder endpoints supply health, installed-task lookup, risk, influence, common features, destination test, inference and score. Compare packed state, cursor words, exact feature order, RNG, score, allocator state and x87 state.",
+      "sha256": "1b71cb477d48afcc28e8a73eb77ca97a9f6177b66ed789d419c11af06f3181a3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 7680
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 264
+        },
+        {
+          "pointer": "/comparison/native",
+          "equals": 6360
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 1320
+        },
+        {
+          "pointer": "/comparison/targets",
+          "equals": 732
+        },
+        {
+          "pointer": "/comparison/probes",
+          "equals": 368
+        },
+        {
+          "pointer": "/comparison/yields",
+          "equals": 153
+        },
+        {
+          "pointer": "/comparison/candidates",
+          "equals": 180
+        },
+        {
+          "pointer": "/comparison/misses",
+          "equals": 35
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI13.wine-release-fixture",
+      "record": "research/runtime/kind13-candidate-pe32-wine-fixture.json",
+      "kind": "native_integration",
+      "scope": "Wine loads the release controls DLL through DllMain. The published vtable and guarded regional-search exit dispatch into that image. The 7,680 paired calls cover emitted candidates, budget yields, misses and forwarding and preserve Win32 LastError.",
+      "sha256": "7a07339eff55c876373b76d0fbd07f19979eb1c6e314a60f2a760f41d6131a68",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/hook_dll_sha256",
+          "equals": "e8d69afee37a9ff01cfd982cc9d9bff557ab3feb47bc97306dc4e88548358ea6"
+        },
+        {
+          "pointer": "/matching_deployed_dll",
+          "equals": true
+        },
+        {
+          "pointer": "/result/cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/result/calls",
+          "equals": 7680
+        },
+        {
+          "pointer": "/result/completed",
+          "equals": 264
+        },
+        {
+          "pointer": "/result/native",
+          "equals": 6360
+        },
+        {
+          "pointer": "/result/forwarded",
+          "equals": 1320
+        },
+        {
+          "pointer": "/result/targets",
+          "equals": 732
+        },
+        {
+          "pointer": "/result/probes",
+          "equals": 368
+        },
+        {
+          "pointer": "/result/yields",
+          "equals": 153
+        },
+        {
+          "pointer": "/result/candidates",
+          "equals": 180
+        },
+        {
+          "pointer": "/result/misses",
+          "equals": 35
+        }
+      ]
+    },
+    {
+      "id": "AI13.campaign-launch-attempt",
+      "record": "research/runtime/kind13-candidate-pe32-ram-validated-live.json",
+      "kind": "live_observation",
+      "sha256": "4ef9e51c70581f943013a88a1949d6d20eb27dc64c44144400c69f5a3a2e7b5b",
+      "sources_pointer": "/sources",
+      "scope": "The saved-route harness staged the kind 13 DLL and original game. The private launcher exited before World or a normal close. This negative result records an unmet campaign check.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/requested_activation/MNM_KIND13_CANDIDATE",
+          "equals": "1"
+        },
+        {
+          "pointer": "/staged_activation/rts_controls",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -513302,6 +513525,23 @@
       ]
     },
     {
+      "id": "ai.kind13-candidate-campaign",
+      "behaviors": [
+        "AI.live-kind13-candidate"
+      ],
+      "level": "live_observation",
+      "scope": "Saved No-CD campaign launch and kind 13 observation attempt. Positive execution requires a native candidate completion, at least 100 advancing World updates and normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tools/navigation_fixture.py",
+        "tests/fixtures/navigation-active-route.json"
+      ],
+      "evidence": [
+        "AI13.campaign-launch-attempt"
+      ]
+    },
+    {
       "id": "ai.spell-readiness-griffin",
       "behaviors": [
         "AI.live-spell-readiness"
@@ -513330,6 +513570,22 @@
       "evidence": [
         "AITR.griffin-target-refresh",
         "AITR.combined-griffin-target-refresh"
+      ]
+    },
+    {
+      "id": "ai.kind13-candidate-pe32-fixture",
+      "behaviors": [
+        "AI.live-kind13-candidate"
+      ],
+      "level": "headless",
+      "scope": "Load the release controls DLL through DllMain in Wine and check the published vtable and relocated search return. Compare 7,680 calls against a private original No-CD mapping with actual search and recorded inference endpoints.",
+      "tests": [
+        "tests/hostile-kind13-candidate-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AI13.wine-release-fixture"
       ]
     }
   ],

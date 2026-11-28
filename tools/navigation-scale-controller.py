@@ -13,7 +13,10 @@ from navigation_fixture import load,verify_seed,legs
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));p.add_argument('--hostile-observation', action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));p.add_argument('--hostile-observation', action='store_true')
+    p.add_argument('--kind13-observation', action='store_true',
+                   help='Replay the saved movement fixture while observing kind 13 candidates')
+    a=p.parse_args()
     database=a.output/'control.sqlite3'
     def state():
         with sqlite3.connect(database)as c:return {k:json.loads(v)for k,v in c.execute('SELECT key,value FROM state')}
@@ -49,7 +52,7 @@ def main():
         raise ValueError('Unstable gameplay counter')
     status=1
     try:
-        if not a.hostile_observation:
+        if a.kind13_observation or not a.hostile_observation:
             fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)[:a.route_legs]
         wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
         send('click',x=550,y=540)
@@ -60,7 +63,7 @@ def main():
             except (OSError,ValueError):return False
         wait(world_ready,120,'loaded World counter')
         send('click',x=550,y=400)
-        if a.hostile_observation:
+        if a.hostile_observation and not a.kind13_observation:
             def has_griffin(data):
                 return any(actor['active'] and actor['health'] > 0 and
                            actor['owner'] == 4 and actor['type'] == 4
@@ -103,7 +106,7 @@ def main():
             gameplay = session / 'gameplay-events.bin'
             first_gameplay_sequence = len(read_rows(gameplay))
             targets = {tuple(point['pixel']): point for point in fixture['points']}
-        start = {} if a.production_cadence else key(65480)
+        start = {} if a.production_cadence or a.kind13_observation else key(65480)
         initial=tick();start_ns=time.monotonic_ns();samples=[]
         # Alternate calibrated endpoints; fixed even command count in every arm.
         for point in route:
@@ -125,9 +128,14 @@ def main():
             if not worlds:
                 raise ValueError('No original World observation before timing ended')
             mark('last_original_world', worlds[-1]['world_counter'])
-        end = {} if a.production_cadence else key(65480)
+        end = {} if a.production_cadence or a.kind13_observation else key(65480)
         final=tick();end_ns=time.monotonic_ns()
         if initial[0]!=final[0]or final[1]<=initial[1]:raise ValueError('Simulation epoch changed or counter did not advance')
+        if a.kind13_observation:
+            updates = final[1] - initial[1]
+            if updates < 100:
+                raise ValueError('Kind 13 observation requires at least 100 advancing ticks')
+            mark('hostile_observation', dict(first=initial[1], last=final[1], updates=updates))
         mark('measurement',dict(start_clock_ms=start.get('game_clock_ms'),end_clock_ms=end.get('game_clock_ms'),initial=initial,final=final,start_ns=start_ns,end_ns=end_ns,samples=samples,advancing_hz=(final[1]-initial[1])*1e9/(end_ns-start_ns)))
         if a.production_cadence:
             mark('gameplay_window', [first_gameplay_sequence, len(read_rows(gameplay))])

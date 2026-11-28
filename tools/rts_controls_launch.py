@@ -364,6 +364,11 @@ def authorize_spell_readiness(root, metadata, environment):
                              'MNM_SPELL_READINESS', 'spell-readiness.bin')
 
 
+def authorize_kind13_candidate(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_KIND13_CANDIDATE', 'kind13-candidate.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':

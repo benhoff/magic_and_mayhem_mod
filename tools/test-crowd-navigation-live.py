@@ -203,6 +203,8 @@ def main():
                    help='Require native task-target resolution and a center refresh in the saved battle')
     p.add_argument('--spell-readiness', action='store_true',
                    help='Require native spell mana readiness decisions in the saved battle')
+    p.add_argument('--kind13-candidate', action='store_true',
+                   help='Require a native kind 13 candidate in the saved battle')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -293,7 +295,7 @@ def main():
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
                            a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
-                           a.task_target_refresh or a.spell_readiness)
+                           a.task_target_refresh or a.spell_readiness or a.kind13_candidate)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
@@ -301,7 +303,7 @@ def main():
             a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
             a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
             a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
-            a.task_target_refresh or a.spell_readiness) and a.production_cadence:
+            a.task_target_refresh or a.spell_readiness or a.kind13_candidate) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -488,6 +490,14 @@ def main():
         selector_claims.append(dict(
             behavior=readiness['id'],
             contract_sha256=behavior_contract(readiness, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.kind13_candidate:
+        candidate = next(b for b in register['behaviors'] if b['id'] == 'AI.live-kind13-candidate')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.kind13-candidate-campaign')
+        paths.update(required_sources(candidate) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=candidate['id'],
+            contract_sha256=behavior_contract(candidate, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -716,6 +726,9 @@ def main():
         activation['MNM_SPELL_READINESS'] = str(int(a.spell_readiness))
         if a.spell_readiness:
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
+        activation['MNM_KIND13_CANDIDATE'] = str(int(a.kind13_candidate))
+        if a.kind13_candidate:
+            activation['MNM_KIND13_CANDIDATE_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -781,7 +794,10 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if a.production_cadence:controller_command.append('--production-cadence')
-            elif hostile_observation:controller_command.append('--hostile-observation')
+            elif hostile_observation:
+                controller_command.append('--hostile-observation')
+                if a.kind13_candidate:
+                    controller_command.append('--kind13-observation')
             if a.route_legs:controller_command+=['--route-legs',str(a.route_legs)]
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
             if a.world_state_load:controller_command+=['--world-state-load']
@@ -954,6 +970,8 @@ raise SystemExit(owned.main())
                         expected.append(('task-target-refresh.bin', 44, b'MNMATR01'))
                     if a.spell_readiness:
                         expected.append(('spell-readiness.bin', 40, b'MNMASR01'))
+                    if a.kind13_candidate:
+                        expected.append(('kind13-candidate.bin', 36, b'MNMA1301'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -1212,6 +1230,18 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not exercise native spell readiness')
             except (OSError, ValueError) as e:
                 report['spell_readiness_error'] = str(e)
+        if a.kind13_candidate:
+            try:
+                raw = (session / 'kind13-candidate.bin').read_bytes() if session else b''
+                if len(raw) != 36 or raw[:8] != b'MNMA1301':
+                    raise ValueError('Missing or truncated kind 13 candidate result')
+                fields = ('native', 'forwarded', 'targets', 'probes', 'yields', 'candidates', 'misses')
+                counts = dict(zip(fields, struct.unpack_from('<7I', raw, 8)))
+                report['kind13_candidate'] = counts
+                if not all(counts[key] for key in ('native', 'probes', 'candidates')):
+                    raise ValueError('The battle did not exercise a completed native kind 13 candidate')
+            except (OSError, ValueError) as e:
+                report['kind13_candidate_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1230,7 +1260,7 @@ raise SystemExit(owned.main())
                     'hostile_target_probes_error', 'hostile_task_install_error',
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
-                    'task_target_refresh_error', 'spell_readiness_error',
+                    'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1425,11 +1455,13 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'task-target-refresh.bin')
             if a.spell_readiness:
                 inputs.append(session / 'spell-readiness.bin')
+            if a.kind13_candidate:
+                inputs.append(session / 'kind13-candidate.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or
                     a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install or
                     a.hostile_initial_groups or a.hostile_task_execution or a.hostile_task_retirement or
                     a.creature_memory or a.owner_scheduler or a.task_target_refresh or
-                    a.spell_readiness):
+                    a.spell_readiness or a.kind13_candidate):
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())

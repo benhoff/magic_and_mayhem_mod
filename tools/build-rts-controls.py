@@ -55,6 +55,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/owner_scheduler.h',
                 'runtime/rts-controls/task_target_refresh.h',
                 'runtime/rts-controls/spell_readiness.h',
+                'runtime/rts-controls/kind13_candidate.h',
                 'runtime/rts-controls/owner_task_hook.h','runtime/rts-controls/owner_task_selection.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',
                 'game/navigation/idle_yield.h','runtime/crowd-navigation/yield.h',

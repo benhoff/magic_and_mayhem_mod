@@ -38,7 +38,8 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_hostile_initial_groups, authorize_hostile_task_execution,
                                  authorize_hostile_task_retirement, authorize_hostile_winner_save,
                                  authorize_creature_memory, authorize_owner_scheduler,
-                                 authorize_task_target_refresh, authorize_spell_readiness)
+                                 authorize_task_target_refresh, authorize_spell_readiness,
+                                 authorize_kind13_candidate)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 authorize_enemy_task_selection(root,metadata,os.environ)
@@ -55,6 +56,7 @@ authorize_creature_memory(root,metadata,os.environ)
 authorize_owner_scheduler(root,metadata,os.environ)
 authorize_task_target_refresh(root,metadata,os.environ)
 authorize_spell_readiness(root,metadata,os.environ)
+authorize_kind13_candidate(root,metadata,os.environ)
 authorize_hostile_preparation(root,metadata,os.environ)
 authorize_hostile_grouping(root,metadata,os.environ)
 from combat_approach_launch import authorize as authorize_combat_approach
