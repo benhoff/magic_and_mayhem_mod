@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
                                  authorize_hostile_candidate, authorize_hostile_features, authorize_hostile_grouping,
                                  authorize_hostile_preparation, authorize_hostile_task_replacement,
-                                 authorize_hostile_target_probes, authorize_hostile_winner_save)
+                                 authorize_hostile_target_probes, authorize_hostile_task_install,
+                                 authorize_hostile_winner_save)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -250,6 +251,28 @@ class HostileTargetProbesLaunch(unittest.TestCase):
                 authorize_hostile_target_probes(root, metadata, environment)
             environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
             authorize_hostile_target_probes(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+
+class HostileTaskInstallLaunch(unittest.TestCase):
+    def test_task_install_has_an_independent_opt_in(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_HOSTILE_TASK_INSTALL'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_hostile_task_install(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_ENEMY_TASK_SELECTION_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_WINNER_SAVE_ACTIVE', environment)
+            result = root / 'hostile-task-install.bin'
+            self.assertEqual(environment[option + '_RESULT'], 'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_hostile_task_install(root, metadata, environment)
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_hostile_task_install(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
 

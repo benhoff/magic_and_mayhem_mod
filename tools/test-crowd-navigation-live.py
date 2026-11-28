@@ -187,6 +187,8 @@ def main():
                    help='Require a guarded native direct-root active-task decision')
     p.add_argument('--hostile-target-probes', action='store_true',
                    help='Require native hostile target selection and probe scheduling')
+    p.add_argument('--hostile-task-install', action='store_true',
+                   help='Require native installation of a chosen hostile kind 6 task')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -274,12 +276,13 @@ def main():
         p.error('Enemy task selection requires full controls and no navigation profile')
     hostile_observation = (a.hostile_candidate or a.hostile_preparation or
                            a.hostile_grouping or a.hostile_winner_save or
-                           a.hostile_task_replacement or a.hostile_target_probes)
+                           a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
     if (a.hostile_preparation or a.hostile_grouping or a.hostile_features or
-            a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes) and a.production_cadence:
+            a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
+            a.hostile_task_install) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -402,6 +405,14 @@ def main():
         selector_claims.append(dict(
             behavior=probes['id'],
             contract_sha256=behavior_contract(probes, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.hostile_task_install:
+        install = next(b for b in register['behaviors'] if b['id'] == 'AI.live-hostile-task-install')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.hostile-task-install-griffin')
+        paths.update(required_sources(install) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=install['id'],
+            contract_sha256=behavior_contract(install, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -606,6 +617,9 @@ def main():
         activation['MNM_HOSTILE_TARGET_PROBES'] = str(int(a.hostile_target_probes))
         if a.hostile_target_probes:
             activation['MNM_HOSTILE_TARGET_PROBES_OBSERVE'] = '1'
+        activation['MNM_HOSTILE_TASK_INSTALL'] = str(int(a.hostile_task_install))
+        if a.hostile_task_install:
+            activation['MNM_HOSTILE_TASK_INSTALL_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -828,6 +842,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-task-replacement.bin',32,b'MNMATR01'))
                     if a.hostile_target_probes:
                         expected.append(('hostile-target-probes.bin',32,b'MNMATQ01'))
+                    if a.hostile_task_install:
+                        expected.append(('hostile-task-install.bin',24,b'MNMATI01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -986,6 +1002,18 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not witness native target and probe production')
             except (OSError, ValueError) as e:
                 report['hostile_target_probes_error'] = str(e)
+        if a.hostile_task_install:
+            try:
+                raw = (session / 'hostile-task-install.bin').read_bytes() if session else b''
+                if len(raw) != 24 or raw[:8] != b'MNMATI01':
+                    raise ValueError('Missing or truncated hostile task installation result')
+                fields = ('kind6', 'fallback_kind0', 'forwarded', 'empty_factory')
+                counts = dict(zip(fields, struct.unpack_from('<4I', raw, 8)))
+                report['hostile_task_install'] = counts
+                if not counts['kind6'] or counts['empty_factory']:
+                    raise ValueError('The battle did not witness successful native kind 6 installation')
+            except (OSError, ValueError) as e:
+                report['hostile_task_install_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1001,7 +1029,7 @@ raise SystemExit(owned.main())
                 not any(report.get(key) for key in ('error', 'hostile_candidate_error',
                     'hostile_preparation_error', 'hostile_grouping_error', 'hostile_features_error',
                     'hostile_winner_save_error', 'hostile_task_replacement_error',
-                    'hostile_target_probes_error', 'hostile_observation_error')))
+                    'hostile_target_probes_error', 'hostile_task_install_error', 'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1179,8 +1207,10 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'hostile-task-replacement.bin')
             if a.hostile_target_probes:
                 inputs.append(session / 'hostile-target-probes.bin')
+            if a.hostile_task_install:
+                inputs.append(session / 'hostile-task-install.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or
-                    a.hostile_task_replacement or a.hostile_target_probes):
+                    a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install):
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())

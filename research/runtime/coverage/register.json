@@ -203438,7 +203438,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203488,7 +203489,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203537,7 +203539,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203643,7 +203646,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203743,7 +203747,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203791,7 +203796,8 @@
         "AIHT.isolated-target-probes",
         "AIHT.griffin-target-probes",
         "AIHT.combined-isolated-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203832,6 +203838,52 @@
         "runtime/crowd-navigation/adapter.h"
       ],
       "title": "Guarded PE32 hostile target enumeration and probe scheduling"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-task-install-pe32.md"
+      ],
+      "evidence": [
+        "AIHI.isolated-install",
+        "AIHI.griffin-install"
+      ],
+      "id": "AI.live-hostile-task-install",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/hostile_task_install.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Grouped and special callers, other task kinds, arbitrary callbacks, campaign-wide equivalence and timing remain outside the validated scope. The engine owns map insertion, training, evaluator allocation and prior task retirement."
+      ],
+      "scope": "Opt-in No-CD direct-root call 0x425b9a into 0x4289e0 (AI.owner-task6-generated-feature-ownership and AI.owner-fallback-owned-lifecycle). Install a chosen kind 6 or kind 0 evaluator on an unbound living hostile singleton in count mode. Preserve publication, duration and owner accounting, and the new evaluator slot. Forward unsupported calls unchanged.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-task-install-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "runtime/crowd-navigation/adapter.h"
+      ],
+      "title": "Guarded PE32 direct-root chosen-task installation"
     }
   ],
   "builds": [
@@ -203843,14 +203895,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-108c5f28b39de92fabed60305f370960c8af9ca7288d6208355cbb249a2af643.json",
-    "sha256": "108c5f28b39de92fabed60305f370960c8af9ca7288d6208355cbb249a2af643"
+    "path": "research/runtime/coverage/evidence-dependencies-f3576c74bd162a770c88f5887070e6384f3cc0b345f5a33035e0c934c8c5fa0f.json",
+    "sha256": "f3576c74bd162a770c88f5887070e6384f3cc0b345f5a33035e0c934c8c5fa0f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-52a103b4b31f87503149b37c2fba6e85b2e5078f09fa9654e0ed16cf777075f7.json",
-    "sha256": "52a103b4b31f87503149b37c2fba6e85b2e5078f09fa9654e0ed16cf777075f7"
+    "path": "research/runtime/coverage/source-index-2b9be6bf070da5dc398eaf79d2191aa7b1ddca59f0f0d95406e30272e3f23214.json",
+    "sha256": "2b9be6bf070da5dc398eaf79d2191aa7b1ddca59f0f0d95406e30272e3f23214"
   },
   "dispatch_tables": [
     {
@@ -480343,6 +480395,134 @@
           "equals": 1346
         }
       ]
+    },
+    {
+      "id": "AIHI.isolated-install",
+      "record": "research/runtime/hostile-task-install-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "64f106341f9cd51007984b6c35738ce16ad305d6bf6d5cfc4c25e0afbc6026a8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The original and redirected direct-root call match in 1,024 paired fixtures using the original map insertion, owner traversal, duration methods and evaluator factories. A supplied training endpoint and allocator check publication order and empty-factory behavior.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/native_kind6",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/native_kind0",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/native_empty_factory",
+          "equals": 192
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHI.griffin-install",
+      "record": "research/runtime/hostile-task-install-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "ab1580246ad97accddfccceb298fe0113a362b7a0985d320120deaf0aa90b26f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The Griffin replay recorded kind 6 installations in 1 calls, kind 0 installations in 0 calls and 55 forwards over 574 World updates. The game shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/allocated",
+          "equals": 2
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 623
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 574
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_task_install/fallback_kind0",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_install/forwarded",
+          "equals": 55
+        },
+        {
+          "pointer": "/hostile_task_install/empty_factory",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -510322,7 +510502,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -510343,7 +510524,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -510395,7 +510577,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -510453,7 +510636,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -510535,7 +510719,8 @@
         "AIHR.griffin-direct-root",
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -510567,11 +510752,27 @@
       ],
       "evidence": [
         "AIHT.griffin-target-probes",
-        "AIHT.combined-griffin-target-probes"
+        "AIHT.combined-griffin-target-probes",
+        "AIHI.griffin-install"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
       "scope": "Saved No-CD Griffin battle with native target enumeration, probe grants and candidate handoff over at least 100 World updates and subsequent normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.live-hostile-task-install"
+      ],
+      "evidence": [
+        "AIHI.griffin-install"
+      ],
+      "id": "ai.hostile-task-install-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle with a native kind 6 direct-root installation over at least 100 advancing World updates and normal shutdown.",
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"

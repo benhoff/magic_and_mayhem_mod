@@ -35020,3 +35020,16 @@ The Griffin replay recorded 15 native target selections, 36 probe grants,
 21 budget yields, 8 candidate handoffs, 7 discarded targets and 1348
 forwarded calls over 579 World updates, followed by normal shutdown.
 [Implementation and evidence](hostile-target-probes-pe32.md)
+
+### Opt-in PE32 chosen-task installation
+
+The direct-root `0x425b9a` call to `0x4289e0` can install kind 6 and kind 0
+winners in the PE32 bridge. The installer registers the active task with the
+original map, writes original lifetime and owner accounting fields, and
+publishes the next evaluator returned by the original factory.
+
+The isolated i386 suite matched 1,024 original calls.
+The Griffin replay recorded kind 6 installations in 1 calls, kind 0
+installations in 0 calls and 55 forwards over 574 World updates. The game
+shut down normally.
+[Implementation and evidence](hostile-task-install-pe32.md)
