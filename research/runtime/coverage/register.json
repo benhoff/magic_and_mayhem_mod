@@ -203529,6 +203529,56 @@
     {
       "confidence": "provisional",
       "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "ORR01.occupied-reservation-replan-controls-20261128"
+      ],
+      "id": "NP.combat-occupied-reservation-replan",
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Live installation of an alternate route after this specific occupied reservation and arrival with attributed damage remain open.",
+        "Later blocked waypoints and occupancy by actors outside the admitted cohort remain open."
+      ],
+      "scope": "At an original No-CD 0x51a038 phase-1 mode-1 search, allow one replacement on the same automatic V4 Attack after partial route progress when a living same-cohort attacker overlaps its reserved fighting cell. Reuse the repair row to exclude the occupied anchor and certify a different reachable standing position under the existing route budget and peer reservations. Recheck the exact World and cohort before argument substitution; the original search owns installation, movement and fallback.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "title": "Replan an occupied V4 fighting reservation",
+      "validation_dependencies": [
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "game/combat-approach/attacker_scope.h",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/live_identity.h",
+        "tests/rts-controls-freestanding32.h"
+      ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
         "runtime/combat-observe/decisions-README.md"
       ],
       "evidence": [
@@ -204867,14 +204917,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8b8218b6c9e4dd5a1916cee7c9319564b733cda5b46410a4c7467d8921bef142.json",
-    "sha256": "8b8218b6c9e4dd5a1916cee7c9319564b733cda5b46410a4c7467d8921bef142"
+    "path": "research/runtime/coverage/evidence-dependencies-477d85ad401f21b37040720a841b5cff059d519e59d32913827f1f49550cd62b.json",
+    "sha256": "477d85ad401f21b37040720a841b5cff059d519e59d32913827f1f49550cd62b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ebd9260604bd669545420419efd2a820a9b86fc51e583caa5cc1233d125d77f9.json",
-    "sha256": "ebd9260604bd669545420419efd2a820a9b86fc51e583caa5cc1233d125d77f9"
+    "path": "research/runtime/coverage/source-index-342d8365a3c333cc95f7a4d9a6cdf93b324e08ed50c4cd54ae803560b6a0f4e1.json",
+    "sha256": "342d8365a3c333cc95f7a4d9a6cdf93b324e08ed50c4cd54ae803560b6a0f4e1"
   },
   "dispatch_tables": [
     {
@@ -481845,6 +481895,25 @@
       ]
     },
     {
+      "id": "ORR01.occupied-reservation-replan-controls-20261128",
+      "kind": "native_integration",
+      "scope": "Authored World with the production i386 combat adapter, plus the native V2, V3 and V4 worker channel controls. Checks the occupied standing footprint, scoped repair and ordinary refusal, interruption and retry limits.",
+      "record": "research/runtime/combat-reservation-replan-controls-20261128.json",
+      "sha256": "d5aea587569bf61586692b9a8f19ccb2815ce06803ae311a702de7fc41766715",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "FH01.capacity-approach-retry-controls-20261127",
       "kind": "native_integration",
       "scope": "Production i386 adapter with an authored World. A confirmed wait, fighting route application, and original phase-2 mode-0 retry retain the same goal and order. Declined or invalid replies and interrupted orders forward.",
@@ -514717,6 +514786,22 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "id": "combat.v4-occupied-reservation-replan",
+      "behaviors": [
+        "NP.combat-occupied-reservation-replan"
+      ],
+      "level": "headless",
+      "scope": "An allied footprint conflicts with a standing position on an already started route. Verify replacement arguments, old-anchor exclusion, pending reservation, one replacement and refusal cases.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "evidence": [
+        "ORR01.occupied-reservation-replan-controls-20261128"
       ]
     },
     {

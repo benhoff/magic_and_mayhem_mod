@@ -35386,3 +35386,40 @@ rejection, bias, tie and weighted ranking, and pending evaluator. The isolated
 and packaged Wine fixtures each matched 10,775 paired calls. Campaign execution
 and performance remain unverified.
 [Implementation and validation](grouped-enemy-task-selection-pe32.md)
+
+### Replan an occupied V4 fighting reservation
+
+The retained Swamp World 190 trace shows allied slot 25 overlapping slot
+18's allocated fighting footprint while the visible target stayed still.
+The observed next waypoint was clear. The retrieved continuation reply
+declined with no counted route work. The exact worker rejection check is
+open because its full World payload was outside the capture window. In
+the separate World 222–228 case an ally overlapped the next waypoint
+and the original engine took its phase-two fallback.
+
+`NP.combat-occupied-reservation-replan` covers the first case. At an
+eligible stationary phase-1 call during a partly traversed route, the
+automatic V4 adapter checks whether a live attacker from the same
+cohort overlaps the reserved cell. It uses the existing repair request
+to exclude that anchor and consider other reachable fighting cells
+under the same Attack. This branch supplies at most one replacement
+destination to the original search per Attack. A replacement becomes
+a peer reservation when its destination matches the original actor state.
+
+[Adapter, worker and launch controls](combat-reservation-replan-controls-20261128.json).
+
+The i386 adapter passed 165 checks, including accepting a different certified
+fighting cell and handling changes to orders or occupancy while planning.
+The V2, V3 and V4 worker controls and 25 launch checks passed. The live Swamp
+replay reproduced the overlap at game tick 190. Automatic V4 sent a repair
+for slot 18's same Attack excluding `(70, 56, 5)`. The worker acknowledged
+it with decline and zero counted route work. The original search installed
+its fallback to `(72, 58, 5)`. This confirms live dispatch and fallback.
+Live replacement installation and improved movement remain open.
+[Swamp replay](combat-reservation-replan-swamp-live-witness-20261128.json).
+
+Replaying the retained request with the exact worker reproduced the decline.
+A diagnostic build found that all 11 alternate same-layer perimeter cells
+failed the standing check before melee reach or route search. This result
+applies to the captured World and the cells the worker considered.
+[Worker replay](combat-reservation-replan-swamp-worker-diagnosis-20261128.json).

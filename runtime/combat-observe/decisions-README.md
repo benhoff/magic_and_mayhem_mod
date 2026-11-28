@@ -164,3 +164,26 @@ keep one destination. Stop, retarget, target displacement, the loss of a
 valid certificate or a changed original route all forward normally. The
 adapter keeps mode 0. The original routine determines the result and owns
 movement and recovery.
+
+### Replan an occupied fighting reservation
+
+A stationary automatic V4 attacker at a phase-1 mode-1 request can seek
+another fighting cell after it has followed part of its reserved route.
+The live route must still name the reserved destination. The Attack,
+visible target pose and attacker identity must still match the reservation.
+A living attacker from the same cohort must physically overlap the reserved
+footprint. The overlap check uses the two widths, vertical extents and
+wraparound on the current map.
+
+V4 sends the existing repair row with the occupied cell as the excluded
+anchor. The worker uses its existing route budget and checks standing,
+melee reach and peer reservations. The adapter resamples the World and
+cohort before it gives the original search a different destination. Each
+Attack can receive one replacement through this path. Peers see the new
+reservation once the engine's destination agrees with it.
+
+Declined, timed-out or stale replies leave the original request in charge.
+Stop or retarget invalidates the Attack binding. The original routine
+installs the route and owns movement. This case uses phase 1 and keeps the
+separate phase-2 first-leg retry window tied to the initial approach from a
+capacity wait.
