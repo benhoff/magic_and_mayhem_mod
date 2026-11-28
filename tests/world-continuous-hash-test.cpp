@@ -1,6 +1,7 @@
 #include "../compat/legacy/world_raster_batch.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_raster_batch_v3.h"
+#include "../protocols/include/mnm/world_raster_descriptor_crc.h"
 #include <cassert>
 #include <cstring>
 using namespace mnm::legacy;
@@ -19,7 +20,47 @@ unsigned reference(const CanvasProducer &c) {
     bytes.push_back(std::uint8_t(hash >> (i * 8)));
   return worldBatchHash(bytes);
 }
+void checkPayloadCrcBoundaries() {
+  for (unsigned size : {44u, 1535u, 1536u, 1537u, 3071u, 3072u, 3073u,
+                        4607u, 4608u, 4609u, 6143u, 6144u, 6145u}) {
+    auto payload = std::make_shared<std::vector<std::uint8_t>>(size);
+    for (unsigned i = 0; i < size; ++i)
+      (*payload)[i] = std::uint8_t((i * 17u) ^ (i >> 6));
+    put(*payload, 0, size);
+    put(*payload, 4, 1);
+    put(*payload, 8, 1);
+    put(*payload, 12, 0);
+    CanvasProducer raster{};
+    raster.fields = {96 + size, 2, 9, 7, 0, 800, 600, 800, 799, 0, 0,
+                     0, 800, 600, 0, 0, 0, 0, size, size, 0, 1, 0, 0};
+    raster.ownedPayload = payload;
+    raster.sourceSequence = 1;
+    std::vector<std::uint8_t> request(80);
+    std::memcpy(request.data(), MNM_WORLD_BATCH_REQUEST, 8);
+    const unsigned header[]{5, 64, 1, 1, 2, 7, 800, 600, 800, 16, 0, 1, 1, 1};
+    for (unsigned i = 0; i < std::size(header); ++i)
+      put(request, 8 + i * 4, header[i]);
+    put(request, 64, 2);
+    put(request, 68, 0x595677);
+    put(request, 72, 1);
+    const auto &bytes = raster.bytes();
+    const auto crc = mnm_cont_crc32c_portable(bytes.data(), size);
+    for (unsigned version : {5u, MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6}) {
+      put(request, 8, version);
+      const auto digest = version == 5
+        ? reference(raster) : mnm_world_descriptor_crc32c(raster.fields.data(), crc);
+      put(request, 76, digest);
+      put(request, 48, worldBatchHash({request.begin() + 64, request.end()}));
+      for (auto policy : {WorldBatchSourcePolicy::ownedV5, WorldBatchSourcePolicy::indexedV5}) {
+        auto batch = validateWorldRasterBatch(request, 1, 1, 2, 7, 800, 600, 0, {&raster}, policy);
+        if (batch.descriptors.at(0)[3] != digest)
+          throw std::runtime_error("World payload digest differs at a CRC block boundary");
+      }
+    }
+  }
+}
 int main() {
+  checkPayloadCrcBoundaries();
   CanvasProducer first{};
   auto &r = first.fields;
   r[0] = 140;

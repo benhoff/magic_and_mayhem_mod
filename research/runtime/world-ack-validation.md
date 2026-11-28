@@ -35,3 +35,36 @@ route. Terminal drainage and live speedup remain outside the result.
 The combined base rebuilt the host byte for byte and passed the three
 retained packet controls again. The added opt-in source queue paths are
 disabled by the recorded profiling route. [Combined check](world-ack-validation-combined-20261128.json)
+
+## ARM64 sprite payload CRC
+
+The native validator uses three 512-byte CRC-32C lanes for sprite payloads
+from 1,536 to 6,143 bytes. It combines the lanes with the reflected
+Castagnoli advance across 512 bytes. Smaller and larger payloads use the
+existing CRC routine. The wire format, descriptor versions, source binding,
+AX and ordered return checks are unchanged.
+
+The portable reference agrees at 13 payload lengths around the block
+boundaries. Both descriptor versions produce identical ordered handoffs
+across three retained Worlds, each with 3,732 draw descriptors. The
+resident queue checks also pass for each fixture.
+[Focused controls](world-handoff-payload-crc-controls-20261128.json)
+
+The 18-creature replay alternates the two checksum implementations in
+balanced eight-World blocks with version 6 active throughout. The table
+uses 483 updates without callback timers.
+
+| Per World | Previous | Parallel payload CRC |
+| --- | ---: | ---: |
+| Mean handoff thread CPU | 1.21 ms | 0.96 ms |
+| Mean handoff elapsed | 1.26 ms | 1.02 ms |
+| Handoff elapsed p95 | 2.94 ms | 2.12 ms |
+| Mean measured host work before ACK | 3.31 ms | 3.15 ms |
+| Median queue-entry-to-queue-entry time | 49.94 ms | 49.98 ms |
+
+The renderer verified 1,043 returns and ordered imports. The report writer
+failed after capture, so the analysis checks the retained guest trace,
+host timestamps, and input receipts directly. The performance result
+covers the handoff on this workload. Whole-loop cadence improvement and
+normal Quit remain open.
+[Paired live analysis](world-handoff-payload-crc-analysis-20261128.json).

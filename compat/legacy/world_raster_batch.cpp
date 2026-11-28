@@ -39,6 +39,70 @@ std::uint32_t batchHash(const std::uint8_t *data, std::size_t size) {
 }
 #if defined(__aarch64__) && defined(__linux__) && \
     __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+constexpr unsigned payloadLaneBytes = 512;
+constexpr unsigned advanceCrcBit(unsigned state) {
+  return (state >> 1) ^ (0x82f63b78u & (0u - (state & 1u)));
+}
+constexpr auto makePayloadLaneAdvance() {
+  std::array<std::array<unsigned, 256>, 4> table{};
+  std::array<unsigned, 32> columns{};
+  unsigned state = 1u << 31;
+  for (unsigned shift = 0; shift < payloadLaneBytes * 8; ++shift)
+    state = advanceCrcBit(state);
+  for (unsigned bit = 32; bit > 0; --bit) {
+    columns[bit - 1] = state;
+    state = advanceCrcBit(state);
+  }
+  for (unsigned byte = 0; byte < table.size(); ++byte) {
+    for (unsigned value = 1; value < table[byte].size(); ++value)
+      for (unsigned bit = 0; bit < 8; ++bit)
+        if (value & (1u << bit))
+          table[byte][value] ^= columns[byte * 8 + bit];
+  }
+  return table;
+}
+constexpr auto payloadLaneAdvance = makePayloadLaneAdvance();
+
+unsigned advancePayloadLane(unsigned state) {
+  return payloadLaneAdvance[0][state & 255] ^
+         payloadLaneAdvance[1][(state >> 8) & 255] ^
+         payloadLaneAdvance[2][(state >> 16) & 255] ^
+         payloadLaneAdvance[3][state >> 24];
+}
+
+__attribute__((target("+crc")))
+unsigned rasterPayloadCrcArm64(const unsigned char *p, unsigned n) {
+  // Most World sprite sources are smaller than the transport CRC's 6 KiB block.
+  if (n < 3 * payloadLaneBytes || n >= 3 * MNM_CRC32C_LANE_BYTES)
+    return mnm_cont_crc32c_arm64(p, n);
+  unsigned head = ~0u;
+  while (n >= 3 * payloadLaneBytes) {
+    unsigned middle = 0, tail = 0;
+    for (unsigned offset = 0; offset < payloadLaneBytes; offset += 8) {
+      std::uint64_t first, second, third;
+      std::memcpy(&first, p + offset, sizeof(first));
+      std::memcpy(&second, p + offset + payloadLaneBytes, sizeof(second));
+      std::memcpy(&third, p + offset + 2 * payloadLaneBytes, sizeof(third));
+      head = __crc32cd(head, first);
+      middle = __crc32cd(middle, second);
+      tail = __crc32cd(tail, third);
+    }
+    head = advancePayloadLane(advancePayloadLane(head) ^ middle) ^ tail;
+    p += 3 * payloadLaneBytes;
+    n -= 3 * payloadLaneBytes;
+  }
+  while (n >= 8) {
+    std::uint64_t value;
+    std::memcpy(&value, p, sizeof(value));
+    head = __crc32cd(head, value);
+    p += 8;
+    n -= 8;
+  }
+  while (n--)
+    head = __crc32cb(head, *p++);
+  return ~head;
+}
+
 __attribute__((target("+crc")))
 unsigned descriptorCrcArm64(const unsigned *fields, unsigned payloadCrc) {
   // The canonical words already have the required little-endian layout.
@@ -116,17 +180,20 @@ WorldRasterBatch validateWorldRasterBatch(
   std::vector<PayloadDigest> indexedHashes(indexed ? sequence : 0);
   std::unordered_map<const std::vector<std::uint8_t> *, std::uint32_t> payloadHashes;
   auto crcDescriptor = mnm_world_descriptor_crc32c;
+  auto payloadCrc = mnm_cont_crc32c;
 #if defined(__aarch64__) && defined(__linux__) && \
     __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-  if (descriptorCrc && mnm_cont_crc32c_accelerated())
+  if (!canonical && mnm_cont_crc32c_accelerated()) {
     crcDescriptor = descriptorCrcArm64;
+    payloadCrc = rasterPayloadCrcArm64;
+  }
 #endif
   auto sourceHash = [&](const CanvasProducer &c) {
     if (canonical)
       return worldRasterSourceHash(c);
     const auto *source = &c.bytes();
-    const auto compute = [source] {
-      return mnm_cont_crc32c(source->data(), unsigned(source->size()));
+    const auto compute = [&] {
+      return payloadCrc(source->data(), unsigned(source->size()));
     };
     std::uint32_t crc;
     if (indexed && c.sourceSequence) {

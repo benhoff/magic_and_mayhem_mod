@@ -35469,3 +35469,13 @@ spell-readiness hook. Isolated and packaged Wine fixtures each matched
 8,192 paired calls, including 4,096 with native readiness on the adapter
 side. Campaign cast effects and performance remain unverified.
 [Implementation and validation](wizard-task-execution-pe32.md)
+
+### ARM64 World handoff payload checksum
+
+`HOST.world-ack-descriptor-validation` uses three short CRC-32C lanes for
+common sprite payload lengths on accelerated Linux ARM64. The focused
+native comparisons retain both descriptor versions and match all ordered
+operations and descriptors across three retained Worlds. The 18-creature
+diagnostic replay measured 1.21 to 0.96 ms mean host handoff CPU. The
+existing behavior and integration statuses retain their scope.
+[Controls and live timing](world-ack-validation.md#arm64-sprite-payload-crc).
