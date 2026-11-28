@@ -205,3 +205,24 @@ Attack, visibility and current snapshot before taking the same ten-World
 epilogue as a reservation wait. The same six waits per Attack cover
 both cases. On a later eligible request the worker can certify an
 approach after the occupant clears. The original engine installs it.
+
+### Wait for the known blocker to finish leaving
+
+A certified occupied wait records the sole overlapping cohort member's
+slot, lifetime, Attack and body shape. A pending or accepted Move can
+start one departure window per waiting Attack. The adapter keeps
+checking the known ground footprint through that Move. It uses the
+original ten-World epilogue while the footprint still overlaps, for up
+to 64 World updates. Fine-position changes reset the 32-update stall
+limit. Order, lifetime, profile, target pose and route checks apply at
+each eligible call.
+
+After clearance, a V4 departure continuation names the same installed
+goal. It works with the caller alone after the other attackers have
+left. The worker checks current standing, melee reach, reservations and
+the complete route. The adapter rechecks the blocker and World before
+giving the original search its certified destination. When the original
+request already names that destination, the certificate completes the
+handoff without a stack write. Both paths retain the existing first-leg
+retry for an eligible original mode-0 call. A failed check leaves the
+original request in control.

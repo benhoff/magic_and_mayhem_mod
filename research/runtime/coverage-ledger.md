@@ -35488,3 +35488,42 @@ continuation to `(70, 56, 5)` in an offline control after removing the
 blocker's occupancy. Keep the wait, release and original melee outcome
 separate when validating the handoff.
 [Live regression trace and paired worker results](combat-reservation-chain-evaluation-20261128.json).
+
+### Wait through a known fighting blocker's departure
+
+`NP.combat-departing-fighting-blocker` preserves the physical body
+binding from a certified occupied-reservation wait through the original
+Move order. The caller retains its exact installed partial route and
+visible target. Departure uses the bounded original epilogue for up to
+64 World updates, with a 32-update limit without fine-position change.
+Once the known footprint clears, the V4 worker must certify the same
+destination against the current World, even when the caller is the only
+remaining attacker. The original route search installs that destination.
+
+The i386 test reproduces slow initial movement and clearance over 54
+updates, pending Move followed by commit, expiry, stall, changed orders,
+reused lifetime, moved target and a changed blocker during worker
+planning. All 256 adapter checks and 25 launch tests passed. The V4
+worker recertified the caller with no remaining peer rows and declined a
+stale route or occupied anchor. V2 and V3 declined the V4 row.
+[Focused controls](combat-reservation-departure-controls-same-goal-20261128.json).
+
+The first 512-World Swamp capture used the same authored layout and
+ordinary inputs as the regression. Slot 20 accepted Move at World
+203. Slot 18 held Attack order 8 and destination `(70, 56, 5)` through
+World 246. The blocker cleared at World 247. At World 251 the V4
+worker certified the held cell and the original search returned 1.
+The original search had already asked for that cell. The first build
+therefore reinstalled the route while rejecting the redundant rewrite.
+At World 271 the next continuation declined and the original search
+installed `(71, 56, 5)`. The attacker arrived there at World 327 and
+landed its first attributed hit after World 342. It did not arrive at
+the original reservation or route to the enemy's tile in that trace.
+
+The final adapter accepts a matching certificate without changing the
+original arguments. The i386 control covers that handoff. Two complete
+original repeats with the final build observed the blocking ally but
+did not produce the occupied-wait reply that gates its Move, so they
+did not exercise the corrected handoff. Uninterrupted arrival at the
+original reservation remains open.
+[Swamp captures and scope](combat-reservation-departure-swamp-witness-20261128.json).

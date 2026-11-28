@@ -175,6 +175,17 @@ void offer_waiting_step(unsigned* words, const cp::Attacker& actor, const cp::Ta
     }
 }
 
+bool installed_partial_route(const mnm::reconstruction::RouteWorldSnapshot& primary, cp::Cell cell) {
+    const unsigned cursor = load<unsigned>(&primary.object, 0x977);
+    const unsigned steps = load<unsigned>(&primary.object, 0x97b);
+    const cp::Cell destination{load<int>(&primary.object, 0x96b),
+                              load<int>(&primary.object, 0x96f),
+                              load<int>(&primary.object, 0x973)};
+    return cursor && cursor < steps && steps <= 16 && destination == cell &&
+        load<unsigned>(&primary.object, 0x688) == 1 && load<unsigned>(&primary.object, 0x694) == 1 &&
+        !load<unsigned>(&primary.object, 0x618) && load<unsigned>(&primary.object, 0x5fc) == 15;
+}
+
 void continue_approach(unsigned* words, const mnm::reconstruction::RouteWorldSnapshot& primary,
                        const legacy::TargetSample& target, const ReservedFootprint& resume,
                        const std::vector<ReservedFootprint>& pins, cp::Cell dims,
@@ -217,6 +228,7 @@ void group_plan(unsigned* words, unsigned sequence,
     unsigned other_peers = 0;
     bool allow_waiting_step = false;
     bool occupied_repair = false;
+    bool departure_continue = false;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned slot = words[MNM_CR_GROUP_SLOTS+i];
         const auto* row = words + layout.rows + i*MNM_CR_GROUP_ROW_WORDS;
@@ -235,9 +247,13 @@ void group_plan(unsigned* words, unsigned sequence,
         const cp::Cell cell{int(row[MNM_CR_GROUP_X]), int(row[MNM_CR_GROUP_Y]), int(row[MNM_CR_GROUP_Z])};
         const cp::Footprint shape{row[MNM_CR_GROUP_WIDTH], row[MNM_CR_GROUP_HEIGHT]};
         const bool stage_pin = kind == MNM_CR_GROUP_STAGE_PIN;
-        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE || stage_pin) {
+        const bool departed = kind == MNM_CR_GROUP_DEPARTURE_CONTINUE;
+        if (kind == MNM_CR_GROUP_PIN || kind == MNM_CR_GROUP_CONTINUE || stage_pin || departed) {
             if (row[MNM_CR_GROUP_TOKEN] || (stage_pin && layout.capacity != MNM_CR_MAX_LARGE_GROUP)) return;
-            if (kind == MNM_CR_GROUP_CONTINUE) {
+            if (kind == MNM_CR_GROUP_CONTINUE || departed) {
+                if (departed && (layout.capacity != MNM_CR_MAX_LARGE_GROUP || !installed_partial_route(primary, cell)))
+                    return;
+                departure_continue = departed;
                 if (slot != words[MNM_CR_ACTOR] || row[MNM_CR_GROUP_GENERATION] != words[MNM_CR_ACTOR_GENERATION] ||
                     row[MNM_CR_GROUP_ORDER] != words[MNM_CR_ORDER]) return;
                 resume = ReservedFootprint{cell, shape};
@@ -284,15 +300,7 @@ void group_plan(unsigned* words, unsigned sequence,
         if (occupied) {
             // The special row must name the actor's installed partial route
             // in the primary captured World as well as in the live adapter.
-            const unsigned cursor = load<unsigned>(&primary.object, 0x977);
-            const unsigned steps = load<unsigned>(&primary.object, 0x97b);
-            const cp::Cell destination{load<int>(&primary.object, 0x96b),
-                                      load<int>(&primary.object, 0x96f),
-                                      load<int>(&primary.object, 0x973)};
-            if (!cursor || cursor >= steps || steps > 16 || destination != cell || actor.position == cell ||
-                load<unsigned>(&primary.object, 0x688) != 1 || load<unsigned>(&primary.object, 0x694) != 1 ||
-                load<unsigned>(&primary.object, 0x618) || load<unsigned>(&primary.object, 0x5fc) != 15)
-                return;
+            if (!installed_partial_route(primary, cell) || actor.position == cell) return;
             occupied_repair = true;
         }
         if (waiting) allow_waiting_step = true;
@@ -303,7 +311,7 @@ void group_plan(unsigned* words, unsigned sequence,
     auto reservations = pins;
     reservations.insert(reservations.end(), stage_pins.begin(), stage_pins.end());
     if (resume) {
-        if (!actors.empty() || !reservations.empty() || other_peers)
+        if (departure_continue || !actors.empty() || !reservations.empty() || other_peers)
             continue_approach(words, primary, target, *resume, reservations, dims, attackerScope);
         return;
     }

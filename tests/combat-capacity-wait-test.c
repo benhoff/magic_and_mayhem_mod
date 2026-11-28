@@ -368,6 +368,87 @@ static void occupied_reservation_wait_checks(void) {
     CHECK(!combat_route_request(registers)&&frame[2]==6&&!member->space_waits);
 }
 
+static void wait_before_departure(void) {
+    occupied_reservation();
+    reply_kind=MNM_CR_WAIT_SPACE;
+    CHECK(combat_route_request(registers));
+    CHECK(combat_route_members[0].departure.slot==peer&&combat_route_members[0].departure.attack_order==2);
+}
+
+static void move_blocker(void) {
+    const unsigned goal[]={11,4,1};
+    mnm_live_commit(&combat_live_identity,peer,2,0,goal);
+    stable[64*peer+14]=2;
+}
+
+static void departure_checks(void) {
+    MnmCombatRouteMember* member=combat_route_members;
+    unsigned* ally=stable+64*peer;
+    wait_before_departure();move_blocker();
+    const unsigned old_order=member->applied_order;
+    const unsigned replies=words[MNM_CR_REQUEST];
+    const unsigned ticks[]={39,48,57,66,75,84};
+    for(unsigned i=0;i<sizeof(ticks)/sizeof(ticks[0]);++i){
+        put((void*)world_clock,ticks[i]);
+        if(i>=3)ally[11]+=2;
+        CHECK(combat_route_request(registers)&&member->waiting_for_space);
+        CHECK(words[MNM_CR_REQUEST]==replies&&member->space_waits==1&&frame[2]==6);
+    }
+    CHECK(words[MNM_CR_GAME_STATUS]&MNM_CR_WAITED_FOR_DEPARTURE);
+    CHECK(member->departure.start==39&&member->departure.last_progress==84);
+    put((void*)world_clock,93);ally[8]=10;
+    approach_goal=8;reply_kind=MNM_CR_APPROACH;
+    CHECK(!combat_route_request(registers)&&frame[2]==8&&words[MNM_CR_APPLIED]==2);
+    CHECK(words[combat_route_layout.rows]==MNM_CR_GROUP_DEPARTURE_CONTINUE);
+    CHECK(words[combat_route_layout.rows+MNM_CR_GROUP_ROW_WORDS]==MNM_CR_GROUP_ABSENT);
+    CHECK(member->applied_order==old_order&&member->capacity_approach_tick==93);
+    CHECK(!member->departure.generation&&member->departure.used);
+    CHECK(words[MNM_CR_GAME_STATUS]&MNM_CR_APPLIED_DEPARTURE_CONTINUATION);
+
+    wait_before_departure();move_blocker();
+    put((void*)world_clock,39);CHECK(combat_route_request(registers));
+    put((void*)world_clock,48);ally[8]=10;
+    approach_goal=8;reply_kind=MNM_CR_APPROACH;
+    frame[2]=8;frame[3]=5;
+    CHECK(!combat_route_request(registers)&&frame[2]==8&&frame[3]==5&&frame[4]==1);
+    CHECK(words[MNM_CR_APPLIED]==2&&words[MNM_CR_APPLIED_REQUEST]==3);
+    CHECK(words[MNM_CR_GAME_STATUS]&MNM_CR_APPLIED_DEPARTURE_CONTINUATION);
+    CHECK(member->capacity_approach_tick==48&&!member->departure.generation&&member->departure.used);
+
+    wait_before_departure();move_blocker();
+    put((void*)world_clock,39);CHECK(combat_route_request(registers));
+    put((void*)world_clock,71);CHECK(!combat_route_request(registers)&&!member->waiting_for_space&&!member->departure.generation);
+    CHECK(frame[2]==6&&words[MNM_CR_REQUEST]==2);
+
+    wait_before_departure();move_blocker();
+    for(unsigned tick=39;tick<103;tick+=9){
+        ++ally[11];put((void*)world_clock,tick);CHECK(combat_route_request(registers));
+    }
+    put((void*)world_clock,103);++ally[11];
+    CHECK(!combat_route_request(registers)&&!member->waiting_for_space&&!member->departure.generation);
+
+    wait_before_departure();
+    const unsigned move[]={11,4,1};
+    mnm_live_submit(&combat_live_identity,peer,2,0,move);
+    put((void*)world_clock,39);CHECK(combat_route_request(registers)&&member->departure.move_submission);
+    move_blocker();put((void*)world_clock,48);
+    CHECK(combat_route_request(registers)&&member->departure.move_order==combat_live_identity.actors[peer].order);
+    mnm_live_submit(&combat_live_identity,peer,2,0,move);
+    put((void*)world_clock,57);CHECK(!combat_route_request(registers)&&!member->departure.generation);
+
+    wait_before_departure();move_blocker();mnm_live_birth(&combat_live_identity,peer);
+    put((void*)world_clock,39);CHECK(!combat_route_request(registers)&&!member->departure.used);
+    wait_before_departure();move_blocker();mnm_live_submit(&combat_live_identity,caller,3,0,0);
+    put((void*)world_clock,39);CHECK(!combat_route_request(registers)&&!member->departure.used);
+    wait_before_departure();move_blocker();++stable[64*target+13];
+    put((void*)world_clock,39);CHECK(!combat_route_request(registers)&&!member->departure.used);
+    wait_before_departure();move_blocker();
+    put((void*)world_clock,39);CHECK(combat_route_request(registers));
+    put((void*)world_clock,48);ally[8]=10;
+    approach_goal=8;reply_kind=MNM_CR_APPROACH;stale_peer=1;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&words[MNM_CR_APPLIED]==1);
+}
+
 int main(void){
     CHECK(mmap((void*)0x600000,0x200000,3,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0)==(void*)0x600000);
     setup();
@@ -419,6 +500,7 @@ int main(void){
     phase_two_checks();
     reservation_repair_checks();
     occupied_reservation_wait_checks();
+    departure_checks();
     printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);
     return 0;
 }

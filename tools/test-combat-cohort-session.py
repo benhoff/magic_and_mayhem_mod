@@ -120,7 +120,7 @@ def channel_checks(out, automatic=False, large=False):
             def exchange(seq, caller, pins=(), malformed=False, starts=START, continuation=None,
                          roster=SLOTS, invalid_roster=False, target=TARGET, target_footprint=(1, 2),
                          raised_target=False, attackers=None, swimming=None, flight_mode=None,
-                         repair=None, waiting=None, stage_pins=()):
+                         repair=None, waiting=None, stage_pins=(), departed=False, omitted=(), resume_cursor=1):
                 if attackers is None:
                     attackers = (CROCODILE,) * len(roster)
                 require(len(attackers) == len(starts) == len(roster), 'Fixture roster and profile counts differ')
@@ -130,6 +130,13 @@ def channel_checks(out, automatic=False, large=False):
                     struct.pack_into('<I', profiles[index][1], 0x44, value)
                 if flight_mode is not None:
                     struct.pack_into('<I', profiles[flight_mode][0], 0x104, 1)
+                if departed:
+                    require(continuation is not None, 'Departure needs an installed destination')
+                    source = profiles[caller][0]
+                    struct.pack_into('<3I', source, 0x96b, *continuation)
+                    struct.pack_into('<2I', source, 0x977, resume_cursor, 3)
+                    for at, value in ((0x5fc, 15), (0x688, 1), (0x694, 1)):
+                        struct.pack_into('<I', source, at, value)
                 slot = roster[caller]
                 token = 0x1200000+slot*0xe4b
                 caller_parts = (*maps, *profiles[caller])
@@ -142,10 +149,13 @@ def channel_checks(out, automatic=False, large=False):
                 for i, peer in enumerate(roster):
                     body = b''.join(profiles[i])
                     _, width, height, _ = attackers[i]
-                    if repair is not None and i == repair[0]:
+                    if i in omitted:
+                        row = (0,) * 10
+                        body = bytes(len(body))
+                    elif repair is not None and i == repair[0]:
                         row = (4, 1, 100+i, *repair[1], width, height, 0x1200000+peer*0xe4b, 0)
                     elif i == caller and continuation is not None:
-                        row = (3, 1, 100+i, *continuation, width, height, 0, 0)
+                        row = (8 if departed else 3, 1, 100+i, *continuation, width, height, 0, 0)
                         body = bytes(len(body))
                     elif i in pins or i in stage_pins:
                         kind, goal = (2, pins[i]) if i in pins else (6, stage_pins[i])
@@ -336,6 +346,18 @@ def channel_checks(out, automatic=False, large=False):
                     require(stage_as_pin[0] == 0, 'Waiting positions cannot prove fighting capacity')
                 else:
                     require(stage_result[0] == waiting_only[0] == bad_waiting[0] == 0, 'Earlier modes admitted a staging row')
+            departure_seq = wait_seq+9 if large else wait_seq+5 if automatic else mixed_seq+3
+            departure = exchange(departure_seq, 0, continuation=first[1:4], departed=True, omitted=(1,))
+            if large:
+                require(departure[0] == 1 and departure[1:4] == first[1:4] and departure[5] >= 2,
+                        'The V4 caller lost a certified destination after the last peer left')
+                stale = exchange(departure_seq+1, 0, continuation=first[1:4], departed=True, omitted=(1,),
+                                 resume_cursor=3)
+                blocked = exchange(departure_seq+2, 0, continuation=first[1:4], departed=True, omitted=(1,),
+                                   starts=(START[0], first[1:4]))
+                require(stale[0] == blocked[0] == 0, 'A consumed route or physically occupied cell must decline')
+            else:
+                require(departure[0] == 0, 'Earlier group mode admitted the departure continuation')
     for result in (first, second, after_pin, shifted, beside_contact):
         require(result[0] == 1 and result[5] >= 2, f'Expected complete approach: {result}')
     require(not occupied(first[1:4]) & occupied(second[1:4]), 'Joint plan overlaps')
@@ -352,6 +374,7 @@ def channel_checks(out, automatic=False, large=False):
     return dict(first=list(first), second=list(second), pinned=list(after_pin), shifted=list(shifted),
                 nonoverlapping=True, holding_peer_kept=True, invalid_binding_declined=True,
                 continuations=[list(resumed_first), list(resumed_second)], unsafe_continuations_declined=True,
+                departure_reply=list(departure),
                 worker_sha256=metadata['combat_approach']['worker_sha256'],
                 wide_shelf_approaches=[list(wide_first), list(wide_second)] if large else [],
                 earlier_shelf_declined=not large and wide_first[0] == 0,
