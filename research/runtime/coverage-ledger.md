@@ -35066,3 +35066,40 @@ The live artifacts keep the tested `32aa8bd30` source hashes. The combined
 checkout includes the separately qualified opt-in chosen-task installation
 and its changes to the input launcher and RTS bridge. The observed game
 routes and timing here apply to the captured revision.
+
+### Retry the reserved fighting cell after the original first leg fails
+
+In the retained Swamp proof on `32aa8bd30`, the original request installed
+four waypoints toward `(69, 57, 5)` on World 416. The first waypoint at
+`(72, 58, 5)` overlapped the current footprints of allied creatures 21 and
+22. The actor entered phase 2 without moving. The pinned segment-entry body
+at `0x510e80` takes this fallback after the segment acceptance check and its
+local wait resolution both fail. The visible enemy's pose stayed fixed
+through the three pending mode-0 calls and the ready result at World 420.
+The original target-tile search therefore followed a failed first leg.
+[Verified original calls, actor footprints and static control flow](combat-fighting-handoff-swamp-phase-two-fixed-comparison-20261127.json),
+[replay methods and original disassembly](combat-fighting-handoff-replay-methods-20261127.json).
+
+`NP.combat-capacity-approach-retry` lets the original mode-0 retry seek the
+same reserved fighting cell after a capacity wait. The current overlap,
+standing, melee-reach and route checks must certify that cell again. The
+adapter checks the same accepted Attack, current target visibility and
+unchanged pose, an unstarted original route, and a bounded window of
+sixteen World updates. If any call forwards to the original target goal,
+that retires the retry window. The original mode-0 search and movement
+acceptance still own the resulting route and any subsequent fallback.
+The 121 production i386 adapter checks cover repeated pending requests,
+blocked and mismatching replies, moved targets, Stop and retarget. The
+separate decision hook, installer and supplied-service controls passed.
+[Adapter controls](combat-fighting-handoff-controls-20261127.json),
+[decision controls](combat-fighting-handoff-decision-controls-20261127.json).
+
+Three candidate campaigns completed a physical eight-creature Attack.
+The two complete captures retained 512 World samples each. The second
+run retained a checksummed 494-frame prefix after the trace stalled
+before its footer. Even after matching the earlier relative Attack
+acceptance at World 184 with the sixty-World delayed deployment, the
+reservation sequence differed. The sampled calls do not show the guarded
+retry installing its goal, arriving or dealing damage. This candidate's
+live qualification and the one-tile waiting-step sequence remain open.
+[Candidate replay results](combat-fighting-handoff-replay-methods-20261127.json).

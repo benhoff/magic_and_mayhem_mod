@@ -147,3 +147,20 @@ changed snapshot cancels the handoff. The game reserves the waiting
 footprint for peers while its original route is active. Walking into
 waiting space uses a separate status from applying a fighting route.
 A later request can still route to a free fighting position.
+
+### Retry a fighting destination after a rejected first leg
+
+The original game can install a fighting route and fail its first movement
+check before it moves. The normal fallback at `0x51a038` then uses mode 0.
+For automatic V4 after a capacity wait, the adapter can offer the reserved
+fighting destination to this original retry. The new continuation must pass
+current standing, melee reach, occupancy and complete-route checks. The
+engine must still hold the unstarted route for the same Attack and unchanged
+visible target. The retry can run during the first sixteen World updates
+following the fighting-route application, with one group proposal per World.
+
+A forwarded call retires this retry window so successive original searches
+keep one destination. Stop, retarget, target displacement, the loss of a
+valid certificate or a changed original route all forward normally. The
+adapter keeps mode 0. The original routine determines the result and owns
+movement and recovery.
