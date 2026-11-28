@@ -35423,3 +35423,36 @@ A diagnostic build found that all 11 alternate same-layer perimeter cells
 failed the standing check before melee reach or route search. This result
 applies to the captured World and the cells the worker considered.
 [Worker replay](combat-reservation-replan-swamp-worker-diagnosis-20261128.json).
+
+### Wait for a physically occupied fighting reservation
+
+At Swamp tick 190, all 11 alternate cells on the enemy's layer had
+blocking occupants. Two also failed movement or terrain checks. Of the
+24 cells on the immediately adjacent layers, none passed standing.
+Clearing slot 25 in a private copy admitted the original reservation
+`(70, 56, 5)` and the adjacent alternative `(70, 57, 5)` through the
+unchanged standing, melee reach and complete-route checks. The retained
+World supplies the diagnosis and the counterfactual test input.
+
+`NP.combat-occupied-reservation-wait` uses the occupied-repair row to
+separate this case from a previously failed destination. If no free
+approach is certified, the worker tests whether the installed reservation
+would be usable after a single sampled cohort body left. The test uses
+remaining route work and cannot install a route. A fresh successful
+wait reply permits the original ten-World epilogue after live snapshot
+revalidation. Each wait counts toward the existing six-wait limit.
+The next eligible call can certify a free approach on the same Attack.
+[Focused controls](combat-reservation-wait-controls-20261128.json).
+
+The exact retained request returned a wait with five route expansions
+and no movement goal. The release control certified continuation to the
+original cell. The i386 fixture passed 184 checks covering bounded wait,
+fallthrough, order and snapshot guards, and same-order continuation. The
+V2, V3 and V4 worker controls and 25 launch tests passed.
+
+Two default-mode original Swamp runs captured 512 Worlds each. In the
+first, slot 20 took the earlier opening. In the timed replay, the first
+holder released its order after slot 18's relevant requests. Slot 18
+never received a fighting reservation in either run, so a live occupied
+wait and the same Attack's arrival and damage remain open.
+[Live qualification attempts](combat-reservation-wait-swamp-qualification-20261128.json).

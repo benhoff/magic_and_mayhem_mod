@@ -175,8 +175,8 @@ A living attacker from the same cohort must physically overlap the reserved
 footprint. The overlap check uses the two widths, vertical extents and
 wraparound on the current map.
 
-V4 sends the existing repair row with the occupied cell as the excluded
-anchor. The worker uses its existing route budget and checks standing,
+V4 sends an occupied-repair row with the occupied cell as the excluded
+anchor. The row uses the existing V4 framing. The worker uses its existing route budget and checks standing,
 melee reach and peer reservations. The adapter resamples the World and
 cohort before it gives the original search a different destination. Each
 Attack can receive one replacement through this path. Peers see the new
@@ -187,3 +187,21 @@ Stop or retarget invalidates the Attack binding. The original routine
 installs the route and owns movement. This case uses phase 1 and keeps the
 separate phase-2 first-leg retry window tied to the initial approach from a
 capacity wait.
+
+### Wait for an occupied fighting reservation
+
+After checking for a free approach, the worker can return the existing
+capacity-wait result for a blocked occupied repair. The installed anchor
+must be blocked by one cohort member with a sampled physical position.
+On a private copy of the World, the worker removes only that member's
+occupancy in its sampled footprint. If the original anchor then passes
+standing, melee reach and complete-route checks within the remaining
+budget, the worker returns a wait with zero goal and route length. A
+pending search, unresolved occupant, peer pin overlapping the anchor,
+or unsuccessful release probe leaves the original request in control.
+
+The adapter checks the original partly traversed route, phase, caller,
+Attack, visibility and current snapshot before taking the same ten-World
+epilogue as a reservation wait. The same six waits per Attack cover
+both cases. On a later eligible request the worker can certify an
+approach after the occupant clears. The original engine installs it.

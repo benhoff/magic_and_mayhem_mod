@@ -19,6 +19,8 @@
  * A V4 REPAIR row is a calling PEER whose XYZ names the failed destination.
  * Its token and profile block still bind the calling actor. Older workers
  * decline unfamiliar rows, allowing the original search to proceed.
+ * OCCUPIED_REPAIR is a REPAIR whose excluded goal is the calling actor's
+ * installed fighting reservation, physically overlapped by its cohort.
  * WAITING is a calling PEER permitted to take a single step into waiting space.
  * STAGE_PIN is a peer's in-flight waiting position, encoded like PIN. It
  * excludes overlaps but supplies no evidence of a reserved fighting position. */
@@ -62,10 +64,11 @@ enum MnmCombatGroupWord {
 };
 enum MnmCombatGroupMember {
     MNM_CR_GROUP_ABSENT, MNM_CR_GROUP_PEER, MNM_CR_GROUP_PIN, MNM_CR_GROUP_CONTINUE,
-    MNM_CR_GROUP_REPAIR, MNM_CR_GROUP_WAITING, MNM_CR_GROUP_STAGE_PIN
+    MNM_CR_GROUP_REPAIR, MNM_CR_GROUP_WAITING, MNM_CR_GROUP_STAGE_PIN, MNM_CR_GROUP_OCCUPIED_REPAIR
 };
 /* V4-only reply: one reachable fighting position is reserved by a peer,
- * and the normal plan found no usable unreserved approach for the caller.
+ * or, for OCCUPIED_REPAIR, is reachable if one live cohort body vacates.
+ * The normal plan has exhausted its checks for a usable free approach.
  * Goal coordinates and path length are zero. Older clients decline it. */
 enum MnmCombatGroupReply {
     MNM_CR_WAIT_SPACE = 3,

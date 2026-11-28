@@ -252,7 +252,7 @@ static unsigned combat_route_member_kind(const MnmCombatRouteMember* member,
        source[39]==1&&source[40]==1&&combat_route_idle_action(source)&&
        mnm_combat_route_equal(member->target_pose,enemy+8,6)&&
        !mnm_combat_route_equal(member->goal,source+8,3)&&combat_route_reservation_occupied(member,globals))
-        return MNM_CR_GROUP_REPAIR;
+        return MNM_CR_GROUP_OCCUPIED_REPAIR;
     if((combat_route_auto&&moved)||(source[25]&&source[25]<=16&&source[24]<=source[25]&&
        !mnm_combat_route_equal(member->goal,source+8,3)))return MNM_CR_GROUP_CONTINUE;
     return MNM_CR_GROUP_ABSENT;
@@ -292,10 +292,13 @@ static int __attribute__((noinline)) combat_route_group(unsigned current, const 
         row[MNM_CR_GROUP_GENERATION]=actor->generation;
         row[MNM_CR_GROUP_ORDER]=actor->order;
         row[MNM_CR_GROUP_KIND]=kind;
-        if(kind==MNM_CR_GROUP_PEER||kind==MNM_CR_GROUP_REPAIR||kind==MNM_CR_GROUP_WAITING){
+        if(kind==MNM_CR_GROUP_PEER||kind==MNM_CR_GROUP_REPAIR||
+           kind==MNM_CR_GROUP_OCCUPIED_REPAIR||kind==MNM_CR_GROUP_WAITING){
             const unsigned object=globals[0]+member->slot*0xe4b;
             if(!mnm_search_world_actor(combat_trace_read,0,object,body))return 0;
-            const unsigned* goal=kind==MNM_CR_GROUP_REPAIR?combat_route_excluded_goal(member,actor->order):source+8;
+            const unsigned* goal=source+8;
+            if(kind==MNM_CR_GROUP_REPAIR||kind==MNM_CR_GROUP_OCCUPIED_REPAIR)
+                goal=combat_route_excluded_goal(member,actor->order);
             for(unsigned j=0;j<3;++j)row[MNM_CR_GROUP_X+j]=goal[j];
             row[MNM_CR_GROUP_TOKEN]=object;
         }else{
@@ -358,8 +361,7 @@ static int combat_route_request(const unsigned* registers) {
     if(!combat_route_stage_leg(member,source))member->staging_for_space=0;
     const unsigned kind=group?combat_route_member_kind(member,source,enemy,globals,slot):MNM_CR_GROUP_PEER;
     const int continuation=kind==MNM_CR_GROUP_CONTINUE;
-    const int reservation_repair=kind==MNM_CR_GROUP_REPAIR&&
-        member->applied_order==combat_live_identity.actors[slot].order;
+    const int reservation_repair=kind==MNM_CR_GROUP_OCCUPIED_REPAIR;
     if(reservation_repair){
         unsigned local_phase;
         if(retry_approach||object!=registers[2]||
@@ -436,7 +438,7 @@ static int combat_route_request(const unsigned* registers) {
     const int stage=channel[MNM_CR_RESULT]==MNM_CR_STAGE;
     if((!wait_for_space&&!approach&&!stage)||(approach&&channel[MNM_CR_PATH_NODES]<2)||
        (continuation&&!mnm_combat_route_equal(channel+MNM_CR_GOAL_X,member->goal,3))||
-       (approach&&kind==MNM_CR_GROUP_REPAIR&&mnm_combat_route_equal(channel+MNM_CR_GOAL_X,
+       (approach&&(kind==MNM_CR_GROUP_REPAIR||reservation_repair)&&mnm_combat_route_equal(channel+MNM_CR_GOAL_X,
         combat_route_excluded_goal(member,binding->order),3))||
        channel[MNM_CR_WORK]>budget){
         ++channel[MNM_CR_REJECTED];
@@ -452,7 +454,7 @@ static int combat_route_request(const unsigned* registers) {
             kind!=MNM_CR_GROUP_WAITING||nodes!=2||!combat_route_stage_neighbor(source,goal,globals+4):
             member->space_waits>=MNM_CR_MAX_SPACE_WAITS||nodes||goal[0]||goal[1]||goal[2];
         if(combat_route_layout.capacity!=MNM_CR_MAX_LARGE_GROUP||continuation||
-           object!=registers[2]||bad_shape||!combat_route_stationary_phase(source,1,1)||
+           object!=registers[2]||bad_shape||(!reservation_repair&&!combat_route_stationary_phase(source,1,1))||
            !mnm_combat_word(combat_trace_read,0,registers[3]+28+0x30,&local_phase)||local_phase!=1){
             ++channel[MNM_CR_REJECTED];
             return 0;

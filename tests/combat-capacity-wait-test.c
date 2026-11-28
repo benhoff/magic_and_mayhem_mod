@@ -21,7 +21,7 @@ void* HeapAlloc(HANDLE,unsigned,unsigned);
 enum { caller=5, peer=9, target=2, pool=0x700000, cells=0x760000,
        world_clock=0x6c4830, object=pool+caller*0xe4b };
 static unsigned clock_ms, reply_kind, stale_peer, bad_reply, checks;
-static unsigned request_mode;
+static unsigned request_mode, approach_goal;
 static unsigned words[MNM_CR_LARGE_GROUP_BYTES/4], stable[64*256];
 static unsigned char comparison[MNM_CR_CAPACITY];
 static MnmLiveIdentity combat_live_identity;
@@ -78,7 +78,7 @@ void WIN Sleep(u32 ms){
     words[MNM_CR_PATH_NODES]=0;
     words[MNM_CR_WORK]=1;
     if(reply_kind==MNM_CR_APPROACH){
-        words[MNM_CR_GOAL_X]=bad_reply?8:7;words[MNM_CR_GOAL_Y]=5;words[MNM_CR_GOAL_Z]=1;
+        words[MNM_CR_GOAL_X]=bad_reply?8:approach_goal;words[MNM_CR_GOAL_Y]=5;words[MNM_CR_GOAL_Z]=1;
         words[MNM_CR_PATH_NODES]=4;
     }
     if(reply_kind==MNM_CR_STAGE){
@@ -133,7 +133,7 @@ static void setup(void){
     memcpy(frame+2,args,sizeof(args));frame[19]=1;
     registers[2]=registers[6]=object;
     registers[3]=(unsigned)frame;
-    clock_ms=stale_peer=bad_reply=0;reply_kind=MNM_CR_WAIT_SPACE;
+    clock_ms=stale_peer=bad_reply=0;reply_kind=MNM_CR_WAIT_SPACE;approach_goal=7;
 }
 
 static void waited_before_stage(void) {
@@ -257,7 +257,7 @@ static void phase_two_checks(void) {
 static void occupied_reservation(void) {
     setup();
     reply_kind=MNM_CR_APPROACH;
-    bad_reply=1;
+    approach_goal=8;
     CHECK(!combat_route_request(registers)&&frame[2]==8&&words[MNM_CR_APPLIED]==1);
     MnmCombatRouteMember* member=combat_route_members;
     unsigned* actor=stable+64*caller;
@@ -270,7 +270,7 @@ static void occupied_reservation(void) {
     ally[9]=6;
     frame[2]=6;
     put((void*)world_clock,30);
-    bad_reply=0;
+    approach_goal=7;
 }
 
 static void reservation_repair_checks(void) {
@@ -283,7 +283,7 @@ static void reservation_repair_checks(void) {
     CHECK(!combat_route_request(registers)&&frame[2]==7&&words[MNM_CR_APPLIED]==2);
     const unsigned row=combat_route_layout.rows;
     const unsigned receipt=combat_route_layout.receipts;
-    CHECK(words[row+MNM_CR_GROUP_KIND]==MNM_CR_GROUP_REPAIR);
+    CHECK(words[row+MNM_CR_GROUP_KIND]==MNM_CR_GROUP_OCCUPIED_REPAIR);
     CHECK(words[row+MNM_CR_GROUP_X]==8&&words[row+MNM_CR_GROUP_Y]==5&&words[row+MNM_CR_GROUP_Z]==1);
     CHECK(words[row+MNM_CR_GROUP_TOKEN]==object&&request_mode==1);
     CHECK(words[receipt]==member->cohort_order&&words[receipt+1]==7&&words[receipt+4]==30);
@@ -296,11 +296,11 @@ static void reservation_repair_checks(void) {
     ally[8]=8;
     frame[2]=6;
     put((void*)world_clock,50);
-    bad_reply=1;
+    approach_goal=8;
     CHECK(!combat_route_request(registers)&&frame[2]==6&&words[MNM_CR_APPLIED]==2);
     CHECK(words[row+MNM_CR_GROUP_KIND]==MNM_CR_GROUP_CONTINUE);
 
-    occupied_reservation();bad_reply=1;
+    occupied_reservation();approach_goal=8;
     CHECK(!combat_route_request(registers)&&frame[2]==6&&words[MNM_CR_APPLIED]==1);
     CHECK(member->goal[0]==8&&!member->reservation_replanned);
     occupied_reservation();reply_kind=~0u;
@@ -313,7 +313,7 @@ static void reservation_repair_checks(void) {
     CHECK(!combat_route_request(registers)&&frame[2]==6&&member->goal[0]==8&&!member->reservation_replanned);
     occupied_reservation();member->goal[0]=actor[21]=11;ally[8]=0;
     CHECK(!combat_route_request(registers)&&frame[2]==7&&member->reservation_replanned);
-    CHECK(words[row+MNM_CR_GROUP_KIND]==MNM_CR_GROUP_REPAIR&&words[row+MNM_CR_GROUP_X]==11);
+    CHECK(words[row+MNM_CR_GROUP_KIND]==MNM_CR_GROUP_OCCUPIED_REPAIR&&words[row+MNM_CR_GROUP_X]==11);
     occupied_reservation();combat_route_layout=mnm_combat_group_layout(MNM_CR_MAX_GROUP);
     CHECK(combat_route_member_kind(member,actor,stable+64*target,globals,caller)==MNM_CR_GROUP_CONTINUE);
     occupied_reservation();ally[10]=3;
@@ -332,6 +332,40 @@ static void reservation_repair_checks(void) {
     CHECK(!combat_route_request(registers)&&frame[2]==6&&words[MNM_CR_REQUEST]==1);
     occupied_reservation();mnm_live_submit(&combat_live_identity,caller,1,peer,0);
     CHECK(!combat_route_request(registers)&&frame[2]==6&&words[MNM_CR_REQUEST]==1);
+}
+
+static void occupied_reservation_wait_checks(void) {
+    MnmCombatRouteMember* member=combat_route_members;
+    unsigned* actor=stable+64*caller;
+    unsigned* ally=stable+64*peer;
+    occupied_reservation();
+    const unsigned row=combat_route_layout.rows;
+    const unsigned receipt=combat_route_layout.receipts;
+    reply_kind=MNM_CR_WAIT_SPACE;
+    CHECK(combat_route_request(registers)&&words[row]==MNM_CR_GROUP_OCCUPIED_REPAIR);
+    CHECK(words[receipt]==member->cohort_order&&words[receipt+1]==8&&words[MNM_CR_APPLIED]==1);
+    CHECK(frame[2]==6&&member->goal[0]==8&&actor[24]==2&&actor[25]==4);
+    CHECK(member->waiting_for_space&&member->space_waits==1&&mnm_live_attack(&combat_live_identity,caller));
+    CHECK(!member->reservation_replanned&&!combat_route_last_request.object);
+    put((void*)world_clock,40);
+    CHECK(combat_route_request(registers)&&member->space_waits==2);
+    put((void*)world_clock,50);
+    ally[8]=10;
+    approach_goal=8;
+    reply_kind=MNM_CR_APPROACH;
+    CHECK(!combat_route_request(registers)&&words[row]==MNM_CR_GROUP_CONTINUE);
+    CHECK(frame[2]==8&&words[MNM_CR_APPLIED]==2&&words[receipt]==member->cohort_order);
+    CHECK(!member->waiting_for_space&&!member->reservation_replanned);
+
+    occupied_reservation();reply_kind=MNM_CR_WAIT_SPACE;member->space_waits=MNM_CR_MAX_SPACE_WAITS;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&!member->waiting_for_space);
+    CHECK(member->space_waits==MNM_CR_MAX_SPACE_WAITS);
+    occupied_reservation();reply_kind=MNM_CR_WAIT_SPACE;bad_reply=1;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&!member->space_waits);
+    occupied_reservation();reply_kind=MNM_CR_WAIT_SPACE;stale_peer=2;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&!member->space_waits);
+    occupied_reservation();reply_kind=MNM_CR_WAIT_SPACE;actor[24]=0;
+    CHECK(!combat_route_request(registers)&&frame[2]==6&&!member->space_waits);
 }
 
 int main(void){
@@ -384,6 +418,7 @@ int main(void){
     stage_checks();
     phase_two_checks();
     reservation_repair_checks();
+    occupied_reservation_wait_checks();
     printf("{\"success\":true,\"checks\":%u,\"original_game_executed\":false}\n",checks);
     return 0;
 }

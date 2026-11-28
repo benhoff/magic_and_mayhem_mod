@@ -203527,6 +203527,59 @@
       ]
     },
     {
+      "confidence": "high_within_scope",
+      "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "ORW01.occupied-reservation-wait-controls-20261128"
+      ],
+      "id": "NP.combat-occupied-reservation-wait",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "protocols/include/mnm/combat_route_v2.h"
+      ],
+      "remaining_gaps": [
+        "Original arrival and melee damage after this occupied-reservation wait require a live linked trace.",
+        "Only one actual sampled PEER body can certify release. Logical pins, outside actors, multiple physical blockers and later blocked waypoints remain separate."
+      ],
+      "scope": "At No-CD 0x51a038 automatic V4 phase-1 mode-1 occupied-reservation repair, prefer a certified free fighting cell. After a complete blocked plan, a private counterfactual can certify the installed fighting cell would regain standing, melee reach and a complete route if its sole occupying sampled same-Attack peer vacated. The adapter rechecks the exact snapshot and arguments and takes the original 0x51a571 epilogue. The shared six-wait limit, fresh reply per eligible call and order/visibility bindings apply. The original route search owns any later certified continuation or fallback.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "title": "Wait for a physically occupied V4 fighting reservation",
+      "validation_dependencies": [
+        "tools/build-menu-observer.py",
+        "tools/combat_approach_launch.py",
+        "game/combat-approach/attacker_scope.h",
+        "game/combat-approach/approach.cpp",
+        "game/combat-positioning/positions.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_creature_acceptance.cpp",
+        "reconstruction/pathfinding/route_occupancy.cpp",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "tests/rts-controls-freestanding32.h"
+      ]
+    },
+    {
       "confidence": "provisional",
       "documents": [
         "runtime/combat-observe/decisions-README.md",
@@ -204917,14 +204970,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-477d85ad401f21b37040720a841b5cff059d519e59d32913827f1f49550cd62b.json",
-    "sha256": "477d85ad401f21b37040720a841b5cff059d519e59d32913827f1f49550cd62b"
+    "path": "research/runtime/coverage/evidence-dependencies-54a9fcef8215c1832c61560321338c22d135733a8eef36f7f2394da7d566e93f.json",
+    "sha256": "54a9fcef8215c1832c61560321338c22d135733a8eef36f7f2394da7d566e93f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-342d8365a3c333cc95f7a4d9a6cdf93b324e08ed50c4cd54ae803560b6a0f4e1.json",
-    "sha256": "342d8365a3c333cc95f7a4d9a6cdf93b324e08ed50c4cd54ae803560b6a0f4e1"
+    "path": "research/runtime/coverage/source-index-3e704e93a3c4d5277e8c8beed4d245caac4b8d01b193013a4ca975a99178abac.json",
+    "sha256": "3e704e93a3c4d5277e8c8beed4d245caac4b8d01b193013a4ca975a99178abac"
   },
   "dispatch_tables": [
     {
@@ -481895,6 +481948,25 @@
       ]
     },
     {
+      "id": "ORW01.occupied-reservation-wait-controls-20261128",
+      "kind": "native_integration",
+      "scope": "Production i386 admission and all three supported group worker modes. Exact retained Swamp input and authored single-body release controls in the native worker. No original execution in these controls.",
+      "record": "research/runtime/combat-reservation-wait-controls-20261128.json",
+      "sha256": "809e08ad411f722f1898c5c9ee3ffefaeb4cb5e7ed86ad4e8f0cb5cd2d8213c3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "ORR01.occupied-reservation-replan-controls-20261128",
       "kind": "native_integration",
       "scope": "Authored World with the production i386 combat adapter, plus the native V2, V3 and V4 worker channel controls. Checks the occupied standing footprint, scoped repair and ordinary refusal, interruption and retry limits.",
@@ -514786,6 +514858,22 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "id": "combat.v4-occupied-reservation-wait",
+      "behaviors": [
+        "NP.combat-occupied-reservation-wait"
+      ],
+      "level": "headless",
+      "scope": "A partly traversed V4 fighting reservation is physically blocked and no free approach is certified. Verify a bounded same-Attack wait, certified continuation in the release control, and forwarding on bad replies or stale snapshots.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "evidence": [
+        "ORW01.occupied-reservation-wait-controls-20261128"
       ]
     },
     {
