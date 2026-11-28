@@ -35527,3 +35527,39 @@ did not produce the occupied-wait reply that gates its Move, so they
 did not exercise the corrected handoff. Uninterrupted arrival at the
 original reservation remains open.
 [Swamp captures and scope](combat-reservation-departure-swamp-witness-20261128.json).
+
+### Qualified Swamp fighting reservation through first hit
+
+Two complete original No-CD traces with default V4 qualify the same
+authored eight-Crocodile layout at `e7b0f02d0`. The player Attack targets
+slot 26. Slot 18 claims `(70, 56, 5)` on order 8. The input driver selects
+slot 20 and sends its ordinary Move only after the worker acknowledges
+a wait for the occupied reservation.
+
+| Replay | Ally takes Move | Footprint clears | Original route resumes | Slot 18 reaches the reserved cell | First attributed hit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Matched geometry | 204 | 248 | 252 | 310 | After World 341 |
+| Matched geometry repeat | 199 | 250 | 258 | 393 | After World 412 |
+
+The caller retains the same Attack and reserved destination through
+the first damage event in both traces. The worker certified the same
+cell even when the original search already named it. The adapter
+acknowledged that handoff, and the original search returned 1. Eight
+retained continuation Worlds reproduced their exact V4 replies. In
+the repeat, two later original requests aimed at the enemy's tile.
+The certified reply redirected each original call to `(70, 56, 5)`.
+The first hit caused 3 damage in the first run and 11 in the repeat.
+
+The wider spacing variation moved slot 21 from `(75, 57, 5)` to
+`(76, 63, 5)`. V4 then offered slot 20 a different approach, and the
+driver observed no qualifying occupation of the caller's installed
+reservation. The two earlier missed replays also show a one-cell
+target displacement after damage and before the occupied-wait check.
+These results qualify one layout and the observed wait trigger. The
+historical decline at World 271 still lacks its complete worker input.
+
+The report retains the exact authored files, bounded acquisition and
+input drivers, original command and damage traces, worker World
+payloads and replay probes. The 256 adapter checks, 25 launch tests and
+V2, V3 and V4 worker controls also passed at the same source.
+[Qualified captures and reproducible inputs](combat-reservation-departure-qualified-swamp-20261128.json).

@@ -203550,17 +203550,18 @@
       ],
       "evidence": [
         "ORWD01.departing-fighting-blocker-controls-20261128",
-        "ORWD01.departing-fighting-blocker-swamp-20261128"
+        "ORWD01.departing-fighting-blocker-swamp-20261128",
+        "ORWD01.departing-fighting-blocker-qualified-swamp-20261128"
       ],
       "status": {
         "comparison": "none",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_observation",
         "replacement": "none",
         "understanding": "scoped"
       },
       "remaining_gaps": [
-        "The first live Swamp build held and resumed after clearance. Original live execution of the identical-destination acknowledgment and uninterrupted arrival at the original reservation remain unqualified.",
+        "Two same-cell arrivals and first hits qualify the authored Swamp fixture. Other combat layouts and early target displacement may prevent the occupied-wait trigger.",
         "Movement blockers other than the recorded ground lifetime, repeated departures and later waypoint blockage remain separate."
       ],
       "validation_dependencies": [
@@ -205022,8 +205023,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d60f637156a910712b56aa54e9b377f73064c088d2d9135179ce429659ab7dd6.json",
-    "sha256": "d60f637156a910712b56aa54e9b377f73064c088d2d9135179ce429659ab7dd6"
+    "path": "research/runtime/coverage/evidence-dependencies-41655b67433c975eab6cdbda82fdcb9dfed5f2e0650b488f320e90819aa65a0e.json",
+    "sha256": "41655b67433c975eab6cdbda82fdcb9dfed5f2e0650b488f320e90819aa65a0e"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -482072,6 +482073,37 @@
       ]
     },
     {
+      "id": "ORWD01.departing-fighting-blocker-qualified-swamp-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-reservation-departure-qualified-swamp-20261128.json",
+      "sha256": "7203fd7919a15069145696aaf9000a1bd4e4b335181ab0e5ef6c028ca83470b6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Two original V4 Swamp captures of a known departing blocker through same-Attack, same-cell first hit. Paired retained continuation World comparisons and exact headless controls.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/qualified_runs",
+          "equals": 2
+        },
+        {
+          "pointer": "/complete_same_cell_hits",
+          "equals": 2
+        },
+        {
+          "pointer": "/lookahead_replays",
+          "equals": 8
+        }
+      ]
+    },
+    {
       "id": "ORW01.occupied-reservation-wait-controls-20261128",
       "kind": "native_integration",
       "scope": "Production i386 admission and all three supported group worker modes. Exact retained Swamp input and authored single-body release controls in the native worker. No original execution in these controls.",
@@ -514999,6 +515031,21 @@
       ],
       "level": "headless",
       "scope": "The calling attacker already waits on an occupied fighting reservation. Follow its sole blocker through Move, including original-pace clearance, local stall and total limits, interruption or lifetime changes, and fresh continuation when the other cohort rows are absent."
+    },
+    {
+      "id": "combat.v4-fighting-blocker-swamp",
+      "behaviors": [
+        "NP.combat-departing-fighting-blocker"
+      ],
+      "evidence": [
+        "ORWD01.departing-fighting-blocker-qualified-swamp-20261128"
+      ],
+      "level": "live_observation",
+      "scope": "Two original Swamp runs under default V4 with eight Crocodiles. A known blocking body takes an ordinary Move only after the occupied-reservation wait. Match the accepted Attack and unchanged destination through clearance, original route installation, arrival, and first attributed melee damage from the reserved cell. Replay the exact later V4 continuation inputs.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c",
+        "tools/test-combat-cohort-session.py"
+      ]
     },
     {
       "id": "combat.v4-occupied-reservation-wait",
