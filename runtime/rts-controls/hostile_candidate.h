@@ -19,7 +19,7 @@ typedef void (*HostilePrefix)(void*, void*, int, void*, int, ...);
 typedef int (THIS *HostileSourceCount)(void*);
 typedef void (THIS *HostileAppend)(void*, void*, u32, const int*);
 typedef void (THIS *HostileInference)(void*, u32, void*, int, float*);
-typedef const u8* (THIS *HostileOwnerActor)(void*, u32);
+#include "candidate_scoring.h"
 
 static int hostile_candidate_vector_valid(const u8* features) {
     const u32 begin = get(features + 4);
@@ -49,35 +49,6 @@ static int hostile_candidate_radius(const void* squared) {
         "fildl (%1)\n fsqrt\n movl $0x59bee0, %%eax\n call *%%eax"
         : "=&a"(radius) : "r"(squared) : "edx", "cc", "memory");
     return radius;
-}
-
-static void hostile_candidate_score(float* score, const float* probability, u32 owner) {
-    const void* weights = (const void*)(0x6c48fc + 6 * 12);
-    /* Preserve the original comparison branches for unordered scores. The
-     * percentage calculation reads the binary32 result of this first step. */
-    __asm__ volatile(
-        "flds 8(%[weights])\n fmuls 8(%[probability])\n"
-        "flds (%[weights])\n fmuls (%[probability])\n fsubrp %%st, %%st(1)\n"
-        "fcoml 0x5c53b8\n fnstsw %%ax\n testb $1, %%ah\n jnz 1f\n"
-        "fstp %%st(0)\n fldl 0x5c53b8\n"
-        "1: fstps (%[score])"
-        : : [weights] "r"(weights), [probability] "r"(probability), [score] "r"(score)
-        : "eax", "cc", "memory");
-
-    const u8* actor = ((HostileOwnerActor)0x466870)((void*)0x643a80, owner);
-    if (!actor)
-        return;
-    const int percent = get(actor + 0x936);
-    if (percent == 100)
-        return;
-    __asm__ volatile(
-        "flds (%[score])\n faddl 0x5c5390\n fimull %[percent]\n"
-        "fmuls 0x5c53b4\n fsubl 0x5c5390\n fsts (%[score])\n"
-        "fcompl 0x5c5390\n fnstsw %%ax\n testb $1, %%ah\n jnz 1f\n"
-        "movl $0x3f7fbe77, (%[score])\n"
-        "1: flds (%[score])\n fcompl 0x5c53a0\n fnstsw %%ax\n"
-        "testb $1, %%ah\n jz 2f\n movl $0xbf800000, (%[score])\n 2:"
-        : : [percent] "m"(percent), [score] "r"(score) : "eax", "cc", "memory");
 }
 
 #include "hostile_feature_generation.h"
@@ -119,5 +90,6 @@ static void hostile_candidate_build(u8* task, float* score) {
 
     float probabilities[3];
     ((HostileInference)0x4766b0)((void*)0x6c3898, 6, features, 3, probabilities);
-    hostile_candidate_score(score, probabilities, get(task + HOSTILE_OWNER));
+    *score = (float)candidate_score(6, probabilities);
+    candidate_weight(6, score, get(task + HOSTILE_OWNER));
 }

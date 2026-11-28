@@ -19,7 +19,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_friendly_source_formation, authorize_friendly_source_proposals,
                                  authorize_general_queue_evaluator, authorize_wizard_spell_availability,
                                  authorize_general_queue_candidates, authorize_wizard_task_execution,
-                                 authorize_regional_threat_support)
+                                 authorize_regional_threat_support, authorize_candidate_scoring)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -616,6 +616,33 @@ class GeneralQueueEvaluatorLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_general_queue_evaluator(root, metadata, environment)
+
+
+class CandidateScoringLaunch(unittest.TestCase):
+    def test_resident_full_controls_and_independent_candidate_hooks(self):
+        option = 'MNM_CANDIDATE_SCORING'
+        metadata = {'resident_world': True, 'native_render': True}
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': 'selection', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_candidate_scoring(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = '1'
+            authorize_candidate_scoring(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_KIND13_CANDIDATE_ACTIVE', environment)
+            result = root / 'candidate-scoring.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_candidate_scoring(root, metadata, environment)
+
+            metadata['resident_world'] = False
+            authorize_candidate_scoring(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
 
 
 class RegionalThreatSupportLaunch(unittest.TestCase):
