@@ -157,3 +157,38 @@ run's largest interval was 747.31 ms, compared with 589.28 ms in the
 polling run. All 172 timed wakes returned by the game deadline. The
 startup measurements reinforce the CPU benefit and the remaining
 session-to-session tail variability.
+
+## Capped sleep opt-in
+
+Set `MNM_CAMPAIGN_PACER_DEADLINE=short` in the launch environment for
+the resident World route. The guarded 50 ms pacer requests one 4 ms sleep
+when the measured time remaining is at least 15 ms. The original polling
+loop handles the rest of the interval. The arrival countdown and late-wake
+fallback also apply to this option. The session records the requested wake,
+actual wake and deadline in the existing v2 diagnostic. The default is
+polling. The `auto`, `1`, and `compare` settings select the established
+5 ms wake-margin policy.
+
+The build-time capped-sleep prototype used the same 18-creature route and
+Qt host for both run orders on one ARM64/FEX workstation. Each row shows
+polling followed by capped sleep.
+
+| Run order | Mean engine-thread CPU ms/update | Advances/s | Intervals over 51 ms | Worst-window p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Poll first | 37.25 → 35.25 | 18.09 → 18.40 | 277/891 → 248/914 | 103.06 → 117.04 ms |
+| Sleep first | 41.54 → 37.87 | 19.92 → 19.83 | 16/979 → 37/975 | 55.70 → 74.95 ms |
+
+All 1,189 recorded wakes met their deadlines. Both runs passed the cadence
+gate. Both failed the tail gate and the 1 ms minimum separation between the
+lowest polling and highest sleep-window pacer CPU means. The first run
+overlapped CPU-heavy host work. The lower-contention reverse run also
+exceeded the p99 budget. The prototype measurements support an experimental
+opt-in only. [Prototype results and current selector verification](pacer-short-sleep-opt-in-20261127.json).
+
+The private harness supports `--pacer-deadline short-compare` and
+`--pacer-deadline short-reverse`. These interleave polling and capped sleep
+over the existing version 2 sidecar using opposite window orders. The
+retained route fixture, input controller, seed, and Qt host reproduce the
+18-creature comparison. The unit fixture exercises both wait policies,
+including the inclusive short-sleep threshold, DWORD clock wrap, the actual
+wake read, and LastError forwarding.

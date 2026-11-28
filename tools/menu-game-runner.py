@@ -201,17 +201,20 @@ if os.environ.get('MNM_MENU_NATIVE_RENDER')=='1':
     paths={'MNM_RENDER_STREAM':'render-frame.bin','MNM_RENDER_INPUT':'render-input.bin','MNM_RENDER_COMMAND_CHANNEL':'render-commands.bin','MNM_RENDER_CONTROL':'render-commands.bin.control','MNM_RENDER_LOCK_CAPTURE_DIR':'lock-capture','MNM_RENDER_FAILURE_LOG':'surface-failures.log'}
     for key,name in paths.items():os.environ[key]='Z:'+str(root/name).replace('/','\\')
     os.environ.pop('MNM_RENDER_PACER_DEADLINE',None)
+    os.environ.pop('MNM_RENDER_PACER_SHORT_SLEEP',None)
     deadline=os.environ.get('MNM_CAMPAIGN_PACER_DEADLINE')
-    if deadline not in (None,'0','1','auto','compare'):
+    if deadline not in (None,'0','1','auto','compare','short','short-compare'):
         raise ValueError('Invalid pacer deadline policy')
-    if deadline in ('1','compare'):
+    if deadline in ('1','compare','short','short-compare'):
         if not metadata.get('resident_world'):
             raise ValueError('Pacer deadline wait requires the resident World route')
         from pacer_deadline import FILE, control_bytes
         path=root/FILE
         with path.open('xb') as output:
-            output.write(control_bytes(int(deadline=='1')))
+            output.write(control_bytes(int(deadline in ('1','short'))))
         os.environ['MNM_RENDER_PACER_DEADLINE']='Z:'+str(path).replace('/',chr(92))
+        if deadline in ('short','short-compare'):
+            os.environ['MNM_RENDER_PACER_SHORT_SLEEP']='1'
     elif (deadline=='auto' and metadata.get('resident_world') and
           os.environ.get('MNM_CAMPAIGN_PACER_YIELD','0')!='1' and
           os.environ.get('MNM_CAMPAIGN_PRECISE_CLOCK','1')=='1'):

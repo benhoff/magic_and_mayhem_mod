@@ -111,6 +111,10 @@ static int pacer_install(u32 base){
     char deadline_path[260];
     u32 deadline_n=GetEnvironmentVariableA("MNM_RENDER_PACER_DEADLINE",deadline_path,sizeof(deadline_path));
     const int deadline_auto=deadline_n==4 && same(deadline_path,"auto",4);
+    char short_option[2];
+    u32 short_n = GetEnvironmentVariableA("MNM_RENDER_PACER_SHORT_SLEEP", short_option, sizeof(short_option));
+    if (short_n && (short_n != 1 || short_option[0] != '1' || !deadline_n || deadline_auto))
+        return 0;
     if(deadline_n>=sizeof(deadline_path) || (deadline_n&&(n||!clock_n)))return 0;
     if(!n&&!clock_n&&!observe_n&&!deadline_n)return 1;
     if((n&&n!=1)||!command_channel||!command_queue||command_channel_refused)return 0;
@@ -145,6 +149,7 @@ static int pacer_install(u32 base){
         pacer_deadline_close();return 0;
     }
     pacer_original_tick=original;pacer_precise_tick=fine;pacer_enabled=n!=0;pacer_observe=observe;
+    pacer_deadline_state.short_sleep = short_n != 0;
     __atomic_store_n(slot,(u32)(deadline_n?pacer_deadline_tick:pacer_tick),__ATOMIC_RELEASE);
     VirtualProtect(slot,4,protection,&ignored);
     if(fine)PACER_PRECISE_CLOCK();

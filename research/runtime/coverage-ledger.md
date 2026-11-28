@@ -34939,3 +34939,13 @@ native delivery after repeat misses on one order, retired delivery after two
 separate orders missed, and observed original movement after retirement.
 The earlier paired cadence still applies to its measured build.
 [Live deadline controls on the V4 build](ordinary-cadence-20261127-v4-faults.json).
+
+### Capped deadline sleep opt-in
+
+The resident World 50 ms pacer supports an explicit 4 ms sleep with at
+least 15 ms remaining. The existing guarded implementation owns startup,
+late-arrival and late-wake fallback. The 18-creature experiments saved
+1.99 and 3.67 ms of engine-thread CPU per update and exceeded the timing
+gate in both orders. Polling is the default. The current selector has
+bounded execution coverage on the retained route.
+[Pacer policy, activation and evidence](pacer-deadline-wait.md#capped-sleep-opt-in)
