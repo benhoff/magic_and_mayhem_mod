@@ -83,6 +83,56 @@
   ],
   "behaviors": [
     {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-task-execution-pe32.md"
+      ],
+      "evidence": [
+        "AIHE.isolated-execution",
+        "AIHE.wine-release-fixture",
+        "AIHE.griffin-forwarding",
+        "AIHE.griffin-wizard-diagnostic"
+      ],
+      "id": "AI.live-hostile-task-execution",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/hostile_task_execution.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Ordinary melee orders in an unmodified campaign, wizard and ranged sources, transformed type 18, nested or mixed source groups, alternate callers, live original-versus-native outcome comparison and performance remain open. Target refresh, iterators, geometry, queries and engine command endpoints use the original services."
+      ],
+      "scope": "Opt-in No-CD kind 6 active-task body at vtable slot 0x5c5980 (0x432900; AI.owner-hostile-task-execution and AI.owner-source-group-execution). Port count debit, danger rejection, ordinary-melee readiness, target priority and assigned threat, and the attack, move, stop or completion decision for a living nonallied singleton or flat source group.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-task-execution-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "runtime/crowd-navigation/adapter.h"
+      ],
+      "title": "Guarded PE32 ordinary hostile melee task execution"
+    },
+    {
       "id": "NP.live-ordinary-automatic",
       "subsystem": "native_world",
       "kind": "native_policy",
@@ -203337,7 +203387,8 @@
         "AIHC.griffin-refusal-20261127",
         "AIHC.griffin-profile-20261127",
         "AIHC.griffin-live-20261127",
-        "AIHF.candidate-default-control"
+        "AIHF.candidate-default-control",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203445,7 +203496,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203498,7 +203550,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203550,7 +203603,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203659,7 +203713,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203762,7 +203817,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203813,7 +203869,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203865,7 +203922,8 @@
         "AIHI.isolated-install",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -203913,7 +203971,8 @@
         "AIHB.isolated-initial-groups",
         "AIHB.griffin-initial-groups",
         "AIHB.combined-isolated-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "AI.live-hostile-initial-groups",
       "kind": "native_policy",
@@ -203962,14 +204021,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50.json",
-    "sha256": "021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50"
+    "path": "research/runtime/coverage/evidence-dependencies-55dac94f3d7bbd50d4d98b0163aad1e6c09992b3616025aa87e6372ecdadc523.json",
+    "sha256": "55dac94f3d7bbd50d4d98b0163aad1e6c09992b3616025aa87e6372ecdadc523"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474.json",
-    "sha256": "61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474"
+    "path": "research/runtime/coverage/source-index-02921863d1a6249e8908ef1da96e169fe9170ffc3c4d693571c1ef215a3769ba.json",
+    "sha256": "02921863d1a6249e8908ef1da96e169fe9170ffc3c4d693571c1ef215a3769ba"
   },
   "dispatch_tables": [
     {
@@ -480938,6 +480997,257 @@
           "equals": 271
         }
       ]
+    },
+    {
+      "id": "AIHE.isolated-execution",
+      "record": "research/runtime/hostile-task-execution-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "a45db0d8dc6d76ab43c9f6091c31c67fc0cb0681b5f087032d7a88bd20e4e2d4",
+      "sources_pointer": "/sources",
+      "scope": "2,048 paired i386 calls through the actual kind 6 slot compare state, budget, traversal cursors, x87, assigned threat, completion and ordered command arguments. The original danger, refresh, distance and iterators run with supplied command and deallocation endpoints.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 2048
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 1472
+        },
+        {
+          "pointer": "/comparison/grouped",
+          "equals": 977
+        },
+        {
+          "pointer": "/comparison/attacks",
+          "equals": 1181
+        },
+        {
+          "pointer": "/comparison/moves",
+          "equals": 169
+        },
+        {
+          "pointer": "/comparison/stops",
+          "equals": 816
+        },
+        {
+          "pointer": "/comparison/blocked",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 576
+        }
+      ],
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHE.wine-release-fixture",
+      "record": "research/runtime/hostile-task-execution-pe32-wine-fixture.json",
+      "kind": "native_integration",
+      "sha256": "35310d769264e26522a136d2530c54061dc69b12e99032db37f3add1f254b256",
+      "sources_pointer": "/sources",
+      "scope": "Wine loads the release PE32 controls DLL through DllMain on a private pinned No-CD mapping. The published slot agrees with the original body in 2,048 paired cases. Packed state, budget, x87, orders and Win32 LastError are compared; authored actors and command stubs isolate this from campaign scheduling.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/cases",
+          "equals": 2048
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/hook_dll_sha256",
+          "equals": "d6e6fe031bcba0c4fcda9d8f6159d7738183932729fe1bac214eb742ad9f4cfe"
+        },
+        {
+          "pointer": "/result/applied",
+          "equals": 1472
+        },
+        {
+          "pointer": "/result/grouped",
+          "equals": 977
+        },
+        {
+          "pointer": "/result/attacks",
+          "equals": 1181
+        },
+        {
+          "pointer": "/result/moves",
+          "equals": 169
+        },
+        {
+          "pointer": "/result/stops",
+          "equals": 816
+        },
+        {
+          "pointer": "/result/blocked",
+          "equals": 256
+        },
+        {
+          "pointer": "/result/completed",
+          "equals": 384
+        },
+        {
+          "pointer": "/result/forwarded",
+          "equals": 576
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AIHE.griffin-forwarding",
+      "record": "research/runtime/hostile-task-execution-pe32-griffin.json",
+      "kind": "live_observation",
+      "sha256": "6f8b4cc87f455921d7d1eb64961d3dca029e4c5704a9fe9ea462a0578cb086d2",
+      "sources_pointer": "/sources",
+      "scope": "The deployed release slot forwarded 212 kind 6 calls in the saved Griffin battle over 1943 World updates and issued zero native orders. This is a forwarding and shutdown observation.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_task_execution/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_execution/forwarded",
+          "equals": 212
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 1943
+        }
+      ]
+    },
+    {
+      "id": "AIHE.griffin-wizard-diagnostic",
+      "record": "research/runtime/hostile-task-execution-pe32-diag.json",
+      "kind": "live_observation",
+      "sha256": "85d47d289cee3a1a1ad064f0ae3991777625c41fad1f393896d5ebf73c6b3d35",
+      "sources_pointer": "/sources",
+      "scope": "Development-only guard counters identified wizard-class sources at all 142 forwarded kind 6 calls. The diagnostic used an instrumented build and supplies no current execution credit.",
+      "assertions": [
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/execution_forward_diagnostics/10",
+          "equals": 142
+        },
+        {
+          "pointer": "/hostile_task_execution/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_task_execution/forwarded",
+          "equals": 142
+        }
+      ]
+    },
+    {
+      "id": "AIHE.griffin-prior-stages",
+      "record": "research/runtime/hostile-task-execution-pe32-griffin-prior-stages.json",
+      "kind": "live_observation",
+      "sha256": "36dd9f20731ecb0159bd39f52390c7f2eeaa8cd2e4d4114d25cfa8227ce4266b",
+      "sources_pointer": "/sources",
+      "scope": "The same Griffin replay witnessed each of the nine prior hostile hooks. This evidence extracts the successful stage checks and their unchanged claims. The ordinary-melee gate only forwarded calls in this battle.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 12
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 12
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 31
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 20
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 10
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 2080
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 11
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 28
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -482806,6 +483116,37 @@
     }
   ],
   "scenarios": [
+    {
+      "behaviors": [
+        "AI.live-hostile-task-execution"
+      ],
+      "evidence": [
+        "AIHE.wine-release-fixture"
+      ],
+      "id": "ai.hostile-task-execution-pe32-fixture",
+      "level": "headless",
+      "scope": "Load the release PE32 controls DLL in Wine against a private mapped No-CD fixture. Exercise the published kind 6 vtable slot across 2,048 ordinary-melee and fallback calls with original queries and supplied attack, move, stop and deallocation handlers.",
+      "tests": [
+        "tests/hostile-task-execution-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.live-hostile-task-execution"
+      ],
+      "evidence": [
+        "AIHE.griffin-forwarding"
+      ],
+      "id": "ai.hostile-task-execution-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle observing the deployed kind 6 slot, its guarded forwarding, and any issued ordinary-melee orders, with at least 100 World updates and normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ]
+    },
     {
       "behaviors": [
         "NP.live-ordinary-automatic"
@@ -510771,7 +511112,8 @@
         "AI.live-hostile-candidate"
       ],
       "evidence": [
-        "AIHC.griffin-live-20261127"
+        "AIHC.griffin-live-20261127",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-candidate-griffin",
       "level": "live_observation",
@@ -510920,7 +511262,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -510944,7 +511287,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -510999,7 +511343,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -511060,7 +511405,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -511145,7 +511491,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -511180,7 +511527,8 @@
         "AIHT.combined-griffin-target-probes",
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -511197,7 +511545,8 @@
       "evidence": [
         "AIHI.griffin-install",
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -511250,7 +511599,8 @@
       ],
       "evidence": [
         "AIHB.griffin-initial-groups",
-        "AIHB.combined-griffin-initial-groups"
+        "AIHB.combined-griffin-initial-groups",
+        "AIHE.griffin-prior-stages"
       ],
       "id": "ai.hostile-initial-groups-griffin",
       "level": "live_observation",

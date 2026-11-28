@@ -191,6 +191,8 @@ def main():
                    help='Require native installation of a chosen hostile kind 6 task')
     p.add_argument('--hostile-initial-groups', action='store_true',
                    help='Require native hostile-memory root and singleton construction')
+    p.add_argument('--hostile-task-execution', action='store_true',
+                   help='Require native ordinary-melee task execution and an issued order')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -279,13 +281,13 @@ def main():
     hostile_observation = (a.hostile_candidate or a.hostile_preparation or
                            a.hostile_grouping or a.hostile_winner_save or
                            a.hostile_task_replacement or a.hostile_target_probes or
-                           a.hostile_task_install or a.hostile_initial_groups)
+                           a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
     if (a.hostile_preparation or a.hostile_grouping or a.hostile_features or
             a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
-            a.hostile_task_install or a.hostile_initial_groups) and a.production_cadence:
+            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -424,6 +426,14 @@ def main():
         selector_claims.append(dict(
             behavior=initial_groups['id'],
             contract_sha256=behavior_contract(initial_groups, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.hostile_task_execution:
+        execution = next(b for b in register['behaviors'] if b['id'] == 'AI.live-hostile-task-execution')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.hostile-task-execution-griffin')
+        paths.update(required_sources(execution) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=execution['id'],
+            contract_sha256=behavior_contract(execution, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -634,6 +644,9 @@ def main():
         activation['MNM_HOSTILE_INITIAL_GROUPS'] = str(int(a.hostile_initial_groups))
         if a.hostile_initial_groups:
             activation['MNM_HOSTILE_INITIAL_GROUPS_OBSERVE'] = '1'
+        activation['MNM_HOSTILE_TASK_EXECUTION'] = str(int(a.hostile_task_execution))
+        if a.hostile_task_execution:
+            activation['MNM_HOSTILE_TASK_EXECUTION_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -860,6 +873,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-task-install.bin',24,b'MNMATI01'))
                     if a.hostile_initial_groups:
                         expected.append(('hostile-initial-groups.bin',24,b'MNMATB01'))
+                    if a.hostile_task_execution:
+                        expected.append(('hostile-task-execution.bin', 40, b'MNMATE01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -1042,6 +1057,18 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not witness native initial hostile group creation')
             except (OSError, ValueError) as e:
                 report['hostile_initial_groups_error'] = str(e)
+        if a.hostile_task_execution:
+            try:
+                raw = (session / 'hostile-task-execution.bin').read_bytes() if session else b''
+                if len(raw) != 40 or raw[:8] != b'MNMATE01':
+                    raise ValueError('Missing or truncated hostile task execution result')
+                fields = ('applied', 'grouped', 'attacks', 'moves', 'stops', 'blocked', 'completed', 'forwarded')
+                counts = dict(zip(fields, struct.unpack_from('<8I', raw, 8)))
+                report['hostile_task_execution'] = counts
+                if not counts['applied'] or not sum(counts[key] for key in ('attacks', 'moves', 'stops')):
+                    raise ValueError('The battle did not witness a native hostile task order')
+            except (OSError, ValueError) as e:
+                report['hostile_task_execution_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1058,7 +1085,7 @@ raise SystemExit(owned.main())
                     'hostile_preparation_error', 'hostile_grouping_error', 'hostile_features_error',
                     'hostile_winner_save_error', 'hostile_task_replacement_error',
                     'hostile_target_probes_error', 'hostile_task_install_error',
-                    'hostile_initial_groups_error', 'hostile_observation_error')))
+                    'hostile_initial_groups_error', 'hostile_task_execution_error', 'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1166,7 +1193,7 @@ raise SystemExit(owned.main())
                 report['success'] &= bool(report['hold_events']) and report.get('controller_exit')==0
             except (OSError,ValueError) as e:
                 report['hold_trace_error']=str(e);report['success']=False
-        if not a.profile and a.controller and not navigation:
+        if not a.profile and a.controller and not navigation and not hostile_observation:
             report['success']=report['original_game_executed'] and report['original_unchanged'] and report['sources_stable'] and report.get('controller_exit')==0 and not report.get('error')
         if a.world_queue_probe and session:
             from world_queue_probe import decode as decode_queue, timing_summary
@@ -1240,9 +1267,11 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'hostile-task-install.bin')
             if a.hostile_initial_groups:
                 inputs.append(session / 'hostile-initial-groups.bin')
+            if a.hostile_task_execution:
+                inputs.append(session / 'hostile-task-execution.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or
                     a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install or
-                    a.hostile_initial_groups):
+                    a.hostile_initial_groups or a.hostile_task_execution):
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())

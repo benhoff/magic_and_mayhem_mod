@@ -35116,3 +35116,17 @@ The Griffin replay recorded 6 native cache builds, 27 singleton wrappers,
 0 filtered observations, and 258 forwarded misses over 579 World updates.
 The game shut down normally.
 [Implementation and evidence](hostile-initial-groups-pe32.md)
+
+### Opt-in PE32 ordinary hostile melee task execution
+
+The kind 6 slot at `0x5c5980` redirects `0x432900` for living hostile
+melee singleton and flat group sources. The PE32 code handles risk,
+readiness, target priority and shared assigned threat, and chooses
+attack, move, stop or completion.
+
+The isolated i386 comparison and the release DLL loaded in Wine each
+matched the original in 2,048 paired calls. The saved Griffin battle recorded 212 original forwards over 1943 World
+updates and shut down normally. The instrumented replay attributed 142
+forwards to wizard-class sources. An ordinary-melee order in an unmodified
+campaign remains open.
+[Implementation and evidence](hostile-task-execution-pe32.md)
