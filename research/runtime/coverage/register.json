@@ -16092,7 +16092,9 @@
         "NR.owned-session-unlock-packed.delta-game-verified-20261006",
         "NT17.native-copy-delta-controls-20261023",
         "NR.packed-cpu-lease-unlock-20261127",
-        "NR.packed-cpu-lease-unlock-combined-20261127"
+        "NR.packed-cpu-lease-unlock-combined-20261127",
+        "NR.packed-cpu-lease-unlock-sse2-20261128",
+        "NR.packed-cpu-lease-unlock-sse2-live-prefix-20261128"
       ],
       "id": "NR.owned-session-unlock-packed",
       "implementation": [
@@ -16104,9 +16106,10 @@
       "original": [],
       "remaining_gaps": [
         "Fresh NT17 exact sampling, protected byte/mask bookkeeping, PE32 copy, masked-delta and software/NVIDIA dense-upload controls cover only the changed native algorithms. Existing broader understanding, original-driver comparison, integration and replacement dimensions remain independent.",
-        "Production packed-mask validation covers byte/region equality and a bounded original saved-battle run. Whole-frame timing, complete rendering matrix, and normal Mini Quit are outside this increment."
+        "Production packed-mask validation covers byte/region equality and a bounded original saved-battle run. Whole-frame timing, complete rendering matrix, and normal Mini Quit are outside this increment.",
+        "The current scan matches retained original inputs and has isolated CPU timings. Fresh end-to-end performance remains open."
       ],
-      "scope": "Bounded native policy to serialize an admitted owned full or partial unlock rectangle as a single existing v1 UPDATE, preserving partial base CHECK, normalized native row layout, ownership/failure guards and existing command/resource limits. First full checkpoint still uses CREATE. No original-driver pixel equivalence or replacement. Continuous full writable locks quarantine matching owned baselines and, after successful Unlock, publish the minimal changed native-storage envelope; unchanged writes retain PRESENT. Missing/layout-changing baselines and bounded/partial policies retain prior behavior. Existing continuous full Unlock deltas now optionally split into at most32 nonoverlapping cost-selected regions; dense input keeps one UPDATE, equal bytes retain PRESENT and partial/initial/layout paths retain prior policy. Fresh split-storage/GPU and sustained original-game region observation evidence is scoped separately as NR.continuous-update-partition. This changes native wire bandwidth policy, not recovered original drawing or driver scheduling; old evidence fingerprints and statuses remain historical. Resident/GPU-history RGB565 Unlock prefers the versioned packed private bitmap and copies color rows in bulk while preserving ordered masked payloads and the expanded provider fallback.",
+      "scope": "Bounded native policy to serialize an admitted owned full or partial unlock rectangle as a single existing v1 UPDATE, preserving partial base CHECK, normalized native row layout, ownership/failure guards and existing command/resource limits. First full checkpoint still uses CREATE. No original-driver pixel equivalence or replacement. Continuous full writable locks quarantine matching owned baselines and, after successful Unlock, publish the minimal changed native-storage envelope; unchanged writes retain PRESENT. Missing/layout-changing baselines and bounded/partial policies retain prior behavior. Existing continuous full Unlock deltas now optionally split into at most32 nonoverlapping cost-selected regions; dense input keeps one UPDATE, equal bytes retain PRESENT and partial/initial/layout paths retain prior policy. Fresh split-storage/GPU and sustained original-game region observation evidence is scoped separately as NR.continuous-update-partition. This changes native wire bandwidth policy, not recovered original drawing or driver scheduling; old evidence fingerprints and statuses remain historical. Resident/GPU-history RGB565 Unlock prefers the versioned packed private bitmap and copies color rows in bulk while preserving ordered masked payloads and the expanded provider fallback. On hosts with Win32 SSE2 support, a 32-pixel scan checks exact packed RGB565 differences and pending writes before building the same ordered rectangles.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -20457,7 +20460,9 @@
         "ADAPTER27.master-identity",
         "ADAPTER27.final-master-identity",
         "ADAPTER27.latest-master-identity",
-        "NR.packed-cpu-lease-unlock-20261127"
+        "NR.packed-cpu-lease-unlock-20261127",
+        "NR.packed-cpu-lease-unlock-sse2-20261128",
+        "NR.packed-cpu-lease-unlock-sse2-live-prefix-20261128"
       ],
       "id": "NR.continuous-update-partition",
       "implementation": [
@@ -20471,9 +20476,10 @@
       "remaining_gaps": [
         "Fresh NT17 exact sampling, protected byte/mask bookkeeping, PE32 copy, masked-delta and software/NVIDIA dense-upload controls cover only the changed native algorithms. Existing broader understanding, original-driver comparison, integration and replacement dimensions remain independent.",
         "20261026 adapter-cost batch: bounded allocator/cache/lifetime/copy controls and strict mixed-context diagnostic runs are recorded separately. All-current application integration, trace-disabled sustained timing, original-driver whole-session pixel equivalence and complete replacement remain pending; historical validation fingerprints and independent stage statuses are preserved.",
-        "Production packed-mask validation covers byte/region equality and a bounded original saved-battle run. Whole-frame timing, complete rendering matrix, and normal Mini Quit are outside this increment."
+        "Production packed-mask validation covers byte/region equality and a bounded original saved-battle run. Whole-frame timing, complete rendering matrix, and normal Mini Quit are outside this increment.",
+        "The current scan matches retained original inputs and has isolated CPU timings. Fresh end-to-end performance remains open."
       ],
-      "scope": "Existing admitted continuous resources with equal-layout owned baselines partition full writable Unlock deltas into a fixed4x8 grid with tight cell bounds; at most32 UPDATEs precede CHECK/PRESENT and use one budgeted scratch at a time. Select split only for fewer pixel plus32-byte envelope bytes; unchanged, dense, unused native bits, initial CREATE, layout change, partial and finite observation policies remain explicit. Streaming consumer keeps32 full-cost work operations or at most256 small <=16384-pixel UPDATEs under a finite weighted poll budget, positive <=1MiB caller byte budget, FIFO pending submission and terminal END after retained work; v1/copies/CREATE/large updates keep full cost. Existing64MiB CPU/pending/scratch,32MiB queue,1MiB ring,128 owned/32 resident surfaces and finite32-bit byte/session lifetime remain. Wire/archive failure retains explicit session invalidation and independent bounded archive handling. Original API scheduling/order remains opt-in prior policy. Native/sanitizer independent byte reconstruction, actual PE32 poisoned/padded synthetic borrow with full GPU hashes and native byte replay, continuous/archive and packed unlock matrices, pause/cancel/stall/overflow regressions and one strict60-second original tutorial summon run requiring every menu/World region to match qualify this scope. Baseline was healthy; measured wire redundancy is not CPU/GPU/game-pacing bottleneck attribution or a frame-rate promise. Stable regions and OCR are independent original observations, not whole animated-frame, battle/multi-action/movie/hardware-driver equivalence, default activation, original shutdown or live replacement. Packed and expanded RGB565 dirty masks share the same rectangle planner and keep same-value pending writes in the output flags.",
+      "scope": "Existing admitted continuous resources with equal-layout owned baselines partition full writable Unlock deltas into a fixed4x8 grid with tight cell bounds; at most32 UPDATEs precede CHECK/PRESENT and use one budgeted scratch at a time. Select split only for fewer pixel plus32-byte envelope bytes; unchanged, dense, unused native bits, initial CREATE, layout change, partial and finite observation policies remain explicit. Streaming consumer keeps32 full-cost work operations or at most256 small <=16384-pixel UPDATEs under a finite weighted poll budget, positive <=1MiB caller byte budget, FIFO pending submission and terminal END after retained work; v1/copies/CREATE/large updates keep full cost. Existing64MiB CPU/pending/scratch,32MiB queue,1MiB ring,128 owned/32 resident surfaces and finite32-bit byte/session lifetime remain. Wire/archive failure retains explicit session invalidation and independent bounded archive handling. Original API scheduling/order remains opt-in prior policy. Native/sanitizer independent byte reconstruction, actual PE32 poisoned/padded synthetic borrow with full GPU hashes and native byte replay, continuous/archive and packed unlock matrices, pause/cancel/stall/overflow regressions and one strict60-second original tutorial summon run requiring every menu/World region to match qualify this scope. Baseline was healthy; measured wire redundancy is not CPU/GPU/game-pacing bottleneck attribution or a frame-rate promise. Stable regions and OCR are independent original observations, not whole animated-frame, battle/multi-action/movie/hardware-driver equivalence, default activation, original shutdown or live replacement. Packed and expanded RGB565 dirty masks share the same rectangle planner and keep same-value pending writes in the output flags. On hosts with Win32 SSE2 support, a 32-pixel scan checks exact packed RGB565 differences and pending writes before building the same ordered rectangles.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -205033,14 +205039,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ddc165dd430a6803b078d1ae072d2bd9144d2cfea405b3c3094be84bdab92443.json",
-    "sha256": "ddc165dd430a6803b078d1ae072d2bd9144d2cfea405b3c3094be84bdab92443"
+    "path": "research/runtime/coverage/evidence-dependencies-6217f1a9ab1cf0a001422969355a4cc161b6914565bc2d985c9d214a4d9adadf.json",
+    "sha256": "6217f1a9ab1cf0a001422969355a4cc161b6914565bc2d985c9d214a4d9adadf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1201c37f49235c1b685d519c94d0839705724c79e8dcf56a4c36ed41a7b09736.json",
-    "sha256": "1201c37f49235c1b685d519c94d0839705724c79e8dcf56a4c36ed41a7b09736"
+    "path": "research/runtime/coverage/source-index-14188d8759933c9cc2a70ef5b36790c3e0578502b88b51baf94c21eb2425939d.json",
+    "sha256": "14188d8759933c9cc2a70ef5b36790c3e0578502b88b51baf94c21eb2425939d"
   },
   "dispatch_tables": [
     {
@@ -485532,6 +485538,62 @@
           "equals": 3033
         }
       ]
+    },
+    {
+      "id": "NR.packed-cpu-lease-unlock-sse2-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/shared-unlock-sse2-validation-20261128.json",
+      "sha256": "0c9c0ea4ad2e7c3520ff2faf416df50fb7c15b17ea23fd417666e046d1d66f0f",
+      "sources_pointer": "/sources",
+      "scope": "Exact shared packed RGB565 scan and ordered masked output on retained original-game inputs. Isolated i386 FEX timing, native sanitizer checks and current PE32 compilation. Live frame time unmeasured.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_wire_match",
+          "equals": true
+        },
+        {
+          "pointer": "/captured_replay/captures",
+          "equals": 8
+        },
+        {
+          "pointer": "/measured_scan/exact_cases",
+          "equals": 1540
+        }
+      ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/same_candidate_dll"
+        },
+        {
+          "equals": 52,
+          "pointer": "/accepted_worlds"
+        },
+        {
+          "equals": 52,
+          "pointer": "/returned_worlds"
+        }
+      ],
+      "id": "NR.packed-cpu-lease-unlock-sse2-live-prefix-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/shared-unlock-sse2-live-smoke-20261128.json",
+      "scope": "Bounded original saved-battle execution with the exact production MnmRender.dll. Qualification covers the accepted World prefix. Normal game Quit, complete measurement window and end-to-end speed are outside this scope.",
+      "sha256": "c5cda99efd1600b755fecaed0ae73ed8870c9f3b9c179f7160c8a34e3f163586",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [

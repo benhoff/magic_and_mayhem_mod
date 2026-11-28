@@ -29,7 +29,7 @@ static void partition_check(const unsigned char* before,const unsigned char* aft
     free(covered);free(replayed);
 }
 static void masked_unaligned_check(void){
- for(unsigned bytes=1;bytes<=4;++bytes)for(unsigned width=1;width<=41;++width)for(unsigned align=0;align<4;++align){
+ for(unsigned bytes=1;bytes<=4;++bytes)for(unsigned width=1;width<=81;++width)for(unsigned align=0;align<4;++align){
   unsigned height=3,length=width*height*bytes;
   unsigned char* a=calloc(length+align,1);unsigned char* b=calloc(length+align,1);unsigned char* m=calloc(length+align,1);check(a&&b&&m);
   unsigned char* before=a+align;unsigned char* after=b+align;unsigned char* mask=m+align;
@@ -56,8 +56,14 @@ static void masked_unaligned_check(void){
     struct CommandDirtyMask dirty={packed,1};
     unsigned packed_count=command_dirty_regions_layout(before,after,width,height,bytes,dirty,packed_regions);
     check(packed_count==count && !memcmp(packed_regions,regions,count*sizeof(regions[0])));
+#if defined(__i386__) || defined(__x86_64__)
+    if(__builtin_cpu_supports("sse2")){
+     unsigned wide_count=command_dirty_regions_packed_sse2(before,after,width,height,packed,packed_regions);
+     check(wide_count==count && !memcmp(packed_regions,regions,count*sizeof(regions[0])));
+    }
+#endif
     for(unsigned y=0;y<height;++y){
-     unsigned char flags[41],expanded_flags[41];
+     unsigned char flags[81],expanded_flags[81];
      command_dirty_row_flags(flags,before,after,y*width*2,width,dirty);
      command_dirty_row_flags(expanded_flags,before,after,y*width*2,width,(struct CommandDirtyMask){mask,0});
      check(!memcmp(flags,expanded_flags,width));
