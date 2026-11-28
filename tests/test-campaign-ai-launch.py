@@ -17,7 +17,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_friendly_source_commit, authorize_wizard_probed_candidates,
                                  authorize_wizard_candidate_features,
                                  authorize_friendly_source_formation, authorize_friendly_source_proposals,
-                                 authorize_general_queue_evaluator, authorize_wizard_spell_availability)
+                                 authorize_general_queue_evaluator, authorize_wizard_spell_availability,
+                                 authorize_general_queue_candidates)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -614,6 +615,37 @@ class GeneralQueueEvaluatorLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_general_queue_evaluator(root, metadata, environment)
+
+
+class GeneralQueueCandidatesLaunch(unittest.TestCase):
+    def test_requires_resident_full_controls_and_admits_independently_of_the_queue_evaluator(self):
+        option = 'MNM_GENERAL_QUEUE_CANDIDATES'
+        environment = {option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            metadata = {'resident_world': True, 'native_render': True}
+            for controls, resident, renderer, trace in (
+                ('selection', True, True, ''), ('1', False, True, ''),
+                ('1', True, False, ''), ('1', True, True, 'trace.bin'),
+            ):
+                metadata.update(resident_world=resident, native_render=renderer)
+                environment.update(MNM_RTS_CONTROLS_ACTIVE=controls, MNM_NAV_PERFORMANCE_TRACE=trace)
+                environment[option + '_ACTIVE'] = 'inherited'
+                environment[option + '_RESULT'] = 'inherited'
+                authorize_general_queue_candidates(root, metadata, environment)
+                self.assertNotIn(option + '_ACTIVE', environment)
+                self.assertNotIn(option + '_RESULT', environment)
+
+            del environment['MNM_NAV_PERFORMANCE_TRACE']
+            authorize_general_queue_candidates(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_GENERAL_QUEUE_EVALUATOR_ACTIVE', environment)
+            result = root / 'general-queue-candidates.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_general_queue_candidates(root, metadata, environment)
 
 
 class WizardSpellAvailabilityLaunch(unittest.TestCase):

@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested;
+static unsigned wizard_features_requested, general_candidates_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -79,6 +79,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_FRIENDLY_SOURCE_PROPOSALS_ACTIVE")){
         if(!proposals_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_GENERAL_QUEUE_CANDIDATES_ACTIVE")){
+        if(!general_candidates_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_GENERAL_QUEUE_EVALUATOR_ACTIVE")){
@@ -344,6 +348,35 @@ static void wizard_availability_hook_test(void) {
     wizard_availability_requested=0;
 }
 
+static void general_candidates_hook_test(void) {
+    activation_mode="1";
+    general_candidates_requested=1;
+    for(u32 i=0;i<GENERAL_CANDIDATE_SITES;++i)
+        copy((void*)general_candidate_sites[i].address,general_candidate_sites[i].bytes,general_candidate_sites[i].size);
+
+    for(u32 i=0;i<GENERAL_CANDIDATE_SITES;++i){
+        const u32 site=general_candidate_sites[i].address;
+        key_installed=0;anchors();
+        *(u8*)site=0xcc;
+        CHECK(install()&&!general_candidates_enabled&&*(u8*)site==0xcc);
+        copy((void*)site,general_candidate_sites[i].bytes,general_candidate_sites[i].size);
+
+        key_installed=0;anchors();
+        flush_refused_site=site;
+        CHECK(!install()&&!flush_refused_site);
+        for(u32 j=0;j<GENERAL_CANDIDATE_SITES;++j)
+            CHECK(same(general_candidate_sites[j].address,general_candidate_sites[j].bytes,general_candidate_sites[j].size));
+    }
+    anchors();CHECK(install()&&enabled&&general_candidates_enabled);
+    for(u32 i=0;i<GENERAL_CANDIDATE_SITES;++i){
+        const u32 site=general_candidate_sites[i].address;
+        CHECK(*(u8*)site==0xe9);
+        CHECK(get((void*)(site+1))+site+5==(u32)general_candidate_sites[i].entry);
+        copy((void*)site,general_candidate_sites[i].bytes,general_candidate_sites[i].size);
+    }
+    general_candidates_requested=0;
+}
+
 static void wizard_features_hook_test(void) {
     activation_mode="1";
     for(u32 i=0;i<WIZARD_FEATURE_SITES;++i)
@@ -598,6 +631,7 @@ int MNM_RTS_TEST_MAIN(void){
     general_evaluator_hook_test();
     wizard_availability_hook_test();
     wizard_features_hook_test();
+    general_candidates_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);

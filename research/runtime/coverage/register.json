@@ -205136,6 +205136,65 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-general-queue-candidates",
+      "title": "Guarded PE32 general-queue candidate generation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD candidate blocks for 0x440960, 0x43a000 and 0x43c800. In count mode, preserve kind 5 interaction admission and candidate publication, kind 12 retreat region ranking, and kind 12 and 14 path aggregation and model inputs. Preserve all three probe refunds and resume outcomes. Use the original goal resolution, region enumeration, pathfinding, model inference and scoring. Other contexts use the original instruction paths.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/general-queue-candidates-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/general_queue_candidates.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-general-queue-candidates-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/kind13_candidate.h",
+        "runtime/rts-controls/wizard_probed_candidates.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "runtime/rts-controls/wizard_candidate_features.h"
+      ],
+      "evidence": [
+        "AIGC.isolated-candidates",
+        "AIGC.wine-release-candidates",
+        "AIGC.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "The paired fixture supplies interaction services, map inputs, the common feature producer, inference and scoring. The pinned full inventory payload is unavailable locally. Callback and detour entry bytes are bound in the isolated comparison. End-to-end campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205147,14 +205206,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-529178fdc59654c4ece202465b43dd50c955789a568527a2c6711df602d326d0.json",
-    "sha256": "529178fdc59654c4ece202465b43dd50c955789a568527a2c6711df602d326d0"
+    "path": "research/runtime/coverage/evidence-dependencies-d6386b7102af3ea03e85f3707bcbd183e067001b203f30415badf0c3f255123c.json",
+    "sha256": "d6386b7102af3ea03e85f3707bcbd183e067001b203f30415badf0c3f255123c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fa2a6688b6832e751c318ef48cced3c4d46eb0972affa351d2f7dc24508db1e8.json",
-    "sha256": "fa2a6688b6832e751c318ef48cced3c4d46eb0972affa351d2f7dc24508db1e8"
+    "path": "research/runtime/coverage/source-index-04eecc74fba985b9f664a01b7de3d6fc18f0b5e0bb401ae97c2f4833325e66ee.json",
+    "sha256": "04eecc74fba985b9f664a01b7de3d6fc18f0b5e0bb401ae97c2f4833325e66ee"
   },
   "dispatch_tables": [
     {
@@ -486255,6 +486314,274 @@
           "equals": "e55b8cac31340f67d053a1591db355ff5831b43ea039a15e0556cef1322d8db9"
         }
       ]
+    },
+    {
+      "id": "AIGC.isolated-candidates",
+      "record": "research/runtime/general-queue-candidates-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Compare all eight substituted count-mode blocks in the pinned image with supplied world and model inputs. Check packed candidate state, budget outcomes, exact feature vectors, scores, RNG, x87 and kind 5 refund/publication composition.",
+      "sha256": "38aaa200888346d8f44b570e5dcd3fa24b5b423ba917383ddeaa5f4e3040c846",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/accepted",
+          "equals": 28
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/observations",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/defaults",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/grown",
+          "equals": 128
+        },
+        {
+          "pointer": "/comparison/kind5_checked",
+          "equals": 104
+        },
+        {
+          "pointer": "/comparison/kind5_published",
+          "equals": 139
+        },
+        {
+          "pointer": "/comparison/kind12_ranked",
+          "equals": 104
+        },
+        {
+          "pointer": "/comparison/kind12_built",
+          "equals": 104
+        },
+        {
+          "pointer": "/comparison/kind14_probes",
+          "equals": 35
+        },
+        {
+          "pointer": "/comparison/kind14_yielded",
+          "equals": 34
+        },
+        {
+          "pointer": "/comparison/kind14_missed",
+          "equals": 35
+        },
+        {
+          "pointer": "/comparison/kind14_built",
+          "equals": 104
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 199
+        },
+        {
+          "pointer": "/comparison/kind5_refunded",
+          "equals": 104
+        },
+        {
+          "pointer": "/comparison/kind12_probes",
+          "equals": 35
+        },
+        {
+          "pointer": "/comparison/kind12_yielded",
+          "equals": 34
+        },
+        {
+          "pointer": "/comparison/kind12_missed",
+          "equals": 35
+        },
+        {
+          "pointer": "/original_entry_anchors/0x440960",
+          "equals": "81ec78010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x440a4c",
+          "equals": "8b8597010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x441360",
+          "equals": "85c07e28db442420"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x441436",
+          "equals": "8b8535010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43a000",
+          "equals": "81ec68010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43a5e1",
+          "equals": "8b85a4010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43ad12",
+          "equals": "85c07e28db442410"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43aefc",
+          "equals": "680000a041"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43c800",
+          "equals": "81ec10010000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43cdbb",
+          "equals": "85c07e28db442424"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43cf75",
+          "equals": "8b9554010000"
+        }
+      ]
+    },
+    {
+      "id": "AIGC.wine-release-candidates",
+      "record": "research/runtime/general-queue-candidates-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Repeat 1,024 paired block calls with the packaged PE32 DLL in Wine and verify its activation, continuations and shutdown counters.",
+      "sha256": "38aaa200888346d8f44b570e5dcd3fa24b5b423ba917383ddeaa5f4e3040c846",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/accepted",
+          "equals": 28
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 256
+        },
+        {
+          "pointer": "/wine_release/result/observations",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/defaults",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/grown",
+          "equals": 128
+        },
+        {
+          "pointer": "/wine_release/result/kind5_checked",
+          "equals": 104
+        },
+        {
+          "pointer": "/wine_release/result/kind5_published",
+          "equals": 139
+        },
+        {
+          "pointer": "/wine_release/result/kind12_ranked",
+          "equals": 104
+        },
+        {
+          "pointer": "/wine_release/result/kind12_built",
+          "equals": 104
+        },
+        {
+          "pointer": "/wine_release/result/kind14_probes",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/result/kind14_yielded",
+          "equals": 34
+        },
+        {
+          "pointer": "/wine_release/result/kind14_missed",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/result/kind14_built",
+          "equals": 104
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 199
+        },
+        {
+          "pointer": "/wine_release/result/kind5_refunded",
+          "equals": 104
+        },
+        {
+          "pointer": "/wine_release/result/kind12_probes",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/result/kind12_yielded",
+          "equals": 34
+        },
+        {
+          "pointer": "/wine_release/result/kind12_missed",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "c60fac6a369091e6fe9a9142c6df26b6862fe1d5c8b56c217b31bbf108c9fa3a"
+        }
+      ]
+    },
+    {
+      "id": "AIGC.adapter-guards",
+      "kind": "static",
+      "record": "research/runtime/general-queue-candidates-pe32-adapter-guard.json",
+      "sha256": "f0237395b7227b1d0e16744d76484de2488a8fc9e1e1642cd623454005f59f23",
+      "scope": "Synthetic bridge checks require every pinned site and roll back each patch if any cache flush fails.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 445
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -517021,6 +517348,23 @@
       ],
       "evidence": [
         "AIWF.wine-release-feature-tails"
+      ]
+    },
+    {
+      "id": "ai.general-queue-candidates-pe32-fixture",
+      "behaviors": [
+        "AI.live-general-queue-candidates"
+      ],
+      "level": "headless",
+      "scope": "Run each guarded candidate block against the pinned original in isolated i386 and with the packaged Wine DLL. Compare interaction admission and publication, retreat rank, all three probe refunds and yield/miss branches, kind 12 and 14 path aggregation, lifetime, ordered model input, state and score.",
+      "tests": [
+        "tests/hostile-general-queue-candidates-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIGC.wine-release-candidates"
       ]
     }
   ],

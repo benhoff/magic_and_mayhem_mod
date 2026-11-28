@@ -26,6 +26,14 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'general-queue-candidates': (
+        'ai.general-queue-candidates-pe32-fixture',
+        ('cases', 'accepted', 'completed', 'observations', 'defaults', 'grown'),
+        (('MNM_GENERAL_QUEUE_CANDIDATES', 'general-queue-candidates.bin', b'MNMGQC01',
+          ('kind5_checked', 'kind5_published', 'kind12_ranked', 'kind12_built', 'kind14_probes',
+           'kind14_yielded', 'kind14_missed', 'kind14_built', 'forwarded', 'kind5_refunded',
+           'kind12_probes', 'kind12_yielded', 'kind12_missed')),),
+    ),
     'wizard-candidate-features': (
         'ai.wizard-candidate-features-pe32-fixture',
         ('cases', 'slices', 'kind8_completed', 'kind9_completed', 'observations', 'defaults',
@@ -98,6 +106,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'general-queue-candidates': (
+        'AI.live-general-queue-candidates',
+        'Paired original kind 5, 12 and 14 candidate blocks with supplied world and model inputs',
+    ),
     'wizard-candidate-features': (
         'AI.live-wizard-candidate-features',
         'Isolated i386 kind 8 and kind 9 feature tails with original iterator, vector and scoring services',
@@ -299,8 +311,10 @@ def main():
                         help='Compare peer spell knowledge and wait reduction with optional native readiness')
     choice.add_argument('--wizard-candidate-features', action='store_true',
                         help='Compare both wizard feature tails with optional native probe composition')
+    choice.add_argument('--general-queue-candidates', action='store_true',
+                        help='Compare the kind 5, 12 and 14 general-queue candidate blocks')
     args = parser.parse_args()
-    stage = next((name for name in ('wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -344,6 +358,13 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'general-queue-candidates':
+            addresses = {0x440960: 6, 0x440a4c: 6, 0x441360: 8, 0x441436: 6,
+                         0x43a000: 6, 0x43a5e1: 6, 0x43ad12: 8, 0x43aefc: 5,
+                         0x43c800: 6, 0x43cdbb: 8, 0x43cf75: 6}
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex() for address, size in addresses.items()
+            }
         (output / 'original.S').write_text(
             '.section .rodata\n.global original_bytes\noriginal_bytes:\n.incbin '
             + json.dumps(str(executable)) + '\n')

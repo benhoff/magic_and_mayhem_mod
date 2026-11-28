@@ -391,6 +391,11 @@ def authorize_friendly_source_proposals(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin')
 
 
+def authorize_general_queue_candidates(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_GENERAL_QUEUE_CANDIDATES', 'general-queue-candidates.bin')
+
+
 def authorize_general_queue_evaluator(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_GENERAL_QUEUE_EVALUATOR', 'general-queue-evaluator.bin')

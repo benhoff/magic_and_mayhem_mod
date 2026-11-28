@@ -35447,3 +35447,14 @@ each matched 15,360 candidate calls, including exact feature vectors and
 score bits, with the native probe hooks composed in half the starting cases.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](wizard-candidate-features-pe32.md)
+
+### Opt-in PE32 general-queue candidate generation
+
+Kind 5 at `0x440960` ports interaction admission, probe refunds and
+candidate publication. Kind 12 at `0x43a000` also ranks retreat regions.
+Kind 12 and kind 14 at `0x43c800` preserve per-member probe refunds, path
+aggregation, lifetime and ordered model features. The eight detours use
+original goal and region enumeration, pathfinding and scoring services.
+Isolated and packaged Wine fixtures each matched 1,024 paired block calls.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](general-queue-candidates-pe32.md)
