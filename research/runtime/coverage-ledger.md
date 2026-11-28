@@ -35224,3 +35224,15 @@ retry, and live Stop or retarget during it remain open. The shared
 checkpoint can be reused to tune the encounter for that sequence.
 [World-timed replays](combat-retry-checkpoint-paired-timed-load-20261127.json),
 [replay inputs and methods](combat-retry-checkpoint-methods-20261127.json).
+
+### Opt-in PE32 active task retirement
+
+The `0x428b64` detour within `0x428b40` evaluates progress, force,
+signed deadline and execution completion in original order. The engine
+retains the expiry virtual and the original map, source and object
+cleanup. The isolated comparison matches 4,096 task decisions.
+
+The Griffin replay recorded 1617 retained tasks, 0 progress retirements,
+69 expiries, 3 completions, 0 forced retirements and 0 original forwards
+over 726 World updates. The game shut down normally.
+[Implementation and evidence](hostile-task-retirement-pe32.md)
