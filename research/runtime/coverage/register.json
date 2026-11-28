@@ -203436,7 +203436,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203484,7 +203486,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203531,7 +203535,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203634,7 +203640,9 @@
         "AIHW.isolated-save-slot",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203732,7 +203740,9 @@
       "evidence": [
         "AIHR.isolated-direct-root",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203769,6 +203779,58 @@
         "tests/rts-controls-freestanding32.h",
         "tools/original_x86.py"
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-target-probes-pe32.md"
+      ],
+      "evidence": [
+        "AIHT.isolated-target-probes",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-isolated-target-probes",
+        "AIHT.combined-griffin-target-probes"
+      ],
+      "id": "AI.live-hostile-target-probes",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Grouped sources, time budgets, broader campaign equivalence and performance remain unverified. The regional search, danger services and candidate completion stay at their existing boundaries."
+      ],
+      "scope": "Opt-in No-CD kind 6 next slot 0x5c5974 for 0x431ce0 (AI.owner-hostile-task-probes). Living hostile singleton sources in count mode. Enumerate the prepared target vector in original order, carry member and regional search continuation across yields, and use exact work-unit debit and refund before handing off each successful candidate.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-target-probes-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "runtime/crowd-navigation/adapter.h"
+      ],
+      "title": "Guarded PE32 hostile target enumeration and probe scheduling"
     }
   ],
   "builds": [
@@ -203780,14 +203842,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a.json",
-    "sha256": "4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a"
+    "path": "research/runtime/coverage/evidence-dependencies-b33e2704323959194ca654f14e4204f7ab479698521b2ac7422fb5104bb732ad.json",
+    "sha256": "b33e2704323959194ca654f14e4204f7ab479698521b2ac7422fb5104bb732ad"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-18bc605d897191ca9139b2d819ea969b4f010c385a27d7d43d091e5a79f59be6.json",
-    "sha256": "18bc605d897191ca9139b2d819ea969b4f010c385a27d7d43d091e5a79f59be6"
+    "path": "research/runtime/coverage/source-index-52a103b4b31f87503149b37c2fba6e85b2e5078f09fa9654e0ed16cf777075f7.json",
+    "sha256": "52a103b4b31f87503149b37c2fba6e85b2e5078f09fa9654e0ed16cf777075f7"
   },
   "dispatch_tables": [
     {
@@ -479953,6 +480015,302 @@
       "scope": "A saved 18-creature route with actual capped sleeps interleaved with polling in one process, plus separately identified prototype results.",
       "sha256": "4c5438f86fa0f85be1d7fa7defcba7fd0786e6cccefc9338a839b9f3deb3e5f0",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIHT.isolated-target-probes",
+      "record": "research/runtime/hostile-target-probes-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "748c365ba5aa3d8120642fdb8e04209091a8a62997ec99c3d7b40cc15ced99c7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "512 paired candidate sweeps run the pinned original and detoured next slot with real regional search and path accumulation. Match 1,838 slices, target and member state, cursor, budget, searched containers, allocator calls and x87 observations. A supplied candidate tail records the successful handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1838
+        },
+        {
+          "pointer": "/comparison/completions",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/native_targets",
+          "equals": 960
+        },
+        {
+          "pointer": "/comparison/native_grants",
+          "equals": 979
+        },
+        {
+          "pointer": "/comparison/native_yields",
+          "equals": 403
+        },
+        {
+          "pointer": "/comparison/native_candidates",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/native_misses",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 731
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHT.griffin-target-probes",
+      "record": "research/runtime/hostile-target-probes-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "7d018a21f3438ad0dbc336f692856f10a55379cef829350a2451e880b49e8c78",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The Griffin replay recorded 15 native target selections, 36 probe grants, 21 budget yields, 8 candidate handoffs, 7 discarded targets and 1348 forwarded calls over 579 World updates, followed by normal shutdown.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/allocated",
+          "equals": 2
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 628
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 579
+        },
+        {
+          "pointer": "/hostile_target_probes/targets",
+          "equals": 15
+        },
+        {
+          "pointer": "/hostile_target_probes/grants",
+          "equals": 36
+        },
+        {
+          "pointer": "/hostile_target_probes/yields",
+          "equals": 21
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_target_probes/misses",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_target_probes/forwarded",
+          "equals": 1348
+        }
+      ]
+    },
+    {
+      "id": "AIHT.combined-isolated-target-probes",
+      "record": "research/runtime/hostile-target-probes-pe32-combined-compare.json",
+      "kind": "isolated_original",
+      "sha256": "532563de19cc4198e6de669b1b2b76f3982ec0082aee2db80f263acb1fdcfeeb",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "512 paired candidate sweeps run the pinned original and detoured next slot with real regional search and path accumulation. Match 1,838 slices, target and member state, cursor, budget, searched containers, allocator calls and x87 observations. A supplied candidate tail records the successful handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1838
+        },
+        {
+          "pointer": "/comparison/completions",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/native_targets",
+          "equals": 960
+        },
+        {
+          "pointer": "/comparison/native_grants",
+          "equals": 979
+        },
+        {
+          "pointer": "/comparison/native_yields",
+          "equals": 403
+        },
+        {
+          "pointer": "/comparison/native_candidates",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/native_misses",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 731
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHT.combined-griffin-target-probes",
+      "record": "research/runtime/hostile-target-probes-pe32-combined-live.json",
+      "kind": "live_observation",
+      "sha256": "c123b6e90c1122169c465a762ec2e96c8d62faae8be5f0520cefa71f31e0f52c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The combined Griffin replay recorded 15 native target selections, 36 probe grants, 21 budget yields, 8 candidate handoffs, 7 discarded targets and 1346 forwarded calls over 577 World updates, followed by normal shutdown.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/allocated",
+          "equals": 2
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 627
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 577
+        },
+        {
+          "pointer": "/hostile_target_probes/targets",
+          "equals": 15
+        },
+        {
+          "pointer": "/hostile_target_probes/grants",
+          "equals": 36
+        },
+        {
+          "pointer": "/hostile_target_probes/yields",
+          "equals": 21
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_target_probes/misses",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_target_probes/forwarded",
+          "equals": 1346
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -509930,7 +510288,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -509949,7 +510309,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -509999,7 +510361,9 @@
         "AIHF.griffin-prefix",
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -510054,7 +510418,9 @@
       "evidence": [
         "AIHW.griffin-save-slot",
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -510134,7 +510500,9 @@
       ],
       "evidence": [
         "AIHR.griffin-direct-root",
-        "AIHR.griffin-combined-direct-root"
+        "AIHR.griffin-combined-direct-root",
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -510158,6 +510526,22 @@
         "tests/campaign-pacer-reference.c",
         "tools/test-crowd-navigation-live.py",
         "tools/world-queue-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.live-hostile-target-probes"
+      ],
+      "evidence": [
+        "AIHT.griffin-target-probes",
+        "AIHT.combined-griffin-target-probes"
+      ],
+      "id": "ai.hostile-target-probes-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle with native target enumeration, probe grants and candidate handoff over at least 100 World updates and subsequent normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
       ]
     }
   ],
