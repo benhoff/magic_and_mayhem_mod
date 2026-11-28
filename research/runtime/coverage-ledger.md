@@ -35347,3 +35347,13 @@ CPU. The rebuilt host verified 385 original returns on the retained
 12-creature battle and observed the version 6 route. The capture records
 one pending import at the final status sample. Whole-loop gains remain
 unmeasured. [Validation and timing](world-ack-validation.md).
+
+### Acknowledged secondary voice pan reuse (2026-11-28)
+
+`NA.acknowledged-pan-reuse` covers a secondary voice's acknowledged `SetPan`
+value under the native version5 voice bridge. The PE32 fixture checks first
+and changed requests, the serial for an identical repeat, inherited pan on
+duplicate, and the existing stale-peer path. The original No-CD call site
+belongs to the positional voice update at `0x571460`. The associated private
+battle profile measures the secondary-object scan at `0x4970e0`. See the
+[scope and measurements](native-audio-handoff-20261112.md#secondary-object-scan-and-unchanged-voice-pan).

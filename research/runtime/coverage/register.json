@@ -85,6 +85,49 @@
     {
       "confidence": "high_within_scope",
       "documents": [
+        "research/runtime/native-audio-handoff-20261112.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AUDIO28.acknowledged-pan-controls",
+        "AUDIO28.missile-effect-diagnostic"
+      ],
+      "id": "NA.acknowledged-pan-reuse",
+      "implementation": [
+        "runtime/audio/bridge.c",
+        "tools/build-audio-bridge.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The controlled CPU placement result and the instrumented replay cover one retained battle and one host. They give no all-scenes latency, original waveform or whole-player equivalence claim.",
+        "Long runnable stalls still depend on host load. Audio status, changed pan and other synchronous commands can still wait."
+      ],
+      "scope": "Version5 native secondary voice SetPan may reuse the last successfully acknowledged value for the same voice after a fresh broker heartbeat, under the existing request serialization. Changed or unconfirmed values and identical calls without heartbeat progress use the synchronous request. Readiness, bounds, failed confirmation and native COM ownership are preserved. PE32 fixture checks a first ACK, skipped exact repeat, changed value and duplicate inheritance.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_audio",
+      "tests": [
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py"
+      ],
+      "title": "Reuse acknowledged native voice pan",
+      "validation_dependencies": [
+        "audio/voice_bridge.cpp",
+        "audio/voices.cpp",
+        "audio/buffers.cpp",
+        "runtime/audio/protocol.h",
+        "runtime/shadow/win32_min.h"
+      ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
         "research/runtime/coverage-ledger.md",
         "research/runtime/owner-scheduler-pe32.md"
       ],
@@ -204621,14 +204664,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7.json",
-    "sha256": "6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7"
+    "path": "research/runtime/coverage/evidence-dependencies-7568cfeb51513ec7f51ec72b0aec5459ba27cc36248e09f85ea9f56553725cc6.json",
+    "sha256": "7568cfeb51513ec7f51ec72b0aec5459ba27cc36248e09f85ea9f56553725cc6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a.json",
-    "sha256": "709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a"
+    "path": "research/runtime/coverage/source-index-33b7a59ee873c63f2d27ac07fdaaac32565458226c92558db79c73c844dad01b.json",
+    "sha256": "33b7a59ee873c63f2d27ac07fdaaac32565458226c92558db79c73c844dad01b"
   },
   "dispatch_tables": [
     {
@@ -215336,6 +215379,39 @@
     }
   ],
   "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "id": "AUDIO28.missile-effect-diagnostic",
+      "kind": "live_observation",
+      "record": "research/runtime/missile-effect-pan-reuse-20261128.json",
+      "scope": "Scoped original-game diagnostic. Natural scheduler tail, controlled worker placement, and matched audio instrumentation with pan reuse. Clean audio production DLL replay is separate. No current-scope promotion from this diagnostic.",
+      "sha256": "4f3a9d9362a1b498ba3d5368ec4ccdbc1d2dcd9298534d37451b19dd565f2e5e",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "AUDIO28.acknowledged-pan-controls",
+      "kind": "native_integration",
+      "record": "research/runtime/voice-pan-reuse-controls-20261128.json",
+      "scope": "Version5 native Qt audio and PE32 live/stale-peer fixture controls, including reuse of the unchanged pan value and changed or duplicated voice controls.",
+      "sha256": "4fa79dc7dd5f9aec8388ba8737c2fb8ef0c6938c513679c6d6c29f5e2647d6e4",
+      "sources_pointer": "/sources"
+    },
     {
       "assertions": [
         {
@@ -485221,6 +485297,21 @@
     }
   ],
   "scenarios": [
+    {
+      "behaviors": [
+        "NA.acknowledged-pan-reuse"
+      ],
+      "evidence": [
+        "AUDIO28.acknowledged-pan-controls"
+      ],
+      "id": "audio-acknowledged-pan-pe32-20261128",
+      "level": "headless",
+      "scope": "Production-equivalent PE32 implementation in the COM self-test build with the native Qt broker. The fixture checks first ACK, repeated same pan with fresh heartbeat, changed pan ACK, and duplicated voice value. The existing stale-peer path covers timeout and permanent retirement. Native CTests and launch admission supplement the fixture.",
+      "tests": [
+        "runtime/audio/selftest.c",
+        "tools/test-audio-bridge.py"
+      ]
+    },
     {
       "behaviors": [
         "AI.live-owner-scheduler"
