@@ -35033,3 +35033,36 @@ The Griffin replay recorded kind 6 installations in 1 calls, kind 0
 installations in 0 calls and 55 forwards over 574 World updates. The game
 shut down normally.
 [Implementation and evidence](hostile-task-install-pe32.md)
+
+### V4 waiting-step replay matrix on the Swamp encounter
+
+Four original-game replays on `32aa8bd30` issued one physical eight-creature
+Attack each using default V4. In the intermediate start, creature 18 was
+six footprint cells away when the worker replied with a capacity wait.
+The original route cursor was 1 of 8, so the stationary guard declined the
+wait. The earlier stationary start again admitted its wait at seven cells.
+The authored command to move the target northwest left its position
+unchanged in that capture. Deploying the target one tile northwest led to
+an eastward step at World 124, including with wandering and Guard disabled
+in the deployment. The waiting retries across the four runs were outside
+the four-to-six-cell band. No live waiting-position step was offered or
+installed. Waiting-cell arrival, release after that step, Stop, and
+retarget remain open for `NP.combat-waiting-position`.
+[Verified replay inputs and pose traces](combat-waiting-step-live-replay-methods-20261127.json).
+
+The last replay also measured a new `NP.combat-capacity-wait` handoff.
+Creature 23 exhausted its original route two footprint cells from the
+enemy, with peer reservations from creatures 20 and 24. After reservation
+24 was absent from the worker request, V4 published a fighting route
+under the same order 13. The original mode-1 route call returned 1 and
+installed `(69, 57, 5)` at World 416. An original mode-0 call installed
+`(71, 57, 5)` at World 420 before the creature's fine position changed.
+The same attacker never reached the installed V4 goal or recorded a hit
+against that enemy in the captured trace. The two-cell wait was below the
+waiting-step distance band.
+[Same-order route writes and original call witness](combat-waiting-step-live-same-order-replacement-20261127.json).
+
+The live artifacts keep the tested `32aa8bd30` source hashes. The combined
+checkout includes the separately qualified opt-in chosen-task installation
+and its changes to the input launcher and RTS bridge. The observed game
+routes and timing here apply to the captured revision.
