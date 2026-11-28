@@ -144,7 +144,7 @@ int main(void) {
             memcpy(&state, &before, sizeof(state));
             memcpy(rng, state.rng, sizeof(state.rng));
             assert((u32)task_select(state.brain, state.source, (u8*)state.budget,
-                                   &candidates) == saved);
+                                   0, 0, 1, 0, &candidates) == saved);
             assert(*threshold == 3);
             memcpy(state.rng, rng, sizeof(state.rng));
             assert(memcmp(&state, &expected, sizeof(state)) == 0);

@@ -1,14 +1,18 @@
 # Native enemy task selection in the campaign
 
+This record covers the first, singleton-source rollout. The same flag now
+enables the grouped and biased selector through all three planner call sites.
+[Current selector scope and validation](grouped-enemy-task-selection-pe32.md)
+
 Run the opt-in selector on the No-CD campaign with full RTS controls.
 
 ```sh
 MNM_RTS_CONTROLS=1 MNM_ENEMY_TASK_SELECTION=1 ./run-native.sh
 ```
 
-The PE32 controls adapter redirects the direct-root call at `0x423aba` into a
-compiled C implementation of the count-budget path of `0x4284e0`. The live
-adapter checks the original call bytes and admits a living hostile singleton
+The initial PE32 controls adapter redirected the direct-root call at `0x423aba` into a
+compiled C implementation of the count-budget path of `0x4284e0`. The initial
+adapter checked the original call bytes and admitted a living hostile singleton
 source, the verified x87 control state and the zero-bias taskless call contract.
 It uses the original game's evaluator preparation, candidate generation, source
 traversal, RNG and winner save callbacks on the same engine thread.
@@ -21,8 +25,8 @@ The live adapter uses that recovered selector boundary.
 The replacement owns sweep reset, the initial one-unit budget debit, evaluator
 order and resumption, maximum or weighted ranking, tie resolution and selection
 publication. The original caller still installs or replaces the active task.
-Multiple-actor sources, the other selector call sites, real-time budgets and
-unsupported arithmetic modes take the original path. This slice covers the
+The initial rollout forwarded multiple-actor sources and hooked one call
+site. Timed budgets and unsupported arithmetic modes continue to forward. This slice covers the
 selection decision and its continuation inside the existing campaign engine.
 
 ## Verification

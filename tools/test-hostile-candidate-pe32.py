@@ -21,6 +21,12 @@ SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-main
 WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
 WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
 WINE_FIXTURES = {
+    'grouped-selector': (
+        'ai.grouped-selector-pe32-fixture',
+        ('cases', 'direct_slices', 'split_slices', 'merge_slices'),
+        (('MNM_ENEMY_TASK_SELECTION', 'enemy-task-selection.bin', b'MNMATS01',
+          ('applied', 'forwarded', 'candidates', 'saved_slices', 'completed_sweeps')),),
+    ),
     'wizard-probed-candidates': (
         'ai.wizard-probed-candidates-pe32-fixture',
         ('cases', 'slices', 'kind8_completed', 'kind9_completed'),
@@ -44,6 +50,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'grouped-selector': (
+        'AI.live-grouped-enemy-task-selection',
+        'Isolated i386 0x4284e0 grouped and biased selection, previous-task filters and original source traversal',
+    ),
     'wizard-probed-candidates': (
         WIZARD_CANDIDATE_BEHAVIORS,
         'Isolated i386 candidate bodies 0x434500 and 0x4369d0 with original regional search and feature suffixes',
@@ -209,8 +219,10 @@ def main():
                         help='Compare accepted friendly split and merge commits inside the original planner')
     choice.add_argument('--wizard-probed-candidates', action='store_true',
                         help='Compare kind 8 cell and kind 9 world-effect probing')
+    choice.add_argument('--grouped-selector', action='store_true',
+                        help='Compare direct, grouped split and biased merge selection')
     args = parser.parse_args()
-    stage = next((name for name in ('wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')

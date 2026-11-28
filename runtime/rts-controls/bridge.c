@@ -451,9 +451,9 @@ static int install(void) {
     trampoline[7]=0xe9;put(trampoline+8,0x5060a7-(u32)trampoline-12);
     if(!FlushInstructionCache(GetCurrentProcess(),trampoline,12))return 0;
     original_reset=(ResetFn)trampoline;
-    enum { base_sites = 35 + CREATURE_MEMORY_SITES + WIZARD_CANDIDATE_SITES };
-    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585,OWNER_TASK_CALL,HOSTILE_CANDIDATE_SITE,HOSTILE_PREPARATION_SLOT,HOSTILE_GROUPING_SITE,HOSTILE_WINNER_SLOT,HOSTILE_REPLACEMENT_SITE,HOSTILE_PROBES_SLOT,HOSTILE_PROBES_EXIT,HOSTILE_INSTALL_CALL,HOSTILE_INITIAL_GROUPS_SITE,HOSTILE_EXECUTION_SLOT,HOSTILE_RETIREMENT_SITE,MEMORY_CACHE_SITE,MEMORY_MARK_SITE,MEMORY_SIGHT_SITE,MEMORY_MATCH_SITE,MEMORY_AGE_SITE,OWNER_SCHEDULER_SITE,TASK_TARGET_REFRESH_SITE,SPELL_READINESS_SITE,KIND13_CANDIDATE_SLOT,KIND13_SEARCH_EXIT,SOURCE_ADMISSION_SITE,SOURCE_MAINTENANCE_SITE,FRIENDLY_SPLIT_SITE,FRIENDLY_MERGE_SITE,KIND8_SELECT_SITE,KIND8_GRANT_SITE,KIND8_RESULT_SITE,KIND9_GRANT_SITE,KIND9_RESULT_SITE},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5,5,5,4,sizeof(hostile_grouping_bytes),4,sizeof(hostile_replacement_bytes),4,sizeof(hostile_probes_exit_bytes),5,sizeof(hostile_initial_groups_bytes),4,sizeof(hostile_retirement_bytes),sizeof(memory_cache_bytes),sizeof(memory_mark_bytes),sizeof(memory_sight_bytes),sizeof(memory_match_bytes),sizeof(memory_age_bytes),sizeof(owner_scheduler_bytes),sizeof(task_target_refresh_bytes),sizeof(spell_readiness_bytes),sizeof(kind13_candidate_slot_bytes),sizeof(kind13_search_exit_bytes),sizeof(source_admission_bytes),sizeof(source_maintenance_bytes),sizeof(friendly_split_bytes),sizeof(friendly_merge_bytes),sizeof(kind8_select_bytes),sizeof(kind8_grant_bytes),sizeof(kind8_result_bytes),sizeof(kind9_grant_bytes),sizeof(kind9_result_bytes)};
-    u32 old[base_sites+NAV_DETAIL_COUNT],restore,total=base_sites,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled,owner_task_enabled,hostile_candidate_enabled,hostile_preparation_enabled,hostile_grouping_enabled,hostile_winner_enabled,hostile_replacement_enabled,hostile_probes_enabled,hostile_probes_enabled,hostile_install_enabled,hostile_initial_groups_enabled,hostile_execution_enabled,hostile_retirement_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,owner_scheduler_enabled,task_target_refresh_enabled,spell_readiness_enabled,kind13_candidate_enabled,kind13_candidate_enabled,source_admission_enabled,source_maintenance_enabled,friendly_commit_enabled,friendly_commit_enabled,kind8_candidate_enabled,kind8_candidate_enabled,kind8_candidate_enabled,kind9_candidate_enabled,kind9_candidate_enabled};
+    enum { base_sites = 37 + CREATURE_MEMORY_SITES + WIZARD_CANDIDATE_SITES };
+    const u32 sites[]={0x5c5dec,0x5c6a54,0x5060a0,0x46b496,0x537bd0,0x46b45f,0x46b74f,0x4fd4ab,0x4fd554,0x557403,0x4fd4b0,0x4fd559,0x557408,0x518585,OWNER_TASK_CALL,HOSTILE_CANDIDATE_SITE,HOSTILE_PREPARATION_SLOT,HOSTILE_GROUPING_SITE,HOSTILE_WINNER_SLOT,HOSTILE_REPLACEMENT_SITE,HOSTILE_PROBES_SLOT,HOSTILE_PROBES_EXIT,HOSTILE_INSTALL_CALL,HOSTILE_INITIAL_GROUPS_SITE,HOSTILE_EXECUTION_SLOT,HOSTILE_RETIREMENT_SITE,MEMORY_CACHE_SITE,MEMORY_MARK_SITE,MEMORY_SIGHT_SITE,MEMORY_MATCH_SITE,MEMORY_AGE_SITE,OWNER_SCHEDULER_SITE,TASK_TARGET_REFRESH_SITE,SPELL_READINESS_SITE,KIND13_CANDIDATE_SLOT,KIND13_SEARCH_EXIT,SOURCE_ADMISSION_SITE,SOURCE_MAINTENANCE_SITE,FRIENDLY_SPLIT_SITE,FRIENDLY_MERGE_SITE,KIND8_SELECT_SITE,KIND8_GRANT_SITE,KIND8_RESULT_SITE,KIND9_GRANT_SITE,KIND9_RESULT_SITE,OWNER_TASK_SPLIT_CALL,OWNER_TASK_MERGE_CALL},sizes[]={4,4,7,5,5,6,5,5,5,5,5,5,6,5,5,5,4,sizeof(hostile_grouping_bytes),4,sizeof(hostile_replacement_bytes),4,sizeof(hostile_probes_exit_bytes),5,sizeof(hostile_initial_groups_bytes),4,sizeof(hostile_retirement_bytes),sizeof(memory_cache_bytes),sizeof(memory_mark_bytes),sizeof(memory_sight_bytes),sizeof(memory_match_bytes),sizeof(memory_age_bytes),sizeof(owner_scheduler_bytes),sizeof(task_target_refresh_bytes),sizeof(spell_readiness_bytes),sizeof(kind13_candidate_slot_bytes),sizeof(kind13_search_exit_bytes),sizeof(source_admission_bytes),sizeof(source_maintenance_bytes),sizeof(friendly_split_bytes),sizeof(friendly_merge_bytes),sizeof(kind8_select_bytes),sizeof(kind8_grant_bytes),sizeof(kind8_result_bytes),sizeof(kind9_grant_bytes),sizeof(kind9_result_bytes),sizeof(owner_task_split_call_bytes),sizeof(owner_task_merge_call_bytes)};
+    u32 old[base_sites+NAV_DETAIL_COUNT],restore,total=base_sites,active[]={1,1,1,crowd_enabled||(nav_perf_file&&!nav_perf_control),yield_enabled||hold_enabled||crowd_combat_handoff,nav_perf_file&&!nav_perf_control,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,nav_perf_stages,hold_enabled,owner_task_enabled,hostile_candidate_enabled,hostile_preparation_enabled,hostile_grouping_enabled,hostile_winner_enabled,hostile_replacement_enabled,hostile_probes_enabled,hostile_probes_enabled,hostile_install_enabled,hostile_initial_groups_enabled,hostile_execution_enabled,hostile_retirement_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,creature_memory_enabled,owner_scheduler_enabled,task_target_refresh_enabled,spell_readiness_enabled,kind13_candidate_enabled,kind13_candidate_enabled,source_admission_enabled,source_maintenance_enabled,friendly_commit_enabled,friendly_commit_enabled,kind8_candidate_enabled,kind8_candidate_enabled,kind8_candidate_enabled,kind9_candidate_enabled,kind9_candidate_enabled,owner_task_split_enabled,owner_task_merge_enabled};
     const u32 detail_begin=nav_detail_begin(),detail_end=nav_detail_end();
     total+=detail_end-detail_begin;
     for(u32 i=0;i<total;++i){
@@ -475,6 +475,10 @@ static int install(void) {
     if(active[4]){*(u8*)sites[4]=0xe9;put((void*)(sites[4]+1),(u32)&yield_command_entry-sites[4]-5);}
     if(owner_task_enabled)
         put((void*)(OWNER_TASK_CALL+1),(u32)&owner_task_entry-OWNER_TASK_CALL-5);
+    if(owner_task_split_enabled)
+        put((void*)(OWNER_TASK_SPLIT_CALL+1),(u32)&owner_task_entry-OWNER_TASK_SPLIT_CALL-5);
+    if(owner_task_merge_enabled)
+        put((void*)(OWNER_TASK_MERGE_CALL+1),(u32)&owner_task_entry-OWNER_TASK_MERGE_CALL-5);
     if(hostile_candidate_enabled){
         *(u8*)HOSTILE_CANDIDATE_SITE=0xe9;
         put((void*)(HOSTILE_CANDIDATE_SITE+1),(u32)&hostile_candidate_entry-HOSTILE_CANDIDATE_SITE-5);
@@ -571,6 +575,8 @@ static int install(void) {
         (!active[3]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[3],5))&&
         (!active[4]||FlushInstructionCache(GetCurrentProcess(),(void*)sites[4],5))&&
         (!owner_task_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_CALL,5))&&
+        (!owner_task_split_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_SPLIT_CALL,5))&&
+        (!owner_task_merge_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_MERGE_CALL,5))&&
         (!hostile_candidate_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)HOSTILE_CANDIDATE_SITE,5))&&
         (!hostile_grouping_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)HOSTILE_GROUPING_SITE,sizeof(hostile_grouping_bytes)))&&
         (!hostile_replacement_enabled||FlushInstructionCache(GetCurrentProcess(),(void*)HOSTILE_REPLACEMENT_SITE,sizeof(hostile_replacement_bytes)))&&
@@ -668,6 +674,14 @@ static int install(void) {
             put((void*)HOSTILE_WINNER_SLOT,HOSTILE_WINNER_ORIGINAL);
         if(hostile_preparation_enabled)
             put((void*)HOSTILE_PREPARATION_SLOT,HOSTILE_PREPARATION_ORIGINAL);
+        if(owner_task_merge_enabled){
+            copy((void*)OWNER_TASK_MERGE_CALL,owner_task_merge_call_bytes,sizeof(owner_task_merge_call_bytes));
+            FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_MERGE_CALL,5);
+        }
+        if(owner_task_split_enabled){
+            copy((void*)OWNER_TASK_SPLIT_CALL,owner_task_split_call_bytes,sizeof(owner_task_split_call_bytes));
+            FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_SPLIT_CALL,5);
+        }
         if(owner_task_enabled){
             copy((void*)OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes));
             FlushInstructionCache(GetCurrentProcess(),(void*)OWNER_TASK_CALL,5);

@@ -9,7 +9,6 @@ static const u32 hostile_replacement_retain __asm__("mnm_replacement_retain")
     __attribute__((used)) = 0x425b9f;
 
 enum {
-    REPLACEMENT_X87_LESS = 0x0100, REPLACEMENT_X87_EQUAL = 0x4000,
     REPLACEMENT_FORWARDED = 0, REPLACEMENT_INSTALL = 1, REPLACEMENT_RETAIN = 2,
 };
 
@@ -17,37 +16,6 @@ static int hostile_replacement_enabled;
 static u32 replacement_completed, replacement_improved, replacement_expired;
 static u32 replacement_retained, replacement_forwarded, replacement_no_previous;
 static char hostile_replacement_result_path[2048];
-
-static unsigned short replacement_compare(const void* value, const void* reference) {
-    unsigned short status;
-    __asm__ volatile("flds (%1)\n fcompl (%2)\n fnstsw %%ax"
-                     : "=a"(status) : "r"(value), "r"(reference) : "memory", "st");
-    return status;
-}
-
-static int replacement_improves(const u8* score, const u8* previous_value) {
-    unsigned short status;
-    __asm__ volatile(
-        "flds (%1)\n fmuls (%2)\n fsubrs 0x5c5388\n fcoml 0x5c5380\n fnstsw %%ax\n"
-        "testb $0x41, %%ah\n jnz 1f\n"
-        "flds (%1)\n fsubs (%2)\n fdiv %%st(1), %%st\n fcomps 0x5d8654\n fnstsw %%ax\n"
-        "1: fstp %%st(0)"
-        : "=&a"(status) : "r"(score), "r"(previous_value) : "cc", "memory", "st", "st(1)");
-    return !(status & (REPLACEMENT_X87_LESS | REPLACEMENT_X87_EQUAL));
-}
-
-static int replacement_progress_below_limit(const u8* previous, int elapsed, int lifetime) {
-    unsigned short status;
-    /* The original progress getter returns ST0. The original power helper
-     * takes the exponent in ST0 and base in ST1, then spills both to binary64. */
-    __asm__ volatile(
-        "movl %1, %%ecx\n movl $0x40a3b0, %%eax\n call *%%eax\n"
-        "fildl %2\n fidivl %3\n movl $0x59bcc0, %%eax\n call *%%eax\n"
-        "fcomps 0x5d8658\n fnstsw %%ax"
-        : "=&a"(status) : "r"(previous), "m"(elapsed), "m"(lifetime)
-        : "ecx", "edx", "cc", "memory", "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)");
-    return (status & REPLACEMENT_X87_LESS) != 0;
-}
 
 static int replacement_unit_value(u32 bits) {
     return (bits & 0x7fffffff) <= 0x3f800000;

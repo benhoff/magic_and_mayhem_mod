@@ -35376,3 +35376,13 @@ construction and inference still run in the engine. The isolated and
 packaged Wine fixtures each matched 15,360 paired calls. Campaign
 execution and performance remain unverified.
 [Implementation and validation](wizard-probed-candidates-pe32.md)
+
+### Opt-in PE32 grouped and biased enemy task selection
+
+The three planner calls to `0x4284e0` now share the native count-mode
+selector for current, split, and merge proposals. The native selector
+preserves the source-parent reset debit, previous-task filter, exact-one
+rejection, bias, tie and weighted ranking, and pending evaluator. The isolated
+and packaged Wine fixtures each matched 10,775 paired calls. Campaign execution
+and performance remain unverified.
+[Implementation and validation](grouped-enemy-task-selection-pe32.md)

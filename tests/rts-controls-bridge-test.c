@@ -96,7 +96,8 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
         memcpy(value,path,sizeof(path));return sizeof(path)-1;
     }
     if(!strcmp(name,MNM_COMBAT_CROWD_ENV))return 0;
-    CHECK(!strcmp(name,"MNM_RTS_CONTROLS_ACTIVE")&&size>=10);
+    if(strcmp(name,"MNM_RTS_CONTROLS_ACTIVE"))return 0;
+    CHECK(size>=10);
     unsigned n=0;do{value[n]=activation_mode[n];}while(activation_mode[n++]);return n-1;
 }
 HANDLE WIN CreateFileA(const char* p,u32 a,u32 s,void* security,u32 creation,u32 flags,HANDLE template){
@@ -134,7 +135,7 @@ void* WIN VirtualAlloc(void* address,u32 size,u32 allocation,u32 protection){
 HANDLE WIN GetCurrentProcess(void){return (void*)1;}
 int WIN FlushInstructionCache(HANDLE p,const void* at,u32 size){
     (void)p;(void)size;
-    if((u32)at==OWNER_TASK_CALL&&owner_task_flush_refused){
+    if(owner_task_flush_refused&&(u32)at==owner_task_flush_refused){
         owner_task_flush_refused=0;return 0;
     }
     return 1;
@@ -249,14 +250,23 @@ static void owner_task_hook_test(void) {
     *(u8*)OWNER_TASK_CALL=0xcc;
     CHECK(install()&&!owner_task_enabled&&*(u8*)OWNER_TASK_CALL==0xcc);
 
-    key_installed=0;anchors();
-    copy((void*)OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes));
-    owner_task_flush_refused=1;
-    CHECK(!install()&&!owner_task_flush_refused);
-    CHECK(same(OWNER_TASK_CALL,owner_task_call_bytes,sizeof(owner_task_call_bytes)));
+    const u32 sites[]={OWNER_TASK_CALL,OWNER_TASK_SPLIT_CALL,OWNER_TASK_MERGE_CALL};
+    const u8* bytes[]={owner_task_call_bytes,owner_task_split_call_bytes,owner_task_merge_call_bytes};
+    for(u32 i=0;i<3;++i)copy((void*)sites[i],bytes[i],5);
+    for(u32 i=0;i<3;++i){
+        key_installed=0;anchors();
+        owner_task_flush_refused=sites[i];
+        CHECK(!install()&&!owner_task_flush_refused);
+        for(u32 j=0;j<3;++j)CHECK(same(sites[j],bytes[j],5));
+    }
 
-    anchors();CHECK(install()&&enabled&&owner_task_enabled);
-    CHECK(get((void*)(OWNER_TASK_CALL+1))+OWNER_TASK_CALL+5==(u32)&owner_task_entry);
+    *(u8*)OWNER_TASK_MERGE_CALL=0xcc;
+    anchors();CHECK(install()&&enabled&&owner_task_enabled&&owner_task_split_enabled);
+    CHECK(!owner_task_merge_enabled&&*(u8*)OWNER_TASK_MERGE_CALL==0xcc);
+    for(u32 i=0;i<3;++i)copy((void*)sites[i],bytes[i],5);
+    key_installed=0;anchors();
+    CHECK(install()&&enabled&&owner_task_enabled&&owner_task_split_enabled&&owner_task_merge_enabled);
+    for(u32 i=0;i<3;++i)CHECK(get((void*)(sites[i]+1))+sites[i]+5==(u32)&owner_task_entry);
 
     u8* brain=(void*)0x740000;
     u8* source=(void*)0x760000;
