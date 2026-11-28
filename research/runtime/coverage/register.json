@@ -220,7 +220,9 @@
         "WMOVE.ordinary-qualification-safety-20261127",
         "WMOVE.ordinary-cadence-20261127",
         "WMOVE.ordinary-cadence-combined-faults-20261127",
-        "WMOVE.ordinary-cadence-v4-faults-20261127"
+        "WMOVE.ordinary-cadence-v4-faults-20261127",
+        "WMOVE.selection-loop-attribution-20261127",
+        "WMOVE.selection-ai-cadence-pair-20261127"
       ],
       "status": {
         "understanding": "scoped",
@@ -231,8 +233,7 @@
       },
       "remaining_gaps": [
         "Qualify representative ground actors, supported maps, any additional included caller, and repeat the evidence against the exact default launcher.",
-        "Repeat the full-budget arrival across additional supported actors and maps.",
-        "Repeat the matched selection-only cadence pass at 19 Hz with copied native routes."
+        "Repeat the full-budget arrival across additional supported actors and maps."
       ]
     },
     {
@@ -1290,7 +1291,8 @@
         "NAVPROD.repeat-20261127",
         "NAVPROD.settled-20261127",
         "NAVPROD.current-20261127",
-        "NAVPROD.current-repeat-20261127"
+        "NAVPROD.current-repeat-20261127",
+        "WMOVE.selection-ai-cadence-pair-20261127"
       ],
       "id": "HOST.campaign-ai-energy",
       "implementation": [
@@ -1307,11 +1309,11 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Original saved-route evidence covers one No-CD ARM64 FEX route. Other maps, loads, original builds and execution backends remain unvalidated.",
+        "Saved-route evidence covers bounded No-CD ARM64 FEX workloads. Other maps, loads, original builds and backends remain unvalidated.",
         "Arithmetic coverage is the admitted inner row. Task decisions, outer normalization and evaluator state use the original engine.",
         "Timing uses the profiled trial. Separate production evidence verifies automatic activation and runtime rows."
       ],
-      "scope": "On a resident-World native-rendered No-CD campaign launch with full RTS controls, replace the inner row sum in original 0x4766b0 after checking SSE2, bytes at 0x4769f9 and 0x476a15, and 1000 matching scores and sticky exception states. Preserve term order, intermediate rounding and per-term binary32 stores. Refuse unsupported inputs or control state before writing. Opt-in timing identifies three wizard callers and compares original and SSE2 scoring in one saved route.",
+      "scope": "On a resident-World native-rendered No-CD campaign launch with full RTS controls, replace the inner row sum in original 0x4766b0 after checking SSE2, bytes at 0x4769f9 and 0x476a15, and 1000 matching scores and sticky exception states. Preserve term order, intermediate rounding and per-term binary32 stores. Refuse unsupported inputs or control state before writing. Opt-in timing identifies three wizard callers and compares original and SSE2 scoring in one saved route. The ARM64 FEX resident launcher authorizes the guarded kernel with selection controls as well as full RTS controls. The six-Move selection workload observed startup comparisons and fast rows in both routing arms.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -197499,7 +197501,8 @@
         "CROWD.main-surface-unlock-20261127",
         "NR.packed-cpu-lease-unlock-20261127",
         "NR.packed-cpu-lease-unlock-combined-20261127",
-        "CROWD.engine-loop-baseline-20261127"
+        "CROWD.engine-loop-baseline-20261127",
+        "WMOVE.selection-loop-attribution-20261127"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -198644,7 +198647,8 @@
       ],
       "evidence": [
         "AIEVAL.saved-route-20261126",
-        "AIEVAL.stage-controls-20261126"
+        "AIEVAL.stage-controls-20261126",
+        "WMOVE.selection-loop-attribution-20261127"
       ],
       "id": "HOST.planner-evaluator-attribution",
       "implementation": [
@@ -203895,14 +203899,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f3576c74bd162a770c88f5887070e6384f3cc0b345f5a33035e0c934c8c5fa0f.json",
-    "sha256": "f3576c74bd162a770c88f5887070e6384f3cc0b345f5a33035e0c934c8c5fa0f"
+    "path": "research/runtime/coverage/evidence-dependencies-1649a9f448ccdd88aa86a5aa51fbda46708a5bdb7439f798dbb006dbd2001db3.json",
+    "sha256": "1649a9f448ccdd88aa86a5aa51fbda46708a5bdb7439f798dbb006dbd2001db3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2b9be6bf070da5dc398eaf79d2191aa7b1ddca59f0f0d95406e30272e3f23214.json",
-    "sha256": "2b9be6bf070da5dc398eaf79d2191aa7b1ddca59f0f0d95406e30272e3f23214"
+    "path": "research/runtime/coverage/source-index-ec979d31938d1e4df4dc3b69d83d775abd9af63799edbd879d88000115a76767.json",
+    "sha256": "ec979d31938d1e4df4dc3b69d83d775abd9af63799edbd879d88000115a76767"
   },
   "dispatch_tables": [
     {
@@ -480523,6 +480527,58 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WMOVE.selection-loop-attribution-20261127",
+      "kind": "live_observation",
+      "scope": "One retained six-Move selection-mode Crocodile workload. This uses private RTS timing variants with original Move, full crowd/yield/hold and V4 combat. Source fingerprints record the diagnostic adaptations and checkout sources. Thread CPU and wall time are cohort means within each acquisition.",
+      "record": "research/runtime/ordinary-loop-profile-20261127-attribution.json",
+      "sha256": "1ba9d4c5fec153141519a84b49e798b5a2b7242db9ea7f8c748a4018cff3ea6c",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/arms/early_engine/observed_diagnostic_sources"
+    },
+    {
+      "id": "WMOVE.selection-ai-cadence-pair-20261127",
+      "kind": "live_observation",
+      "scope": "Unprofiled matched six-Move selection-mode route on ARM64 FEX. The normal resident launcher enables the guarded AI inner row in both routing arms. The close-time result records the existing startup comparison and fast-path counters. The selection timing attribution remains tied to its earlier diagnostic builds.",
+      "record": "research/runtime/ordinary-loop-profile-20261127-paired.json",
+      "sha256": "c5c6d0f03aaad1ee54b54d9c45f5c40889154fefb64f4be03911e6e179d4ae0a",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/energy/check-original/guard_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/energy/check-native/guard_pass",
+          "equals": true
+        }
+      ],
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -510776,6 +510832,43 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "id": "navigation.selection-six-move-attribution",
+      "level": "live_observation",
+      "scope": "One retained six-Move selection-mode Crocodile workload. This uses private RTS timing variants with original Move, full crowd/yield/hold and V4 combat. Source fingerprints record the diagnostic adaptations and checkout sources. Thread CPU and wall time are cohort means within each acquisition.",
+      "behaviors": [
+        "HOST.navigation-performance",
+        "HOST.planner-evaluator-attribution",
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/ordinary-selection-controller.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/early_update_profile.py",
+        "tools/navigation_baseline.py"
+      ],
+      "evidence": [
+        "WMOVE.selection-loop-attribution-20261127"
+      ]
+    },
+    {
+      "id": "navigation.selection-ai-six-move-pair",
+      "level": "live_observation",
+      "scope": "Unprofiled matched six-Move selection-mode route on ARM64 FEX. The normal resident launcher enables the guarded AI inner row in both routing arms. The close-time result records the existing startup comparison and fast-path counters. The selection timing attribution remains tied to its earlier diagnostic builds.",
+      "behaviors": [
+        "HOST.campaign-ai-energy",
+        "NP.live-ordinary-automatic"
+      ],
+      "tests": [
+        "tools/ordinary-selection-controller.py",
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-campaign-ai-launch.py",
+        "tests/campaign-ai-energy-test.c"
+      ],
+      "evidence": [
+        "WMOVE.selection-ai-cadence-pair-20261127"
       ]
     }
   ],
