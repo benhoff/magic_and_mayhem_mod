@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the PE32 kind 6 candidate detour with the pinned No-CD body."""
+"""Compare guarded hostile PE32 stages with the pinned No-CD bodies."""
 import argparse
 import hashlib
 import json
@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'task-replacement': ('AI.live-hostile-task-replacement',
+                         'Isolated i386 direct-root decision with original progress and power services'),
     'winner-save': ('AI.live-hostile-winner-save',
                      'Isolated i386 kind 6 winner-save vtable comparison with a supplied allocator'),
     'features': ('AI.live-hostile-features',
@@ -47,8 +49,10 @@ def main():
                         help='Compare the hostile candidate model prefix')
     choice.add_argument('--winner-save', action='store_true',
                         help='Compare the kind 6 winner-save vtable slot')
+    choice.add_argument('--task-replacement', action='store_true',
+                        help='Compare the direct-root active-task replacement gate')
     args = parser.parse_args()
-    stage = next((name for name in ('winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()

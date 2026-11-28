@@ -26,10 +26,7 @@ static void owner_task_configure(void) {
     owner_task_enabled = 1;
 }
 
-static int owner_task_admitted(const u8* brain, const u8* source) {
-    if (!world() || get((void*)0x6e1f64) || get(source + 0x39) ||
-        (int)get(source + 0x89) < (int)get((void*)0x5d854c))
-        return 0;
+static const u8* owner_task_hostile_actor(const u8* source) {
     const u32 pool = get((void*)0x6def58);
     const u32 count = get((void*)0x6df180);
     const u32 actor_address = get(source + 0x35);
@@ -44,9 +41,19 @@ static int owner_task_admitted(const u8* brain, const u8* source) {
         *(const u8*)(0x643a80 + player * 340 + 0x18 + owner))
         return 0;
 
+    return actor;
+}
+
+static int owner_task_float_mode(void) {
     unsigned short floating_control;
     __asm__ volatile("fnstcw %0" : "=m"(floating_control));
-    if ((floating_control & 0xff3f) != 0x023f)
+    return (floating_control & 0xff3f) == 0x023f;
+}
+
+static int owner_task_admitted(const u8* brain, const u8* source) {
+    if (!world() || get((void*)0x6e1f64) || get(source + 0x39) ||
+        (int)get(source + 0x89) < (int)get((void*)0x5d854c) ||
+        !owner_task_hostile_actor(source) || !owner_task_float_mode())
         return 0;
 
     const u32 begin = get(brain + TASK_EVALUATORS_BEGIN);
