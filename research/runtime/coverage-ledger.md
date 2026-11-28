@@ -35188,3 +35188,39 @@ updates and shut down normally. The instrumented replay attributed 142
 forwards to wizard-class sources. An ordinary-melee order in an unmodified
 campaign remains open.
 [Implementation and evidence](hostile-task-execution-pe32.md)
+
+### Shared Swamp checkpoint for the V4 fighting-route retry
+
+The original game produced a level-entry save before any Attack, with
+eight 2×2 Crocodiles in slots 18–25. Both replay builds loaded the same
+save and its two native companions through the main-menu Load Game
+action, restoring the same roster, positions and health at World 1.
+The baseline was `d453ff4efcae087088943f3b6a7c5dc0ff79877c` and the
+integrated build was `5d6e115faff1b406fe093ca695028554ce47ca17`. Each used
+automatic V4 and accepted one physical group Attack against hostile
+slot 26 at World 125. Both captures contain 512 World samples.
+[Shared checkpoint](combat-retry-checkpoint-shared-seed-20261127.json),
+[matched physical-input replays](combat-retry-checkpoint-paired-load-20261127.json).
+
+In the baseline, two original mode-1 searches returned routes to
+fighting cells. The first waypoint for slot 23 at World 289 and for
+slot 21 at World 294 each overlapped allied slot 22. Both original
+routes entered phase two and searched for the target's tile. The
+integrated replay took a different route sequence without those
+blocked legs. The capacity-wait admission flag stayed clear in both
+captures. The baseline's two mode-1 requests were ordinary peer
+requests, outside the scope of `NP.combat-capacity-approach-retry`,
+which requires prior admission by `NP.combat-capacity-wait`. The
+difference between the runs does not establish the retry's effect.
+
+A second pair timed the physical click against the published World
+counter. The original game still accepted the attacks at different
+times, World 124 on the baseline and World 139 on the integrated
+build. The baseline retained a checksummed prefix of 510 frames through
+World 624 without its footer, while the integrated capture completed
+512 frames. The capacity-wait flag was clear in the retained channels.
+A live retry after an admitted wait, arrival and damage from that
+retry, and live Stop or retarget during it remain open. The shared
+checkpoint can be reused to tune the encounter for that sequence.
+[World-timed replays](combat-retry-checkpoint-paired-timed-load-20261127.json),
+[replay inputs and methods](combat-retry-checkpoint-methods-20261127.json).
