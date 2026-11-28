@@ -86,11 +86,56 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
+        "research/runtime/creature-memory-pe32.md"
+      ],
+      "evidence": [
+        "AICM.griffin-memory",
+        "AICM.isolated-memory"
+      ],
+      "id": "AI.live-creature-memory",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/creature_memory.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "The engine retains World scheduling, the owner cursor schedule, visibility production, snapshot resource ownership, new-record insertion and task notification credit. Full live equivalence and performance are outside the evidence scope."
+      ],
+      "scope": "Opt-in No-CD 0x4181d0 cache invalidation, mode-1 freshness marking, mode-2 new sighting admission, nearest old-memory matching and age-based erasure dispatch. Preserve both cache banks, tree and actor iteration order, owner schedule, x87 distance allowance and engine snapshot, allocation and notification handlers. Original scope anchors AI.owner-creature-knowledge and AI.owner-observation-snapshot-ownership.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-creature-memory-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "title": "Guarded PE32 creature-memory cache and sighting decisions"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
         "research/runtime/hostile-task-retirement-pe32.md"
       ],
       "evidence": [
         "AIHD.griffin-retirement",
-        "AIHD.isolated-retirement"
+        "AIHD.isolated-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-task-retirement",
       "kind": "native_policy",
@@ -203386,7 +203431,8 @@
         "AIHC.griffin-live-20261127",
         "AIHF.candidate-default-control",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203496,7 +203542,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203551,7 +203598,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203605,7 +203653,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203716,7 +203765,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203821,7 +203871,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203874,7 +203925,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203928,7 +203980,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -203978,7 +204031,8 @@
         "AIHB.combined-isolated-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "AI.live-hostile-initial-groups",
       "kind": "native_policy",
@@ -204167,14 +204221,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-53b340fbe26458581433cb69d0416a4f3f9d97576545fc17ce739b375e3e3c75.json",
-    "sha256": "53b340fbe26458581433cb69d0416a4f3f9d97576545fc17ce739b375e3e3c75"
+    "path": "research/runtime/coverage/evidence-dependencies-cb252a0e48f1fcd726d90889ab5d7511d18bf5fe8197fffd70cf40f6a600503d.json",
+    "sha256": "cb252a0e48f1fcd726d90889ab5d7511d18bf5fe8197fffd70cf40f6a600503d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e0a8d17a6d39067562db8870f9ba138bbf9e9053c44ba0132b542f40198e6a03.json",
-    "sha256": "e0a8d17a6d39067562db8870f9ba138bbf9e9053c44ba0132b542f40198e6a03"
+    "path": "research/runtime/coverage/source-index-76ed0e850fe234c6ee49eab5aca0f4f96ab22ad80684e6fc26806c888b80fb91.json",
+    "sha256": "76ed0e850fe234c6ee49eab5aca0f4f96ab22ad80684e6fc26806c888b80fb91"
   },
   "dispatch_tables": [
     {
@@ -481666,6 +481720,186 @@
           "equals": 6
         }
       ]
+    },
+    {
+      "id": "AICM.isolated-memory",
+      "record": "research/runtime/creature-memory-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "3eb7ce7ce5979b5bdc63a54fbad2432e1109b053333e59e1d318a4859a25f209",
+      "scope": "192 episodes with 4,416 updates per arm. Cache-only and full detours agree with the original on packed state, cursor/iterator effects, x87 state and ordered allocations and releases. Real engine cache destruction, tree and snapshot helpers run with supplied heap endpoints, including stale expiry and owner and visibility transitions.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/episodes",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/calls_per_arm",
+          "equals": 4416
+        },
+        {
+          "pointer": "/comparison/invalidations",
+          "equals": 8280
+        },
+        {
+          "pointer": "/comparison/destroyed",
+          "equals": 5760
+        },
+        {
+          "pointer": "/comparison/mark_sweeps",
+          "equals": 1980
+        },
+        {
+          "pointer": "/comparison/marked",
+          "equals": 10633
+        },
+        {
+          "pointer": "/comparison/sightings",
+          "equals": 5475
+        },
+        {
+          "pointer": "/comparison/scans",
+          "equals": 11312
+        },
+        {
+          "pointer": "/comparison/matches",
+          "equals": 1215
+        },
+        {
+          "pointer": "/comparison/expired",
+          "equals": 3646
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 4880
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICM.griffin-memory",
+      "record": "research/runtime/creature-memory-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "4de4e4ea8538fde7826837423b1d810f5c71aea86331321d785c7b6c91c194ad",
+      "scope": "The Griffin replay recorded 3724 cache invalidations, 4634 cached group releases, 19419 freshness marks, 24 new sightings, 6399 old-memory matches, 0 stale-memory erasures and 0 original forwards over 1157 World updates. The game shut down normally.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 1157
+        },
+        {
+          "pointer": "/creature_memory/invalidations",
+          "equals": 3724
+        },
+        {
+          "pointer": "/creature_memory/destroyed",
+          "equals": 4634
+        },
+        {
+          "pointer": "/creature_memory/mark_sweeps",
+          "equals": 2404
+        },
+        {
+          "pointer": "/creature_memory/marked",
+          "equals": 19419
+        },
+        {
+          "pointer": "/creature_memory/sightings",
+          "equals": 24
+        },
+        {
+          "pointer": "/creature_memory/scans",
+          "equals": 8961
+        },
+        {
+          "pointer": "/creature_memory/matches",
+          "equals": 6399
+        },
+        {
+          "pointer": "/creature_memory/expired",
+          "equals": 0
+        },
+        {
+          "pointer": "/creature_memory/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 15
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 16
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 1254
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 12
+        },
+        {
+          "pointer": "/hostile_task_retirement/expired",
+          "equals": 112
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -483536,10 +483770,26 @@
   "scenarios": [
     {
       "behaviors": [
+        "AI.live-creature-memory"
+      ],
+      "evidence": [
+        "AICM.griffin-memory"
+      ],
+      "id": "ai.creature-memory-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle witnessing native cache invalidation, sighting decisions and old-memory matching over at least 100 World updates with a normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
         "AI.live-hostile-task-retirement"
       ],
       "evidence": [
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-task-retirement-griffin",
       "level": "live_observation",
@@ -511516,7 +511766,8 @@
       "evidence": [
         "AIHC.griffin-live-20261127",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-candidate-griffin",
       "level": "live_observation",
@@ -511667,7 +511918,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -511693,7 +511945,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -511750,7 +512003,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -511813,7 +512067,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -511900,7 +512155,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -511937,7 +512193,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -511956,7 +512213,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -512011,7 +512269,8 @@
         "AIHB.griffin-initial-groups",
         "AIHB.combined-griffin-initial-groups",
         "AIHE.griffin-prior-stages",
-        "AIHD.griffin-retirement"
+        "AIHD.griffin-retirement",
+        "AICM.griffin-memory"
       ],
       "id": "ai.hostile-initial-groups-griffin",
       "level": "live_observation",

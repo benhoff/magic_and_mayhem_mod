@@ -344,6 +344,11 @@ def authorize_hostile_task_retirement(root, metadata, environment):
                              'MNM_HOSTILE_TASK_RETIREMENT', 'hostile-task-retirement.bin')
 
 
+def authorize_creature_memory(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_CREATURE_MEMORY', 'creature-memory.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':

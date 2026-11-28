@@ -35236,3 +35236,19 @@ The Griffin replay recorded 1617 retained tasks, 0 progress retirements,
 69 expiries, 3 completions, 0 forced retirements and 0 original forwards
 over 726 World updates. The game shut down normally.
 [Implementation and evidence](hostile-task-retirement-pe32.md)
+
+### Opt-in PE32 creature-memory updates
+
+The `0x4181d0` detours invalidate both cache banks, mark freshness,
+admit new sightings, match older records and dispatch stale erasure.
+The owner scheduler and the engine's snapshot construction, map and
+task notification handlers remain in the original path.
+
+The isolated original comparison matches 4,416 updates in each arm,
+including the cache-only and composed patches.
+
+The Griffin replay recorded 3724 cache invalidations, 4634 cached group
+releases, 19419 freshness marks, 24 new sightings, 6399 old-memory
+matches, 0 stale-memory erasures and 0 original forwards over 1157 World
+updates. The game shut down normally.
+[Implementation and evidence](creature-memory-pe32.md)

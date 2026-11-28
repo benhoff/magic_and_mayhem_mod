@@ -195,6 +195,8 @@ def main():
                    help='Require native ordinary-melee task execution and an issued order')
     p.add_argument('--hostile-task-retirement', action='store_true',
                    help='Require a native active-task retirement in the saved battle')
+    p.add_argument('--creature-memory', action='store_true',
+                   help='Require native memory-cache invalidation, new sightings and matches in the saved battle')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
     p.add_argument('--production-cadence', action='store_true',
                    help='Measure the full saved route using the selected gameplay controls and ground-pick confirmation')
@@ -284,14 +286,14 @@ def main():
                            a.hostile_grouping or a.hostile_winner_save or
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
-                           a.hostile_task_retirement)
+                           a.hostile_task_retirement or a.creature_memory)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
     if (a.hostile_preparation or a.hostile_grouping or a.hostile_features or
             a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
             a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
-            a.hostile_task_retirement) and a.production_cadence:
+            a.hostile_task_retirement or a.creature_memory) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -446,6 +448,14 @@ def main():
         selector_claims.append(dict(
             behavior=retirement['id'],
             contract_sha256=behavior_contract(retirement, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.creature_memory:
+        memory = next(b for b in register['behaviors'] if b['id'] == 'AI.live-creature-memory')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.creature-memory-griffin')
+        paths.update(required_sources(memory) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=memory['id'],
+            contract_sha256=behavior_contract(memory, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.ordinary_route_arm:
         paths.update(('tools/ordinary_route_launch.py','tools/prepare-menu-observer.py',
@@ -662,6 +672,9 @@ def main():
         activation['MNM_HOSTILE_TASK_RETIREMENT'] = str(int(a.hostile_task_retirement))
         if a.hostile_task_retirement:
             activation['MNM_HOSTILE_TASK_RETIREMENT_OBSERVE'] = '1'
+        activation['MNM_CREATURE_MEMORY'] = str(int(a.creature_memory))
+        if a.creature_memory:
+            activation['MNM_CREATURE_MEMORY_OBSERVE'] = '1'
         if a.ai_energy_normal:activation['MNM_CAMPAIGN_AI_OBSERVE']='1'
         if a.production_cadence or selection_route:
             activation['MNM_CAMPAIGN_INPUT_ADMISSION'] = '1'
@@ -892,6 +905,8 @@ raise SystemExit(owned.main())
                         expected.append(('hostile-task-execution.bin', 40, b'MNMATE01'))
                     if a.hostile_task_retirement:
                         expected.append(('hostile-task-retirement.bin', 32, b'MNMATD01'))
+                    if a.creature_memory:
+                        expected.append(('creature-memory.bin', 44, b'MNMATM01'))
                     if a.ai_energy_normal:expected.append(('campaign-ai-result.bin',24,b'MNMAIE01'))
                     if a.world_queue_probe:expected.append(('resident-world/world-queue-probe.bin',16,b'MNMNQEND'))
                     if expected and all((session/name).is_file() and (session/name).stat().st_size>=offset and (session/name).read_bytes()[-offset:][:8]==magic for name,offset,magic in expected):break
@@ -1098,6 +1113,19 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not witness a native retirement decision')
             except (OSError, ValueError) as e:
                 report['hostile_task_retirement_error'] = str(e)
+        if a.creature_memory:
+            try:
+                raw = (session / 'creature-memory.bin').read_bytes() if session else b''
+                if len(raw) != 44 or raw[:8] != b'MNMATM01':
+                    raise ValueError('Missing or truncated creature-memory result')
+                fields = ('invalidations', 'destroyed', 'mark_sweeps', 'marked', 'sightings',
+                          'scans', 'matches', 'expired', 'forwarded')
+                counts = dict(zip(fields, struct.unpack_from('<9I', raw, 8)))
+                report['creature_memory'] = counts
+                if not all(counts[key] for key in fields[:7]):
+                    raise ValueError('The saved battle did not exercise the native cache, sightings and matches')
+            except (OSError, ValueError) as e:
+                report['creature_memory_error'] = str(e)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1115,7 +1143,7 @@ raise SystemExit(owned.main())
                     'hostile_winner_save_error', 'hostile_task_replacement_error',
                     'hostile_target_probes_error', 'hostile_task_install_error',
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
-                    'hostile_task_retirement_error', 'hostile_observation_error')))
+                    'hostile_task_retirement_error', 'creature_memory_error', 'hostile_observation_error')))
         if a.production_cadence and session:
             try:
                 from crowd_navigation_trace import inspect
@@ -1301,9 +1329,12 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'hostile-task-execution.bin')
             if a.hostile_task_retirement:
                 inputs.append(session / 'hostile-task-retirement.bin')
+            if a.creature_memory:
+                inputs.append(session / 'creature-memory.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or
                     a.hostile_task_replacement or a.hostile_target_probes or a.hostile_task_install or
-                    a.hostile_initial_groups or a.hostile_task_execution or a.hostile_task_retirement):
+                    a.hostile_initial_groups or a.hostile_task_execution or a.hostile_task_retirement or
+                    a.creature_memory):
                 inputs += [session / 'game/MnmRtsControls.dll', session / 'bridge-build.json']
             if a.ordinary_route_arm:
                 staged=json.loads((session/'manifest.json').read_bytes())

@@ -10,7 +10,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_hostile_preparation, authorize_hostile_task_replacement,
                                  authorize_hostile_target_probes, authorize_hostile_task_install,
                                  authorize_hostile_initial_groups, authorize_hostile_task_execution,
-                                 authorize_hostile_task_retirement, authorize_hostile_winner_save)
+                                 authorize_hostile_task_retirement, authorize_hostile_winner_save,
+                                 authorize_creature_memory)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -344,6 +345,28 @@ class HostileTaskRetirementLaunch(unittest.TestCase):
                 authorize_hostile_task_retirement(root, metadata, environment)
             environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
             authorize_hostile_task_retirement(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+
+class CreatureMemoryLaunch(unittest.TestCase):
+    def test_creature_memory_has_an_independent_opt_in(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_CREATURE_MEMORY'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_creature_memory(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_ENEMY_TASK_SELECTION_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_TASK_INSTALL_ACTIVE', environment)
+            result = root / 'creature-memory.bin'
+            self.assertEqual(environment[option + '_RESULT'], 'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_creature_memory(root, metadata, environment)
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_creature_memory(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
 
