@@ -354,6 +354,11 @@ def authorize_owner_scheduler(root, metadata, environment):
                              'MNM_OWNER_SCHEDULER', 'owner-scheduler.bin')
 
 
+def authorize_task_target_refresh(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_TASK_TARGET_REFRESH', 'task-target-refresh.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':

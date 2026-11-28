@@ -35280,3 +35280,23 @@ guard refusals. The saved-battle first World matches 3,123 ordered rows and
 sources. The exact scene DLL rebuilt byte-identically. The isolated comparison
 measures 0.188 → 0.096 ms CPU per 3,700 records. End-to-end speedup remains
 unmeasured. [Implementation and retained comparisons](world-direct-append.md)
+
+### Opt-in PE32 task-target refresh
+
+The `0x407c10` detour updates the installed task's target group from
+the observing owner's row. It preserves stale aliases, resolves current
+actors and averages the live hostile positions in the original order.
+The paired i386 comparison matched 3,072 calls across all eight owner rows.
+
+The saved Griffin replay recorded 423 native target refreshes and 423
+center updates, resolving 986 living hostile sightings across 863 World
+updates. It also recorded 70 stale and 0 missing sightings. Native owner
+scheduling and creature-memory updates ran, and the game shut down
+normally.
+[Implementation and evidence](task-target-refresh-pe32.md)
+Combined candidate. The saved Griffin replay recorded 423 native target
+refreshes and 423 center updates, resolving 986 living hostile sightings
+across 869 World updates. It also recorded 70 stale and 0 missing
+sightings. Native owner scheduling and creature-memory updates ran, and
+the game shut down normally.
+[Implementation and evidence](task-target-refresh-pe32.md)
