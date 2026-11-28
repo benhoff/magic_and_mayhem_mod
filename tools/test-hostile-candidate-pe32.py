@@ -41,9 +41,11 @@ WINE_FIXTURES = {
            'base_rows', 'region_yields', 'forwarded')),),
     ),
     'wizard-task-execution': (
-        'ai.wizard-task-execution-pe32-fixture',
+        'ai.wizard-actor-execution-pe32-fixture',
         ('cases', 'cure_finished', 'sphere_finished', 'cure_casts', 'sphere_casts', 'orders',
-         'composed_cases', 'rebound', 'erased_health'),
+         'composed_cases', 'rebound', 'erased_health', 'actor_finished', 'actor_casts',
+         'after_mana', 'spell79_dead_position', 'spell79_refreshes', 'spell79_moves',
+         'spell79_move_rebinds', 'spell79_move_flags', 'expected_forwarded'),
         (('MNM_WIZARD_TASK_EXECUTION', 'wizard-task-execution.bin', b'MNMWTE01',
           ('native_cure', 'native_sphere', 'forwarded', 'native_finished', 'native_mana',
            'native_cure_casts', 'native_sphere_casts', 'native_orders')),
@@ -140,8 +142,8 @@ STAGES = {
         'Paired original spell and hazard classifiers and regional producers with pinned engine topology and publication',
     ),
     'wizard-task-execution': (
-        'AI.live-wizard-task-execution',
-        'Whole Cure and Magic Sphere execution bodies with packed tasks and supplied command endpoints',
+        ('AI.live-wizard-task-execution', 'AI.live-wizard-actor-execution'),
+        'Actor-target and Magic Sphere execution in paired original and PE32 callbacks with supplied command endpoints',
     ),
     'general-queue-candidates': (
         'AI.live-general-queue-candidates',
@@ -272,6 +274,8 @@ def wine_fixture(run, stage, output, prefix, executable, expected, sources):
         if magic != signature:
             raise ValueError('Incorrect Wine fixture counter signature: ' + filename)
         result.update(zip(keys, counters))
+    if stage == 'wizard-task-execution' and result['forwarded'] != result['expected_forwarded']:
+        raise ValueError('Wine wizard task forwarding disagrees with the fixture guard schedule')
     if result != expected:
         raise ValueError(f'Wine release counters disagree with isolated comparison: {result}')
     return {'result': result, 'dll_sha256': build['sha256'], 'fixture_sha256': digest(program)}
@@ -351,7 +355,7 @@ def main():
     choice.add_argument('--general-queue-candidates', action='store_true',
                         help='Compare the kind 5, 12 and 14 general-queue candidate blocks')
     choice.add_argument('--wizard-task-execution', action='store_true',
-                        help='Compare Cure and Magic Sphere execution with native readiness composition')
+                        help='Compare actor-target and Magic Sphere execution with native readiness composition')
     choice.add_argument('--regional-threat-support', action='store_true',
                         help='Compare both regional threat and friendly support producers')
     choice.add_argument('--candidate-scoring', action='store_true',
@@ -418,8 +422,11 @@ def main():
         if stage == 'wizard-task-execution':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()
-                for address, size in ((0x4466f0, 6), (0x44ae70, 5))
+                for address, size in ((0x4466f0, 6), (0x45d2b0, 6), (0x44f9d0, 6),
+                                      (0x450780, 6), (0x44c560, 6), (0x4500c0, 6),
+                                      (0x450ee0, 6), (0x45bb60, 6), (0x44ae70, 5))
             }
+            report['spell79_followup_bytes'] = image.read(0x44c659, 0x26).hex()
         if stage == 'general-queue-candidates':
             addresses = {0x440960: 6, 0x440a4c: 6, 0x441360: 8, 0x441436: 6,
                          0x43a000: 6, 0x43a5e1: 6, 0x43ad12: 8, 0x43aefc: 5,

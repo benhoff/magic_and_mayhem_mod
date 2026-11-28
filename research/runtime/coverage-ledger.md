@@ -35717,3 +35717,14 @@ ordered hazard lists, amount arithmetic, saturation and original fallback.
 The packaged Wine fixture rejects stock classifier calls during
 admitted resident producer slices. Campaign performance remains unverified.
 [Implementation and validation](regional-threat-support-pe32.md)
+
+### PE32 execution for the remaining actor-target wizard spells
+
+The existing wizard execution option also covers spells 42, 74, 78, 79,
+83, 84 and 85. The callbacks preserve their individual target-status gates
+and shared readiness, positioning and cast submission. Spell 74 continues
+after inventory use. Spell 79 retains both post-cast engine calls and the
+target reload between them. The paired fixture covers all nine installed
+entries, native readiness composition and original forwarding. Campaign
+effects and performance remain unverified.
+[Implementation and validation](wizard-task-execution-pe32.md)

@@ -75,6 +75,11 @@ The prospectively bound NS87 run matches65,536 original/native fixtures and379,6
 checks under sanitizers. Evidence is scoped to these task bodies and supplied
 lower services.
 
+The historical fixture observed execution through cast submission. The PE32
+comparison also observes spell 79's two post-cast engine calls. It verifies
+the target reload between `0x51f5b0` and `0x50fef0`, the actor flag and the
+issued-byte timing. [PE32 execution contract](wizard-task-execution-pe32.md)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

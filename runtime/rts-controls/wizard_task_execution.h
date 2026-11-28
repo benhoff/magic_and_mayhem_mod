@@ -1,17 +1,24 @@
-/* Cure (41) and Magic Sphere (73) active task entries in the pinned No-CD build. */
-#define CURE_EXECUTION_SITE 0x4466f0
+/* Active actor-target and Magic Sphere task entries in the pinned No-CD build. */
+#define WIZARD_ACTOR_EXECUTION_SITES(X) \
+    X(41, 0x4466f0) \
+    X(42, 0x45d2b0) \
+    X(74, 0x44f9d0) \
+    X(78, 0x450780) \
+    X(79, 0x44c560) \
+    X(83, 0x4500c0) \
+    X(84, 0x450ee0) \
+    X(85, 0x45bb60)
 #define SPHERE_EXECUTION_SITE 0x44ae70
 
-static const u8 cure_execution_bytes[] = {0x83, 0xec, 0x30, 0x56, 0x8b, 0xf1};
+static const u8 actor_execution_bytes[] = {0x83, 0xec, 0x30, 0x56, 0x8b, 0xf1};
 static const u8 sphere_execution_bytes[] = {0x83, 0xec, 0x30, 0x53, 0x56};
-static const u32 cure_execution_resume __asm__("mnm_cure_execution_resume")
-    __attribute__((used)) = CURE_EXECUTION_SITE + sizeof(cure_execution_bytes);
 static const u32 sphere_execution_resume __asm__("mnm_sphere_execution_resume")
     __attribute__((used)) = SPHERE_EXECUTION_SITE + sizeof(sphere_execution_bytes);
 
 enum {
     WIZARD_EXECUTION_CASTER = 0x14a,
-    CURE_SPELL = 41, CURE_TARGET = 0x15e, CURE_ISSUED = 0x162,
+    CURE_SPELL = 41, ACTOR_TARGET = 0x15e, ACTOR_ISSUED = 0x162,
+    WIZARD_TARGET_FORM = 0x108, WIZARD_TARGET_MOTION_STATUS = 0x7cd,
     SPHERE_SPELL = 73, SPHERE_TARGET = 0x176, SPHERE_STAND = 0x17a,
     SPHERE_SAVED_ORDER = 0x18f, SPHERE_ISSUED = 0x1a3,
     WIZARD_EXECUTION_ACTION = 0x5fc,
@@ -26,7 +33,8 @@ enum {
 typedef u8 (THIS *WizardExecutionBody)(u8*, u8*, u32, u8*);
 typedef u32 (THIS *WizardExecutionMaximum)(const u8*);
 typedef int (THIS *WizardExecutionWait)(u8*, u32, u32);
-typedef void (THIS *WizardExecutionInventory)(u8*);
+typedef void (THIS *WizardExecutionActorCall)(u8*);
+typedef void (THIS *WizardExecutionTargetMove)(u8*, u8);
 typedef int (__attribute__((fastcall)) *WizardExecutionPosition)(
     u8*, u32, u32, u32, u32, const u8*);
 typedef void (THIS *WizardExecutionOrder)(u8*, u32, u32, u32, u32, u32);
@@ -45,13 +53,13 @@ static u8* wizard_execution_caster(const u8* task) {
 }
 
 static int wizard_execution_admitted(const u8* task, u32 target_offset, u32 issued_offset,
-                                     u32 caster_extent) {
+                                     u32 target_extent, u32 caster_extent) {
     const u32 error = GetLastError();
     /* The network command path may serialize reserved descriptor words. */
     const int admitted = world() && get((const void*)0x6e1f0c) <= 1 &&
         (int)get((const void*)0x6c5494) > 0 && (int)get((const void*)0x6c5498) > 0 &&
         readable(task, issued_offset + 1) &&
-        readable((const void*)get(task + target_offset), READINESS_HEALTH + 4) &&
+        readable((const void*)get(task + target_offset), target_extent) &&
         readable(wizard_execution_caster(task), caster_extent);
     SetLastError(error);
     return admitted;
@@ -65,9 +73,10 @@ static int wizard_execution_ready(const u8* task, u32 spell) {
     const u32 cost = get((const void*)(READINESS_COST_TABLE + spell * READINESS_SPELL_BYTES));
     if ((get(caster + READINESS_MANA) >> 8) >= cost)
         return 1;
-    ((WizardExecutionInventory)0x51d570)(caster);
+    ((WizardExecutionActorCall)0x51d570)(caster);
     ++wizard_execution_counts[WIZARD_EXECUTION_MANA_USED];
-    return 0;
+    /* Spell 74 proceeds to positioning on the same visit after inventory use. */
+    return spell == 74;
 }
 
 static int wizard_execution_position(const u8* task, u32 spell, const u8* target) {
@@ -95,40 +104,86 @@ static void sphere_restore_order(const u8* task) {
     ++wizard_execution_counts[WIZARD_SPHERE_ORDERS];
 }
 
-static u8 THIS __attribute__((naked)) cure_execution_original(u8* task, u8* rows, u32 tick, u8* budget) {
-    __asm__ volatile("subl $0x30, %esp\n pushl %esi\n movl %ecx, %esi\n jmp *mnm_cure_execution_resume");
+static int wizard_actor_uses_motion_status(u32 spell) {
+    return spell == 78 || spell == 83 || spell == 84;
 }
+
+static int wizard_actor_blocked(const u8* target, u32 health, u32 spell) {
+    switch (spell) {
+    case CURE_SPELL:
+        return health == ((WizardExecutionMaximum)0x5075f0)(target);
+    case 42:
+        return get(target + 0x94) != 0;
+    case 74:
+        return (int)get(target + 0x90) > 0;
+    case 79:
+        return get(target + 0x78c) != 0;
+    case 85:
+        return get(target + 0x8c) != 0;
+    default:
+        /* The remaining three entries call 0x51fef0, a read of this field. */
+        return get(target + WIZARD_TARGET_MOTION_STATUS) != 0;
+    }
+}
+
+static void wizard_actor_after_cast(const u8* task) {
+    ((WizardExecutionActorCall)0x51f5b0)((u8*)get(task + ACTOR_TARGET));
+    u8* target = (u8*)get(task + ACTOR_TARGET);
+    ((WizardExecutionTargetMove)0x50fef0)(target, get(target + WIZARD_TARGET_FORM) == 1);
+}
+
+static u8 wizard_actor_execute(u8* task, u32 spell) {
+    if (spell == CURE_SPELL)
+        ++wizard_execution_counts[WIZARD_CURE_CALLS];
+    const u8* target = (const u8*)get(task + ACTOR_TARGET);
+    const u32 health = get(target + READINESS_HEALTH);
+    if (!health || wizard_actor_blocked(target, health, spell)) {
+        ++wizard_execution_counts[WIZARD_EXECUTION_FINISHED];
+        return 0;
+    }
+    if (task[ACTOR_ISSUED] || !wizard_execution_ready(task, spell))
+        return 1;
+
+    target = (const u8*)get(task + ACTOR_TARGET);
+    if ((spell == 79 || get(target + READINESS_HEALTH)) &&
+        !wizard_execution_position(task, spell, target)) {
+        wizard_execution_cast(task, spell, ACTOR_TARGET);
+        if (spell == 79)
+            wizard_actor_after_cast(task);
+        task[ACTOR_ISSUED] = 1;
+        if (spell == CURE_SPELL)
+            ++wizard_execution_counts[WIZARD_CURE_CASTS];
+    }
+    return 1;
+}
+
+#define DEFINE_WIZARD_ACTOR_ENTRY(spell, site) \
+    static const u32 actor_execution_resume_##spell __asm__("mnm_actor_execution_resume_" #spell) \
+        __attribute__((used)) = site + sizeof(actor_execution_bytes); \
+    static u8 THIS __attribute__((naked)) actor_execution_original_##spell( \
+        u8* task, u8* rows, u32 tick, u8* budget) { \
+        __asm__ volatile("subl $0x30, %esp\n pushl %esi\n movl %ecx, %esi\n" \
+                         "jmp *mnm_actor_execution_resume_" #spell); \
+    } \
+    static u8 THIS actor_execution_entry_##spell(u8* task, u8* rows, u32 tick, u8* budget) { \
+        const u32 target_extent = spell == 79 ? READINESS_ACTOR_BYTES : \
+            wizard_actor_uses_motion_status(spell) ? WIZARD_TARGET_MOTION_STATUS + 4 : READINESS_HEALTH + 4; \
+        if (!wizard_execution_admitted(task, ACTOR_TARGET, ACTOR_ISSUED, target_extent, READINESS_MANA + 4)) { \
+            ++wizard_execution_counts[WIZARD_EXECUTION_FORWARDED]; \
+            return actor_execution_original_##spell(task, rows, tick, budget); \
+        } \
+        return wizard_actor_execute(task, spell); \
+    }
+WIZARD_ACTOR_EXECUTION_SITES(DEFINE_WIZARD_ACTOR_ENTRY)
+#undef DEFINE_WIZARD_ACTOR_ENTRY
 
 static u8 THIS __attribute__((naked)) sphere_execution_original(u8* task, u8* rows, u32 tick, u8* budget) {
     __asm__ volatile("subl $0x30, %esp\n pushl %ebx\n pushl %esi\n jmp *mnm_sphere_execution_resume");
 }
 
-static u8 THIS cure_execution_entry(u8* task, u8* rows, u32 tick, u8* budget) {
-    if (!wizard_execution_admitted(task, CURE_TARGET, CURE_ISSUED, READINESS_MANA + 4)) {
-        ++wizard_execution_counts[WIZARD_EXECUTION_FORWARDED];
-        return cure_execution_original(task, rows, tick, budget);
-    }
-    ++wizard_execution_counts[WIZARD_CURE_CALLS];
-    const u8* target = (const u8*)get(task + CURE_TARGET);
-    const u32 health = get(target + READINESS_HEALTH);
-    if (!health || health == ((WizardExecutionMaximum)0x5075f0)(target)) {
-        ++wizard_execution_counts[WIZARD_EXECUTION_FINISHED];
-        return 0;
-    }
-    if (task[CURE_ISSUED] || !wizard_execution_ready(task, CURE_SPELL))
-        return 1;
-
-    target = (const u8*)get(task + CURE_TARGET);
-    if (get(target + READINESS_HEALTH) && !wizard_execution_position(task, CURE_SPELL, target)) {
-        wizard_execution_cast(task, CURE_SPELL, CURE_TARGET);
-        task[CURE_ISSUED] = 1;
-        ++wizard_execution_counts[WIZARD_CURE_CASTS];
-    }
-    return 1;
-}
-
 static u8 THIS sphere_execution_entry(u8* task, u8* rows, u32 tick, u8* budget) {
-    if (!wizard_execution_admitted(task, SPHERE_TARGET, SPHERE_ISSUED, WIZARD_EXECUTION_ACTION + 4)) {
+    if (!wizard_execution_admitted(task, SPHERE_TARGET, SPHERE_ISSUED,
+                                   READINESS_HEALTH + 4, WIZARD_EXECUTION_ACTION + 4)) {
         ++wizard_execution_counts[WIZARD_EXECUTION_FORWARDED];
         return sphere_execution_original(task, rows, tick, budget);
     }
@@ -160,7 +215,10 @@ static const struct {
     const u8* bytes;
     WizardExecutionBody entry;
 } wizard_execution_sites[] = {
-    {CURE_EXECUTION_SITE, sizeof(cure_execution_bytes), cure_execution_bytes, cure_execution_entry},
+#define WIZARD_ACTOR_SITE_ROW(spell, site) \
+    {site, sizeof(actor_execution_bytes), actor_execution_bytes, actor_execution_entry_##spell},
+    WIZARD_ACTOR_EXECUTION_SITES(WIZARD_ACTOR_SITE_ROW)
+#undef WIZARD_ACTOR_SITE_ROW
     {SPHERE_EXECUTION_SITE, sizeof(sphere_execution_bytes), sphere_execution_bytes, sphere_execution_entry},
 };
 enum { WIZARD_EXECUTION_SITES = sizeof(wizard_execution_sites) / sizeof(*wizard_execution_sites) };
@@ -168,9 +226,11 @@ enum { WIZARD_EXECUTION_SITES = sizeof(wizard_execution_sites) / sizeof(*wizard_
 static void wizard_execution_configure(void) {
     wizard_execution_enabled = source_queue_configure_site(
         "MNM_WIZARD_TASK_EXECUTION_ACTIVE", "MNM_WIZARD_TASK_EXECUTION_RESULT",
-        wizard_execution_result, sizeof(wizard_execution_result), CURE_EXECUTION_SITE,
-        cure_execution_bytes, sizeof(cure_execution_bytes)) &&
-        same(SPHERE_EXECUTION_SITE, sphere_execution_bytes, sizeof(sphere_execution_bytes));
+        wizard_execution_result, sizeof(wizard_execution_result),
+        SPHERE_EXECUTION_SITE, sphere_execution_bytes, sizeof(sphere_execution_bytes));
+    for (u32 i = 0; wizard_execution_enabled && i < WIZARD_EXECUTION_SITES - 1; ++i)
+        wizard_execution_enabled = same(wizard_execution_sites[i].address, wizard_execution_sites[i].bytes,
+                                        wizard_execution_sites[i].size);
 }
 
 static void wizard_execution_close(void) {

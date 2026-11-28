@@ -119890,6 +119890,9 @@
         "tests/owner-brain-inference-test.cpp",
         "tests/sprite-binary-reference.cpp",
         "tools/owner_planner_comparison.py"
+      ],
+      "remaining_gaps": [
+        "The historical NS87 comparison observes task gates, positioning and cast submission. It does not observe spell 79 engine calls at 0x51f5b0 and 0x50fef0. AI.live-wizard-actor-execution covers their order, target reload and flag."
       ]
     },
     {
@@ -205242,7 +205245,10 @@
       "evidence": [
         "AIWX.isolated-candidates",
         "AIWX.wine-release-candidates",
-        "AIWX.adapter-guards"
+        "AIWX.adapter-guards",
+        "AIWA.isolated-actor-tasks",
+        "AIWA.wine-actor-tasks",
+        "AIWA.adapter-guards"
       ],
       "remaining_gaps": [
         "The original execution entries are mapped by AI.wizard-target-task and AI.wizard-projectile-task. The paired execution fixture supplies lower command endpoints. Campaign cast effects, live use and performance remain unverified."
@@ -205587,6 +205593,60 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-wizard-actor-execution",
+      "title": "Guarded PE32 execution for seven remaining actor-target wizard spells",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD active actor-target spells 42, 74, 78, 79, 83, 84 and 85 under the existing resident single-player wizard task hooks. Preserve status gates, issued flag, readiness, mana shortage, health rereads, reloaded caster and target IDs, spell 79 ordered post-cast engine calls and original forwarding. Lower cast, inventory, positioning and post-cast effects remain original engine services.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-task-execution-pe32.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_task_execution.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-task-execution-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIWA.isolated-actor-tasks",
+        "AIWA.wine-actor-tasks",
+        "AIWA.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "Original address map is retained under AI.wizard-target-task. The paired fixture supplies lower effect endpoints. Campaign cast effects and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205598,14 +205658,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b9c22306ce05a43822dad217694d912ec27617bbad70b263ff123b85c69eec69.json",
-    "sha256": "b9c22306ce05a43822dad217694d912ec27617bbad70b263ff123b85c69eec69"
+    "path": "research/runtime/coverage/evidence-dependencies-9494f8af5018203d73ee1c8c62911e68ab288082fa892c470152ef5a9c64a67a.json",
+    "sha256": "9494f8af5018203d73ee1c8c62911e68ab288082fa892c470152ef5a9c64a67a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c08f068315ddb8b27b71289de2ce6cd5cb762368e12bdda46734562827e00b4d.json",
-    "sha256": "c08f068315ddb8b27b71289de2ce6cd5cb762368e12bdda46734562827e00b4d"
+    "path": "research/runtime/coverage/source-index-5fdecab6532f291c8bc59258f7ffa5c920b653e9d6bfe009d0f0e47cf0cd003c.json",
+    "sha256": "5fdecab6532f291c8bc59258f7ffa5c920b653e9d6bfe009d0f0e47cf0cd003c"
   },
   "dispatch_tables": [
     {
@@ -488063,6 +488123,390 @@
           "equals": "adbf506d3f14aa7a9e9ab4c103a893acefd18f9f7f049f14609c00bed478d442"
         }
       ]
+    },
+    {
+      "id": "AIWA.isolated-actor-tasks",
+      "record": "research/runtime/wizard-actor-execution-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Nine original and PE32 packed task entries with status, control flow, cast and post-cast mutations, stock forwarding and readiness composition.",
+      "sha256": "26ea4fa1ec8ad4d61f58b7614e08802e07bf4c9c07f7c4a4cc51c1d2a55993b0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 36864
+        },
+        {
+          "pointer": "/comparison/cure_finished",
+          "equals": 2048
+        },
+        {
+          "pointer": "/comparison/sphere_finished",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/cure_casts",
+          "equals": 145
+        },
+        {
+          "pointer": "/comparison/sphere_casts",
+          "equals": 25
+        },
+        {
+          "pointer": "/comparison/orders",
+          "equals": 1049
+        },
+        {
+          "pointer": "/comparison/composed_cases",
+          "equals": 18432
+        },
+        {
+          "pointer": "/comparison/rebound",
+          "equals": 958
+        },
+        {
+          "pointer": "/comparison/erased_health",
+          "equals": 435
+        },
+        {
+          "pointer": "/comparison/actor_finished",
+          "equals": 21956
+        },
+        {
+          "pointer": "/comparison/actor_casts",
+          "equals": 543
+        },
+        {
+          "pointer": "/comparison/after_mana",
+          "equals": 139
+        },
+        {
+          "pointer": "/comparison/spell79_dead_position",
+          "equals": 5
+        },
+        {
+          "pointer": "/comparison/spell79_refreshes",
+          "equals": 67
+        },
+        {
+          "pointer": "/comparison/spell79_moves",
+          "equals": 67
+        },
+        {
+          "pointer": "/comparison/spell79_move_rebinds",
+          "equals": 22
+        },
+        {
+          "pointer": "/comparison/spell79_move_flags",
+          "equals": 20
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 2151
+        },
+        {
+          "pointer": "/comparison/native_cure",
+          "equals": 3857
+        },
+        {
+          "pointer": "/comparison/native_sphere",
+          "equals": 3857
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 2151
+        },
+        {
+          "pointer": "/comparison/native_finished",
+          "equals": 23566
+        },
+        {
+          "pointer": "/comparison/native_mana",
+          "equals": 984
+        },
+        {
+          "pointer": "/comparison/native_cure_casts",
+          "equals": 135
+        },
+        {
+          "pointer": "/comparison/native_sphere_casts",
+          "equals": 23
+        },
+        {
+          "pointer": "/comparison/native_orders",
+          "equals": 987
+        },
+        {
+          "pointer": "/comparison/readiness_calls",
+          "equals": 2878
+        },
+        {
+          "pointer": "/comparison/readiness_forwarded",
+          "equals": 84
+        },
+        {
+          "pointer": "/comparison/max_cost",
+          "equals": 239
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 1321
+        },
+        {
+          "pointer": "/comparison/readiness_ready",
+          "equals": 1969
+        },
+        {
+          "pointer": "/comparison/production_scans",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 0
+        },
+        {
+          "pointer": "/comparison/unavailable",
+          "equals": 670
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4466f0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x45d2b0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x44f9d0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x450780",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x44c560",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4500c0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x450ee0",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x45bb60",
+          "equals": "83ec30568bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x44ae70",
+          "equals": "83ec305356"
+        },
+        {
+          "pointer": "/spell79_followup_bytes",
+          "equals": "e8820013008b8e5e010000e8472f0d008b8e5e01000083b908010000010f94c252e871380c00"
+        }
+      ]
+    },
+    {
+      "id": "AIWA.wine-actor-tasks",
+      "record": "research/runtime/wizard-actor-execution-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged Wine DLL toggles all nine guarded entries and matches original execution, expected forwarding and shutdown counts.",
+      "sha256": "26ea4fa1ec8ad4d61f58b7614e08802e07bf4c9c07f7c4a4cc51c1d2a55993b0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 36864
+        },
+        {
+          "pointer": "/wine_release/result/cure_finished",
+          "equals": 2048
+        },
+        {
+          "pointer": "/wine_release/result/sphere_finished",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/cure_casts",
+          "equals": 145
+        },
+        {
+          "pointer": "/wine_release/result/sphere_casts",
+          "equals": 25
+        },
+        {
+          "pointer": "/wine_release/result/orders",
+          "equals": 1049
+        },
+        {
+          "pointer": "/wine_release/result/composed_cases",
+          "equals": 18432
+        },
+        {
+          "pointer": "/wine_release/result/rebound",
+          "equals": 958
+        },
+        {
+          "pointer": "/wine_release/result/erased_health",
+          "equals": 435
+        },
+        {
+          "pointer": "/wine_release/result/actor_finished",
+          "equals": 21956
+        },
+        {
+          "pointer": "/wine_release/result/actor_casts",
+          "equals": 543
+        },
+        {
+          "pointer": "/wine_release/result/after_mana",
+          "equals": 139
+        },
+        {
+          "pointer": "/wine_release/result/spell79_dead_position",
+          "equals": 5
+        },
+        {
+          "pointer": "/wine_release/result/spell79_refreshes",
+          "equals": 67
+        },
+        {
+          "pointer": "/wine_release/result/spell79_moves",
+          "equals": 67
+        },
+        {
+          "pointer": "/wine_release/result/spell79_move_rebinds",
+          "equals": 22
+        },
+        {
+          "pointer": "/wine_release/result/spell79_move_flags",
+          "equals": 20
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 2151
+        },
+        {
+          "pointer": "/wine_release/result/native_cure",
+          "equals": 3857
+        },
+        {
+          "pointer": "/wine_release/result/native_sphere",
+          "equals": 3857
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 2151
+        },
+        {
+          "pointer": "/wine_release/result/native_finished",
+          "equals": 23566
+        },
+        {
+          "pointer": "/wine_release/result/native_mana",
+          "equals": 984
+        },
+        {
+          "pointer": "/wine_release/result/native_cure_casts",
+          "equals": 135
+        },
+        {
+          "pointer": "/wine_release/result/native_sphere_casts",
+          "equals": 23
+        },
+        {
+          "pointer": "/wine_release/result/native_orders",
+          "equals": 987
+        },
+        {
+          "pointer": "/wine_release/result/readiness_calls",
+          "equals": 2878
+        },
+        {
+          "pointer": "/wine_release/result/readiness_forwarded",
+          "equals": 84
+        },
+        {
+          "pointer": "/wine_release/result/max_cost",
+          "equals": 239
+        },
+        {
+          "pointer": "/wine_release/result/inventory_scans",
+          "equals": 1321
+        },
+        {
+          "pointer": "/wine_release/result/readiness_ready",
+          "equals": 1969
+        },
+        {
+          "pointer": "/wine_release/result/production_scans",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/result/calculated_wait",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/result/unavailable",
+          "equals": 670
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "c3b515c40062cad603f6dc90321160e28463eb7f8b61db343e6af4481213f09f"
+        }
+      ]
+    },
+    {
+      "id": "AIWA.adapter-guards",
+      "record": "research/runtime/wizard-actor-execution-adapter-guard.json",
+      "kind": "static",
+      "scope": "Nine pinned site signatures, atomic rollback on any hook flush failure, and enabled and independent activation.",
+      "sha256": "7515751624163d1895c68836efa5ba75093721d28ec151745552e12588c7ace1",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 752
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -518996,6 +519440,24 @@
       ],
       "evidence": [
         "AIRC.wine-producer-composition"
+      ]
+    },
+    {
+      "id": "ai.wizard-actor-execution-pe32-fixture",
+      "behaviors": [
+        "AI.live-wizard-task-execution",
+        "AI.live-wizard-actor-execution"
+      ],
+      "level": "headless",
+      "scope": "Pair all eight actor-target callbacks and Magic Sphere in an isolated x86 fixture and packaged Wine DLL. Exercise status fields, native readiness composition and forwarding, spell 74 shortage continuation, spell 79 health reread omission and post-cast target reload, caller state and command endpoints.",
+      "tests": [
+        "tests/hostile-wizard-task-execution-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIWA.wine-actor-tasks"
       ]
     }
   ],

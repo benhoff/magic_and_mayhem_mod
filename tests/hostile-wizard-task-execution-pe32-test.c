@@ -69,16 +69,21 @@ enum { MEMORY_MARKED = 0x14, MEMORY_OWNERS = 8 };
 #include "../runtime/rts-controls/wizard_task_execution.h"
 
 enum {
-    EXAMPLES = 4096,
+    EXAMPLES = 4096, BATCH = 128,
     EVENT_MAXIMUM = 1, EVENT_WAIT, EVENT_MANA, EVENT_POSITION, EVENT_CAST, EVENT_ORDER,
+    EVENT_REFRESH, EVENT_MOVE,
 };
+#define TASK_SPELL(spell, site) spell,
+static const u32 spells[] = {WIZARD_ACTOR_EXECUTION_SITES(TASK_SPELL) SPHERE_SPELL};
+#undef TASK_SPELL
+_Static_assert(sizeof(spells)/sizeof(*spells) == WIZARD_EXECUTION_SITES, "fixture site order");
 static struct Fixture {
     u8 task[0x1a4], actors[4][READINESS_ACTOR_BYTES], budget[12], rows[8*48];
     u32 definition, trace[64], length, return_value, error, erased_health, rebound;
-    u32 casts, orders;
+    u32 casts, orders, mana_used, after_mana, dead_position, refreshes, moves, moved_rebound, move_flag;
     unsigned short control, status;
-} fixture, baseline;
-static u32 variant, family;
+} fixture, baseline[BATCH];
+static u32 variant, family_spell;
 
 static void trace(u32 tag, const u32* words, u32 count) {
     assert(fixture.length + count + 1 <= sizeof(fixture.trace)/sizeof(*fixture.trace));
@@ -103,7 +108,7 @@ static int THIS wait_for_mana(u8* actor, u32 spell, u32 count) {
         fixture.erased_health = 1;
     }
     if (variant % 11 == 3)
-        put(fixture.task+(family ? SPHERE_TARGET : CURE_TARGET), (u32)fixture.actors[3]);
+        put(fixture.task+(family_spell == SPHERE_SPELL ? SPHERE_TARGET : ACTOR_TARGET), (u32)fixture.actors[3]);
     if (variant % 19 == 11)
         put(fixture.task+WIZARD_EXECUTION_CASTER, (u32)fixture.actors[2]);
     const int waits[] = {0, 1, READINESS_NEVER, -1};
@@ -113,6 +118,7 @@ static int THIS wait_for_mana(u8* actor, u32 spell, u32 count) {
 static void THIS use_mana(u8* actor) {
     const u32 arguments[] = {get(actor)};
     trace(EVENT_MANA, arguments, 1);
+    ++fixture.mana_used;
     if (variant % 3 == 1)
         put(actor+READINESS_MANA, get(actor+READINESS_MANA)+(150u << 8));
 }
@@ -121,9 +127,15 @@ static int __attribute__((fastcall)) position(u8* actor, u32 spell, u32 x, u32 y
                                               const u8* target) {
     const u32 arguments[] = {get(actor), spell, x, y, z, get(target)};
     trace(EVENT_POSITION, arguments, 6);
+    if (fixture.mana_used) {
+        assert(family_spell == 74);
+        ++fixture.after_mana;
+    }
+    if (family_spell == 79 && !get(target + READINESS_HEALTH))
+        ++fixture.dead_position;
     if (variant % 3 != 0) {
         put(fixture.task+WIZARD_EXECUTION_CASTER, (u32)fixture.actors[2]);
-        put(fixture.task+(family ? SPHERE_TARGET : CURE_TARGET), (u32)fixture.actors[3]);
+        put(fixture.task+(family_spell == SPHERE_SPELL ? SPHERE_TARGET : ACTOR_TARGET), (u32)fixture.actors[3]);
         fixture.rebound = 1;
     }
     return !!(variant & 128);
@@ -134,10 +146,12 @@ static void THIS cast(const WizardCastDescriptor* descriptor) {
                              descriptor->count, descriptor->item, descriptor->flags};
     trace(EVENT_CAST, arguments, 6);
     assert(descriptor->count == 1 && descriptor->item == ~0u && !descriptor->flags);
-    assert(fixture.task[family ? SPHERE_ISSUED : CURE_ISSUED] == 0);
+    assert(fixture.task[family_spell == SPHERE_SPELL ? SPHERE_ISSUED : ACTOR_ISSUED] == 0);
     if (fixture.rebound)
         assert(descriptor->caster == 2 && descriptor->target == 3);
-    if (family && (variant % 5 == 1)) {
+    if (family_spell == 79 && variant % 7 == 0)
+        put(fixture.task+ACTOR_TARGET, (u32)fixture.actors[1]);
+    if (family_spell == SPHERE_SPELL && variant % 5 == 1) {
         put(fixture.task+SPHERE_SAVED_ORDER+4, 413);
         put(fixture.task+WIZARD_EXECUTION_CASTER, (u32)fixture.actors[0]);
     }
@@ -147,8 +161,27 @@ static void THIS cast(const WizardCastDescriptor* descriptor) {
 static void THIS order(u8* actor, u32 command, u32 x, u32 y, u32 z, u32 argument) {
     const u32 arguments[] = {get(actor), command, x, y, z, argument};
     trace(EVENT_ORDER, arguments, 6);
-    assert(family && x < get((const void*)0x6c5494) && y < get((const void*)0x6c5498));
+    assert(family_spell == SPHERE_SPELL && x < get((const void*)0x6c5494) && y < get((const void*)0x6c5498));
     ++fixture.orders;
+}
+
+static void THIS target_refresh(u8* target) {
+    const u32 words[] = {get(target)};
+    assert(family_spell == 79 && fixture.casts == 1 && !fixture.task[ACTOR_ISSUED]);
+    trace(EVENT_REFRESH, words, 1);
+    ++fixture.refreshes;
+    if (variant % 3 == 0) {
+        put(fixture.task+ACTOR_TARGET, (u32)fixture.actors[2]);
+        fixture.moved_rebound = 1;
+    }
+}
+
+static void THIS target_move(u8* target, u8 flag) {
+    const u32 words[] = {get(target), flag};
+    assert(family_spell == 79 && fixture.refreshes == 1 && !fixture.task[ACTOR_ISSUED]);
+    trace(EVENT_MOVE, words, 2);
+    ++fixture.moves;
+    fixture.move_flag = flag;
 }
 
 static void put_body(u32 site, const void* bytes, u32 size) {
@@ -173,11 +206,13 @@ static void patch(u32 site, const void* entry) {
 static void run(u32 index, u32 n) {
     memset(&fixture, 0, sizeof(fixture));
     variant = n;
-    family = index;
+    family_spell = spells[index];
+    const int sphere = family_spell == SPHERE_SPELL;
     memset(fixture.budget, 0x47, sizeof(fixture.budget));
     memset(fixture.rows, 0x6a, sizeof(fixture.rows));
     const u32 mana[] = {2303, 2304, 2401, 0};
     const u32 hp[] = {0, 50, 100, 101};
+    const u32 status[] = {0, 1, 2, ~0u};
     for (u32 i = 0; i < 4; ++i) {
         u8* actor = fixture.actors[i];
         put(actor, i);
@@ -189,6 +224,12 @@ static void run(u32 index, u32 n) {
         put(actor+READINESS_MAX_MANA, n % 13 == 4 ? 8 : 16);
         put(actor+READINESS_DEFINITION, (u32)&fixture.definition);
         put(actor+WIZARD_EXECUTION_ACTION, (n & 256) ? 2 : 15);
+        put(actor+0x94, status[(n/3 + i) & 3]);
+        put(actor+0x90, status[(n/5 + i) & 3]);
+        put(actor+0x78c, status[(n/7 + i) & 3]);
+        put(actor+0x8c, status[(n/11 + i) & 3]);
+        put(actor+WIZARD_TARGET_MOTION_STATUS, status[(n/13 + i) & 3]);
+        put(actor+WIZARD_TARGET_FORM, status[(n/19 + i) & 3]);
         if (n & 64) {
             u8* item = actor + READINESS_INVENTORY + 41 * READINESS_ITEM_BYTES;
             put(item, READINESS_MANA_ITEM);
@@ -197,10 +238,10 @@ static void run(u32 index, u32 n) {
         }
     }
     put(fixture.task+WIZARD_EXECUTION_CASTER, (u32)fixture.actors[0]);
-    const u32 target = index ? SPHERE_TARGET : CURE_TARGET;
+    const u32 target = sphere ? SPHERE_TARGET : ACTOR_TARGET;
     put(fixture.task+target, (u32)fixture.actors[1]);
-    fixture.task[index ? SPHERE_ISSUED : CURE_ISSUED] = n & 4 ? 7 : 0;
-    if (index) {
+    fixture.task[sphere ? SPHERE_ISSUED : ACTOR_ISSUED] = n & 4 ? 7 : 0;
+    if (sphere) {
         for (u32 i = 0; i < 3; ++i)
             put(fixture.task+SPHERE_STAND+4*i, get(fixture.actors[0]+8+4*i) + ((n >> 9 & 3) == i+1));
         put(fixture.task+SPHERE_SAVED_ORDER, n % 5);
@@ -209,8 +250,7 @@ static void run(u32 index, u32 n) {
         put(fixture.task+SPHERE_SAVED_ORDER+12, n % 7 - 3);
         put(fixture.task+SPHERE_SAVED_ORDER+16, n % 29);
     }
-    const u32 spell = index ? SPHERE_SPELL : CURE_SPELL;
-    put((void*)(READINESS_COST_TABLE+spell*READINESS_SPELL_BYTES), 9);
+    put((void*)(READINESS_COST_TABLE+family_spell*READINESS_SPELL_BYTES), 9);
     put((void*)READINESS_RATE, 0);
     put((void*)0x6c5494, 8+n%31);
     put((void*)0x6c5498, 11+n%35);
@@ -233,7 +273,7 @@ static void run(u32 index, u32 n) {
     fixture.error = GetLastError();
     __asm__ volatile("fnstsw %0\n fnstcw %1" : "=am"(fixture.status), "=m"(fixture.control));
     assert(fixture.control == control);
-    assert(fixture.error == 42 || (fixture.error >= 101 && fixture.error <= 106));
+    assert(fixture.error == 42 || (fixture.error >= 101 && fixture.error <= 100 + EVENT_MOVE));
 }
 
 #ifdef MNM_SOURCE_WINE
@@ -273,46 +313,72 @@ int main(void) {
     patch(0x40ad00, position);
     patch(0x57c6e0, cast);
     patch(0x520b30, order);
+    patch(0x51f5b0, target_refresh);
+    patch(0x50fef0, target_move);
 
-    u32 finished[2] = {0}, casts[2] = {0};
-    u32 orders = 0, compose = 0, rebind = 0, erased = 0;
+    u32 finished[WIZARD_EXECUTION_SITES] = {0}, casts[WIZARD_EXECUTION_SITES] = {0};
+    u32 orders = 0, compose = 0, rebind = 0, erased = 0, expected_forwarded = 0;
+    u32 after_mana = 0, dead_position = 0, refreshes = 0, moves = 0, move_rebinds = 0, move_flags = 0;
     for (u32 index = 0; index < WIZARD_EXECUTION_SITES; ++index) {
         const u32 site = wizard_execution_sites[index].address;
         const u32 size = wizard_execution_sites[index].size;
-        for (u32 n = 0; n < EXAMPLES; ++n) {
-            const int composed = n & 2048;
+        for (u32 first = 0; first < EXAMPLES; first += BATCH) {
+            const int composed = first >= EXAMPLES/2;
             put_body(SPELL_READINESS_SITE, composed ? spell_readiness_bytes : supplied_wait, sizeof(wait_hook));
             put_body(site, wizard_execution_sites[index].bytes, size);
-            run(index, n);
-            baseline = fixture;
+            for (u32 i = 0; i < BATCH; ++i) {
+                run(index, first+i);
+                baseline[i] = fixture;
+            }
+
             put_body(site, hooks[index], size);
             if (composed)
                 put_body(SPELL_READINESS_SITE, wait_hook, sizeof(wait_hook));
-            run(index, n);
+            for (u32 i = 0; i < BATCH; ++i) {
+                const u32 n = first+i;
+                run(index, n);
 #ifndef MNM_SOURCE_WINE
-            if (memcmp(&fixture, &baseline, sizeof(fixture))) {
-                printf("family %u", index);
-                printf(" case %u", n);
-                for (u32 j = 0; j < sizeof(fixture); ++j)
-                    if (((const u8*)&fixture)[j] != ((const u8*)&baseline)[j]) {
-                        printf(" first differing byte %u\n", j);
-                        break;
-                    }
-            }
+                if (memcmp(&fixture, &baseline[i], sizeof(fixture))) {
+                    printf("spell %u", spells[index]);
+                    printf(" case %u", n);
+                    for (u32 j = 0; j < sizeof(fixture); ++j)
+                        if (((const u8*)&fixture)[j] != ((const u8*)&baseline[i])[j]) {
+                            printf(" first differing byte %u\n", j);
+                            break;
+                        }
+                }
 #endif
-            assert(!memcmp(&fixture, &baseline, sizeof(fixture)));
-            finished[index] += !fixture.return_value;
-            casts[index] += fixture.casts;
-            orders += fixture.orders;
-            rebind += fixture.rebound;
-            erased += fixture.erased_health;
-            compose += !!composed;
+                assert(!memcmp(&fixture, &baseline[i], sizeof(fixture)));
+                finished[index] += !fixture.return_value;
+                casts[index] += fixture.casts;
+                orders += fixture.orders;
+                rebind += fixture.rebound;
+                erased += fixture.erased_health;
+                compose += composed;
+                expected_forwarded += n%31 == 9 || n%37 == 12;
+                after_mana += fixture.after_mana;
+                dead_position += fixture.dead_position;
+                refreshes += fixture.refreshes;
+                moves += fixture.moves;
+                move_rebinds += fixture.moved_rebound;
+                move_flags += fixture.move_flag;
+            }
         }
+        assert(finished[index] && casts[index]);
+        if (spells[index] == 79)
+            assert(refreshes == casts[index] && moves == casts[index]);
     }
 
-    assert(finished[0] && finished[1] && casts[0] && casts[1] && orders && rebind && erased);
-    const u32 results[] = {WIZARD_EXECUTION_SITES*EXAMPLES, finished[0], finished[1],
-                           casts[0], casts[1], orders, compose, rebind, erased};
+    u32 actor_finished = 0, actor_casts = 0;
+    const u32 sphere = WIZARD_EXECUTION_SITES - 1;
+    for (u32 i = 1; i < sphere; ++i) {
+        actor_finished += finished[i];
+        actor_casts += casts[i];
+    }
+    assert(orders && rebind && erased && after_mana && dead_position && move_rebinds && move_flags && move_flags < moves);
+    const u32 results[] = {WIZARD_EXECUTION_SITES*EXAMPLES, finished[0], finished[sphere],
+        casts[0], casts[sphere], orders, compose, rebind, erased, actor_finished, actor_casts,
+        after_mana, dead_position, refreshes, moves, move_rebinds, move_flags, expected_forwarded};
 #ifdef MNM_SOURCE_WINE
     assert(FreeLibrary(dll));
     HANDLE file = CreateFileA("compared.bin", 0x40000000, 1, 0, 2, 0, 0);
@@ -322,12 +388,15 @@ int main(void) {
     ExitProcess(0);
 #else
     const char* fields[] = {"cases", "cure_finished", "sphere_finished", "cure_casts", "sphere_casts",
-        "orders", "composed_cases", "rebound", "erased_health",
+        "orders", "composed_cases", "rebound", "erased_health", "actor_finished", "actor_casts",
+        "after_mana", "spell79_dead_position", "spell79_refreshes", "spell79_moves",
+        "spell79_move_rebinds", "spell79_move_flags", "expected_forwarded",
         "native_cure", "native_sphere", "forwarded", "native_finished", "native_mana",
         "native_cure_casts", "native_sphere_casts", "native_orders",
         "readiness_calls", "readiness_forwarded", "max_cost", "inventory_scans", "readiness_ready",
         "production_scans", "calculated_wait", "unavailable",
     };
+    assert(expected_forwarded == wizard_execution_counts[WIZARD_EXECUTION_FORWARDED]);
     printf("{", 0);
     for (u32 i = 0; i < sizeof(fields)/sizeof(*fields); ++i) {
         const u32 measured = sizeof(results)/sizeof(*results);
