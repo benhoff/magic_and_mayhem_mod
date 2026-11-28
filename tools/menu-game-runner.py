@@ -35,7 +35,7 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_hostile_preparation, authorize_hostile_grouping,
                                  authorize_hostile_features, authorize_hostile_task_replacement,
                                  authorize_hostile_target_probes, authorize_hostile_task_install,
-                                 authorize_hostile_winner_save)
+                                 authorize_hostile_initial_groups, authorize_hostile_winner_save)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 authorize_enemy_task_selection(root,metadata,os.environ)
@@ -45,6 +45,7 @@ authorize_hostile_winner_save(root,metadata,os.environ)
 authorize_hostile_task_replacement(root,metadata,os.environ)
 authorize_hostile_target_probes(root,metadata,os.environ)
 authorize_hostile_task_install(root,metadata,os.environ)
+authorize_hostile_initial_groups(root,metadata,os.environ)
 authorize_hostile_preparation(root,metadata,os.environ)
 authorize_hostile_grouping(root,metadata,os.environ)
 from combat_approach_launch import authorize as authorize_combat_approach

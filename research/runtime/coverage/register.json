@@ -203443,7 +203443,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203494,7 +203496,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203544,7 +203548,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203651,7 +203657,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203752,7 +203760,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203801,7 +203811,9 @@
         "AIHT.griffin-target-probes",
         "AIHT.combined-isolated-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -203851,7 +203863,9 @@
       ],
       "evidence": [
         "AIHI.isolated-install",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -203888,6 +203902,55 @@
         "runtime/crowd-navigation/adapter.h"
       ],
       "title": "Guarded PE32 direct-root chosen-task installation"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/hostile-initial-groups-pe32.md"
+      ],
+      "evidence": [
+        "AIHB.isolated-initial-groups",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-isolated-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
+      ],
+      "id": "AI.live-hostile-initial-groups",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/hostile_initial_groups.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "remaining_gaps": [
+        "Grouped friendly sources, larger memory tables, other callers, failure in the engine allocators, campaign-wide equivalence and timing remain outside the validation. Cache hits, clone allocation, and invalidation use original services."
+      ],
+      "scope": "Opt-in No-CD cache-miss detour 0x41336d in 0x413330 (AI.owner-memory-grouping). Construct the root and ordered singleton wrappers for living hostile singleton kind 6 calls in count mode with bounded memory/map geometry. Preserve both cache-bank filters, wrapped snapshot coordinates, uncertainty arithmetic, original heap and vector ownership and the merge continuation.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/hostile-initial-groups-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "tests/hostile-grouping-pe32-test.c",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "runtime/crowd-navigation/adapter.h"
+      ],
+      "title": "Guarded PE32 initial hostile-memory group construction"
     }
   ],
   "builds": [
@@ -203899,14 +203962,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1649a9f448ccdd88aa86a5aa51fbda46708a5bdb7439f798dbb006dbd2001db3.json",
-    "sha256": "1649a9f448ccdd88aa86a5aa51fbda46708a5bdb7439f798dbb006dbd2001db3"
+    "path": "research/runtime/coverage/evidence-dependencies-021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50.json",
+    "sha256": "021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ec979d31938d1e4df4dc3b69d83d775abd9af63799edbd879d88000115a76767.json",
-    "sha256": "ec979d31938d1e4df4dc3b69d83d775abd9af63799edbd879d88000115a76767"
+    "path": "research/runtime/coverage/source-index-61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474.json",
+    "sha256": "61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474"
   },
   "dispatch_tables": [
     {
@@ -480579,6 +480642,302 @@
         }
       ],
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIHB.isolated-initial-groups",
+      "record": "research/runtime/hostile-initial-groups-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "66e152983d88ae2a9fc0e9b11a67a932fe903594001c0a730457b596febe6f1c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "1,024 paired initial builds and repeated cache hits match cached and cloned bytes, heap operations and ordered reachability calls. The fixture includes both banks, wrapped positions, retained empty-vector capacity and original fallbacks. The optional native merge also composes with the new path.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/cache_hits",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/current_only",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/remembered",
+          "equals": 117
+        },
+        {
+          "pointer": "/comparison/standalone",
+          "equals": 119
+        },
+        {
+          "pointer": "/comparison/composed",
+          "equals": 118
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 787
+        },
+        {
+          "pointer": "/comparison/wrappers",
+          "equals": 1568
+        },
+        {
+          "pointer": "/comparison/filtered",
+          "equals": 683
+        },
+        {
+          "pointer": "/comparison/native_merges",
+          "equals": 221
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHB.griffin-initial-groups",
+      "record": "research/runtime/hostile-initial-groups-pe32-live.json",
+      "kind": "live_observation",
+      "sha256": "6f499894a1ab78f6fbe99ce608b22c74c3a5ef6d45c969059b3f6d1a0bedb178",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The Griffin replay recorded 6 native cache builds, 27 singleton wrappers, 0 filtered observations, and 258 forwarded misses over 579 World updates. The game shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 604
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 579
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 6
+        },
+        {
+          "pointer": "/hostile_initial_groups/wrappers",
+          "equals": 27
+        },
+        {
+          "pointer": "/hostile_initial_groups/filtered",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_initial_groups/forwarded",
+          "equals": 258
+        }
+      ]
+    },
+    {
+      "id": "AIHB.combined-isolated-initial-groups",
+      "record": "research/runtime/hostile-initial-groups-pe32-combined-compare.json",
+      "kind": "isolated_original",
+      "sha256": "6a9fa4d94418c3bc0f4783543cc85036d271fa4ee05f30262aa5847f58634a47",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "1,024 paired initial builds and repeated cache hits match cached and cloned bytes, heap operations and ordered reachability calls. The fixture includes both banks, wrapped positions, retained empty-vector capacity and original fallbacks. The optional native merge also composes with the new path.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/cache_hits",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/current_only",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/remembered",
+          "equals": 117
+        },
+        {
+          "pointer": "/comparison/standalone",
+          "equals": 119
+        },
+        {
+          "pointer": "/comparison/composed",
+          "equals": 118
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 787
+        },
+        {
+          "pointer": "/comparison/wrappers",
+          "equals": 1568
+        },
+        {
+          "pointer": "/comparison/filtered",
+          "equals": 683
+        },
+        {
+          "pointer": "/comparison/native_merges",
+          "equals": 221
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHB.combined-griffin-initial-groups",
+      "record": "research/runtime/hostile-initial-groups-pe32-combined-live.json",
+      "kind": "live_observation",
+      "sha256": "31214d3a4b6b27bd3ffe720ba8625c7b6ab20704e2ffcd2f18395ce244680ade",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The combined Griffin replay recorded 6 native cache builds, 27 singleton wrappers, 0 filtered observations, and 271 forwarded misses over 579 World updates. The game shut down normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 627
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 579
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 6
+        },
+        {
+          "pointer": "/hostile_initial_groups/wrappers",
+          "equals": 27
+        },
+        {
+          "pointer": "/hostile_initial_groups/filtered",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_initial_groups/forwarded",
+          "equals": 271
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -510559,7 +510918,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -510581,7 +510942,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -510634,7 +510997,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -510693,7 +511058,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -510776,7 +511143,9 @@
         "AIHR.griffin-combined-direct-root",
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -510809,7 +511178,9 @@
       "evidence": [
         "AIHT.griffin-target-probes",
         "AIHT.combined-griffin-target-probes",
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -510824,7 +511195,9 @@
         "AI.live-hostile-task-install"
       ],
       "evidence": [
-        "AIHI.griffin-install"
+        "AIHI.griffin-install",
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -510869,6 +511242,22 @@
       ],
       "evidence": [
         "WMOVE.selection-ai-cadence-pair-20261127"
+      ]
+    },
+    {
+      "behaviors": [
+        "AI.live-hostile-initial-groups"
+      ],
+      "evidence": [
+        "AIHB.griffin-initial-groups",
+        "AIHB.combined-griffin-initial-groups"
+      ],
+      "id": "ai.hostile-initial-groups-griffin",
+      "level": "live_observation",
+      "scope": "Saved No-CD Griffin battle with native cache-miss root and singleton wrapper construction, at least 100 World updates, and normal shutdown.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
       ]
     }
   ],

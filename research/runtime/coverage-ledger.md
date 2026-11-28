@@ -35103,3 +35103,16 @@ still require qualification.
 All source fingerprints from the passing pair matched after merging the V4
 replay records. Fresh launcher and i386 arithmetic checks passed on that tree.
 [Combined source verification](ordinary-loop-profile-20261127-combined.json).
+
+### Opt-in PE32 initial hostile-memory groups
+
+The `0x41336d` cache-miss detour inside `0x413330` filters remembered
+actors and assembles the root and ordered singleton groups in PE32.
+The existing factories own the allocations. The native stage rejoins
+the optional merge detour and engine clone path.
+
+The isolated i386 suite matched 1,024 paired misses and 1,024 cache hits.
+The Griffin replay recorded 6 native cache builds, 27 singleton wrappers,
+0 filtered observations, and 258 forwarded misses over 579 World updates.
+The game shut down normally.
+[Implementation and evidence](hostile-initial-groups-pe32.md)

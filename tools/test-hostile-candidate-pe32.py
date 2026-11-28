@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'initial-groups': ('AI.live-hostile-initial-groups',
+                       'Isolated i386 cache-miss root and singleton construction with original clone ownership'),
     'task-install': ('AI.live-hostile-task-install',
                      'Isolated i386 direct-root installation with original map and evaluator factories'),
     'target-probes': ('AI.live-hostile-target-probes',
@@ -59,8 +61,10 @@ def main():
                         help='Compare kind 6 target enumeration and count-budgeted probes')
     choice.add_argument('--task-install', action='store_true',
                         help='Compare the direct-root chosen-task installer')
+    choice.add_argument('--initial-groups', action='store_true',
+                        help='Compare initial hostile-memory cache construction')
     args = parser.parse_args()
-    stage = next((name for name in ('task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()

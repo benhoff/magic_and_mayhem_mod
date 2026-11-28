@@ -329,6 +329,11 @@ def authorize_hostile_task_install(root, metadata, environment):
                              'MNM_HOSTILE_TASK_INSTALL', 'hostile-task-install.bin')
 
 
+def authorize_hostile_initial_groups(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_HOSTILE_INITIAL_GROUPS', 'hostile-initial-groups.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':
