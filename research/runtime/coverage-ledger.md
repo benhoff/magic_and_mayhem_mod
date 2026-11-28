@@ -35333,3 +35333,12 @@ isolated comparison and the packaged DLL in Wine matched 1,024 admission
 and 512 maintenance calls across 512 paired cases. Campaign execution
 and performance remain unmeasured.
 [Implementation and validation](source-queue-pe32.md)
+
+### Opt-in PE32 friendly split and merge commit
+
+The post-acceptance branches in `0x423590` port the topology mutation,
+pending-work removal and service dispatch after the original planner
+accepts a split or merge. The paired original comparison and packaged
+DLL in Wine matched 1,024 calls with 427 native splits and 413 native
+merges. Campaign execution and performance remain unverified.
+[Implementation and validation](friendly-source-commit-pe32.md)

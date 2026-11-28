@@ -376,6 +376,11 @@ def authorize_source_queues(root, metadata, environment):
                              'MNM_SOURCE_MAINTENANCE', 'source-maintenance.bin')
 
 
+def authorize_friendly_source_commit(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_FRIENDLY_SOURCE_COMMIT', 'friendly-source-commit.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':
