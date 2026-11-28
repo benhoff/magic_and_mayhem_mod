@@ -15,6 +15,8 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = {
+    'target-probes': ('AI.live-hostile-target-probes',
+                      'Isolated i386 kind 6 target and probe loop with original regional search'),
     'task-replacement': ('AI.live-hostile-task-replacement',
                          'Isolated i386 direct-root decision with original progress and power services'),
     'winner-save': ('AI.live-hostile-winner-save',
@@ -51,8 +53,10 @@ def main():
                         help='Compare the kind 6 winner-save vtable slot')
     choice.add_argument('--task-replacement', action='store_true',
                         help='Compare the direct-root active-task replacement gate')
+    choice.add_argument('--target-probes', action='store_true',
+                        help='Compare kind 6 target enumeration and count-budgeted probes')
     args = parser.parse_args()
-    stage = next((name for name in ('task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     behavior_id, scope = STAGES[stage]
     output = args.output.resolve()

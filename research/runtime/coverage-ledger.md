@@ -34955,3 +34955,16 @@ out-of-scope calls and 41 without a previous task. The game advanced 538
 World updates and shut down normally.
 Grouped proposal variants, broader equivalence, and performance remain open.
 [Implementation and evidence](hostile-task-replacement-pe32.md)
+
+### Opt-in PE32 hostile target probes
+
+The kind 6 next slot at `0x5c5974` can use a PE32 target enumerator and
+count-budgeted probe scheduler for living hostile singleton sources.
+The scheduler uses engine-owned regional search containers and rejoins
+the existing candidate completion boundary when a target passes.
+
+The isolated i386 suite matched 512 original sweeps and 1,838 slices.
+The Griffin replay recorded 15 native target selections, 36 probe grants,
+21 budget yields, 8 candidate handoffs, 7 discarded targets and 1348
+forwarded calls over 579 World updates, followed by normal shutdown.
+[Implementation and evidence](hostile-target-probes-pe32.md)
