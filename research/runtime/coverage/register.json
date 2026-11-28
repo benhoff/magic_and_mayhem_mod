@@ -205249,6 +205249,62 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-regional-threat-support",
+      "title": "Guarded PE32 regional threat and friendly support",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD regional producer loops at 0x41a060 and 0x41d270. Retain cursors and four-record or qualified-actor yields, 32-region effect and base passes, owner scan and publication order. Use the packed tree for threat lower bounds, native record strength and friendly qualification and strength, and original attenuation, graph, effects and publication services. Preserve the original continuations outside admitted resident producer calls.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/regional-threat-support-pe32.md",
+        "research/runtime/regional-danger-production.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/regional_threat_support.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-regional-threat-support-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIRT.isolated-producers",
+        "AIRT.wine-release-producers",
+        "AIRT.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "The original entries and helper addresses remain linked by AI.regional-danger-production. The paired PE32 fixture supplies packed World inputs and an allocator. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205260,14 +205316,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-161c12bb163b22350d15f14960dca55d5d49d56dac9c83d16df88fe5b7be1c56.json",
-    "sha256": "161c12bb163b22350d15f14960dca55d5d49d56dac9c83d16df88fe5b7be1c56"
+    "path": "research/runtime/coverage/evidence-dependencies-46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061.json",
+    "sha256": "46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d88068fe3190b83b6763461f36f225fdaf3f094e2bdd15c2dc139925ae60bff9.json",
-    "sha256": "d88068fe3190b83b6763461f36f225fdaf3f094e2bdd15c2dc139925ae60bff9"
+    "path": "research/runtime/coverage/source-index-f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c.json",
+    "sha256": "f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c"
   },
   "dispatch_tables": [
     {
@@ -486916,6 +486972,214 @@
           "equals": 475
         }
       ]
+    },
+    {
+      "id": "AIRT.isolated-producers",
+      "record": "research/runtime/regional-threat-support-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Compare both regional producers and their packed state after every call. Check owner and record cursors, published and pending regional rows, commander totals, support, allocator effects and shared topology workspace.",
+      "sha256": "2bcf762a4f2bbd3a0d95d7716811a75f7a54c88feaa6edf5cab8b25e00c586db",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/threat_pending",
+          "equals": 427
+        },
+        {
+          "pointer": "/comparison/support_pending",
+          "equals": 363
+        },
+        {
+          "pointer": "/comparison/base_cells",
+          "equals": 7150
+        },
+        {
+          "pointer": "/comparison/danger_cells",
+          "equals": 21413
+        },
+        {
+          "pointer": "/comparison/deduction_cells",
+          "equals": 44903
+        },
+        {
+          "pointer": "/comparison/commander_threat",
+          "equals": 206
+        },
+        {
+          "pointer": "/comparison/commander_support",
+          "equals": 684
+        },
+        {
+          "pointer": "/comparison/memory_records",
+          "equals": 963
+        },
+        {
+          "pointer": "/comparison/friendly_actors",
+          "equals": 1816
+        },
+        {
+          "pointer": "/comparison/danger_rows",
+          "equals": 555
+        },
+        {
+          "pointer": "/comparison/support_rows",
+          "equals": 524
+        },
+        {
+          "pointer": "/comparison/base_rows",
+          "equals": 222
+        },
+        {
+          "pointer": "/comparison/region_yields",
+          "equals": 743
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 247
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41a060",
+          "equals": "81ecd0000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41d270",
+          "equals": "81eccc000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41a0ea",
+          "equals": "8a8573200100"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41d2be",
+          "equals": "8a8798200100"
+        }
+      ]
+    },
+    {
+      "id": "AIRT.wine-release-producers",
+      "record": "research/runtime/regional-threat-support-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Repeat 768 paired updates with both producers in the packaged PE32 DLL in Wine and verify activation and shutdown counters.",
+      "sha256": "2bcf762a4f2bbd3a0d95d7716811a75f7a54c88feaa6edf5cab8b25e00c586db",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/threat_pending",
+          "equals": 427
+        },
+        {
+          "pointer": "/wine_release/result/support_pending",
+          "equals": 363
+        },
+        {
+          "pointer": "/wine_release/result/base_cells",
+          "equals": 7150
+        },
+        {
+          "pointer": "/wine_release/result/danger_cells",
+          "equals": 21413
+        },
+        {
+          "pointer": "/wine_release/result/deduction_cells",
+          "equals": 44903
+        },
+        {
+          "pointer": "/wine_release/result/commander_threat",
+          "equals": 206
+        },
+        {
+          "pointer": "/wine_release/result/commander_support",
+          "equals": 684
+        },
+        {
+          "pointer": "/wine_release/result/memory_records",
+          "equals": 963
+        },
+        {
+          "pointer": "/wine_release/result/friendly_actors",
+          "equals": 1816
+        },
+        {
+          "pointer": "/wine_release/result/danger_rows",
+          "equals": 555
+        },
+        {
+          "pointer": "/wine_release/result/support_rows",
+          "equals": 524
+        },
+        {
+          "pointer": "/wine_release/result/base_rows",
+          "equals": 222
+        },
+        {
+          "pointer": "/wine_release/result/region_yields",
+          "equals": 743
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 247
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "2f41ccef7c13ec1b2f0fcf4061c2583fcdb17665789bf8b234443e8f764bb12f"
+        }
+      ]
+    },
+    {
+      "id": "AIRT.adapter-guards",
+      "kind": "static",
+      "record": "research/runtime/regional-threat-support-pe32-adapter-guard.json",
+      "sha256": "60434e76229b351f0ad210d0fa95257a65147df0ea96bd287dbb38248c205bbd",
+      "scope": "Synthetic bridge checks require every pinned site and roll back each patch if any cache flush fails.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 505
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -517716,6 +517980,23 @@
       ],
       "evidence": [
         "AIWX.wine-release-candidates"
+      ]
+    },
+    {
+      "id": "ai.regional-threat-support-pe32-fixture",
+      "behaviors": [
+        "AI.live-regional-threat-support"
+      ],
+      "level": "headless",
+      "scope": "Execute both original producer entry points against the paired PE32 splices and packaged Wine DLL. Compare each slice across reset, alternating owner and disabled owners, memory-key gaps, actor filters, effects, and publication boundaries. Preserve the actual packed region helpers, cursor, commander totals, actor support and floating-point state.",
+      "tests": [
+        "tests/hostile-regional-threat-support-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIRT.wine-release-producers"
       ]
     }
   ],

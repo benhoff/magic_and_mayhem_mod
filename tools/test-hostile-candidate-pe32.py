@@ -26,6 +26,14 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'regional-threat-support': (
+        'ai.regional-threat-support-pe32-fixture',
+        ('slices', 'threat_pending', 'support_pending', 'base_cells', 'danger_cells',
+         'deduction_cells', 'commander_threat', 'commander_support'),
+        (('MNM_REGIONAL_THREAT_SUPPORT', 'regional-threat-support.bin', b'MNMRTS01',
+          ('memory_records', 'friendly_actors', 'danger_rows', 'support_rows',
+           'base_rows', 'region_yields', 'forwarded')),),
+    ),
     'wizard-task-execution': (
         'ai.wizard-task-execution-pe32-fixture',
         ('cases', 'cure_finished', 'sphere_finished', 'cure_casts', 'sphere_casts', 'orders',
@@ -117,6 +125,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'regional-threat-support': (
+        'AI.live-regional-threat-support',
+        'Paired original regional producer slices with real engine effects, region topology and publication',
+    ),
     'wizard-task-execution': (
         'AI.live-wizard-task-execution',
         'Whole Cure and Magic Sphere execution bodies with packed tasks and supplied command endpoints',
@@ -330,8 +342,10 @@ def main():
                         help='Compare the kind 5, 12 and 14 general-queue candidate blocks')
     choice.add_argument('--wizard-task-execution', action='store_true',
                         help='Compare Cure and Magic Sphere execution with native readiness composition')
+    choice.add_argument('--regional-threat-support', action='store_true',
+                        help='Compare both regional threat and friendly support producers')
     args = parser.parse_args()
-    stage = next((name for name in ('wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -375,6 +389,11 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'regional-threat-support':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, 6).hex()
+                for address in (0x41a060, 0x41d270, 0x41a0ea, 0x41d2be)
+            }
         if stage == 'wizard-task-execution':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()

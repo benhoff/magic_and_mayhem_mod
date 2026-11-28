@@ -35469,3 +35469,14 @@ spell-readiness hook. Isolated and packaged Wine fixtures each matched
 8,192 paired calls, including 4,096 with native readiness on the adapter
 side. Campaign cast effects and performance remain unverified.
 [Implementation and validation](wizard-task-execution-pe32.md)
+
+### Opt-in PE32 regional threat and friendly support
+
+The regional producers at `0x41a060` and `0x41d270` use native resume
+loops for memory lookup, actor qualification, strength inputs, owner
+order and publication decisions. The loops preserve four records or
+qualified actors per call and 32-region effect passes. Original
+neighborhood, effect and publication helpers consume the packed state.
+The isolated and packaged Wine comparisons each cover 768 paired updates
+with both producers. Campaign behavior and performance remain unverified.
+[Implementation and validation](regional-threat-support-pe32.md)

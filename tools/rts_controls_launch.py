@@ -391,6 +391,11 @@ def authorize_friendly_source_proposals(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin')
 
 
+def authorize_regional_threat_support(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_REGIONAL_THREAT_SUPPORT', 'regional-threat-support.bin')
+
+
 def authorize_wizard_task_execution(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_WIZARD_TASK_EXECUTION', 'wizard-task-execution.bin')
