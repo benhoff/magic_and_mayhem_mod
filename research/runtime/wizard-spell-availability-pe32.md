@@ -12,16 +12,26 @@ request names a direct source leaf and that its active actor is a wizard. The
 original source iterator performs both reads of the caster leaf. For each
 eligible peer in traversal order, the port reads the spell observation at
 `0x6b13ed + 721*spell + 4*(8*peer_owner + caster_owner)`. For every nonzero
-entry it calls the original wait routine `0x51e6c0` on the caster with that
-peer owner. The port returns the lowest signed wait and reports whether
-there were any known pairs. An unknown result and a known infinite wait
-have the same wait value and different return values.
+entry it calculates the wait using the `0x51e6c0` contract. The port returns
+the lowest signed wait and reports whether there were any known pairs. An
+unknown spell and a known infinite wait have the same wait value and different
+return values.
 
 Same-owner waits enter `0x51e530`, so enabling `MNM_SPELL_READINESS=1` also
-applies its existing PE32 hook. Cross-owner estimates use the engine's
-observed mana and power-point table. Calls outside the resident World use
-the original `0x40a950` body. The entry verifies its displaced instructions
-before installing the hook.
+applies its existing PE32 hook. A cross-owner query first subtracts observed
+mana at caster offset `+0xe2b + 4*peer_owner` from the spell cost shifted by
+eight, with DWORD wrapping. A nonpositive signed deficit returns zero. The
+power-point scan reads the querying owner's column at
+`0x6c5640 + 32*row + 4*peer_owner`. Each row owned by the caster's owner adds
+the configured rate shifted by eight. Nonpositive signed income or a cost
+above the caster's unsigned maximum returns `INT_MAX`. Other cases use the
+same wrapped rounding, signed division and period multiplication as same-owner
+readiness.
+
+Calls outside the resident World use the original `0x40a950` body and its
+`0x51e6c0` call. The adapter verifies the `0x40a950` displaced bytes before
+installing the hook. The paired fixture pins `0x51e6c0` and its original
+call instruction at `0x40a9ff`.
 
 ## Validation
 
@@ -29,10 +39,13 @@ The isolated i386 and packaged Wine fixtures each compare 1,024 calls, with
 native mana readiness enabled in 512 patched cases. The cases cover all
 eight caster owners, all four wizard classes, unknown and known infinite
 results, zero and positive waits, signed wrapped waits, inactive casters,
-overlapping cursors and nested peer traversal. The fixture executes the
-original traversal, observed wait routine, and cross-owner power-point
-scan. It compares packed actor and source state, observations, power rows,
-shared pool cursor and the state of the calling thread. The guard fixture
+overlapping cursors and nested peer traversal. The paired fixture also compares 1,232 direct cross-owner waits across
+all 56 distinct owner pairs, with directed cases for signed row counts,
+unsigned maximum mana, accumulated income and wrapped delays. In the
+composed comparison, a fail-fast callback detects any stock `0x51e6c0`
+call on the admitted resident path. The fixture compares packed actor and
+source state, observations, power rows, shared pool cursor and calling
+thread state. The guard fixture
 rejects incompatible entry bytes and rolls back a failed cache flush.
 Campaign behavior and performance remain unverified.
 

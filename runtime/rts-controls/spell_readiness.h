@@ -52,6 +52,13 @@ static u32 spell_readiness_income(const u8* actor) {
     return income;
 }
 
+/* A positive deficit and positive signed income enter the original rounded
+ * division. The numerator and the period product both wrap at 32 bits. */
+static int spell_readiness_delay(u32 deficit, u32 income) {
+    const int rounded = (int)(deficit + income - 1);
+    return (int)((u32)(rounded / (int)income) * get((const void*)READINESS_PERIOD));
+}
+
 static int spell_readiness_wait(const u8* actor, u32 spell, u32 count) {
     const u32 cost = get((const void*)(READINESS_COST_TABLE + spell * READINESS_SPELL_BYTES));
     if (cost > get(actor + READINESS_MAX_MANA)) {
@@ -80,9 +87,8 @@ static int spell_readiness_wait(const u8* actor, u32 spell, u32 count) {
         ++spell_readiness_counts[READINESS_PRODUCTION_SCANS];
         const u32 income = spell_readiness_income(actor);
         if ((int)income > 0) {
-            const int numerator = (int)((u32)deficit + income - 1);
             ++spell_readiness_counts[READINESS_CALCULATED_WAIT];
-            return (int)((u32)(numerator / (int)income) * get((const void*)READINESS_PERIOD));
+            return spell_readiness_delay(deficit, income);
         }
     }
     ++spell_readiness_counts[READINESS_UNAVAILABLE];

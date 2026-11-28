@@ -70,7 +70,8 @@ enum {
     NO_CASTER, INACTIVE, ORDINARY, EMPTY_PEERS, WORLD_ABSENT, VARIANTS,
     CASES = VARIANTS * 64, PEERS = 4, ACTORS = 5, POWER_ROWS = 4,
 };
-enum { PEER_MANA = 0xe2b, POWER_TABLE = 0x6c5640, POWER_COUNT = 0x6c5c84 };
+enum { OBSERVED_WAIT_ENTRY = 0x51e6c0, MAX_POWER_ROWS = 50 };
+static const u8 observed_wait_bytes[] = {0x51, 0x8b, 0x81, 0x74, 0x01, 0, 0};
 typedef u8 (__attribute__((fastcall)) *Available)(u8*, u8*, u32, int*);
 
 static struct Fixture {
@@ -80,7 +81,7 @@ static struct Fixture {
     int wait;
     u32 known, error, mode;
     unsigned short status, control;
-} fixture, reference;
+} fixture, reference[VARIANTS - 1];
 static u32 spell, variant, layout, caster_owner;
 static u8 *root, *leaf;
 
@@ -91,13 +92,19 @@ static void put_body(u32 site, const u8* bytes, u32 size) {
 #endif
 }
 
-#ifndef MNM_SOURCE_WINE
 static void patch(u32 site, const void* body, u32 size) {
     u8 jump[8] = {0xe9, 0, 0, 0, 0, 0x90, 0x90, 0x90};
     put(jump + 1, (u32)body - site - 5);
     put_body(site, jump, size);
 }
+
+static void unexpected_stock_observed_wait(void) {
+#ifdef MNM_SOURCE_WINE
+    ExitProcess(241);
+#else
+    assert(!"unexpected stock observed wait on the native path");
 #endif
+}
 
 static void group(u8* node, u32* children, u32 count) {
     put(node + TASK_SOURCE_BEGIN, (u32)children);
@@ -173,21 +180,21 @@ static void initialize(u32 n) {
     put((void*)READINESS_RATE, variant == OWN_INFINITE ? 0 : 3);
     put((void*)READINESS_PERIOD, variant == OTHER_NEGATIVE ? 0x80000001 : 5);
     put((void*)(READINESS_COST_TABLE + spell * READINESS_SPELL_BYTES), 9);
-    put((void*)POWER_COUNT, variant == OTHER_INFINITE ? ~0u : POWER_ROWS);
-    memset((void*)POWER_TABLE, 0xff, sizeof(fixture.power));
+    put((void*)WIZARD_POWER_COUNT, variant == OTHER_INFINITE ? ~0u : POWER_ROWS);
+    memset((void*)WIZARD_POWER_OWNERS, 0xff, sizeof(fixture.power));
     memset((void*)spell_row(), 0, sizeof(fixture.observed));
     u8* caster = fixture.actors[0];
     if (variant == OTHER_READY || variant == OTHER_FINITE || variant == OTHER_INFINITE ||
         variant == OTHER_NEGATIVE || variant == MINIMUM) {
         set_observed(others[0]);
-        put((void*)(POWER_TABLE + 4 * others[0]), caster_owner);
+        put((void*)(WIZARD_POWER_OWNERS + 4 * others[0]), caster_owner);
     }
     if (variant == OTHER_READY)
-        put(caster + PEER_MANA + 4 * others[0], 9 << 8);
+        put(caster + WIZARD_OBSERVED_MANA + 4 * others[0], 9 << 8);
     if (variant == MINIMUM) {
         set_observed(others[2]);
-        put((void*)(POWER_TABLE + 4 * others[2]), caster_owner);
-        put(caster + PEER_MANA + 4 * others[2], 6 << 8);
+        put((void*)(WIZARD_POWER_OWNERS + 4 * others[2]), caster_owner);
+        put(caster + WIZARD_OBSERVED_MANA + 4 * others[2], 6 << 8);
     }
     if (variant >= OWN_READY && variant <= OWN_INFINITE) {
         set_observed(caster_owner);
@@ -225,12 +232,76 @@ static void invoke(void) {
     fixture.mode = get((void*)SOURCE_MODE);
     copy(fixture.pool_cursor, (const void*)READINESS_POOL_INDEX, sizeof(fixture.pool_cursor));
     copy(fixture.observed, (const void*)spell_row(), sizeof(fixture.observed));
-    copy(fixture.power, (const void*)POWER_TABLE, sizeof(fixture.power));
+    copy(fixture.power, (const void*)WIZARD_POWER_OWNERS, sizeof(fixture.power));
     assert(fixture.error == 123 && fixture.control == control && !fixture.status);
 }
 
-static void compare(u32 n) {
-    const u8* a = (const u8*)&reference, *b = (const u8*)&fixture;
+static void compare_observed_waits(u32* results) {
+    static const struct {
+        u32 cost, maximum, mana, rate, period, matches;
+        int rows;
+    } inputs[] = {
+        {9, 32, 2304, 2, 5, 1, 1},
+        {9, 8, 2304, 2, 5, 1, 1},               /* Ready before the maximum gate. */
+        {9, 8, 2303, 2, 5, 1, 1},
+        {9, 32, 2303, 2, 5, 1, 1},
+        {9, 32, 0, 2, 5, 0, 4},                 /* Wrong owner column is populated. */
+        {9, 32, 0, 2, 5, 1, 4},
+        {9, 32, 0, 2, 5, 4, 4},
+        {9, 32, 0, 2, 5, 2, MAX_POWER_ROWS},    /* Includes the last power row. */
+        {9, 32, 0, 2, 5, 0, 0},
+        {9, 32, 0, 2, 5, 0, -1},
+        {9, 32, 0, 0, 5, 1, 1},
+        {9, 32, 0, ~0u, 5, 2, 4},
+        {9, 32, 0, 0xc00000, 5, 2, 4},         /* Signed nonpositive accumulated income. */
+        {9, 32, 0, 0xc00000, 5, 3, 4},         /* Wrapped positive accumulated income. */
+        {9, 32, 0, 0xc00000, 5, 4, 4},
+        {9, 32, 0, 3, 0x80000001, 1, 1},      /* Signed wrapped wait. */
+        {9, 32, 0, 3, 0, 1, 1},
+        {0x7fffff, ~0u, 0xffffff01, 3, 1, 1, 1}, /* Wrapped signed numerator. */
+        {0x1000009, 9, 2304, 3, 5, 1, 1},
+        {0x1000009, 9, 2303, 3, 5, 1, 1},
+        {9, 32, 0x80000900, 3, 5, 1, 1},      /* Nonpositive signed deficit. */
+        {9, 32, 2305, 3, 5, 1, 1},
+    };
+    const u32 spells[] = {1, 41, 73, 85};
+    const WizardSameOwnerWait stock = (WizardSameOwnerWait)OBSERVED_WAIT_ENTRY;
+    u8* caster = fixture.actors[0];
+    for (u32 owner = 0; owner < WIZARD_OBSERVED_ROW; ++owner) {
+        put(caster + READINESS_OWNER, owner);
+        for (u32 peer = 0; peer < WIZARD_OBSERVED_ROW; ++peer) {
+            if (owner == peer)
+                continue;
+            for (u32 i = 0; i < sizeof(inputs)/sizeof(*inputs); ++i) {
+                const u32 id = spells[(owner + peer + i) % (sizeof(spells)/sizeof(*spells))];
+                put(caster + READINESS_MAX_MANA, inputs[i].maximum);
+                put(caster + WIZARD_OBSERVED_MANA + 4*peer, inputs[i].mana);
+                put((void*)(READINESS_COST_TABLE + id * READINESS_SPELL_BYTES), inputs[i].cost);
+                put((void*)READINESS_RATE, inputs[i].rate);
+                put((void*)READINESS_PERIOD, inputs[i].period);
+                put((void*)WIZARD_POWER_COUNT, inputs[i].rows);
+                memset((void*)WIZARD_POWER_OWNERS, 0xff, MAX_POWER_ROWS * WIZARD_POWER_ROW_BYTES);
+                for (int row = 0; row < inputs[i].rows; ++row) {
+                    const u32 address = WIZARD_POWER_OWNERS + (u32)row * WIZARD_POWER_ROW_BYTES;
+                    put((void*)(address + 4*owner), owner);
+                    if ((u32)(inputs[i].rows - row) <= inputs[i].matches)
+                        put((void*)(address + 4*peer), owner);
+                }
+                const int original = stock(caster, peer, id);
+                assert(wizard_observed_wait(caster, peer, id) == original);
+                ++results[0];
+                results[1] += original == 0;
+                results[2] += original > 0 && original != READINESS_NEVER;
+                results[3] += original == READINESS_NEVER;
+                results[4] += original < 0;
+            }
+        }
+    }
+    assert(results[1] && results[2] && results[3] && results[4]);
+}
+
+static void compare(u32 n, const struct Fixture* expected) {
+    const u8* a = (const u8*)expected, *b = (const u8*)&fixture;
     for (u32 i = 0; i < sizeof(fixture); ++i) {
         if (a[i] == b[i])
             continue;
@@ -263,6 +334,9 @@ int main(void) {
 #endif
     assert(same(WIZARD_AVAILABILITY_SITE, wizard_availability_bytes, sizeof(wizard_availability_bytes)));
     assert(same(SPELL_READINESS_SITE, spell_readiness_bytes, sizeof(spell_readiness_bytes)));
+    assert(same(OBSERVED_WAIT_ENTRY, observed_wait_bytes, sizeof(observed_wait_bytes)));
+    u32 direct[5] = {0};
+    compare_observed_waits(direct);
 #ifdef MNM_SOURCE_WINE
     put((void*)0x6f34e0, 0x6cbb78);
     put((void*)0x689920, 5);
@@ -287,33 +361,45 @@ int main(void) {
         0, 0, 15, READINESS_NEVER, READINESS_NEVER,
         READINESS_NEVER, READINESS_NEVER, READINESS_NEVER, READINESS_NEVER, 15,
     };
-    for (u32 n = 0; n < CASES; ++n) {
+    for (u32 first = 0; first < CASES;) {
+        const int resident = first % VARIANTS != WORLD_ABSENT;
+        const u32 length = resident ? VARIANTS - 1 : 1;
+        put_body(OBSERVED_WAIT_ENTRY, observed_wait_bytes, sizeof(observed_wait_bytes));
         put_body(WIZARD_AVAILABILITY_SITE, wizard_availability_bytes, sizeof(availability_hook));
         put_body(SPELL_READINESS_SITE, spell_readiness_bytes, sizeof(readiness_hook));
-        initialize(n);
-        invoke();
-        assert(fixture.wait == (variant == MINIMUM && layout & 2 ? 15 : expected[variant]));
-        assert(fixture.known == ((variant > UNKNOWN && variant <= OWN_INFINITE) || variant == WORLD_ABSENT));
-        copy(&reference, &fixture, sizeof(fixture));
+        for (u32 i = 0; i < length; ++i) {
+            initialize(first+i);
+            invoke();
+            assert(fixture.wait == (variant == MINIMUM && layout & 2 ? 15 : expected[variant]));
+            assert(fixture.known == ((variant > UNKNOWN && variant <= OWN_INFINITE) || variant == WORLD_ABSENT));
+            copy(&reference[i], &fixture, sizeof(fixture));
+        }
 
         put_body(WIZARD_AVAILABILITY_SITE, availability_hook, sizeof(availability_hook));
         if (layout & 1) {
             put_body(SPELL_READINESS_SITE, readiness_hook, sizeof(readiness_hook));
-            ++composed;
+            composed += length;
         }
-        initialize(n);
-        invoke();
-        compare(n);
-        unknown += !fixture.known;
-        ready += fixture.known && fixture.wait == 0;
-        finite += fixture.known && fixture.wait > 0 && fixture.wait != READINESS_NEVER;
-        infinite += fixture.known && fixture.wait == READINESS_NEVER;
-        negative += fixture.known && fixture.wait < 0;
+        if (resident)
+            patch(OBSERVED_WAIT_ENTRY, unexpected_stock_observed_wait, sizeof(observed_wait_bytes));
+        for (u32 i = 0; i < length; ++i) {
+            const u32 n = first+i;
+            initialize(n);
+            invoke();
+            compare(n, &reference[i]);
+            unknown += !fixture.known;
+            ready += fixture.known && fixture.wait == 0;
+            finite += fixture.known && fixture.wait > 0 && fixture.wait != READINESS_NEVER;
+            infinite += fixture.known && fixture.wait == READINESS_NEVER;
+            negative += fixture.known && fixture.wait < 0;
+        }
+        first += length;
     }
     assert(unknown + ready + finite + infinite + negative == CASES);
 #ifdef MNM_SOURCE_WINE
     assert(FreeLibrary(dll));
-    const u32 values[] = {CASES, composed, unknown, ready, finite, infinite, negative};
+    const u32 values[] = {CASES, composed, unknown, ready, finite, infinite, negative,
+                          direct[0], direct[1], direct[2], direct[3], direct[4]};
     HANDLE file = CreateFileA("compared.bin", 0x40000000, 1, 0, 2, 0, 0);
     u32 written;
     assert(file != (HANDLE)-1);
@@ -328,6 +414,11 @@ int main(void) {
     printf("\"finite\":%u,", finite);
     printf("\"infinite\":%u,", infinite);
     printf("\"negative\":%u,", negative);
+    printf("\"cross_wait_cases\":%u,", direct[0]);
+    printf("\"cross_wait_ready\":%u,", direct[1]);
+    printf("\"cross_wait_finite\":%u,", direct[2]);
+    printf("\"cross_wait_never\":%u,", direct[3]);
+    printf("\"cross_wait_negative\":%u,", direct[4]);
     printf("\"availability_calls\":%u,", wizard_availability_counts[WIZARD_AVAILABILITY_CALLS]);
     printf("\"availability_forwarded\":%u,", wizard_availability_counts[WIZARD_AVAILABILITY_FORWARDED]);
     printf("\"known\":%u,", wizard_availability_counts[WIZARD_AVAILABILITY_KNOWN]);

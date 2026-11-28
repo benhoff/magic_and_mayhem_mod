@@ -72,8 +72,9 @@ WINE_FIXTURES = {
         ),
     ),
     'wizard-spell-availability': (
-        'ai.wizard-spell-availability-pe32-fixture',
-        ('cases', 'composed', 'unknown', 'ready', 'finite', 'infinite', 'negative'),
+        'ai.cross-owner-wait-pe32-fixture',
+        ('cases', 'composed', 'unknown', 'ready', 'finite', 'infinite', 'negative',
+         'cross_wait_cases', 'cross_wait_ready', 'cross_wait_finite', 'cross_wait_never', 'cross_wait_negative'),
         (('MNM_WIZARD_SPELL_AVAILABILITY', 'wizard-spell-availability.bin', b'MNMWAV01',
           ('availability_calls', 'availability_forwarded', 'known', 'observed_waits')),
          ('MNM_SPELL_READINESS', 'spell-readiness.bin', b'MNMASR01',
@@ -154,8 +155,8 @@ STAGES = {
         'Isolated i386 kind 8 and kind 9 feature tails with original iterator, vector and scoring services',
     ),
     'wizard-spell-availability': (
-        'AI.live-wizard-spell-availability',
-        'Isolated i386 0x40a950 observation and wait reduction with original peer waits and optional native readiness',
+        ('AI.live-wizard-spell-availability', 'AI.live-cross-owner-spell-wait'),
+        'Paired original cross-owner wait arithmetic and composed observation, traversal, readiness and signed wait reduction',
     ),
     'general-queue-evaluator': (
         'AI.live-general-queue-evaluator',
@@ -418,6 +419,12 @@ def main():
             report['original_effect_dispatch'] = {
                 'handlers': image.read(0x41f948, 20).hex(),
                 'selectors': image.read(0x41f95c, 28).hex(),
+            }
+        if stage == 'wizard-spell-availability':
+            report['original_entry_anchors'] = {
+                '0x40a950': image.read(0x40a950, 8).hex(),
+                '0x40a9ff': image.read(0x40a9ff, 5).hex(),
+                '0x51e6c0': image.read(0x51e6c0, 7).hex(),
             }
         if stage == 'wizard-task-execution':
             report['original_entry_anchors'] = {

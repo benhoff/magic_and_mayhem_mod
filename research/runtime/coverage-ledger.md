@@ -35728,3 +35728,13 @@ target reload between them. The paired fixture covers all nine installed
 entries, native readiness composition and original forwarding. Campaign
 effects and performance remain unverified.
 [Implementation and validation](wizard-task-execution-pe32.md)
+
+### PE32 cross-owner spell wait
+
+Resident wizard spell availability now computes the `0x51e6c0` cross-owner
+wait in PE32. It preserves the observed-mana gate, querying-owner power-point
+column, signed income and wraparound. Same-owner queries retain the `0x51e530`
+entry. The isolated and packaged Wine fixtures compare 1,232 cross-owner waits
+and 1,024 composed availability queries. Campaign behavior and performance
+remain unverified.
+[Implementation and validation](wizard-spell-availability-pe32.md)

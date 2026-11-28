@@ -42,7 +42,9 @@ configuration provenance remain independent contracts.
 
 `wizardSpellAvailability` separately projects `40a950`'s present first wizard and
 minimum across observed peers. An observed spell with an infinite wait remains
-distinct from an unknown spell. Whole peer traversal and `51e6c0` are pending.
+distinct from an unknown spell. The separate PE32 runtime executes the
+complete resident traversal and observed wait calculation.
+[PE32 availability contract](wizard-spell-availability-pe32.md)
 The spell-control comparison executes whole `51e530`; its native availability
 assertions do not claim execution of whole `40a950`.
 

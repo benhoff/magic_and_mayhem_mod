@@ -204427,7 +204427,8 @@
       ],
       "evidence": [
         "AISR.isolated-spell-readiness",
-        "AISR.griffin-spell-readiness"
+        "AISR.griffin-spell-readiness",
+        "AICW.same-owner-control"
       ],
       "remaining_gaps": [
         "The query relies on valid original spell definitions, actor and pool storage. Spell availability, casting and resource changes are separate. Campaign-wide performance and equivalence remain unmeasured."
@@ -205044,7 +205045,7 @@
       "title": "Guarded PE32 wizard spell availability",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Pinned No-CD resident World entry at 0x40a950. Preserve the caster leaf and wizard gate, source iterator mutations, observed spell lookup by ordered peer and caster owners, every observed wait call, signed minimum and known result independently of infinite wait. Use original 0x51e6c0 for waits, optionally composing the existing same-owner 0x51e530 hook. Related spell readiness and logical availability are documented by AI.wizard-spell-control.",
+      "scope": "Pinned No-CD resident World entry at 0x40a950. Preserve the caster leaf and wizard gate, source iterator mutations, observed spell lookup by ordered peer and caster owners, every observed wait call, signed minimum and known result independently of infinite wait. Calculate 0x51e6c0 cross-owner waits in PE32 and delegate same-owner waits to the existing 0x51e530 entry. Related spell readiness and logical availability are documented by AI.wizard-spell-control.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -205074,7 +205075,9 @@
       ],
       "evidence": [
         "AIWA.isolated-availability",
-        "AIWA.wine-release-availability"
+        "AIWA.wine-release-availability",
+        "AICW.isolated-cross-owner",
+        "AICW.wine-cross-owner"
       ],
       "remaining_gaps": [
         "Paired controls supply packed caster, group, spell-observation and power-point inputs. Campaign behavior and performance remain unverified."
@@ -205647,6 +205650,53 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-cross-owner-spell-wait",
+      "title": "PE32 cross-owner spell wait in resident wizard availability",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x51e6c0 behavior at the known 0x40a9ff caller in the resident 0x40a950 availability path. Preserve observed mana readiness, the querying owner power-point column, signed and wrapping income and delay arithmetic, unsigned maximum mana admission, and same-owner 0x51e530 composition.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-spell-availability-pe32.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_spell_availability.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-spell-availability-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AICW.isolated-cross-owner",
+        "AICW.wine-cross-owner"
+      ],
+      "remaining_gaps": [
+        "The fresh pinned-image fixture anchors the build and original entry and call site. The archived No-CD inventory payload is unavailable locally for a formal inventory link. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205658,14 +205708,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9494f8af5018203d73ee1c8c62911e68ab288082fa892c470152ef5a9c64a67a.json",
-    "sha256": "9494f8af5018203d73ee1c8c62911e68ab288082fa892c470152ef5a9c64a67a"
+    "path": "research/runtime/coverage/evidence-dependencies-bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d.json",
+    "sha256": "bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5fdecab6532f291c8bc59258f7ffa5c920b653e9d6bfe009d0f0e47cf0cd003c.json",
-    "sha256": "5fdecab6532f291c8bc59258f7ffa5c920b653e9d6bfe009d0f0e47cf0cd003c"
+    "path": "research/runtime/coverage/source-index-39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482.json",
+    "sha256": "39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482"
   },
   "dispatch_tables": [
     {
@@ -488507,6 +488557,329 @@
           "equals": 752
         }
       ]
+    },
+    {
+      "id": "AICW.isolated-cross-owner",
+      "record": "research/runtime/cross-owner-wait-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Original instruction and call-site anchors, paired cross-owner wait arithmetic, and availability with original traversal and same-owner readiness composition.",
+      "sha256": "87d7acb769775424072929cc3ff646b4ef247ffee793cd16a6ec5068c837b67b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/composed",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/unknown",
+          "equals": 320
+        },
+        {
+          "pointer": "/comparison/ready",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/finite",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/infinite",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/negative",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/cross_wait_cases",
+          "equals": 1232
+        },
+        {
+          "pointer": "/comparison/cross_wait_ready",
+          "equals": 336
+        },
+        {
+          "pointer": "/comparison/cross_wait_finite",
+          "equals": 280
+        },
+        {
+          "pointer": "/comparison/cross_wait_never",
+          "equals": 504
+        },
+        {
+          "pointer": "/comparison/cross_wait_negative",
+          "equals": 112
+        },
+        {
+          "pointer": "/comparison/availability_calls",
+          "equals": 960
+        },
+        {
+          "pointer": "/comparison/availability_forwarded",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/known",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/observed_waits",
+          "equals": 992
+        },
+        {
+          "pointer": "/comparison/readiness_calls",
+          "equals": 160
+        },
+        {
+          "pointer": "/comparison/readiness_forwarded",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/max_cost",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 96
+        },
+        {
+          "pointer": "/comparison/readiness_ready",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/production_scans",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/unavailable",
+          "equals": 32
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40a950",
+          "equals": "83ec08538b5c2414"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40a9ff",
+          "equals": "e8bc3c1100"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x51e6c0",
+          "equals": "518b8174010000"
+        }
+      ]
+    },
+    {
+      "id": "AICW.wine-cross-owner",
+      "record": "research/runtime/cross-owner-wait-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged Wine availability uses PE32 wait arithmetic and preserved same-owner readiness. The resident fixture rejects calls to stock 0x51e6c0.",
+      "sha256": "87d7acb769775424072929cc3ff646b4ef247ffee793cd16a6ec5068c837b67b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/composed",
+          "equals": 512
+        },
+        {
+          "pointer": "/wine_release/result/unknown",
+          "equals": 320
+        },
+        {
+          "pointer": "/wine_release/result/ready",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/finite",
+          "equals": 256
+        },
+        {
+          "pointer": "/wine_release/result/infinite",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/negative",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/cross_wait_cases",
+          "equals": 1232
+        },
+        {
+          "pointer": "/wine_release/result/cross_wait_ready",
+          "equals": 336
+        },
+        {
+          "pointer": "/wine_release/result/cross_wait_finite",
+          "equals": 280
+        },
+        {
+          "pointer": "/wine_release/result/cross_wait_never",
+          "equals": 504
+        },
+        {
+          "pointer": "/wine_release/result/cross_wait_negative",
+          "equals": 112
+        },
+        {
+          "pointer": "/wine_release/result/availability_calls",
+          "equals": 960
+        },
+        {
+          "pointer": "/wine_release/result/availability_forwarded",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/known",
+          "equals": 640
+        },
+        {
+          "pointer": "/wine_release/result/observed_waits",
+          "equals": 992
+        },
+        {
+          "pointer": "/wine_release/result/readiness_calls",
+          "equals": 160
+        },
+        {
+          "pointer": "/wine_release/result/readiness_forwarded",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/max_cost",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/inventory_scans",
+          "equals": 96
+        },
+        {
+          "pointer": "/wine_release/result/readiness_ready",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/production_scans",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/calculated_wait",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/unavailable",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "65ad143da7bc8e97e10864e214677630149c8da60a5ba0f2c012814544c3f7b7"
+        }
+      ]
+    },
+    {
+      "id": "AICW.same-owner-control",
+      "record": "research/runtime/cross-owner-wait-readiness-control.json",
+      "kind": "isolated_original",
+      "scope": "Same-owner 0x51e530 readiness regression with shared rounding arithmetic.",
+      "sha256": "224a264fa2215520032fc72dba86cd25f679e6955aa43a6d31aae9c005aae0df",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 8192
+        },
+        {
+          "pointer": "/comparison/native",
+          "equals": 7710
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 482
+        },
+        {
+          "pointer": "/comparison/ready",
+          "equals": 2538
+        },
+        {
+          "pointer": "/comparison/finite",
+          "equals": 1543
+        },
+        {
+          "pointer": "/comparison/impossible",
+          "equals": 4111
+        },
+        {
+          "pointer": "/comparison/wrapped_waits",
+          "equals": 1026
+        },
+        {
+          "pointer": "/comparison/cursor_scans",
+          "equals": 2730
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 4141
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 1452
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -519458,6 +519831,24 @@
       ],
       "evidence": [
         "AIWA.wine-actor-tasks"
+      ]
+    },
+    {
+      "id": "ai.cross-owner-wait-pe32-fixture",
+      "behaviors": [
+        "AI.live-wizard-spell-availability",
+        "AI.live-cross-owner-spell-wait"
+      ],
+      "level": "headless",
+      "scope": "Compare cross-owner wait direct cases and both original and PE32 wizard availability in an isolated x86 fixture and packaged Wine DLL. Exercise observed mana, every owner pair, power rows, wraparound, original forwarding, same-owner readiness composition and packed state. Detect any stock 0x51e6c0 call on the admitted resident path.",
+      "tests": [
+        "tests/hostile-wizard-spell-availability-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AICW.wine-cross-owner"
       ]
     }
   ],
