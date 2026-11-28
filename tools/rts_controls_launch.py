@@ -381,6 +381,13 @@ def authorize_friendly_source_commit(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_COMMIT', 'friendly-source-commit.bin')
 
 
+def authorize_wizard_probed_candidates(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_KIND8_CANDIDATE', 'kind8-candidate.bin')
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_KIND9_CANDIDATE', 'kind9-candidate.bin')
+
+
 def authorize_hostile_features(root, metadata, environment):
     option = 'MNM_HOSTILE_FEATURES'
     if environment.get('MNM_HOSTILE_CANDIDATE_ACTIVE') != '1':

@@ -204700,6 +204700,112 @@
         "runtime/audio/protocol.h",
         "runtime/shadow/win32_min.h"
       ]
+    },
+    {
+      "id": "AI.live-kind8-candidate",
+      "title": "Guarded PE32 kind 8 candidate probing",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD evaluator 0x434500 count-mode cell filtering and member path accumulation at 0x43460e, 0x434a86 and 0x434f42. Preserve ordered source and competing claims, regional spell gating, per-probe grants and refunds, cursor continuation and the original feature/model tail.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-probed-candidates-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_probed_candidates.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-probed-candidates-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/kind13_candidate.h",
+        "runtime/rts-controls/source_queue.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIW89.isolated-candidate-probes",
+        "AIW89.wine-release-candidate-probes"
+      ],
+      "remaining_gaps": [
+        "Preparation, regional search, feature construction and inference still run in the engine. Campaign execution and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.live-kind9-candidate",
+      "title": "Guarded PE32 kind 9 candidate probing",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD evaluator 0x4369d0 count-mode world-effect filtering and path feature collection at 0x436ac8 and 0x436f75. Preserve wizard readiness, nearest kind-19 effect order and ties, assignment claims, per-probe grants and refunds, and the original feature/model tail.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-probed-candidates-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_probed_candidates.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-probed-candidates-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/kind13_candidate.h",
+        "runtime/rts-controls/source_queue.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIW89.isolated-candidate-probes",
+        "AIW89.wine-release-candidate-probes"
+      ],
+      "remaining_gaps": [
+        "Preparation, regional search, feature construction and inference still run in the engine. Campaign execution and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -204711,14 +204817,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a6298c1fc3b4bc9bfc93f5f6c8c2f0c3e709351117522c8c31d9048dc0a197b7.json",
-    "sha256": "a6298c1fc3b4bc9bfc93f5f6c8c2f0c3e709351117522c8c31d9048dc0a197b7"
+    "path": "research/runtime/coverage/evidence-dependencies-ee91e82431932d64e6bb61cc381f18c64737931eb22eebe4a83a92ccf012ee53.json",
+    "sha256": "ee91e82431932d64e6bb61cc381f18c64737931eb22eebe4a83a92ccf012ee53"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-85053fed5c2823324bf0701cc9268ac4fe7e7ee6c229d8f0d4f1f3a7b8e7b6bf.json",
-    "sha256": "85053fed5c2823324bf0701cc9268ac4fe7e7ee6c229d8f0d4f1f3a7b8e7b6bf"
+    "path": "research/runtime/coverage/source-index-b51decc1a02c8e292c81a5d7b46b9e8637214904c82c461f8464d53e7c821863.json",
+    "sha256": "b51decc1a02c8e292c81a5d7b46b9e8637214904c82c461f8464d53e7c821863"
   },
   "dispatch_tables": [
     {
@@ -483687,6 +483793,188 @@
       "scope": "Version5 native Qt audio and PE32 live/stale-peer fixture controls, including reuse of the unchanged pan value and changed or duplicated voice controls.",
       "sha256": "4fa79dc7dd5f9aec8388ba8737c2fb8ef0c6938c513679c6d6c29f5e2647d6e4",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIW89.isolated-candidate-probes",
+      "record": "research/runtime/wizard-probed-candidates-pe32-wine.json",
+      "kind": "isolated_original",
+      "scope": "Paired isolated i386 calls to the pinned evaluators across authored single and grouped sources and regional graphs. Compare packed state, budgets and cursors, allocation, feature and scoring callback order, FPU state and Win32 LastError. Uses an arena allocator and supplied gameplay service endpoints.",
+      "sha256": "023748a02ca21440ca1c4adb89bdf2184cfabb1200eec753b8889c378e24f5ec",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 20
+        },
+        {
+          "pointer": "/comparison/kind8_completed",
+          "equals": 492
+        },
+        {
+          "pointer": "/comparison/kind9_completed",
+          "equals": 312
+        },
+        {
+          "pointer": "/comparison/kind8_targets",
+          "equals": 1042
+        },
+        {
+          "pointer": "/comparison/kind8_probes",
+          "equals": 1059
+        },
+        {
+          "pointer": "/comparison/kind8_yields",
+          "equals": 296
+        },
+        {
+          "pointer": "/comparison/kind8_candidates",
+          "equals": 377
+        },
+        {
+          "pointer": "/comparison/kind8_misses",
+          "equals": 205
+        },
+        {
+          "pointer": "/comparison/kind8_forwarded",
+          "equals": 980
+        },
+        {
+          "pointer": "/comparison/kind9_targets",
+          "equals": 777
+        },
+        {
+          "pointer": "/comparison/kind9_probes",
+          "equals": 454
+        },
+        {
+          "pointer": "/comparison/kind9_yields",
+          "equals": 194
+        },
+        {
+          "pointer": "/comparison/kind9_candidates",
+          "equals": 225
+        },
+        {
+          "pointer": "/comparison/kind9_misses",
+          "equals": 35
+        },
+        {
+          "pointer": "/comparison/kind9_forwarded",
+          "equals": 548
+        }
+      ]
+    },
+    {
+      "id": "AIW89.wine-release-candidate-probes",
+      "record": "research/runtime/wizard-probed-candidates-pe32-wine.json",
+      "kind": "native_integration",
+      "scope": "Load the packaged controls DLL in Wine, verify all five installed detours, repeat the paired No-CD comparison and check the two shutdown counter records against isolated results.",
+      "sha256": "023748a02ca21440ca1c4adb89bdf2184cfabb1200eec753b8889c378e24f5ec",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "869bf94a2b81623200c67a3a3161572586a046012189df876554bd083c44b761"
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 20
+        },
+        {
+          "pointer": "/wine_release/result/kind8_completed",
+          "equals": 492
+        },
+        {
+          "pointer": "/wine_release/result/kind9_completed",
+          "equals": 312
+        },
+        {
+          "pointer": "/wine_release/result/kind8_targets",
+          "equals": 1042
+        },
+        {
+          "pointer": "/wine_release/result/kind8_probes",
+          "equals": 1059
+        },
+        {
+          "pointer": "/wine_release/result/kind8_yields",
+          "equals": 296
+        },
+        {
+          "pointer": "/wine_release/result/kind8_candidates",
+          "equals": 377
+        },
+        {
+          "pointer": "/wine_release/result/kind8_misses",
+          "equals": 205
+        },
+        {
+          "pointer": "/wine_release/result/kind8_forwarded",
+          "equals": 980
+        },
+        {
+          "pointer": "/wine_release/result/kind9_targets",
+          "equals": 777
+        },
+        {
+          "pointer": "/wine_release/result/kind9_probes",
+          "equals": 454
+        },
+        {
+          "pointer": "/wine_release/result/kind9_yields",
+          "equals": 194
+        },
+        {
+          "pointer": "/wine_release/result/kind9_candidates",
+          "equals": 225
+        },
+        {
+          "pointer": "/wine_release/result/kind9_misses",
+          "equals": 35
+        },
+        {
+          "pointer": "/wine_release/result/kind9_forwarded",
+          "equals": 548
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -514324,6 +514612,24 @@
       "tests": [
         "runtime/audio/selftest.c",
         "tools/test-audio-bridge.py"
+      ]
+    },
+    {
+      "id": "ai.wizard-probed-candidates-pe32-fixture",
+      "behaviors": [
+        "AI.live-kind8-candidate",
+        "AI.live-kind9-candidate"
+      ],
+      "level": "headless",
+      "scope": "Load the packaged PE32 controls DLL in Wine and compare the guarded kind 8 and kind 9 hooks against the original No-CD evaluators. Exercise count-mode regional search, yields and forwards on authored paths and sources with supplied cell, spell, risk and scoring endpoints.",
+      "tests": [
+        "tests/hostile-wizard-probed-candidates-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIW89.wine-release-candidate-probes"
       ]
     }
   ],

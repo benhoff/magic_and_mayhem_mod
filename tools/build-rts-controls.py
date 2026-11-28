@@ -58,6 +58,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/kind13_candidate.h',
                 'runtime/rts-controls/source_queue.h',
                 'runtime/rts-controls/friendly_source_commit.h',
+                'runtime/rts-controls/wizard_probed_candidates.h',
                 'runtime/rts-controls/owner_task_hook.h','runtime/rts-controls/owner_task_selection.h','protocols/include/mnm/idle_creatures_v1.h','protocols/include/mnm/rts_identity_v1.h',
                 'game/input/rts_controls.h','game/navigation/crowd_navigation.h',
                 'game/navigation/idle_yield.h','runtime/crowd-navigation/yield.h',

@@ -18,7 +18,16 @@ from rts_controls_launch import HASH
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-maintenance')
+WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
+WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
 WINE_FIXTURES = {
+    'wizard-probed-candidates': (
+        'ai.wizard-probed-candidates-pe32-fixture',
+        ('cases', 'slices', 'kind8_completed', 'kind9_completed'),
+        tuple((f'MNM_KIND{kind}_CANDIDATE', f'kind{kind}-candidate.bin', f'MNMA0{kind}01'.encode(),
+               tuple(f'kind{kind}_{counter}' for counter in WIZARD_CANDIDATE_COUNTERS))
+              for kind in (8, 9)),
+    ),
     'source-queue': (
         'ai.source-queue-pe32-fixture',
         ('cases', 'admission_calls', 'maintenance_calls'),
@@ -35,6 +44,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'wizard-probed-candidates': (
+        WIZARD_CANDIDATE_BEHAVIORS,
+        'Isolated i386 candidate bodies 0x434500 and 0x4369d0 with original regional search and feature suffixes',
+    ),
     'friendly-source-commit': ('AI.live-friendly-source-commit',
                                'Isolated i386 0x423590 with original winning-proposal gates and split and merge commit branches'),
     'source-queue': (SOURCE_QUEUE_BEHAVIORS,
@@ -194,8 +207,10 @@ def main():
                         help='Compare source queue admission followed by source maintenance')
     choice.add_argument('--friendly-source-commit', action='store_true',
                         help='Compare accepted friendly split and merge commits inside the original planner')
+    choice.add_argument('--wizard-probed-candidates', action='store_true',
+                        help='Compare kind 8 cell and kind 9 world-effect probing')
     args = parser.parse_args()
-    stage = next((name for name in ('friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')

@@ -14,7 +14,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_creature_memory, authorize_owner_scheduler,
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
-                                 authorize_friendly_source_commit)
+                                 authorize_friendly_source_commit, authorize_wizard_probed_candidates)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -510,6 +510,35 @@ class FriendlySourceCommitLaunch(unittest.TestCase):
             authorize_friendly_source_commit(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
+
+
+
+class WizardProbedCandidateLaunch(unittest.TestCase):
+    def test_each_kind_activates_independently(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for kind, other_kind in ((8, 9), (9, 8)):
+                with self.subTest(kind=kind):
+                    option = f'MNM_KIND{kind}_CANDIDATE'
+                    other = f'MNM_KIND{other_kind}_CANDIDATE'
+                    environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1',
+                                   option + '_OBSERVE': '1', other + '_ACTIVE': '1',
+                                   other + '_RESULT': 'inherited'}
+                    authorize_wizard_probed_candidates(root, metadata, environment)
+                    self.assertEqual(environment[option + '_ACTIVE'], '1')
+                    self.assertNotIn(other + '_ACTIVE', environment)
+                    self.assertNotIn(other + '_RESULT', environment)
+                    result = root / f'kind{kind}-candidate.bin'
+                    self.assertEqual(environment[option + '_RESULT'],
+                                     'Z:' + result.as_posix().replace('/', chr(92)))
+                    result.touch()
+                    with self.assertRaises(ValueError):
+                        authorize_wizard_probed_candidates(root, metadata, environment)
+                    environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+                    authorize_wizard_probed_candidates(root, metadata, environment)
+                    self.assertNotIn(option + '_ACTIVE', environment)
+                    self.assertNotIn(option + '_RESULT', environment)
 
 
 if __name__ == '__main__':

@@ -35366,3 +35366,13 @@ duplicate, and the existing stale-peer path. The original No-CD call site
 belongs to the positional voice update at `0x571460`. The associated private
 battle profile measures the secondary-object scan at `0x4970e0`. See the
 [scope and measurements](native-audio-handoff-20261112.md#secondary-object-scan-and-unchanged-voice-pan).
+
+### Opt-in PE32 kind 8 and kind 9 candidate probing
+
+The native slices inside `0x434500` and `0x4369d0` select cells and world
+effects, apply assignment and readiness checks, and manage count-mode
+probe budgets and path features. Original regional search, feature
+construction and inference still run in the engine. The isolated and
+packaged Wine fixtures each matched 15,360 paired calls. Campaign
+execution and performance remain unverified.
+[Implementation and validation](wizard-probed-candidates-pe32.md)
