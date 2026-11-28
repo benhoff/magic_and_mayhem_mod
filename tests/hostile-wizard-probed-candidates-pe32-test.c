@@ -71,6 +71,10 @@ enum { MEMORY_MARKED = 0x14, MEMORY_OWNERS = 8 };
 
 #include "../runtime/rts-controls/source_queue.h"
 #include "../runtime/rts-controls/wizard_probed_candidates.h"
+#ifdef MNM_WIZARD_FEATURES_TEST
+#include "../runtime/rts-controls/wizard_candidate_features.h"
+enum { KIND8_MODEL_WORDS = HOSTILE_PREFIX_COUNT + 6, KIND9_MODEL_WORDS = HOSTILE_PREFIX_COUNT + 4 };
+#endif
 
 enum { EXAMPLES = 384, SLICES = 20, REGION_BYTES = 660, REGIONS = 16,
        SOURCE_BYTES = 0x8d, ACTOR_BYTES = 0xe4b, EFFECT_BYTES = 0x7e };
@@ -80,11 +84,19 @@ static struct Fixture {
     u8 regions[REGIONS][REGION_BYTES];
     u32 links[2], assignments[3], draw[252], used, allocations, releases, events;
     u32 inference, prefixes, mode, cell_regions[3], target_desc[7];
+#ifdef MNM_WIZARD_FEATURES_TEST
+    u8 context[SOURCE_BYTES], observation_nodes[3][SOURCE_BYTES];
+    u32 observation_links[3], feature_words[KIND8_MODEL_WORDS], used_observation, used_default;
+    u32 initial_feature_storage, vector_growth, long_lifetimes;
+#endif
     struct { u32 at, size, origin; } alloc[512];
     u32 arena[32768];
 } fixture;
 static struct Slice {
     u32 answer, budget[3], score, cursor[6], hot[8], state[6], descriptor[7], digest, random;
+#ifdef MNM_WIZARD_FEATURES_TEST
+    u32 feature_words[KIND8_MODEL_WORDS];
+#endif
     unsigned short status, control;
 } original[SLICES], native[SLICES];
 
@@ -136,7 +148,22 @@ static float THIS influence(const u8* actor, u32 region) {
 }
 static void prefix(u8* source, void* context, int lifetime, u8* vector, int count, ...) {
     const u32 kind = get(fixture.task + HOSTILE_KIND);
-    assert(source == fixture.source && context == fixture.regions);
+    assert(source == fixture.source);
+#ifdef MNM_WIZARD_FEATURES_TEST
+    if (kind == 8) {
+        const int fallback = context == fixture.context;
+        assert(fallback || context == fixture.observation_nodes[0] ||
+               context == fixture.observation_nodes[1] || context == fixture.observation_nodes[2]);
+        observe(18, get((const u8*)context + 0x1d), fallback);
+        fixture.used_observation += !fallback;
+        fixture.used_default += fallback;
+        fixture.long_lifetimes += lifetime == (int)get(fixture.task + KIND8_TRAVEL);
+    } else {
+        assert(context == fixture.regions);
+    }
+#else
+    assert(context == fixture.regions);
+#endif
     assert(lifetime == (int)get(fixture.task + (kind == 8 ? 0x1a7 : 0x15e)) && count == 67);
     ++fixture.prefixes;
     put(vector + 8, get(vector + 4));
@@ -170,9 +197,20 @@ static void THIS infer(void* model, u32 kind, const u8* features, int count, flo
         assert(get(fixture.task + KIND9_TARGET) == get(fixture.task + KIND9_EFFECT));
     ++fixture.inference;
     observe(7, digest((const void*)get(features + 4), size, 12), kind);
+#ifdef MNM_WIZARD_FEATURES_TEST
+    assert(size == 4 * (kind == 8 ? KIND8_MODEL_WORDS : KIND9_MODEL_WORDS));
+    const void* values = (const void*)get(features + 4);
+    memcpy(fixture.feature_words, values, size);
+    const u32 key = digest(values, size, 42);
+    output[0] = (float)(key & 7) * .0625f + .125f;
+    output[1] = .25f;
+    output[2] = (float)((key >> 3) & 3) * .0625f;
+    fixture.vector_growth += (u32)values != fixture.initial_feature_storage;
+#else
     output[0] = .5f;
     output[1] = .25f;
     output[2] = .125f;
+#endif
 }
 static float THIS score(u8* task, const float* values) {
     assert(task == fixture.task);
@@ -224,7 +262,11 @@ static int THIS actor_count(const u8* group) {
 static const u8* THIS owner_group(void* brain, u32 owner) {
     (void)brain;
     assert(owner == get(fixture.task + HOSTILE_OWNER));
+#ifdef MNM_WIZARD_FEATURES_TEST
+    return fixture.actors[0];
+#else
     return fixture.source;
+#endif
 }
 
 static int THIS cell_blocked(const u8* task, u32 owner, u32 cell) {
@@ -243,6 +285,10 @@ static u8 __attribute__((fastcall)) spell_wait(const u8* leaf, const u8* source,
 
 static int THIS travel(const u8* actor, u32 length) {
     observe(17, get(actor), length);
+#ifdef MNM_WIZARD_FEATURES_TEST
+    if (fixture.mode == 6)
+        return length + 900 + get(actor);
+#endif
     return length + 6 + get(actor);
 }
 
@@ -387,6 +433,38 @@ static void initialize(u32 n, u32 kind) {
         put(fixture.task + 0x14a, ((TaskSourceBegin)0x407920)(fixture.source));
         fixture.task[0x192] = 1;
     }
+#ifdef MNM_WIZARD_FEATURES_TEST
+    put(fixture.actors[0] + 0x93e, n & 32 ? 75 : 150);
+    put(fixture.actors[0] + 0x942, n & 16 ? 110 : 80);
+    put((void*)(0x6c48fc + kind * 12), 0x3f800000);
+    put((void*)(0x6c4904 + kind * 12), 0x3f000000);
+    const u32 capacity = n / 16 % 8 + HOSTILE_PREFIX_COUNT;
+    u8* vector = fixture.task + (kind == 8 ? KIND8_FEATURE_VECTOR : KIND9_FEATURE_VECTOR);
+    const u32 storage = (u32)allocate(capacity * 4);
+    fixture.initial_feature_storage = storage;
+    put(vector + 4, storage);
+    put(vector + 8, storage);
+    put(vector + 12, storage + capacity * 4);
+    if (kind == 8) {
+        put(fixture.task + KIND8_DEFAULT_CONTEXT, (u32)fixture.context);
+        put(fixture.context + 0x1d, 81);
+        memset(fixture.memories + TASK_SOURCE_FREE, 1, 8);
+        if (n & 32) {
+            const u32 x = 2 + 13 * (n / 64 % 3);
+            for (u32 i = 0; i < 3; ++i) {
+                u8* node = fixture.observation_nodes[i];
+                fixture.observation_links[i] = (u32)node;
+                /* The first two have equal distance at the matching cell. */
+                put(node + 0xd, i ? x - 1 : x + 1);
+                put(node + 0x11, 2);
+                put(node + 0x15, i == 2 ? 5 : 1);
+                put(node + 0x1d, (i + 2) * (i + 2));
+            }
+            put(fixture.memories + TASK_SOURCE_BEGIN, (u32)fixture.observation_links);
+            put(fixture.memories + TASK_SOURCE_END, (u32)(fixture.observation_links + 3));
+        }
+    }
+#endif
 #ifdef MNM_SOURCE_WINE
     put((void*)0x6f34e0, 0x6cbb78);
     put((void*)0x6cbb7c, n % 17 != 12 ? 2 : 1);
@@ -444,6 +522,10 @@ static void run(u32 n, u32 kind, struct Slice* trace) {
         t->status &= 0x38ff;
         assert(t->control == control && GetLastError() == 42);
         t->score = get(&value);
+#ifdef MNM_WIZARD_FEATURES_TEST
+        if (t->answer)
+            memcpy(t->feature_words, fixture.feature_words, sizeof(t->feature_words));
+#endif
         memcpy(t->cursor, (const void*)0x6def60, 16);
         memcpy(t->cursor + 4, (const void*)0x6b1258, 8);
         for (u32 j = 0; j < 8; ++j)
@@ -499,6 +581,12 @@ int main(void) {
     fs_setup();
 #endif
     u8 jumps[WIZARD_CANDIDATE_SITES][8];
+#ifdef MNM_WIZARD_FEATURES_TEST
+    u8 feature_jumps[WIZARD_FEATURE_SITES][8];
+    for (u32 i = 0; i < WIZARD_FEATURE_SITES; ++i)
+        assert(same(wizard_feature_sites[i].address, wizard_feature_sites[i].bytes,
+                    wizard_feature_sites[i].size));
+#endif
     for (u32 i = 0; i < WIZARD_CANDIDATE_SITES; ++i)
         assert(same(wizard_candidate_sites[i].address, wizard_candidate_sites[i].bytes,
                     wizard_candidate_sites[i].size));
@@ -517,6 +605,19 @@ int main(void) {
         assert(((site + 5 + get(jumps[i] + 1)) & ~0xfffffu) == ((u32)dll & ~0xfffffu));
 #endif
     }
+#ifdef MNM_WIZARD_FEATURES_TEST
+    for (u32 i = 0; i < WIZARD_FEATURE_SITES; ++i) {
+        const u32 site = wizard_feature_sites[i].address;
+#ifndef MNM_SOURCE_WINE
+        patch(site, wizard_feature_sites[i].entry);
+#endif
+        copy(feature_jumps[i], (const void*)site, wizard_feature_sites[i].size);
+        assert(feature_jumps[i][0] == 0xe9);
+#ifdef MNM_SOURCE_WINE
+        assert(((site + 5 + get(feature_jumps[i] + 1)) & ~0xfffffu) == ((u32)dll & ~0xfffffu));
+#endif
+    }
+#endif
     patch(0x597850, &allocate);
     patch(0x597870, &release);
     patch(0x5075f0, &maximum_health);
@@ -526,8 +627,10 @@ int main(void) {
     patch(0x40b420, &prefix);
     patch(0x415550, &region_feature);
     patch(0x4766b0, &infer);
+#ifndef MNM_WIZARD_FEATURES_TEST
     patch(0x414ff0, &score);
     patch(0x40edb0, &weight);
+#endif
     patch(0x4f38b0, &cell_region);
     patch(0x4f3840, &cell_point);
     patch(0x522690, &stationed);
@@ -539,24 +642,51 @@ int main(void) {
     patch(0x5227a0, &travel);
 
     u32 completed[2] = {0, 0};
+#ifdef MNM_WIZARD_FEATURES_TEST
+    u32 observations = 0, defaults = 0, grown = 0, long_lifetimes = 0, composed = 0;
+#endif
     for (u32 kind = 8; kind <= 9; ++kind) {
         for (u32 n = 0; n < EXAMPLES; ++n) {
             for (u32 i = 0; i < WIZARD_CANDIDATE_SITES; ++i)
                 patch_bytes(wizard_candidate_sites[i].address, wizard_candidate_sites[i].bytes,
                             wizard_candidate_sites[i].size);
+#ifdef MNM_WIZARD_FEATURES_TEST
+            const u32 feature = kind - 8;
+            const u32 feature_site = wizard_feature_sites[feature].address;
+            const u32 feature_size = wizard_feature_sites[feature].size;
+            patch_bytes(feature_site, wizard_feature_sites[feature].bytes, feature_size);
+#endif
             run(n, kind, original);
+#ifdef MNM_WIZARD_FEATURES_TEST
+            patch_bytes(feature_site, feature_jumps[feature], feature_size);
+            composed += !!(n & 16);
+            if (n & 16)
+#endif
             for (u32 i = 0; i < WIZARD_CANDIDATE_SITES; ++i)
                 patch_bytes(wizard_candidate_sites[i].address, jumps[i], wizard_candidate_sites[i].size);
             run(n, kind, native);
             compare(n, kind);
             completed[kind - 8] += fixture.inference;
+#ifdef MNM_WIZARD_FEATURES_TEST
+            observations += fixture.used_observation;
+            defaults += fixture.used_default;
+            grown += fixture.vector_growth;
+            long_lifetimes += fixture.long_lifetimes;
+#endif
         }
     }
     assert(completed[0] && completed[1]);
+#ifdef MNM_WIZARD_FEATURES_TEST
+    assert(observations && defaults && grown && long_lifetimes && composed == EXAMPLES);
+#endif
 #ifdef MNM_SOURCE_WINE
     assert(FreeLibrary(dll));
     HANDLE report = CreateFileA("compared.bin", 0x40000000, 1, 0, 2, 0, 0);
-    const u32 counts[] = {EXAMPLES, SLICES, completed[0], completed[1]};
+    const u32 counts[] = {EXAMPLES, SLICES, completed[0], completed[1],
+#ifdef MNM_WIZARD_FEATURES_TEST
+        observations, defaults, grown, long_lifetimes, composed,
+#endif
+    };
     u32 written;
     assert(report != (HANDLE)-1);
     assert(WriteFile(report, counts, sizeof(counts), &written, 0) && written == sizeof(counts));
@@ -567,8 +697,20 @@ int main(void) {
     printf("\"slices\":%u,", SLICES);
     printf("\"kind8_completed\":%u,", completed[0]);
     printf("\"kind9_completed\":%u", completed[1]);
+#ifdef MNM_WIZARD_FEATURES_TEST
+    printf(",\"observations\":%u", observations);
+    printf(",\"defaults\":%u", defaults);
+    printf(",\"grown\":%u", grown);
+    printf(",\"long_lifetimes\":%u", long_lifetimes);
+    printf(",\"composed\":%u", composed);
+    printf(",\"kind8_built\":%u", wizard_features_counts[0][WIZARD_FEATURE_BUILT]);
+    printf(",\"kind8_feature_forwarded\":%u", wizard_features_counts[0][WIZARD_FEATURE_FORWARDED]);
+    printf(",\"kind9_built\":%u", wizard_features_counts[1][WIZARD_FEATURE_BUILT]);
+    printf(",\"kind9_feature_forwarded\":%u", wizard_features_counts[1][WIZARD_FEATURE_FORWARDED]);
+#else
     for (u32 i = 0; i < WIZARD_COUNTS; ++i)
         assert(kind8_candidate_counts[i] && kind9_candidate_counts[i]);
+#endif
     printf(",\"kind8_targets\":%u", kind8_candidate_counts[WIZARD_TARGETS]);
     printf(",\"kind8_probes\":%u", kind8_candidate_counts[WIZARD_PROBES]);
     printf(",\"kind8_yields\":%u", kind8_candidate_counts[WIZARD_YIELDS]);

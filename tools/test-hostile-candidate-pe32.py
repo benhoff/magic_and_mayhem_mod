@@ -20,7 +20,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-maintenance')
 WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
 WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
+WIZARD_PROBE_RESULTS = tuple(
+    (f'MNM_KIND{kind}_CANDIDATE', f'kind{kind}-candidate.bin', f'MNMA0{kind}01'.encode(),
+     tuple(f'kind{kind}_{counter}' for counter in WIZARD_CANDIDATE_COUNTERS))
+    for kind in (8, 9)
+)
 WINE_FIXTURES = {
+    'wizard-candidate-features': (
+        'ai.wizard-candidate-features-pe32-fixture',
+        ('cases', 'slices', 'kind8_completed', 'kind9_completed', 'observations', 'defaults',
+         'grown', 'long_lifetimes', 'composed'),
+        WIZARD_PROBE_RESULTS + tuple(
+            (f'MNM_KIND{kind}_FEATURES', f'kind{kind}-features.bin', f'MNMWF{kind}01'.encode(),
+             (f'kind{kind}_built', f'kind{kind}_feature_forwarded'))
+            for kind in (8, 9)
+        ),
+    ),
     'wizard-spell-availability': (
         'ai.wizard-spell-availability-pe32-fixture',
         ('cases', 'composed', 'unknown', 'ready', 'finite', 'infinite', 'negative'),
@@ -65,9 +80,7 @@ WINE_FIXTURES = {
     'wizard-probed-candidates': (
         'ai.wizard-probed-candidates-pe32-fixture',
         ('cases', 'slices', 'kind8_completed', 'kind9_completed'),
-        tuple((f'MNM_KIND{kind}_CANDIDATE', f'kind{kind}-candidate.bin', f'MNMA0{kind}01'.encode(),
-               tuple(f'kind{kind}_{counter}' for counter in WIZARD_CANDIDATE_COUNTERS))
-              for kind in (8, 9)),
+        WIZARD_PROBE_RESULTS,
     ),
     'source-queue': (
         'ai.source-queue-pe32-fixture',
@@ -85,6 +98,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'wizard-candidate-features': (
+        'AI.live-wizard-candidate-features',
+        'Isolated i386 kind 8 and kind 9 feature tails with original iterator, vector and scoring services',
+    ),
     'wizard-spell-availability': (
         'AI.live-wizard-spell-availability',
         'Isolated i386 0x40a950 observation and wait reduction with original peer waits and optional native readiness',
@@ -280,8 +297,10 @@ def main():
                         help='Compare the general queue evaluator and its original queue cleanup')
     choice.add_argument('--wizard-spell-availability', action='store_true',
                         help='Compare peer spell knowledge and wait reduction with optional native readiness')
+    choice.add_argument('--wizard-candidate-features', action='store_true',
+                        help='Compare both wizard feature tails with optional native probe composition')
     args = parser.parse_args()
-    stage = next((name for name in ('wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')

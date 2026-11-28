@@ -15,6 +15,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_wizard_probed_candidates,
+                                 authorize_wizard_candidate_features,
                                  authorize_friendly_source_formation, authorize_friendly_source_proposals,
                                  authorize_general_queue_evaluator, authorize_wizard_spell_availability)
 
@@ -636,6 +637,30 @@ class WizardSpellAvailabilityLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_wizard_spell_availability(root, metadata, environment)
+
+
+class WizardCandidateFeaturesLaunch(unittest.TestCase):
+    def test_feature_controls_are_independent_of_each_other_and_probes(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        for kind in (8, 9):
+            option = f'MNM_KIND{kind}_FEATURES'
+            other = f'MNM_KIND{17 - kind}_FEATURES_ACTIVE'
+            with self.subTest(kind=kind), TemporaryDirectory() as directory:
+                root = Path(directory)
+                environment = {'MNM_RTS_CONTROLS_ACTIVE': 'selection', option: '1', option + '_OBSERVE': '1'}
+                authorize_wizard_candidate_features(root, metadata, environment)
+                self.assertNotIn(option + '_ACTIVE', environment)
+                environment['MNM_RTS_CONTROLS_ACTIVE'] = '1'
+                authorize_wizard_candidate_features(root, metadata, environment)
+                self.assertEqual(environment[option + '_ACTIVE'], '1')
+                self.assertNotIn(other, environment)
+                self.assertNotIn(f'MNM_KIND{kind}_CANDIDATE_ACTIVE', environment)
+                result = root / f'kind{kind}-features.bin'
+                self.assertEqual(environment[option + '_RESULT'],
+                                 'Z:' + result.as_posix().replace('/', chr(92)))
+                result.touch()
+                with self.assertRaises(ValueError):
+                    authorize_wizard_candidate_features(root, metadata, environment)
 
 
 if __name__ == '__main__':

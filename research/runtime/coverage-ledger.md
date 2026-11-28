@@ -35437,3 +35437,13 @@ same-owner readiness hook. The isolated and packaged Wine fixtures each
 matched 1,024 paired calls. Campaign behavior and performance remain
 unverified.
 [Implementation and validation](wizard-spell-availability-pe32.md)
+
+### Opt-in PE32 kind 8 and kind 9 candidate features
+
+The feature tails at `0x435124` and `0x4372e0` preserve context selection,
+lifetime, the shared feature request and ordered suffix. They rejoin the
+original inference and scoring paths. Isolated and packaged Wine fixtures
+each matched 15,360 candidate calls, including exact feature vectors and
+score bits, with the native probe hooks composed in half the starting cases.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](wizard-candidate-features-pe32.md)
