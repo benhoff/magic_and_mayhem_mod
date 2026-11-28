@@ -18,16 +18,20 @@ class CampaignAiLaunch(unittest.TestCase):
     result = 'MNM_CAMPAIGN_AI_RESULT'
 
     def test_default(self):
-        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1'}
-        authorize_campaign_ai(Path('/run/test'), self.metadata, environment, 'aarch64')
-        self.assertEqual(environment[self.active], '1')
-        self.assertNotIn(self.result, environment)
+        for controls_mode in ('1', 'selection'):
+            with self.subTest(controls_mode=controls_mode):
+                environment = {'MNM_RTS_CONTROLS_ACTIVE': controls_mode}
+                authorize_campaign_ai(Path('/run/test'), self.metadata, environment, 'aarch64')
+                self.assertEqual(environment[self.active], '1')
+                self.assertNotIn(self.result, environment)
 
     def test_ineligible_launches_clear_inherited_activation(self):
         cases = (
             ('aarch64', self.metadata, {'MNM_CAMPAIGN_AI_SSE2': '0'}),
             ('aarch64', self.metadata, {'MNM_NAV_PERFORMANCE_TRACE': 'configured'}),
             ('aarch64', self.metadata, {'MNM_RTS_CONTROLS_ACTIVE': '0'}),
+            ('aarch64', self.metadata, {'MNM_RTS_CONTROLS_ACTIVE': 'selection',
+                                        'MNM_CAMPAIGN_AI_SSE2': '0'}),
             ('aarch64', {'resident_world': True}, {}),
             ('aarch64', {'native_render': True}, {}),
             ('x86_64', self.metadata, {}),

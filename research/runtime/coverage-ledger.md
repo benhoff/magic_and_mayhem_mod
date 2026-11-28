@@ -35066,3 +35066,40 @@ The live artifacts keep the tested `32aa8bd30` source hashes. The combined
 checkout includes the separately qualified opt-in chosen-task installation
 and its changes to the input launcher and RTS bridge. The observed game
 routes and timing here apply to the captured revision.
+
+### Selection-mode cadence and guarded campaign inference
+
+The six-Move Crocodile replay joined 1,090 accepted
+updates with resident World queue samples. Updates above 52.63 ms used
+18.74 ms more elapsed time and
+16.74 ms more engine-thread CPU
+before the first animation call. On those updates the pacer spent
+15.34 ms less elapsed time.
+
+A separate 938-update trace split the early work using the existing
+51 ms cohort boundary. Primary AI task inference at `0x4766b0` accounted for
+10.67 ms of the
+11.15 ms excess early CPU. Both profiles used the
+same six picker-confirmed Moves, original ordinary search, full crowd
+yield and completed-Move hold with V4 combat active. The private observer
+variants and earlier source identities travel with the captures.
+[Matched timing partitions](ordinary-loop-profile-20261127-attribution.json).
+
+The ARM64 FEX native-rendered resident launch now admits the existing
+guarded SSE2 inference path with selection controls. Both unprofiled
+routing arms matched 1,000 startup rows and recorded zero disagreements.
+The original-route arm applied 180,161 fast rows and the native-route arm
+applied 191,243. The exact row fixture matched 2,048 i386 cases.
+
+On the current matched launch, original routing produced 19.528
+World updates/s and native routing produced 19.982. All six ground
+picks matched, 4 exact arrivals were sampled in both arms, and the
+native arm copied 3 routes with 0 deadline misses.
+The matched selection-only cadence gate passed. Native ordinary routing remains opt-in.
+Representative ground actors and maps and the final default launcher
+still require qualification.
+[Unprofiled route pair and runtime counters](ordinary-loop-profile-20261127-paired.json).
+
+All source fingerprints from the passing pair matched after merging the V4
+replay records. Fresh launcher and i386 arithmetic checks passed on that tree.
+[Combined source verification](ordinary-loop-profile-20261127-combined.json).

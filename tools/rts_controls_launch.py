@@ -267,7 +267,7 @@ def authorize_campaign_ai(root, metadata, environment, machine):
     environment.pop('MNM_CAMPAIGN_AI_RESULT', None)
     if (machine != 'aarch64' or not metadata.get('resident_world')
             or not metadata.get('native_render')
-            or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
+            or environment.get('MNM_RTS_CONTROLS_ACTIVE') not in ('1', 'selection')
             or environment.get('MNM_NAV_PERFORMANCE_TRACE')
             or environment.get('MNM_CAMPAIGN_AI_SSE2', '1') != '1'):
         return

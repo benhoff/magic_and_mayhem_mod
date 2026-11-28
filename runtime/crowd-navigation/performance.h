@@ -72,7 +72,7 @@ static void nav_perf_world_advanced(void){
 static char nav_energy_result_path[2048];
 static void nav_energy_start_live(void){
     char active[2];
-    if(selection_only||GetEnvironmentVariableA("MNM_CAMPAIGN_AI_ACTIVE",active,2)!=1||active[0]!='1')return;
+    if(GetEnvironmentVariableA("MNM_CAMPAIGN_AI_ACTIVE",active,2)!=1||active[0]!='1')return;
     u32 a,b,c,d;
     __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
     if(!(d&(1u<<26)))return;

@@ -323,3 +323,5 @@ with zero refusals or disagreements. Other campaign saves and executable
 builds remain outside this validation scope.
 [Normal launch](campaign-ai-normal-20261126.json)
 · [Adapter and staging checks](campaign-ai-production-controls-20261126.json).
+
+Selection controls also admit the same guarded inference path on the native-rendered resident ARM64 FEX launcher. The existing startup comparison must match before the fast path runs. The six-Move replay exercised the guard with both ordinary routing providers. [Selection-mode measurements](ordinary-loop-profile-20261127-paired.json).
