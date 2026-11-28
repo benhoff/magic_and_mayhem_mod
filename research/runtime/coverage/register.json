@@ -234,7 +234,7 @@
       "title": "Windowed automatic ordinary Move route delivery",
       "original": [],
       "confidence": "provisional",
-      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded.",
+      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded. The aarch64 selection-mode public launcher requests guarded automatic ordinary routes. The compact snapshot supports both observed map depths, and the terrain prefix uses an SSE2 maximum while preserving the serialized bytes.",
       "implementation": [
         "apps/live-movement-replay/ordinary_worker.cpp",
         "protocols/include/mnm/ordinary_route_v1.h",
@@ -367,7 +367,8 @@
         "WMOVE.ordinary-cadence-combined-faults-20261127",
         "WMOVE.ordinary-cadence-v4-faults-20261127",
         "WMOVE.selection-loop-attribution-20261127",
-        "WMOVE.selection-ai-cadence-pair-20261127"
+        "WMOVE.selection-ai-cadence-pair-20261127",
+        "WMOVE.ordinary-default-r4-20261128"
       ],
       "status": {
         "understanding": "scoped",
@@ -377,7 +378,7 @@
         "replacement": "none"
       },
       "remaining_gaps": [
-        "Qualify representative ground actors, supported maps, any additional included caller, and repeat the evidence against the exact default launcher.",
+        "Expand representative actor, map and caller coverage beyond the qualified Redcap slope and saved group-Move cases.",
         "Repeat the full-budget arrival across additional supported actors and maps."
       ]
     },
@@ -200563,7 +200564,8 @@
         "CROWD.hold-rollout-live-20261127",
         "CROWD.hold-rollout-crossing-20261127",
         "CROWD.busy-battle-detail-20261127",
-        "CROWD.busy-battle-attribution-20261127"
+        "CROWD.busy-battle-attribution-20261127",
+        "WMOVE.ordinary-default-r4-20261128"
       ],
       "id": "HOST.crowd-completed-move-hold",
       "implementation": [
@@ -205708,14 +205710,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d.json",
-    "sha256": "bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d"
+    "path": "research/runtime/coverage/evidence-dependencies-ebc1cd04ee1f77e662fed6502a2ace3b6ba04e7e51d0233fc6bae443aafbdf90.json",
+    "sha256": "ebc1cd04ee1f77e662fed6502a2ace3b6ba04e7e51d0233fc6bae443aafbdf90"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482.json",
-    "sha256": "39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482"
+    "path": "research/runtime/coverage/source-index-9b0eaa894a664c527f8d3d9398321519ab8df8641686af944fcc7d0dcd47dbc7.json",
+    "sha256": "9b0eaa894a664c527f8d3d9398321519ab8df8641686af944fcc7d0dcd47dbc7"
   },
   "dispatch_tables": [
     {
@@ -488880,6 +488882,32 @@
           "equals": 1452
         }
       ]
+    },
+    {
+      "id": "WMOVE.ordinary-default-r4-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-launch-default-qualified-r4-redcap-combined-20261128.json",
+      "sha256": "48a11d058d2c06914581f0b4b65623c7ca5d9b6911b3aa3ddb479da0d53aedbf",
+      "sources_pointer": "/sources",
+      "scope": "Original-input paired Redcap arrivals and World cadence in the movement-only 24-layer anchored Swamp, and saved 25-layer completed group-Move hold and replacement on aarch64 selection-mode defaults.",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/redcap/cadence_pass",
+          "equals": true
+        },
+        {
+          "pointer": "/redcap/copies",
+          "equals": 6
+        },
+        {
+          "pointer": "/completed_move_hold/acceptance",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -519850,6 +519878,22 @@
       "evidence": [
         "AICW.wine-cross-owner"
       ]
+    },
+    {
+      "id": "native-world.ordinary-default-r4",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-ordinary-automatic",
+        "HOST.crowd-completed-move-hold"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-default-r4-20261128"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/ordinary-route-snapshot-copy-test.c"
+      ],
+      "scope": "Guarded ordinary Move on the exact combined RTS bridge with matched stock/native picker-confirmed slope movement, and completed group-Move holds released by replacement input."
     }
   ],
   "schema": 1,

@@ -5,7 +5,8 @@
 #include "../protocols/include/mnm/route_world_window.h"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 
-enum { row_bytes=MNM_ROUTE_WINDOW_SIDE*12, row_count=MNM_ROUTE_WINDOW_SIDE*25, repeats=32 };
+enum { row_bytes=MNM_ROUTE_WINDOW_SIDE*12, repeats=32 };
+static unsigned row_count;
 static unsigned char capture[MNM_OR_SIZE];
 static unsigned char output_packet[MNM_OR_WORLD_CAP];
 static volatile unsigned checksum;
@@ -45,7 +46,7 @@ static void prior_copy(unsigned char* out,const unsigned char* source,unsigned b
 typedef void (*Copy)(unsigned char*,const unsigned char*,unsigned);
 
 static void packet_copy(Copy copy_packet, const unsigned char* source, unsigned bytes) {
-    const unsigned prefix=92+400+100;
+    const unsigned prefix=92+400+4*(row_count/MNM_ROUTE_WINDOW_SIDE);
     copy_packet(output_packet,source,prefix);
     for(unsigned row=0;row<row_count;++row){
         const unsigned offset=prefix+row*row_bytes;
@@ -92,14 +93,38 @@ static void check_extents(void) {
     }
 }
 
+static void check_terrain_count(void) {
+    const unsigned ids[]={1,4095,4096,32768,65535};
+    unsigned char* end=guard_page();
+    for(unsigned cells=0;cells<=11;++cells){
+        unsigned char* span=end-cells*12;
+        memset(span,255,cells*12);
+        for(unsigned i=0;i<cells;++i) span[i*12]=span[i*12+1]=0;
+        assert(mnm_ordinary_window_terrain_count(span,cells*12)==1);
+        for(unsigned i=0;i<cells;++i){
+            unsigned char* cell=span+i*12;
+            for(unsigned j=0;j<sizeof(ids)/sizeof(*ids);++j){
+                cell[0]=(unsigned char)ids[j];
+                cell[1]=(unsigned char)(ids[j]>>8);
+                assert(mnm_ordinary_window_terrain_count(span,cells*12)==ids[j]+1);
+            }
+            cell[0]=cell[1]=0;
+        }
+    }
+}
+
 int main(void) {
     assert(mnm_world_packet_sse2() && mnm_cont_crc32c_accelerated());
     check_extents();
+    check_terrain_count();
     const unsigned file_bytes=read_capture();
     const unsigned char* source=capture+MNM_OR_WORLD_OFFSET;
+    const unsigned layers=mnm_world_packet_word(source+20);
+    assert(layers==24||layers==25);
+    row_count=MNM_ROUTE_WINDOW_SIDE*layers;
     unsigned bytes=92;
     for(unsigned field=0;field<7;++field) bytes+=mnm_world_packet_word(source+64+field*4);
-    assert(bytes>=92+500+row_bytes*row_count && bytes<=file_bytes-MNM_OR_WORLD_OFFSET);
+    assert(bytes>=92+400+4*layers+row_bytes*row_count && bytes<=file_bytes-MNM_OR_WORLD_OFFSET);
     const unsigned expected=mnm_cont_crc32c_portable(source,bytes);
     assert(expected==mnm_world_packet_word(capture+4*OR_WORLD_HASH));
     printf("packet bytes %u\n",bytes);

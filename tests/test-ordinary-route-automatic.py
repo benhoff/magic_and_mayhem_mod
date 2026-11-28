@@ -4,6 +4,7 @@ import argparse
 import mmap
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -43,28 +44,31 @@ def capture(report):
     return result
 
 
-def compact(slices):
+def compact(slices, layers=25):
     windowed = []
     for header, route, world, _ in slices:
         directory = struct.unpack_from('<7I', world, 64)
-        cells_at = 92 + sum(directory[:2])
+        layers_at = 92 + directory[0]
+        cells_at = layers_at + directory[1]
         object_at = cells_at + sum(directory[2:4])
+        assert layers * 4 <= directory[1]
         x, y = struct.unpack_from('<2I', world, object_at+8)
         cells = bytearray()
-        for z in range(25):
+        for z in range(layers):
             for local_y in range(-20, 21):
                 for local_x in range(-20, 21):
                     index = z*10000 + ((y+local_y)%100)*100 + (x+local_x)%100
                     at = cells_at + index*12
                     cells.extend(world[at:at+12])
-        result = bytearray(world[:cells_at]) + cells + world[cells_at+directory[2]:]
+        result = bytearray(world[:layers_at + layers*4]) + cells + world[cells_at+directory[2]:]
         result[:8] = b'MNMWLD02'
-        struct.pack_into('<I', result, 72, len(cells))
+        struct.pack_into('<I', result, 20, layers)
+        struct.pack_into('<2I', result, 68, layers*4, len(cells))
         windowed.append((header, route, result, crc32c(result)))
     return windowed
 
 
-def worker_cases(worker, slices):
+def worker_cases(worker, slices, *, refused=None):
     with tempfile.NamedTemporaryFile() as stream:
         stream.write(launch.header(launch.AUTOMATIC_SLOT, 0, 3))
         stream.truncate(launch.SIZE)
@@ -74,8 +78,9 @@ def worker_cases(worker, slices):
             try:
                 fixture.wait(channel, 4, 1, child)
 
-                def request(ticket, index, init, prior, tick, *, actor=5, epoch=2, crc_flip=0):
-                    old, route, world, checksum = slices[index]
+                def request(ticket, index, init, prior, tick, *, actor=5, epoch=2,
+                            crc_flip=0, fixtures=slices):
+                    old, route, world, checksum = fixtures[index]
                     channel[652:652 + len(world)] = world
                     struct.pack_into('<8I', channel, 28, len(world),
                                      epoch, *old[9:12], tick, old[13], checksum ^ crc_flip)
@@ -100,6 +105,8 @@ def worker_cases(worker, slices):
                 assert request(8, 0, 1, 0, 7, crc_flip=1) == 0
                 assert request(9, 0, 1, 0, 8) == 2
                 assert request(10, 1, 0, 9, 9) == 1
+                if refused is not None:
+                    assert request(11, 0, 1, 0, 10, fixtures=refused) == 0
                 assert launch.HEADER.unpack_from(channel)[29] > 0
             finally:
                 launch.stop(child)
@@ -122,6 +129,44 @@ def policy_cases():
         assert launch.CHANNEL not in env
 
 
+def public_shell_cases():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        launcher = root/'tools/run-qt-shell.sh'
+        launcher.parent.mkdir()
+        source = Path(__file__).resolve().parents[1]/'tools/run-qt-shell.sh'
+        shutil.copy2(source, launcher)
+        build = root/'working/build/qt-shell'
+        build.mkdir(parents=True)
+        (build/'build.ninja').touch()
+        (build/'CMakeCache.txt').write_text(
+            f'CMAKE_HOME_DIRECTORY:INTERNAL={root}/apps/qt-shell\n'
+            'CMAKE_BUILD_TYPE:STRING=Release\nBUILD_TESTING:BOOL=OFF\n')
+        bin_dir = root/'bin'
+        bin_dir.mkdir()
+        commands = {
+            bin_dir/'cmake': '#!/bin/sh\nexit 0\n',
+            bin_dir/'uname': '#!/bin/sh\nprintf "%s\\n" "$ORDINARY_TEST_MACHINE"\n',
+            build/'mnm-qt-shell': '#!/bin/sh\nprintf "%s\\n" "${MNM_ORDINARY_ROUTE_PUBLIC_DEFAULT-unset}"\n',
+        }
+        for path, script in commands.items():
+            path.write_text(script)
+            path.chmod(0o700)
+        env = dict(PATH=f'{bin_dir}{os.pathsep}{os.defpath}', MNM_QT_BUILD_TYPE='Release',
+                   ORDINARY_TEST_MACHINE='aarch64')
+        cases = (
+            ({}, '1'),
+            ({'MNM_RTS_CONTROLS': '1'}, 'unset'),
+            ({'MNM_RTS_CONTROLS': '0'}, 'unset'),
+            ({'ORDINARY_TEST_MACHINE': 'x86_64'}, 'unset'),
+            ({'MNM_ENGINE_CADENCE_TRACE': '1'}, 'unset'),
+            ({'MNM_SCENE_PRODUCTION_PROBE': '0'}, 'unset'),
+        )
+        for overrides, expected in cases:
+            result = subprocess.check_output([str(launcher)], env=env | overrides, text=True).strip()
+            assert result == expected, (overrides, result)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('worker', type=Path)
@@ -132,5 +177,7 @@ if __name__ == '__main__':
     slices = capture(args.stock_report)
     worker_cases(binary, slices)
     worker_cases(binary, compact(slices))
+    worker_cases(binary, compact(slices, 24), refused=compact(slices, 23))
     policy_cases()
+    public_shell_cases()
     print('Automatic ordinary route worker and launch controls passed')

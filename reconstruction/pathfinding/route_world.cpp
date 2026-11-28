@@ -89,7 +89,7 @@ void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorl
     if(compact){
         const auto d=s->dimensions;
         constexpr int side=MNM_ROUTE_WINDOW_SIDE,radius=MNM_ROUTE_WINDOW_RADIUS;
-        require(d.x==100 && d.y==100 && d.z==25 && s->plane_stride==10000 &&
+        require(d.x==100 && d.y==100 && mnm_route_window_supported_depth(d.z) && s->plane_stride==10000 &&
             s->cells.size()==std::size_t(side*side)*d.z,"invalid route cell window");
         for (int y=0;y<d.y;++y) require(s->rows[y]==y*d.x,"invalid window row offsets");
         for (int z=0;z<d.z;++z) require(s->layers[z]==z*s->plane_stride,"invalid window layer offsets");

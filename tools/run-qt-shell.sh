@@ -54,6 +54,12 @@ fi
 export MNM_CROWD_HOLD_MOVE=${MNM_CROWD_HOLD_MOVE-$hold_default}
 # Resolve the public combat default against the staged gameplay profile.
 export MNM_COMBAT_APPROACH_PUBLIC_DEFAULT=1
+# Ordinary campaign play can use the guarded Move planner in selection mode.
+# The engine cadence and scene production probes measure isolated paths.
+if [[ $MNM_RTS_CONTROLS == selection && $(uname -m) == aarch64 &&
+      ! ${MNM_ENGINE_CADENCE_TRACE+x} && ! ${MNM_SCENE_PRODUCTION_PROBE+x} ]]; then
+    export MNM_ORDINARY_ROUTE_PUBLIC_DEFAULT=1
+fi
 # Public native sessions use the guarded glyph adapter unless explicitly disabled.
 # Standalone observation/comparison launchers keep their own mode selection.
 export MNM_GLYPH_BACKEND=${MNM_GLYPH_BACKEND-takeover}

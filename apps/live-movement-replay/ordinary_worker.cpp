@@ -76,14 +76,18 @@ void plan(Word* channel, Word request, Pending& pending) {
     Word world_actor;
     std::memcpy(&world_actor, &world->object, sizeof(world_actor));
     if (automatic && world_actor != actor) return;
+    const auto layers = world->dimensions.z;
     if (world->budget != static_cast<int>(budget) || world->unknown_argument != 1 ||
-        world->dimensions.x != 100 || world->dimensions.y != 100 || world->dimensions.z != 25) return;
+        world->dimensions.x != 100 || world->dimensions.y != 100 ||
+        (automatic ? !mnm_route_window_supported_depth(layers)
+                   : layers != MNM_ROUTE_WINDOW_MAX_LAYERS)) return;
+    const auto cell_count = static_cast<Word>(layers) * 10000;
     if (automatic) {
         if (world->plane_stride != 10000 ||
-            (!world->window.side && world->cells.size() != 250000)) return;
+            (!world->window.side && world->cells.size() != cell_count)) return;
         for (int y = 0; y < 100; ++y)
             if (world->rows[y] != y * 100) return;
-        for (int z = 0; z < 25; ++z)
+        for (int z = 0; z < layers; ++z)
             if (world->layers[z] != z * 10000) return;
     }
 
@@ -118,7 +122,7 @@ void plan(Word* channel, Word request, Pending& pending) {
         if (state.best_node < world->cell_base || (state.best_node - world->cell_base) % 12)
             return;
         const auto ordinal = (state.best_node - world->cell_base) / 12;
-        if (ordinal >= 250000) return;
+        if (ordinal >= cell_count) return;
         channel[OR_BEST_CELL] = ordinal;
     } else if (resumed) {
         const auto cells = r::snapshot_neighbors(world);
@@ -167,7 +171,7 @@ int main(int argc, char** argv) try {
         for (auto& slot : pending.storage) {
             slot = std::make_shared<r::RouteWorldSnapshot>();
             // Allocate and touch the normal World storage before starting the game.
-            slot->cells.resize(MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*25);
+            slot->cells.resize(MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_MAX_LAYERS);
             slot->terrain.resize(4096);
         }
     }

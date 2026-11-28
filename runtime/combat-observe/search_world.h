@@ -3,7 +3,7 @@
 #define MNM_COMBAT_SEARCH_WORLD_H
 #include "../../protocols/include/mnm/route_world_window.h"
 #define MNM_SEARCH_WORLD_LIMIT (32u*1024u*1024u)
-typedef int (*MnmSearchWindowCapture)(unsigned address,unsigned char* output,const unsigned* start);
+typedef unsigned (*MnmSearchWindowCapture)(unsigned address,unsigned char* output,const unsigned* start,unsigned layers);
 static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned object,
                                        unsigned char* out){
     if(!read(context,object,out,0xd07))return 0;
@@ -22,7 +22,8 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
        !mnm_combat_word(read,context,0x65660c,&terrain)||!terrain||
        !mnm_combat_word(read,context,0x6c007d,&scalar)||
        !mnm_combat_word(read,context,0x5e15f0,&slope))return 0;
-    if(capture_window&&(g[4]!=100||g[5]!=100||g[6]!=25||!start||start[0]>=100||start[1]>=100))return 0;
+    if(capture_window&&(g[4]!=100||g[5]!=100||!mnm_route_window_supported_depth(g[6])||
+       !start||start[0]>=100||start[1]>=100||start[2]>=g[6]))return 0;
     const unsigned area=capture_window?MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE:plane;
     const unsigned rows=g[5]*4,layers=g[6]*4,cells=area*g[6]*12;
     unsigned at=92;if(cells>24u*1024u*1024u||at+rows+layers+cells+8192>cap)return 0;
@@ -30,10 +31,18 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
     for(unsigned i=0;i<g[5];++i)if(mnm_combat_get(out+at+i*4)!=i*g[4])return 0;at+=rows;
     if(!read(context,0x6cb8c2,out+at,layers))return 0;
     for(unsigned i=0;i<g[6];++i)if(mnm_combat_get(out+at+i*4)!=i*plane)return 0;at+=layers;
+    unsigned count=1;
     if(capture_window){
-        if(!capture_window(g[2],out+at,start))return 0;
-    }else if(!read(context,g[2],out+at,cells))return 0;
-    unsigned count=1;for(unsigned i=0;i<cells;i+=12){unsigned id=out[at+i]|((unsigned)out[at+i+1]<<8);if(id>=count)count=id+1;}at+=cells;
+        count=capture_window(g[2],out+at,start,g[6]);
+        if(!count)return 0;
+    }else{
+        if(!read(context,g[2],out+at,cells))return 0;
+        for(unsigned i=0;i<cells;i+=12){
+            const unsigned id=out[at+i]|((unsigned)out[at+i+1]<<8);
+            if(id>=count)count=id+1;
+        }
+    }
+    at+=cells;
     if(count>4096||at+count*0x164+0xd07+0x198+0x5c9>cap)return 0;
     if(!read(context,terrain,out+at,count*0x164))return 0;at+=count*0x164;
     const unsigned profile=mnm_search_world_actor(read,context,object,out+at);

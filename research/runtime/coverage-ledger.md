@@ -35738,3 +35738,21 @@ entry. The isolated and packaged Wine fixtures compare 1,232 cross-owner waits
 and 1,024 composed availability queries. Campaign behavior and performance
 remain unverified.
 [Implementation and validation](wizard-spell-availability-pe32.md)
+
+### Ordinary Move qualification on 0bb9734e3 (2026-11-28)
+
+The movement-only 24-layer Swamp fixture reused the retained terrain and
+player army relationship inputs. Stock and native reached the same
+6 picker-confirmed slope destinations.
+Native copied 6 routes with 0 deadline misses.
+
+Stock averaged 19.970 World updates/s and native averaged
+19.956. Host CPU pressure was 2.69% and 7.16%.
+The observed actor counts were [18, 18] and
+[18, 18] at the sampling boundaries. The pair passed
+the cadence gate, which requires at least 19 World updates/s in each arm.
+
+The saved 25-layer coexistence test recorded both completed holds and their release on a replacement Move. Both tests used the
+combined PE32 and host builds. The automatic-route worker and launcher
+controls passed. Original media matched the verified manifests.
+[Source-bound gameplay and fixture evidence](ordinary-launch-default-qualified-r4-redcap-combined-20261128.json).

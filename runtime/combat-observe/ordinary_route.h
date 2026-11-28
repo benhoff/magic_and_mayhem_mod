@@ -15,7 +15,7 @@ enum { ORDINARY_CONTEXT=0x6c4bd0, ORDINARY_SHARED=0x6df188,
        ORDINARY_INITIALIZE=ORDINARY_CONTEXT+0x20c, ORDINARY_HEURISTIC=ORDINARY_CONTEXT+0x211,
        ORDINARY_BEST=ORDINARY_CONTEXT+0x215, ORDINARY_PRIORITY=ORDINARY_CONTEXT+0x265 };
 typedef struct {
-    unsigned ticket,object,epoch,generation,order,submission,cells,terrain,tick,owner;
+    unsigned ticket,object,epoch,generation,order,submission,cells,terrain,tick,owner,layers;
     unsigned args[7],start[3],shared,request,budget,remaining,reason,hash;
     unsigned predecessor,best,heuristic,priority,slot,late_retry;
     unsigned route[MNM_OR_ROUTE_BYTES/4];
@@ -55,13 +55,15 @@ static int ordinary_route_read(void* context,u32 address,void* output,u32 bytes)
     mnm_ordinary_snapshot_copy(output,(void*)address,bytes);
     return 1;
 }
-static int ordinary_window_cells(unsigned address,u8* output,const unsigned* start,int compare){
+static int ordinary_window_cells(unsigned address,u8* output,const unsigned* start,unsigned layers,int compare){
     const unsigned side=MNM_ROUTE_WINDOW_SIDE,radius=MNM_ROUTE_WINDOW_RADIUS;
     const unsigned left=(start[0]+100-radius)%100,top=(start[1]+100-radius)%100;
     const unsigned first=side<100-left?side:100-left;
     const unsigned tail=side-first;
-    if(!address||!readable((void*)address,250000*12))return 0;
-    for(unsigned z=0;z<25;++z)for(unsigned y=0;y<side;++y){
+    if(!mnm_route_window_supported_depth(layers))return 0;
+    const unsigned bytes=layers*10000*12;
+    if(!address||address+bytes<address||!readable((void*)address,bytes))return 0;
+    for(unsigned z=0;z<layers;++z)for(unsigned y=0;y<side;++y){
         const unsigned row=(top+y)%100;
         const u8* source=(void*)(address+12*(z*10000+row*100));
         if(compare){
@@ -75,14 +77,15 @@ static int ordinary_window_cells(unsigned address,u8* output,const unsigned* sta
     }
     return 1;
 }
-static int ordinary_capture_cells(unsigned address,u8* output,const unsigned* start){
-    return ordinary_window_cells(address,output,start,0);
+static unsigned ordinary_capture_cells(unsigned address,u8* output,const unsigned* start,unsigned layers){
+    if(!ordinary_window_cells(address,output,start,layers,0))return 0;
+    return mnm_ordinary_window_terrain_count(output,MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*layers*12);
 }
 static int ordinary_snapshot_unchanged(const OrdinaryRoute* route,const u8* packet,unsigned bytes){
     unsigned world[8];
     if(bytes<92||!mnm_combat_globals(combat_trace_read,0,world)||
        world[2]!=route->cells||world[4]!=get(packet+12)||world[5]!=get(packet+16)||
-       world[6]!=get(packet+20)||get((void*)0x6c54a0)!=get(packet+24)||
+       world[6]!=route->layers||world[6]!=get(packet+20)||get((void*)0x6c54a0)!=get(packet+24)||
        get((void*)0x6c5c80)!=get(packet+28)||get((void*)0x6c007d)!=get(packet+52)||
        get((void*)0x5e15f0)!=get(packet+56))return 0;
     if(!readable((void*)route->object,0xd07))return 0;
@@ -95,8 +98,8 @@ static int ordinary_snapshot_unchanged(const OrdinaryRoute* route,const u8* pack
         const unsigned length=get(packet+64+i*4);
         if(length<4||length>bytes-offset)return 0;
         if(i==2){
-            if(length!=MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*25*12||
-               !ordinary_window_cells(addresses[i],(u8*)packet+offset,route->start,1))return 0;
+            if(length!=MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*route->layers*12||
+               !ordinary_window_cells(addresses[i],(u8*)packet+offset,route->start,route->layers,1))return 0;
         }else if(!readable((void*)addresses[i],length)||
                  !mnm_world_packet_equal_sse2((void*)addresses[i],packet+offset,length))return 0;
         offset+=length;
@@ -131,7 +134,7 @@ static int ordinary_current(const OrdinaryRoute* route){
            route->submission==actor->accepted_submission&&
            route->object==combat_live_identity.pool+route->slot*0xe4b&&
            route->cells==get((void*)0x6c54dc)&&route->terrain==get((void*)0x65660c)&&
-           route->owner==get((void*)0x644520);
+           route->owner==get((void*)0x644520)&&route->layers==get((void*)0x6c549c);
 }
 
 /* The legacy receiver remains live after a real budget stop. Only its
@@ -158,7 +161,7 @@ static int ordinary_exhausted(const OrdinaryRoute* route){
  * next tick. The current tick and every late terminal reply stay original. */
 static int ordinary_late_reply_matches(const OrdinaryRoute* route,const unsigned* reply){
     return reply[OR_RESULT]==OR_PENDING&&!reply[OR_REMAINING]&&
-           reply[OR_BEST_CELL]<250000&&route->cells+12*reply[OR_BEST_CELL]==route->best&&
+           reply[OR_BEST_CELL]<route->layers*10000&&route->cells+12*reply[OR_BEST_CELL]==route->best&&
            reply[OR_HEURISTIC]==route->heuristic&&reply[OR_PRIORITY]==route->priority&&
            reply[OR_ROUTE_HASH]==route->hash&&
            equal(reply+MNM_OR_WORDS,route->route,MNM_OR_ROUTE_BYTES);
@@ -265,18 +268,20 @@ static int ordinary_route_search(const unsigned* regs){
              combat_live_identity.tick<=cache->tick||!equal(entry+1,cache->args+1,20)||
              !ordinary_cache_matches(cache))return 0;
     const unsigned shared=get((void*)ORDINARY_SHARED),request=get((void*)ORDINARY_REQUEST);
+    const unsigned layers=get((void*)0x6c549c);
     unsigned budget,shape[64],owner=get((void*)0x644520),d03;
     if(owner>=8||(!init&&request!=cache->request-cache->budget)||
        !mnm_combat_word(combat_trace_read,0,entry[6],&budget)||!budget||budget>MNM_OR_MAX_BUDGET||
        (int)shared<=0||(int)request<=0||budget!=(shared<request?shared:request)||
        mnm_combat_actor(combat_trace_read,0,combat_live_identity.pool,slot,shape)!=1||
        (shape[1]!=17&&(!automatic||shape[1]!=10))||shape[2]!=owner||(int)shape[4]<=0||
-       shape[6]!=2||shape[7]<1||shape[7]>5||
+       (shape[6]!=2&&!(automatic&&shape[1]==10&&shape[6]==1))||shape[7]<1||shape[7]>5||
        shape[50]||shape[52]>3||shape[53]||shape[54]||shape[55]||equal(entry+3,shape+8,12)||
        !mnm_combat_word(combat_trace_read,0,entry[1]+0xd03,&d03)||d03||
        !ordinary_writable(ORDINARY_CONTEXT,0x269)||!ordinary_writable(entry[6],4)||
-       get((void*)0x6c5494)!=100||get((void*)0x6c5498)!=100||get((void*)0x6c549c)!=25||
-       entry[3]>=100||entry[4]>=100||entry[5]>=25||(!init&&!equal(shape+8,cache->start,12)))return 0;
+       get((void*)0x6c5494)!=100||get((void*)0x6c5498)!=100||
+       (automatic?!mnm_route_window_supported_depth(layers):layers!=MNM_ROUTE_WINDOW_MAX_LAYERS)||
+       entry[3]>=100||entry[4]>=100||entry[5]>=layers||(!init&&!equal(shape+8,cache->start,12)))return 0;
     if(automatic&&!ordinary_in_range(shape+8,entry+3))return 0;
 
     unsigned* q=ordinary_channel;
@@ -295,7 +300,7 @@ static int ordinary_route_search(const unsigned* regs){
         ordinary_tick=combat_live_identity.tick;
         ordinary_actor_attempted[slot]=actor->order;
     }
-    if(!bytes)return 0;
+    if(!bytes||get(payload+20)!=layers)return 0;
     q[OR_WORLD_HASH]=automatic?mnm_cont_crc32c(payload,bytes):combat_live_hash(payload,bytes);
     const unsigned captured=automatic?ordinary_clock():0;
     if(automatic){
@@ -308,7 +313,7 @@ static int ordinary_route_search(const unsigned* regs){
     r->ticket=previous+1;r->object=entry[1];r->epoch=combat_live_identity.epoch;
     r->generation=actor->generation;r->order=actor->order;r->submission=actor->accepted_submission;
     r->cells=get((void*)0x6c54dc);r->terrain=get((void*)0x65660c);r->tick=combat_live_identity.tick;
-    r->owner=owner;r->shared=shared;r->request=request;r->budget=budget;
+    r->owner=owner;r->layers=layers;r->shared=shared;r->request=request;r->budget=budget;
     r->remaining=r->reason=r->hash=r->route[4]=r->late_retry=0;
     r->predecessor=init?0:predecessor;r->slot=slot;
     copy(r->args,entry,sizeof(entry));
@@ -345,7 +350,7 @@ static int ordinary_route_search(const unsigned* regs){
     const unsigned remaining=q[OR_REMAINING],priority=q[OR_PRIORITY],hash=q[OR_ROUTE_HASH];
     const int pending=resumed_mode&&q[OR_RESULT]==OR_PENDING;
     if(pending){
-        if(remaining||shared!=budget||request<=budget||q[OR_BEST_CELL]>=250000)return 0;
+        if(remaining||shared!=budget||request<=budget||q[OR_BEST_CELL]>=layers*10000)return 0;
     }else if(q[OR_RESULT]!=OR_COMPLETE||!remaining||remaining>=budget)return 0;
     const unsigned goal=entry[3]+100*entry[4]+10000*entry[5];
     if(resumed_mode&&!pending&&(q[OR_BEST_CELL]!=goal||q[OR_HEURISTIC]))return 0;
@@ -356,7 +361,7 @@ static int ordinary_route_search(const unsigned* regs){
        combat_live_hash(r->route,MNM_OR_ROUTE_BYTES)!=hash)return 0;
     for(unsigned i=0;i<count;++i){
         const unsigned* step=r->route+5+7*i;
-        if(step[0]>=100||step[1]>=100||step[2]>=25||step[3]>7||step[5]>1||step[6]>4)return 0;
+        if(step[0]>=100||step[1]>=100||step[2]>=layers||step[3]>7||step[5]>1||step[6]>4)return 0;
     }
     r->reason=OR_STALE;
     unsigned arguments[7];
