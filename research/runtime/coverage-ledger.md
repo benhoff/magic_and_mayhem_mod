@@ -35706,3 +35706,14 @@ Isolated and packaged Wine fixtures each compare 13,824 paired scoring calls
 and 27,648 paired weighting calls. A separate kind 6 completion control
 matches 4,096 cases. Campaign behavior and performance remain unverified.
 [Implementation and validation](candidate-scoring-pe32.md)
+
+### PE32 classification in the regional producers
+
+The resident threat and friendly support loops now classify hostile spells
+(`0x41f6a0`), allied spells (`0x4202e0`) and base hazards (`0x420e20`)
+in PE32. The existing launch switch and publication order apply. The
+classifier comparison covers all spell selector values, range geometry,
+ordered hazard lists, amount arithmetic, saturation and original fallback.
+The packaged Wine fixture rejects stock classifier calls during
+admitted resident producer slices. Campaign performance remains unverified.
+[Implementation and validation](regional-threat-support-pe32.md)

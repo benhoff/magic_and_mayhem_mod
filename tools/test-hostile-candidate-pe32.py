@@ -32,9 +32,10 @@ WINE_FIXTURES = {
           ('score_calls', 'weight_calls')),),
     ),
     'regional-threat-support': (
-        'ai.regional-threat-support-pe32-fixture',
+        'ai.regional-classification-pe32-fixture',
         ('slices', 'threat_pending', 'support_pending', 'base_cells', 'danger_cells',
-         'deduction_cells', 'commander_threat', 'commander_support'),
+         'deduction_cells', 'commander_threat', 'commander_support', 'spell_pairs',
+         'hazard_pairs', 'fallback_pairs'),
         (('MNM_REGIONAL_THREAT_SUPPORT', 'regional-threat-support.bin', b'MNMRTS01',
           ('memory_records', 'friendly_actors', 'danger_rows', 'support_rows',
            'base_rows', 'region_yields', 'forwarded')),),
@@ -135,8 +136,8 @@ STAGES = {
         'Paired original score and owner weighting with real commander lookup and packed task inputs',
     ),
     'regional-threat-support': (
-        'AI.live-regional-threat-support',
-        'Paired original regional producer slices with real engine effects, region topology and publication',
+        ('AI.live-regional-threat-support', 'AI.live-regional-classification'),
+        'Paired original spell and hazard classifiers and regional producers with pinned engine topology and publication',
     ),
     'wizard-task-execution': (
         'AI.live-wizard-task-execution',
@@ -389,7 +390,7 @@ def main():
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=180)
         (output / (label + '.log')).write_text(result.stdout + result.stderr)
         if result.returncode:
-            raise ValueError(label + ' failed: ' + (result.stdout + result.stderr)[-2000:])
+            raise ValueError(f'{label} exited {result.returncode}: ' + (result.stdout + result.stderr)[-2000:])
         return result.stdout
 
     original_root = args.original_root.resolve()
@@ -408,7 +409,11 @@ def main():
         if stage == 'regional-threat-support':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, 6).hex()
-                for address in (0x41a060, 0x41d270, 0x41a0ea, 0x41d2be)
+                for address in (0x41a060, 0x41d270, 0x41a0ea, 0x41d2be, 0x41f6a0, 0x4202e0, 0x420e20)
+            }
+            report['original_effect_dispatch'] = {
+                'handlers': image.read(0x41f948, 20).hex(),
+                'selectors': image.read(0x41f95c, 28).hex(),
             }
         if stage == 'wizard-task-execution':
             report['original_entry_anchors'] = {

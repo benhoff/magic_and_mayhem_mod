@@ -63,6 +63,9 @@ static void copy(void* out, const void* in, u32 n) { memcpy(out, in, n); }
 #include "../runtime/rts-controls/hostile_candidate_hook.h"
 #include "../runtime/rts-controls/hostile_preparation.h"
 #include "../runtime/rts-controls/hostile_target_probes.h"
+#include "../runtime/rts-controls/hostile_memory_grouping.h"
+enum { MEMORY_MARKED = 0x14, MEMORY_OWNERS = 8 };
+#include "../runtime/rts-controls/task_target_refresh.h"
 #include "../runtime/rts-controls/spell_readiness.h"
 #include "../runtime/rts-controls/source_queue.h"
 #include "../runtime/rts-controls/regional_threat_support.h"
@@ -188,6 +191,16 @@ static void include_effect(u32 list, u32 index, u32 kind, u32 owner) {
         put((void*)(0x6b13c9+721*kind), 10);
 }
 
+static void reset_effect_lists(void) {
+    const u32 list_globals[] = {0x6898e4, 0x689908, 0x6898fc, 0x6898f0};
+    for (u32 list = 0; list < 4; ++list) {
+        u8* head = fixture.effect_headers[list];
+        put(head, (u32)head);
+        put(head+4, (u32)head);
+        put((void*)list_globals[list], (u32)head);
+    }
+}
+
 static void initialize(u32 scenario) {
     memset(&fixture, 0, sizeof(fixture));
     fixture.count = scenario % 3 == 0 ? 16 : scenario % 3 == 1 ? 43 : MAX_REGIONS;
@@ -296,13 +309,7 @@ static void initialize(u32 scenario) {
         }
         memory_setup(owner, scenario%4==3 ? 0 : MEMORY_NODES, 2, 2+scenario);
     }
-    const u32 list_globals[] = {0x6898e4, 0x689908, 0x6898fc, 0x6898f0};
-    for (u32 list = 0; list < 4; ++list) {
-        u8* head = fixture.effect_headers[list];
-        put(head, (u32)head);
-        put(head+4, (u32)head);
-        put((void*)list_globals[list], (u32)head);
-    }
+    reset_effect_lists();
     if (scenario%4 != 3) {
         const u32 kinds[] = {0x41, 0x45, 0x46, 0x5b, 0x5c};
         for (u32 i = 0; i < 5; ++i)
@@ -318,6 +325,122 @@ static void initialize(u32 scenario) {
     put(fixture.animation+28, 8);
     put((void*)0x6b7387, 110);
     put((void*)0x6c0b9d, 170);
+}
+
+/* The addresses are used by the original producer and by the fallback path. */
+static const u32 classifier_entries[] = {
+    REGIONAL_HOSTILE_FILTER, REGIONAL_FRIENDLY_FILTER, REGIONAL_BASE_FILTER,
+};
+
+static void compare_classification(enum RegionalClassification mode, u32 index, u32 owner) {
+    u8 before[2][REGION_BYTES], expected[2][REGION_BYTES];
+    copy(before, fixture.regions, sizeof(before));
+    if (mode == REGIONAL_BASE_HAZARDS)
+        ((void (THIS *)(void*, u32))classifier_entries[mode])(fixture.brain, index);
+    else
+        ((void (THIS *)(void*, u32, u32))classifier_entries[mode])(fixture.brain, index, owner);
+    copy(expected, fixture.regions, sizeof(expected));
+    copy(fixture.regions, before, sizeof(before));
+    regional_classify(fixture.brain, index, owner, mode);
+    assert(!memcmp(fixture.regions, expected, sizeof(expected)));
+    copy(fixture.regions, before, sizeof(before));
+}
+
+static void direct_classification_cases(u32* spell_pairs, u32* hazard_pairs, u32* fallback_pairs) {
+    static const struct { int x, y, z; u32 radius; } positions[] = {
+        {0, 0, 0, 0}, {30, 0, 0, 1}, {-1, 31, 0, 1}, {0, 0, 1, 0},
+        {0, 0, 2, 0}, {0, 0, 0, 46341}, {0, 0, 0, 65536},
+        {86, -64, -8, 5}, {15, 16, 0, 22}, {0, 0, 1 << 20, 0},
+    };
+    const u32 size = sizeof(positions) / sizeof(*positions);
+    initialize(2);
+    u8* region = fixture.regions[0];
+    put(region + 4, -31);
+    put(region + 8, 64);
+    put(region + 12, 0);
+    put((void*)0x6c5494, 31);
+    for (u32 kind = 0x3f; kind <= 0x5e; ++kind) {
+        for (u32 owner = 0; owner < REGIONAL_OWNERS; ++owner) {
+            reset_effect_lists();
+            include_effect(0, 0, kind, (owner + 1) % REGIONAL_OWNERS);
+            u8* row = (u8*)regional_owner(owner);
+            for (u32 i = 0; i < size; ++i) {
+                row[24 + (owner + 1) % REGIONAL_OWNERS] = (i + kind + owner) % 2 ? 0x80 : 0;
+                put(fixture.effects[0] + 8, positions[i].x);
+                put(fixture.effects[0] + 12, positions[i].y);
+                put(fixture.effects[0] + 16, positions[i].z);
+                put((void*)(0x6b13c9 + 721*kind), positions[i].radius);
+                memset(region + REGIONAL_PENDING_DANGER, i%2 ? 247 : 2, 14);
+                compare_classification(REGIONAL_HOSTILE_EFFECTS, 0, owner);
+                compare_classification(REGIONAL_FRIENDLY_EFFECTS, 0, owner);
+                *spell_pairs += 2;
+            }
+        }
+    }
+
+    const u32 amounts[] = {0, 9, 10, 2490, 2550, ~0u};
+    for (u32 lists = 0; lists < 8; ++lists) {
+        for (u32 i = 0; i < size; ++i) {
+            reset_effect_lists();
+            for (u32 list = 1; list < 4; ++list) {
+                if (!(lists & (1u << (list-1))))
+                    continue;
+                for (u32 j = 0; j < 2; ++j) {
+                    const u32 index = 2*(list-1) + j;
+                    include_effect(list, index, 0, 0);
+                    put(fixture.effects[index] + 8, positions[i].x + j*5);
+                    put(fixture.effects[index] + 12, positions[i].y);
+                    put(fixture.effects[index] + 16, positions[i].z);
+                }
+            }
+            put((void*)0x6be5af, positions[i].radius);
+            put((void*)0x6b73a3, i%2);
+            put((void*)0x6c0bb9, 1-i%2);
+            put(fixture.animation+12, positions[i].radius);
+            put(fixture.animation+28, positions[(i+1)%size].radius);
+            for (u32 j = 0; j < sizeof(amounts)/sizeof(*amounts); ++j) {
+                put((void*)0x6b7387, amounts[j]);
+                put((void*)0x6c0b9d, amounts[(j+1)%6]);
+                region[REGIONAL_PENDING_BASE] = (i+j)%2 ? 247 : 2;
+                compare_classification(REGIONAL_BASE_HAZARDS, 0, 0);
+                ++*hazard_pairs;
+            }
+        }
+    }
+    reset_effect_lists();
+    for (u32 mode = 0; mode < sizeof(classifier_entries)/sizeof(*classifier_entries); ++mode) {
+        compare_classification(mode, MAX_REGIONS, 0);
+        put((void*)0x6c5494, 0);
+        compare_classification(mode, 0, 0);
+        put((void*)0x6c5494, 31);
+        put((void*)REGIONAL_MAP_TABLE, 0);
+        compare_classification(mode, 1, 0);
+        put((void*)REGIONAL_MAP_TABLE, (u32)fixture.regions);
+        *fallback_pairs += 3;
+    }
+}
+
+static const u8 classifier_prologue[] = {0x8b, 0x4c, 0x24, 0x04, 0xa1, 0x0c, 0xaf, 0x6e, 0};
+static void unexpected_stock_classifier(void) {
+#ifdef MNM_SOURCE_WINE
+    ExitProcess(241);
+#else
+    assert(!"unexpected stock classifier on the native path");
+#endif
+}
+
+/* Reject stock classifier entry during native resident producer calls. */
+static void guard_stock_classifiers(int native) {
+    static int guarded;
+    if (guarded == native)
+        return;
+    for (u32 i = 0; i < sizeof(classifier_entries)/sizeof(*classifier_entries); ++i) {
+        if (native)
+            patch(classifier_entries[i], unexpected_stock_classifier);
+        else
+            put_body(classifier_entries[i], classifier_prologue, sizeof(classifier_prologue));
+    }
+    guarded = native;
 }
 
 static void snapshot(struct Slice* slice) {
@@ -361,15 +484,18 @@ static void run(u32 scenario, int native, u32* witnesses) {
             ((u8*)regional_owner(2))[40] ^= 1;
         }
         put(fixture.brain+0x14, 100+tick);
+        const int resident = (scenario+tick)%19 != 13;
+        if (native)
+            guard_stock_classifiers(resident);
 #ifdef MNM_SOURCE_WINE
         put((void*)0x6f34e0, 0x6cbb78);
-        put((void*)0x6cbb7c, (scenario+tick)%19 == 13 ? 1 : 2);
+        put((void*)0x6cbb7c, resident ? 2 : 1);
         put((void*)0x689920, 5);
         put((void*)0x68991c, 0);
         put((void*)0x6c4634, 0);
         *(u8*)0x6c4859 = 0;
 #else
-        world_ready = (scenario+tick)%19 != 13;
+        world_ready = resident;
 #endif
         const u32 producers[] = {0x41a060, 0x41d270};
         for (u32 i = 0; i < 2; ++i) {
@@ -415,6 +541,8 @@ static void run(u32 scenario, int native, u32* witnesses) {
             witnesses[6] += get(fixture.actors[0]+0x926)!=0;
         }
     }
+    if (native)
+        guard_stock_classifiers(0);
     u32 result;
     typedef void (THIS *Erase)(void*, u32*, u32, u32);
     ((Erase)0x42acc0)(fixture.brain+0x12088, &result, get(fixture.region_header), (u32)fixture.region_header);
@@ -437,6 +565,10 @@ int main(void) {
              original_sections[i].size);
     attach_exception_segment();
 #endif
+    u32 results[11] = {SCENARIOS*TICKS};
+    for (u32 i = 0; i < sizeof(classifier_entries)/sizeof(*classifier_entries); ++i)
+        assert(same(classifier_entries[i], classifier_prologue, sizeof(classifier_prologue)));
+    direct_classification_cases(results+8, results+9, results+10);
     u8 hooks[REGIONAL_THREAT_SITES][6];
     for (u32 i = 0; i < REGIONAL_THREAT_SITES; ++i)
         assert(same(regional_threat_sites[i].address, regional_threat_sites[i].bytes, regional_threat_sites[i].size));
@@ -454,7 +586,6 @@ int main(void) {
 #endif
     patch(0x597850, allocate);
     patch(0x597870, release);
-    u32 results[8] = {SCENARIOS*TICKS};
     for (u32 scenario = 0; scenario < SCENARIOS; ++scenario) {
         for (u32 i = 0; i < REGIONAL_THREAT_SITES; ++i)
             put_body(regional_threat_sites[i].address, regional_threat_sites[i].bytes, regional_threat_sites[i].size);
@@ -475,7 +606,7 @@ int main(void) {
 #else
     const char* fields[] = {"slices", "threat_pending", "support_pending", "base_cells",
         "danger_cells", "deduction_cells", "commander_threat", "commander_support",
-        "memory_records", "friendly_actors", "danger_rows", "support_rows",
+        "spell_pairs", "hazard_pairs", "fallback_pairs", "memory_records", "friendly_actors", "danger_rows", "support_rows",
         "base_rows", "region_yields", "forwarded"};
     printf("{", 0);
     for (u32 i = 0; i < sizeof(fields)/sizeof(*fields); ++i) {

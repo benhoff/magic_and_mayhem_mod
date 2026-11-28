@@ -37,8 +37,6 @@ enum {
 
 typedef void (THIS *RegionalClear)(void*);
 typedef void (THIS *RegionalPublish)(void*, u32);
-typedef void (THIS *RegionalEffect)(u8*, u32, u32);
-typedef void (THIS *RegionalHazard)(u8*, u32);
 typedef u8* (THIS *RegionalCommander)(void*, u32);
 typedef u32 (THIS *RegionalAvailableMana)(const u8*);
 
@@ -112,8 +110,10 @@ static const u8* regional_seek_memory(u8* brain, u32 owner) {
     return found;
 }
 
+#include "regional_classification.h"
+
 static int regional_effect_slice(u8* brain, u32 cursor_offset, u32 owner,
-                                 RegionalEffect effect, RegionalHazard hazard) {
+                                 enum RegionalClassification classification) {
     u8* cursor = brain + cursor_offset;
     u32 processed = 0;
     while ((int)get(cursor) < (int)get((const void*)REGIONAL_REGION_COUNT)) {
@@ -121,11 +121,7 @@ static int regional_effect_slice(u8* brain, u32 cursor_offset, u32 owner,
             ++regional_threat_counts[REGIONAL_REGION_YIELDS];
             return 0;
         }
-        const u32 region = get(cursor);
-        if (effect)
-            effect(brain, region, owner);
-        else
-            hazard(brain, region);
+        regional_classify(brain, get(cursor), owner, classification);
         put(cursor, get(cursor) + 1);
         ++processed;
     }
@@ -168,7 +164,7 @@ static int regional_threat_step(u8* brain, u8* frame) {
             if (regional_owner_enabled(owner)) {
                 if (memory)
                     return regional_threat_record(memory + 24, owner, frame);
-                if (!regional_effect_slice(brain, THREAT_REGION, owner, (RegionalEffect)0x41f6a0, 0))
+                if (!regional_effect_slice(brain, THREAT_REGION, owner, REGIONAL_HOSTILE_EFFECTS))
                     return REGIONAL_DONE;
                 ((RegionalPublish)0x542b40)((void*)REGIONAL_MAP_TABLE, owner);
                 put((u8*)get(brain + THREAT_COMMANDER) + 0x922, get(brain + THREAT_TOTAL));
@@ -186,7 +182,7 @@ static int regional_threat_step(u8* brain, u8* frame) {
             put(frame + 0x3c, visited + 1);
             if (++owner == REGIONAL_OWNERS) {
                 put(brain + THREAT_OWNER, REGIONAL_OWNERS - 1);
-                if (!regional_effect_slice(brain, THREAT_REGION, owner, 0, (RegionalHazard)0x420e20))
+                if (!regional_effect_slice(brain, THREAT_REGION, owner, REGIONAL_BASE_HAZARDS))
                     return REGIONAL_DONE;
                 ((RegionalClear)0x542c70)((void*)REGIONAL_MAP_TABLE);
                 ((RegionalClear)0x542c40)((void*)REGIONAL_MAP_TABLE);
@@ -241,7 +237,7 @@ static int regional_support_step(u8* brain, u8* frame) {
                 put(brain + SUPPORT_ACTOR, (u32)actor);
             }
 
-            if (!regional_effect_slice(brain, SUPPORT_REGION, owner, (RegionalEffect)0x4202e0, 0))
+            if (!regional_effect_slice(brain, SUPPORT_REGION, owner, REGIONAL_FRIENDLY_EFFECTS))
                 return REGIONAL_DONE;
             ((RegionalPublish)0x542be0)((void*)REGIONAL_MAP_TABLE, owner);
             put(regional_commander(owner) + 0x926, get(brain + SUPPORT_TOTAL));

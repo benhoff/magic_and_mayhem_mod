@@ -205260,7 +205260,7 @@
       "title": "Guarded PE32 regional threat and friendly support",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Pinned No-CD regional producer loops at 0x41a060 and 0x41d270. Retain cursors and four-record or qualified-actor yields, 32-region effect and base passes, owner scan and publication order. Use the packed tree for threat lower bounds, native record strength and friendly qualification and strength, and original attenuation, graph, effects and publication services. Preserve the original continuations outside admitted resident producer calls.",
+      "scope": "Pinned No-CD regional producer loops at 0x41a060 and 0x41d270. Retain cursors and four-record or qualified-actor yields, 32-region effect and base passes, owner scan and publication order. Use the packed tree for threat lower bounds, native record strength and friendly qualification and strength, and native spell-effect and hazard classification (AI.live-regional-classification) and original attenuation, graph and publication services. Preserve the original continuations outside admitted resident producer calls.",
       "confidence": "high_within_scope",
       "original": [],
       "documents": [
@@ -205273,7 +205273,8 @@
         "runtime/rts-controls/bridge.c",
         "tools/build-rts-controls.py",
         "tools/menu-game-runner.py",
-        "tools/rts_controls_launch.py"
+        "tools/rts_controls_launch.py",
+        "runtime/rts-controls/regional_classification.h"
       ],
       "tests": [
         "tests/hostile-regional-threat-support-pe32-test.c",
@@ -205293,12 +205294,16 @@
         "runtime/rts-controls/spell_readiness.h",
         "tests/rts-controls-freestanding32.h",
         "tests/original-pe32-image.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h"
       ],
       "evidence": [
         "AIRT.isolated-producers",
         "AIRT.wine-release-producers",
-        "AIRT.adapter-guards"
+        "AIRT.adapter-guards",
+        "AIRC.isolated-classifiers",
+        "AIRC.wine-producer-composition"
       ],
       "remaining_gaps": [
         "The original entries and helper addresses remain linked by AI.regional-danger-production. The paired PE32 fixture supplies packed World inputs and an allocator. Campaign behavior and performance remain unverified."
@@ -205526,6 +205531,62 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-regional-classification",
+      "title": "Guarded PE32 regional spell-effect and hazard classification",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x41f6a0, 0x4202e0 and 0x420e20 packed classifiers in the existing resident regional threat and friendly support producer path. Reproduce hostile effect, allied support and ordered hazard scans, toroidal XYZ range and saturating pending writes. Forward unsupported region metadata to the original body.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/regional-threat-support-pe32.md",
+        "research/runtime/regional-danger-production.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/regional_threat_support.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py",
+        "runtime/rts-controls/regional_classification.h"
+      ],
+      "tests": [
+        "tests/hostile-regional-threat-support-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h"
+      ],
+      "evidence": [
+        "AIRC.isolated-classifiers",
+        "AIRC.wine-producer-composition"
+      ],
+      "remaining_gaps": [
+        "Original build and address links are retained under AI.regional-danger-production. The fixture supplies packed region and spell state. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205537,14 +205598,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6f54a7975ac9cad7370d9901bcebc581488e24cf0d14473e705210e0fd3f92e1.json",
-    "sha256": "6f54a7975ac9cad7370d9901bcebc581488e24cf0d14473e705210e0fd3f92e1"
+    "path": "research/runtime/coverage/evidence-dependencies-b9c22306ce05a43822dad217694d912ec27617bbad70b263ff123b85c69eec69.json",
+    "sha256": "b9c22306ce05a43822dad217694d912ec27617bbad70b263ff123b85c69eec69"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-79673da12dfb78e6207e5dd7ea71b9ef67ee9bb5a86531e1f1975413952cb793.json",
-    "sha256": "79673da12dfb78e6207e5dd7ea71b9ef67ee9bb5a86531e1f1975413952cb793"
+    "path": "research/runtime/coverage/source-index-c08f068315ddb8b27b71289de2ce6cd5cb762368e12bdda46734562827e00b4d.json",
+    "sha256": "c08f068315ddb8b27b71289de2ce6cd5cb762368e12bdda46734562827e00b4d"
   },
   "dispatch_tables": [
     {
@@ -487768,6 +487829,240 @@
           "equals": 256
         }
       ]
+    },
+    {
+      "id": "AIRC.isolated-classifiers",
+      "record": "research/runtime/regional-classification-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Packed original and native spell selectors, wrapped geometry, hazard arithmetic, original fallbacks and both producer slice comparisons.",
+      "sha256": "16c5586f3c5818b31830b736a2c142c2c5e260bc4d3b950fc170935d6d0d5cb0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/threat_pending",
+          "equals": 427
+        },
+        {
+          "pointer": "/comparison/support_pending",
+          "equals": 363
+        },
+        {
+          "pointer": "/comparison/base_cells",
+          "equals": 7150
+        },
+        {
+          "pointer": "/comparison/danger_cells",
+          "equals": 21413
+        },
+        {
+          "pointer": "/comparison/deduction_cells",
+          "equals": 44903
+        },
+        {
+          "pointer": "/comparison/commander_threat",
+          "equals": 206
+        },
+        {
+          "pointer": "/comparison/commander_support",
+          "equals": 684
+        },
+        {
+          "pointer": "/comparison/spell_pairs",
+          "equals": 5120
+        },
+        {
+          "pointer": "/comparison/hazard_pairs",
+          "equals": 480
+        },
+        {
+          "pointer": "/comparison/fallback_pairs",
+          "equals": 9
+        },
+        {
+          "pointer": "/comparison/memory_records",
+          "equals": 963
+        },
+        {
+          "pointer": "/comparison/friendly_actors",
+          "equals": 1816
+        },
+        {
+          "pointer": "/comparison/danger_rows",
+          "equals": 555
+        },
+        {
+          "pointer": "/comparison/support_rows",
+          "equals": 524
+        },
+        {
+          "pointer": "/comparison/base_rows",
+          "equals": 222
+        },
+        {
+          "pointer": "/comparison/region_yields",
+          "equals": 743
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 247
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41a060",
+          "equals": "81ecd0000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41d270",
+          "equals": "81eccc000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41a0ea",
+          "equals": "8a8573200100"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41d2be",
+          "equals": "8a8798200100"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41f6a0",
+          "equals": "8b4c2404a10c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4202e0",
+          "equals": "8b4c2404a10c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x420e20",
+          "equals": "8b4c2404a10c"
+        },
+        {
+          "pointer": "/original_effect_dispatch/handlers",
+          "equals": "90f74100d2f7410047f84100b9f8410025f94100"
+        },
+        {
+          "pointer": "/original_effect_dispatch/selectors",
+          "equals": "00040404040104040404040404040404040404040404040404040203"
+        }
+      ]
+    },
+    {
+      "id": "AIRC.wine-producer-composition",
+      "record": "research/runtime/regional-classification-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged Wine producer hooks exercise native classification with stock entry calls prohibited on admitted resident paths.",
+      "sha256": "16c5586f3c5818b31830b736a2c142c2c5e260bc4d3b950fc170935d6d0d5cb0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/threat_pending",
+          "equals": 427
+        },
+        {
+          "pointer": "/wine_release/result/support_pending",
+          "equals": 363
+        },
+        {
+          "pointer": "/wine_release/result/base_cells",
+          "equals": 7150
+        },
+        {
+          "pointer": "/wine_release/result/danger_cells",
+          "equals": 21413
+        },
+        {
+          "pointer": "/wine_release/result/deduction_cells",
+          "equals": 44903
+        },
+        {
+          "pointer": "/wine_release/result/commander_threat",
+          "equals": 206
+        },
+        {
+          "pointer": "/wine_release/result/commander_support",
+          "equals": 684
+        },
+        {
+          "pointer": "/wine_release/result/spell_pairs",
+          "equals": 5120
+        },
+        {
+          "pointer": "/wine_release/result/hazard_pairs",
+          "equals": 480
+        },
+        {
+          "pointer": "/wine_release/result/fallback_pairs",
+          "equals": 9
+        },
+        {
+          "pointer": "/wine_release/result/memory_records",
+          "equals": 963
+        },
+        {
+          "pointer": "/wine_release/result/friendly_actors",
+          "equals": 1816
+        },
+        {
+          "pointer": "/wine_release/result/danger_rows",
+          "equals": 555
+        },
+        {
+          "pointer": "/wine_release/result/support_rows",
+          "equals": 524
+        },
+        {
+          "pointer": "/wine_release/result/base_rows",
+          "equals": 222
+        },
+        {
+          "pointer": "/wine_release/result/region_yields",
+          "equals": 743
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 247
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "adbf506d3f14aa7a9e9ab4c103a893acefd18f9f7f049f14609c00bed478d442"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -518683,6 +518978,24 @@
       ],
       "evidence": [
         "AICS.wine-release-scoring"
+      ]
+    },
+    {
+      "id": "ai.regional-classification-pe32-fixture",
+      "behaviors": [
+        "AI.live-regional-threat-support",
+        "AI.live-regional-classification"
+      ],
+      "level": "headless",
+      "scope": "Compare individual classifiers with their original bodies, then exercise both producer hooks in an isolated x86 fixture and the packaged Wine DLL. Verify native classifiers are reached by rejecting calls to the stock classifier entries on the admitted resident path. Compare pending and published rows, owner state, shared workspaces and forwarding in the same composed comparison.",
+      "tests": [
+        "tests/hostile-regional-threat-support-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIRC.wine-producer-composition"
       ]
     }
   ],

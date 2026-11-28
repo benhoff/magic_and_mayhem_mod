@@ -124,9 +124,13 @@ at `6b13c9 + 721*kind`, including the kind-41 alias described above.
 | `5b` | Nonallied component 5 +5 | Allied component 5 +25 |
 | `5c` | Nonallied component 6 +20 | None |
 
-`41f948` handler and `41f95c` translation tables are registered as **incomplete**;
-other/default translations remain explicitly unmapped. This is danger-filter
-behavior, not implementation of the underlying spells. `420e20` scans three
+The pinned bytes at `41f948` and `41f95c` dispatch `41`, `46`, `5b` and
+`5c` to `41f790`, `41f7d2`, `41f847` and `41f8b9` respectively.
+The other 24 in-range selectors and the out-of-range branch continue at
+`41f925` without a contribution. The historical discovery register retains
+its incomplete table record. The PE32 comparison pins both tables and
+exercises every in-range kind and the neighboring out-of-range kinds.
+`420e20` scans three
 other lists: `689908` contributes fixed 10 with radius `6be5af`; `6898fc` uses
 `6b7387/10` and the selected animation range; `6898f0` uses `6c0b9d/10` and its
 selected animation range. Native inputs normalize these to position/radius/amount

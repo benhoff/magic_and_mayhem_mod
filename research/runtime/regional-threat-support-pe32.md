@@ -14,15 +14,26 @@ of the PE32 owner scheduler.
 The native loops preserve the owner sequence, the four-record or
 four-qualified-actor return gates, and the 32-region effect and base
 passes. Published rows and commander totals advance at the original
-publication boundary. The original routines apply effect filters,
-expand neighborhoods, calculate actor-specific support, and copy and
-clear row storage. Nonresident calls forward through the displaced
+publication boundary. The original routines expand neighborhoods, calculate actor-specific
+support, and copy and clear row storage. Native PE32 classification handles
+all three per-region scans in both producer loops. Nonresident calls forward through the displaced
 original instructions.
 
 With `MNM_REGIONAL_THREAT_SUPPORT_OBSERVE=1`, shutdown writes
 `regional-threat-support.bin`. The `MNMRTS01` signature precedes
 seven little-endian 32-bit counts in declaration order in
 `regional_threat_support.h`.
+
+## Spell effects and base hazards
+
+The admitted producer paths calculate hostile spell effects (`0x41f6a0`),
+friendly spell effects (`0x4202e0`) and base hazards (`0x420e20`) in PE32
+under the same launch switch. The classifiers preserve the original alliance
+direction, contributing kinds, ordered hazard lists, animation-selected ranges,
+unsigned division by ten, and saturating pending-byte writes. Horizontal
+distance wraps at the map boundaries. The original squared-distance calculation
+wraps before shifting and compares with the signed squared radius. Unsupported
+region metadata uses the original classifiers.
 
 ## Validation
 
@@ -33,8 +44,12 @@ qualified actors at the far end of the pool, alliance changes, resets,
 nonresident forwarding, and partial effect sweeps. The comparison checks
 packed pending and published regions, associated actor totals, actor
 support, allocator activity, cursor state, and x87 state after every call.
-Real engine topology, effect, and row-publication routines run with
-fixture-supplied packed data and allocator storage. Campaign behavior
+Real engine topology and row-publication routines run with fixture-supplied
+packed data and allocator storage. The classifier fixture compares 5,120 spell
+cases, 480 hazard cases and nine original fallbacks. Cases cover every selector from `0x41` to `0x5c`, adjacent out-of-range kinds, all owners,
+range boundaries, wrapped coordinates, altitude, saturation and unsigned
+hazard amounts. For resident producer calls, fail-fast callbacks in the private
+fixture image catch unexpected use of stock classifiers. Campaign behavior
 and performance remain unverified.
 
 The original callback and helper mappings are already recorded in
