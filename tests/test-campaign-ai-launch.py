@@ -15,7 +15,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_wizard_probed_candidates,
-                                 authorize_friendly_source_formation, authorize_friendly_source_proposals)
+                                 authorize_friendly_source_formation, authorize_friendly_source_proposals,
+                                 authorize_general_queue_evaluator)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -588,6 +589,30 @@ class FriendlySourceProposalsLaunch(unittest.TestCase):
             authorize_friendly_source_proposals(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
+
+
+class GeneralQueueEvaluatorLaunch(unittest.TestCase):
+    def test_requires_full_controls_and_keeps_owner_scheduler_independent(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_GENERAL_QUEUE_EVALUATOR'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': 'selection', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_general_queue_evaluator(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = '1'
+            authorize_general_queue_evaluator(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_OWNER_SCHEDULER_ACTIVE', environment)
+            self.assertNotIn('MNM_ENEMY_TASK_SELECTION_ACTIVE', environment)
+            result = root / 'general-queue-evaluator.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_general_queue_evaluator(root, metadata, environment)
 
 
 if __name__ == '__main__':

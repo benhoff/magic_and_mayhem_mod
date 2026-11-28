@@ -10,7 +10,7 @@
 #endif
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
-static unsigned owner_task_requested, formation_requested, proposals_requested, flush_refused_site;
+static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, flush_refused_site;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -78,6 +78,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_FRIENDLY_SOURCE_PROPOSALS_ACTIVE")){
         if(!proposals_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_GENERAL_QUEUE_EVALUATOR_ACTIVE")){
+        if(!general_evaluator_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WORLD_QUEUE_PROBE"))return 0;
@@ -278,6 +282,37 @@ static void proposals_hook_test(void) {
         copy((void*)site,friendly_proposal_sites[i].bytes,friendly_proposal_sites[i].size);
     }
     proposals_requested=0;
+}
+
+static void general_evaluator_hook_test(void) {
+    activation_mode="1";
+    general_evaluator_requested=1;
+    copy((void*)GENERAL_EVALUATOR_SITE,general_evaluator_bytes,sizeof(general_evaluator_bytes));
+    copy((void*)GENERAL_EVALUATOR_CLEANUP,general_cleanup_bytes,sizeof(general_cleanup_bytes));
+
+    key_installed=0;anchors();
+    *(u8*)GENERAL_EVALUATOR_SITE=0xcc;
+    CHECK(install()&&!general_evaluator_enabled&&*(u8*)GENERAL_EVALUATOR_SITE==0xcc);
+    copy((void*)GENERAL_EVALUATOR_SITE,general_evaluator_bytes,sizeof(general_evaluator_bytes));
+
+    key_installed=0;anchors();
+    *(u8*)GENERAL_EVALUATOR_CLEANUP=0xcc;
+    CHECK(install()&&!general_evaluator_enabled&&*(u8*)GENERAL_EVALUATOR_CLEANUP==0xcc);
+    CHECK(same(GENERAL_EVALUATOR_SITE,general_evaluator_bytes,sizeof(general_evaluator_bytes)));
+    copy((void*)GENERAL_EVALUATOR_CLEANUP,general_cleanup_bytes,sizeof(general_cleanup_bytes));
+
+    key_installed=0;anchors();
+    flush_refused_site=GENERAL_EVALUATOR_SITE;
+    CHECK(!install()&&!flush_refused_site);
+    CHECK(same(GENERAL_EVALUATOR_SITE,general_evaluator_bytes,sizeof(general_evaluator_bytes)));
+    CHECK(same(GENERAL_EVALUATOR_CLEANUP,general_cleanup_bytes,sizeof(general_cleanup_bytes)));
+
+    anchors();CHECK(install()&&enabled&&general_evaluator_enabled);
+    CHECK(*(u8*)GENERAL_EVALUATOR_SITE==0xe9&&*(u8*)(GENERAL_EVALUATOR_SITE+5)==0x90);
+    CHECK(get((void*)(GENERAL_EVALUATOR_SITE+1))+GENERAL_EVALUATOR_SITE+5==(u32)&general_evaluator_entry);
+    CHECK(same(GENERAL_EVALUATOR_CLEANUP,general_cleanup_bytes,sizeof(general_cleanup_bytes)));
+    copy((void*)GENERAL_EVALUATOR_SITE,general_evaluator_bytes,sizeof(general_evaluator_bytes));
+    general_evaluator_requested=0;
 }
 
 static void formation_hook_test(void) {
@@ -500,6 +535,7 @@ int MNM_RTS_TEST_MAIN(void){
     activation_mode="bad";CHECK(!install());
     proposals_hook_test();
     formation_hook_test();
+    general_evaluator_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);

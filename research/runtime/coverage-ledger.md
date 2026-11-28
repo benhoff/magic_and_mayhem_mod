@@ -35406,3 +35406,13 @@ selection, and cleanup. Isolated and packaged Wine fixtures each matched 1,338
 paired slices, with the native selector enabled in half the cases. Campaign
 execution and performance remain unverified.
 [Implementation and validation](friendly-source-proposals-pe32.md)
+
+### Opt-in PE32 general-queue evaluator
+
+The count-mode `0x421f70` port preserves owner and idle-wizard routing,
+evaluator preparation and resume, and first-candidate installation. It enters
+the original cleanup for the specialized deques and pending roots. Isolated
+and packaged Wine fixtures each matched 152 calls over 136 paired cases.
+Timed calls use the original routine. Campaign behavior and performance
+remain unverified.
+[Implementation and validation](general-queue-evaluator-pe32.md)
