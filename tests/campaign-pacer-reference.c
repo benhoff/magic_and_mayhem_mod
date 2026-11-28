@@ -37,10 +37,10 @@ void start(void){
     const u32 callers[4]={0x4e3f59,0x4e3f97,0x4e3f8b,0x4e3f59};
     for(u32 i=0;i<4;++i){SetLastError(0x77);if(pacer_read(callers[i],i!=3)!=0xabcdef01||GetLastError()!=0x88)ExitProcess(17);}
     if(observations!=2||clock_calls!=8||sleeps!=1)ExitProcess(18);
-    if(pacer_deadline_sleep_ms(130,100,50)!=15 || pacer_deadline_sleep_ms(145,100,50) ||
-       pacer_deadline_sleep_ms(150,100,50) || pacer_deadline_sleep_ms(151,100,50) ||
-       pacer_deadline_sleep_ms(130,100,40) || pacer_deadline_sleep_ms(99,100,50) ||
-       pacer_deadline_sleep_ms(4,0xfffffffau,50)!=35)ExitProcess(20);
+    if(pacer_deadline_sleep_ms(130,100,50,0)!=15 || pacer_deadline_sleep_ms(145,100,50,0) ||
+       pacer_deadline_sleep_ms(150,100,50,0) || pacer_deadline_sleep_ms(151,100,50,0) ||
+       pacer_deadline_sleep_ms(130,100,40,0) || pacer_deadline_sleep_ms(99,100,50,0) ||
+       pacer_deadline_sleep_ms(4,0xfffffffau,50,0)!=35)ExitProcess(20);
     static u32 control[MNM_PACER_DEADLINE_BYTES / 4];
     PacerDeadline state={0};
     pacer_original_tick=test_deadline_clock;
@@ -81,5 +81,18 @@ void start(void){
     state.polling=1;
     pacer_deadline_begin(&state,0);
     if(pacer_deadline_allowed(&state))ExitProcess(28);
+    if (pacer_deadline_sleep_ms(135,100,50,1)!=4 || pacer_deadline_sleep_ms(136,100,50,1) ||
+        pacer_deadline_sleep_ms(151,100,50,1) || pacer_deadline_sleep_ms(130,100,49,1) ||
+        pacer_deadline_sleep_ms(4,0xfffffffau,50,1)!=4)ExitProcess(29);
+    clock_calls=0;
+    sleep_amount=4;
+    deadline_wake=134;
+    state=(PacerDeadline){.short_sleep=1};
+    SetLastError(0x77);
+    if (pacer_deadline_read(&state,100,50,control)!=134 || GetLastError()!=0x88 ||
+        clock_calls!=2 || !state.attempted || sleeps!=9 ||
+        control[MNM_PACER_DEADLINE_SLEEPS]!=7)ExitProcess(30);
+    const u32 *short_observation=control+MNM_PACER_DEADLINE_HEADER_WORDS+6*MNM_PACER_DEADLINE_SAMPLE_WORDS;
+    if (short_observation[0]!=134 || short_observation[1]!=134 || short_observation[2]!=150)ExitProcess(31);
     ExitProcess(0);
 }

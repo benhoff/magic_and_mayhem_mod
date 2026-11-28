@@ -34955,3 +34955,15 @@ out-of-scope calls and 41 without a previous task. The game advanced 538
 World updates and shut down normally.
 Grouped proposal variants, broader equivalence, and performance remain open.
 [Implementation and evidence](hostile-task-replacement-pe32.md)
+
+
+
+### Capped deadline sleep opt-in
+
+The resident World 50 ms pacer supports an explicit 4 ms sleep with at
+least 15 ms remaining. The existing guarded implementation owns startup,
+late-arrival and late-wake fallback. The 18-creature experiments saved
+1.99 and 3.67 ms of engine-thread CPU per update and exceeded the timing
+gate in both orders. Polling is the default. The current selector has
+bounded execution coverage on the retained route.
+[Pacer policy, activation and evidence](pacer-deadline-wait.md#capped-sleep-opt-in)

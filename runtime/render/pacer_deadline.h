@@ -3,6 +3,8 @@
 enum {
     PACER_DEADLINE_PERIOD_MS = 50,
     PACER_DEADLINE_SPIN_MS = 5,
+    PACER_DEADLINE_SHORT_MIN_REMAINING_MS = 15,
+    PACER_DEADLINE_SHORT_SLEEP_MS = 4,
     PACER_DEADLINE_POLL_UPDATES = 16
 };
 typedef struct {
@@ -11,6 +13,7 @@ typedef struct {
     u32 late_entries;
     u32 poll_updates;
     int polling;
+    int short_sleep;
 } PacerDeadline;
 
 static void pacer_deadline_begin(PacerDeadline *state, int late) {
@@ -28,11 +31,15 @@ static int pacer_deadline_allowed(const PacerDeadline *state) {
     return !state->attempted && !state->polling && !state->poll_updates;
 }
 
-static u32 pacer_deadline_sleep_ms(u32 tick, u32 previous, u32 period) {
+static u32 pacer_deadline_sleep_ms(u32 tick, u32 previous, u32 period, int short_sleep) {
     const u32 elapsed = tick - previous;
-    if (period != PACER_DEADLINE_PERIOD_MS || elapsed >= period - PACER_DEADLINE_SPIN_MS)
+    if (period != PACER_DEADLINE_PERIOD_MS || elapsed >= period)
         return 0;
-    return period - elapsed - PACER_DEADLINE_SPIN_MS;
+
+    const u32 remaining = period - elapsed;
+    if (short_sleep)
+        return remaining >= PACER_DEADLINE_SHORT_MIN_REMAINING_MS ? PACER_DEADLINE_SHORT_SLEEP_MS : 0;
+    return remaining > PACER_DEADLINE_SPIN_MS ? remaining - PACER_DEADLINE_SPIN_MS : 0;
 }
 
 static void pacer_deadline_record(u32 *control, u32 target, u32 wake, u32 deadline) {
@@ -49,7 +56,7 @@ static u32 pacer_deadline_read(PacerDeadline *state, u32 previous, u32 period, u
     state->attempted = 1;
     const u32 error = GetLastError();
     const u32 tick = precise_clock_read(pacer_original_tick, pacer_precise_tick);
-    const u32 delay = pacer_deadline_sleep_ms(tick, previous, period);
+    const u32 delay = pacer_deadline_sleep_ms(tick, previous, period, state->short_sleep);
     if (!delay)
         return tick;
 

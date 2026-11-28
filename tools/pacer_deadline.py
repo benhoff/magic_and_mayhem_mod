@@ -58,7 +58,7 @@ def summarize_load(trace, control, sleeping):
                                                             if signed_delta(wake,end)>0]))
 
 
-def compare(trace, epochs, population, control, arms=ARMS):
+def compare(trace, epochs, population, control, arms=ARMS, *, short_sleep=False):
     if trace['version'] != 3 or len(epochs) != 4:
         raise ValueError('Require v3 call-body samples and four pacer epochs')
     points = [i for i, row in enumerate(trace['rows']) if row[1] == 5]
@@ -80,8 +80,10 @@ def compare(trace, epochs, population, control, arms=ARMS):
             raise ValueError('Pacer samples missing from retained wake ring')
         wakes = [SAMPLE.unpack_from(control, WIRE.size + (i % RING)*SAMPLE.size)
                  for i in range(a[1], b[1])]
-        if any(signed_delta(deadline, target) != 5 for target, _, deadline in wakes):
-            raise ValueError('Wake sample differs from the guarded 5 ms margin')
+        min_margin, max_margin = (11, 46) if short_sleep else (5, 5)
+        if any(not min_margin <= signed_delta(deadline, target) <= max_margin
+               for target, _, deadline in wakes):
+            raise ValueError('Wake sample differs from the selected wait policy')
         wake_error = [signed_delta(wake, target) for target, wake, _ in wakes]
         missed_deadline = [signed_delta(wake, deadline) for _, wake, deadline in wakes
                            if signed_delta(wake, deadline) > 0]

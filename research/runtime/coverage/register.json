@@ -200182,7 +200182,8 @@
         "PDEAD.guarded-compare-20261126",
         "PDEAD.guarded-reverse-20261126",
         "PDEAD.guarded-poll-load-20261126",
-        "PDEAD.guarded-sleep-load-20261126"
+        "PDEAD.guarded-sleep-load-20261126",
+        "PDEAD.short-sleep-opt-in-20261127"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -200198,9 +200199,10 @@
       "remaining_gaps": [
         "Repeated timing comparisons saw a heavier update tail in some sleep windows despite timely wakes. Default selection remains polling.",
         "The ordinary route and dense spell-effect load are bounded observations on one host. Broader workloads and machines remain unqualified.",
-        "Other periods and original pacer branches are outside sleep admission."
+        "Other periods and original pacer branches are outside sleep admission.",
+        "The capped prototype failed the timing gate in both window orders on the 18-creature route."
       ],
-      "scope": "Byte-guarded resident No-CD timing policy. Make at most one sleep attempt per update when more than 5 ms remain, return the real clock, and latch polling after three late wakes within 32 sleeps. Startup and repeated late arrivals also defer sleeps temporarily. A bounded v2 diagnostic records actual wakes and separate late-entry counts. Uses the existing nocd-40209ca7 pacer mapping from HOST.native-pacer-yield at 0x4e3e40. The automatic policy is a default candidate.",
+      "scope": "Byte-guarded resident No-CD timing policy. Make at most one sleep attempt per update when more than 5 ms remain, return the real clock, and latch polling after three late wakes within 32 sleeps. Startup and repeated late arrivals also defer sleeps temporarily. A bounded v2 diagnostic records actual wakes and separate late-entry counts. Uses the existing nocd-40209ca7 pacer mapping from HOST.native-pacer-yield at 0x4e3e40. The capped opt-in requests one 4 ms sleep with at least 15 ms remaining. Polling is the default.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -203778,14 +203780,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ecbdf7cfcc54e7d00fcd27dea810ef8dd8d70c6e532d695cd45b5d037ad73dd2.json",
-    "sha256": "ecbdf7cfcc54e7d00fcd27dea810ef8dd8d70c6e532d695cd45b5d037ad73dd2"
+    "path": "research/runtime/coverage/evidence-dependencies-4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a.json",
+    "sha256": "4935b6918adeee6e32922a290a16224c50371a129032164572c89f2effdc3a7a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9276ff7fd12b12211d0b996157a134055324e67a2f443771142f60a3893f1371.json",
-    "sha256": "9276ff7fd12b12211d0b996157a134055324e67a2f443771142f60a3893f1371"
+    "path": "research/runtime/coverage/source-index-18bc605d897191ca9139b2d819ea969b4f010c385a27d7d43d091e5a79f59be6.json",
+    "sha256": "18bc605d897191ca9139b2d819ea969b4f010c385a27d7d43d091e5a79f59be6"
   },
   "dispatch_tables": [
     {
@@ -479925,6 +479927,32 @@
           "equals": 26793
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/capped_selector_observed"
+        }
+      ],
+      "id": "PDEAD.short-sleep-opt-in-20261127",
+      "kind": "live_observation",
+      "record": "research/runtime/pacer-short-sleep-opt-in-20261127.json",
+      "scope": "A saved 18-creature route with actual capped sleeps interleaved with polling in one process, plus separately identified prototype results.",
+      "sha256": "4c5438f86fa0f85be1d7fa7defcba7fd0786e6cccefc9338a839b9f3deb3e5f0",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -510114,6 +510142,22 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "HOST.native-pacer-deadline"
+      ],
+      "evidence": [
+        "PDEAD.short-sleep-opt-in-20261127"
+      ],
+      "id": "rendering.pacer-short-sleep-saved-battle",
+      "level": "live_observation",
+      "scope": "Saved 18-creature input route with capped waits and polling in four marked windows, measuring wake timing, advancing cadence and engine-thread CPU.",
+      "tests": [
+        "tests/campaign-pacer-reference.c",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py"
       ]
     }
   ],

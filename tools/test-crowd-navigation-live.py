@@ -199,7 +199,7 @@ def main():
     p.add_argument('--world-ack-compare', nargs='?', const='ingestion',
                    choices=('ingestion', 'source-index', 'descriptor-crc'), help='Compare native acknowledgement paths')
     p.add_argument('--pacer-deadline',nargs='?',const='compare',
-                   choices=('compare','reverse','poll-load','sleep-load'),
+                   choices=('compare','reverse','poll-load','sleep-load','short-compare','short-reverse'),
                    help='Compare the guarded wait in a saved-battle route or capture the dense save opening')
     world_control=p.add_mutually_exclusive_group()
     world_control.add_argument('--world-equal-control',action='store_true',help='Interleave both World packet comparators in the sampled fixture')
@@ -247,8 +247,9 @@ def main():
     if a.world_queue_probe and (a.arm!='original' or not a.controller):
         p.error('Queue probe requires the original arm and a controller')
     pacer_load=a.pacer_deadline in ('poll-load','sleep-load')
-    if a.pacer_deadline and (a.arm!='original' or not a.controller or a.world_queue_probe or a.reply_wake):
-        p.error('Pacer measurement requires the original arm and controller without World queue probes')
+    pacer_short = a.pacer_deadline in ('short-compare', 'short-reverse')
+    if a.pacer_deadline and ((a.arm!='original' and not pacer_short) or not a.controller or a.world_queue_probe or a.reply_wake):
+        p.error('Pacer measurement requires a controller without World queue probes, and the original arm for the existing wait')
     if pacer_load and (not a.profile or a.seed_save is not None or a.controller_fixture):
         p.error('Pacer load capture requires the retained dense save and ordinary profiling')
     if a.pacer_deadline and not pacer_load and (not a.profile_stages or not a.controller_fixture):
@@ -599,7 +600,8 @@ def main():
             alternate = a.world_validation_cache_control or a.world_palette_index_control
             activation[terrain_controls[terrain_control][0]]='2' if alternate else '1'
         if a.pacer_deadline:
-            activation.update(MNM_CAMPAIGN_PACER_DEADLINE='1' if a.pacer_deadline=='sleep-load' else 'compare',
+            policy = {'sleep-load': '1', 'short-compare': 'short-compare', 'short-reverse': 'short-compare'}
+            activation.update(MNM_CAMPAIGN_PACER_DEADLINE=policy.get(a.pacer_deadline, 'compare'),
                               MNM_CAMPAIGN_PRECISE_CLOCK='1',MNM_WORLD_REPLY_WAKE='1')
         if a.reply_wake:
             activation['MNM_WORLD_REPLY_WAKE']='0' if a.reply_wake=='poll' else '1'
@@ -660,7 +662,7 @@ raise SystemExit(owned.main())
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
             if a.world_state_load:controller_command+=['--world-state-load']
             if pacer_load:controller_command+=['--pacer-load']
-            elif a.pacer_deadline:controller_command+=['--pacer-deadline-abba',a.pacer_deadline]
+            elif a.pacer_deadline:controller_command+=['--pacer-deadline-abba',a.pacer_deadline.removeprefix('short-')]
             if a.reply_wake=='compare':controller_command+=['--reply-wake-abba']
             if a.world_queue_probe==2 and not a.profile:controller_command+=['--capture-only']
             controller=subprocess.Popen(controller_command,stdin=subprocess.DEVNULL,stdout=(out/'controller.log').open('xb'),stderr=subprocess.STDOUT)
@@ -1019,7 +1021,8 @@ raise SystemExit(owned.main())
                     if not all(epochs):raise ValueError('Pacer controller epochs missing')
                     result = compare(decoded,[json.loads(row[0]) for row in epochs],
                                      load(a.controller_fixture)['population'],(session/FILE).read_bytes(),
-                                     ARMS if a.pacer_deadline=='compare' else tuple(1-arm for arm in ARMS))
+                                     ARMS if a.pacer_deadline.endswith('compare') else tuple(1-arm for arm in ARMS),
+                                     short_sleep=pacer_short)
                     report['pacer_deadline_comparison']=result
                     measurement=dict(ticks=sum(w['measurement']['ticks'] for w in result['windows']))
                 elif a.reply_wake=='compare':
