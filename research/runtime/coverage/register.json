@@ -204580,7 +204580,8 @@
       ],
       "evidence": [
         "WACKVALID.controls-20261128",
-        "WACKVALID.live-20261128"
+        "WACKVALID.live-20261128",
+        "WACKVALID.payload-crc-controls-20261128"
       ],
       "id": "HOST.world-ack-descriptor-validation",
       "implementation": [
@@ -204591,7 +204592,8 @@
       "original": [],
       "remaining_gaps": [
         "Native paired execution covers three retained first Worlds with both versions.",
-        "Live observation covers one 12-creature ARM64 Wine route. Whole-loop speed remains open."
+        "Live observation covers one 12-creature ARM64 Wine route. Whole-loop speed remains open.",
+        "The 18-creature run measures alternate payload checksum paths in a diagnostic host. Whole-loop cadence improvement and normal Quit remain open."
       ],
       "scope": "The host validates World descriptor tables from the checked request bytes and allocates the output once. Backend and call address admission, per-source and per-descriptor checks, AX, extents, earlier checkpoints, final queue structure and original return checks hold for both accepted versions. The Linux ARM64 CRC path reads the canonical words and the checked payload checksum directly.",
       "status": {
@@ -204603,7 +204605,8 @@
       },
       "subsystem": "native_rendering",
       "tests": [
-        "tests/world-snapshot-queue-test.cpp"
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/world-continuous-hash-test.cpp"
       ],
       "title": "World ACK descriptor validation",
       "validation_dependencies": [
@@ -205316,14 +205319,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061.json",
-    "sha256": "46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061"
+    "path": "research/runtime/coverage/evidence-dependencies-4a97c2d5997ead9d704e07b6aa423e36446d7c6a72732c4fefae372055f005e9.json",
+    "sha256": "4a97c2d5997ead9d704e07b6aa423e36446d7c6a72732c4fefae372055f005e9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c.json",
-    "sha256": "f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c"
+    "path": "research/runtime/coverage/source-index-f71524cc4c880f7a1f5f5a90414cc403dc20472eb157d652648c5bc7b1575740.json",
+    "sha256": "f71524cc4c880f7a1f5f5a90414cc403dc20472eb157d652648c5bc7b1575740"
   },
   "dispatch_tables": [
     {
@@ -487180,6 +487183,37 @@
           "equals": 505
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 13,
+          "pointer": "/portable_crc_boundaries"
+        },
+        {
+          "equals": 6,
+          "pointer": "/paired_inputs"
+        },
+        {
+          "equals": true,
+          "pointer": "/ordered_handoff_parity"
+        },
+        {
+          "equals": 3,
+          "pointer": "/channel_inputs"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WACKVALID.payload-crc-controls-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/world-handoff-payload-crc-controls-20261128.json",
+      "scope": "Retained original packet parity for both descriptor versions, portable CRC comparison at medium and large block boundaries, and native resident owned queue controls. Performance is same-process host thread CPU after decode.",
+      "sha256": "2a0ec49b110286dff9b73e218fdcbe8b3e74538bd48af98bbc5ee8d0feeb55a0",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [

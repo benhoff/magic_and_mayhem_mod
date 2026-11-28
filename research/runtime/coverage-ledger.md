@@ -35480,3 +35480,13 @@ neighborhood, effect and publication helpers consume the packed state.
 The isolated and packaged Wine comparisons each cover 768 paired updates
 with both producers. Campaign behavior and performance remain unverified.
 [Implementation and validation](regional-threat-support-pe32.md)
+
+### ARM64 World handoff payload checksum
+
+`HOST.world-ack-descriptor-validation` uses three short CRC-32C lanes for
+common sprite payload lengths on accelerated Linux ARM64. The focused
+native comparisons retain both descriptor versions and match all ordered
+operations and descriptors across three retained Worlds. The 18-creature
+diagnostic replay measured 1.21 to 0.96 ms mean host handoff CPU. The
+existing behavior and integration statuses retain their scope.
+[Controls and live timing](world-ack-validation.md#arm64-sprite-payload-crc).
