@@ -83,6 +83,51 @@
   ],
   "behaviors": [
     {
+      "id": "AI.live-task-target-refresh",
+      "title": "Installed task target refresh in PE32",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x407c10 in a World with an owner index 0\u20137 and positive map extents. Preserve task-owned target-tree traversal and reset through engine cursor services, match signed keys in the supplied owner row, retain stale or missing aliases, and rebind current sightings before health, relation and ordered wrapped-center updates. Existing pinned original mapping and helper contracts are linked through AI.owner-borrowed-alias-consumers and AI.multiple-observation-owners.",
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/task-target-refresh-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-task-target-refresh-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/creature_memory.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AITR.griffin-target-refresh",
+        "AITR.isolated-target-refresh"
+      ],
+      "remaining_gaps": [
+        "Current observation rows require engine-owned, valid live pool slots. The original entry handles unsupported contexts. Live proof is limited to the saved Griffin replay. Campaign-wide equivalence and performance are unmeasured."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
@@ -90,7 +135,8 @@
       ],
       "evidence": [
         "AIOS.griffin-owner-scheduler",
-        "AIOS.isolated-owner-scheduler"
+        "AIOS.isolated-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-owner-scheduler",
       "kind": "native_policy",
@@ -136,7 +182,8 @@
       "evidence": [
         "AICM.griffin-memory",
         "AICM.isolated-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-creature-memory",
       "kind": "native_policy",
@@ -182,7 +229,8 @@
         "AIHD.griffin-retirement",
         "AIHD.isolated-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-task-retirement",
       "kind": "native_policy",
@@ -203480,7 +203528,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203592,7 +203641,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-preparation",
       "implementation": [
@@ -203649,7 +203699,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-grouping",
       "implementation": [
@@ -203705,7 +203756,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-features",
       "implementation": [
@@ -203818,7 +203870,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-winner-save",
       "implementation": [
@@ -203925,7 +203978,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-task-replacement",
       "implementation": [
@@ -203980,7 +204034,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-target-probes",
       "kind": "native_policy",
@@ -204036,7 +204091,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-task-install",
       "kind": "native_policy",
@@ -204088,7 +204144,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "AI.live-hostile-initial-groups",
       "kind": "native_policy",
@@ -204277,14 +204334,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc.json",
-    "sha256": "7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc"
+    "path": "research/runtime/coverage/evidence-dependencies-ec9a30cd2d16c9c6fe50600a734b8ddde3a42e766595141369cd82c7f6ffd91b.json",
+    "sha256": "ec9a30cd2d16c9c6fe50600a734b8ddde3a42e766595141369cd82c7f6ffd91b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513.json",
-    "sha256": "698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513"
+    "path": "research/runtime/coverage/source-index-20809ecdb5e39594908e0fa9c99ee05b8931dc62a0adf0e3f7a8254bb02d1307.json",
+    "sha256": "20809ecdb5e39594908e0fa9c99ee05b8931dc62a0adf0e3f7a8254bb02d1307"
   },
   "dispatch_tables": [
     {
@@ -482132,6 +482189,194 @@
           "equals": 5424
         }
       ]
+    },
+    {
+      "id": "AITR.isolated-target-refresh",
+      "record": "research/runtime/task-target-refresh-pe32-compare.json",
+      "kind": "isolated_original",
+      "sha256": "ba0c94d2f734e05e0ae1ef10f2527fc8dfe7727471c827199b52450ea3d235cd",
+      "scope": "Paired original and entry-detoured refreshes compare every packed source byte and the usable result after every call. Cover owner rows 0\u20137, signed keys, nesting, alias reacquisition, source modes, dead/allied and current or absent memory, wrap/truncation, and the original fallback.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/episodes",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/calls",
+          "equals": 3072
+        },
+        {
+          "pointer": "/comparison/native",
+          "equals": 2891
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 181
+        },
+        {
+          "pointer": "/comparison/usable",
+          "equals": 1977
+        },
+        {
+          "pointer": "/comparison/centered",
+          "equals": 1689
+        },
+        {
+          "pointer": "/comparison/current",
+          "equals": 3963
+        },
+        {
+          "pointer": "/comparison/stale",
+          "equals": 2164
+        },
+        {
+          "pointer": "/comparison/missing",
+          "equals": 1974
+        },
+        {
+          "pointer": "/comparison/dead",
+          "equals": 1124
+        },
+        {
+          "pointer": "/comparison/allied",
+          "equals": 1407
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AITR.griffin-target-refresh",
+      "record": "research/runtime/task-target-refresh-pe32-validated-live.json",
+      "kind": "live_observation",
+      "sha256": "dc1df577b0be61eb580b5b2d11c5662dc1be727b339f16f93b1b342403112b34",
+      "scope": "The saved Griffin replay recorded 423 native target refreshes and 423 center updates, resolving 986 living hostile sightings across 863 World updates. It also recorded 70 stale and 0 missing sightings. Native owner scheduling and creature-memory updates ran, and the game shut down normally.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 863
+        },
+        {
+          "pointer": "/task_target_refresh/native",
+          "equals": 423
+        },
+        {
+          "pointer": "/task_target_refresh/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/task_target_refresh/usable",
+          "equals": 423
+        },
+        {
+          "pointer": "/task_target_refresh/centered",
+          "equals": 423
+        },
+        {
+          "pointer": "/task_target_refresh/current",
+          "equals": 986
+        },
+        {
+          "pointer": "/task_target_refresh/stale",
+          "equals": 70
+        },
+        {
+          "pointer": "/task_target_refresh/missing",
+          "equals": 0
+        },
+        {
+          "pointer": "/task_target_refresh/dead",
+          "equals": 0
+        },
+        {
+          "pointer": "/task_target_refresh/allied",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_features/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_candidate/applied",
+          "equals": 9
+        },
+        {
+          "pointer": "/hostile_preparation/prepared",
+          "equals": 10
+        },
+        {
+          "pointer": "/hostile_grouping/merges",
+          "equals": 14
+        },
+        {
+          "pointer": "/hostile_winner_save/reused",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_replacement/retained",
+          "equals": 962
+        },
+        {
+          "pointer": "/hostile_target_probes/candidates",
+          "equals": 8
+        },
+        {
+          "pointer": "/hostile_task_install/kind6",
+          "equals": 1
+        },
+        {
+          "pointer": "/hostile_initial_groups/builds",
+          "equals": 7
+        },
+        {
+          "pointer": "/hostile_task_retirement/expired",
+          "equals": 89
+        },
+        {
+          "pointer": "/creature_memory/matches",
+          "equals": 5408
+        },
+        {
+          "pointer": "/owner_scheduler/executed",
+          "equals": 2538
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -484001,11 +484246,27 @@
   ],
   "scenarios": [
     {
+      "id": "ai.task-target-refresh-griffin",
+      "behaviors": [
+        "AI.live-task-target-refresh"
+      ],
+      "level": "live_observation",
+      "scope": "Saved Griffin battle showing native refresh of a current task target and its group center alongside native owner scheduling and creature memory, with normal shutdown and at least 100 World updates.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AITR.griffin-target-refresh"
+      ]
+    },
+    {
       "behaviors": [
         "AI.live-owner-scheduler"
       ],
       "evidence": [
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.owner-scheduler-griffin",
       "level": "live_observation",
@@ -484021,7 +484282,8 @@
       ],
       "evidence": [
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.creature-memory-griffin",
       "level": "live_observation",
@@ -484038,7 +484300,8 @@
       "evidence": [
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-task-retirement-griffin",
       "level": "live_observation",
@@ -512017,7 +512280,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-candidate-griffin",
       "level": "live_observation",
@@ -512170,7 +512434,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-preparation-griffin",
       "level": "live_observation",
@@ -512198,7 +512463,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-grouping-griffin",
       "level": "live_observation",
@@ -512257,7 +512523,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-features-griffin",
       "level": "live_observation",
@@ -512322,7 +512589,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-winner-save-griffin",
       "level": "live_observation",
@@ -512411,7 +512679,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-task-replacement-griffin",
       "level": "live_observation",
@@ -512450,7 +512719,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-target-probes-griffin",
       "level": "live_observation",
@@ -512471,7 +512741,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-task-install-griffin",
       "level": "live_observation",
@@ -512528,7 +512799,8 @@
         "AIHE.griffin-prior-stages",
         "AIHD.griffin-retirement",
         "AICM.griffin-memory",
-        "AIOS.griffin-owner-scheduler"
+        "AIOS.griffin-owner-scheduler",
+        "AITR.griffin-target-refresh"
       ],
       "id": "ai.hostile-initial-groups-griffin",
       "level": "live_observation",
