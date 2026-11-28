@@ -11,27 +11,49 @@
 #include <unordered_map>
 namespace mnm::legacy {
 namespace {
+unsigned littleWord(const std::uint8_t *p) {
+  return p[0] | unsigned(p[1]) << 8 | unsigned(p[2]) << 16 |
+         unsigned(p[3]) << 24;
+}
 unsigned word(const std::vector<std::uint8_t> &b, std::size_t at) {
   if (at > b.size() || b.size() - at < 4)
     throw std::invalid_argument("Truncated World batch word");
-  return b[at] | unsigned(b[at + 1]) << 8 | unsigned(b[at + 2]) << 16 |
-         unsigned(b[at + 3]) << 24;
+  return littleWord(b.data() + at);
 }
 bool admitted(unsigned entry, unsigned backend) {
-  constexpr std::pair<unsigned, unsigned> entries[] = {
-      {0x595677, 0}, {0x5947b2, 1}, {0x59521a, 1}, {0x595b47, 2}, {0x59603e, 2},
-      {0x57de00, 3}, {0x57ec90, 4}, {0x57f0f0, 5}, {0x57f5f0, 6}, {0x5806f0, 7},
-      {0x597086, 8}, {0x596cb8, 8}, {0x596490, 9}, {0x5968a4, 9}, {0x57e540, 10}, {0x580a90,13}, {0x57fe10,14}, {0x581200,15}, {0x580260,16}};
-  return std::any_of(std::begin(entries), std::end(entries), [&](auto p) {
-    return p.first == entry && p.second == backend;
-  });
+  constexpr unsigned entries[][2] = {
+      {0x595677, 0}, {0x5947b2, 0x59521a}, {0x595b47, 0x59603e},
+      {0x57de00, 0}, {0x57ec90, 0},      {0x57f0f0, 0},
+      {0x57f5f0, 0}, {0x5806f0, 0},      {0x597086, 0x596cb8},
+      {0x596490, 0x5968a4}, {0x57e540, 0}, {0, 0}, {0, 0},
+      {0x580a90, 0}, {0x57fe10, 0},      {0x581200, 0},
+      {0x580260, 0}};
+  return entry && backend < std::size(entries) &&
+         (entry == entries[backend][0] || entry == entries[backend][1]);
 }
+std::uint32_t batchHash(const std::uint8_t *data, std::size_t size) {
+  std::uint32_t hash = 2166136261u;
+  for (std::size_t i = 0; i < size; ++i)
+    hash = (hash ^ data[i]) * 16777619u;
+  return hash;
+}
+#if defined(__aarch64__) && defined(__linux__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+__attribute__((target("+crc")))
+unsigned descriptorCrcArm64(const unsigned *fields, unsigned payloadCrc) {
+  // The canonical words already have the required little-endian layout.
+  unsigned crc = ~0u;
+  for (unsigned i = 0; i < 24; i += 2) {
+    std::uint64_t pair;
+    std::memcpy(&pair, fields + i, sizeof(pair));
+    crc = __crc32cd(crc, pair);
+  }
+  return ~__crc32cw(crc, payloadCrc);
+}
+#endif
 } // namespace
 std::uint32_t worldBatchHash(const std::vector<std::uint8_t> &b) {
-  std::uint32_t h = 2166136261u;
-  for (auto c : b)
-    h = (h ^ c) * 16777619u;
-  return h;
+  return batchHash(b.data(), b.size());
 }
 std::uint32_t worldRasterSourceHash(const CanvasProducer &c) {
   std::uint32_t h = 2166136261u;
@@ -81,7 +103,8 @@ WorldRasterBatch validateWorldRasterBatch(
       h[15] != priorRasters + h[14] || h[11] != h[14] * 16 ||
       request.size() != 64 + h[11])
     throw std::invalid_argument("World batch identity/count/guard");
-  if (worldBatchHash({request.begin() + 64, request.end()}) != h[12])
+  const auto *descriptorBytes = request.data() + MNM_WORLD_BATCH_HEADER;
+  if (batchHash(descriptorBytes, h[11]) != h[12])
     throw std::invalid_argument("World batch descriptor checksum");
   const bool indexed = policy == WorldBatchSourcePolicy::indexedV5;
   if (indexed && sequence > MNM_PRODUCER_V3_MAX_RECORDS)
@@ -92,6 +115,12 @@ WorldRasterBatch validateWorldRasterBatch(
   };
   std::vector<PayloadDigest> indexedHashes(indexed ? sequence : 0);
   std::unordered_map<const std::vector<std::uint8_t> *, std::uint32_t> payloadHashes;
+  auto crcDescriptor = mnm_world_descriptor_crc32c;
+#if defined(__aarch64__) && defined(__linux__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  if (descriptorCrc && mnm_cont_crc32c_accelerated())
+    crcDescriptor = descriptorCrcArm64;
+#endif
   auto sourceHash = [&](const CanvasProducer &c) {
     if (canonical)
       return worldRasterSourceHash(c);
@@ -119,7 +148,7 @@ WorldRasterBatch validateWorldRasterBatch(
       crc = found->second;
     }
     if (descriptorCrc)
-      return mnm_world_descriptor_crc32c(c.fields.data(), crc);
+      return crcDescriptor(c.fields.data(), crc);
     std::uint32_t h = 2166136261u;
     for (auto w : c.fields)
       for (unsigned k = 0; k < 4; ++k)
@@ -128,11 +157,12 @@ WorldRasterBatch validateWorldRasterBatch(
       h = (h ^ std::uint8_t(crc >> (k * 8))) * 16777619u;
     return h;
   };
+  b.descriptors.reserve(h[14]);
   unsigned previous = 0;
   for (unsigned i = 0; i < h[14]; ++i) {
-    std::array<unsigned, 4> d;
-    for (unsigned k = 0; k < 4; ++k)
-      d[k] = word(request, 64 + i * 16 + k * 4);
+    const auto *descriptor = descriptorBytes + i * MNM_WORLD_BATCH_DESCRIPTOR;
+    const std::array<unsigned, 4> d = {littleWord(descriptor), littleWord(descriptor + 4),
+                                      littleWord(descriptor + 8), littleWord(descriptor + 12)};
     const auto &c = *rasters[i];
     const auto &r = c.fields;
     if (d[0] <= previous || d[0] != r[1] || d[0] > sequence || r[3] != canvas ||

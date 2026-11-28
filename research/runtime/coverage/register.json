@@ -204561,6 +204561,55 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/world-ack-validation.md"
+      ],
+      "evidence": [
+        "WACKVALID.controls-20261128",
+        "WACKVALID.live-20261128"
+      ],
+      "id": "HOST.world-ack-descriptor-validation",
+      "implementation": [
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_rolling_handoff.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Native paired execution covers three retained first Worlds with both versions.",
+        "Live observation covers one 12-creature ARM64 Wine route. Whole-loop speed remains open."
+      ],
+      "scope": "The host validates World descriptor tables from the checked request bytes and allocates the output once. Backend and call address admission, per-source and per-descriptor checks, AX, extents, earlier checkpoints, final queue structure and original return checks hold for both accepted versions. The Linux ARM64 CRC path reads the canonical words and the checked payload checksum directly.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/world-snapshot-queue-test.cpp"
+      ],
+      "title": "World ACK descriptor validation",
+      "validation_dependencies": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "compat/legacy/world_raster_batch.hpp",
+        "compat/legacy/world_rolling_handoff.hpp",
+        "compat/legacy/world_rolling_packet.cpp",
+        "compat/legacy/world_rolling_packet.hpp",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "protocols/include/mnm/world_raster_descriptor_crc.h"
+      ]
     }
   ],
   "builds": [
@@ -204572,14 +204621,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3b24d4d45a82554b036dd6abacf8fd02d66dcd4fa89a7ce2f0e53163a069e6cc.json",
-    "sha256": "3b24d4d45a82554b036dd6abacf8fd02d66dcd4fa89a7ce2f0e53163a069e6cc"
+    "path": "research/runtime/coverage/evidence-dependencies-6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7.json",
+    "sha256": "6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1070a9475931d03bbc785b5bb8e9cedb048601c51e1c76622076dc81b2b2c5c5.json",
-    "sha256": "1070a9475931d03bbc785b5bb8e9cedb048601c51e1c76622076dc81b2b2c5c5"
+    "path": "research/runtime/coverage/source-index-709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a.json",
+    "sha256": "709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a"
   },
   "dispatch_tables": [
     {
@@ -483254,6 +483303,56 @@
           "equals": 939
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/ordered_handoff_parity"
+        },
+        {
+          "equals": 6,
+          "pointer": "/paired_inputs"
+        },
+        {
+          "equals": 3,
+          "pointer": "/channel_inputs"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WACKVALID.controls-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/world-ack-validation-controls-final-20261128.json",
+      "scope": "Native same-process CPU timing and ordered World handoff checks for current ARM64 inputs.",
+      "sha256": "590c6a92542913c09bc0bf4b601df60b125b9df51b113f1a1ec14075e1d04229",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_unchanged"
+        },
+        {
+          "equals": true,
+          "pointer": "/ack_and_return_observed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WACKVALID.live-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/world-ack-validation-acceptance-20261128.json",
+      "scope": "Production-host replay on the retained 12-creature campaign with completed signalled Worlds.",
+      "sha256": "8adbd0e57e0e9e1c7c15ba03088f95a080fded0d6253f20e52e6a8be5f7bde32",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -513842,6 +513941,22 @@
       ],
       "evidence": [
         "AISQ.wine-release-source-queue"
+      ]
+    },
+    {
+      "behaviors": [
+        "HOST.world-ack-descriptor-validation"
+      ],
+      "evidence": [
+        "WACKVALID.live-20261128"
+      ],
+      "id": "native-world.ack-descriptor-validation",
+      "level": "live_observation",
+      "scope": "Rebuild the native production host, load the retained 12-creature campaign with its save companions, advance ordinary Worlds through the signalled host path, and verify observed ACKs, original returns and ordered imports.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json"
       ]
     }
   ],

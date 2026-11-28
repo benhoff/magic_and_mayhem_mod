@@ -35333,3 +35333,17 @@ isolated comparison and the packaged DLL in Wine matched 1,024 admission
 and 512 maintenance calls across 512 paired cases. Campaign execution
 and performance remain unmeasured.
 [Implementation and validation](source-queue-pe32.md)
+
+### World ACK descriptor validation (2026-11-28)
+
+`HOST.world-ack-descriptor-validation` checks the existing descriptor table
+directly from the acquired request. The host sizes the output after checking
+the descriptor count, looks up accepted entries by backend, and uses the
+canonical header words directly for CRC-32C on accelerated Linux ARM64.
+Descriptor fields, source CRCs, AX, prior checkpoints and final rolling
+queue validation remain covered. Three retained first Worlds match in
+both versions. The paired version 6 median handoff saves about 0.05 ms
+CPU. The rebuilt host verified 385 original returns on the retained
+12-creature battle and observed the version 6 route. The capture records
+one pending import at the final status sample. Whole-loop gains remain
+unmeasured. [Validation and timing](world-ack-validation.md).

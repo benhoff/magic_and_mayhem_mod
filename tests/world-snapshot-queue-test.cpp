@@ -42,10 +42,29 @@ void compareIngestion(const std::vector<unsigned char>& source,
  assert(candidate.checkpointSequence == reference.checkpointSequence);
  assert(candidate.checkpointOracle == reference.checkpointOracle);
  assert(candidate.stream.operations.size() == reference.stream.operations.size());
+ // An earlier checkpoint contributes its oracle and keeps its sequence.
+ auto withPrefix = decodeOwnedWorldSources(source, get(request.data(), 6));
+ auto& first = withPrefix.operations.front();
+ if (first.fields[2] != 11 && first.fields[2] != 25) {
+  const unsigned prefixSequence = first.fields[1];
+  first = {};
+  first.fields[0] = 96;
+  first.fields[1] = prefixSequence;
+  first.fields[2] = 10;
+  first.fields[14] = unsigned(withPrefix.operations.size());
+  const auto prefixed = prepareOwnedRollingHandoff(std::move(withPrefix), request);
+  assert(prefixed.stream.operations.front().fields[16] == prefixSequence);
+  assert(prefixed.checkpointOracle == get(request.data(), 6) + 1);
+ }
  for (std::size_t i = 0; i < candidate.stream.operations.size(); ++i) {
   assert(candidate.stream.operations[i].fields == reference.stream.operations[i].fields);
   assert(candidate.stream.operations[i].bytes() == reference.stream.operations[i].bytes());
  }
+
+ auto badEntry = request;
+ put(badEntry.data() + 64, 1, 0);
+ put(badEntry.data(), 12, worldBatchHash({badEntry.begin() + 64, badEntry.end()}));
+ refuses([&]{prepareOwnedRollingHandoff(decodeOwnedWorldSources(source, get(request.data(), 6)), badEntry);});
 
  auto badDescriptor = request;
  badDescriptor.at(64 + 12) ^= 1;

@@ -14,10 +14,13 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
   std::vector<CanvasProducer> operations;
   std::vector<const CanvasProducer *> rasters;
   const CanvasProducer *entry = nullptr;
+  std::size_t entryIndex = 0;
   unsigned lastOracle = 0;
-  for (const auto &c : stream.operations)
-    if (c.fields[2] == 10)
-      lastOracle = std::max(lastOracle, c.fields[14]);
+  for (std::size_t i = 0; i < cursor; ++i) {
+    const auto &r = stream.operations[i].fields;
+    if (r[2] == 10)
+      lastOracle = std::max(lastOracle, r[14]);
+  }
   for (std::size_t i = cursor; i < stream.operations.size(); ++i) {
     const auto &c = stream.operations[i];
     const auto &r = c.fields;
@@ -25,6 +28,7 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
       if (entry || r[14] != ordinal)
         throw std::invalid_argument("Rolling handoff queue identity");
       entry = &c;
+      entryIndex = i;
     } else if (r[2] == 12 || r[2] == 13)
       throw std::invalid_argument(
           "Rolling handoff already returned or refused");
@@ -34,6 +38,8 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
       else if (r[2] != 4 && r[2] != 25 && !(policy!=WorldBatchSourcePolicy::canonicalV3 && (r[2]==14 || r[2]==26) && r[3]==entry->fields[3]))
         throw std::invalid_argument("Rolling handoff unexpected World writer");
     }
+    if (r[2] == 10)
+      lastOracle = std::max(lastOracle, r[14]);
     if (!ownedOperations) {
       operations.push_back(c);
       // Preserve original checkpoint identity independently of packet-local order.
@@ -70,9 +76,12 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
   result.checkpointOracle = checkpoint.fields[14];
   if (ownedOperations) {
     operations = std::move(*ownedOperations);
-    for (auto &record : operations)
-      if (record.fields[2] == 10)
-        record.fields[16] = record.fields[1];
+    // Admission above already excludes checkpoints inside the open World.
+    for (std::size_t i = 0; i < entryIndex; ++i) {
+      auto &fields = operations[i].fields;
+      if (fields[2] == 10)
+        fields[16] = fields[1];
+    }
   }
   operations.push_back(checkpoint);
   CanvasProducer returned{};
