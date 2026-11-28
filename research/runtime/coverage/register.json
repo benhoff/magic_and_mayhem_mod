@@ -203951,6 +203951,53 @@
         "runtime/crowd-navigation/adapter.h"
       ],
       "title": "Guarded PE32 initial hostile-memory group construction"
+    },
+    {
+      "id": "NP.combat-capacity-approach-retry",
+      "title": "Certified V4 fighting destination through the original phase-two retry",
+      "kind": "native_policy",
+      "subsystem": "combat",
+      "confidence": "provisional",
+      "scope": "For default automatic No-CD V4, an applied fighting route after an admitted capacity wait can reuse its fighting destination on the original phase-2 mode-0 CALL at 0x51a038. Require an unchanged visible target and lifetime, same accepted Attack, the unstarted installed route, the target tile as the original requested goal, and a fresh complete continuation certificate for the reserved cell. Retry inside sixteen World updates with at most one group proposal per World. A forwarded request retires the retry authorization. The original mode-0 route search, admission, movement and fallback remain authoritative.",
+      "original": [],
+      "documents": [
+        "runtime/combat-observe/decisions-README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/combat-observe/route_adapter.h"
+      ],
+      "tests": [
+        "tests/combat-capacity-wait-test.c"
+      ],
+      "validation_dependencies": [
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/search_world.h",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "apps/combat-approach-replay/session_main.cpp",
+        "compat/legacy/combat_approach.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/build-menu-observer.py"
+      ],
+      "evidence": [
+        "FH01.capacity-approach-retry-controls-20261127",
+        "FH01.capacity-approach-retry-latest-combined-20261127"
+      ],
+      "remaining_gaps": [
+        "Live arrival and attributed damage after an original phase-2 retry require their own matching campaign witness."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -203962,14 +204009,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50.json",
-    "sha256": "021f690b8b64a20300f583e7978989a5a6ee6c6cc1465b207f495ba5319e9a50"
+    "path": "research/runtime/coverage/evidence-dependencies-c6782fcd02360ab9d051b364c44ab38f0a2ac6404e1bde253371af18235ee754.json",
+    "sha256": "c6782fcd02360ab9d051b364c44ab38f0a2ac6404e1bde253371af18235ee754"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474.json",
-    "sha256": "61051b98d276ea78787f0d69a57bafd2229a46c1992940d9eaa64e4410d87474"
+    "path": "research/runtime/coverage/source-index-adff7f6ea235aea3e0b11231741c8e93b4d7b5ac27548bfd9fa0397616952300.json",
+    "sha256": "adff7f6ea235aea3e0b11231741c8e93b4d7b5ac27548bfd9fa0397616952300"
   },
   "dispatch_tables": [
     {
@@ -480938,6 +480985,52 @@
           "equals": 271
         }
       ]
+    },
+    {
+      "id": "FH01.capacity-approach-retry-controls-20261127",
+      "kind": "native_integration",
+      "scope": "Production i386 adapter with an authored World. A confirmed wait, fighting route application, and original phase-2 mode-0 retry retain the same goal and order. Declined or invalid replies and interrupted orders forward.",
+      "record": "research/runtime/combat-fighting-handoff-controls-20261127.json",
+      "sha256": "ac16428e5c1d653274f11a3d4c829319b878b2e829f9fbe241548cfb650c5c19",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 121
+        }
+      ]
+    },
+    {
+      "id": "FH01.capacity-approach-retry-latest-combined-20261127",
+      "kind": "native_integration",
+      "scope": "Exact combined V4 adapter controls, campaign launch controls and production PE32 menu/RTS builds. Campaign observations remain on their measured revisions and do not qualify live retry delivery, arrival or attributed damage.",
+      "record": "research/runtime/combat-fighting-handoff-latest-merge-controls-20261127.json",
+      "sha256": "5d20fa637cae7baccab067f99542b173b36bea2eaf81546cca9440aeda52691b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/adapter_checks",
+          "equals": 121
+        },
+        {
+          "pointer": "/launch_checks",
+          "equals": 15
+        },
+        {
+          "pointer": "/pe32_builds",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -511258,6 +511351,21 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "id": "combat.v4-capacity-approach-retry-controls",
+      "behaviors": [
+        "NP.combat-capacity-approach-retry"
+      ],
+      "level": "headless",
+      "scope": "Production i386 adapter with an authored World. A confirmed wait, fighting route application, and original phase-2 mode-0 retry retain the same goal and order. Declined or invalid replies and interrupted orders forward.",
+      "tests": [
+        "tests/combat-capacity-wait-test.c"
+      ],
+      "evidence": [
+        "FH01.capacity-approach-retry-controls-20261127",
+        "FH01.capacity-approach-retry-latest-combined-20261127"
       ]
     }
   ],
