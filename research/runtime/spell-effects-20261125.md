@@ -86,10 +86,36 @@ These unregistered experiment reports grant no current renderer validation.
 
 ## Reproduction and limits
 
+### Early retirement of raw replay captures
+
+On 2026-11-28, the user explicitly authorized early retirement of the four
+frozen MNMPROF4 inputs below to reclaim workstation space. The recorded
+integration of `2bd95e5d19d081c018e490be36d9dc091e0e8694` was
+2026-11-25 at 16:02:07 UTC. Its ordinary retention window ends on 2026-12-09.
+
+| Capture | SHA-256 | Input bytes |
+| --- | --- | ---: |
+| Meteor Shower | `5dd4a66d0f2edbe524e2e5ba2ca6b9c05b7e14c316e8cda91b75cec1b3c629f6` | 611093812 |
+| Inferno | `3883dcd54bc8c31c02a09ba06f9527c1f4b3e6f8215e3ed0bec770caa2893145` | 325052105 |
+| Chain Lightning and Storm | `3972d6d9f19a7b213b94f2a0b3010403a0e27b4d6cb3a5816e92d2a647a56f6e` | 762157301 |
+| Apocalypse and Lucifer's Farewell | `c5cb2d081b825074ce50c6c9a763a71c21d6c53c6fce81279f9a6a2d77bfd182` | 616133418 |
+
+The retirement review checked report references and active processes. The four
+objects are raw replay inputs. The reports preserve the
+7,100 historical comparisons, their exact identities, and the original cast
+observations. The retained Chain Lightning and Storm input also supplied the
+combined, current-c3, and upload controls. Removing it ends exact replay of
+those controls too. Running a new comparison requires reacquiring the relevant
+capture and using the command below. Existing reports, tested source and
+executables, configuration, and all other archive objects stay available.
+
+### Procedure for a new capture
+
 From an owned checkout with verified shared game/assets and a caller-owned Apple
 M1 X11 display (`DISPLAY` other than:0 and `XDG_RUNTIME_DIR` under/tmp/mnm-spell-),
-restore a retained compressed source artifact from a report's `captured_source`
-identity, then run:
+collect an original Quick Battle capture using the recorded setup, cast receipts,
+and input manifests in [Original observations](spell-effects-20261125/original-observations01.json).
+Run the profiler with the newly collected compressed input.
 
 ```sh
 python3 tools/profile-spell-effects.py --corpus PATH_TO_FROZEN_MNMPROF4 \
@@ -98,9 +124,8 @@ python3 tools/profile-spell-effects.py --corpus PATH_TO_FROZEN_MNMPROF4 \
 
 The tool builds its opt-in target, verifies inputs/source stability, retains
 results through `coverage_evidence.write_report`, and refuses another driver.
-Use `coverage_evidence.read_json` to read report references. Artifacts are read
-with `Store.copy(sha256, size, output_stream)`; no expanded source corpus is
-needed under `research/`.
+Use `coverage_evidence.read_json` to read report references. Use
+`Store.copy(sha256, size, output_stream)` to read available artifacts.
 
 World timing excludes source decode, geometry/hash accounting, source-only chunk
 work and diagnostic reads. It includes cold preparation, driver/scheduler waits
