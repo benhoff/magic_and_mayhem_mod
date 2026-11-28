@@ -35386,3 +35386,13 @@ rejection, bias, tie and weighted ranking, and pending evaluator. The isolated
 and packaged Wine fixtures each matched 10,775 paired calls. Campaign execution
 and performance remain unverified.
 [Implementation and validation](grouped-enemy-task-selection-pe32.md)
+
+### Opt-in PE32 friendly source formation
+
+The native `0x416590` body preserves eligibility, root counting and RNG,
+nearest same-owner grouping, and source and recipient bindings. It uses the
+engine’s vector, traversal, and admission functions and preserves active
+cursors when child storage grows. Isolated i386 and packaged Wine comparisons
+each matched 1,024 paired calls. Campaign execution and performance remain
+unverified.
+[Implementation and validation](friendly-source-formation-pe32.md)

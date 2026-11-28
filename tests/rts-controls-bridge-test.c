@@ -10,7 +10,7 @@
 #endif
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
-static unsigned owner_task_requested, owner_task_flush_refused;
+static unsigned owner_task_requested, formation_requested, flush_refused_site;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -70,6 +70,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
        !strcmp(name,"MNM_ENEMY_TASK_SELECTION_RESULT"))return 0;
     if(!strcmp(name,"MNM_ENEMY_TASK_SELECTION_ACTIVE")){
         if(!owner_task_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_FRIENDLY_SOURCE_FORMATION_ACTIVE")){
+        if(!formation_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WORLD_QUEUE_PROBE"))return 0;
@@ -135,8 +139,8 @@ void* WIN VirtualAlloc(void* address,u32 size,u32 allocation,u32 protection){
 HANDLE WIN GetCurrentProcess(void){return (void*)1;}
 int WIN FlushInstructionCache(HANDLE p,const void* at,u32 size){
     (void)p;(void)size;
-    if(owner_task_flush_refused&&(u32)at==owner_task_flush_refused){
-        owner_task_flush_refused=0;return 0;
+    if(flush_refused_site&&(u32)at==flush_refused_site){
+        flush_refused_site=0;return 0;
     }
     return 1;
 }
@@ -243,6 +247,26 @@ static void original_selection(void) {
     CHECK(team_calls==0&&get(actor(1)+0x8e9)==2&&get(actor(4)+0x8e9)==7);
 }
 #endif
+static void formation_hook_test(void) {
+    activation_mode="1";
+    formation_requested=1;
+    key_installed=0;anchors();
+    *(u8*)FRIENDLY_FORMATION_SITE=0xcc;
+    CHECK(install()&&!friendly_formation_enabled&&*(u8*)FRIENDLY_FORMATION_SITE==0xcc);
+
+    key_installed=0;anchors();
+    copy((void*)FRIENDLY_FORMATION_SITE,friendly_formation_bytes,sizeof(friendly_formation_bytes));
+    flush_refused_site=FRIENDLY_FORMATION_SITE;
+    CHECK(!install()&&!flush_refused_site);
+    CHECK(same(FRIENDLY_FORMATION_SITE,friendly_formation_bytes,sizeof(friendly_formation_bytes)));
+
+    anchors();CHECK(install()&&enabled&&friendly_formation_enabled);
+    CHECK(*(u8*)FRIENDLY_FORMATION_SITE==0xe9);
+    CHECK(get((void*)(FRIENDLY_FORMATION_SITE+1))+FRIENDLY_FORMATION_SITE+5==(u32)&friendly_formation_entry);
+    copy((void*)FRIENDLY_FORMATION_SITE,friendly_formation_bytes,sizeof(friendly_formation_bytes));
+    formation_requested=0;
+}
+
 static void owner_task_hook_test(void) {
     activation_mode="1";
     owner_task_requested=1;
@@ -255,8 +279,8 @@ static void owner_task_hook_test(void) {
     for(u32 i=0;i<3;++i)copy((void*)sites[i],bytes[i],5);
     for(u32 i=0;i<3;++i){
         key_installed=0;anchors();
-        owner_task_flush_refused=sites[i];
-        CHECK(!install()&&!owner_task_flush_refused);
+        flush_refused_site=sites[i];
+        CHECK(!install()&&!flush_refused_site);
         for(u32 j=0;j<3;++j)CHECK(same(sites[j],bytes[j],5));
     }
 
@@ -441,6 +465,7 @@ int MNM_RTS_TEST_MAIN(void){
     CHECK(!install()); /* Reinitialization cannot create a callback cycle. */
     jump_peer(0x46c070,&fallback);CHECK(press(112,0,0)==777);
     activation_mode="bad";CHECK(!install());
+    formation_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);

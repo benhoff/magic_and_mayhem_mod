@@ -376,6 +376,11 @@ def authorize_source_queues(root, metadata, environment):
                              'MNM_SOURCE_MAINTENANCE', 'source-maintenance.bin')
 
 
+def authorize_friendly_source_formation(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_FRIENDLY_SOURCE_FORMATION', 'friendly-source-formation.bin')
+
+
 def authorize_friendly_source_commit(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_FRIENDLY_SOURCE_COMMIT', 'friendly-source-commit.bin')

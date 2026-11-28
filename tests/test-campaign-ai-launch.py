@@ -14,7 +14,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_creature_memory, authorize_owner_scheduler,
                                  authorize_task_target_refresh, authorize_spell_readiness,
                                  authorize_kind13_candidate, authorize_source_queues,
-                                 authorize_friendly_source_commit, authorize_wizard_probed_candidates)
+                                 authorize_friendly_source_commit, authorize_wizard_probed_candidates,
+                                 authorize_friendly_source_formation)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -539,6 +540,30 @@ class WizardProbedCandidateLaunch(unittest.TestCase):
                     authorize_wizard_probed_candidates(root, metadata, environment)
                     self.assertNotIn(option + '_ACTIVE', environment)
                     self.assertNotIn(option + '_RESULT', environment)
+
+
+
+class FriendlySourceFormationLaunch(unittest.TestCase):
+    def test_formation_is_independent_of_admission_and_commit(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_FRIENDLY_SOURCE_FORMATION'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_friendly_source_formation(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_SOURCE_QUEUE_ADMISSION_ACTIVE', environment)
+            self.assertNotIn('MNM_FRIENDLY_SOURCE_COMMIT_ACTIVE', environment)
+            result = root / 'friendly-source-formation.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_friendly_source_formation(root, metadata, environment)
+            environment['MNM_NAV_PERFORMANCE_TRACE'] = 'configured'
+            authorize_friendly_source_formation(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
 
 
 if __name__ == '__main__':
