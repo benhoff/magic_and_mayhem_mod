@@ -35268,3 +35268,15 @@ completed resumes, 2550 task-body calls and 1008 retirement passes over
 execution-map refills and 0 original forwards. The game shut down
 normally.
 [Implementation and evidence](owner-scheduler-pe32.md)
+
+### Direct resident raster reference append (2026-11-28)
+
+`HOST.world-direct-raster-reference` reuses the admitted World thread identity
+under the existing emission lock and prefix check. It writes a cache-hit raster
+header once to the WRITING slot and keeps the canonical header and descriptor
+checksum inputs. Exact i386 tests cover wire bytes, four alignments and nine
+guard refusals. The saved-battle first World matches 3,123 ordered rows and
+3,732 raster payloads, including 2,576 references to previously defined
+sources. The exact scene DLL rebuilt byte-identically. The isolated comparison
+measures 0.188 → 0.096 ms CPU per 3,700 records. End-to-end speedup remains
+unmeasured. [Implementation and retained comparisons](world-direct-append.md)

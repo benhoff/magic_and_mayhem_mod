@@ -226,6 +226,32 @@ static int continuous_write(const void *p, u32 n) {
   continuous_written += n;
   return 1;
 }
+/* The raster callback already established ownership of this World. Keep the
+ * emission lock and prefix barrier. If any slot or budget check fails, the
+ * general emitter handles the reference with its existing refusal path. */
+static int continuous_append_raster_reference(u32 *r, u32 source, u32 n, u32 thread) {
+  const u32 header_bytes = 96;
+  u8 *slot = continuous_slot();
+  if (stopped || !raster_world_open || !batch_guard_open || thread != batch_owner ||
+      continuous_load(slot, 0) != MNM_CONT_WRITING || bytes != continuous_written ||
+      sequence >= producer_record_budget() || bytes > producer_byte_budget() - header_bytes ||
+      bytes > MNM_CONT_SOURCE_BYTES - header_bytes)
+    return 0;
+
+  u8 *wire = slot + MNM_CONT_SLOT_HEADER + bytes;
+  const u32 next_sequence = sequence + 1;
+  copy(wire, r, header_bytes);
+  put(wire, header_bytes);
+  put(wire + 4, next_sequence);
+  put(wire + 16, source);
+  put(wire + 72, 0);
+  sequence = r[1] = next_sequence;
+  bytes += header_bytes;
+  continuous_written = bytes;
+  r[0] = header_bytes + n;
+  r[18] = n;
+  return 1;
+}
 static u8* continuous_payload(u32 n) {
   u8 *slot = continuous_slot();
   if (continuous_load(slot, 0) != MNM_CONT_WRITING || !n ||

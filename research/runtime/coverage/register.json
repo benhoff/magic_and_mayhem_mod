@@ -204266,6 +204266,45 @@
         "runtime/crowd-navigation/adapter.h"
       ],
       "title": "Guarded PE32 ordinary hostile melee task execution"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/world-direct-append.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "WORLDAPPEND.i386-20261128",
+        "WORLDAPPEND.first-world-20261128"
+      ],
+      "id": "HOST.world-direct-raster-reference",
+      "implementation": [
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Isolated append CPU and one archived first World on the ARM64/FEX workstation.",
+        "Whole-publishing speedup, other live routes and full-engine cadence remain unmeasured."
+      ],
+      "scope": "Default resident World raster handlers can append an existing source reference directly to the WRITING slot after exact source lookup and under the existing ownership checks, emission lock and prefix barrier. Sequence, slot and byte limits, payload association, canonical descriptor and caller state remain checked. Fresh sources and guard refusals use the pre-existing path.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/world-direct-append-test.c",
+        "tools/test-world-direct-append.py"
+      ],
+      "title": "Direct resident World raster source references",
+      "validation_dependencies": [
+        "runtime/scene/world_source_copy.h"
+      ]
     }
   ],
   "builds": [
@@ -204277,14 +204316,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc.json",
-    "sha256": "7ea6163925a1e4d056cce9fe09ee76fe35ac5a0284a10dda4d049da72b3ee4cc"
+    "path": "research/runtime/coverage/evidence-dependencies-432350a0a20bc7fc10dc83ce4e423f46c47bc9c743163bcbaa0fc408c9e86dfa.json",
+    "sha256": "432350a0a20bc7fc10dc83ce4e423f46c47bc9c743163bcbaa0fc408c9e86dfa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513.json",
-    "sha256": "698801077463e733075cf8774e7d3c54af0c69c213c5b876232f124066633513"
+    "path": "research/runtime/coverage/source-index-3311b1c5887a520a3bd7c3e77ce61c44a556122f10a479ee7605c84f7d736f9e.json",
+    "sha256": "3311b1c5887a520a3bd7c3e77ce61c44a556122f10a479ee7605c84f7d736f9e"
   },
   "dispatch_tables": [
     {
@@ -482132,6 +482171,76 @@
           "equals": 5424
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/wire_and_canonical_equal"
+        },
+        {
+          "equals": 4,
+          "pointer": "/unaligned_offsets"
+        },
+        {
+          "equals": 9,
+          "pointer": "/refusals_without_mutation"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WORLDAPPEND.i386-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/world-direct-append-i386-final-acceptance-20261128.json",
+      "scope": "Exact i386 append bodies with a modeled admitted owner and source slot. The fixture checks canonical and wire bytes, unaligned slots and refusal without mutation. CPU timing covers only the append, after lookup and locking.",
+      "sha256": "a3b6e8200b82d7dae048da8c65dfb3c374354492a6eafcef54937b0d04ac6708",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 3123,
+          "pointer": "/rows"
+        },
+        {
+          "equals": 3732,
+          "pointer": "/raster_calls"
+        },
+        {
+          "equals": 2576,
+          "pointer": "/existing_source_references"
+        },
+        {
+          "equals": true,
+          "pointer": "/ordered_rows_equal"
+        },
+        {
+          "equals": true,
+          "pointer": "/raster_payloads_equal"
+        },
+        {
+          "equals": true,
+          "pointer": "/caller_ax_clip_equal"
+        },
+        {
+          "equals": true,
+          "pointer": "/entry_exit_state_equal"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WORLDAPPEND.first-world-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/world-direct-append-comparison-acceptance-20261128.json",
+      "scope": "Archived first resident World and exact selected scene DLL in the candidate. Compare ordered rows, raster calls and payloads, and queue entry/return state. The diagnostic closed the captured World. Whole-session timing, direct pixel parity, and whole-loop speedup remain outside this result.",
+      "sha256": "85c9925adaf8eb0222b0afb7dddc0040a3bde2a554f1a907167cc5ca0b53b975",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -512597,6 +512706,23 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tools/navigation-scale-controller.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "HOST.world-direct-raster-reference"
+      ],
+      "evidence": [
+        "WORLDAPPEND.first-world-20261128"
+      ],
+      "id": "native-world.direct-raster-reference",
+      "level": "live_observation",
+      "scope": "First resident World of the matched saved-battle replay. Compare complete ordered rows, raster payloads, caller AX, clip and queue state with the previous publisher. Verify the same staged scene DLL bytes using a rebuild on the current candidate.",
+      "tests": [
+        "tools/world-queue-controller.py",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tools/replay-world-queue.py",
+        "tools/world_queue_probe.py"
       ]
     }
   ],

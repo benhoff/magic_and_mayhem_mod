@@ -92,6 +92,7 @@ static u32 continuous_resident;
 static int continuous_init(void);
 static int continuous_equal(const u8*,const u8*,u32);
 static int continuous_write(const void*,u32);
+static int continuous_append_raster_reference(u32*,u32,u32,u32);
 static u8* continuous_payload(u32);
 static void continuous_cancel(void);
 static void continuous_failure(u32,u32);
@@ -180,7 +181,7 @@ void canvas_palette_close(void){pal_close();fdc_close();}
 static u32 source_packet_count,source_packet_bytes;
 static u32 continuous_source_heads[1024];
 static int continuous_palette_index,continuous_palette_index_compare;
-static void emit_unlocked(u32* r,const void* payload,u32 n){
+static void emit_unlocked(u32* r,const void* payload,u32 n,u32 world_thread){
  if(!extended_stream()||(r[2]!=8&&r[2]!=9)||!n){emit_raw(r,payload,n);return;}
  const u8* data=payload;u32 hash=2166136261u;u32 original_frame=continuous_map?get((u8*)r+96+n):0;
  if(!continuous_map)for(u32 i=0;i<n;++i)hash=(hash^data[i])*16777619u;
@@ -197,6 +198,8 @@ static void emit_unlocked(u32* r,const void* payload,u32 n){
   if(continuous_map){if(continuous_equal(s->data+r[19],data+r[19],r[20])&&continuous_equal(s->data,data,r[19])){source=s;break;}}
   else{u32 j=0;while(j<n&&s->data[j]==data[j])++j;if(j==n){source=s;break;}}}
  if(continuous_map){if(source)hash=source->hash;else hash=mnm_cont_crc32c(data,n);put((u8*)r+96+n,hash);}
+ if(source && world_thread && r[2]==MNM_PRODUCER_RASTER &&
+    continuous_append_raster_reference(r,source->sequence,n,world_thread))return;
  if(!source&&source_packet_count<((session_producers||whole_update_capture)?MNM_PRODUCER_V4_SOURCES:MNM_PRODUCER_V3_SOURCES)&&n<=MNM_PRODUCER_V3_SOURCE_BYTES-source_packet_bytes){
   u8* owned=continuous_map?0:HeapAlloc(producer_heap(),0,n);
   if(continuous_map||owned){
@@ -225,15 +228,16 @@ static void emit_unlocked(u32* r,const void* payload,u32 n){
 }
 static u32 continuous_emit_lock;
 static int continuous_drain_prefix(void);
-static void emit(u32* r,const void* payload,u32 n){
+static void emit_record(u32* r,const void* payload,u32 n,u32 world_thread){
  u32 font_frame=fdc_file&&continuous_map&&r[2]==8&&n?get((u8*)r+96+n):0;
- if(!continuous_map){emit_unlocked(r,payload,n);return;}
+ if(!continuous_map){emit_unlocked(r,payload,n,0);return;}
  while(__sync_lock_test_and_set(&continuous_emit_lock,1)){}
  if(!continuous_drain_prefix()){canvas_producers_close();__sync_lock_release(&continuous_emit_lock);return;}
- emit_unlocked(r,payload,n);
+ emit_unlocked(r,payload,n,world_thread);
  fdc_glyph(r,payload,n,font_frame);
  __sync_lock_release(&continuous_emit_lock);
 }
+static void emit(u32* r,const void* payload,u32 n){emit_record(r,payload,n,0);}
 static void fail(u32 why,u32 detail){continuous_failure(100+why,detail);++failures;u32 r[24]={0};r[2]=MNM_PRODUCER_FAILURE;r[14]=why;r[15]=detail;emit(r,0,0);}
 static struct Surface* object(u32 p){for(u32 i=0;i<MAX_SURFACES;++i)if(surfaces[i].object==p&&p)return surfaces+i;return 0;}
 static struct Surface* bound(void){u32 p=get((void*)0x658174);for(u32 i=0;i<MAX_SURFACES;++i)if(surfaces[i].object&&surfaces[i].pixels==p&&p)return surfaces+i;return 0;}
@@ -582,7 +586,10 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
  if(tag==52 && !producer_trace_mode && !(continuous_public_bind && batch_guard_open)){SetLastError(error);return 0;}
  PRODUCER_TRACE_SCOPE;
  if(enabled&&!stopped){
-  if(batch_guard_open && continuous_public_bind && GetCurrentThreadId()!=batch_owner){
+  const int resident_world_guard=batch_guard_open && continuous_public_bind;
+  const u32 world_thread=resident_world_guard?GetCurrentThreadId():0;
+  const int foreign_world_thread=resident_world_guard && world_thread!=batch_owner;
+  if(foreign_world_thread){
    int copy_tag=tag==7||tag==8||tag==37||tag==38||tag==39||tag==41||tag==42||tag==43;
    struct Surface* destination=copy_tag?object((registers+9)[1]):
      (tag==1||tag==2||tag==5||tag==6||tag==9||tag==27||tag==28||tag==29||tag==32||tag==33||tag==35||tag==40||tag==44)?object(registers[6]):0;
@@ -669,7 +676,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    if(!batch_enabled&&!bypass_notify(r,hooks[tag].address)){raster_release(data);fail(42,tag);ExitProcess(95);}
    const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
    terrain_probe_mark(terrain,TERRAIN_EMIT);
-   emit(r,data+96,r[18]);
+   emit_record(r,data+96,r[18],foreign_world_thread?0:world_thread);
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}
    ++s->dirty;
    if(word_state_ready)mnm_world_word_commit(&word_state,(u32*)0x5f1e50,registers,fx);
