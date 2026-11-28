@@ -39,6 +39,7 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_hostile_task_retirement, authorize_hostile_winner_save,
                                  authorize_creature_memory, authorize_owner_scheduler,
                                  authorize_task_target_refresh, authorize_spell_readiness,
+                                 authorize_wizard_spell_availability,
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_friendly_source_formation,
                                  authorize_friendly_source_proposals, authorize_wizard_probed_candidates,
@@ -59,6 +60,7 @@ authorize_creature_memory(root,metadata,os.environ)
 authorize_owner_scheduler(root,metadata,os.environ)
 authorize_task_target_refresh(root,metadata,os.environ)
 authorize_spell_readiness(root,metadata,os.environ)
+authorize_wizard_spell_availability(root,metadata,os.environ)
 authorize_kind13_candidate(root,metadata,os.environ)
 authorize_source_queues(root,metadata,os.environ)
 authorize_friendly_source_commit(root,metadata,os.environ)

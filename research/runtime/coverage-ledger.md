@@ -35426,3 +35426,14 @@ i386/FEX and native sanitizer checks cover the changed scan and publication
 scope. The exact candidate DLL completed 52 original World handoffs before the
 storage guard stopped the run. A live end-to-end timing comparison remains open.
 [Implementation and validation](opengl-owned-session-unlock-packed.md#packed-rgb565-scan-on-sse2)
+
+### Opt-in PE32 wizard spell availability
+
+The `0x40a950` detour preserves the caster and peer cursor operations, uses
+the ordered observer and caster owner pair for spell knowledge, and takes
+the lowest signed wait returned by the engine. A known infinite wait
+retains its known result. The original wait service can reach the native
+same-owner readiness hook. The isolated and packaged Wine fixtures each
+matched 1,024 paired calls. Campaign behavior and performance remain
+unverified.
+[Implementation and validation](wizard-spell-availability-pe32.md)

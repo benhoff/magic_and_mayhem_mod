@@ -205028,6 +205028,54 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-wizard-spell-availability",
+      "title": "Guarded PE32 wizard spell availability",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD resident World entry at 0x40a950. Preserve the caster leaf and wizard gate, source iterator mutations, observed spell lookup by ordered peer and caster owners, every observed wait call, signed minimum and known result independently of infinite wait. Use original 0x51e6c0 for waits, optionally composing the existing same-owner 0x51e530 hook. Related spell readiness and logical availability are documented by AI.wizard-spell-control.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/wizard-spell-availability-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/wizard_spell_availability.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-wizard-spell-availability-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIWA.isolated-availability",
+        "AIWA.wine-release-availability"
+      ],
+      "remaining_gaps": [
+        "Paired controls supply packed caster, group, spell-observation and power-point inputs. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205039,14 +205087,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6217f1a9ab1cf0a001422969355a4cc161b6914565bc2d985c9d214a4d9adadf.json",
-    "sha256": "6217f1a9ab1cf0a001422969355a4cc161b6914565bc2d985c9d214a4d9adadf"
+    "path": "research/runtime/coverage/evidence-dependencies-f12b4df0c9d7e1baff226c3aa92c16944e0fea4d7a347835e462a6a08a9bbc3d.json",
+    "sha256": "f12b4df0c9d7e1baff226c3aa92c16944e0fea4d7a347835e462a6a08a9bbc3d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-14188d8759933c9cc2a70ef5b36790c3e0578502b88b51baf94c21eb2425939d.json",
-    "sha256": "14188d8759933c9cc2a70ef5b36790c3e0578502b88b51baf94c21eb2425939d"
+    "path": "research/runtime/coverage/source-index-8ece0bf0e0da1e67077f9819bca12c564c89c4e03ddfe06b21e497977e7a4441.json",
+    "sha256": "8ece0bf0e0da1e67077f9819bca12c564c89c4e03ddfe06b21e497977e7a4441"
   },
   "dispatch_tables": [
     {
@@ -485594,6 +485642,212 @@
       "scope": "Bounded original saved-battle execution with the exact production MnmRender.dll. Qualification covers the accepted World prefix. Normal game Quit, complete measurement window and end-to-end speed are outside this scope.",
       "sha256": "c5cda99efd1600b755fecaed0ae73ed8870c9f3b9c179f7160c8a34e3f163586",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIWA.isolated-availability",
+      "record": "research/runtime/wizard-spell-availability-pe32-release.json",
+      "kind": "isolated_original",
+      "scope": "Compare pinned 0x40a950 with the native entry in 1,024 paired cases. Use original traversal and same-owner and cross-owner wait services, with native readiness in 512 patched cases. Check known flags, signed waits, actor and source bytes, iterator and pool state, LastError and x87 state.",
+      "sha256": "ba2aa8baa14d3df9742d44e169b707568652212811241b10ca5fdc3c418007c0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/composed",
+          "equals": 512
+        },
+        {
+          "pointer": "/comparison/unknown",
+          "equals": 320
+        },
+        {
+          "pointer": "/comparison/ready",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/finite",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/infinite",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/negative",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/availability_calls",
+          "equals": 960
+        },
+        {
+          "pointer": "/comparison/availability_forwarded",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/known",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/observed_waits",
+          "equals": 992
+        },
+        {
+          "pointer": "/comparison/readiness_calls",
+          "equals": 160
+        },
+        {
+          "pointer": "/comparison/readiness_forwarded",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/max_cost",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/inventory_scans",
+          "equals": 96
+        },
+        {
+          "pointer": "/comparison/readiness_ready",
+          "equals": 64
+        },
+        {
+          "pointer": "/comparison/production_scans",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/calculated_wait",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/unavailable",
+          "equals": 32
+        }
+      ]
+    },
+    {
+      "id": "AIWA.wine-release-availability",
+      "record": "research/runtime/wizard-spell-availability-pe32-release.json",
+      "kind": "native_integration",
+      "scope": "Load the packaged PE32 DLL in headless Wine, repeat the paired fixture through both published jumps, and compare both shutdown counter records with isolated i386 results.",
+      "sha256": "ba2aa8baa14d3df9742d44e169b707568652212811241b10ca5fdc3c418007c0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/composed",
+          "equals": 512
+        },
+        {
+          "pointer": "/wine_release/result/unknown",
+          "equals": 320
+        },
+        {
+          "pointer": "/wine_release/result/ready",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/finite",
+          "equals": 256
+        },
+        {
+          "pointer": "/wine_release/result/infinite",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/negative",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/availability_calls",
+          "equals": 960
+        },
+        {
+          "pointer": "/wine_release/result/availability_forwarded",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/known",
+          "equals": 640
+        },
+        {
+          "pointer": "/wine_release/result/observed_waits",
+          "equals": 992
+        },
+        {
+          "pointer": "/wine_release/result/readiness_calls",
+          "equals": 160
+        },
+        {
+          "pointer": "/wine_release/result/readiness_forwarded",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/max_cost",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/inventory_scans",
+          "equals": 96
+        },
+        {
+          "pointer": "/wine_release/result/readiness_ready",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/result/production_scans",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/calculated_wait",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/unavailable",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "695d04c4743bbd35b8465ec912fe81de631047d502ebab13430aef5eaf1a1426"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -516324,6 +516578,23 @@
       ],
       "evidence": [
         "AIGQ.wine-release-evaluator"
+      ]
+    },
+    {
+      "id": "ai.wizard-spell-availability-pe32-fixture",
+      "behaviors": [
+        "AI.live-wizard-spell-availability"
+      ],
+      "level": "headless",
+      "scope": "Compare the original 0x40a950 with the packaged PE32 entry while running the original source and wait services. Enable the native mana readiness hook in half the patched-arm cases and verify both shutdown records. Include nonresident forwarding and signed, infinite and unknown results.",
+      "tests": [
+        "tests/hostile-wizard-spell-availability-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIWA.wine-release-availability"
       ]
     }
   ],

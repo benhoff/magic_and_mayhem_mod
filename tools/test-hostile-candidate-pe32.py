@@ -21,6 +21,15 @@ SOURCE_QUEUE_BEHAVIORS = ('AI.live-source-queue-admission', 'AI.live-source-main
 WIZARD_CANDIDATE_BEHAVIORS = ('AI.live-kind8-candidate', 'AI.live-kind9-candidate')
 WIZARD_CANDIDATE_COUNTERS = ('targets', 'probes', 'yields', 'candidates', 'misses', 'forwarded')
 WINE_FIXTURES = {
+    'wizard-spell-availability': (
+        'ai.wizard-spell-availability-pe32-fixture',
+        ('cases', 'composed', 'unknown', 'ready', 'finite', 'infinite', 'negative'),
+        (('MNM_WIZARD_SPELL_AVAILABILITY', 'wizard-spell-availability.bin', b'MNMWAV01',
+          ('availability_calls', 'availability_forwarded', 'known', 'observed_waits')),
+         ('MNM_SPELL_READINESS', 'spell-readiness.bin', b'MNMASR01',
+          ('readiness_calls', 'readiness_forwarded', 'max_cost', 'inventory_scans',
+           'readiness_ready', 'production_scans', 'calculated_wait', 'unavailable'))),
+    ),
     'general-queue-evaluator': (
         'ai.general-queue-evaluator-pe32-fixture',
         ('cases', 'slices', 'completed', 'retained_specialized'),
@@ -76,6 +85,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'wizard-spell-availability': (
+        'AI.live-wizard-spell-availability',
+        'Isolated i386 0x40a950 observation and wait reduction with original peer waits and optional native readiness',
+    ),
     'general-queue-evaluator': (
         'AI.live-general-queue-evaluator',
         'Isolated i386 0x421f70 routing, budget continuation and first-candidate installation with original queue cleanup',
@@ -265,8 +278,10 @@ def main():
                         help='Compare proposal generation and optional native selector composition')
     choice.add_argument('--general-queue-evaluator', action='store_true',
                         help='Compare the general queue evaluator and its original queue cleanup')
+    choice.add_argument('--wizard-spell-availability', action='store_true',
+                        help='Compare peer spell knowledge and wait reduction with optional native readiness')
     args = parser.parse_args()
-    stage = next((name for name in ('general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')

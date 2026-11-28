@@ -55,6 +55,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/owner_scheduler.h',
                 'runtime/rts-controls/task_target_refresh.h',
                 'runtime/rts-controls/spell_readiness.h',
+                'runtime/rts-controls/wizard_spell_availability.h',
                 'runtime/rts-controls/kind13_candidate.h',
                 'runtime/rts-controls/source_queue.h',
                 'runtime/rts-controls/general_queue_evaluator.h',

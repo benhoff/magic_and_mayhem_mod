@@ -16,7 +16,7 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_kind13_candidate, authorize_source_queues,
                                  authorize_friendly_source_commit, authorize_wizard_probed_candidates,
                                  authorize_friendly_source_formation, authorize_friendly_source_proposals,
-                                 authorize_general_queue_evaluator)
+                                 authorize_general_queue_evaluator, authorize_wizard_spell_availability)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -613,6 +613,29 @@ class GeneralQueueEvaluatorLaunch(unittest.TestCase):
             result.touch()
             with self.assertRaises(ValueError):
                 authorize_general_queue_evaluator(root, metadata, environment)
+
+
+class WizardSpellAvailabilityLaunch(unittest.TestCase):
+    def test_full_controls_and_independent_mana_readiness(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_WIZARD_SPELL_AVAILABILITY'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': 'selection', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_wizard_spell_availability(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = '1'
+            authorize_wizard_spell_availability(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_SPELL_READINESS_ACTIVE', environment)
+            result = root / 'wizard-spell-availability.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_wizard_spell_availability(root, metadata, environment)
 
 
 if __name__ == '__main__':

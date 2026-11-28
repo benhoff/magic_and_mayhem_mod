@@ -364,6 +364,11 @@ def authorize_spell_readiness(root, metadata, environment):
                              'MNM_SPELL_READINESS', 'spell-readiness.bin')
 
 
+def authorize_wizard_spell_availability(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_WIZARD_SPELL_AVAILABILITY', 'wizard-spell-availability.bin')
+
+
 def authorize_kind13_candidate(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_KIND13_CANDIDATE', 'kind13-candidate.bin')
