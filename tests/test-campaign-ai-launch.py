@@ -13,7 +13,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_hostile_task_retirement, authorize_hostile_winner_save,
                                  authorize_creature_memory, authorize_owner_scheduler,
                                  authorize_task_target_refresh, authorize_spell_readiness,
-                                 authorize_kind13_candidate, authorize_source_queues)
+                                 authorize_kind13_candidate, authorize_source_queues,
+                                 authorize_friendly_source_commit)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -486,6 +487,29 @@ class SourceQueueLaunch(unittest.TestCase):
                     authorize_source_queues(root, metadata, environment)
                     self.assertNotIn(option + '_ACTIVE', environment)
                     self.assertNotIn(option + '_RESULT', environment)
+
+
+class FriendlySourceCommitLaunch(unittest.TestCase):
+    def test_commit_is_independent_of_source_queues_and_task_replacement(self):
+        metadata = {'resident_world': True, 'native_render': True}
+        option = 'MNM_FRIENDLY_SOURCE_COMMIT'
+        result = 'friendly-source-commit.bin'
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': '1', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_friendly_source_commit(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_SOURCE_QUEUE_ADMISSION_ACTIVE', environment)
+            self.assertNotIn('MNM_HOSTILE_TASK_REPLACEMENT_ACTIVE', environment)
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + (root / result).as_posix().replace('/', chr(92)))
+            (root / result).touch()
+            with self.assertRaises(ValueError):
+                authorize_friendly_source_commit(root, metadata, environment)
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = 'selection'
+            authorize_friendly_source_commit(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
 
 
 if __name__ == '__main__':

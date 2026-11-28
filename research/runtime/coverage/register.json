@@ -204610,6 +204610,53 @@
         "protocols/include/mnm/world_continuous_checksum.h",
         "protocols/include/mnm/world_raster_descriptor_crc.h"
       ]
+    },
+    {
+      "id": "AI.live-friendly-source-commit",
+      "title": "Guarded PE32 selected friendly split and merge commit",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x423590 type-4 split commit at 0x424a8a and type-2 merge commit at 0x424e17 after original proposal eligibility and replacement decisions. Move zero-mask leaves, retire displaced tasks in order, remove the absorbed root from pending work, reuse or create the recipient group and preserve the planner continuation. The original planner and topology anchors are mapped by AI.source-task-ownership and AI.owner-source-decision.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/friendly-source-commit-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/friendly_source_commit.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-friendly-source-commit-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AIFC.isolated-friendly-source-commit",
+        "AIFC.wine-release-friendly-source-commit",
+        "AIFC.combined-wine-friendly-source-commit"
+      ],
+      "remaining_gaps": [
+        "Proposal generation, scoring and acceptance remain original. Task maps, training, task installation, source traversal and vector storage use the engine services. Campaign behavior, performance and allocator failures are outside the paired fixture."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -204621,14 +204668,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7.json",
-    "sha256": "6236991e44003d577752b01deed9a1265f32bd70445a9067b0f41bff909073b7"
+    "path": "research/runtime/coverage/evidence-dependencies-b884acd3bda0bad19ed99d6cc131098681f8bc200038117f3814267942a4a541.json",
+    "sha256": "b884acd3bda0bad19ed99d6cc131098681f8bc200038117f3814267942a4a541"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a.json",
-    "sha256": "709d428e3f63624c428c131659bfa898e95fa8671ca919741be000c21b20fb2a"
+    "path": "research/runtime/coverage/source-index-85e2f1f940e73ab90accdc677f0170a8016c76f087ac2366fff7c6d994c8cf11.json",
+    "sha256": "85e2f1f940e73ab90accdc677f0170a8016c76f087ac2366fff7c6d994c8cf11"
   },
   "dispatch_tables": [
     {
@@ -483353,6 +483400,217 @@
       "scope": "Production-host replay on the retained 12-creature campaign with completed signalled Worlds.",
       "sha256": "8adbd0e57e0e9e1c7c15ba03088f95a080fded0d6253f20e52e6a8be5f7bde32",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIFC.isolated-friendly-source-commit",
+      "record": "research/runtime/friendly-source-commit-pe32-compare.json",
+      "kind": "isolated_original",
+      "scope": "Paired i386 calls enter the whole original planner at authored completed stage 5. Compare original eligibility checks, retained and moved groups, parent and cursor bytes, deque and vector compaction, packed planner state, allocation order, x87 and task-side service traces. The arena supplies allocation and recorders replace map erasure, training release, task destruction, installation and refresh.",
+      "sha256": "46078970468830cabb2d7eb49e979d1cf31d43a63deee0eb6393271d27a3103b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 945
+        },
+        {
+          "pointer": "/comparison/released",
+          "equals": 698
+        },
+        {
+          "pointer": "/comparison/training_releases",
+          "equals": 467
+        },
+        {
+          "pointer": "/comparison/splits",
+          "equals": 427
+        },
+        {
+          "pointer": "/comparison/merges",
+          "equals": 413
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 105
+        },
+        {
+          "pointer": "/comparison/native_retired",
+          "equals": 619
+        },
+        {
+          "pointer": "/comparison/moved",
+          "equals": 1218
+        },
+        {
+          "pointer": "/comparison/groups",
+          "equals": 528
+        },
+        {
+          "pointer": "/comparison/out_of_memory",
+          "equals": 0
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIFC.wine-release-friendly-source-commit",
+      "record": "research/runtime/friendly-source-commit-pe32-wine.json",
+      "kind": "native_integration",
+      "scope": "Wine loads the packaged PE32 DLL and installs both planner detours in the private pinned No-CD image. The paired headless fixture compares packed state, service order and Win32 LastError and records shutdown counters for native and forwarded commits.",
+      "sha256": "b767862d7d2beb5e3e8e25ee544b7facc1c7a33e712e512479780600b90a05ad",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "1fc09906b620ee08dfba8701359148d56f9d13c6b13b1e063e76859ff31e2af6"
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 945
+        },
+        {
+          "pointer": "/wine_release/result/released",
+          "equals": 698
+        },
+        {
+          "pointer": "/wine_release/result/training_releases",
+          "equals": 467
+        },
+        {
+          "pointer": "/wine_release/result/splits",
+          "equals": 427
+        },
+        {
+          "pointer": "/wine_release/result/merges",
+          "equals": 413
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 105
+        },
+        {
+          "pointer": "/wine_release/result/native_retired",
+          "equals": 619
+        },
+        {
+          "pointer": "/wine_release/result/moved",
+          "equals": 1218
+        },
+        {
+          "pointer": "/wine_release/result/groups",
+          "equals": 528
+        },
+        {
+          "pointer": "/wine_release/result/out_of_memory",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "AIFC.combined-wine-friendly-source-commit",
+      "record": "research/runtime/friendly-source-commit-pe32-combined-wine.json",
+      "kind": "native_integration",
+      "sha256": "dd1cb5015439416ca7712d30dc4db596cd89470110c19d7b11f452ba9da3e25d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Fresh exact combined-tree Wine fixture through both installed friendly source commit hooks after the incoming host ACK descriptor change.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "1fc09906b620ee08dfba8701359148d56f9d13c6b13b1e063e76859ff31e2af6"
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 1024
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 945
+        },
+        {
+          "pointer": "/wine_release/result/released",
+          "equals": 698
+        },
+        {
+          "pointer": "/wine_release/result/training_releases",
+          "equals": 467
+        },
+        {
+          "pointer": "/wine_release/result/splits",
+          "equals": 427
+        },
+        {
+          "pointer": "/wine_release/result/merges",
+          "equals": 413
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 105
+        },
+        {
+          "pointer": "/wine_release/result/native_retired",
+          "equals": 619
+        },
+        {
+          "pointer": "/wine_release/result/moved",
+          "equals": 1218
+        },
+        {
+          "pointer": "/wine_release/result/groups",
+          "equals": 528
+        },
+        {
+          "pointer": "/wine_release/result/out_of_memory",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -513957,6 +514215,24 @@
         "tools/test-crowd-navigation-live.py",
         "tools/world-queue-controller.py",
         "tests/fixtures/world-reply-wake-route.json"
+      ]
+    },
+    {
+      "id": "ai.friendly-source-commit-pe32-fixture",
+      "behaviors": [
+        "AI.live-friendly-source-commit"
+      ],
+      "level": "headless",
+      "scope": "Load the packaged PE32 controls DLL in Wine and call the original planner at completed stage 5. Witness both installed commit hooks, forwarding and planner rejections on private authored source trees with allocator and task-side service recorders.",
+      "tests": [
+        "tests/hostile-friendly-source-commit-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIFC.wine-release-friendly-source-commit",
+        "AIFC.combined-wine-friendly-source-commit"
       ]
     }
   ],

@@ -35347,3 +35347,12 @@ CPU. The rebuilt host verified 385 original returns on the retained
 12-creature battle and observed the version 6 route. The capture records
 one pending import at the final status sample. Whole-loop gains remain
 unmeasured. [Validation and timing](world-ack-validation.md).
+
+### Opt-in PE32 friendly split and merge commit
+
+The post-acceptance branches in `0x423590` port the topology mutation,
+pending-work removal and service dispatch after the original planner
+accepts a split or merge. The paired original comparison and packaged
+DLL in Wine matched 1,024 calls with 427 native splits and 413 native
+merges. Campaign execution and performance remain unverified.
+[Implementation and validation](friendly-source-commit-pe32.md)
