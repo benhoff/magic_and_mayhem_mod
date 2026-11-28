@@ -15,7 +15,7 @@ def build(selftest=False):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     imports = dict(module.IMPORTS, CreateFileMappingA=24, MapViewOfFile=20, GetFileSize=8, GetTickCount=0, Sleep=4, GetProcAddress=8, CreateThread=24)
-    if selftest: imports['LoadLibraryA']=4
+    if selftest: imports.update(LoadLibraryA=4,UnmapViewOfFile=4)
     root = REPO/('working/build/audio-bridge-selftest' if selftest else 'working/build/audio-bridge')
     root.mkdir(parents=True, exist_ok=True)
     definition = root/'kernel32.def'

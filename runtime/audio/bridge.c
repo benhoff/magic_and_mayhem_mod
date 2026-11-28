@@ -20,10 +20,29 @@ static i32 unsupported(void){
 }
 struct NativeWave {u8* pcm;u32 bytes,duration;u8 format[18];};
 struct NativeProfileReply {void* bytes;u32 capacity;};
-static i32 request_wave(u32 op,u32 id,u32 value,u32 length,const u8* format,u32 flags,const void* data,u32* result,struct NativeWave* wave,struct NativeProfileReply* profile){
-    if(!channel || dead || !__atomic_load_n(channel+20,__ATOMIC_ACQUIRE))return FAILED;
+struct PanState {
+    i32 value;
+    u32 acknowledged;
+    u32 heartbeat;
+};
+
+static i32 request_impl(u32 op,u32 id,u32 value,u32 length,const u8* format,u32 flags,
+                        const void* data,u32* result,struct NativeWave* wave,
+                        struct NativeProfileReply* profile,struct PanState* pan){
+    if(!channel || __atomic_load_n(&dead,__ATOMIC_ACQUIRE) || !__atomic_load_n(channel+20,__ATOMIC_ACQUIRE))return FAILED;
     if(__atomic_exchange_n(&busy,1,__ATOMIC_ACQUIRE))return (i32)0x887800aa;
     i32 status=FAILED;
+    if(__atomic_load_n(&dead,__ATOMIC_ACQUIRE) || !__atomic_load_n(channel+20,__ATOMIC_ACQUIRE))goto unlock;
+    if(pan && pan->acknowledged && (u32)pan->value==value){
+        const u32 heartbeat=__atomic_load_n(channel+19,__ATOMIC_ACQUIRE);
+        /* A fresh poll permits one reuse. A stalled broker must still pass
+           through the normal request timeout on a subsequent identical call. */
+        if(heartbeat!=pan->heartbeat){
+            pan->heartbeat=heartbeat;
+            status=0;
+            goto unlock;
+        }
+    }
     if(length>MNM_AUDIO_PAYLOAD)goto done;
     u32 serial=++next;if(!serial){__atomic_store_n(&dead,1,__ATOMIC_RELEASE);goto done;}
     channel[5]=op;channel[6]=id;channel[7]=value;channel[8]=length;
@@ -69,14 +88,28 @@ static i32 request_wave(u32 op,u32 id,u32 value,u32 length,const u8* format,u32 
         copy(wave->format+4,channel+25,4);copy(wave->format+8,channel+26,4);
         copy(wave->format+12,&alignment,2);copy(wave->format+14,&bits,2);copy(wave->format+16,&extra,2);
     }
-done:if(status)__atomic_add_fetch(channel+23,1,__ATOMIC_RELAXED);
-    __atomic_store_n(&busy,0,__ATOMIC_RELEASE);return status;
+done:
+    if(pan){
+        pan->acknowledged=!status;
+        if(!status){
+            __atomic_store_n(&pan->value,(i32)value,__ATOMIC_RELAXED);
+            pan->heartbeat=__atomic_load_n(channel+19,__ATOMIC_ACQUIRE);
+        }
+    }
+    if(status)__atomic_add_fetch(channel+23,1,__ATOMIC_RELAXED);
+unlock:
+    __atomic_store_n(&busy,0,__ATOMIC_RELEASE);
+    return status;
+}
+static i32 request_wave(u32 op,u32 id,u32 value,u32 length,const u8* format,u32 flags,
+                        const void* data,u32* result,struct NativeWave* wave,struct NativeProfileReply* profile){
+    return request_impl(op,id,value,length,format,flags,data,result,wave,profile,0);
 }
 static i32 request(u32 op,u32 id,u32 value,u32 length,const u8* format,u32 flags,const void* data,u32* result){
     return request_wave(op,id,value,length,format,flags,data,result,0,0);
 }
 #include "wave_loading.h"
-struct Object {void** table;volatile u32 refs;u32 kind,id,bytes,flags,playing;u8 format[18];i32 volume,pan;u8* staging;u32 locked;};
+struct Object {void** table;volatile u32 refs;u32 kind,id,bytes,flags,playing;u8 format[18];i32 volume;struct PanState pan;u8* staging;u32 locked;};
 static void* device_table[11];static void* buffer_table[21];
 static struct Object* object(u32 kind){struct Object* o=HeapAlloc(GetProcessHeap(),8,sizeof(*o));if(o){o->refs=1;o->kind=kind;o->table=kind==1?device_table:buffer_table;}return o;}
 static i32 WIN query(struct Object* o,const u8* guid,void** out){
@@ -112,7 +145,7 @@ static i32 WIN duplicate(struct Object* device,struct Object* source,void** out)
     (void)device;if(!out)return INVALID;*out=0;
     if(!source || source->table!=buffer_table || source->kind!=3)return INVALID;
     struct Object* o=object(3);if(!o)return (i32)0x8007000e;
-    o->bytes=source->bytes;o->flags=source->flags;o->volume=source->volume;o->pan=source->pan;copy(o->format,source->format,18);
+    o->bytes=source->bytes;o->flags=source->flags;o->volume=source->volume;o->pan.value=__atomic_load_n(&source->pan.value,__ATOMIC_RELAXED);copy(o->format,source->format,18);
     i32 status=request(MNM_AUDIO_DUPLICATE,source->id,0,0,0,0,0,&o->id);
     if(status){release(o);return status;}*out=o;return 0;
 }
@@ -129,7 +162,7 @@ static i32 WIN position(struct Object* o,u32* read,u32* write){
 }
 static i32 WIN get_format(struct Object* o,void* format,u32 size,u32* written){if(written)*written=18;if(!format)return written?0:INVALID;if(size<18)return INVALID;copy(format,o->format,18);return 0;}
 static i32 WIN get_volume(struct Object* o,i32* out){if(!out)return INVALID;if(o->kind==2)return request(MNM_AUDIO_PRIMARY_GET_VOLUME,0,0,0,0,0,0,(u32*)out);*out=o->volume;return 0;}
-static i32 WIN get_pan(struct Object* o,i32* out){if(!out)return INVALID;*out=o->pan;return 0;}
+static i32 WIN get_pan(struct Object* o,i32* out){if(!out)return INVALID;*out=__atomic_load_n(&o->pan.value,__ATOMIC_RELAXED);return 0;}
 static i32 WIN get_frequency(struct Object* o,u32* out){if(!audio_memory_readable(out,4,1))return INVALID;if(o->kind==3)return request(MNM_AUDIO_GET_FREQUENCY,o->id,0,0,0,0,0,out);copy(out,o->format+4,4);return 0;}
 static i32 WIN get_status(struct Object* o,u32* out){if(!out)return INVALID;if(o->kind==2)return request(MNM_AUDIO_PRIMARY_STATUS,0,0,0,0,0,0,out);return request(MNM_AUDIO_STATUS,o->id,0,0,0,0,0,out);}
 static i32 WIN buffer_init(struct Object* o,void* device,void* desc){(void)o;(void)device;(void)desc;return unsupported();}
@@ -149,7 +182,11 @@ static i32 WIN stop(struct Object* o){if(o->kind==2)return request(MNM_AUDIO_PRI
 static i32 WIN reset(struct Object* o,u32 pos){if(o->kind!=3)return unsupported();return request(MNM_AUDIO_SEEK,o->id,pos,0,0,0,0,0);}
 static i32 WIN set_format(struct Object* o,const u8* f){if(o->kind!=2)return unsupported();if(!f)return INVALID;if(f[16] || f[17])return unsupported();i32 status=request(MNM_AUDIO_PRIMARY_FORMAT,0,0,0,f,0,0,0);if(!status)copy(o->format,f,18);return status;}
 static i32 WIN set_volume(struct Object* o,i32 volume){if(volume< -10000 || volume>0)return INVALID;i32 status=request(o->kind==2?MNM_AUDIO_PRIMARY_VOLUME:MNM_AUDIO_VOLUME,o->id,(u32)volume,0,0,0,0,0);if(!status)o->volume=volume;return status;}
-static i32 WIN set_pan(struct Object* o,i32 pan){if(pan< -10000 || pan>10000)return INVALID;i32 status=o->kind==2?unsupported():request(MNM_AUDIO_PAN,o->id,(u32)pan,0,0,0,0,0);if(!status)o->pan=pan;return status;}
+static i32 WIN set_pan(struct Object* o,i32 pan){
+    if(pan< -10000 || pan>10000)return INVALID;
+    if(o->kind==2)return unsupported();
+    return request_impl(MNM_AUDIO_PAN,o->id,(u32)pan,0,0,0,0,0,0,0,&o->pan);
+}
 static i32 WIN frequency(struct Object* o,u32 value){if(o->kind!=3)return unsupported();return request(MNM_AUDIO_FREQUENCY,o->id,value,0,0,0,0,0);}
 static i32 WIN restore(struct Object* o){return request(MNM_AUDIO_RESTORE,o->kind==3?o->id:0,0,0,0,0,0,0);}
 static void tables(void){

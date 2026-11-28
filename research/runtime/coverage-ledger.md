@@ -35356,3 +35356,13 @@ accepts a split or merge. The paired original comparison and packaged
 DLL in Wine matched 1,024 calls with 427 native splits and 413 native
 merges. Campaign execution and performance remain unverified.
 [Implementation and validation](friendly-source-commit-pe32.md)
+
+### Acknowledged secondary voice pan reuse (2026-11-28)
+
+`NA.acknowledged-pan-reuse` covers a secondary voice's acknowledged `SetPan`
+value under the native version5 voice bridge. The PE32 fixture checks first
+and changed requests, the serial for an identical repeat, inherited pan on
+duplicate, and the existing stale-peer path. The original No-CD call site
+belongs to the positional voice update at `0x571460`. The associated private
+battle profile measures the secondary-object scan at `0x4970e0`. See the
+[scope and measurements](native-audio-handoff-20261112.md#secondary-object-scan-and-unchanged-voice-pan).

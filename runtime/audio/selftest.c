@@ -1,6 +1,11 @@
 #include "../shadow/win32_min.h"
 API i32 WIN AudioCreateForTest(void**);
 API i32 WIN AudioWaveForTest(const char*,void*,u32,u8*,u32*);
+API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
+API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
+API int WIN UnmapViewOfFile(const void*);
+API u32 WIN GetTickCount(void);
+API void WIN Sleep(u32);
 #define CHECK(x) do {if(!(x))ExitProcess(__LINE__);}while(0)
 struct Com {void** v;};
 #define METHOD(o,n,type) ((type)((struct Com*)(o))->v[n])
@@ -16,11 +21,46 @@ typedef i32 (WIN *Format)(void*,void*);
 typedef i32 (WIN *Lock)(void*,u32,u32,void**,u32*,void**,u32*,u32);
 typedef i32 (WIN *Unlock)(void*,void*,u32,void*,u32);
 typedef i32 (WIN *Position)(void*,u32*,u32*);
+
+static u32* view_voice_channel(void){
+    char path[512];
+    u32 length=GetEnvironmentVariableA("MNM_AUDIO_CHANNEL",path,sizeof(path));
+    CHECK(length && length<sizeof(path));
+    HANDLE file=CreateFileA(path,0x80000000,3,0,3,0x80,0);
+    CHECK(file!=(HANDLE)-1);
+    HANDLE mapping=CreateFileMappingA(file,0,2,0,0,0);
+    CloseHandle(file);
+    CHECK(mapping);
+    u32* words=MapViewOfFile(mapping,4,0,0,128);
+    CloseHandle(mapping);
+    CHECK(words);
+    return words;
+}
+
+static void check_pan_reuse(void* buffer){
+    u32* words=view_voice_channel();
+    u32 original=__atomic_load_n(words+16,__ATOMIC_ACQUIRE);
+    CHECK(METHOD(buffer,16,Value)(buffer,1000)==0);
+    u32 confirmed=__atomic_load_n(words+16,__ATOMIC_ACQUIRE);
+    CHECK(confirmed==original+1);
+    const u32 seen=__atomic_load_n(words+19,__ATOMIC_ACQUIRE),start=GetTickCount();
+    while(__atomic_load_n(words+19,__ATOMIC_ACQUIRE)==seen){
+        CHECK(GetTickCount()-start<500);
+        Sleep(1);
+    }
+    CHECK(METHOD(buffer,16,Value)(buffer,1000)==0);
+    CHECK(__atomic_load_n(words+4,__ATOMIC_ACQUIRE)==confirmed);
+    CHECK(METHOD(buffer,16,Value)(buffer,1500)==0);
+    CHECK(__atomic_load_n(words+16,__ATOMIC_ACQUIRE)==confirmed+1);
+    u32 value=0;
+    CHECK(METHOD(buffer,7,Read)(buffer,&value)==0 && value==1500);
+    CHECK(UnmapViewOfFile(words));
+}
 void start(void){
     char mode[8];
     if(GetEnvironmentVariableA("MNM_AUDIO_STALE_TEST",mode,sizeof(mode))){
         void* absent=0;CHECK(AudioCreateForTest(&absent)<0 && !absent);
-        u32 start=0;API u32 WIN GetTickCount(void);start=GetTickCount();
+        u32 start=GetTickCount();
         CHECK(AudioCreateForTest(&absent)<0 && GetTickCount()-start<100);
         ExitProcess(0);
     }
@@ -60,13 +100,14 @@ void start(void){
     CHECK(METHOD(buffer,19,Unlock)(buffer,memory,8,0,0)==0);
     CHECK(METHOD(buffer,19,Unlock)(buffer,memory,8,0,0)<0);
     CHECK(METHOD(buffer,15,Value)(buffer,(u32)-2000)==0);
-    CHECK(METHOD(buffer,16,Value)(buffer,1000)==0);
+    check_pan_reuse(buffer);
     CHECK(METHOD(buffer,12,Play)(buffer,0,0,1)==0);
     CHECK(METHOD(buffer,9,Read)(buffer,&value)==0 && value==5);
     CHECK(METHOD(primary,18,Stop)(primary)==0);
     CHECK(METHOD(buffer,9,Read)(buffer,&value)==0 && value==5);
     void* child=0;CHECK(METHOD(device,5,Duplicate)(device,buffer,&child)==0 && child);
     CHECK(METHOD(child,9,Read)(child,&value)==0 && value==0);
+    CHECK(METHOD(child,7,Read)(child,&value)==0 && value==1500);
     CHECK(METHOD(buffer,2,Ref)(buffer)==0);
     CHECK(METHOD(child,12,Play)(child,0,0,0)==0);
     CHECK(METHOD(child,9,Read)(child,&value)==0 && value==1);

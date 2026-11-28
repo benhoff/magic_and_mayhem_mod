@@ -72,3 +72,28 @@ combat load. Prior historical validation hashes and milestones remain separate.
 Reports: [component controls](native-audio-handoff-results-20261112/controls01.json), [bounded live observations](native-audio-handoff-results-20261112/live01.json).
 
 Current generated [coverage summary](coverage/summary-audio-handoff-20261112.md); the earlier default summary remains historical.
+
+## Secondary-object scan and unchanged voice pan
+
+The original secondary-object loop at `0x4970e0` sits between navigation trace
+markers 62 and 63. The later effect-services span uses markers 68 and 69. In the
+retained 12-creature replay the original loop reached 39.05 ms. The Linux sample
+bracket around that scan accumulated 35.83 ms of runnable queue delay and
+1.22 ms of engine CPU. Moving a controlled competing worker to a separate
+equal-capacity CPU reduced scans over 5 ms from 128 of 266 to 19 of 336.
+Whole-update p95 in that test went from 87.90 ms to 50.95 ms.
+
+DirectSound tracing separately found 734 `SetPan` sleeps in 704 of 978 scans.
+After the change, the matched replay observed zero `SetPan` sleeps in 977 scans.
+Mean scan time fell from 0.824 to 0.040 ms and p95 from 1.123 to 0.023 ms.
+These are instrumented measurements on one host and save.
+
+The PE32 bridge reuses the last pan acknowledged for a secondary voice when
+the value matches and the native broker heartbeat has advanced. Changed values
+and an unchanged heartbeat take the synchronous path. A fresh heartbeat can
+cover one cached call for a voice. A retired broker fails the normal readiness
+check. A failed request clears confirmation. A duplicated voice inherits the
+visible pan but establishes its own acknowledgement before it can reuse it.
+
+[Replay and scheduler comparison](missile-effect-pan-reuse-20261128.json) ·
+[PE32 and native audio controls](voice-pan-reuse-controls-20261128.json)
