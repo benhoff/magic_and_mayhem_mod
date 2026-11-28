@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested;
+static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -81,6 +81,11 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
         if(!proposals_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
+    if(!strcmp(name,"MNM_CANDIDATE_SCORING_ACTIVE")){
+        if(!candidate_scoring_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+
     if(!strcmp(name,"MNM_REGIONAL_THREAT_SUPPORT_ACTIVE")){
         if(!regional_threat_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
@@ -354,6 +359,36 @@ static void wizard_availability_hook_test(void) {
     CHECK(get((void*)(WIZARD_AVAILABILITY_SITE+1))+WIZARD_AVAILABILITY_SITE+5==(u32)&wizard_availability_entry);
     copy((void*)WIZARD_AVAILABILITY_SITE,wizard_availability_bytes,sizeof(wizard_availability_bytes));
     wizard_availability_requested=0;
+}
+
+static void candidate_scoring_hook_test(void) {
+    activation_mode="1";
+    candidate_scoring_requested=1;
+    for(u32 i=0;i<CANDIDATE_SCORING_SITES;++i)
+        copy((void*)candidate_scoring_sites[i].address,candidate_scoring_sites[i].bytes,candidate_scoring_sites[i].size);
+    for(u32 i=0;i<CANDIDATE_SCORING_SITES;++i){
+        const u32 site=candidate_scoring_sites[i].address;
+        key_installed=0;anchors();
+        *(u8*)site=0xcc;
+        CHECK(install()&&!candidate_scoring_enabled&&*(u8*)site==0xcc);
+        copy((void*)site,candidate_scoring_sites[i].bytes,candidate_scoring_sites[i].size);
+        for(u32 j=0;j<CANDIDATE_SCORING_SITES;++j)
+            if(j!=i)CHECK(same(candidate_scoring_sites[j].address,candidate_scoring_sites[j].bytes,candidate_scoring_sites[j].size));
+
+        key_installed=0;anchors();
+        flush_refused_site=site;
+        CHECK(!install()&&!flush_refused_site);
+        for(u32 j=0;j<CANDIDATE_SCORING_SITES;++j)
+            CHECK(same(candidate_scoring_sites[j].address,candidate_scoring_sites[j].bytes,candidate_scoring_sites[j].size));
+    }
+    anchors();CHECK(install()&&enabled&&candidate_scoring_enabled);
+    for(u32 i=0;i<CANDIDATE_SCORING_SITES;++i){
+        const u32 site=candidate_scoring_sites[i].address;
+        CHECK(*(u8*)site==0xe9);
+        CHECK(get((void*)(site+1))+site+5==(u32)candidate_scoring_sites[i].entry);
+        copy((void*)site,candidate_scoring_sites[i].bytes,candidate_scoring_sites[i].size);
+    }
+    candidate_scoring_requested=0;
 }
 
 static void regional_threat_hook_test(void) {
@@ -702,6 +737,7 @@ int MNM_RTS_TEST_MAIN(void){
     general_candidates_hook_test();
     wizard_execution_hook_test();
     regional_threat_hook_test();
+    candidate_scoring_hook_test();
     owner_task_hook_test();
 #ifdef MNM_RTS_ORIGINAL_SELECTION
     printf("{\"success\":true,\"checks\":%u,\"scope\":\"original Region/projection with explicit service peers; no live game\"}\n",checks);

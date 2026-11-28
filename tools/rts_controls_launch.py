@@ -391,6 +391,11 @@ def authorize_friendly_source_proposals(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin')
 
 
+def authorize_candidate_scoring(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_CANDIDATE_SCORING', 'candidate-scoring.bin')
+
+
 def authorize_regional_threat_support(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_REGIONAL_THREAT_SUPPORT', 'regional-threat-support.bin')

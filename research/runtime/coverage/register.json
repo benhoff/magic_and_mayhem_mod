@@ -203497,7 +203497,8 @@
         "AICM.griffin-memory",
         "AIOS.griffin-owner-scheduler",
         "AITR.griffin-target-refresh",
-        "AITR.combined-griffin-target-refresh"
+        "AITR.combined-griffin-target-refresh",
+        "AICS.kind6-completion-control"
       ],
       "id": "AI.live-hostile-candidate",
       "implementation": [
@@ -203506,7 +203507,8 @@
         "runtime/rts-controls/bridge.c",
         "tools/build-rts-controls.py",
         "tools/rts_controls_launch.py",
-        "tools/menu-game-runner.py"
+        "tools/menu-game-runner.py",
+        "runtime/rts-controls/candidate_scoring.h"
       ],
       "kind": "native_policy",
       "original": [],
@@ -205305,6 +205307,62 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-candidate-scoring",
+      "title": "Guarded PE32 candidate scoring and owner weighting",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Whole No-CD scoring and owner weighting entries 0x414ff0 and 0x40edb0, with original engine commander lookup, task kind coefficient rows, extended x87 return and signed weighting/clamps. Kind 6 PE32 completion shares the arithmetic with the original binary32 score spill.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/candidate-scoring-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/candidate_scoring.h",
+        "runtime/rts-controls/candidate_scoring_hook.h",
+        "runtime/rts-controls/hostile_candidate.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-candidate-scoring-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_feature_generation.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/source_queue.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py"
+      ],
+      "evidence": [
+        "AICS.isolated-scoring",
+        "AICS.wine-release-scoring",
+        "AICS.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "AI.owner-hostile-task-candidate carries the original build and address links. The fixture supplies packed task and commander state, and keeps x87 exceptions masked. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205316,14 +205374,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061.json",
-    "sha256": "46bad645db1cde5379a176c0560041e6eb413d6b2f84bef17a7843cb29c76061"
+    "path": "research/runtime/coverage/evidence-dependencies-e3e066f3fa32211c39b3a80845e46e0bc7cc2786295b82c718974f74a12ce4e7.json",
+    "sha256": "e3e066f3fa32211c39b3a80845e46e0bc7cc2786295b82c718974f74a12ce4e7"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c.json",
-    "sha256": "f5268caf5416cefa9ae37e27f8199e73d99b3a93518f544e4b5fb17ebb934d0c"
+    "path": "research/runtime/coverage/source-index-94e31cfccc3beded6a438006774d82cc088cda7f5fe7eb83994ef62b1ae1360d.json",
+    "sha256": "94e31cfccc3beded6a438006774d82cc088cda7f5fe7eb83994ef62b1ae1360d"
   },
   "dispatch_tables": [
     {
@@ -487180,6 +487238,155 @@
           "equals": 505
         }
       ]
+    },
+    {
+      "id": "AICS.isolated-scoring",
+      "record": "research/runtime/candidate-scoring-pe32-exact.json",
+      "kind": "isolated_original",
+      "scope": "Paired score and weighting entries with real commander lookup, checking x87 results and status across 13,824 packed input cases.",
+      "sha256": "acc38a82465e7e7633fca145af2d43a6880a55fd3575f49634fe33ab88ad8604",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 13824
+        },
+        {
+          "pointer": "/comparison/score_calls",
+          "equals": 13824
+        },
+        {
+          "pointer": "/comparison/weight_calls",
+          "equals": 27648
+        },
+        {
+          "pointer": "/original_entry_anchors/0x414ff0",
+          "equals": "8b41048b4c2404"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40edb0",
+          "equals": "8b44240cb9803a6400"
+        }
+      ]
+    },
+    {
+      "id": "AICS.wine-release-scoring",
+      "record": "research/runtime/candidate-scoring-pe32-exact.json",
+      "kind": "native_integration",
+      "scope": "Repeat the paired comparison using both entry jumps in the packaged DLL under Wine, with shutdown call counts.",
+      "sha256": "acc38a82465e7e7633fca145af2d43a6880a55fd3575f49634fe33ab88ad8604",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 13824
+        },
+        {
+          "pointer": "/wine_release/result/score_calls",
+          "equals": 13824
+        },
+        {
+          "pointer": "/wine_release/result/weight_calls",
+          "equals": 27648
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "b4ecc4be02d72da254c978a52c8309df4a2e81856b1dbf136a5d9176340bf068"
+        }
+      ]
+    },
+    {
+      "id": "AICS.adapter-guards",
+      "record": "research/runtime/candidate-scoring-adapter-guard.json",
+      "kind": "static",
+      "scope": "Synthetic adapter verifies each signature, successful paired activation and rollback of both sites on a cache flush failure.",
+      "sha256": "a7bdfa474fd34558af0a730a37b1d7afdf56d6d8954b1d6a27627a72e69b6eff",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 535
+        }
+      ]
+    },
+    {
+      "id": "AICS.kind6-completion-control",
+      "record": "research/runtime/candidate-scoring-kind6-exact.json",
+      "kind": "isolated_original",
+      "scope": "Repeat kind 6 guarded candidate completion and fallback with the extracted arithmetic and the existing supplied model fixture.",
+      "sha256": "3ff906be4ebf4053d5d305bb2632d820e7bdebba05cb13bb2daf0b12ed7bc9f2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3328
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/feature_growth",
+          "equals": 1355
+        },
+        {
+          "pointer": "/comparison/nonphysical",
+          "equals": 256
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -517997,6 +518204,23 @@
       ],
       "evidence": [
         "AIRT.wine-release-producers"
+      ]
+    },
+    {
+      "id": "ai.candidate-scoring-pe32-fixture",
+      "behaviors": [
+        "AI.live-candidate-scoring"
+      ],
+      "level": "headless",
+      "scope": "Compare original and patched candidate scoring and weighting entries across packed kind/owner/commander cases, score boundaries, absent commanders and x87 modes in isolation and in the packaged Wine DLL.",
+      "tests": [
+        "tests/hostile-candidate-scoring-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/original-pe32-image.h",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AICS.wine-release-scoring"
       ]
     }
   ],

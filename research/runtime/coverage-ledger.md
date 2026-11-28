@@ -35480,3 +35480,14 @@ neighborhood, effect and publication helpers consume the packed state.
 The isolated and packaged Wine comparisons each cover 768 paired updates
 with both producers. Campaign behavior and performance remain unverified.
 [Implementation and validation](regional-threat-support-pe32.md)
+
+### Opt-in PE32 shared candidate scoring and owner weighting
+
+The entry hooks at `0x414ff0` and `0x40edb0` serve stock and PE32
+candidate callers. The scorer returns its capped value in x87. The weighting
+routine preserves the nine commander fields, out-of-range kind behavior and
+binary32 store and clamp boundaries. Kind 6 completion shares the arithmetic.
+Isolated and packaged Wine fixtures each compare 13,824 paired scoring calls
+and 27,648 paired weighting calls. A separate kind 6 completion control
+matches 4,096 cases. Campaign behavior and performance remain unverified.
+[Implementation and validation](candidate-scoring-pe32.md)
