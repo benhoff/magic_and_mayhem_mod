@@ -5,8 +5,13 @@
 #include "../runtime/shadow/win32_min.h"
 
 typedef u32 (__attribute__((thiscall)) *Call)(void*);
+typedef u32 (__attribute__((thiscall)) *View)(void*,void*);
 static char witness_path[1024];
 static int attempted;
+static int body_fixture;
+static View original_view;
+
+typedef struct {u8* actor; u32 x,y;} BodyPose;
 
 static u32 word(const void* p) {
     const u8* b=p;
@@ -14,6 +19,40 @@ static u32 word(const void* p) {
 }
 static u32 half(const u8* p) {
     return (u32)p[0] | (u32)p[1]<<8;
+}
+static void put(void* p,u32 value) {
+    u8* bytes=p;
+    for (u32 i=0;i<4;++i) bytes[i]=(u8)(value>>(8*i));
+}
+
+/* Keep the original allocated bodies on their own tiles. The two fine poses
+ * meet at opposite corners for this draw and are restored before simulation. */
+static void overlap_bodies(BodyPose* poses) {
+    const u32 pool=word((void*)0x6def58), count=word((void*)0x6def5c);
+    if (!pool || pool>0xffffffffu-256u*0xe4bu) return;
+    for (u32 i=0;i<count && i<256;++i) {
+        const u32 address=pool+i*0xe4bu;
+        u32 region[7];
+        if (VirtualQuery((void*)address,region,sizeof region)!=sizeof region ||
+            region[4]!=0x1000 || (region[5]&0x101) || !(region[5]&0xcc) ||
+            region[0]>address || region[3]<0xacu || address-region[0]>region[3]-0xacu)
+            continue;
+        u8* actor=(u8*)address;
+        if (!word(actor+4) || word(actor)!=i || word(actor+16)!=4) continue;
+        const u32 type=word(actor+0xa8), x=word(actor+8), y=word(actor+12);
+        if (type==10 && x==7 && y==67)
+            poses[0]=(BodyPose){actor,word(actor+20),word(actor+24)};
+        if (type==14 && x==8 && y==66)
+            poses[1]=(BodyPose){actor,word(actor+20),word(actor+24)};
+    }
+    if (!poses[0].actor || !poses[1].actor) {
+        poses[0].actor=poses[1].actor=0;
+        return;
+    }
+    put(poses[0].actor+20,7*32+31);
+    put(poses[0].actor+24,67*32);
+    put(poses[1].actor+20,8*32);
+    put(poses[1].actor+24,66*32+31);
 }
 static void witness(u32 ordinal,u32 before,u32 after) {
     HANDLE file=CreateFileA(witness_path,0x40000000,1,0,1,0x80,0);
@@ -48,8 +87,52 @@ static void request_reset(void) {
                 return;
             }
 }
+static u32 __attribute__((fastcall)) view(void* receiver,void* unused,void* viewport) {
+    (void)unused;
+    BodyPose poses[2]={{0,0,0},{0,0,0}};
+    const u32 tick=word((void*)0x6c4830);
+    if (tick>=1 && tick<=7) {
+        const u32 error=GetLastError();
+        overlap_bodies(poses);
+        SetLastError(error);
+    }
+    const u32 result=original_view(receiver,viewport);
+    const u32 error=GetLastError();
+    for (u32 i=0;i<2;++i) if (poses[i].actor) {
+        put(poses[i].actor+20,poses[i].x);
+        put(poses[i].actor+24,poses[i].y);
+    }
+    SetLastError(error);
+    return result;
+}
+
+static void install_view_fixture(void) {
+    u8* site=(void*)0x4fd112;
+    const u32 target=(u32)site+5+word(site+1);
+    const void* terrain=GetModuleHandleA("MnmTerrainHandoff.dll");
+    u32 region[7],protection,unused;
+    if (site[0]!=0xe8 || !terrain ||
+        VirtualQuery((void*)target,region,sizeof region)!=sizeof region ||
+        (void*)region[1]!=terrain || !VirtualProtect(site,5,0x40,&protection))
+        return;
+    original_view=(View)target;
+    put(site+1,(u32)&view-(u32)site-5);
+    if (!FlushInstructionCache(GetCurrentProcess(),site,5) ||
+        !VirtualProtect(site,5,protection,&unused)) {
+        put(site+1,target-(u32)site-5);
+        FlushInstructionCache(GetCurrentProcess(),site,5);
+        VirtualProtect(site,5,protection,&unused);
+        original_view=0;
+    }
+}
+
 static u32 __attribute__((fastcall)) world(void* receiver,void* unused) {
     (void)unused;
+    if (body_fixture && !original_view) {
+        const u32 error=GetLastError();
+        install_view_fixture();
+        SetLastError(error);
+    }
     const u32 result=((Call)0x4724c0)(receiver);
     const u32 error=GetLastError();
     if (!attempted && receiver==(void*)0x6cbb78 && word((void*)0x6c4830)>=2)
@@ -61,6 +144,9 @@ __declspec(dllexport) void TerrainEditDriverAnchor(void) {}
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
     if (reason!=1) return 1;
+    char body_mode[2];
+    body_fixture=GetEnvironmentVariableA("MNM_TERRAIN_BODY_FIXTURE_POSE",body_mode,sizeof body_mode)==1
+        && body_mode[0]=='1';
     const u32 length=GetEnvironmentVariableA("MNM_TERRAIN_EDIT_FIXTURE_RESULT",witness_path,sizeof(witness_path));
     u8* site=(void*)0x46b7de;
     if (!length || length>=sizeof(witness_path) || GetModuleHandleA(0)!=(void*)0x400000 ||

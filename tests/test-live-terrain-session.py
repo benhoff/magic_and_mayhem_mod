@@ -28,7 +28,51 @@ def windows(path):
     return 'Z:'+str(path).replace('/', chr(92))
 
 
-def stage(main, out, template, env, renderer=None):
+def stage_body_fixture(game):
+    folder = game/'Realms/Celtic'
+    script, areas = folder/'CelticScript1.CFG', folder/'Forest/CFsec50.evt'
+    expected = ('0d9a867d1067e468b56a0f011327a9e922ef89d2ff220ebc2368cf117f14302f',
+                'a15610fd122b27c44c0e665f7de5ad8bac71ad4b20cf8931f2288b47f51dcf33')
+    paths = (script, areas)
+    assert tuple(map(handoff.sha, paths)) == expected
+    events = []
+    markers = []
+    for suffix, point in enumerate(((8, 6, 4), (7, 8, 4), (8, 7, 4)), start=1):
+        name = f'CF50 Body Fixture {suffix}'
+        markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))
+        events.append(f"[EVENT_{53+suffix}]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n"
+                      f"DeployedCharacter = BodyFixture{suffix}\r\nDeploymentType = LOCATION\r\n"
+                      f"DeployedArmy = Wandering\r\nTemporary = True\r\n"
+                      f"DeploymentLocation = {name}\r\nCreatureType = 14\r\nInitialHealth = 30\r\n")
+    prefix = bytearray(areas.read_bytes())
+    old_count, = struct.unpack_from('<I', prefix, 12)
+    count = old_count+len(markers)
+    struct.pack_into('<I', prefix, 4, 16+16*count)
+    struct.pack_into('<I', prefix, 12, count)
+    areas.write_bytes(prefix+b''.join(markers))
+    with script.open('ab') as stream:
+        stream.write(('\r\n'+'\r\n'.join(events)).encode('ascii'))
+    return {str(path.relative_to(game)):dict(before=digest, after=handoff.sha(path))
+            for path, digest in zip(paths,expected)}
+
+
+def refuse_body_family(path, family):
+    with path.open('r+b') as stream:
+        header = stream.read(40)
+        assert header[:8] == b'MNMOBC02'
+        family_count, = struct.unpack_from('<I',header,20)
+        offset = 40+32*32*4
+        stream.seek(offset)
+        directory = list(struct.iter_unpack('<3I',stream.read(family_count*12)))
+        first, count = next((start, size) for actor, start, size in directory if actor == family)
+        stream.seek(offset+12*family_count+8*first)
+        for _ in range(count):
+            size, checksum = struct.unpack('<2I', stream.read(8))
+            stream.seek(-8,1)
+            stream.write(struct.pack('<2I', size, checksum ^ 0xffffffff))
+
+
+def stage(main, out, template, env, renderer=None, body_fixture=False):
     game, prefix = out/'game', Path(env['WINEPREFIX'])
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
     run('cp', '-a', '--reflink=always' if prefix.parent == out else '--reflink=auto', template, prefix)
@@ -61,6 +105,8 @@ def stage(main, out, template, env, renderer=None):
     run('cp', '--', menu, game/'MnmMenu.dll')
     handoff.module('capture-fade-writer-game.py').stage_preferences(game)
     (game/'Save').mkdir(exist_ok=True)
+    if body_fixture:
+        metadata['ordinary_body_fixture'] = stage_body_fixture(game)
     metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
                     menu_sha256=handoff.sha(game/'MnmMenu.dll'), fixture_sha256=handoff.sha(driver))
     if scene:
@@ -218,7 +264,7 @@ def native_world(out, env, renderer):
                     viewer.wait(timeout=5)
 
 
-def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=False):
+def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=False, body_family_miss=None):
     channel = out/'channel.bin'
     block = bytearray(589824)
     block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
@@ -234,6 +280,8 @@ def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=Fa
         with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('r+b') as cache:
             cache.seek(40)
             cache.write(struct.pack('<2h', 32767, 32767)*1024)
+    if body_family_miss is not None:
+        refuse_body_family(out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME, body_family_miss)
     game = out/'game'
     runner = out/'run-owned-game'
     runner.write_text('#!/bin/bash\nset -e\ncd -- '+shlex.quote(str(game))+'\nexec wine explorer '
@@ -347,6 +395,8 @@ def main():
     parser.add_argument('--redcap-shadow',action='store_true')
     parser.add_argument('--redcap-body',choices=('0','1','auto'),default='0')
     parser.add_argument('--redcap-miss',action='store_true')
+    parser.add_argument('--body-family-fixture',action='store_true')
+    parser.add_argument('--body-family-miss',type=int,choices=handoff.BODY_SPRITES)
     args = parser.parse_args()
     if args.world_renderer and not (args.world or args.bypass):
         parser.error('--world-renderer requires --world or --bypass')
@@ -358,6 +408,9 @@ def main():
         parser.error('--redcap-shadow requires --world or --bypass')
     if args.redcap_miss and not (args.redcap_shadow and args.redcap_body!='0'):
         parser.error('--redcap-miss requires the cache and the paired Redcap capture')
+    if args.body_family_miss is not None and not (args.body_family_fixture and args.redcap_shadow and
+                                                  args.redcap_body!='0' and not args.redcap_miss):
+        parser.error('--body-family-miss needs the mixed fixture, shadow capture and an enabled cache')
     renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -386,13 +439,28 @@ def main():
         env[handoff.DIRECT]='1'
     if args.redcap_shadow:
         env[handoff.REDCAP_SHADOW]='1'
+    if args.body_family_fixture and args.redcap_shadow:
+        env['MNM_TERRAIN_BODY_FIXTURE_POSE']='1'
     env[handoff.REDCAP_BODY]=args.redcap_body
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
-        metadata = stage(main_root,out,template.resolve(),env,renderer)
-        journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss)
+        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture)
+        journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,args.body_family_miss)
+        if args.body_family_fixture and args.redcap_shadow:
+            directory = out/'terrain-handoff'
+            game = out/'game'
+            model = handoff.module('verify-redcap-body-shadow.py')
+            worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,
+                                   game/handoff.BODY_SPRITES[10],game/handoff.BODY_SPRITES[14])
+            assert len(worlds)==4
+            assert any(pair['equal_depth'] and pair['pixels']>0
+                       for world in worlds for pair in world['mixed_family_overlaps'])
+            for family in handoff.BODY_SPRITES:
+                samples = [row for world in worlds for row in world['body_rows'] if row['family']==family]
+                native = args.redcap_body!='0' and not args.redcap_miss and args.body_family_miss!=family
+                assert samples and all(bool(row['route'])==native for row in samples), (family,samples)
         if args.redcap_body!='0':
             with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('rb') as cache:
                 ready, native, fallback = struct.unpack_from('<3I', cache.read(40), 24)

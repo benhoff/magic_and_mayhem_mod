@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare original Redcap body submissions with host asset and pose resolution."""
+"""Compare original ordinary body submissions with host asset and pose resolution."""
 import argparse
 import itertools
 import json
@@ -71,7 +71,7 @@ def records(path, magic, header, extent_at, limit):
             yield ordinal, prefix, body[:-8]
 
 
-def sprite_frames(path):
+def sprite_frames(path, *, encoded_frames=False):
     with path.open("rb") as file:
         raw = file.read(8*1024*1024 + 1)
     require(24 <= len(raw) <= 8*1024*1024 and raw[:4] == b"SPR\x00",
@@ -91,7 +91,8 @@ def sprite_frames(path):
         checksum = 2166136261
         for value in raw[start:start+28] + b"\0"*4 + raw[start+32:start+size]:
             checksum = ((checksum ^ value) * 16777619) & WORD
-        result.append((size, checksum, (width, height, ox, oy)))
+        frame = (size, checksum, (width, height, ox, oy))
+        result.append((*frame, raw[start:start+size]) if encoded_frames else frame)
     return result
 
 
@@ -108,10 +109,48 @@ def placement(row, view, dimensions):
             (ay+layer*16-fz+py+signed(row[16])) & WORD)
 
 
-def compare(world_path, shadow_path, sprite):
-    art = sprite_frames(sprite)
+def opaque_spans(frame, x, y):
+    _, _, (width, height, origin_x, origin_y), data = frame
+    require(width <= 1024 and height <= 1024 and 40+height*8 <= len(data),
+            "Unsupported body mask extent")
+    if not width or not height:
+        return {}
+    first_pixel, = struct.unpack_from("<I", data, 44)
+    require(40+height*8 <= first_pixel <= len(data), "Invalid body run boundary")
+    left, top = x-origin_x, y-origin_y
+    ends = [delta for delta, _ in struct.iter_unpack("<2I", data[40:40+height*8])]
+    spans = {}
+    for line, (begin, end) in enumerate(zip(ends, ends[1:]+[first_pixel])):
+        require(40+height*8 <= begin <= end <= first_pixel, "Invalid body run extent")
+        cursor = left
+        row = []
+        for i, width_in_run in enumerate(data[begin:end]):
+            if i%2 and width_in_run:
+                row.append((cursor, cursor+width_in_run))
+            cursor += width_in_run
+        require(cursor == left+width, "Body runs do not cover the frame")
+        spans[top+line] = row
+    return spans
+
+
+def overlap_pixels(first, second):
+    return sum(max(0, min(right, other_right)-max(left, other_left))
+               for y in first.keys() & second.keys()
+               for left, right in first[y]
+               for other_left, other_right in second[y])
+
+
+def compare(world_path, shadow_path, sprite, zombie_sprite=None):
+    art = {10: sprite_frames(sprite, encoded_frames=zombie_sprite is not None)}
+    if zombie_sprite is not None:
+        art[14] = sprite_frames(zombie_sprite, encoded_frames=True)
     world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024)
-    shadow_frames = records(shadow_path, b"MNMRBS01", 40, 8, 40+256*112+8)
+    with shadow_path.open("rb") as stream:
+        magic = stream.read(8)
+    formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116)}
+    require(magic in formats, "Unknown actor body sidecar")
+    shadow_version, stride = formats[magic]
+    shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8)
     result = []
     for world, shadow in itertools.zip_longest(world_frames, shadow_frames):
         require(world is not None and shadow is not None, "Unpaired World and Redcap records")
@@ -127,8 +166,8 @@ def compare(world_path, shadow_path, sprite):
         generation, = struct.unpack_from("<I", data, 20)
         tick, = struct.unpack_from("<I", data, 48)
         size, version, build, source, st, sg, sv, body_count = struct.unpack_from("<8I", prefix, 8)
-        require((version, build, source, st, sg, sv) == (1, BUILD, ordinal, tick, generation, view)
-                and view < 4 and body_count <= 256 and len(bodies) == body_count*112,
+        require((version, build, source, st, sg, sv) == (shadow_version, BUILD, ordinal, tick, generation, view)
+                and view < 4 and body_count <= 256 and len(bodies) == body_count*stride,
                 "Redcap source generation or body count")
         start = map_bytes + light + cells*2
         require(cells == dims[0]*dims[1]*dims[2] and start + count*72 + tags*12 == len(data),
@@ -140,24 +179,52 @@ def compare(world_path, shadow_path, sprite):
         positions = {n: i for i, n in enumerate(order)}
         last = -1
         equal_keys = native_rows = 0
-        for row in struct.iter_unpack("<28I", bodies):
+        families, body_details, tied_families = {}, [], {}
+        for row in struct.iter_unpack(f"<{stride//4}I", bodies):
+            family = row[28] if shadow_version == 2 else 10
+            family_art = art.get(family, ())
+            tally = families.setdefault(family, dict(bodies=0, native=0))
             index, slot = row[:2]
             require(last < index < count and slot < 256 and row[26] in (0, 1), "Invalid Redcap row")
             last = index
             native_rows += row[26]
+            tally["bodies"] += 1
+            tally["native"] += row[26]
             frame, bound = row[13:15]
-            require(frame < len(art) and frame <= bound <= 8192 and art[frame][:2] == row[17:19],
-                    "Live displayed Redcap frame differs from the installed resource")
+            require(frame < len(family_art) and frame <= bound <= 8192 and family_art[frame][:2] == row[17:19],
+                    "Live displayed frame differs from the installed resource")
             original = before[index]
             draw = (original[0], *original[2:7])
             require(draw == row[20:26] and draw[4] == 0 and original[7] == row[27],
                     "Redcap draw lost its original queue row")
             require(placement(row, view, dims) == draw[:3], "Host Redcap pose or depth differs")
+            tied_families.setdefault(original[0], set()).add(family)
+            body_details.append(dict(family=family, ordinal=index, frame=frame,
+                                     cell=row[2:5], fine=row[5:8], route=row[26],
+                                     row=(original[0], *original[2:])))
             position = positions[index]
             equal_keys += ((position > 0 and after[position-1][0] == original[0]) or
                            (position+1 < count and after[position+1][0] == original[0]))
-        result.append(dict(world=ordinal, tick=tick, view=view, mixed_rows=count, bodies=body_count,
-                           native_bodies=native_rows, equal_depth_bodies=equal_keys))
+        summary = dict(world=ordinal, tick=tick, view=view, mixed_rows=count, bodies=body_count,
+                       native_bodies=native_rows, equal_depth_bodies=equal_keys)
+        if shadow_version == 2:
+            summary.update(families=families, body_rows=body_details,
+                           mixed_family_depths=sum(len(types) > 1 for types in tied_families.values()))
+            if zombie_sprite is not None:
+                masks = [(body, opaque_spans(art[body["family"]][body["frame"]],
+                                             *map(signed, body["row"][1:3])))
+                         for body in body_details]
+                overlaps = []
+                for (body, mask), (other, other_mask) in itertools.combinations(masks, 2):
+                    if body["family"] == other["family"]:
+                        continue
+                    pixels = overlap_pixels(mask, other_mask)
+                    if pixels:
+                        front = max((body, other), key=lambda b: positions[b["ordinal"]])
+                        overlaps.append(dict(pixels=pixels, front_family=front["family"],
+                                             equal_depth=body["row"][0] == other["row"][0]))
+                summary["mixed_family_overlaps"] = overlaps
+        result.append(summary)
     require(any(row["bodies"] for row in result), "No eligible Redcap body in the captured Worlds")
     return result
 
@@ -167,9 +234,10 @@ def main():
     parser.add_argument("world", type=Path)
     parser.add_argument("shadow", type=Path)
     parser.add_argument("sprite", type=Path)
+    parser.add_argument("--zombie-sprite", type=Path)
     args = parser.parse_args()
     try:
-        print(json.dumps(dict(success=True, worlds=compare(args.world, args.shadow, args.sprite))))
+        print(json.dumps(dict(success=True, worlds=compare(args.world, args.shadow, args.sprite, args.zombie_sprite))))
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{error}\n")
 
