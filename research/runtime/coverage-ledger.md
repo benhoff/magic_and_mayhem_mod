@@ -36704,8 +36704,9 @@ masks in this fixture.
 A matched, instrumented Auto and `MNM_NATIVE_TERRAIN_BYPASS=0` comparison
 started from the same Celtic Forest save, installed source and native renderer
 binary at `6576d591c`. Both used the same input sequence and isolated Xvfb
-with llvmpipe. Each completed a 28-second settled measurement window and
-closed normally. The Auto arm accepted 399 plans and used 545,034 direct
+with llvmpipe. Each completed a 28-second settled measurement window. The
+harness closed the private windows, and the renderer recorded cancellation at
+close. The Auto arm accepted 399 plans and used 545,034 direct
 terrain draws. The opt-out arm used the regular draw path. Both kept the
 passive terrain cache. The profile adds no production changes or validation
 status changes.
@@ -37013,3 +37014,50 @@ The V3 diagnostic includes footprint width and facing. The verifier replayed
 stationary grounded bodies in view zero. The original engine owns actor
 lifetime, animation, visibility, selection and mixed sorting.
 [Forest comparisons and captured inputs](wide-body-batch-forest-result-20261129.json).
+
+
+### Native terrain transfer rebaseline (2026-11-29)
+
+The `1cdf22249` profile repeats the Celtic Forest save and 28-second settled
+window on an isolated Xvfb and llvmpipe desktop. This pair enables native
+minimap composition in both modes. Auto uses shared published light and
+sparse flags. The earlier `6576d591c` measurement used an inactive native
+minimap, inline World light and dense flags. Cross-version results reflect the
+integrated stack and the changed minimap setup. The harness closed both
+private windows after capture. The renderer recorded cancellation at close.
+The first off run had 52 complete updates and fell below the runner sample
+check. The longer retry passed. The table uses its first matched 28 seconds.
+
+| Steady-state measure | Bypass off | Auto |
+| --- | ---: | ---: |
+| Complete updates | 214 | 428 |
+| PE32 game-thread CPU before pacing per update | 17.06 ms | 12.27 ms |
+| PE32 mixed draw walk CPU per World | 5.90 ms | 3.34 ms |
+| World pack and checksum wall time per World | 1.19 ms | 0.17 ms |
+| World acknowledgement wait per World | 104.02 ms | 47.32 ms |
+| Intervals over 50 ms | 214/214 (100.0%) | 416/428 (97.2%) |
+| P95 update interval | 212.66 ms | 79.13 ms |
+| World and terrain payload from PE32 per update | 2.904 MB | 0.357 MB |
+| World and terrain payload back to PE32 per update | 75 B | 64.72 kB |
+| World and terrain payload in both directions per second | 22.22 MB | 6.45 MB |
+
+The 137 simulation ticks shared by both windows gave 17.52 ms with bypass off and 11.39 ms with Auto, and 3.107 MB and 0.343 MB sent per update.
+
+The Auto arm accepted 426 plans and consumed 592,566 direct terrain draws.
+The average installed World plan request fell from 691.38 kB to
+12.08 kB. All 426 requests used sparse flags and a four-byte
+published light reference. Flag records carried 11.89 kB on average, down
+from 614.4 kB. The 428 steady-state shared light publications carried
+32,870,400 sample bytes and are included in the outgoing total.
+The old Auto outbound total was 0.937 MB per update.
+
+Auto took 0.53 ms per update to prepare requests, including
+0.39 ms collecting terrain overrides, and spent
+1.90 ms per update from publication to plan return.
+The measured payload covers World and terrain channels, including shared light.
+Dedicated minimap packets, other renderer traffic, audio, operating-system
+traffic, and startup uploads are outside this measurement. Both software-
+rendered windows are a single timed observation of each setting.
+
+[Rebaseline result](native-terrain-rebaseline-20261129.json).
+[Probe traces and reproduction inputs](native-terrain-rebaseline-inputs-20261129.bin).
