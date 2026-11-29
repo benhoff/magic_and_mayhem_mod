@@ -1,0 +1,286 @@
+/* Included in the terrain observer. The exact same World owner takes all
+ * records and writes the commit trailer only after the original sorter. */
+#include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
+
+#define WORLD_QUEUE 0x229u
+#define WORLD_PUBLISHED_LIGHT 0x6c5c5cu
+#define WORLD_TOKEN_CAP 65536u
+
+typedef u32 (__attribute__((thiscall)) *Append)(void*,u32,u32,u32,u32,u32,u32,u32,
+                                               u32,u32,u32,u32,u32,u32,u32);
+typedef struct WorldSnapshot {
+    Grid grid;
+    u8* packet;
+    u32 receiver, map_bytes, light_bytes, row_count, body_count;
+    u32 frame_count, sprite_table, sprite_base, traversing, refused;
+} WorldSnapshot;
+
+static HANDLE world_trace;
+static u32 world_count, world_attempts, world_tick, world_map_generation;
+static WorldSnapshot world_snapshot;
+static u32 world_tags[MNM_WT_MAX_QUEUE][3];
+static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
+
+static void world_drop(void) {
+    if (world_snapshot.packet) HeapFree(GetProcessHeap(),0,world_snapshot.packet);
+    zero((u8*)&world_snapshot,sizeof world_snapshot);
+}
+
+static void world_begin(u32 receiver,u32 viewport,u32 view) {
+    if (world_count>=MNM_WT_MAX_FRAMES || world_attempts>=MNM_WT_MAX_FRAMES*4 ||
+        !active || edit_depth || !admit()) return;
+    world_drop();
+    Grid g;
+    if (!grid(&g) || g.cells!=owned_cells || word((void*)(receiver+0x21))!=MAP ||
+        word((void*)(receiver+0x31))!=view || !readable(viewport,16)) return;
+    const u32 tick=word((void*)TICK);
+    if (world_map_generation==generation && world_tick==tick) return;
+    world_map_generation=generation;
+    world_tick=tick;
+    ++world_attempts;
+    const u32 count=grid_definition_count(&g,0);
+    const u32 light_bytes=g.plane*((g.layers+1)/2), light=word((void*)WORLD_PUBLISHED_LIGHT);
+    const u32 bag=word((void*)(receiver+0x2d));
+    if (!count || !readable(light,light_bytes) || !readable(bag,16)) return;
+    const u32 bag_header=word((void*)bag), table=word((void*)(bag+8)), images=word((void*)(bag+12));
+    if (!readable(bag_header,16)) return;
+    const u32 frame_count=word((void*)(bag_header+12));
+    if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
+    const u32 map_bytes=grid_packet_size(&g,count,0), flag_bytes=(g.bytes/MNM_TH_CELL)*2;
+    const u32 bound=MNM_WT_HEADER+map_bytes+light_bytes+flag_bytes+
+        MNM_WT_MAX_QUEUE*(2*MNM_WT_QUEUE_ROW+MNM_WT_BODY_ROW)+MNM_WT_TRAILER;
+    if (bound>MNM_WT_MAX_RECORD) return;
+    u8* packet=HeapAlloc(GetProcessHeap(),8,bound);
+    if (!packet) return;
+
+    u8* map=packet+MNM_WT_HEADER;
+    grid_payload(map,&g,count,0);
+    copy(map,(const u8*)MNM_TH_MAGIC,8);
+    put(map+8,MNM_TH_VERSION);
+    put(map+MNM_TH_SIZE,map_bytes);
+    put(map+MNM_TH_SEQUENCE,1);
+    put(map+MNM_TH_GENERATION,generation);
+    put(map+MNM_TH_KIND,MNM_TH_INITIALIZED);
+    put(map+MNM_TH_TICK,tick);
+    put(map+map_bytes-8,1);
+    put(map+map_bytes-4,map_bytes);
+    copy(map+map_bytes,(const u8*)light,light_bytes);
+
+    copy(packet,(const u8*)MNM_WT_MAGIC,8);
+    put(packet+8,MNM_WT_VERSION);
+    put(packet+MNM_WT_WORLD,world_count+1);
+    put(packet+MNM_WT_BUILD_ID,MNM_WT_BUILD);
+    put(packet+MNM_WT_MAP_BYTES,map_bytes);
+    put(packet+MNM_WT_LIGHT_BYTES,light_bytes);
+    put(packet+MNM_WT_FLAG_COUNT,g.bytes/MNM_TH_CELL);
+    // Each captured preimage is a committed map revision for this comparison.
+    put(packet+MNM_WT_MAP_REVISION,world_count+1);
+    static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
+                                     0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
+    for (u32 i=0; i<sizeof(camera_offsets); ++i)
+        put(packet+MNM_WT_CAMERA+4*i,word((void*)(receiver+camera_offsets[i])));
+    put(packet+MNM_WT_CAMERA+64,word((void*)(MAP+0x7f0)));
+    put(packet+MNM_WT_LIGHTING,word((void*)(receiver+0x71)));
+    put(packet+MNM_WT_LIGHTING+4,word((void*)0x5e41ac));
+    put(packet+MNM_WT_LIGHTING+8,word((void*)0x5e41b0)!=0);
+    copy(packet+MNM_WT_VIEWPORT,(const u8*)viewport,16);
+    put(packet+MNM_WT_FRAME_COUNT,frame_count);
+    world_snapshot=(WorldSnapshot){g,packet,receiver,map_bytes,light_bytes,0,0,frame_count,table,images,1,0};
+}
+
+static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
+    const u32 incoming=GetLastError();
+    world_begin((u32)receiver,(u32)viewport,view);
+    SetLastError(incoming);
+    const u32 result=((Call1)original)(receiver,(u32)viewport);
+    const u32 outgoing=GetLastError();
+    WorldSnapshot* frame=&world_snapshot;
+    if (frame->packet && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
+        frame->traversing=0;
+        Grid g;
+        if (grid(&g) && same_grid(&g,&frame->grid)) {
+            u8* flags=frame->packet+MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
+            for (u32 i=0; i<g.bytes/MNM_TH_CELL; ++i)
+                copy(flags+i*2,(const u8*)(g.cells+i*MNM_TH_CELL+8),2);
+        } else frame->refused=1;
+    }
+    SetLastError(outgoing);
+    return result;
+}
+static u32 __attribute__((fastcall)) world_view0(void* r,void* ignored,void* v) {
+    (void)ignored; return world_traverse(r,v,0x4f83f0,0);
+}
+static u32 __attribute__((fastcall)) world_view1(void* r,void* ignored,void* v) {
+    (void)ignored; return world_traverse(r,v,0x4fbe00,1);
+}
+static u32 __attribute__((fastcall)) world_view2(void* r,void* ignored,void* v) {
+    (void)ignored; return world_traverse(r,v,0x4fc3f0,2);
+}
+static u32 __attribute__((fastcall)) world_view3(void* r,void* ignored,void* v) {
+    (void)ignored; return world_traverse(r,v,0x4fc930,3);
+}
+
+static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32 y,u32 z,
+        u32 sx,u32 sy,u32 priority,u32 shade,u32 palette,u32 kind,u32 first,u32 cell,u32 prior,u32 special) {
+    const u32 incoming=GetLastError();
+    WorldSnapshot* frame=&world_snapshot;
+    const int observe=frame->packet && frame->traversing && !frame->refused && kind==33 &&
+                      (u32)queue==frame->receiver+WORLD_QUEUE && GetCurrentThreadId()==owner;
+    const u32 slot=observe?word((u8*)queue+8):0;
+    SetLastError(incoming);
+    const u32 result=((Append)0x4ffd30)(queue,sprite,x,y,z,sx,sy,priority,shade,palette,kind,
+                                      first,cell,prior,special);
+    if (!observe) return result;
+    const u32 outgoing=GetLastError();
+    const u32 offset=cell-frame->grid.cells;
+    if (result!=slot || word((u8*)queue+8)!=slot+1 || slot>=MNM_WT_MAX_QUEUE ||
+        frame->body_count>=MNM_WT_MAX_QUEUE || offset>=frame->grid.bytes || offset%MNM_TH_CELL) {
+        frame->refused=1;
+    } else {
+        const u32 view=word(frame->packet+MNM_WT_CAMERA);
+        const u32 definition=half((void*)cell);
+        const u32 frame_count=frame->frame_count;
+        const u8* map=frame->packet+MNM_WT_HEADER;
+        u32 frame_id=0;
+        const int valid_definition=definition<word(map+MNM_TH_DEFINITIONS);
+        if (valid_definition)
+            frame_id=word((void*)(frame->grid.catalog+definition*CATALOG_STRIDE+0x84+view*4));
+        if (frame_id>frame_count) frame_id=0;
+        if (!valid_definition || frame_id==frame_count ||
+            word((void*)(frame->sprite_table+frame_id*4))+frame->sprite_base!=sprite)
+            frame->refused=1;
+        else {
+            u32* tag=world_tags[frame->body_count++];
+            tag[0]=slot;
+            tag[1]=offset/MNM_TH_CELL;
+            tag[2]=frame_id;
+        }
+    }
+    SetLastError(outgoing);
+    return result;
+}
+
+static u32 world_token(u32 value) {
+    if (!value) return 0;
+    u32 slot=(value^(value>>16))*0x9e3779b1u & (WORLD_TOKEN_CAP-1);
+    while (world_token_keys[slot] && world_token_keys[slot]!=value)
+        slot=(slot+1)&(WORLD_TOKEN_CAP-1);
+    if (!world_token_keys[slot]) {
+        if (world_next_token>=WORLD_TOKEN_CAP-1) {
+            world_snapshot.refused=1;
+            return 0;
+        }
+        world_token_keys[slot]=value;
+        world_token_ids[slot]=++world_next_token;
+    }
+    return world_token_ids[slot];
+}
+static void world_rows(u8* target,const u8* source,u32 count) {
+    for (u32 i=0; i<count; ++i,target+=36,source+=36) {
+        const u32 kind=word(source+24);
+        for (u32 lane=0; lane<9; ++lane) {
+            const u32 bits=word(source+lane*4);
+            // Kind 9 overloads X and leaves Y untouched. The row tail is
+            // untouched by the appender. Preserve equality in these lanes.
+            const int opaque=lane==1 || lane==5 || lane==8 || (kind==9 && (lane==2 || lane==3));
+            put(target+lane*4,opaque?world_token(bits):bits);
+        }
+    }
+}
+static int world_queue(u32 receiver,u32* base,u32* count) {
+    if (!readable(receiver,24)) return 0;
+    *base=word((void*)receiver);
+    *count=word((void*)(receiver+8));
+    return *count<=MNM_WT_MAX_QUEUE && *count<=word((void*)(receiver+12)) &&
+           (!*count || readable(*base,*count*MNM_WT_QUEUE_ROW));
+}
+static u32 __attribute__((thiscall)) world_sort(void* queue) {
+    WorldSnapshot* frame=&world_snapshot;
+    if (!frame->packet || (u32)queue!=frame->receiver+WORLD_QUEUE) return ((Call0)0x4fff60)(queue);
+    const u32 incoming=GetLastError();
+    if (GetCurrentThreadId()!=owner) {
+        SetLastError(incoming);
+        return ((Call0)0x4fff60)(queue);
+    }
+    Grid g;
+    u32 base,count;
+    u8* flags=frame->packet+MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
+    u8* before=flags+frame->grid.bytes/MNM_TH_CELL*2;
+    const int observe=!frame->refused && !frame->traversing && grid(&g) &&
+                      same_grid(&g,&frame->grid) && world_queue((u32)queue,&base,&count);
+    if (observe) {
+        zero((u8*)world_token_keys,sizeof world_token_keys);
+        world_next_token=0;
+        world_rows(before,(const u8*)base,count);
+        u8* pick=frame->packet+MNM_WT_PICK;
+        put(pick,word((void*)0x6c5488));
+        put(pick+4,word((void*)0x6c5484));
+        put(pick+8,word((void*)0x6cbb64));
+        put(pick+12,word((void*)0x6c3750));
+        put(pick+16,word((void*)(frame->receiver+0x1ed)));
+    }
+    SetLastError(incoming);
+    const u32 result=((Call0)0x4fff60)(queue);
+    const u32 outgoing=GetLastError();
+    u32 sorted_base,sorted_count;
+    if (observe && world_queue((u32)queue,&sorted_base,&sorted_count) &&
+        sorted_base==base && sorted_count==count) {
+        u8* sorted=before+count*MNM_WT_QUEUE_ROW;
+        u8* tags=sorted+count*MNM_WT_QUEUE_ROW;
+        world_rows(sorted,(const u8*)sorted_base,count);
+        for (u32 i=0; i<frame->body_count; ++i)
+            for (u32 j=0; j<3; ++j) put(tags+i*MNM_WT_BODY_ROW+j*4,world_tags[i][j]);
+        u8* end=tags+frame->body_count*MNM_WT_BODY_ROW;
+        const u32 size=(u32)(end-frame->packet)+MNM_WT_TRAILER;
+        put(frame->packet+MNM_WT_SIZE,size);
+        put(frame->packet+MNM_WT_QUEUE_COUNT,count);
+        put(frame->packet+MNM_WT_BODY_COUNT,frame->body_count);
+        put(end,world_count+1);
+        put(end+4,size);
+        u32 written=0;
+        if (!frame->refused) {
+            if (!WriteFile(world_trace,frame->packet,size,&written,0) || written!=size)
+                world_count=MNM_WT_MAX_FRAMES;
+            else ++world_count;
+        }
+    }
+    world_drop();
+    SetLastError(outgoing);
+    return result;
+}
+
+static int world_install(const char* path) {
+    Site calls[]={
+        {0x4fd112,0x4f83f0,(u32)world_view0,0},
+        {0x4fd120,0x4fbe00,(u32)world_view1,0},
+        {0x4fd12e,0x4fc3f0,(u32)world_view2,0},
+        {0x4fd13c,0x4fc930,(u32)world_view3,0},
+        {0x4f8bf0,0x4ffd30,(u32)world_body,0},
+        {0x4f8d27,0x4ffd30,(u32)world_body,0},
+        {0x4fd3cc,0x4fff60,(u32)world_sort,0},
+    };
+    const u32 count=sizeof(calls)/sizeof(calls[0]);
+    for (u32 i=0; i<count; ++i) {
+        const Site* call=calls+i;
+        if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
+            word((void*)(call->address+1))!=call->original-call->address-5) return 0;
+    }
+    HANDLE file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if (file==(HANDLE)-1) return 0;
+    u32 prepared=0;
+    while (prepared<count && VirtualProtect((void*)calls[prepared].address,5,0x40,
+                                             &calls[prepared].protection)) ++prepared;
+    if (prepared==count) {
+        for (u32 i=0; i<count; ++i) {
+            const Site* call=calls+i;
+            put((void*)(call->address+1),call->hook-call->address-5);
+            FlushInstructionCache(GetCurrentProcess(),(void*)call->address,5);
+        }
+    }
+    u32 unused;
+    for (u32 i=prepared; i>0; --i)
+        VirtualProtect((void*)calls[i-1].address,5,calls[i-1].protection,&unused);
+    if (prepared!=count) {CloseHandle(file); return 0;}
+    world_trace=file;
+    return 1;
+}

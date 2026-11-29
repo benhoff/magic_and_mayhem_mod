@@ -36081,3 +36081,33 @@ trace. The accepted timing subset contains 208 immediate keyed calls. Generic
 drain samples do not identify the tile's slot. The review preserves the
 original timing report and leaves deferred pixel and lifetime validation open.
 [Retained call-target review](control-limit-copy-route-review-20261129.json)
+
+
+
+### Frame-synchronized World terrain placement (2026-11-29)
+
+The opt-in terrain observer uses the four guarded traversal calls in
+`0x004fcf50` to copy map, camera, viewport, layer-light ramp and published
+light on the World thread. It tags the ordinary body append calls at
+`0x004f8bf0` and `0x004f8d27`, and commits complete queue observations around
+the `0x004fff60` sort at `0x004fd3cc`. Pointer-valued lanes use local
+identities. Each observation owns its map preimage and revision, including
+changes between Worlds. The verifier uses this synchronous preimage directly.
+
+The portable verifier matched 5,812 role-tagged terrain bodies across 5,834
+mixed rows in four private Celtic Forest Worlds. The native body lanes,
+signed depth and equal-depth permutation matched the captured queue. The
+frames bracket an original tile reset at tick 2, with cell 25,762 changing
+from definition 519 to 0. The verifier accounted for 1,453 absent-layer flag
+changes and observed original ground-picking results. Original traversal and
+caller retain picking, live submissions and caller-visible writes. The
+original visibility pass and draw consumer retain draw history. The evidence
+ends before visibility. Live bypass, final pixel equivalence and performance
+measurement remain pending. [Live Forest proof](world-terrain-frame-forest-verified-20261129.json).
+The headless controls exercise mixed ties, per-layer palette and light bias,
+snapshot mismatch refusals, and standalone traversal. [Native controls](world-terrain-frame-controls-verified-20261129.json).
+An earlier capture exposed the need for per-layer inputs, and its later Load
+menu request timed out. [Initial attempts](world-terrain-frame-initial-attempts-20261129.json).
+The existing address accounting for traversal, terrain append, picking and
+sort stays in `RE.terrain_traversal`, `RS.world-cell-queue-publication`,
+`RE.world-ground-picking` and `RS.world-queue-sort`.

@@ -3,6 +3,7 @@
 #include "live_terrain_cache.hpp"
 #include "../../assets/resources/resource_manager.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
+#include <optional>
 
 namespace mnm::scene {
 // All values come from a single committed World input. Light is the published
@@ -17,11 +18,14 @@ struct LiveTerrainFrame {
     std::int32_t lightBias = 0, shadeQuantum = 1;
     bool forceVisible = false;
     std::vector<std::int8_t> publishedLight;
+    // Original World traversal derives its palette and light bias per layer.
+    std::optional<std::int32_t> layerLightRamp;
 };
 
 struct LiveTerrainBodyRow {
     std::uint32_t cell, visit, terrainRow;
     reconstruction::TerrainDraw draw;
+    std::uint16_t palette = 0;
 };
 
 struct LiveTerrainFlagChange {
@@ -43,5 +47,7 @@ struct LiveTerrainBodyPlan {
 // Mixed World queue positions, picking and the commit of flag writes are the
 // live caller's responsibility. The cached map and assets are read-only.
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache&,
+    const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&);
+LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain&,
     const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&);
 }

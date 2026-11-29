@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 MODE = 'MNM_LIVE_TERRAIN_HANDOFF'
 WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
+WORLD_CAPTURE = 'MNM_LIVE_TERRAIN_WORLD_CAPTURE'
+WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
+WORLD_NAME = 'world.bin'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
 RING_HEADER = 64
@@ -40,6 +43,9 @@ def mode(environment):
     value = environment.get(MODE, '0')
     if value not in ('0', '1', 'auto'):
         raise ValueError(f'{MODE} must be 0, 1 or auto')
+    capture = environment.get(WORLD_CAPTURE, '0')
+    if capture not in ('0', '1') or (capture == '1' and value != '1'):
+        raise ValueError(f'{WORLD_CAPTURE} requires explicit {MODE}=1')
     return value
 
 
@@ -108,7 +114,8 @@ def stage(root, original, patched, environment):
             raise
         print(f'Terrain cache staging unavailable: {error}', flush=True)
         return patched, {}
-    return staged, {'live_terrain_handoff': dict(version=2 if selection=='auto' else 1, **hashes)}
+    return staged, {'live_terrain_handoff': dict(version=2 if selection=='auto' else 1,
+        world_capture=environment.get(WORLD_CAPTURE)=='1', **hashes)}
 
 
 def validate(root, metadata, environment):
@@ -119,6 +126,9 @@ def validate(root, metadata, environment):
         raise ValueError('Terrain handoff selection differs from the staged session')
     if policy is None:
         return None
+    capture = environment.get(WORLD_CAPTURE)=='1'
+    if capture != policy.get('world_capture', False):
+        raise ValueError('Terrain World capture selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
         raise ValueError('Unsupported terrain handoff session')
     directory = root/'terrain-handoff'
@@ -135,6 +145,8 @@ def validate(root, metadata, environment):
     journal = directory/'journal.bin'
     if version==1 and (journal.exists() or journal.is_symlink()):
         raise ValueError('Stale or redirected terrain handoff journal')
+    if capture and ((directory/WORLD_NAME).exists() or (directory/WORLD_NAME).is_symlink()):
+        raise ValueError('Stale or redirected terrain World journal')
     if version==2:
         channel=directory/RING_NAME
         if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=RING_BYTES:
@@ -144,6 +156,7 @@ def validate(root, metadata, environment):
 
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
+    environment.pop(WORLD_WIRE, None)
     environment.pop(RING, None)
     directory = validate(root, metadata, environment)
     if directory is not None:
@@ -151,6 +164,8 @@ def authorize(root, metadata, environment):
             environment[RING] = 'Z:'+str(directory.resolve()/RING_NAME).replace('/', chr(92))
         else:
             environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
+            if environment.get(WORLD_CAPTURE)=='1':
+                environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
 
 
 @contextlib.contextmanager

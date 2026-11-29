@@ -1,5 +1,6 @@
-#include "live_terrain_plan.hpp"
+#include "live_terrain_world.hpp"
 #include "mnm/terrain_handoff_v1.h"
+#include "mnm/world_terrain_snapshot_v1.h"
 
 #include <algorithm>
 #include <iostream>
@@ -77,6 +78,115 @@ assets::Bytes record(unsigned sequence, unsigned generation, const Cells& after,
     put(cursor+4, bytes.size(), 4);
     return bytes;
 }
+
+unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& terrain,
+                     const assets::ResourceId& id, const assets::VisualResource& resource) {
+    auto committed = record(1, 1, original, *resource.terrainCatalog);
+    const std::string label = "Forest";
+    put(committed.data()+MNM_TH_LABEL_LENGTH, label.size(), 4);
+    std::copy(label.begin(), label.end(), committed.begin()+MNM_TH_HEADER);
+    constexpr unsigned rows = 6, bodies = 3;
+    const auto lightAt = MNM_WT_HEADER+committed.size();
+    const auto flagsAt = lightAt+width*height;
+    const auto beforeAt = flagsAt+original.size()*2;
+    const auto sortedAt = beforeAt+rows*MNM_WT_QUEUE_ROW;
+    const auto tagsAt = sortedAt+rows*MNM_WT_QUEUE_ROW;
+    assets::Bytes capture(tagsAt+bodies*MNM_WT_BODY_ROW+MNM_WT_TRAILER);
+    std::copy_n(MNM_WT_MAGIC, 8, capture.data());
+    const auto field = [&](std::size_t offset, std::uint32_t value) {
+        put(capture.data()+offset, value, 4);
+    };
+    field(8, MNM_WT_VERSION);
+    field(MNM_WT_SIZE, capture.size());
+    field(MNM_WT_WORLD, 42);
+    field(MNM_WT_BUILD_ID, MNM_WT_BUILD);
+    field(MNM_WT_MAP_BYTES, committed.size());
+    field(MNM_WT_LIGHT_BYTES, width*height);
+    field(MNM_WT_FLAG_COUNT, original.size());
+    field(MNM_WT_QUEUE_COUNT, rows);
+    field(MNM_WT_BODY_COUNT, bodies);
+    field(MNM_WT_MAP_REVISION, 19);
+    field(MNM_WT_FRAME_COUNT, 5);
+    const std::array<std::uint32_t,17> camera{
+        0, 2, 1, 2, 0, 1, 1, 1, 64, 64, 2, 0, 0, 0, 0, 0, 1};
+    for (unsigned i = 0; i < camera.size(); ++i)
+        field(MNM_WT_CAMERA+i*4, camera[i]);
+    field(MNM_WT_LIGHTING, 4);
+    field(MNM_WT_LIGHTING+4, 4);
+    field(MNM_WT_VIEWPORT+8, 512);
+    field(MNM_WT_VIEWPORT+12, 256);
+    field(MNM_WT_PICK+8, 1);
+    field(MNM_WT_PICK+12, 5);
+    field(MNM_WT_PICK+16, 45);
+    std::copy(committed.begin(), committed.end(), capture.begin()+MNM_WT_HEADER);
+    std::fill_n(capture.begin()+lightAt, width*height, std::uint8_t(-11));
+    capture[lightAt+4] = std::uint8_t(-124);
+    for (const auto& write : terrain.flags8)
+        put(capture.data()+flagsAt+write.cell*2, write.after, 2);
+
+    // Four equal keys interleave a body, child, creature and effect.
+    for (unsigned i = 0; i < rows; ++i) {
+        const auto row = beforeAt+i*MNM_WT_QUEUE_ROW;
+        field(row, 32);
+        field(row+4, i+1);
+        field(row+24, i==1?33 : i==2?1 : 8);
+    }
+    const std::array<unsigned, bodies> slots{0,4,5};
+    for (unsigned i = 0; i < bodies; ++i) {
+        const auto& body = terrain.bodies[i];
+        const auto row = beforeAt+slots[i]*MNM_WT_QUEUE_ROW;
+        const auto tag = tagsAt+i*MNM_WT_BODY_ROW;
+        field(row, body.draw.key);
+        field(row+8, body.draw.anchorX);
+        field(row+12, body.draw.anchorY);
+        // Layer 0 uses bias 4 and palette 1. Layer 1 uses bias and palette 0.
+        const auto shade = i==2 ? -8 : body.draw.shade;
+        field(row+16, (std::uint32_t(i!=2)<<16) | std::uint16_t(shade));
+        field(row+24, 33);
+        field(tag, slots[i]);
+        field(tag+4, body.cell);
+        field(tag+8, body.draw.frame);
+    }
+    const std::array<unsigned, rows> originalSort{2,1,0,3,5,4};
+    for (unsigned i = 0; i < rows; ++i)
+        std::copy_n(capture.begin()+beforeAt+originalSort[i]*MNM_WT_QUEUE_ROW,
+                    MNM_WT_QUEUE_ROW, capture.begin()+sortedAt+i*MNM_WT_QUEUE_ROW);
+    field(capture.size()-8, 42);
+    field(capture.size()-4, capture.size());
+
+    const auto placed = scene::verifyLiveTerrainWorld(capture, id, resource);
+    check(placed.world==42 && placed.mapGeneration==1 && placed.mapRevision==19 &&
+          placed.bodies.size()==3 && placed.bodies[0].sortedSlot==2 &&
+          placed.bodies[1].sortedSlot==5 && placed.bodies[2].sortedSlot==4 &&
+          placed.bodies[0].body.palette==1 && placed.bodies[2].body.palette==0 && placed.flagWrites.size()==terrain.flags8.size(),
+          "Mixed World placement lost the original ties or committed identity");
+    using Owner = scene::TerrainWorldOwner;
+    check(placed.owners.bodyPlan==Owner::nativePlanner &&
+          placed.owners.picking==Owner::originalWorldTraversal &&
+          placed.owners.callerWrites==Owner::originalWorldTraversal &&
+          placed.owners.drawHistory==Owner::originalWorldVisibilityAndDraw &&
+          placed.picking.submissionSlot==5 && placed.picking.depth==45,
+          "World comparison took ownership of legacy outputs");
+
+    const std::array<std::size_t,9> mutations{MNM_WT_WORLD, MNM_WT_MAP_REVISION,
+        MNM_WT_LIGHT_BYTES, lightAt+4, flagsAt+1, sortedAt+4, tagsAt, tagsAt+8,
+        MNM_WT_HEADER+MNM_TH_HEADER};
+    unsigned rejected=0;
+    for (const auto at : mutations) {
+        auto invalid = capture;
+        if (at==MNM_WT_MAP_REVISION)
+            put(invalid.data()+at, 0, 4);
+        else
+            invalid[at] ^= at==flagsAt+1?0x80:0x08;
+        try {
+            scene::verifyLiveTerrainWorld(invalid, id, resource);
+        } catch (const std::invalid_argument&) {
+            ++rejected;
+        }
+    }
+    check(rejected==mutations.size(), "A mixed World mismatch was admitted");
+    return rejected;
+}
 }
 
 int main() try {
@@ -138,6 +248,8 @@ int main() try {
           cache.current() == committed && committed->geometry.cells[0].flags8 == 0,
           "Caller flag expectations or immutable cache changed");
 
+    const auto worldRefusals = verifyWorld(original, plan, terrainId, resource);
+
     unsigned refusals = 0;
     const auto reject = [&](const auto& request, const auto& assets) {
         try {
@@ -197,7 +309,8 @@ int main() try {
     frame.camera.diagonal = 0;
     reject(frame, resource);
     check(refusals == 8, "Missing refusal controls");
-    std::cout << "{\"success\":true,\"orientations\":4,\"refusals\":8,\"revision_edit\":true}\n";
+    std::cout << "{\"success\":true,\"orientations\":4,\"refusals\":8,\"revision_edit\":true,\"world_refusals\":"
+              << worldRefusals << "}\n";
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
