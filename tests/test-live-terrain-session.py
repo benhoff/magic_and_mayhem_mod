@@ -178,7 +178,7 @@ def open_mini(menu, display_name):
     raise RuntimeError('Original Mini menu did not open')
 
 
-def journey(main, out, metadata, env):
+def journey(main, out, metadata, env, world=False):
     channel = out/'channel.bin'
     block = bytearray(589824)
     block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
@@ -220,6 +220,28 @@ def journey(main, out, metadata, env):
             assert event(1)['cells']==original['cells']==153600
             assert before and not after and edit['tick']==tick and edit['changed_cells']>=1
             print('original',original,'edit',edit,'ordinal',ordinal,flush=True)
+            if world:
+                trace = out/'terrain-handoff'/handoff.WORLD_NAME
+
+                def frames_ready():
+                    if not trace.is_file():
+                        return False
+                    extent = trace.stat().st_size
+                    with trace.open('rb') as stream:
+                        for _ in range(4):
+                            header = stream.read(16)
+                            if len(header)!=16 or header[:8]!=b'MNMWT001':
+                                return False
+                            size = struct.unpack_from('<I',header,12)[0]
+                            if size<184 or size>10*1024*1024:
+                                raise ValueError('Malformed World terrain snapshot')
+                            stream.seek(size-16,1)
+                        return stream.tell()==extent
+
+                menu.wait(frames_ready,'bounded World snapshots',seconds=20)
+                print(json.dumps(dict(success=True, world_frames=4, edit_ordinal=ordinal,
+                                      edit_tick=tick, before=before, after=after)),flush=True)
+                return
             menu.hold(3)
             open_mini(menu,env['DISPLAY'])
             menu.send(17,29)
@@ -253,7 +275,9 @@ def main():
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path)
-    parser.add_argument('--ring',action='store_true')
+    observation = parser.add_mutually_exclusive_group()
+    observation.add_argument('--ring',action='store_true')
+    observation.add_argument('--world',action='store_true')
     args = parser.parse_args()
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -265,12 +289,14 @@ def main():
                LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='auto' if args.ring else '1')
     if args.ring:
         env['MNM_LIVE_TERRAIN_CAPTURE']='1'
+    if args.world:
+        env[handoff.WORLD_CAPTURE]='1'
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
         metadata = stage(main_root,out,template.resolve(),env)
-        journey(main_root,out,metadata,env)
+        journey(main_root,out,metadata,env,args.world)
     finally:
         run(verify,'verify')
 

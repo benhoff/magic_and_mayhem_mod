@@ -206598,6 +206598,81 @@
         "assets/asset_file.cpp",
         "assets/asset_file.hpp"
       ]
+    },
+    {
+      "id": "NP.live-terrain-world-placement",
+      "title": "Frame-synchronized verification of ordinary indexed terrain in a mixed World queue",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in No-CD comparison on the World owner. The traversal call commits a map preimage, source revision, camera and published light with body call tags and the complete mixed pre/post-sort queue. Portable C++ builds ordinary indexed kind 33 bodies from the matching resident SPR/TTD, verifies their slots, signed sort and tie permutation, and checks the expected absent-layer flags. The original World traversal and caller own live submissions, picking and caller writes. Original visibility and World draw own draw history.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "assets/path_resolver.cpp",
+        "assets/path_resolver.hpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "assets/resources/resource_manager.hpp",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_queue.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_submission.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "runtime/shadow/win32_min.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/original-manifest.sh",
+        "research/original-files.tsv",
+        "tools/run-game.sh",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/prepare-shadow-experiment.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.world-placement-controls-20261129",
+        "WORLD-TERRAIN.world-placement-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "One opt-in private Forest run checks the bounded ordinary indexed body and complete mixed sort before visibility. Other live maps and camera rotations, linked terrain behavior, post-visibility pixel equivalence and performance remain pending.",
+        "The observer supplies original body slots while PE32 still assembles and packages those draws. Bypassing generation and packaging requires a producer and consumer splice that preserves picking, draw history and original caller writes at their existing owners."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206609,14 +206684,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-16129eacfb440a2fc1d230461007e0b637660191d62781a1819ea6e72f32ee89.json",
-    "sha256": "16129eacfb440a2fc1d230461007e0b637660191d62781a1819ea6e72f32ee89"
+    "path": "research/runtime/coverage/evidence-dependencies-b196a498272baee14cd6bd86a3339fbaab92e36d589427e06dff83a1ef341e76.json",
+    "sha256": "b196a498272baee14cd6bd86a3339fbaab92e36d589427e06dff83a1ef341e76"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-025ce7e6fc3ea56b8bc6150991e1e64778fb2a51ef5d585c6e1c5acc4715d3ef.json",
-    "sha256": "025ce7e6fc3ea56b8bc6150991e1e64778fb2a51ef5d585c6e1c5acc4715d3ef"
+    "path": "research/runtime/coverage/source-index-2c183eaaef7b8c769cfc2c28520553604a9802f2cfdf2d34019e82712a4a298d.json",
+    "sha256": "2c183eaaef7b8c769cfc2c28520553604a9802f2cfdf2d34019e82712a4a298d"
   },
   "dispatch_tables": [
     {
@@ -492656,6 +492731,66 @@
       "scope": "First two World queues of original-active No-CD Quick Battle on map 2. One Control Limit immediate keyed copy, matched native tile and target footprint, with observed logical canvas and Lock-return epoch. Physical ownership and replacement remain open.",
       "sha256": "18c5ae0ab35dcfda31f810d1a203dbdf50d68f76d5bd36e2e0cbba828e53fdcc",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WORLD-TERRAIN.world-placement-controls-20261129",
+      "kind": "native_integration",
+      "scope": "Native Release and ASan/UBSan terrain planning and mixed queue controls on ARM64. Three architecture-neutral planner, verifier and fixture units compile as x86-64 objects using local C++ headers.",
+      "record": "research/runtime/world-terrain-frame-controls-verified-20261129.json",
+      "sha256": "4525f89ef5dc930bb94ed46f000e6f77eff04ecfce57bccc7c230897e1c594af",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/native/world_refusals",
+          "equals": 9
+        },
+        {
+          "pointer": "/x86_objects",
+          "equals": 3
+        }
+      ],
+      "claims_pointer": "/control_claims"
+    },
+    {
+      "id": "WORLD-TERRAIN.world-placement-forest-20261129",
+      "kind": "live_observation",
+      "scope": "Four opt-in live Celtic Forest Worlds use the original World traversal, mixed queue and sorter on a private display, with ARM64 replay through the portable verifier.",
+      "record": "research/runtime/world-terrain-frame-forest-verified-20261129.json",
+      "sha256": "cfb10218b099d784c315fd9fb0f008cdb5877f8825c0edd8c7df80e1bff3a7b5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/frames",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/terrain_bodies",
+          "equals": 5812
+        },
+        {
+          "pointer": "/counts/mixed_rows",
+          "equals": 5834
+        },
+        {
+          "pointer": "/counts/absent_layer_writes",
+          "equals": 1453
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "claims_pointer": "/live_claims"
     }
   ],
   "evidence_applicability": [
@@ -523939,6 +524074,35 @@
       "scope": "Pinned No-CD Quick Battle, zero items, map 2, first two World queues. Original redraw and copy remain active. The host compositor compares one live immediate Control Limit source and its copied destination footprint.",
       "tests": [
         "tools/validate-live-ui-surface.py"
+      ]
+    },
+    {
+      "id": "native-world.terrain-mixed-sort-controls",
+      "level": "headless",
+      "scope": "Owned fixture compares mixed body, child, creature and effect order, equal-depth ties, layers, refusal paths, original state ownership, and the committed terrain edit.",
+      "behaviors": [
+        "NP.live-terrain-world-placement"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.world-placement-controls-20261129"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "native-world.terrain-forest-mixed-placement",
+      "level": "live_observation",
+      "scope": "Four frame-synchronized Celtic Forest Worlds bracket a controlled original tile reset. Native body values and mixed queue sorting are compared to the complete original pre-visibility queue. Original picking and history retain their owners.",
+      "behaviors": [
+        "NP.live-terrain-world-placement"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.world-placement-forest-20261129"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c"
       ]
     }
   ],

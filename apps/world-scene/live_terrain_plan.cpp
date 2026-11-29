@@ -1,5 +1,8 @@
 #include "live_terrain_plan.hpp"
+#include "mnm/terrain_handoff_v1.h"
 
+#include <algorithm>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
@@ -9,8 +12,16 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
         const LiveTerrainFrame& frame, const assets::ResourceId& terrainId,
         const assets::VisualResource& resource) {
     const auto terrain = cache.current();
-    if (!terrain || !frame.worldGeneration || frame.generation != terrain->generation ||
-        frame.revision != terrain->revision)
+    if (!terrain)
+        throw std::invalid_argument("Live terrain frame requires a committed map");
+    return planLiveTerrainBodies(*terrain, frame, terrainId, resource);
+}
+
+LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
+        const LiveTerrainFrame& frame, const assets::ResourceId& terrainId,
+        const assets::VisualResource& resource) {
+    if (!frame.worldGeneration || frame.generation != terrain.generation ||
+        frame.revision != terrain.revision)
         throw std::invalid_argument("Live terrain frame does not match the committed map revision");
     const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
     if (terrainId.kind != assets::ResourceKind::terrain || terrainId.name.empty() ||
@@ -19,9 +30,13 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
         sprite->frames.size()-1 > std::numeric_limits<std::uint32_t>::max())
         throw std::invalid_argument("Live terrain frame requires its resident indexed SPR/TTD pair");
 
-    const auto& map = terrain->geometry;
+    const auto& map = terrain.geometry;
+    if (!map.width || map.width>MNM_TH_MAX_XY || !map.height || map.height>MNM_TH_MAX_XY ||
+        !map.layers || map.layers>MNM_TH_MAX_Z)
+        throw std::invalid_argument("Unsupported committed terrain grid dimensions");
     const auto plane = std::size_t(map.width)*map.height;
-    if (frame.publishedLight.size() != plane*((map.layers+1)/2) ||
+    if (map.cells.size()!=plane*map.layers ||
+        frame.publishedLight.size() != plane*((map.layers+1)/2) ||
         frame.player > 3 || frame.shadeQuantum <= 0)
         throw std::invalid_argument("Unsupported live terrain lighting or admission state");
 
@@ -31,12 +46,12 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
             const auto& cell = map.cells[z*plane + y*map.width + x];
             return std::array<std::uint16_t, 2>{cell.flags8, cell.flags10};
         });
-    const reconstruction::TerrainAdmission admission{camera.view, camera.cutLevel, frame.player,
+    reconstruction::TerrainAdmission admission{camera.view, camera.cutLevel, frame.player,
         camera.mode, frame.lightBias, frame.forceVisible};
     const auto highestFrame = static_cast<std::uint32_t>(sprite->frames.size()-1);
-    LiveTerrainBodyPlan plan{terrain->generation, terrain->revision, terrainId,
+    LiveTerrainBodyPlan plan{terrain.generation, terrain.revision, terrainId,
                             frame.worldGeneration, resource.revision, 0, {}, {}};
-    std::vector<std::optional<reconstruction::TerrainDefinition>> definitions(terrain->catalog.records.size());
+    std::vector<std::optional<reconstruction::TerrainDefinition>> definitions(terrain.catalog.records.size());
     std::unordered_map<std::uint32_t, std::uint16_t> changedFlags;
     for (std::uint32_t i = 0; i < visits.size(); ++i) {
         const auto& visit = visits[i];
@@ -44,9 +59,11 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
             throw std::invalid_argument("Live terrain lighting at a traversal carry is unavailable");
 
         const auto& cell = map.cells[visit.cell];
+        if (cell.definition>=definitions.size())
+            throw std::invalid_argument("Live terrain definition absent from the committed catalog");
         auto& definition = definitions[cell.definition];
         if (!definition) {
-            const auto live = reconstruction::decodeTerrainDefinition(terrain->catalog.records[cell.definition]);
+            const auto live = reconstruction::decodeTerrainDefinition(terrain.catalog.records[cell.definition]);
             if (cell.definition >= resource.terrainCatalog->records.size())
                 throw std::invalid_argument("Live terrain definition absent from the resident catalog");
             const auto resident = reconstruction::decodeTerrainDefinition(
@@ -65,12 +82,21 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
             static_cast<std::int32_t>(visit.column), static_cast<std::int32_t>(visit.layer),
             visit.anchorX, visit.anchorY, visit.priority, flags8, cell.flags10,
             frame.publishedLight[lightIndex]};
+        std::uint16_t palette = 0;
+        if (frame.layerLightRamp) {
+            palette = visit.layer < camera.specialLayer;
+            // imul keeps the low 32 bits before the signed max(0, bias).
+            const auto product = (camera.specialLayer-visit.layer)*std::uint32_t(*frame.layerLightRamp);
+            std::int32_t bias;
+            std::memcpy(&bias, &product, sizeof bias);
+            admission.lightBias = std::max(0, bias);
+        }
         auto draws = reconstruction::submitTerrain(*definition, tile, admission, highestFrame);
         if (!draws.empty() && draws.front().kind == 33) {
             auto& body = draws.front();
             if (body.shade != -127)
                 body.shade = (body.shade/frame.shadeQuantum)*frame.shadeQuantum;
-            plan.bodies.push_back({visit.cell, i, plan.terrainRows, body});
+            plan.bodies.push_back({visit.cell, i, plan.terrainRows, body, palette});
         }
         plan.terrainRows += static_cast<std::uint32_t>(draws.size());
         if (tile.flags8 != flags8) {

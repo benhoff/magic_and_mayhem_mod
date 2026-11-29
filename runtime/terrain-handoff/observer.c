@@ -171,7 +171,7 @@ static u32 __attribute__((fastcall)) release_hook(void* receiver,void* ignored) 
     SetLastError(incoming);
     return ((Call0)0x4ecbe0)(receiver);
 }
-static int publish(u32 kind,const Grid* g,const u8* before) {
+static u32 grid_definition_count(const Grid* g,const u8* before) {
     const u8* after=(void*)g->cells;
     u32 count=definitions(after,g->bytes);
     if (before) {
@@ -179,17 +179,16 @@ static int publish(u32 kind,const Grid* g,const u8* before) {
         if (earlier>count) count=earlier;
     }
     if (count>MNM_TH_MAX_DEFINITIONS || !readable(g->catalog,count*CATALOG_STRIDE)) {
-        unavailable(MNM_THR_UNAVAILABLE);
         return 0;
     }
+    return count;
+}
+static u32 grid_packet_size(const Grid* g,u32 count,int before) {
+    return MNM_TH_HEADER+MNM_TH_LABEL+(g->height+g->layers)*4+
+           count*MNM_TH_CATALOG+g->bytes*(before?2:1)+MNM_TH_TRAILER;
+}
+static void grid_payload(u8* packet,const Grid* g,u32 count,const u8* before) {
     const u32 before_bytes=before?g->bytes:0;
-    const u32 size=MNM_TH_HEADER+MNM_TH_LABEL+(g->height+g->layers)*4+
-        count*MNM_TH_CATALOG+before_bytes+g->bytes+MNM_TH_TRAILER;
-    u8* packet=ring?next_slot(size):HeapAlloc(GetProcessHeap(),8,size);
-    if (!packet) {
-        unavailable(MNM_THR_UNAVAILABLE);
-        return 0;
-    }
     zero(packet,MNM_TH_HEADER+MNM_TH_LABEL);
     const u8* label=(void*)MAP_LABEL;
     u32 length=0;
@@ -215,7 +214,15 @@ static int publish(u32 kind,const Grid* g,const u8* before) {
         cursor[86]=cursor[87]=0;
     }
     if (before) {copy(cursor,before,before_bytes); cursor+=before_bytes;}
-    copy(cursor,after,g->bytes);
+    copy(cursor,(const u8*)g->cells,g->bytes);
+}
+static int publish(u32 kind,const Grid* g,const u8* before) {
+    const u32 count=grid_definition_count(g,before);
+    if (!count) {unavailable(MNM_THR_UNAVAILABLE); return 0;}
+    const u32 size=grid_packet_size(g,count,before!=0);
+    u8* packet=ring?next_slot(size):HeapAlloc(GetProcessHeap(),8,size);
+    if (!packet) {unavailable(MNM_THR_UNAVAILABLE); return 0;}
+    grid_payload(packet,g,count,before);
     int ok=write_packet(packet,kind,size);
     if (!ring) HeapFree(GetProcessHeap(),0,packet);
     return ok;
@@ -310,6 +317,8 @@ static u32 __attribute__((fastcall)) reset_hook(void* p,void* ignored) {
 }
 
 typedef struct Site { u32 address, original, hook, protection; } Site;
+#include "world_snapshot.h"
+
 static Site sites[]={
     {0x46ae3e,0x4ecbe0,(u32)release_hook,0},
     {0x4bfc57,0x4ecbe0,(u32)release_hook,0},
@@ -399,6 +408,7 @@ static int open_ring(const char* path) {
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
+    if (reason==0 && world_trace) CloseHandle(world_trace);
     if (reason==0 && journal) CloseHandle(journal);
     if (reason==0 && ring) UnmapViewOfFile(ring);
     if (reason!=1) return 1;
@@ -418,5 +428,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     journal=CreateFileA(path,0x40000000,1,0,1,0x80,0);
     if (journal==(HANDLE)-1) {journal=0; return 0;}
     if (!install()) {CloseHandle(journal); journal=0; return 0;}
+    const u32 world_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_JOURNAL",path,sizeof(path));
+    if (world_size && (world_size>=sizeof(path) || !world_install(path))) return 0;
     return 1;
 }

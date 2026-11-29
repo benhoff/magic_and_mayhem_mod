@@ -116,11 +116,34 @@ its original terrain-row ordinal and expected cell flag writes. Its ordinals
 count skipped child and linked terrain rows so a later mixed-queue splice can
 check their positions before sorting.
 
-Live admission needs the committed map and frame inputs to match at the World
-boundary, including any terrain edits and linked updates. The live splice must
-preserve placement among the other draws and establish explicit owners for
-picking, draw history and caller-visible writes. The current planner runs in
-headless checks. PE32 still owns live terrain submissions and picking.
+The opt-in World comparison captures the map preimage, camera, viewport and
+published light on the original World owner immediately before traversal.
+It commits those inputs with the tagged terrain-body slots and the complete
+mixed queue on both sides of the original sort. The native verifier loads the
+matching terrain SPR/TTD pair once, builds the body plan and checks placement
+through the original equal-depth permutation.
+
+| Output | Owner during comparison |
+| --- | --- |
+| Native body plan and mixed-queue verification | Portable C++ World verifier |
+| Live terrain submissions, picking and caller-visible writes | Original World traversal and caller |
+| Visibility and draw history | Original World visibility pass and draw consumer |
+
+The verifier checks absent-layer flag changes and reads the original ground
+picking result. A controlled Forest run matched 5,812 ordinary terrain bodies
+across four mixed queues, before and after an original tile reset. The proof
+ends at the pre-visibility sorted queue. Live submission and per-draw packaging
+bypass are still pending. [Forest evidence](../../research/runtime/world-terrain-frame-forest-verified-20261129.json).
+
+Set `MNM_LIVE_TERRAIN_HANDOFF=1 MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` for a
+diagnostic launch. The observer records up to four complete Worlds in the
+session's `terrain-handoff/world.bin`. Pass that journal, the asset
+installation root and the map's terrain directory to the
+`mnm-verify-live-terrain-world` CMake target executable.
+
+```sh
+mnm-verify-live-terrain-world terrain-handoff/world.bin /path/to/game Realms/Celtic/Forest
+```
 
 In one saved battle, sampled producer callbacks accounted for an estimated
 94–99% of elapsed World queue walk time across the measured cohorts. The
