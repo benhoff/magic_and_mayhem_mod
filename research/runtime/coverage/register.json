@@ -206550,7 +206550,8 @@
         "research/runtime/panel-domain.md"
       ],
       "evidence": [
-        "NR.ui-surface-composition.portable-controls-20261129"
+        "NR.ui-surface-composition.portable-controls-20261129",
+        "NR.ui-surface-composition.quick-battle-20261129"
       ],
       "id": "NR.ui-surface-composition",
       "implementation": [
@@ -206562,7 +206563,7 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Original game still runs PE32 pixel writers. Live closure and bypass need a proven caller, owned destination and return/failure equivalence.",
+        "An original-active Quick Battle confirms one immediate Control Limit copy and both pixel checkpoints. The original Unlock outcome, physical destination ownership, deferred execution and wrapper lifetime through retirement remain unverified for a native cutover.",
         "RGB555 and preexisting game-owned history are outside this bounded transaction."
       ],
       "scope": "One ordered RGB565 UI canvas transaction with encoded artwork, font glyphs, panel operations, fills, and one final opaque or single-keyed copy. Closed V1 producer operations with owned source resolution and fully defined output images. The retained Control Limit fixture checks the tile hash and an authored final-copy destination. Native C++ headless preview with no architecture-specific execution policy.",
@@ -206603,14 +206604,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11.json",
-    "sha256": "3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11"
+    "path": "research/runtime/coverage/evidence-dependencies-4ebfd8e49b5f37ea71e2726d02419fde40d5eabff398e914d589d0d987445cb9.json",
+    "sha256": "4ebfd8e49b5f37ea71e2726d02419fde40d5eabff398e914d589d0d987445cb9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649.json",
-    "sha256": "be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649"
+    "path": "research/runtime/coverage/source-index-d714fe1260db1f33fe067a793e3fbff4d79994f316b16677a47a09c7bdf21bef.json",
+    "sha256": "d714fe1260db1f33fe067a793e3fbff4d79994f316b16677a47a09c7bdf21bef"
   },
   "dispatch_tables": [
     {
@@ -492530,6 +492531,52 @@
       "scope": "Headless ordered RGB565 native UI composition, seven refusals, and retained Control Limit input comparison. Public live PE32 bypass pending.",
       "sha256": "fdc6b800e49b098801da138a98fa65240c2ca034f31d18ecc0861bc92a50e471",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified_before_after"
+        },
+        {
+          "equals": 1056,
+          "pointer": "/pixels_compared"
+        },
+        {
+          "equals": "immediate_keyed",
+          "pointer": "/copy_route"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_pixels_used_as_native_inputs"
+        },
+        {
+          "equals": false,
+          "pointer": "/physical_ownership_proved"
+        },
+        {
+          "equals": false,
+          "pointer": "/deferred_execution_observed"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_work_bypassed"
+        }
+      ],
+      "id": "NR.ui-surface-composition.quick-battle-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/native-ui-surface-live-quick-battle-20261129.json",
+      "scope": "First two World queues of original-active No-CD Quick Battle on map 2. One Control Limit immediate keyed copy, matched native tile and target footprint, with observed logical canvas and Lock-return epoch. Physical ownership and replacement remain open.",
+      "sha256": "18c5ae0ab35dcfda31f810d1a203dbdf50d68f76d5bd36e2e0cbba828e53fdcc",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -523799,6 +523846,20 @@
       "tests": [
         "tests/ui-surface-composition-test.cpp",
         "tools/test-ui-surface-composition.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.ui-surface-composition"
+      ],
+      "evidence": [
+        "NR.ui-surface-composition.quick-battle-20261129"
+      ],
+      "id": "NR.ui-surface-composition.quick-battle-observation",
+      "level": "live_observation",
+      "scope": "Pinned No-CD Quick Battle, zero items, map 2, first two World queues. Original redraw and copy remain active. The host compositor compares one live immediate Control Limit source and its copied destination footprint.",
+      "tests": [
+        "tools/validate-live-ui-surface.py"
       ]
     }
   ],

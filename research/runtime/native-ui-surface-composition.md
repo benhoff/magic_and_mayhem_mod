@@ -43,9 +43,45 @@ retained fill, BMP, four glyph records and final copy. It rebases the copy to
 an authored background the size of the tile. The tile uses no bevel and has no
 words equal to its source key. The separate ordered control exercises both.
 
-This is a host composition entry and retained-input verification. The public
-game still executes the PE32 writers. A live cutover needs a proven boundary
-that closes all sources and destination ownership for the chosen surface and
-preserves the PE32 caller and copy behavior through refusal and transitions.
 RGB555 and surfaces that read game-owned history across transactions remain
 outside this interface.
+
+## Live Control Limit copy
+
+An original-active No-CD Quick Battle on map 2 with zero items captured the
+first two World queues. The tile was created and filled before queue 1. Bitmap
+loading returned, the original Lock returned with a 96-byte pitch, and four
+glyph draws completed on the same 48×22 logical canvas. The bitmap and glyphs
+run inside the redraw at `0x4de6c0`. The pinned instructions call Unlock
+after text layout returns. The trace saw no later Lock or release of this
+logical generation before the copy returned.
+
+The observed keyed copy entered from `0x4de8a4` immediately after the
+pre-copy source checkpoint. It copied to (714, 442) on the 800×600 draw
+canvas after World queue 1 returned and before queue 2 entered. The portable
+compositor used the captured fill, encoded BMP and glyph inputs. Its tile
+matched all 1,056 words of the live source checkpoint, and its final copy
+matched all 1,056 words in that rectangle of the live destination checkpoint. The
+native request used an authored background. The observed tile had no words
+equal to key `0x001f`, so this comparison covers the entire copied footprint.
+[Live comparison](native-ui-surface-live-quick-battle-20261129.json) ·
+[Retained inputs and tested binaries](native-ui-surface-live-quick-battle-inputs-20261129.bin).
+
+The candidate handoff for this immediate route is after the redraw's final
+glyph and successful release of the original write lease, before the keyed
+copy reads the surface. The compositor can form a complete private tile at
+that point. A live adapter must still demonstrate the Unlock result and
+destination ownership at the actual consumer, preserve caller state, and
+forward the original work on refusal without applying a partial result.
+
+For deferred copies, `0x4de892` supplies kind 1 and priority 1 to
+`0x58d5b0`. The queue borrows the source and destination wrappers. At
+`0x58d660` the destination status check gates dispatch. The actual keyed copy
+returns to `0x58d6f5`, then the drain retires the slot. The destination and
+source generation must stay valid through this drain. Enqueue alone supplies
+no pixels or ownership lease. A separate live battle observed the deferred
+branch in its timing window. The fresh Quick Battle did not exercise it.
+The public game continues to use the PE32 writers while the deferred consumer,
+alias lifetime and refusal behavior remain open.
+[Deferred queue contract](cursor-ownership-deferred-lifetime-20261025.md) ·
+[Live post-queue profile](navigation-performance.md#detailed-post-queue-costs-in-the-18-creature-battle).
