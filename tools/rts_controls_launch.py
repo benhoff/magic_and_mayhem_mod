@@ -391,6 +391,11 @@ def authorize_friendly_source_proposals(root, metadata, environment):
                              'MNM_FRIENDLY_SOURCE_PROPOSALS', 'friendly-source-proposals.bin')
 
 
+def authorize_summon_candidate(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_SUMMON_CANDIDATE', 'summon-candidate.bin')
+
+
 def authorize_candidate_scoring(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_CANDIDATE_SCORING', 'candidate-scoring.bin')

@@ -205697,6 +205697,66 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-summon-candidate",
+      "title": "PE32 kind 15 summon candidate enumeration",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x4422a0 prepared summon choice enumeration via 0x4422df. Preserve cursor and deadline handling, operation budget, capacity and roster scoring, a single visible enemy species penalty, and original profile, score and lifetime boundaries.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-candidate-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/summon_candidate.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-summon-candidate-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/kind13_candidate.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/wizard_probed_candidates.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "game/input/rts_controls.c",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/idle_yield.c"
+      ],
+      "evidence": [
+        "AISM.isolated-summon-candidate",
+        "AISM.wine-summon-candidate",
+        "AISM.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "The pinned-image fixture anchors the original body and both continuations. The archived No-CD inventory payload is unavailable locally for a formal inventory link. Campaign playback and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205708,14 +205768,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d.json",
-    "sha256": "bc54d424dd4d56311bf09893b8cfe93c2353958dfe7c1d8f2f2690abf846932d"
+    "path": "research/runtime/coverage/evidence-dependencies-5374744453834eb3a4af7786456e1330188b82bb58cddd02f88be4944fc7830d.json",
+    "sha256": "5374744453834eb3a4af7786456e1330188b82bb58cddd02f88be4944fc7830d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482.json",
-    "sha256": "39879d7d0760f77301f148b8967c247427f8b40d4b7f16e07339deb2ef2db482"
+    "path": "research/runtime/coverage/source-index-fd40cd7cde280ac856d6b932cee22e8d26c8a06706579326e7c0c2c0c7e27816.json",
+    "sha256": "fd40cd7cde280ac856d6b932cee22e8d26c8a06706579326e7c0c2c0c7e27816"
   },
   "dispatch_tables": [
     {
@@ -488880,6 +488940,180 @@
           "equals": 1452
         }
       ]
+    },
+    {
+      "id": "AISM.isolated-summon-candidate",
+      "record": "research/runtime/summon-candidate-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Pinned No-CD 0x4422a0 stock and patched comparisons with the original source iterator, hostility predicate and both epilogues.",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 256
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/comparison/candidates",
+          "equals": 552
+        },
+        {
+          "pointer": "/comparison/expired",
+          "equals": 98
+        },
+        {
+          "pointer": "/comparison/profile_errors",
+          "equals": 78
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 147
+        },
+        {
+          "pointer": "/comparison/emitted",
+          "equals": 507
+        },
+        {
+          "pointer": "/comparison/exhausted",
+          "equals": 1138
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 147
+        },
+        {
+          "pointer": "/comparison/penalties",
+          "equals": 37
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4422a0",
+          "equals": "6aff682bf05b0064a1000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x4422df",
+          "equals": "0f8d48030000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x442606",
+          "equals": "8b86410200008d4c241c40c78424700e0000ffffffff89"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x44262d",
+          "equals": "8d4c2414c78424680e0000ffffffffe82f390c0032c0"
+        },
+        {
+          "pointer": "/original_scoring_constants",
+          "equals": "9a9999999999c93f000000000000d03ffa7e6abc749358bffa7e6abc7493583f00000000"
+        }
+      ],
+      "sha256": "4c998fa2f0ae5f87e7c21f186cdf9eeeadecd54bf5a9ca791fdbe449b738fb52",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AISM.wine-summon-candidate",
+      "record": "research/runtime/summon-candidate-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "The packaged PE32 hook reproduces each paired stock callback under Wine with supplied profile, lifetime and scoring endpoints.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 256
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/wine_release/result/candidates",
+          "equals": 552
+        },
+        {
+          "pointer": "/wine_release/result/expired",
+          "equals": 98
+        },
+        {
+          "pointer": "/wine_release/result/profile_errors",
+          "equals": 78
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 147
+        },
+        {
+          "pointer": "/wine_release/result/emitted",
+          "equals": 507
+        },
+        {
+          "pointer": "/wine_release/result/exhausted",
+          "equals": 1138
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 147
+        },
+        {
+          "pointer": "/wine_release/result/penalties",
+          "equals": 37
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "e13a483ab25b1dc0988b88d11b19101246c4568ba5d723b7d69a0bf5e7e341d4"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "b01d51fc945664626872c2ef8018039c393ab2cc9afe89ca5b2be0919b6780f3"
+        }
+      ],
+      "sha256": "4c998fa2f0ae5f87e7c21f186cdf9eeeadecd54bf5a9ca791fdbe449b738fb52",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AISM.adapter-guards",
+      "kind": "static",
+      "record": "research/runtime/summon-candidate-pe32-adapter-guard.json",
+      "scope": "Freestanding i386 bridge suite with disabled activation, mismatched bytes, cache-flush rollback and installed jump assertions for the kind 15 detour.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 771
+        }
+      ],
+      "sha256": "a2237e782c3960eaa9f10abec7061ce6cc2c55a574af3bf2d88b9c7335eee79c",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -519849,6 +520083,23 @@
       ],
       "evidence": [
         "AICW.wine-cross-owner"
+      ]
+    },
+    {
+      "id": "ai.summon-candidate-pe32-fixture",
+      "behaviors": [
+        "AI.live-summon-candidate"
+      ],
+      "level": "headless",
+      "scope": "Compare successive original and PE32 kind 15 callbacks in the pinned No-CD image with prepared options, roster and actor pool. Exercise supplied actor lifetime, profile and scoring endpoints, exact float scores, deadline and budget handling, and original forwarding. Repeat with the packaged DLL under Wine.",
+      "tests": [
+        "tests/hostile-summon-candidate-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AISM.wine-summon-candidate"
       ]
     }
   ],

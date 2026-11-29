@@ -35738,3 +35738,13 @@ entry. The isolated and packaged Wine fixtures compare 1,232 cross-owner waits
 and 1,024 composed availability queries. Campaign behavior and performance
 remain unverified.
 [Implementation and validation](wizard-spell-availability-pe32.md)
+
+### PE32 kind 15 summon candidate enumeration
+
+The resident No-CD callback at `0x4422a0` can enumerate its prepared choices
+in PE32. The detour handles the budget, deadline, capacity and friendly roster
+adjustments and the visible-enemy penalty. It reuses the stock scoring endpoints
+and actor lifetime continuations. The paired original and packaged Wine
+comparisons cover successive callbacks with supplied endpoints. Campaign
+behavior and performance remain unverified.
+[Implementation and validation](summon-candidate-pe32.md)
