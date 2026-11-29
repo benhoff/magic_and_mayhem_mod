@@ -29,6 +29,10 @@ static u8* ring;
 static Call1 restore_original;
 static u32 owner, sequence, generation, owned_cells, edit_depth, used, failed;
 static int active;
+static Grid pending_grid;
+static u8* pending_cells;
+static u32 pending_kind;
+static void flush_edits(void);
 
 static u32 word(const void* address) {
     const u8* p = address;
@@ -156,11 +160,19 @@ static int write_packet(u8* packet,u32 kind,u32 size) {
     else {++sequence; used+=size;}
     return ok;
 }
+static void clear_pending_edits(void) {
+    if (!pending_cells) return;
+    HeapFree(GetProcessHeap(),0,pending_cells);
+    pending_cells=0;
+    ring_store(MNM_THR_EDIT_PENDING,0);
+}
 static void release(void) {
     if (active && admit()) {
+        flush_edits();
         u8 packet[MNM_TH_HEADER+MNM_TH_TRAILER];
         zero(packet,sizeof(packet));
         write_packet(packet,MNM_TH_RELEASED,sizeof(packet));
+        clear_pending_edits();
         active=0;
     }
 }
@@ -226,6 +238,28 @@ static u8* capture(const Grid* g) {
     else unavailable(MNM_THR_UNAVAILABLE);
     return result;
 }
+static void flush_edits(void) {
+    if (!pending_cells || edit_depth) return;
+    Grid after;
+    if (!admit() || !grid(&after) || !same_grid(&pending_grid,&after)) {
+        unavailable(MNM_THR_UNAVAILABLE);
+    } else if (terrain_changed(pending_cells,(void*)after.cells,after.bytes)) {
+        const u32 consumed=ring_load(MNM_THR_READ);
+        if (sequence>=consumed && sequence-consumed==MNM_THR_SLOTS) return;
+        publish(pending_kind,&after,pending_cells);
+    }
+    clear_pending_edits();
+}
+static u32 __attribute__((fastcall)) flush_hook(void* receiver,void* ignored) {
+    (void)ignored;
+    const u32 result=((Call0)0x564b40)(receiver);
+    if (pending_cells) {
+        const u32 error=GetLastError();
+        flush_edits();
+        SetLastError(error);
+    }
+    return result;
+}
 static void publish_load(u32 kind) {
     Grid g;
     if (!admit()) return;
@@ -282,7 +316,16 @@ static u32 edit(u32 kind,void* receiver,u32 parameter) {
     u8* cells=0;
     if (outer) {
         ++edit_depth;
-        if (grid(&before) && before.cells==owned_cells) cells=capture(&before);
+        if ((!ring || !pending_cells) && grid(&before) && before.cells==owned_cells) {
+            cells=capture(&before);
+            if (ring && cells) {
+                ring_store(MNM_THR_EDIT_PENDING,1);
+                pending_grid=before;
+                pending_cells=cells;
+                pending_kind=kind;
+                cells=0;
+            }
+        }
     }
     SetLastError(incoming);
     const u32 result=kind==MNM_TH_DAMAGE?((Call1)0x4eb040)(receiver,parameter):
@@ -328,12 +371,16 @@ static Site sites[]={
     {0x46f4c4,0x4eb8a0,(u32)reset_hook,0},
     {0x4efbc9,0x4eb8a0,(u32)reset_hook,0},
     {0x4efbf0,0x4eb8a0,(u32)reset_hook,0},
+    /* The effects pass returns before this World call. Coalesce its terrain
+       changes before the later frame submission. Explicit journals keep the
+       individual edit hooks, so this final site is production-ring only. */
+    {0x46b915,0x564b40,(u32)flush_hook,0},
 };
 static int install(void) {
     u8* reader=(void*)0x471af0;
     const u8 prologue[]={0x81,0xec,0x34,0x01,0x00,0x00};
     if (!readable((u32)reader,sizeof(prologue)) || !same(reader,prologue,sizeof(prologue))) return 0;
-    const u32 count=sizeof(sites)/sizeof(sites[0]);
+    const u32 count=sizeof(sites)/sizeof(sites[0])-(ring?0:1);
     for (u32 i=0; i<count; ++i) {
         const Site* s=sites+i;
         const u8* current=(void*)s->address;
@@ -390,7 +437,7 @@ static int open_ring(const char* path) {
     if (!ring) return 0;
     if (!same(ring,(const u8*)MNM_THR_MAGIC,8) || word(ring+8)!=MNM_THR_BYTES ||
         word(ring+12)!=MNM_THR_STRIDE || ring_load(MNM_THR_WRITTEN) ||
-        ring_load(MNM_THR_READ) || ring_load(MNM_THR_PRODUCER)) {
+        ring_load(MNM_THR_READ) || ring_load(MNM_THR_PRODUCER) || ring_load(MNM_THR_EDIT_PENDING)) {
         UnmapViewOfFile(ring);
         ring=0;
         return 0;
@@ -400,6 +447,7 @@ static int open_ring(const char* path) {
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
     if (reason==0 && journal) CloseHandle(journal);
+    if (reason==0 && pending_cells) HeapFree(GetProcessHeap(),0,pending_cells);
     if (reason==0 && ring) UnmapViewOfFile(ring);
     if (reason!=1) return 1;
     char path[1024];

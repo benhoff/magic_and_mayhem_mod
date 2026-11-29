@@ -170,8 +170,13 @@ def supervise(root, meta, env):
             paths = validate(root, meta, env, 0)
             if paths:
                 worker, channel, _ = paths
-                child = subprocess.Popen([str(worker), str(channel), str(os.getpid())],
-                                         stdin=subprocess.DEVNULL)
+                arguments = [str(worker), str(channel), str(os.getpid())]
+                if automatic and meta.get('live_terrain_handoff', {}).get('version') == 2:
+                    from live_terrain_handoff import RING_NAME
+                    arguments.append(str(root/'terrain-handoff'/RING_NAME))
+                    if env.get('MNM_LIVE_TERRAIN_CAPTURE') == '1':
+                        arguments.append('--terrain-log')
+                child = subprocess.Popen(arguments, stdin=subprocess.DEVNULL)
                 wait_until_ready(child, channel)
         except (OSError, RuntimeError, ValueError) as error:
             if not automatic or CHANNEL in env or LOG in env:
