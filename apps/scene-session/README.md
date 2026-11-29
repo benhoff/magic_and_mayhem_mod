@@ -194,3 +194,19 @@ the existing preparation path. Standalone captures retain their self-contained
 raster sources.
 
 See the [matched Forest results](../../research/runtime/coverage-ledger.md#native-world-terrain-source-catalog-2026-11-29).
+
+#### Direct native terrain rows
+
+The opt-in direct path uses the native plan's cached row and source handle as
+the renderer input. The PE32 queue walk issues a placement token at the actual
+kind 33 raster call, which preserves mixed sorting and the original visibility
+decision. One context per World binds the plan turn, destination, clipping and
+coordinate translation. The renderer resolves placements from the committed
+turn before it acknowledges that World.
+
+The direct token takes 16 bytes and the context takes 56 bytes. The regular
+catalog path uses a 96-byte draw descriptor and may also emit a 96-byte source
+definition. The same batch acknowledgement verifies the reconstructed raster.
+PE32 retains its compatibility rows, live asset checks, ground picking, cell
+flag writes, draw history and caller-visible raster state. The regular path
+covers cold or mismatched sources, repeated rows and changed clipping.

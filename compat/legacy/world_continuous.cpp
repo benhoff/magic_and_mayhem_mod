@@ -4,7 +4,9 @@
 #include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
 #include <QFileInfo>
-#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
+#include "../../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../../protocols/include/mnm/canvas_producers_v3.h"
+#include <algorithm>
 #include <cerrno>
 #include <unistd.h>
 #include <cstring>
@@ -118,15 +120,19 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   const auto name=QFileInfo(path).dir().filePath("terrain-handoff/" MNM_TS_FILE);
   if (QFileInfo(name).isSymLink()) return;
   terrainCatalog_.setFileName(name);
-  if (!terrainCatalog_.open(QIODevice::ReadWrite|QIODevice::ExistingOnly) || terrainCatalog_.size()!=MNM_TS_BYTES) return;
-  auto* map=terrainCatalog_.map(0,MNM_TS_BYTES);
+  if (!terrainCatalog_.open(QIODevice::ReadWrite|QIODevice::ExistingOnly)) return;
+  const auto extent=terrainCatalog_.size();
+  if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES) return;
+  auto* map=terrainCatalog_.map(0,extent);
   if (!map) return;
-  if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=MNM_TS_BYTES ||
+  if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=extent ||
+      (extent==MNM_TD_BYTES && std::memcmp(map+MNM_TD_OFFSET,MNM_TD_MAGIC,8)) ||
       load(map,MNM_TS_READY/4) || load(map,MNM_TS_USED/4)!=MNM_TS_DATA) {
     terrainCatalog_.unmap(map);
     return;
   }
   terrainMap_=map;
+  if (extent==MNM_TD_BYTES) terrainDraws_=map+MNM_TD_OFFSET;
   put(map,MNM_TS_NONCE/4,unsigned(nonce_));
   put(map,MNM_TS_NONCE/4+1,unsigned(nonce_>>32));
   store(map,MNM_TS_READY/4,1);
@@ -155,13 +161,51 @@ std::shared_ptr<const std::vector<std::uint8_t>> WorldContinuousChannel::terrain
   return payload;
 }
 
-CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool optimized, unsigned recordHint) {
-  TerrainSourceResolver resolver;
-  if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
-  return optimized?decodeOwnedWorldSources(block.source,recordHint,resolver)
-                  :decodeCanvasProducers(block.source,false,resolver);
+CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& context,
+                                                    unsigned id, unsigned sequence) {
+  require(load(terrainDraws_,MNM_TD_TURN/4)==context.turn,"Stale native terrain draw turn");
+  const auto count=word(terrainDraws_,MNM_TD_COUNT/4);
+  require(id && id<=count && count<=MNM_TD_MAX_ROWS,"Native terrain draw ordinal");
+  const auto* row=terrainDraws_+MNM_TD_ROWS+(id-1)*MNM_TD_ROW_BYTES;
+  const auto used=load(terrainMap_,MNM_TS_USED/4);
+  const auto handle=word(row,0);
+  require(used<=MNM_TS_BYTES && handle>=MNM_TS_DATA && !(handle&3) &&
+          handle<used && used-handle>=MNM_TS_ENTRY,"Native terrain draw source handle");
+  const auto* entry=terrainMap_+handle;
+  const auto size=word(entry,0), crc=word(entry,1), shade=word(entry,3)&0xffffu;
+  CanvasProducer draw{};
+  draw.ownedPayload=terrainSource(handle,crc,size);
+  require(word(draw.bytes().data(),0)==size && !word(draw.bytes().data(),7),
+          "Invalid native terrain draw frame");
+  draw.nativeTerrainCrc=crc;
+  auto& r=draw.fields;
+  r[0]=96+size+MNM_TS_PALETTE;
+  r[1]=sequence;
+  r[2]=MNM_PRODUCER_RASTER;
+  r[3]=context.canvas;
+  std::copy(context.extent.begin(),context.extent.end(),r.begin()+5);
+  r[8]=word(row,1)+context.translation[0];
+  r[9]=word(row,2)+context.translation[1];
+  std::copy(context.clip.begin(),context.clip.end(),r.begin()+10);
+  r[15]=2;
+  r[16]=shade&0x8000u ? shade|0xffff0000u : shade;
+  r[17]=1;
+  r[18]=size+MNM_TS_PALETTE;
+  r[19]=size;
+  r[20]=MNM_TS_PALETTE;
+  r[22]=0x5003c9;
+  require(load(terrainDraws_,MNM_TD_TURN/4)==context.turn,"Native terrain draw turn changed");
+  return draw;
 }
 
+CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool optimized, unsigned recordHint) {
+  TerrainSourceResolver resolver;
+  TerrainDrawResolver draw;
+  if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
+  if (terrainDraws_) draw=[this](const auto& context,auto id,auto sequence){return terrainDraw(context,id,sequence);};
+  return optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw)
+                  :decodeCanvasProducers(block.source,false,resolver,draw);
+}
 WorldContinuousChannel::~WorldContinuousChannel() {
   if (terrainMap_) terrainCatalog_.unmap(terrainMap_);
   if (replyWakeMode_)

@@ -1,6 +1,6 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
-#include "../protocols/include/mnm/world_terrain_sources_v2.h"
+#include "../protocols/include/mnm/world_terrain_draws_v1.h"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../protocols/include/mnm/world_descriptor_capability_v1.h"
@@ -114,6 +114,95 @@ void terrainCatalog(const QTemporaryDir& dir) {
          second.operations.back().sourceSequence==2);
   assert(native.terrainCacheEntries()==1 && native.terrainCacheHits()==1);
   put(definition,8,MNM_TS_DATA+1);
+  refuses([&]{native.decode(block);});
+  assert(catalog.unmap(map));
+}
+
+void directTerrain(const QTemporaryDir& dir) {
+  const auto root=dir.filePath("direct-terrain");
+  assert(QDir().mkpath(root+"/terrain-handoff"));
+  QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
+  assert(catalog.open(QIODevice::ReadWrite|QIODevice::NewOnly));
+  assert(catalog.resize(MNM_TD_BYTES));
+  auto* map=catalog.map(0,MNM_TD_BYTES);
+  assert(map);
+  std::memcpy(map,MNM_TS_MAGIC,8);
+  put(map,2,MNM_TD_BYTES);
+  put(map,MNM_TS_USED/4,MNM_TS_DATA);
+  auto* draws=map+MNM_TD_OFFSET;
+  std::memcpy(draws,MNM_TD_MAGIC,8);
+  const auto path=root+"/world";
+  WorldContinuousChannel::create(path,107,0);
+  WorldContinuousChannel native(path);
+  assert(load(map+MNM_TS_READY)==1);
+
+  constexpr unsigned frame=40,payloadSize=frame+MNM_TS_PALETTE;
+  auto* entry=map+MNM_TS_DATA;
+  auto* payload=entry+MNM_TS_ENTRY;
+  put(payload,0,frame);
+  payload[frame]=42;
+  const auto crc=fnv(payload,payloadSize);
+  put(entry,0,frame);
+  put(entry,1,crc);
+  put(entry,3,0x2fffdu);
+  state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize);
+  put(draws,MNM_TD_COUNT/4,2);
+  for (unsigned i=0;i<2;++i) {
+    auto* row=draws+MNM_TD_ROWS+i*MNM_TD_ROW_BYTES;
+    put(row,0,MNM_TS_DATA);
+    put(row,1,100+i*7);
+    put(row,2,50+i*9);
+  }
+  state(draws+MNM_TD_TURN,13);
+
+  WorldContinuousChannel::Block block{1,std::vector<std::uint8_t>(
+      64+96+MNM_TD_CONTEXT_BYTES+MNM_TD_PLACEMENT_BYTES+96+MNM_TD_PLACEMENT_BYTES),{}};
+  auto* header=block.source.data();
+  std::memcpy(header,MNM_PRODUCER_V3_MAGIC,8);
+  put(header,2,3);
+  put(header,3,64);
+  put(header,4,0x40209ca7);
+  put(header,5,MNM_PRODUCER_V3_MAX_RECORDS);
+  put(header,6,MNM_PRODUCER_V3_QUEUES);
+  auto* begin=header+64;
+  put(begin,0,96); put(begin,1,1); put(begin,2,MNM_PRODUCER_QUEUE_ENTRY); put(begin,14,1);
+  auto* context=begin+96;
+  const unsigned ctx[]={MNM_TD_CONTEXT_BYTES,0,MNM_TD_CONTEXT,13,9,800,600,800,0,0,800,600,4,~0u};
+  for (unsigned i=0;i<std::size(ctx);++i) put(context,i,ctx[i]);
+  auto* first=context+MNM_TD_CONTEXT_BYTES;
+  auto* other=first+MNM_TD_PLACEMENT_BYTES;
+  auto* last=other+96;
+  put(first,0,MNM_TD_PLACEMENT_BYTES); put(first,1,2); put(first,2,MNM_TD_PLACEMENT); put(first,3,2);
+  put(other,0,96); put(other,1,3); put(other,2,MNM_PRODUCER_FILL);
+  put(last,0,MNM_TD_PLACEMENT_BYTES); put(last,1,4); put(last,2,MNM_TD_PLACEMENT); put(last,3,1);
+
+  const auto regular=native.decode(block);
+  const auto optimized=native.decode(block,true,4);
+  for (const auto* stream:{&regular,&optimized}) {
+    assert(stream->nativeTerrainDraws==2 && stream->nativeTerrainDirectDraws==2 &&
+           stream->nativeTerrainDirectBytes==MNM_TD_CONTEXT_BYTES+2*MNM_TD_PLACEMENT_BYTES &&
+           stream->nativeTerrainDefinitions==0 && stream->operations.size()==4);
+    const auto& a=stream->operations[1];
+    const auto& b=stream->operations[3];
+    assert(a.fields[1]==2 && a.fields[3]==9 && a.fields[8]==111 && a.fields[9]==58 &&
+           a.fields[12]==800 && a.fields[16]==static_cast<unsigned>(-3) &&
+           a.fields[22]==0x5003c9 && a.nativeTerrainCrc==crc &&
+           a.ownedPayload==b.ownedPayload && b.fields[8]==104 && b.fields[9]==49 &&
+           b.fields[1]==4 && stream->operations[2].fields[2]==MNM_PRODUCER_FILL);
+  }
+  refuses([&]{decodeCanvasProducers(block.source,false);});
+  put(last,3,2);
+  refuses([&]{native.decode(block);});
+  put(last,3,3);
+  refuses([&]{native.decode(block);});
+  put(last,3,1);
+  state(draws+MNM_TD_TURN,14);
+  refuses([&]{native.decode(block);});
+  state(draws+MNM_TD_TURN,13);
+  put(context,10,801);
+  refuses([&]{native.decode(block);});
+  put(context,10,800);
+  put(first,0,MNM_TD_PLACEMENT_BYTES-1);
   refuses([&]{native.decode(block);});
   assert(catalog.unmap(map));
 }
@@ -237,6 +326,7 @@ int main() {
   assert(dir.isValid());
   descriptorCapability(dir);
   terrainCatalog(dir);
+  directTerrain(dir);
   const auto path = dir.filePath("channel");
   refuses([&] { WorldContinuousChannel::create(path, 0, 0); });
   WorldContinuousChannel::create(path, 101, 64);

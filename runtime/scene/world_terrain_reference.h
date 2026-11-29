@@ -1,4 +1,4 @@
-#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
+#include "../../protocols/include/mnm/world_terrain_draws_v1.h"
 /* A warm compatible body uses the source definition already committed to
  * this WRITING World. Only a descriptor is emitted. */
 #define TERRAIN_STYLE_SLOTS 1024u
@@ -8,6 +8,9 @@ static struct TerrainStyle {
 } terrain_styles[TERRAIN_STYLE_SLOTS];
 static int (*terrain_native_row)(u32,u32,u32,u32,u32);
 static const u8* (*terrain_native_source)(u32,u32,u32,u32,u32,u32,u32,u32*);
+static const u8* (*terrain_native_source_v2)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*);
+static u32 terrain_direct_context[MNM_TD_CONTEXT_BYTES/4];
+static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
 static u32 terrain_queue;
 static int terrain_binding_checked;
 
@@ -57,15 +60,19 @@ static void terrain_references_begin(u32 receiver) {
             void* observer=GetModuleHandleA("MnmTerrainHandoff.dll");
             if (observer) {
                 terrain_native_row=(int(*)(u32,u32,u32,u32,u32))GetProcAddress(observer,"MnmTerrainNativeRow");
-                if (GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof path)>sizeof path)
+                if (GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof path)>sizeof path) {
                     terrain_native_source=(const u8*(*)(u32,u32,u32,u32,u32,u32,u32,u32*))
                         GetProcAddress(observer,"MnmTerrainNativeSource");
+                    terrain_native_source_v2=(const u8*(*)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*))
+                        GetProcAddress(observer,"MnmTerrainNativeSourceV2");
+                }
             }
         }
     }
     if (!terrain_native_row) return;
     terrain_queue=receiver;
     zero(terrain_styles,sizeof terrain_styles);
+    terrain_direct_context[3]=0;
 }
 
 static struct TerrainStyle* terrain_reference_style(const struct Frame* f,const u32* regs,u32 thread) {
@@ -136,13 +143,52 @@ static u32 terrain_definition(struct TerrainStyle* style,u32 handle,u32 crc,u32 
     return style->native_sequence=sequence;
 }
 
+static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread) {
+    const u32 turn=plan[0],id=plan[1];
+    if (!turn || !id || id>MNM_TD_MAX_ROWS || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
+        !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
+        r[10]>=r[12] || r[12]>r[5] || r[11]>=r[13] || r[13]>r[6]) return 0;
+    const u32 context[]={MNM_TD_CONTEXT_BYTES,0,MNM_TD_CONTEXT,turn,
+        r[3],r[5],r[6],r[7],r[10],r[11],r[12],r[13],r[8]-plan[2],r[9]-plan[3]};
+    const int start=terrain_direct_context[3]==0;
+    const u32 bit=1u<<((id-1)%32);
+    u32* seen=terrain_direct_seen+(id-1)/32;
+    if (!start && ((*seen&bit) || !continuous_equal((const u8*)terrain_direct_context,
+                                                   (const u8*)context,sizeof context)))
+        return 0;
+    const u32 needed=MNM_TD_PLACEMENT_BYTES+(start?MNM_TD_CONTEXT_BYTES:0);
+    if (stopped || !raster_world_open || !batch_guard_open || thread!=batch_owner ||
+        continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING || bytes!=continuous_written ||
+        sequence>=producer_record_budget() || bytes>producer_byte_budget()-needed ||
+        bytes>MNM_CONT_SOURCE_BYTES-needed)
+        return 0;
+    if (start) {
+        if (!continuous_write(context,sizeof context)) return 0;
+        copy(terrain_direct_context,context,sizeof context);
+        zero(terrain_direct_seen,sizeof terrain_direct_seen);
+    }
+    const u32 placement[]={MNM_TD_PLACEMENT_BYTES,sequence+1,MNM_TD_PLACEMENT,id};
+    if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
+    *seen|=bit;
+    r[1]=++sequence;
+    r[18]=r[19]+r[20];
+    r[0]=96+r[18];
+    bytes+=needed;
+    return 1;
+}
+
 static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame* f,
                                   u32* regs,u8* fx,u32 thread) {
     u32 handle=0;
     const u32 style_key=(f->args[4]<<16)|(f->args[3]&0xffff);
-    const u8* entry=terrain_native_source?
-        terrain_native_source(thread,terrain_queue,regs[1],f->args[0],
-                              continuous_nonce_low,continuous_nonce_high,style_key,&handle):0;
+    u32 placement[4]={0};
+    const u8* entry=0;
+    if (terrain_native_source_v2)
+        entry=terrain_native_source_v2(thread,terrain_queue,regs[1],f->args[0],
+            continuous_nonce_low,continuous_nonce_high,style_key,&handle,placement);
+    else if (terrain_native_source)
+        entry=terrain_native_source(thread,terrain_queue,regs[1],f->args[0],
+            continuous_nonce_low,continuous_nonce_high,style_key,&handle);
     const u8 *canonical=0,*prepared_runs=0;
     u32 size=0,crc=0;
     if (entry) {
@@ -189,8 +235,12 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
         return 0;
     r[21]=state.eax;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
-    const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
-    const int emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
+    int emitted=handle && prepared_runs &&
+        terrain_placement_emit(r,placement,thread);
+    if (!emitted) {
+        const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
+        emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
+    }
     __sync_lock_release(&continuous_emit_lock);
     if (!emitted) return 0;
     if (!batch_accept_digest(r,s,hooks[16].address,crc)) {fail(42,16);ExitProcess(95);}

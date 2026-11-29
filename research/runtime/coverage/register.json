@@ -207269,6 +207269,76 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-terrain-direct-draws",
+      "title": "Direct native consumption of indexed World terrain rows",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in No-CD view 0 kind 33 direct indexed continuation 0x5003c9. The native planner publishes source handles and projected anchors from the committed World terrain plan in the nonce-paired catalog. Original PE32 checks exact current sprite and palette bytes, and emits one compact context plus 16-byte plan ordinals at the original raster-call positions. Each ordinal identifies an unambiguous, visible row in the mixed World. The native consumer closes the raster from its own plan and assets before acknowledging that World. Canonical World batch validation remains exact. The existing route admits cold, unnegotiated, repeated and context-mismatched rows. Picking, flag writes, compatibility rows, draw history, sorting, visibility and original body setup retain the original World owner.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/live_terrain_handoff.py",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/scene/world_terrain_reference.h",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "apps/qt-shell/world_continuous_main.cpp"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c",
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_generic_state.h",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "apps/world-scene/terrain_raster_sources.hpp",
+        "tools/build-scene-observer.py",
+        "tools/working-retention.py",
+        "tools/run-game.sh",
+        "tools/original-manifest.sh"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-draw-forest-20261129",
+        "WORLD-TERRAIN.direct-draw-combined-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Private software OpenGL No-CD Forest live observation is limited to view 0 and the normal family 3 raster. The regular and optimized decoder controls are headless; the live renderer run used checked pixel delivery.",
+        "Original per-cell producer arithmetic, the compatibility queue, per-draw asset identity checks and batch return descriptors remain. Original provenance is accounted in NP.live-terrain-raster-sources, NP.live-terrain-body-bypass and RS.world-raster-batch-return.",
+        "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207280,14 +207350,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-122a44fb052df5d70a7caeaa316dcc0caca09f9e6e24e47bb2c879d9f3f3251a.json",
-    "sha256": "122a44fb052df5d70a7caeaa316dcc0caca09f9e6e24e47bb2c879d9f3f3251a"
+    "path": "research/runtime/coverage/evidence-dependencies-71861492bb63519adbd64659a2a289856443678239e0d5217051260fcb9187ce.json",
+    "sha256": "71861492bb63519adbd64659a2a289856443678239e0d5217051260fcb9187ce"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4109bdc04872a33c7e4b2096a43c68ccab122c3541f66959a7aeb5ea029f5ab2.json",
-    "sha256": "4109bdc04872a33c7e4b2096a43c68ccab122c3541f66959a7aeb5ea029f5ab2"
+    "path": "research/runtime/coverage/source-index-0142a4e077b9e82d88a5f98ac6fe2a2c243029c7ecb0567b79390bc6a217f4fa.json",
+    "sha256": "0142a4e077b9e82d88a5f98ac6fe2a2c243029c7ecb0567b79390bc6a217f4fa"
   },
   "dispatch_tables": [
     {
@@ -494606,6 +494676,76 @@
           "equals": 2737
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.direct-draw-forest-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh private No-CD Celtic Forest view 0 direct native terrain journey. Verify the original terrain reset and four mixed queue snapshots, observe compact host row consumption and eight native World returns checked against the CPU reference. Confirm both packet decoders with mixed ordering, invalid turn, ordinal, clip and fallback controls.",
+      "record": "research/runtime/terrain-direct-draw-forest-20261129.json",
+      "sha256": "cec857af5767ddaca4e1f362c524cb1201d43fd17ee7fa5073c834ffc277d447",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/checked_worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/verified_mixed_queues",
+          "equals": 4
+        },
+        {
+          "pointer": "/direct_draws",
+          "equals": 7042
+        },
+        {
+          "pointer": "/descriptor_bytes_avoided",
+          "equals": 563024
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.direct-draw-combined-forest-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh private Celtic Forest No-CD view 0 on the combined terrain and Control Limit redraw source. The terrain edit and four mixed queues precede eight native World returns checked against the CPU reference. Both packet decoders and the retained snapshot and launcher controls run on the combined source.",
+      "record": "research/runtime/terrain-direct-draw-combined-forest-20261129.json",
+      "sha256": "2d97b76a7e3e1ddbed22f3ad559c68d50ea13e841c2cf8a3c932d770dfffa5e4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/checked_worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/verified_mixed_queues",
+          "equals": 4
+        },
+        {
+          "pointer": "/direct_draws",
+          "equals": 6962
+        },
+        {
+          "pointer": "/descriptor_bytes_avoided",
+          "equals": 556624
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -526225,6 +526365,42 @@
       "evidence": [
         "TNV20261129.edited-move-installed",
         "TNV20261129.edited-move-installed-combined"
+      ]
+    },
+    {
+      "id": "native-world.terrain-direct-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-terrain-direct-draws"
+      ],
+      "scope": "Fresh private No-CD Celtic Forest view 0 direct native terrain journey. Verify the original terrain reset and four mixed queue snapshots, observe compact host row consumption and eight native World returns checked against the CPU reference. Confirm both packet decoders with mixed ordering, invalid turn, ordinal, clip and fallback controls.",
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c",
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-draw-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-direct-combined-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-terrain-direct-draws"
+      ],
+      "scope": "Fresh private Celtic Forest No-CD view 0 on the combined terrain and Control Limit redraw source. The terrain edit and four mixed queues precede eight native World returns checked against the CPU reference. Both packet decoders and the retained snapshot and launcher controls run on the combined source.",
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c",
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-draw-combined-forest-20261129"
       ]
     }
   ],

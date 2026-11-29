@@ -36434,3 +36434,30 @@ outside this scope.
 [Live redraw and fallback validation](control-limit-redraw-live-20261129.json)
 The combined tree repeated both live routes and the all-word comparison.
 [Combined Control Limit validation](control-limit-redraw-combined-20261129.json)
+
+### Direct native World terrain draws (2026-11-29)
+
+`NP.live-terrain-direct-draws` hands visible kind 33 rows to the native renderer
+from the host's committed terrain plan and cached sprite catalog. PE32 sends a
+16-byte placement token in the mixed draw stream. A 56-byte context binds the
+plan turn, destination, clipping and translation for the World. The host closes
+the canonical raster before the World acknowledgement and validates the same
+batch descriptor hash. Original picking, cell flag writes, draw history, sort,
+visibility, compatibility rows and per-cell producer setup remain PE32-owned.
+Incoming rows with unmatched assets, clip, translation or identity use the
+existing descriptor path.
+
+A private No-CD Celtic Forest run verified four original mixed queues across
+the tick 2 reset of cell 25,762 from definition 519 to zero. Eight World returns
+matched the CPU raster reference. All 7,042 catalog-backed draws came from the
+native plan. Their placement tokens and six contexts totalled 113,008 bytes.
+That saves 563,024 bytes compared with full descriptors for the same draws,
+before counting the omitted source definitions. Both paths still carry the
+existing 16-byte per-raster return descriptor. The run established the opt-in
+private view-0 path and left sustained timing and broader scenes open.
+[Live Forest evidence](terrain-direct-draw-forest-20261129.json).
+
+The combined run with the Control Limit redraw path checked the same four
+mixed queues and eight CPU-reference returns. Its 6,962 direct draws used
+111,728 bytes of placements and contexts and avoided 556,624 descriptor bytes.
+[Combined Forest evidence](terrain-direct-draw-combined-forest-20261129.json).

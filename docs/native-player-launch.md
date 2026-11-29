@@ -178,6 +178,11 @@ Worlds. The catalog includes host validation of the compressed sprite runs.
 A source awaiting preparation still uses the existing packaging path.
 [Native terrain source scope](../apps/scene-session/README.md#native-terrain-raster-sources).
 
+Add `MNM_NATIVE_TERRAIN_DIRECT=1` with the source catalog to let the renderer
+consume the native terrain plan directly. The original queue walk records a
+compact placement for each admitted visible body.
+[Direct native terrain rows](../apps/scene-session/README.md#direct-native-terrain-rows).
+
 The first launch initializes a dedicated prefix at
 `working/native-player/wineprefix`, using the existing hash-checked supplied
 DirectPlay installer. Later launches reuse it. Checkout-local settings can select

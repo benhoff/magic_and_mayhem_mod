@@ -196,7 +196,9 @@ WorldRasterBatch validateWorldRasterBatch(
       return payloadCrc(source->data(), unsigned(source->size()));
     };
     std::uint32_t crc;
-    if (indexed && c.sourceSequence) {
+    if (c.nativeTerrainCrc) {
+      crc = *c.nativeTerrainCrc;
+    } else if (indexed && c.sourceSequence) {
       // The decoder checked that this is an earlier definition in this packet.
       if (!c.ownedPayload || c.sourceSequence >= c.fields[1])
         throw std::invalid_argument("World batch raster source index");

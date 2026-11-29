@@ -42,7 +42,8 @@ def build(selftest=False):
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v1.h',ROOT/'protocols/include/mnm/drawing_caller_state_v2.h',ROOT/'runtime/canvas-writers/raster_workspace.h',ROOT/'reconstruction/rendering/raster_pixels.h',ROOT/'reconstruction/rendering/pixel_kernel.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_bindings_v1.h', ROOT/'protocols/include/mnm/control_limit_v2.h']
     paths += [ROOT/'reconstruction/rendering/world_generic_runs.h',
-              ROOT/'protocols/include/mnm/world_terrain_sources_v2.h']
+              ROOT/'protocols/include/mnm/world_terrain_sources_v2.h',
+              ROOT/'protocols/include/mnm/world_terrain_draws_v1.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v3.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v4.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v5.h']

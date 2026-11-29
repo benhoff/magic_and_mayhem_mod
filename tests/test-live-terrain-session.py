@@ -337,11 +337,14 @@ def main():
     observation.add_argument('--bypass',action='store_true')
     parser.add_argument('--world-renderer',type=Path)
     parser.add_argument('--native-sources',action='store_true')
+    parser.add_argument('--native-direct',action='store_true')
     args = parser.parse_args()
     if args.world_renderer and not (args.world or args.bypass):
         parser.error('--world-renderer requires --world or --bypass')
     if args.native_sources and not (args.bypass and args.world_renderer):
         parser.error('--native-sources requires --bypass and --world-renderer')
+    if args.native_direct and not args.native_sources:
+        parser.error('--native-direct requires --native-sources')
     renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -366,6 +369,8 @@ def main():
         env[handoff.BYPASS]='1'
     if args.native_sources:
         env[handoff.SOURCES]='1'
+    if args.native_direct:
+        env[handoff.DIRECT]='1'
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
@@ -384,9 +389,12 @@ def main():
         if args.native_sources:
             result=json.loads((out/'native-world/live-report.json').read_text())
             totals={name:sum(row[name] for row in result['samples']) for name in
-                    ('native_terrain_definitions','native_terrain_draws','inline_raster_source_bytes')}
-            if not totals['native_terrain_definitions'] or not totals['native_terrain_draws']:
+                    ('native_terrain_definitions','native_terrain_draws','inline_raster_source_bytes',
+                     'native_terrain_direct_draws','native_terrain_direct_bytes','source_bytes','request_bytes')}
+            if not totals['native_terrain_draws'] or (not args.native_direct and not totals['native_terrain_definitions']):
                 raise ValueError(f'No native terrain sources consumed {totals}')
+            if args.native_direct and not totals['native_terrain_direct_draws']:
+                raise ValueError(f'No terrain rows consumed directly {totals}')
             with (out/'terrain-handoff'/handoff.SOURCE_NAME).open('rb') as source:
                 prepared, = struct.unpack_from('<I',source.read(44),40)
             if not prepared:

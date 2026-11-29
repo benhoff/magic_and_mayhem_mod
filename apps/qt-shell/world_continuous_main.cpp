@@ -258,7 +258,10 @@ int main(int argc, char **argv) {
                           {"source_bytes",double(block.source.size())},
                           {"inline_raster_source_bytes",double(stream.inlineRasterSourceBytes)},
                           {"native_terrain_definitions",double(stream.nativeTerrainDefinitions)},
-                          {"native_terrain_draws",double(stream.nativeTerrainDraws)}};
+                          {"native_terrain_draws",double(stream.nativeTerrainDraws)},
+                          {"native_terrain_direct_draws",double(stream.nativeTerrainDirectDraws)},
+                          {"native_terrain_direct_bytes",double(stream.nativeTerrainDirectBytes)},
+                          {"request_bytes",double(block.request.size())}};
           const auto &detail = session->profile();
           row["gpu_adopt_ms"] = detail.adoptMs;
           row["gpu_prepare_ms"] = detail.prepareMs;

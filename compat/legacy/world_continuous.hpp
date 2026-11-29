@@ -43,6 +43,7 @@ public:
 private:
   QFile file_, replyWake_, terrainCatalog_;
   std::uint8_t* terrainMap_ = nullptr;
+  const std::uint8_t* terrainDraws_ = nullptr;
   struct TerrainEntry {
     std::uint32_t crc, size;
     std::shared_ptr<const std::vector<std::uint8_t>> payload;
@@ -52,6 +53,7 @@ private:
   void openTerrainCatalog(const QString&);
   std::shared_ptr<const std::vector<std::uint8_t>> terrainSource(
       std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize);
+  CanvasProducer terrainDraw(const TerrainDrawContext&, unsigned id, unsigned sequence);
   void openReplyWake(const QString &);
   void notifyReply() noexcept;
   std::uint8_t *replyWakeMode_ = nullptr;

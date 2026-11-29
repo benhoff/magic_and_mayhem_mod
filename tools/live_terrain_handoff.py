@@ -23,10 +23,12 @@ PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_NAME = 'plan.bin'
 PLAN_BYTES = 64 + 10*1024*1024
 SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
+DIRECT = 'MNM_NATIVE_TERRAIN_DIRECT'
 SOURCE_WIRE = 'MNM_NATIVE_TERRAIN_SOURCE_CHANNEL'
 SOURCE_NAME = 'sources.bin'
 SOURCE_DATA = 128 + 12000*4
 SOURCE_BYTES = SOURCE_DATA + 32*1024*1024
+DIRECT_BYTES = SOURCE_BYTES + 16 + 12000*12
 PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
@@ -62,6 +64,9 @@ def mode(environment):
     sources = environment.get(SOURCES, '0')
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
+    direct = environment.get(DIRECT, '0')
+    if direct not in ('0', '1') or (direct == '1' and sources != '1'):
+        raise ValueError(f'{DIRECT} requires {SOURCES}=1')
     return value
 
 
@@ -147,9 +152,16 @@ def stage(root, original, patched, environment):
                 channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
         if environment.get(SOURCES)=='1':
             with (output/SOURCE_NAME).open('xb') as channel:
-                channel.truncate(SOURCE_BYTES)
-                channel.write(struct.pack('<8sIII',b'MNMWTS02',SOURCE_BYTES,0,SOURCE_DATA))
+                direct = environment.get(DIRECT)=='1'
+                extent = DIRECT_BYTES if direct else SOURCE_BYTES
+                channel.truncate(extent)
+                channel.write(struct.pack('<8sIII',b'MNMWTS02',extent,0,SOURCE_DATA))
+                if direct:
+                    channel.seek(SOURCE_BYTES)
+                    channel.write(b'MNMWTD01')
             hashes['native_sources'] = True
+            if direct:
+                hashes['native_direct'] = True
         if selection=='auto':
             with (output/RING_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,RING_BYTES)
@@ -180,6 +192,8 @@ def validate(root, metadata, environment):
         raise ValueError('Terrain bypass selection differs from the staged session')
     if (environment.get(SOURCES)=='1') != policy.get('native_sources', False):
         raise ValueError('Terrain source cache selection differs from the staged session')
+    if (environment.get(DIRECT)=='1') != policy.get('native_direct', False):
+        raise ValueError('Native terrain drawing selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -196,7 +210,8 @@ def validate(root, metadata, environment):
             raise ValueError('Invalid staged terrain plan channel')
     if policy.get('native_sources'):
         catalog=directory/SOURCE_NAME
-        if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size!=SOURCE_BYTES:
+        extent = DIRECT_BYTES if policy.get('native_direct') else SOURCE_BYTES
+        if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size!=extent:
             raise ValueError('Invalid staged terrain source catalog')
     for path, expected in binaries:
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
