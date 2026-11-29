@@ -142,6 +142,16 @@ request's terrain if the cache is behind, unavailable or disagrees. Original
 occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
+`MNM_NATIVE_ROUTE_CATALOG=1 MNM_ORDINARY_ROUTE=auto ./run-native.sh` opts an eligible Move
+into referencing the acknowledged terrain catalog. Each compact request
+carries the terrain sequence and catalog count instead of the PE32 catalog
+rows. The game checks the live classification and support fields against the
+acknowledged record before sending the reference and again before applying
+the result. The native worker checks the corresponding catalog and uses the
+live cell window whenever its structural fields differ from the projection.
+If the game cannot use a reference, it sends the existing full input. A
+compact request that the worker declines goes through the original search.
+
 To enable the bounded ordinary indexed terrain bypass for view 0, launch with
 the explicit handoff mode:
 

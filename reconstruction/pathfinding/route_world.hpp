@@ -26,7 +26,9 @@ std::shared_ptr<RouteWorldSnapshot> read_route_world(const std::string& path);
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, std::size_t size);
 std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::vector<std::byte>& bytes);
 // Reuse exclusively owned storage for a new packet. Discard it on decode failure.
-void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination);
+// Only the live worker may accept a reference. It must fill terrain before replay.
+void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination,
+                             std::uint32_t* terrain_sequence=nullptr);
 NeighborHelpers snapshot_neighbors(std::shared_ptr<const RouteWorldSnapshot> snapshot);
 SearchResult replay_route_world(std::shared_ptr<const RouteWorldSnapshot> snapshot,
     RouteContextPrefix& context,SearchState& state,std::int32_t& remaining_budget);

@@ -3,6 +3,7 @@
 #include "route_cell_support.hpp"
 #include "route_clearance.hpp"
 #include "../../protocols/include/mnm/route_world_window.h"
+#include "../../protocols/include/mnm/terrain_handoff_v1.h"
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -57,9 +58,11 @@ std::shared_ptr<RouteWorldSnapshot> decode_route_world(const std::byte* bytes, s
     decode_route_world_into(bytes,size,*s);
     return s;
 }
-void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination) {
+void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorldSnapshot& destination,
+                             std::uint32_t* terrain_sequence) {
     require(size>=92 && size<=64*1024*1024,"snapshot file size invalid");
-    const bool compact=std::memcmp(bytes,"MNMWLD02",8)==0;
+    const bool reference=terrain_sequence && std::memcmp(bytes,"MNMWLD03",8)==0;
+    const bool compact=reference || std::memcmp(bytes,"MNMWLD02",8)==0;
     require(compact||std::memcmp(bytes,"MNMWLD01",8)==0,"unsupported route snapshot format");
     const auto u=[&](unsigned i) { return load<std::uint32_t>(bytes,8+i*4); };
     const auto i=[&](unsigned n) { return load<std::int32_t>(bytes,8+n*4); };
@@ -76,12 +79,24 @@ void decode_route_world_into(const std::byte* bytes, std::size_t size, RouteWorl
         "snapshot table dimensions invalid");
     s->rows.resize(s->dimensions.y); s->layers.resize(s->dimensions.z);
     block(0,s->rows.data(),s->rows.size()*4); block(1,s->layers.data(),s->layers.size()*4);
-    require(u(16)%12==0 && u(17)%0x164==0 && u(16)>0 && u(17)>0,
+    require(u(16)%12==0 && u(16)>0 && (reference ? u(17)==MNM_ROUTE_TERRAIN_REFERENCE_BYTES :
+                                                  u(17)>0 && u(17)%0x164==0),
         "snapshot record strides invalid");
     require(u(16)<=size-cursor,"snapshot cells truncated");
     s->cells.resize(u(16)/12); block(2,s->cells.data(),s->cells.size()*12);
     require(u(17)<=size-cursor,"snapshot terrain truncated");
-    s->terrain.resize(u(17)/0x164); block(3,s->terrain.data(),s->terrain.size()*0x164);
+    if (reference) {
+        const auto sequence=load<std::uint32_t>(bytes,cursor);
+        const auto count=load<std::uint32_t>(bytes,cursor+4);
+        require(sequence && count && count<=MNM_TH_MAX_DEFINITIONS,"snapshot terrain reference invalid");
+        *terrain_sequence=sequence;
+        s->terrain.resize(count);
+        cursor+=MNM_ROUTE_TERRAIN_REFERENCE_BYTES;
+    } else {
+        if (terrain_sequence) *terrain_sequence=0;
+        s->terrain.resize(u(17)/0x164);
+        block(3,s->terrain.data(),s->terrain.size()*0x164);
+    }
     block(4,&s->object,sizeof(s->object)); block(5,s->scalar_type.data(),s->scalar_type.size());
     block(6,s->generator_type.data(),s->generator_type.size());
     require(cursor==size,"snapshot trailing bytes");

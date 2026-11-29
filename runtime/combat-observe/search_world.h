@@ -4,6 +4,7 @@
 #include "../../protocols/include/mnm/route_world_window.h"
 #define MNM_SEARCH_WORLD_LIMIT (32u*1024u*1024u)
 typedef unsigned (*MnmSearchWindowCapture)(unsigned address,unsigned char* output,const unsigned* start,unsigned layers);
+typedef unsigned (*MnmSearchTerrainReference)(unsigned address,unsigned count,unsigned layers);
 static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned object,
                                        unsigned char* out){
     if(!read(context,object,out,0xd07))return 0;
@@ -14,7 +15,8 @@ static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned
 }
 static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsigned object,
                                 const unsigned* args,unsigned budget,unsigned char* out,unsigned cap,
-                                MnmSearchWindowCapture capture_window,const unsigned* start){
+                                MnmSearchWindowCapture capture_window,const unsigned* start,
+                                MnmSearchTerrainReference terrain_reference){
     unsigned g[8],after[8],plane,boundary,terrain,scalar,slope;
     if(!out||cap<8192||!mnm_combat_globals(read,context,g)||args[0]!=object||
        !mnm_combat_word(read,context,0x6c54a0,&plane)||plane!=g[4]*g[5]||
@@ -43,8 +45,17 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
         }
     }
     at+=cells;
-    if(count>4096||at+count*0x164+0xd07+0x198+0x5c9>cap)return 0;
-    if(!read(context,terrain,out+at,count*0x164))return 0;at+=count*0x164;
+    if(count>4096)return 0;
+    const unsigned sequence=terrain_reference?terrain_reference(terrain,count,g[6]):0;
+    const unsigned terrain_bytes=sequence?MNM_ROUTE_TERRAIN_REFERENCE_BYTES:count*0x164;
+    if(at+terrain_bytes+0xd07+0x198+0x5c9>cap)return 0;
+    if(sequence){
+        for(unsigned i=0;i<4;++i){
+            out[at+i]=(unsigned char)(sequence>>(i*8));
+            out[at+4+i]=(unsigned char)(count>>(i*8));
+        }
+    }else if(!read(context,terrain,out+at,terrain_bytes))return 0;
+    at+=terrain_bytes;
     const unsigned profile=mnm_search_world_actor(read,context,object,out+at);
     if(!profile)return 0;
     if(capture_window&&(mnm_combat_get(out+at+8)!=start[0]||
@@ -55,12 +66,12 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
     const unsigned addresses[]={0x6c54a0,0x6c5c80,0x65660c,0x6c007d,0x5e15f0,object+0xac};
     const unsigned values[]={plane,boundary,terrain,scalar,slope,profile};
     for(unsigned i=0;i<6;++i){unsigned value;if(!mnm_combat_word(read,context,addresses[i],&value)||value!=values[i])return 0;}
-    const unsigned header[]={0x574d4e4d,capture_window?0x3230444c:0x3130444c,object,g[4],g[5],g[6],plane,boundary,budget,args[1],args[2],args[3],args[4],scalar,slope,g[2],rows,layers,cells,count*0x164,0xd07,0x198,0x5c9};
+    const unsigned header[]={0x574d4e4d,sequence?MNM_ROUTE_TERRAIN_REFERENCE_TAG:capture_window?0x3230444c:0x3130444c,object,g[4],g[5],g[6],plane,boundary,budget,args[1],args[2],args[3],args[4],scalar,slope,g[2],rows,layers,cells,terrain_bytes,0xd07,0x198,0x5c9};
     for(unsigned i=0;i<23;++i)for(unsigned j=0;j<4;++j)out[i*4+j]=(unsigned char)(header[i]>>(j*8));
     return at;
 }
 static unsigned mnm_search_world(MnmCombatRead read,void* context,unsigned object,
                                 const unsigned* args,unsigned budget,unsigned char* out,unsigned cap){
-    return mnm_search_world_capture(read,context,object,args,budget,out,cap,0,0);
+    return mnm_search_world_capture(read,context,object,args,budget,out,cap,0,0,0);
 }
 #endif

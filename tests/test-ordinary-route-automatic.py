@@ -123,10 +123,11 @@ def terrain_cases(worker, full_slices, windowed_slices):
             target.write(struct.pack('<8s6I', b'MNMTR001', RING_BYTES, RING_STRIDE, 0, 0, 1, 1))
             target.truncate(RING_BYTES)
 
-        def publish(sequence, revision, world, *, changed=False):
+        def publish(sequence, revision, world, *, changed=False, generation=9):
             rows, layers, cells, catalog = struct.unpack_from('<4I', world, 64)
             start = 92 + rows + layers
-            data = bytearray(struct.pack('<4s7I', b'TNV1', sequence, 9, revision, 100, 100, 25, catalog//356))
+            count = catalog//356
+            data = bytearray(struct.pack('<4s7I', b'TNV1', sequence, generation, revision, 100, 100, 25, count))
             for definition, _, _, _, links, flags in struct.iter_unpack('<6H', world[start:start+cells]):
                 data.extend(struct.pack('<2I', definition | ((links & 0x3f00)<<16), flags & 0xfffc))
             if changed:
@@ -137,6 +138,19 @@ def terrain_cases(worker, full_slices, windowed_slices):
             temporary = projection.with_suffix('.new')
             temporary.write_bytes(data)
             temporary.replace(projection)
+            rows_at = 64 + 256 + (100 + 25)*4
+            record = bytearray(rows_at + count*88 + cells + 8)
+            struct.pack_into('<8s8I', record, 0, b'MNMTH001', 1, len(record), sequence,
+                             generation, 4 if revision else 3, 100, 100, 25)
+            struct.pack_into('<I', record, 40, count)
+            for index in range(count):
+                source = start + cells + index*356
+                target = rows_at + index*88
+                record[target+80:target+84] = world[source+0x94:source+0x98]
+                record[target+85] = world[source+0xb0]
+            struct.pack_into('<2I', record, len(record)-8, sequence, len(record))
+            with path.open('r+b') as ring:
+                os.pwrite(ring.fileno(),record,64 + ((sequence-1)%4)*RING_STRIDE)
 
         with tempfile.NamedTemporaryFile(dir=root) as stream, path.open('r+b') as ring:
             stream.write(launch.header(launch.AUTOMATIC_SLOT, 0, 3))
@@ -147,8 +161,17 @@ def terrain_cases(worker, full_slices, windowed_slices):
                 try:
                     fixture.wait(channel,4,1,child)
 
-                    def request(ticket, index, previous):
+                    def request(ticket, index, previous, *, reference=0, decline=False, changed_cell=False):
                         old, route, world, checksum = windowed_slices[index]
+                        if reference:
+                            rows, layers, cells, catalog = struct.unpack_from('<4I', world, 64)
+                            at = 92 + rows + layers + cells
+                            world = bytearray(world[:at]) + struct.pack('<2I', reference, catalog//356) + world[at+catalog:]
+                            world[:8] = b'MNMWLD03'
+                            struct.pack_into('<I', world, 76, 8)
+                            if changed_cell:
+                                world[92+rows+layers+10] ^= 4  # Change a structural flag.
+                            checksum = crc32c(world)
                         channel[652:652+len(world)] = world
                         struct.pack_into('<8I',channel,28,len(world),2,*old[9:12],ticket,old[13],checksum)
                         struct.pack_into('<2I',channel,76,int(not previous),previous)
@@ -156,8 +179,11 @@ def terrain_cases(worker, full_slices, windowed_slices):
                         struct.pack_into('<I',channel,20,ticket)
                         fixture.wait(channel,6,ticket,child)
                         reply=launch.HEADER.unpack_from(channel)
-                        assert reply[15:19]==old[15:19] and reply[21:23]==old[21:23]
-                        assert channel[128:652]==route
+                        if decline:
+                            assert reply[15] == 0
+                        else:
+                            assert reply[15:19]==old[15:19] and reply[21:23]==old[21:23]
+                            assert channel[128:652]==route
 
                     publish(1,0,full_slices[0][2]); os.pwrite(ring.fileno(),struct.pack('<2I',1,1),16)
                     request(1,0,0)
@@ -175,11 +201,29 @@ def terrain_cases(worker, full_slices, windowed_slices):
                     os.pwrite(ring.fileno(),struct.pack('<2I',4,4),16)
                     os.pwrite(ring.fileno(),struct.pack('<I',1),32)
                     request(6,0,0)  # An edit is in progress before publication.
+                    request(7,0,0,reference=4,decline=True)
+                    os.pwrite(ring.fileno(),struct.pack('<I',0),32)
+                    request(8,0,0,reference=4,changed_cell=True)  # Use the catalog with the live cell window.
+                    request(9,0,0,reference=3,decline=True)
+                    request(10,0,0,reference=4)
+                    publish(5,4,full_slices[1][2])
+                    os.pwrite(ring.fileno(),struct.pack('<2I',5,5),16)
+                    request(11,1,10,reference=5)  # Resume on the latest edit.
+                    publish(6,5,full_slices[0][2],changed=True)
+                    os.pwrite(ring.fileno(),struct.pack('<2I',6,6),16)
+                    request(12,0,0,reference=6,decline=True)
+                    projection.unlink()  # Release the current map.
+                    os.pwrite(ring.fileno(),struct.pack('<2I',7,7),16)
+                    request(13,0,0,reference=7,decline=True)
+                    request(14,0,0)
+                    publish(8,0,full_slices[0][2],generation=10)
+                    os.pwrite(ring.fileno(),struct.pack('<2I',8,8),16)
+                    request(15,0,0,reference=8)
                     deadline=time.monotonic()+3
                     while True:
                         log.seek(0)
                         lines=log.read().splitlines()
-                        if len(lines)>=6:
+                        if len(lines)>=15:
                             break
                         assert time.monotonic()<deadline, 'Missing navigation source receipts'
                         time.sleep(.002)
@@ -190,6 +234,15 @@ def terrain_cases(worker, full_slices, windowed_slices):
                         'Navigation terrain request 4 cache 0 generation 0 revision 0 result 1',
                         'Navigation terrain request 5 cache 0 generation 0 revision 0 result 2',
                         'Navigation terrain request 6 cache 0 generation 0 revision 0 result 2',
+                        'Navigation terrain request 7 cache 0 generation 0 revision 0 result 0 catalog reference 4 bound 0',
+                        'Navigation terrain request 8 cache 0 generation 9 revision 3 result 2 catalog reference 4 bound 1',
+                        'Navigation terrain request 9 cache 0 generation 0 revision 0 result 0 catalog reference 3 bound 0',
+                        'Navigation terrain request 10 cache 1 generation 9 revision 3 result 2 catalog reference 4 bound 1',
+                        'Navigation terrain request 11 cache 1 generation 9 revision 4 result 1 catalog reference 5 bound 1',
+                        'Navigation terrain request 12 cache 0 generation 0 revision 0 result 0 catalog reference 6 bound 0',
+                        'Navigation terrain request 13 cache 0 generation 0 revision 0 result 0 catalog reference 7 bound 0',
+                        'Navigation terrain request 14 cache 0 generation 0 revision 0 result 2',
+                        'Navigation terrain request 15 cache 1 generation 10 revision 0 result 2 catalog reference 8 bound 1',
                     ]
                 finally:
                     launch.stop(child)

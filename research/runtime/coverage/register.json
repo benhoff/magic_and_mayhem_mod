@@ -206881,6 +206881,59 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-navigation-catalog-reference",
+      "title": "Revision-referenced catalog for automatic ordinary Move",
+      "subsystem": "pathfinding",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in automatic mode-1 ordinary Move at No-CD caller 0x5131b3 can replace the original catalog payload with an acknowledged terrain sequence and row count. The adapter compares live classification and support before capture and terminal delivery. The native worker verifies the same revision and catalog, and keeps the current cell window if its structural fields differ. Live occupancy stays with the request. Unavailable references retain the legacy full packet or use original search after a refusal. Evidence covers compact input from a private campaign and exact retained-input replay. Live terminal delivery after a natural edit remains open.",
+      "original": [],
+      "implementation": [
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "apps/live-movement-replay/route_terrain_cache.cpp",
+        "apps/live-movement-replay/route_terrain_cache.hpp",
+        "protocols/include/mnm/route_world_window.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/search_world.h"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-live-terrain-handoff.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "protocols/include/mnm/terrain_navigation_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "tools/live-terrain-handoff.cpp",
+        "tools/live_terrain_handoff.py",
+        "tools/ordinary_route_launch.py",
+        "tools/build-menu-observer.py",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "TNV20261129.route-catalog-mixed-controls"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206892,14 +206945,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-634994b66585674138cd6f447ec96002153c87f37b7e9da8717c168f4d95f197.json",
-    "sha256": "634994b66585674138cd6f447ec96002153c87f37b7e9da8717c168f4d95f197"
+    "path": "research/runtime/coverage/evidence-dependencies-57e8ac20ce3274306692a5be27dc4876015c5bd4f61d762de8a2410942dfde55.json",
+    "sha256": "57e8ac20ce3274306692a5be27dc4876015c5bd4f61d762de8a2410942dfde55"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3ce59c7504f321d1514c2bbfa5e6572f979cc43b32e0a1e040ad8cb03fea57b2.json",
-    "sha256": "3ce59c7504f321d1514c2bbfa5e6572f979cc43b32e0a1e040ad8cb03fea57b2"
+    "path": "research/runtime/coverage/source-index-589e2e49efcbbd0b853858ac29a6b38b182d41d8e14d5e63272ee4a954a07655.json",
+    "sha256": "589e2e49efcbbd0b853858ac29a6b38b182d41d8e14d5e63272ee4a954a07655"
   },
   "dispatch_tables": [
     {
@@ -493439,6 +493492,41 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "TNV20261129.route-catalog-mixed-controls",
+      "kind": "native_integration",
+      "scope": "Exact retained original route reply replay and modeled committed revisions, plus replay of a captured original 24-layer compact request with current cells and an acknowledged catalog. The captured trial preceded the current structural-drift handling. The current mixed and full replay replies match. PE32 cross-compilation is included.",
+      "record": "research/runtime/native-route-catalog-mixed-controls-20261129.json",
+      "sha256": "fe834a6fc56aa2b6177f65d53699840701340ee66b6290ac7a46ed36a3292750",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/reference_bytes",
+          "equals": 8
+        },
+        {
+          "pointer": "/controls/retained_route_replies_exact",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/matching_routes_over_revision_change",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/declined_reference_cases",
+          "equals": 4
+        },
+        {
+          "pointer": "/retained_campaign/retained_mixed_matches_full",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -524834,6 +524922,22 @@
         "tools/test-ui-surface-owned-destination.py"
       ],
       "scope": "Portable native release and sanitizer composition checks, keyed and opaque copies and refusal atomicity, retained 48x22 Control Limit pixels at the original 800x600 destination offset with authored bytes outside the copy and separate retained Unlock result."
+    },
+    {
+      "id": "terrain.ordinary-route-catalog-reference",
+      "behaviors": [
+        "NP.live-navigation-catalog-reference"
+      ],
+      "level": "headless",
+      "scope": "Replay retained automatic ordinary Move slices through an eight-byte catalog reference with exact scratch, budget and best-cell fields, including a modeled edit between slices. Refuse pending, stale, missing and disagreeing catalogs. A current structural disagreement keeps the packet cells, including on a retained 24-layer campaign request.",
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-live-terrain-handoff.py"
+      ],
+      "evidence": [
+        "TNV20261129.route-catalog-mixed-controls"
+      ]
     }
   ],
   "schema": 1,

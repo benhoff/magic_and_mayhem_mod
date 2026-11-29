@@ -1,6 +1,8 @@
 /* Opt-in cached ordinary Move. The original caller owns budget debit, route
  * copy and markers. A declined request takes the same original CALL path. */
 #include "../../protocols/include/mnm/ordinary_route_v1.h"
+#include "../../protocols/include/mnm/terrain_handoff_ring.h"
+#include "../../protocols/include/mnm/terrain_navigation_v1.h"
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
 #include "ordinary_snapshot_copy.h"
 #include "ordinary_deadline.h"
@@ -22,6 +24,7 @@ typedef struct {
 } OrdinaryRoute;
 static OrdinaryRoute ordinary_pending,ordinary_motion,ordinary_cached;
 static unsigned* ordinary_channel;
+static const u8* ordinary_terrain_ring;
 static unsigned char* ordinary_check;
 static HANDLE ordinary_log;
 static unsigned ordinary_thread,ordinary_attempted,ordinary_events,ordinary_fault,ordinary_version;
@@ -81,6 +84,40 @@ static unsigned ordinary_capture_cells(unsigned address,u8* output,const unsigne
     if(!ordinary_window_cells(address,output,start,layers,0))return 0;
     return mnm_ordinary_window_terrain_count(output,MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*layers*12);
 }
+static unsigned ordinary_terrain_reference(unsigned terrain,unsigned count,unsigned layers){
+    const unsigned sequence=mnm_thr_committed(ordinary_terrain_ring);
+    const u8* catalog=mnm_thr_catalog(ordinary_terrain_ring,sequence,100,100,layers,count);
+    if(!catalog||!readable((void*)terrain,count*0x164))return 0;
+    const u8* row=(void*)terrain;
+    for(unsigned i=0;i<count;++i,row+=0x164,catalog+=MNM_TH_CATALOG){
+        if(get(row+0x94)!=get(catalog+MNM_TH_CATALOG_CLASS)||
+           ((row[0xb0]^catalog[MNM_TH_CATALOG_SUPPORT])&MNM_TNV_SUPPORT))return 0;
+    }
+    return mnm_thr_committed(ordinary_terrain_ring)==sequence?sequence:0;
+}
+
+static void ordinary_terrain_open(void){
+    char path[2048],mode[2];
+    // The compact wire remains opt-in pending live edited-map qualification.
+    if(GetEnvironmentVariableA("MNM_NATIVE_ROUTE_CATALOG",mode,sizeof(mode))!=1||mode[0]!='1')return;
+    const unsigned n=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_RING",path,sizeof(path));
+    if(!n||n>=sizeof(path))return;
+    HANDLE file=CreateFileA(path,0x80000000,3,0,3,0x80,0);
+    if(file==(HANDLE)-1)return;
+    unsigned high=0;
+    const unsigned size=GetFileSize(file,&high);
+    HANDLE mapping=!high&&size==MNM_THR_BYTES?CreateFileMappingA(file,0,2,0,0,0):0;
+    CloseHandle(file);
+    if(!mapping)return;
+    const u8* ring=MapViewOfFile(mapping,4,0,0,MNM_THR_BYTES);
+    CloseHandle(mapping);
+    if(!ring)return;
+    if(!equal(ring,MNM_THR_MAGIC,8)||get(ring+8)!=MNM_THR_BYTES||get(ring+12)!=MNM_THR_STRIDE){
+        UnmapViewOfFile((void*)ring);
+        return;
+    }
+    ordinary_terrain_ring=ring;
+}
 static int ordinary_snapshot_unchanged(const OrdinaryRoute* route,const u8* packet,unsigned bytes){
     unsigned world[8];
     if(bytes<92||!mnm_combat_globals(combat_trace_read,0,world)||
@@ -100,6 +137,10 @@ static int ordinary_snapshot_unchanged(const OrdinaryRoute* route,const u8* pack
         if(i==2){
             if(length!=MNM_ROUTE_WINDOW_SIDE*MNM_ROUTE_WINDOW_SIDE*route->layers*12||
                !ordinary_window_cells(addresses[i],(u8*)packet+offset,route->start,route->layers,1))return 0;
+        }else if(i==3&&get(packet+4)==MNM_ROUTE_TERRAIN_REFERENCE_TAG){
+            if(length!=MNM_ROUTE_TERRAIN_REFERENCE_BYTES||
+               !get(packet+offset)||
+               get(packet+offset)!=ordinary_terrain_reference(route->terrain,get(packet+offset+4),route->layers))return 0;
         }else if(!readable((void*)addresses[i],length)||
                  !mnm_world_packet_equal_sse2((void*)addresses[i],packet+offset,length))return 0;
         offset+=length;
@@ -295,7 +336,8 @@ static int ordinary_route_search(const unsigned* regs){
     if(automatic&&!started){ordinary_retire();return 0;}
     const MnmCombatRead read_world=automatic?ordinary_route_read:combat_trace_read;
     const unsigned bytes=mnm_search_world_capture(read_world,0,entry[1],entry+1,budget,payload,
-        MNM_OR_WORLD_CAP,automatic?ordinary_capture_cells:0,automatic?shape+8:0);
+        MNM_OR_WORLD_CAP,automatic?ordinary_capture_cells:0,automatic?shape+8:0,
+        automatic&&ordinary_terrain_ring?ordinary_terrain_reference:0);
     if(automatic){
         ordinary_tick=combat_live_identity.tick;
         ordinary_actor_attempted[slot]=actor->order;
@@ -457,6 +499,8 @@ static void ordinary_route_close(void){
     ordinary_thread=ordinary_pending.ticket=ordinary_motion.ticket=ordinary_cached.ticket=0;
     if(ordinary_channel)UnmapViewOfFile(ordinary_channel);
     ordinary_channel=0;
+    if(ordinary_terrain_ring)UnmapViewOfFile((void*)ordinary_terrain_ring);
+    ordinary_terrain_ring=0;
     combat_live_ordinary_tracking=0;
     if(ordinary_check)HeapFree(GetProcessHeap(),0,ordinary_check);
     ordinary_check=0;
@@ -536,6 +580,7 @@ static int ordinary_route_open(void){
         for(unsigned offset=0;offset<MNM_OR_WORLD_CAP;offset+=4096)
             payload[offset]=payload[offset];
         payload[MNM_OR_WORLD_CAP-1]=payload[MNM_OR_WORLD_CAP-1];
+        ordinary_terrain_open();
         ordinary_channel[OR_GAME_CLOCK]=ordinary_frequency;
         ordinary_channel[OR_GAME_STATUS]=OR_MAPPED;
         combat_live_ordinary_tracking=1;

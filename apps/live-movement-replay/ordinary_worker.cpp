@@ -38,7 +38,8 @@ struct Pending {
     std::array<Word, 5> identity{};
     Word ticket = 0;
     Word tick = 0;
-    bool terrain_matched = false;
+    mnm::movement::RouteTerrainInput terrain_input = mnm::movement::RouteTerrainInput::request;
+    Word terrain_sequence = 0;
 };
 
 std::shared_ptr<r::RouteWorldSnapshot> owned_snapshot(Pending& pending, const std::byte* data,
@@ -46,7 +47,7 @@ std::shared_ptr<r::RouteWorldSnapshot> owned_snapshot(Pending& pending, const st
     if (!automatic) return r::decode_route_world(data, size);
     for (const auto& slot : pending.storage) {
         if (slot.use_count() == 1) {
-            r::decode_route_world_into(data, size, *slot);
+            r::decode_route_world_into(data, size, *slot, &pending.terrain_sequence);
             return slot;
         }
     }
@@ -91,7 +92,9 @@ void plan(Word* channel, Word request, Pending& pending, mnm::movement::RouteTer
             if (world->rows[y] != y * 100) return;
         for (int z = 0; z < layers; ++z)
             if (world->layers[z] != z * 10000) return;
-        pending.terrain_matched = terrain.use(*world);
+        pending.terrain_input = terrain.use(*world, pending.terrain_sequence);
+        if (pending.terrain_sequence && pending.terrain_input == mnm::movement::RouteTerrainInput::request)
+            return;
     }
 
     constexpr Word context = 1;
@@ -190,7 +193,8 @@ int main(int argc, char** argv) try {
         }
         if (request != last + 1) break;
         words[OR_RESULT] = OR_DECLINED;
-        pending.terrain_matched = false;
+        pending.terrain_input = mnm::movement::RouteTerrainInput::request;
+        pending.terrain_sequence = 0;
         words[OR_REMAINING] = words[OR_PRIORITY] = words[OR_ROUTE_HASH] = 0;
         if (version >= MNM_OR_RESUMED_VERSION)
             words[OR_BEST_CELL] = words[OR_HEURISTIC] = 0;
@@ -209,10 +213,14 @@ int main(int argc, char** argv) try {
         }
         __atomic_store_n(words + OR_REPLY, request, __ATOMIC_RELEASE);
         if (automatic && argc==5 && request<=64) {
-            std::cout<<"Navigation terrain request "<<request<<" cache "<<pending.terrain_matched
-                     <<" generation "<<(pending.terrain_matched ? terrain.generation() : 0)
-                     <<" revision "<<(pending.terrain_matched ? terrain.revision() : 0)
-                     <<" result "<<words[OR_RESULT]<<std::endl;
+            const bool full_projection = pending.terrain_input == mnm::movement::RouteTerrainInput::projection;
+            const bool bound = pending.terrain_input != mnm::movement::RouteTerrainInput::request;
+            std::cout<<"Navigation terrain request "<<request<<" cache "<<full_projection
+                     <<" generation "<<(bound ? terrain.generation() : 0)
+                     <<" revision "<<(bound ? terrain.revision() : 0)
+                     <<" result "<<words[OR_RESULT];
+            if (pending.terrain_sequence) std::cout<<" catalog reference "<<pending.terrain_sequence<<" bound "<<bound;
+            std::cout<<std::endl;
         }
         last = request;
     }

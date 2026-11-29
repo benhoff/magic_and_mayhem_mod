@@ -7,6 +7,7 @@
 namespace mnm::reconstruction { struct RouteWorldSnapshot; }
 
 namespace mnm::movement {
+enum class RouteTerrainInput { request, catalog, projection };
 // Binds a route request to a committed terrain projection from this session.
 class RouteTerrainCache {
 public:
@@ -15,7 +16,7 @@ public:
     RouteTerrainCache(const RouteTerrainCache&)=delete;
     RouteTerrainCache& operator=(const RouteTerrainCache&)=delete;
 
-    bool use(reconstruction::RouteWorldSnapshot& world);
+    RouteTerrainInput use(reconstruction::RouteWorldSnapshot& world, std::uint32_t required_sequence);
     std::uint32_t generation() const;
     std::uint32_t revision() const;
 

@@ -36212,3 +36212,32 @@ live position and preserves the other 478,944 authored frame words.
 A separate retained original API trace confirms one successful tile Unlock.
 The player still needs same-run destination authority and live publication.
 [Host copy boundary and controls](native-ui-surface-composition.md#copy-into-an-owned-host-destination)
+
+### Ordinary Move terrain catalog references (2026-11-29)
+
+`NP.live-navigation-catalog-reference` adds an opt-in catalog reference to the
+automatic mode-1 ordinary Move at `0x5131b3`. `MNMWLD03` carries eight bytes
+for an acknowledged terrain sequence and catalog count. PE32 checks the two
+route-relevant catalog fields against the acknowledged ring record at capture
+and before a terminal write. The native worker binds that sequence, compares
+its catalog with the ring record. It keeps the live cell window whenever the
+structural fields disagree. Original occupancy, actor inputs, and the original
+route delivery checks stay in the handoff. When the game cannot use a reference it sends the full packet.
+A refused reference takes the existing original search.
+
+Release and sanitizer replay match the historical original route bytes on
+fresh and resumed requests, including a modeled edit between slices.
+Controls cover pending edits, stale sequences, catalog and cell disagreement,
+release, and map rebind. The x86-64 compile and PE32 adapter builds passed.
+An original Swamp campaign sent a 489,948-byte request with an eight-byte
+reference to 1,268 rows. The initial worker refused the request after 31
+structural cell disagreements. The revised worker replayed the same request
+with the current cell window and verified catalog. Its full scratch, budget
+and result matched the full-packet replay.
+[Exact controls](native-route-catalog-mixed-controls-20261129.json).
+
+The revised worker was staged in a second private Swamp campaign. The adapter
+installed and attempted capture, then took the original path after exceeding
+the existing deadline before publishing a request. Live terminal delivery
+following a naturally triggered edit is pending.
+[Current campaign attempt](native-route-catalog-capture-deadline-20261129.json).
