@@ -23,6 +23,18 @@ enum MnmOrdinaryRouteWord {
     OR_ACTOR, OR_GAME_STATUS, OR_GAME_CLOCK, OR_CAPTURE_TICKS, OR_WAIT_TICKS,
     OR_CHECK_TICKS, OR_WORKER_US, OR_DELIVERIES, OR_MISSES
 };
+/* Optional PE32 timing at the end of the automatic channel. Request length
+ * excludes this area. COUNT publishes up to 64 immutable eight-word samples
+ * with one release store each. All durations use OR_GAME_CLOCK ticks. */
+enum {
+    MNM_OR_CAPTURE_TIMING_MAGIC=0x3154434f, MNM_OR_CAPTURE_TIMING_LIMIT=64,
+    MNM_OR_CAPTURE_TIMING_WORDS=8, MNM_OR_CAPTURE_TIMING_HEADER=2,
+    MNM_OR_CAPTURE_TIMING_OFFSET=MNM_OR_SIZE-4*(MNM_OR_CAPTURE_TIMING_HEADER+
+                                MNM_OR_CAPTURE_TIMING_LIMIT*MNM_OR_CAPTURE_TIMING_WORDS)
+};
+enum MnmOrdinaryCaptureTimingWord {
+    OCT_ORDER, OCT_BYTES, OCT_TOTAL, OCT_CELLS, OCT_CATALOG, OCT_CHECKSUM, OCT_OTHER, OCT_MISSED
+};
 enum MnmOrdinaryRouteStatus { OR_MAPPED=1, OR_INSTALLED=2, OR_RETIRED=4 };
 enum MnmOrdinaryRouteReply { OR_DECLINED=0, OR_COMPLETE=1, OR_PENDING=2 };
 enum MnmOrdinaryRouteEvent {
