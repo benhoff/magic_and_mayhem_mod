@@ -87,21 +87,23 @@ class FunctionRangeIndex:
 
 
 def audit(root, register, *, recorded_sources=None, reader=None, retired_evidence=None,
-          unavailable_evidence=None, unavailable_inventories=None, file_lookup=None):
+          unavailable_evidence=None, unavailable_inventories=None, file_lookup=None,
+          evidence_fields=None):
     if reader is not None:
         if reader.root != Path(root).resolve():
             raise ValueError('Audit reader belongs to another snapshot')
         return _audit(root, register, reader, recorded_sources=recorded_sources, retired_evidence=retired_evidence,
                       unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories,
-                      file_lookup=file_lookup)
+                      file_lookup=file_lookup, evidence_fields=evidence_fields)
     with Reader(root, memoize=True) as reader:
         return _audit(root, register, reader, recorded_sources=recorded_sources, retired_evidence=retired_evidence,
                       unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories,
-                      file_lookup=file_lookup)
+                      file_lookup=file_lookup, evidence_fields=evidence_fields)
 
 
 def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=None,
-           unavailable_evidence=None, unavailable_inventories=None, file_lookup=None):
+           unavailable_evidence=None, unavailable_inventories=None, file_lookup=None,
+           evidence_fields=None):
     root = Path(root).resolve()
     errors, warnings = [], []
     findings = {'unclassified_functions': [], 'unassigned_executable_ranges': [],
@@ -136,6 +138,17 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
         # A small invocation-local cache bounds retained report bodies while
         # avoiding repeated decoding of evidence sharing the same report.
         return reader.json(path)
+
+    def record_field(path, fields, key, *, retain_structure=False):
+        if key in fields:
+            return fields[key]
+        value = pointer(record_json(path), key)
+        # Keep provenance and execution claims, which the audit already consumes.
+        # Other structured assertions may refer to large report bodies.
+        scalar = not isinstance(value, (dict, list)) and (not isinstance(value, str) or len(value) <= 4096)
+        if key and (retain_structure or scalar):
+            fields[key] = value
+        return value
 
     def require(condition, message):
         if not condition:
@@ -278,20 +291,24 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             if eid in historical_only:
                 continue  # Scoped historical accounting only; never execution credit.
             record_file = file(ev['record'])
-            require(cached_sha(record_file) == ev['sha256'], f'{eid}: evidence record hash mismatch')
-            record = record_json(record_file)
+            record_sha = cached_sha(record_file)
+            require(record_sha == ev['sha256'], f'{eid}: evidence record hash mismatch')
+            fields = evidence_fields.setdefault(record_sha, {}) if evidence_fields is not None else {}
             for assertion in ev['assertions']:
-                require(pointer(record, assertion['pointer']) == assertion['equals'], f'{eid}: failed evidence assertion {assertion["pointer"]}')
+                require(record_field(record_file, fields, assertion['pointer']) == assertion['equals'],
+                        f'{eid}: failed evidence assertion {assertion["pointer"]}')
             if ev['kind'] in {'isolated_original', 'live_equivalence', 'live_replacement'}:
                 build_id = ev['build']
                 require(build_id in builds, f'{eid}: unknown original build')
-                require(pointer(record, ev['original_hash_pointer']) == builds[build_id]['source_sha256'],
+                require(record_field(record_file, fields, ev['original_hash_pointer']) == builds[build_id]['source_sha256'],
                         f'{eid}: evidence belongs to different original binary')
             if ev['kind'] in {'live_equivalence', 'live_replacement'}:
-                require(pointer(record, ev['equivalence_pointer']) is True, f'{eid}: live equivalence outcome not established')
+                require(record_field(record_file, fields, ev['equivalence_pointer']) is True,
+                        f'{eid}: live equivalence outcome not established')
             if ev['kind'] == 'live_replacement':
-                require(pointer(record, ev['bypass_pointer']) is True, f'{eid}: original work bypass not established')
-            sources = source_hashes(pointer(record, ev['sources_pointer']))
+                require(record_field(record_file, fields, ev['bypass_pointer']) is True,
+                        f'{eid}: original work bypass not established')
+            sources = source_hashes(record_field(record_file, fields, ev['sources_pointer'], retain_structure=True))
             if recorded_sources is not None:
                 # Share only extracted provenance with this invocation's gate.
                 # It still needs original keys, including bound/input keys.
@@ -323,7 +340,7 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             require(bool(sources), f'{eid}: empty source provenance')
             evidence_sources[eid] = sources
             if 'claims_pointer' in ev:
-                claimed = pointer(record, ev['claims_pointer'])
+                claimed = record_field(record_file, fields, ev['claims_pointer'], retain_structure=True)
                 if not isinstance(claimed, list) or not claimed:
                     raise ValueError(f'{eid}: execution claims must be a nonempty list')
                 require(ev['kind'] != 'static', f'{eid}: static evidence cannot bind execution claims')

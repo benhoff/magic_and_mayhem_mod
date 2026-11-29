@@ -457,7 +457,7 @@ def strings(value):
 
 
 def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_archives=(),
-                    historical_evidence=None, historical_builds=()):
+                    historical_evidence=None, historical_builds=(), evidence_fields=None):
     from evidence_lifecycle import retired
     retired_ids = retired(view, reg)
     selected_retired = {e: retired_ids[e] for e in eids if e in retired_ids}
@@ -566,7 +566,8 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             observed = {}
             report = audit(target, selected, recorded_sources=observed, reader=reader,
                            retired_evidence=selected_retired, unavailable_evidence=unavailable_evidence,
-                           unavailable_inventories=unavailable_inventories, file_lookup=snapshot_file)
+                           unavailable_inventories=unavailable_inventories, file_lookup=snapshot_file,
+                           evidence_fields=evidence_fields)
             if unavailable_applicability:
                 report['findings']['unavailable_applicability'] = sorted(unavailable_applicability)
                 report['warnings'].append('Historical applicability payloads unavailable; no preservation credit granted for those reviews.')
@@ -776,11 +777,14 @@ def _capture(root, base, staged=False):
         for b in new['behaviors']:
             if old_behaviors.get(b['id'], {}).get('original') != b['original']:
                 historical_builds.difference_update(r['build'] for r in b['original'])
+        # Share parsed fields by verified payload SHA only within this capture.
+        # Both audits still verify the payload and evaluate it against their own sources.
+        evidence_fields = {}
         first, _, _ = scoped_snapshot(before, old, olddeps, changed, bids, eids, wide, trusted_archives,
-                                      old_evidence, historical_builds)
+                                      old_evidence, historical_builds, evidence_fields)
         second, report, journal = scoped_snapshot(
             after, new, newdeps, changed, bids, eids, wide, trusted_archives,
-            old_evidence, historical_builds
+            old_evidence, historical_builds, evidence_fields
         )
         report['checked_scope']['historical_review_archives'] = 'Unchanged accepted references checked; supporting shard payloads not reopened.'
         return first, second, report, journal, before.revision

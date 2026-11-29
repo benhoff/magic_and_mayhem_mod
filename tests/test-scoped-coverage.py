@@ -86,6 +86,30 @@ class Scoped(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "census drift"):
             capture(self.root, "HEAD", True)
 
+    def test_reuses_identical_report_fields_but_checks_each_views_sources(self):
+        self.f.write("assets/model.cpp", "changed engine code\n")
+        self.update()
+        read_json = Reader.json
+        digest = Reader.digest
+        reads = []
+        digests = []
+
+        def observe(reader, path):
+            if Path(path).name == "record.json":
+                reads.append(path)
+            return read_json(reader, path)
+
+        def observe_digest(reader, path):
+            if Path(path).name == "record.json":
+                digests.append(path)
+            return digest(reader, path)
+
+        with patch.object(Reader, "json", observe), patch.object(Reader, "digest", observe_digest):
+            _, _, report, _, _ = capture(self.root, "HEAD")
+        self.assertEqual(len(reads), 1)
+        self.assertEqual(len(digests), 2)
+        self.assertTrue(report["findings"]["stale_evidence"])
+
     def test_staged_snapshot_reads_git_blobs_without_copying_source_tree(self):
         self.f.write("assets/model.cpp", "staged source\n")
         self.update()
