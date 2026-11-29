@@ -1,5 +1,5 @@
 .text
-.macro observe callback
+.macro enter callback
     pushfl
     pushal
     movl %esp, %ebx
@@ -7,24 +7,67 @@
     andl $-16, %esp
     fxsave (%esp)
     cld
-    subl $12, %esp
+    movl %esp, %eax
+    subl $8, %esp
+    pushl %eax
     pushl %ebx
     call _\callback
     addl $16, %esp
+.endm
+
+.macro leave
     fxrstor (%esp)
     movl %ebx, %esp
     popal
     popfl
 .endm
 
+.globl _control_limit_bitmap_entry
+_control_limit_bitmap_entry:
+    enter control_limit_bitmap
+    testl %eax, %eax
+    jz 1f
+    movl %eax, 28(%ebx)
+    leave
+    leal 8(%esp), %esp
+    jmp *locked_address
+1:
+    leave
+    jmp *bitmap_address
+
 .globl _control_limit_layout_entry
 _control_limit_layout_entry:
-    observe control_limit_layout
+    enter control_limit_layout
+    testl %eax, %eax
+    jz 1f
+    leave
+    ret $28
+1:
+    leave
     jmp *layout_address
+
+.globl _control_limit_glyph_entry
+_control_limit_glyph_entry:
+    pushfl
+    cmpl $0, _control_limit_glyph_scope
+    jne 2f
+    popfl
+    jmp *glyph_address
+2:
+    popfl
+    enter control_limit_plan_glyph
+    testl %eax, %eax
+    jz 1f
+    leave
+    ret $16
+1:
+    leave
+    jmp *glyph_address
 
 .globl _control_limit_unlock_return
 _control_limit_unlock_return:
-    observe control_limit_unlocked
+    enter control_limit_unlocked
+    leave
     popl %edi
     popl %esi
     popl %ebx
@@ -33,14 +76,14 @@ _control_limit_unlock_return:
 
 .globl _control_limit_copy_entry
 _control_limit_copy_entry:
-    observe control_limit_copy
+    enter control_limit_copy
+    leave
     jmp *copy_address
 
-/* The shared helper reaches this point after the actual COM Blt/BltFast.
- * Reproduce the original flag-producing operation and both destinations. */
 .globl _control_limit_copy_result
 _control_limit_copy_result:
-    observe control_limit_copied
+    enter control_limit_copied
+    leave
     movl %eax, %esi
     testl %esi, %esi
     jz 1f
@@ -49,7 +92,10 @@ _control_limit_copy_result:
     jmp *copy_success
 
 .section .rdata,"dr"
+bitmap_address: .long 0x58d1a0
+locked_address: .long 0x4de709
 layout_address: .long 0x4a5ce0
+glyph_address: .long 0x581ec0
 copy_address: .long 0x58c140
 copy_success: .long 0x58c354
 copy_error: .long 0x58c283

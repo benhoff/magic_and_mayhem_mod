@@ -13,8 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CHANNEL = 'control-limit.bin'
 WORKER = 'mnm-control-limit-worker'
 BITMAP = 'control-limit.bmp'
-SIZE = 64 + 8 * (96 + 1024 + 272) + 48 * 22 * 2
-MAGIC = 0x314c434d
+SIZE = 64 + 8 * (96 + 1024 + 272) + 48 * 22 * 2 + 32
+MAGIC = 0x324c434d
+VERSION = 2
 SELECTION = 'MNM_CONTROL_LIMIT_HOST'
 CHANNEL_ENV = 'MNM_CONTROL_LIMIT_CHANNEL'
 AUTOMATIC_ENV = 'MNM_CONTROL_LIMIT_AUTOMATIC'
@@ -77,6 +78,9 @@ def validate(root, metadata, mode):
     if (mode == '0' or not resident(metadata) or not supported_host()
             or not isinstance(policy, dict)):
         raise ValueError('Control Limit selection differs from staging')
+    artwork = root/'game/Bitmaps/Control Limit.bmp'
+    if artwork.is_symlink() or digest(artwork) != policy.get(BITMAP):
+        raise ValueError('Control Limit installed artwork differs from the worker input')
     for name in (WORKER, BITMAP):
         path = root/name
         if path.is_symlink() or not path.is_file() or digest(path) != policy.get(name):
@@ -102,7 +106,7 @@ def authorize(root, metadata, environment):
         if path.is_symlink() or not path.is_file() or path.stat().st_size != SIZE:
             raise ValueError('Missing supervised Control Limit channel')
         with path.open('rb') as stream:
-            if stream.read(64) != struct.pack('<4I48x', MAGIC, 1, SIZE, 1):
+            if stream.read(64) != struct.pack('<4I48x', MAGIC, VERSION, SIZE, 1):
                 raise ValueError('Control Limit worker is unready or channel is stale')
     except (OSError, ValueError) as error:
         fallback(mode, 'authorization failed', error)
@@ -125,7 +129,7 @@ def start_worker(stack, root):
     path = root/CHANNEL
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as stream:
-        stream.write(struct.pack('<4I48x', MAGIC, 1, SIZE, 0))
+        stream.write(struct.pack('<4I48x', MAGIC, VERSION, SIZE, 0))
         stream.truncate(SIZE)
     log = stack.enter_context((root/'control-limit-worker.log').open('xb'))
     worker = subprocess.Popen([root/WORKER, path, root/BITMAP], stdin=subprocess.DEVNULL,

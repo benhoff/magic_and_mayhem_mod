@@ -36396,3 +36396,20 @@ controls matched 28,000 synthetic cases, including clipping, invalid run
 bytes and refused FPU state. The live check covers the opt-in view-0 indexed
 terrain family. Sustained performance, further maps and families remain open.
 [Live Forest evidence](terrain-host-run-preparation-forest-20261129.json).
+
+
+
+
+### Control Limit bitmap and glyph redraw bypass (2026-11-29)
+
+`NR.control-limit-redraw-bypass` records the immediate keyed RGB565 path on
+No-CD map 2. Native C++ generates all 1,056 words before the original Unlock
+and keyed copy. The live host tile matched the retained original capture.
+The successful request skipped both PE32 pixel writers. A paused worker
+caused one timeout and one compatibility redraw with four glyph raster calls.
+Both runs completed Quick Battle and normal Quit. The guest retains layout and
+surface lifetime. Deferred and opaque routes and other HUD surfaces remain
+outside this scope.
+[Live redraw and fallback validation](control-limit-redraw-live-20261129.json)
+The combined tree repeated both live routes and the all-word comparison.
+[Combined Control Limit validation](control-limit-redraw-combined-20261129.json)

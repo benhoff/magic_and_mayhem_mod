@@ -1,6 +1,6 @@
 #include "canvas_producers.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/control_limit_v1.h"
+#include "../../protocols/include/mnm/control_limit_v2.h"
 
 #include <chrono>
 #include <fstream>
@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_CONTROL_LIMIT_MAGIC || header[MNM_CL_VERSION] != 1 ||
+    if (header[MNM_CL_MAGIC] != MNM_CONTROL_LIMIT_MAGIC || header[MNM_CL_VERSION] != MNM_CONTROL_LIMIT_VERSION ||
         header[MNM_CL_SIZE] != MNM_CONTROL_LIMIT_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;

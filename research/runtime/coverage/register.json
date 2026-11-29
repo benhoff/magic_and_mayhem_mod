@@ -207196,6 +207196,76 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.control-limit-redraw-bypass",
+      "title": "Default host composition bypasses Control Limit bitmap and glyph writes",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD map 2 immediate keyed 48x22 RGB565 Control Limit redraw on the resident Linux player. The bitmap and glyph pixel writers are bypassed on host success, with the original layout state and source Lock, Unlock and keyed destination copy. Compare the committed host tile word for word with the retained original capture and observe the actual legacy call counts after an independently forced worker timeout.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/control_limit_v2.h",
+        "runtime/native-draw/control_limit.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit.h",
+        "runtime/scene/control_limit_entry.S",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "protocols/include/mnm/canvas_producers_v1.h",
+        "renderer/canvas_sequence.cpp",
+        "renderer/dib.cpp",
+        "runtime/native-draw/factory.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/glyph_live.c",
+        "runtime/scene/glyph_live.h",
+        "runtime/scene/observer.c",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.control-limit-redraw-bypass.live-20261129",
+        "NR.control-limit-redraw-bypass.combined-20261129"
+      ],
+      "remaining_gaps": [
+        "Live proof is scoped to the initial Control Limit redraw on No-CD map 2 under Wine and software OpenGL.",
+        "Original layout and canvas lifetime remain in the guest. Deferred and opaque copies, other HUD producers and display formats are outside this route.",
+        "RS.canvas-producer-sequence, RS.font-line-layout and RS.glyph-live-route cover the original bitmap, text layout and glyph function boundaries. Historical publication evidence used the previous compare-and-overwrite route."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207207,14 +207277,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b0b3a23a9fc763cbd0a803d92d045e66d05de53e4e7e3ffc4c8741042fd0cfd9.json",
-    "sha256": "b0b3a23a9fc763cbd0a803d92d045e66d05de53e4e7e3ffc4c8741042fd0cfd9"
+    "path": "research/runtime/coverage/evidence-dependencies-9dbf7b754a927d544fe8d156a63cf3cae373109066a5f42e12ae88cf51b9753d.json",
+    "sha256": "9dbf7b754a927d544fe8d156a63cf3cae373109066a5f42e12ae88cf51b9753d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bca25cd5fe6faeef90c5205d9977539ece61c121f31f567ff1eda2d54423a39c.json",
-    "sha256": "bca25cd5fe6faeef90c5205d9977539ece61c121f31f567ff1eda2d54423a39c"
+    "path": "research/runtime/coverage/source-index-9c1944238b809281e93096e28151630e9021536eb1d71eeaf83d835b32bc711e.json",
+    "sha256": "9c1944238b809281e93096e28151630e9021536eb1d71eeaf83d835b32bc711e"
   },
   "dispatch_tables": [
     {
@@ -494333,6 +494403,96 @@
           "equals": 6975
         }
       ]
+    },
+    {
+      "id": "NR.control-limit-redraw-bypass.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/control-limit-redraw-live-20261129.json",
+      "sha256": "2535b22333fd45e7c673cd670c6ba24ae6bbe8a002369bc4b3b8e07d5ab4b3b7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD map 2 immediate keyed 48x22 RGB565 Control Limit redraw on the resident Linux player. The bitmap and glyph pixel writers are bypassed on host success, with the original layout state and source Lock, Unlock and keyed destination copy. Compare the committed host tile word for word with the retained original capture and observe the actual legacy call counts after an independently forced worker timeout.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/original_tile_match",
+          "equals": true
+        },
+        {
+          "pointer": "/guest_pixel_bypass",
+          "equals": true
+        },
+        {
+          "pointer": "/forced_legacy_redraw",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/fallback_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.control-limit-redraw-bypass.combined-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/control-limit-redraw-combined-20261129.json",
+      "sha256": "2b5efa5db4eb21ef11635dcbb193ddb1063f2485c8708caaacb32c6368f347ed",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD map 2 immediate keyed 48x22 RGB565 Control Limit redraw on the resident Linux player. The bitmap and glyph pixel writers are bypassed on host success, with the original layout state and source Lock, Unlock and keyed destination copy. Compare the committed host tile word for word with the retained original capture and observe the actual legacy call counts after an independently forced worker timeout.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/original_tile_match",
+          "equals": true
+        },
+        {
+          "pointer": "/guest_pixel_bypass",
+          "equals": true
+        },
+        {
+          "pointer": "/forced_legacy_redraw",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/fallback_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/standard_launcher_quit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525918,6 +526078,24 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.host-run-preparation-forest-20261129"
+      ]
+    },
+    {
+      "id": "NR.control-limit-redraw-bypass.quick-battle",
+      "behaviors": [
+        "NR.control-limit-redraw-bypass"
+      ],
+      "level": "live_observation",
+      "scope": "Pinned No-CD map 2 immediate keyed 48x22 RGB565 Control Limit redraw on the resident Linux player. The bitmap and glyph pixel writers are bypassed on host success, with the original layout state and source Lock, Unlock and keyed destination copy. Compare the committed host tile word for word with the retained original capture and observe the actual legacy call counts after an independently forced worker timeout.",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "evidence": [
+        "NR.control-limit-redraw-bypass.live-20261129",
+        "NR.control-limit-redraw-bypass.combined-20261129"
       ]
     }
   ],

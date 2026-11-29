@@ -55,6 +55,9 @@ def exercise(worker, evidence_root):
         (root/WORKER).write_bytes(worker.read_bytes())
         (root/WORKER).chmod(0o700)
         (root/BITMAP).write_bytes(asset)
+        installed = root/'game/Bitmaps/Control Limit.bmp'
+        installed.parent.mkdir(parents=True)
+        installed.write_bytes(asset)
         metadata = dict(resident_world=True, native_draw=True, native_render=True,
                         glyph_backend_mode='takeover', glyph_capture=False,
                         control_limit_host={name: digest(root/name) for name in (WORKER, BITMAP)})
@@ -66,14 +69,14 @@ def exercise(worker, evidence_root):
                 struct.pack_into('<I', wire, 16, 4)
                 struct.pack_into('<I', wire, 12, 2)
                 wait(wire)
-                assert struct.unpack_from('<I', wire, 20)[0] == 1 and wire[REPLY:] == tile
+                assert struct.unpack_from('<I', wire, 20)[0] == 1 and wire[REPLY:REPLY+len(tile)] == tile
                 for count, glyph_size in ((9, None), (4, 1025), (0, None)):
                     struct.pack_into('<I', wire, 16, count)
                     if glyph_size is not None:
                         struct.pack_into('<I', wire, HEADER + 19 * 4, glyph_size)
                     struct.pack_into('<I', wire, 12, 2)
                     wait(wire)
-                    assert struct.unpack_from('<I', wire, 20)[0] == 0 and wire[REPLY:] == tile
+                    assert struct.unpack_from('<I', wire, 20)[0] == 0 and wire[REPLY:REPLY+len(tile)] == tile
         authorize(root, {}, environment := {'MNM_CONTROL_LIMIT_CHANNEL': 'ignored'})
         assert not environment
     return dict(success=True, rendered_words=len(tile)//2, tile_sha256=sha256(tile).hexdigest(),
