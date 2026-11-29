@@ -10,6 +10,8 @@ std::shared_ptr<const game::CombatDriver>
 resolveCreatureRuntime(const game::State &);
 std::shared_ptr<const game::CombatDriver>
 installedTerrainCreatureRuntime(const std::filesystem::path &, bool mixedActors = false, bool wizardTargets = false);
+std::shared_ptr<const game::CombatDriver>
+terrainCreatureRuntime(const std::filesystem::path &, TerrainBattle, bool wizardTargets);
 std::optional<TerrainBattle> creatureTerrain(const game::CombatDriver &);
 struct CreatureBattleView {
   game::Handle actor;

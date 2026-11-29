@@ -1,6 +1,9 @@
 #pragma once
 #include "simulation/movement.hpp"
 #include <array>
+#include <string>
+namespace mnm::scene { struct TerrainSource; struct PreparedTerrain; }
+namespace mnm::assets { class AssetStore; }
 namespace mnm::skirmish {
 // Owned ordinary Plains crop. Runtime map objects are deliberately projected
 // out.
@@ -15,6 +18,10 @@ struct TerrainBattle {
   bool mixedActors = false;
 };
 TerrainBattle installedTerrainBattle(const std::filesystem::path &, bool mixedActors = false);
+scene::TerrainSource plainsTerrainSource(bool installedCreatures);
+TerrainBattle prepareTerrainBattle(const assets::AssetStore &, const scene::PreparedTerrain &,
+                                   const std::string &mapHash, const std::string &catalogHash,
+                                   bool mixedActors);
 TerrainBattle decodeTerrainBattle(const game::Bytes &);
 // Bind movement CFG/ANI to the exact raw inputs owned by the melee profile.
 void validateTerrainCreatureProfile(const TerrainBattle &, const game::Bytes &);

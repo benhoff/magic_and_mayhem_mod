@@ -11,7 +11,7 @@ class MapCampaignResources final : public game::CampaignResources {
     sphere::Environment sphereEnvironment_;
     game::SkirmishMission mission_;
     scene::MapNavigation map_;
-    assets::TerrainCatalog catalog_;
+    std::shared_ptr<const assets::TerrainCatalog> catalog_;
     assets::Sprite sprites_;
     std::shared_ptr<const game::Navigation> navigation_;
     game::CampaignDefinition definition_;
@@ -20,7 +20,7 @@ class MapCampaignResources final : public game::CampaignResources {
     explicit MapCampaignResources(const std::filesystem::path &root, bool enableCure = false, bool enableSphere = false, bool installedCreatures = false, bool mixedActors = false, bool stagedMission = false, bool objectiveMission = false, bool branchingCampaign = false);
     const auto &mission() const {return mission_;}
     const auto &map() const {return map_;}
-    const auto &catalog() const {return catalog_;}
+    const auto &catalog() const {return *catalog_;}
     const auto &sprites() const {return sprites_;}
     const auto &definition() const {return definition_;}
     const auto &hashes() const {return hashes_;}

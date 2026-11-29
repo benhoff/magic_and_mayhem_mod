@@ -795,8 +795,11 @@ resolveCreatureRuntime(const game::State &w) {
 }
 std::shared_ptr<const game::CombatDriver>
 installedTerrainCreatureRuntime(const std::filesystem::path &root,bool mixedActors,bool wizardTargets) {
-  return std::make_shared<Driver>(creature_lab::loadProfile(root),
-                                  installedTerrainBattle(root,mixedActors),wizardTargets);
+  return terrainCreatureRuntime(root, installedTerrainBattle(root, mixedActors), wizardTargets);
+}
+std::shared_ptr<const game::CombatDriver>
+terrainCreatureRuntime(const std::filesystem::path &root, TerrainBattle terrain, bool wizardTargets) {
+  return std::make_shared<Driver>(creature_lab::loadProfile(root), std::move(terrain), wizardTargets);
 }
 std::optional<TerrainBattle> creatureTerrain(const game::CombatDriver &driver) {
   need(driver.identity() == creatureBattleIdentity,
