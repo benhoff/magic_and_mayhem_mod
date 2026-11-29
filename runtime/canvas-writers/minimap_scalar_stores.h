@@ -40,6 +40,9 @@ void mnm_map_scalar_store(const u32* r,u32 id){
  u32 error=GetLastError();if(id>=12)ExitProcess(124);
  const struct MnmScalarSite* s=scalar_sites+id;
  u16* target=(u16*)(r[s->base]+r[s->index]*s->scale);u16 value=(u16)r[s->value];
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+ if(map_compare_base)map_compare_write((u32)target-(u32)map_compare_base,value);
+#endif
  i32 result=cpu_store?cpu_store(target,value,2):1;
  if(!result)SCALAR_COUNT(handled,id);
  else if(result==1){*target=value;SCALAR_COUNT(forwarded,id);}

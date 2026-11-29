@@ -36158,3 +36158,19 @@ committed 22 terrain revisions, and matched all 240,000 cells and
 The original game released the map and quit normally. The retained renderer diagnostic
 again matched 5,812 terrain bodies before visibility.
 [Shared observer live evidence](native-navigation-terrain-world-base-live-20261129.json).
+
+
+### Native minimap border and pings
+
+The default V3 worker composes the outer diamond border and ordered active
+pings with terrain and markers. It accepts up to 255 original cell-marker
+records. The PE32 adapter checks the original row bindings and retains
+visibility, ping phase, list clearing, click conversion and Unlock. A failed
+admission uses the existing local path.
+
+Worker fixtures match 98 compositions and 153,436 ordered replies in each of
+Release and ASan/UBSan, with ten malformed requests refused. An i386 FEX
+fixture compares all 7,168 ping surfaces with the unmodified No-CD leaf and
+renews 63 terrain/splice cases and one forwarded refusal. Live border and ping
+admission and wider supported-player equivalence remain pending.
+[Scope and controls](native-minimap-composition.md#v3-border-ping-and-marker-coverage).

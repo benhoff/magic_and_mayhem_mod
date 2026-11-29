@@ -88,11 +88,11 @@ def main():
                 raw = source.read(100)
         except FileNotFoundError:
             return None
-        if len(raw) != 100 or raw[:8] not in (b'MNMMAP01', b'MNMMAP02'):
+        if len(raw) != 100 or raw[:8] not in (b'MNMMAP01', b'MNMMAP02', b'MNMMAP03'):
             raise ValueError('Invalid minimap channel')
         words = struct.unpack('<25I', raw)
         if words[5] and words[5] == words[6] and words[7] == 1:
-            if raw[:8] == b'MNMMAP02' and not words[24]:
+            if raw[:8] in (b'MNMMAP02', b'MNMMAP03') and not words[24]:
                 return None
             return dict(sequence=words[5], orientation=words[12], background=words[18],
                         center=words[10:12], origin=words[13:15], grid=words[8:10])

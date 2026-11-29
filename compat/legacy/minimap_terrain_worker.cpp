@@ -1,5 +1,6 @@
-#include "../../protocols/include/mnm/minimap_composition_v2.h"
+#include "../../protocols/include/mnm/minimap_composition_v3.h"
 #include "../../renderer/minimap/overlays.hpp"
+#include "../../reconstruction/rendering/minimap_ping.h"
 
 #include <algorithm>
 #include <chrono>
@@ -113,7 +114,9 @@ private:
             throw std::invalid_argument("Invalid minimap overlay geometry");
         MinimapOverlayView view{terrain_.width, terrain_.height, terrain_.centerX, terrain_.centerY,
             int(rw), int(rh), int(ox), int(oy), outlineView, header[MNM_MAP_FORMAT] != 0};
-        MinimapCameraOutline outline{int(vw), int(vh), {}, true};
+        const auto border = packet[MNM_MAP_COMPOSITION_BORDER];
+        if (border > 1) throw std::invalid_argument("Invalid minimap border flag");
+        MinimapCameraOutline outline{int(vw), int(vh), {}, !border};
         for (unsigned i = 0; i < 4; ++i) {
             const auto dx = packet[MNM_MAP_OUTLINE_DIRECTIONS + i * 2];
             const auto dy = packet[MNM_MAP_OUTLINE_DIRECTIONS + i * 2 + 1];
@@ -148,6 +151,35 @@ private:
             creatures_.push_back({int(marker[0]), int(marker[1]), marker[2] != 0});
         }
         drawMinimapCreatureMarkers(destination_, view, creatures_, true);
+
+        const auto pings = packet[MNM_MAP_COMPOSITION_PING_COUNT];
+        const auto phase = packet[MNM_MAP_COMPOSITION_PING_PHASE];
+        const auto radius = packet[MNM_MAP_COMPOSITION_PING_RADIUS];
+        if (pings > MNM_MAP_COMPOSITION_MAX_PINGS ||
+            (pings ? (phase > 15 || radius > 256) : (phase || radius)))
+            throw std::invalid_argument("Invalid minimap ping list");
+        struct PingTarget {
+            MinimapPlane& plane;
+            int originX, originY;
+            std::uint16_t colour;
+        } target{destination_, origin.originX, origin.originY,
+                 std::uint16_t(view.rgb555 ? 0x03ff : 0x07ff)};
+        const auto point = [](void* context, std::int32_t x, std::int32_t y) {
+            auto& t = *static_cast<PingTarget*>(context);
+            x += t.originX;
+            y += t.originY;
+            if (x < 0 || x >= t.plane.width || y < 0 || y >= t.plane.height) return 0;
+            const auto offset = std::size_t(y) * t.plane.stride + x;
+            t.plane.writeCandidates->push_back(offset);
+            t.plane.words[offset] = t.colour;
+            return 1;
+        };
+        for (unsigned i = 0; i < pings; ++i) {
+            const auto* ping = packet + MNM_MAP_COMPOSITION_PINGS + i * 2;
+            if (!mnm_minimap_ping(static_cast<std::int32_t>(ping[0]), static_cast<std::int32_t>(ping[1]),
+                                  phase, radius, point, &target))
+                throw std::invalid_argument("Invalid minimap ping footprint");
+        }
     }
 
     std::uint32_t backgroundId_ = 0;

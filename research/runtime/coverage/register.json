@@ -206345,13 +206345,14 @@
       "title": "Native minimap terrain and overlay composition",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "V2 native Linux host minimap composition, the public default on little-endian Linux with normal batch stores. The fixed No-CD dispatcher at 0x555c3c binds a terrain splice at 0x553a6f to its locked UI surface. The worker composes terrain, camera corners, cell markers and creature markers in one ordered result. PE32 supplies visibility and caller state and retains click conversion. The checked provider commits once before the original native UI Unlock at 0x555ded. Unsupported scopes use existing terrain and overlay routes. The diagnostic at 0x555c6e observes the exact selected writes and locked RGB565 output before later original UI work.",
+      "scope": "V3 native composition selected by default on little-endian Linux with batch stores. The No-CD dispatcher at 0x555c3c binds the terrain splice at 0x553a6f to the owned locked UI surface. The worker batches terrain, outer border, camera corners, up to 255 cell markers, creature markers and active pings. Original visibility, click conversion, list state, ping phase and Unlock at 0x555ded remain suppliers. The ping call at 0x555ce4 bypasses the pixel body only after checked commit. The comparison boundary at 0x555d14 precedes later UI draws. Refused input or a missing reply retains local rendering.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/native-minimap-composition.md",
         "research/formats/minimap-composition-v2.md",
-        "docs/native-player-launch.md"
+        "docs/native-player-launch.md",
+        "research/formats/minimap-composition-v3.md"
       ],
       "implementation": [
         "compat/legacy/minimap_terrain_worker.cpp",
@@ -206364,7 +206365,9 @@
         "runtime/canvas-writers/minimap_host.h",
         "runtime/canvas-writers/minimap_route.c",
         "tools/minimap_host_launch.py",
-        "tools/run-native-game.py"
+        "tools/run-native-game.py",
+        "protocols/include/mnm/minimap_composition_v3.h",
+        "reconstruction/rendering/minimap_ping.h"
       ],
       "tests": [
         "tools/test-minimap-host.py",
@@ -206372,7 +206375,9 @@
         "tools/minimap_host_profile.py",
         "tools/world-queue-controller.py",
         "tools/test-minimap-fog-admission.py",
-        "tests/test-native-player-launcher.py"
+        "tests/test-native-player-launcher.py",
+        "tests/minimap-fog-splice-test.c",
+        "tools/test-minimap-fog-admission.py"
       ],
       "validation_dependencies": [
         "protocols/include/mnm/minimap_terrain_v1.h",
@@ -206402,11 +206407,13 @@
         "MAPCOMP.default-timing-20261129",
         "MAPCOMP.default-all-linux-launcher-20261129",
         "MAPCOMP.default-all-linux-worker-20261129",
-        "MAPCOMP.default-all-linux-worker-retry-20261129"
+        "MAPCOMP.default-all-linux-worker-retry-20261129",
+        "MAPCOMP.v3-worker-20261129",
+        "MAPCOMP.v3-ping-original-20261129"
       ],
       "remaining_gaps": [
         "The ARM64 replay covers one saved battle, all four orientations, two observed visibility masks, minimap recentering and a same-size reload. Whole-surface scanout, long sessions and broader maps remain outside this scope.",
-        "Active ping and outer-border scopes retain existing PE32 overlays. Those live modes and the fourth outline body absent from this dispatch were outside the new run.",
+        "V3 controls cover borders, 255-marker lists and all 16 ping phases. Original ping leaf pixels match in FEX. Natural live admission, worker refusal in an active ping frame, and the undispatched fourth outline entry remain open.",
         "Launcher controls exercise x86-64 and other little-endian Linux identifiers. Host hardware timing and live default acceptance beyond ARM64 remain open.",
         "RS.minimap-camera-dispatch, RS.minimap-pixel-passes and NP.minimap-update-closeout retain the original address and UI phase accounting."
       ],
@@ -206753,14 +206760,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-226388bdb99e7728b5df746f864bf1a412e0606eb95b4cd4458d2bee2f6d4b27.json",
-    "sha256": "226388bdb99e7728b5df746f864bf1a412e0606eb95b4cd4458d2bee2f6d4b27"
+    "path": "research/runtime/coverage/evidence-dependencies-49e911547983603bd41a59ed853a9bfd71aafdcccf89cfc332feef985d989798.json",
+    "sha256": "49e911547983603bd41a59ed853a9bfd71aafdcccf89cfc332feef985d989798"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b5000f7eec9a950c2c810563dc987e35daf97052467655a1261b0d12c6ee6063.json",
-    "sha256": "b5000f7eec9a950c2c810563dc987e35daf97052467655a1261b0d12c6ee6063"
+    "path": "research/runtime/coverage/source-index-8d2493a1dcef1877b5ac1838d1fd3b4c4e89851fe4eb13027513ddc107bb30aa.json",
+    "sha256": "8d2493a1dcef1877b5ac1838d1fd3b4c4e89851fe4eb13027513ddc107bb30aa"
   },
   "dispatch_tables": [
     {
@@ -493087,6 +493094,68 @@
         {
           "pointer": "/original_battle/after/ring/2",
           "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "MAPCOMP.v3-worker-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/minimap-v3-edge-controls-20261129.json",
+      "sha256": "a5bd0a0a1507602d9c3c826c90ee4d0f5fe0377d0b381e824660b75ff168f802",
+      "scope": "ARM64 release and sanitizer worker/channel comparisons with border, 255-marker lists, pings, terrain-only regression and malformed inputs.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/composition_release/matched",
+          "equals": 98
+        },
+        {
+          "pointer": "/composition_release/words",
+          "equals": 153436
+        },
+        {
+          "pointer": "/composition_sanitized/matched",
+          "equals": 98
+        },
+        {
+          "pointer": "/composition_sanitized/refusals",
+          "equals": 10
+        }
+      ]
+    },
+    {
+      "id": "MAPCOMP.v3-ping-original-20261129",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/minimap-v3-original-20261129.json",
+      "sha256": "75fa9c37411caa400e9cf9026681c6c9cdb015beecc24c57d5d32505c5afe8be",
+      "scope": "Freestanding i386 FEX comparison with the unmodified No-CD ping raster over four orientations, sixteen phases and two diamond heights. Also renews the original terrain and forwarded refusal controls.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/ping_cases",
+          "equals": 7168
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
         }
       ]
     }

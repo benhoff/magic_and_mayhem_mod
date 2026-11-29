@@ -53,7 +53,7 @@ def summarize(raw, mode, navigation=None):
             reasons = {17: 'object or map', 18: 'caller',
                        19: 'outline geometry', 20: 'cell markers', 21: 'creature inputs',
                        22: 'creature row binding', 23: 'reply capacity',
-                       24: 'diamond border', 25: 'active pings'}
+                       24: 'legacy diamond border refusal', 25: 'ping inputs or row binding'}
             raise ValueError('Minimap composition fell back: ' + ', '.join(
                 f'{reasons.get(code, code)} ({count})' for code, count in sorted(refusals.items())))
     if any(view > 3 or not 0 <= hidden <= cells <= 65536 or not cells or upload > 524288

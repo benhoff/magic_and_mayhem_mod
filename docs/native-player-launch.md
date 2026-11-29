@@ -69,15 +69,16 @@ limit and ordered validation/return rules remain in force. Game speed and
 simulation timing are unchanged. Other hosts retain synchronous delivery.
 
 With normal batch stores, the public player selects native minimap composition
-on little-endian Linux. One update sends terrain, cell and creature markers, and camera
-corners to the host worker. The existing surface Unlock publishes its reply to
-the native UI. The game still supplies visibility and handles click-to-world.
-Unsupported overlay states keep the PE32 overlay writers. If the worker times
-out, PE32 draws the minimap and the session stops sending worker requests.
+on little-endian Linux. One update sends terrain, the outer diamond border,
+camera corners, cell and creature markers, and active pings to the host worker.
+The existing surface Unlock publishes its reply to the native UI. The game
+supplies visibility, advances the ping phase, and handles click-to-world.
+Unverified layouts and refused requests retain the PE32 overlay writers.
+A timeout stops worker submissions for the rest of the session.
 
 Set `MNM_MINIMAP_HOST=native` for the terrain-only worker or
 `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
-[Composition channel and scope](../research/formats/minimap-composition-v2.md)
+[Composition channel and scope](../research/formats/minimap-composition-v3.md)
 
 In Linux ARM64 independent mode, extra presentations reuse the completed native
 World image on the GPU, then compose the UI. Replaying only the prepared draw
