@@ -52,7 +52,7 @@ static int map_check_row(void* context,i32 x,i32 row){
 }
 
 static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
- const struct MnmMinimapTerrain* t,u32 object,int fog){
+ const struct MnmMinimapTerrain* t,u32 object,int fog,const MnmPublishedLightSource* light){
  if(object!=map_outer_object)return -2;
  if(!span(object,0x65bf,0) || t->orientation>3 || t->center_x>=t->width || t->center_y>=t->height ||
     t->width!=word(0x6c5494) || t->height!=word(0x6c5498))return -1;
@@ -105,7 +105,11 @@ static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
   const u32 entry=begin+i*12,x=word(entry),y=word(entry+4),z=word(entry+8)/2;
   if(x>=t->width || y>=t->height || y>=128 || z>=32)return -5;
   u32 sample=0;
-  if(fog){
+  if(light){
+   if(z>=(light->layers+1)/2 || origin!=(u32)light->original ||
+      word(0x6cb942+y*4)!=y*t->width || word(0x6cb8c2+z*4)!=z*t->width*t->height)return -5;
+   sample=z;
+  }else if(fog){
    const u32 state=origin+word(0x6cb942+y*4)+word(0x6cb8c2+z*4)+x;
    if(state-(u32)p->pixels<p->stride*p->height*2 || !minimap_fog_readable(state,&region))return -5;
    sample=*(const u8*)state;

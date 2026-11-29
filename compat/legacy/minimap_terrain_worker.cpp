@@ -1,4 +1,5 @@
 #include "../../protocols/include/mnm/minimap_visibility_v4.h"
+#include "../../protocols/include/mnm/published_light_reader.hpp"
 #include "../../renderer/minimap/overlays.hpp"
 #include "../../reconstruction/rendering/minimap_ping.h"
 #include "../../reconstruction/rendering/published_visibility.hpp"
@@ -8,6 +9,7 @@
 #include <csignal>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 
@@ -24,7 +26,8 @@ using mnm::render::MinimapTerrain;
 
 class TerrainWorker {
 public:
-    void render(std::uint32_t* header, bool composition, bool sampleVisibility) {
+    void render(std::uint32_t* header, bool composition, bool sampleVisibility,
+                const mnm::protocol::PublishedLightReader* published) {
         const auto fogEnabled = sampleVisibility ? header[MNM_MAP_FOG_ENABLED] : 0;
         const auto concealed = sampleVisibility ? header[MNM_MAP_CONCEALED_SAMPLE] : 0;
         if (fogEnabled > 1) throw std::invalid_argument("Invalid minimap fog control");
@@ -42,6 +45,16 @@ public:
             header[MNM_MAP_ORIENTATION] > 3 || header[MNM_MAP_FORMAT] > 1 ||
             header[MNM_MAP_ROOT_X] >= stride || header[MNM_MAP_ROOT_Y] >= rows)
             throw std::invalid_argument("Invalid terrain request");
+
+        const auto serial = published ? header[MNM_MAP_LIGHT_SERIAL] : 0;
+        const auto layers = serial ? header[MNM_MAP_LIGHT_LAYERS] : 0;
+        const auto planes = (layers + 1) / 2;
+        const std::uint8_t* light = nullptr;
+        if (serial) {
+            if (!fogEnabled) throw std::invalid_argument("Invalid minimap light reference");
+            light = published->bind(serial, header[MNM_MAP_LIGHT_GENERATION],
+                                    header[MNM_MAP_LIGHT_TICK], width, height, layers);
+        }
 
         const auto id = header[MNM_MAP_BACKGROUND_ID];
         const auto pitch = header[MNM_MAP_BACKGROUND_STRIDE];
@@ -79,9 +92,16 @@ public:
         terrain.hidden.resize(count);
         const auto* cell = bytes + MNM_MAP_CELLS;
         std::uint32_t hiddenCells = 0, visibilityHash = 2166136261u;
-        for (std::uint32_t i = 0; i < count; ++i, cell += 3) {
+        const auto* packedPlanes = cell + 2 * count;
+        for (std::uint32_t i = 0; i < count; ++i, cell += light ? 2 : 3) {
             terrain.colours[i] = static_cast<std::uint16_t>(cell[0] | (cell[1] << 8));
-            terrain.hidden[i] = sampleVisibility ? fog.hidden(cell[2]) : cell[2];
+            std::uint8_t sample;
+            if (light) {
+                const unsigned plane = (packedPlanes[i / 2] >> ((i & 1) * 4)) & 15;
+                if (plane >= planes) throw std::invalid_argument("Invalid minimap terrain light plane");
+                sample = light[plane * count + i];
+            } else sample = cell[2];
+            terrain.hidden[i] = sampleVisibility ? fog.hidden(sample) : sample;
             if (sampleVisibility) {
                 hiddenCells += terrain.hidden[i];
                 visibilityHash = (visibilityHash ^ terrain.hidden[i]) * 16777619u;
@@ -95,7 +115,9 @@ public:
         destination_.writeCandidates = &writes_;
         const auto start = Clock::now();
         mnm::render::drawMinimapTerrain(destination_, terrain, history);
-        const auto visibleCreatures = composition ? drawOverlays(header, fog) : 0;
+        const auto visibleCreatures = composition ? drawOverlays(header, fog, light, planes) : 0;
+        if (light && !published->current(serial))
+            throw std::invalid_argument("Published light changed during minimap composition");
         if (writes_.size() > MNM_MAP_MAX_CELLS)
             throw std::invalid_argument("Minimap composition exceeds reply capacity");
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start);
@@ -116,7 +138,8 @@ public:
     }
 
 private:
-    unsigned drawOverlays(const std::uint32_t* header, mnm::reconstruction::MinimapFog fog) {
+    unsigned drawOverlays(const std::uint32_t* header, mnm::reconstruction::MinimapFog fog,
+                          const std::uint8_t* light, unsigned planes) {
         using namespace mnm::render;
         const auto* packet = header + MNM_MAP_COMPOSITION_OFFSET / 4;
         const auto counts = packet[MNM_MAP_MARKER_COUNTS];
@@ -165,7 +188,12 @@ private:
             if (marker[0] >= unsigned(terrain_.width) || marker[1] >= unsigned(terrain_.height) ||
                 marker[2] > (MNM_MAP_CREATURE_ROW_BOUND | 0xffu))
                 throw std::invalid_argument("Invalid minimap creature marker");
-            const auto hidden = fog.hidden(static_cast<std::uint8_t>(marker[2]));
+            auto sample = static_cast<std::uint8_t>(marker[2]);
+            if (light) {
+                if (sample >= planes) throw std::invalid_argument("Invalid minimap creature light plane");
+                sample = light[(sample * terrain_.height + marker[1]) * terrain_.width + marker[0]];
+            }
+            const auto hidden = fog.hidden(sample);
             if (!hidden && !(marker[2] & MNM_MAP_CREATURE_ROW_BOUND))
                 throw std::invalid_argument("Visible minimap creature lacks a checked row");
             creatures_.push_back({int(marker[0]), int(marker[1]), hidden});
@@ -211,27 +239,36 @@ private:
 };
 }
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
     static_assert(__atomic_always_lock_free(sizeof(std::uint32_t), nullptr));
     // Also retire the worker if the launcher is killed before its cleanup.
     const auto parent = getppid();
-    if (argc != 2 || parent == 1 || prctl(PR_SET_PDEATHSIG, SIGTERM) ||
+    if ((argc != 2 && argc != 3) || parent == 1 || prctl(PR_SET_PDEATHSIG, SIGTERM) ||
         getppid() != parent) return 1;
     const int fd = open(argv[1], O_RDWR | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return 1;
     struct stat info{};
     if (fstat(fd, &info) || !S_ISREG(info.st_mode) ||
-        (info.st_size != MNM_MAP_WIRE_BYTES && info.st_size != MNM_MAP_VISIBILITY_BYTES)) {
+        (info.st_size != MNM_MAP_WIRE_BYTES && info.st_size != MNM_MAP_VISIBILITY_BYTES &&
+         info.st_size != MNM_MAP_LIGHT_BYTES)) {
         close(fd);
         return 1;
     }
-    const bool composition = info.st_size == MNM_MAP_VISIBILITY_BYTES;
+    const bool sharedLight = info.st_size == MNM_MAP_LIGHT_BYTES;
+    const bool composition = sharedLight || info.st_size == MNM_MAP_VISIBILITY_BYTES;
+    if (sharedLight != (argc == 3)) {
+        close(fd);
+        return 1;
+    }
+    std::unique_ptr<mnm::protocol::PublishedLightReader> published;
+    if (sharedLight) published = std::make_unique<mnm::protocol::PublishedLightReader>(argv[2]);
     auto* header = static_cast<std::uint32_t*>(
         mmap(nullptr, info.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
     close(fd);
     if (header == MAP_FAILED) return 1;
-    if (std::memcmp(header, composition ? MNM_MAP_VISIBILITY_MAGIC : MNM_MAP_WIRE_MAGIC, 8) ||
-        header[MNM_MAP_VERSION] != (composition ? MNM_MAP_VISIBILITY_VERSION : MNM_MAP_WIRE_VERSION) ||
+    if (std::memcmp(header, sharedLight ? MNM_MAP_LIGHT_MAGIC : composition ? MNM_MAP_VISIBILITY_MAGIC : MNM_MAP_WIRE_MAGIC, 8) ||
+        header[MNM_MAP_VERSION] != (sharedLight ? MNM_MAP_LIGHT_VERSION :
+            composition ? MNM_MAP_VISIBILITY_VERSION : MNM_MAP_WIRE_VERSION) ||
         header[MNM_MAP_SIZE] != info.st_size ||
         header[MNM_MAP_READY] || header[MNM_MAP_REQUEST] || header[MNM_MAP_RESPONSE])
         return 1;
@@ -250,7 +287,7 @@ int main(int argc, char** argv) {
         try {
             const auto requested = composition ? header[MNM_MAP_COMPOSITION] : 0;
             if (requested > 1) throw std::invalid_argument("Invalid minimap mode");
-            worker.render(header, requested != 0, composition);
+            worker.render(header, requested != 0, composition, published.get());
             header[MNM_MAP_RESULT] = MNM_MAP_REPLY_OK;
         } catch (const std::exception&) {
             header[MNM_MAP_RESULT] = MNM_MAP_REPLY_REFUSED;
@@ -258,4 +295,6 @@ int main(int argc, char** argv) {
         completed = request;
         __atomic_store_n(header + MNM_MAP_RESPONSE, completed, __ATOMIC_RELEASE);
     }
+} catch (const std::exception&) {
+    return 1;
 }

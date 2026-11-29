@@ -14,7 +14,8 @@ struct LiveTerrainWorldInput {
 // additionally checks the completed queue and trailer.
 LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes&);
 LiveTerrainFrame decodeLiveTerrainWorldReference(const std::uint8_t*, std::size_t,
-    const LiveTerrain&, std::uint32_t sequence);
+    const LiveTerrain&, std::uint32_t sequence,
+        const std::uint8_t* sharedLight = nullptr);
 LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput&,
     const assets::ResourceId&, const assets::VisualResource&);
 LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrain&, LiveTerrainFrame, std::uint32_t frameCount,

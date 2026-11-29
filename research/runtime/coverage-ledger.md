@@ -36772,3 +36772,39 @@ On the combined tree, all live test sources and contracts retained their
 exact identities. The verifier replayed all 29,658 rows, and the launcher
 and catalog controls passed.
 [Combined check](celtic-body-batch-retained-993c70507060-20261129.json).
+
+
+
+
+### Shared World and minimap light (2026-11-29)
+
+`NP.shared-published-light` gives the cached World planner and native minimap
+composition one complete paired-layer field per map generation and original
+World tick. Both bind the same serial. The adapter rechecks the live field
+before reusing a publication within a tick. Original lighting and refresh
+remain authoritative. The full publication remains in use pending accounting
+for all writers.
+
+The default resident No-CD Quick Battle recorded 715 publications consumed
+by both workers, 729 verified World returns and the checked original terrain
+reset. The 100 × 100 map had 24 layers and a 120,000-byte light field. Each
+shared request omitted 119,996 World request bytes or 4,984 minimap request
+bytes, including the new references. Those figures describe the requests.
+The separate full publication and engine timing need their own measurement.
+The scripted menu exit timed out after gameplay.
+
+Release and ASan/UBSan controls matched 106 shared minimap compositions per
+build, including signed visibility on different paired planes and the V5
+inline fallback. They also rejected stale serial, map generation, tick,
+layer count and out-of-range plane requests. The portable World decoder
+matched the shared request to its inline light and live map inputs.
+
+[Shared channel](../formats/published-light-v1.md) ·
+[Resident handoff](world-minimap-shared-light-resident-20261129.json) ·
+[Worker controls](minimap-shared-light-controls-final-20261129.json).
+
+
+A fresh bounded run with the combined six-family Auto roster verified 65
+resident World returns and 65 same-publication World/minimap ticks. The probe
+stopped after recording the handoff.
+[Combined live proof](world-minimap-light-combined-resident-20261129.json).

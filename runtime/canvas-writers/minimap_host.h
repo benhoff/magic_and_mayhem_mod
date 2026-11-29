@@ -1,5 +1,6 @@
 /* Included by the fixed-build terrain bridge after the owned-plane helpers. */
 #include "../../protocols/include/mnm/minimap_visibility_v4.h"
+#include "../terrain-handoff/published_light_source.h"
 #include "minimap_composition.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -22,6 +23,10 @@ static u32* map_channel;
 static int map_compare, map_compose_compare, map_timing, map_disabled, map_composition, map_composition_timing;
 static u32 map_sequence, map_background_id, map_seen_epoch, map_seen_base, map_seen_stride, map_seen_height;
 static u32 map_hidden;
+static int map_shared_light;
+static MnmPublishedLightAcquire map_acquire_light;
+static MnmPublishedLightUsed map_light_used;
+static MnmPublishedLightSource map_light;
 static int map_fog_enabled;
 static i32 map_fog_concealed;
 static unsigned long long map_frequency, map_copy_start, map_copy_end;
@@ -140,15 +145,17 @@ static int minimap_host_open(void){
  HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return 0;
  const u32 bytes=GetFileSize(file,0);
- map_composition=bytes==MNM_MAP_VISIBILITY_BYTES;
+ map_shared_light=bytes==MNM_MAP_LIGHT_BYTES;
+ map_composition=map_shared_light || bytes==MNM_MAP_VISIBILITY_BYTES;
  HANDLE mapping=(bytes==MNM_MAP_WIRE_BYTES || map_composition)?CreateFileMappingA(file,0,4,0,bytes,0):0;
  CloseHandle(file);
  if(!mapping)return 0;
  map_channel=MapViewOfFile(mapping,2,0,0,bytes);
  CloseHandle(mapping);
  if(!map_channel || map_channel[0]!=0x4d4d4e4du ||
-    map_channel[1]!=(map_composition?0x34305041u:0x31305041u) ||
-    map_channel[MNM_MAP_VERSION]!=(map_composition?MNM_MAP_VISIBILITY_VERSION:MNM_MAP_WIRE_VERSION) ||
+    map_channel[1]!=(map_shared_light?0x35305041u:map_composition?0x34305041u:0x31305041u) ||
+    map_channel[MNM_MAP_VERSION]!=(map_shared_light?MNM_MAP_LIGHT_VERSION:
+        map_composition?MNM_MAP_VISIBILITY_VERSION:MNM_MAP_WIRE_VERSION) ||
     map_channel[MNM_MAP_SIZE]!=bytes || (map_composition && (map_compare || map_timing)) ||
     (!map_composition && (map_compose_compare || map_composition_timing)) ||
     __atomic_load_n(map_channel+MNM_MAP_READY,__ATOMIC_ACQUIRE)!=1 ||
@@ -161,6 +168,16 @@ static int minimap_host_open(void){
  if(map_compose_compare)
   map_snapshot=(MapSnapshot)GetProcAddress(GetModuleHandleA("MnmDraw.dll"),"NativeDrawCpuLeaseSnapshotV1");
  return (map_store_wire || map_stores) && (!map_compare || map_reference) && (!map_compose_compare || map_snapshot);
+}
+static int minimap_acquire_light(u32 width,u32 height){
+ if(!map_shared_light)return 0;
+ if(!map_acquire_light){
+  HANDLE observer=GetModuleHandleA("MnmTerrainHandoff.dll");
+  if(!observer)return 0;
+  map_acquire_light=(MnmPublishedLightAcquire)GetProcAddress(observer,"MnmPublishedLightAcquireV1");
+  map_light_used=(MnmPublishedLightUsed)GetProcAddress(observer,"MnmPublishedLightUsedV1");
+ }
+ return map_acquire_light && map_acquire_light(width,height,&map_light);
 }
 static void minimap_host_close(void){
  if(!map_channel)return;
@@ -232,6 +249,12 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
   channel[MNM_MAP_FOG_ENABLED]=map_fog_enabled;
   channel[MNM_MAP_CONCEALED_SAMPLE]=(u32)map_fog_concealed;
  }
+ if(map_shared_light){
+  channel[MNM_MAP_LIGHT_SERIAL]=map_light.serial;
+  channel[MNM_MAP_LIGHT_GENERATION]=map_light.generation;
+  channel[MNM_MAP_LIGHT_TICK]=map_light.tick;
+  channel[MNM_MAP_LIGHT_LAYERS]=map_light.layers;
+ }
  const u32 deadline=GetTickCount();
  published=map_clock();
  const u32 sequence=++map_sequence;
@@ -280,6 +303,10 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  checked=map_clock();
  if(map_store_wire?map_store_wire(p->pixels,reply,replies):store_words(p->pixels,map_stores,replies))goto done;
  if(upload)uploaded=map_background_id;
+ if(map_light.serial && map_light_used){
+  const u32 reference_bytes=MNM_MAP_LIGHT_BYTES-MNM_MAP_VISIBILITY_BYTES;
+  map_light_used(MNM_PL_MINIMAP,map_light.serial,count/2>reference_bytes?count/2-reference_bytes:0);
+ }
  map_composed_object=map_request_object;
  /* A composed arm that falls back to terrain keeps the proof of the whole
   * request's admission refusal in its profile, separately from failure. */

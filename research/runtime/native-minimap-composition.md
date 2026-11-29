@@ -30,6 +30,14 @@ guard during startup. The V4 live visibility comparison is pending.
 [Retry](minimap-v4-visibility-live-retry-20261129.json) ·
 [Prior replay applicability](minimap-v4-visibility-applicability-20261129.json).
 
+## Shared light with World
+
+When the cached World planner is staged, the default minimap worker can
+request the same complete published light field through V5. The engine
+still controls projection, fog, history, marker admission, and Unlock.
+The [shared channel](../formats/published-light-v1.md) documents the
+identity and the fallbacks.
+
 ## V3 border, ping and marker coverage
 
 The [V3 channel](../formats/minimap-composition-v3.md) extends the default

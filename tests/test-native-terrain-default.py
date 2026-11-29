@@ -14,6 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import live_terrain_handoff as terrain
+from minimap_host_launch import LIGHT_NAME
 
 
 def digest(path):
@@ -61,11 +62,42 @@ def add_edit_fixture(root):
     (root/'manifest.json').write_text(json.dumps(metadata,indent=2)+'\n')
 
 
+def prepare_with_jpeg_cache(argv):
+    # Use the same previously verified source-only JPEG payload on a
+    # constrained machine. The launcher still authorizes every staged input.
+    import runpy
+    import jpeg_backend_launch
+
+    source = Path(os.environ['MNM_TERRAIN_TRIAL_JPEG_CACHE'])
+    metadata = load(source/'jpeg-pixels-manifest.json')
+    cache = source/'jpeg-pixels-v1.bin'
+    assert metadata['source_only'] and digest(cache) == metadata['cache_sha256']
+
+    def stage_cache(root):
+        game = root/'game'
+        inputs = {p.relative_to(game).as_posix().lower() for p in game.rglob('*')
+                  if p.is_file() and p.suffix.lower() in ('.jpg', '.jpeg')}
+        assert inputs == set(metadata['inputs'])
+        target = root/cache.name
+        subprocess.run(['cp', '--reflink=always', '--', cache, target], check=True)
+        staged = dict(metadata, cache_path=str(target))
+        (root/'jpeg-pixels-manifest.json').write_text(json.dumps(staged,indent=2)+'\n')
+        return staged
+
+    jpeg_backend_launch.cache_stage = stage_cache
+    sys.argv = argv
+    runpy.run_path(argv[0], run_name='__main__')
+
+
 def python_shim(argv):
     real = os.environ['MNM_TERRAIN_TRIAL_PYTHON']
     arm = os.environ['MNM_TERRAIN_TRIAL_ARM']
     if argv and argv[0] == str(ROOT/'tools/prepare-menu-observer.py'):
-        staged = subprocess.run([real, *argv], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if 'MNM_TERRAIN_TRIAL_JPEG_CACHE' in os.environ:
+            command = [real, str(Path(__file__).resolve()), '--prepare-with-cache', *argv]
+        else:
+            command = [real, *argv]
+        staged = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if staged.returncode:
             sys.stdout.buffer.write(staged.stdout)
             return staged.returncode
@@ -127,13 +159,32 @@ def stop_active_planner(output, child):
     raise AssertionError('Did not observe a ready planner with verified native draws')
 
 
+def shared_light_stats(path):
+    with path.open('rb') as stream:
+        light_header=stream.read(64)
+    (magic, _, serial, generation, light_tick, width, height, layers, _, publications,
+     world_uses, minimap_uses, shared_uses, world_saved, minimap_saved) = struct.unpack('<8s14I',light_header)
+    assert magic==b'MNMLIT01' and serial==2*publications
+    light=dict(generation=generation,tick=light_tick,size=[width,height,layers],
+               publications=publications,world_uses=world_uses,minimap_uses=minimap_uses,
+               shared_uses=shared_uses,world_bytes_saved=world_saved,minimap_bytes_saved=minimap_saved)
+    assert 0<shared_uses<=min(world_uses,minimap_uses) and world_saved and minimap_saved
+    extent=width*height*((layers+1)//2)
+    assert world_saved==world_uses*(extent-4)
+    assert minimap_saved==minimap_uses*(width*height//2-16)
+    return light
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--arm',choices=('automatic','off','unavailable','lost'),required=True)
+    parser.add_argument('--shared-light',action='store_true')
+    parser.add_argument('--reflink-jpeg-cache',type=Path)
     args = parser.parse_args()
+    assert not args.shared_light or args.arm=='automatic'
     out=args.output.resolve()
     assert out.is_relative_to(ROOT/'working') and not out.exists()
     assert os.environ.get('DISPLAY')
@@ -155,6 +206,8 @@ def main():
                MNM_TERRAIN_TRIAL_PYTHON=sys.executable, MNM_TERRAIN_TRIAL_ARM=args.arm,
                MNM_MENU_SAVE_STORE=str(out/'saves'),
                MNM_PERFORMANCE_DATABASE=str(out/'performance.sqlite3'))
+    if args.reflink_jpeg_cache:
+        env['MNM_TERRAIN_TRIAL_JPEG_CACHE']=str(args.reflink_jpeg_cache.resolve(strict=True))
     if args.arm == 'off':
         env[terrain.BYPASS]='0'
     before=ROOT/'tools/original-manifest.sh'
@@ -215,6 +268,10 @@ def main():
         plan_tick, plan_arm=struct.unpack_from('<II',header,56)
         assert plan_arm==1 and size>0 and plan_tick>=tick
         map_plan=dict(arm='cached',request_bytes=size,tick=plan_tick)
+    light={}
+    if args.shared_light:
+        assert manifest['minimap_host_terrain']['shared_light']
+        light=shared_light_stats(root/LIGHT_NAME)
     if loss:
         arrivals = int(native['verified_returns'])
         assert arrivals >= loss['verified_returns']+8
@@ -225,8 +282,11 @@ def main():
     print(json.dumps(dict(success=True,arm=args.arm,experiment=str(root),direct_draws=draws,
                           verified_worlds=int(native['verified_returns']),
                           reset=dict(cell=cell,before=old,after=new,tick=tick),
-                          map_plan=map_plan,redcap_ready=bool(redcap_ready),planner_loss=loss)),flush=True)
+                          map_plan=map_plan,published_light=light,redcap_ready=bool(redcap_ready),planner_loss=loss)),flush=True)
 
 
 if __name__=='__main__':
-    main()
+    if len(sys.argv)>1 and sys.argv[1]=='--prepare-with-cache':
+        prepare_with_jpeg_cache(sys.argv[2:])
+    else:
+        main()

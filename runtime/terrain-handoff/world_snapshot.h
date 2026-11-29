@@ -3,7 +3,6 @@
 #include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
 
 #define WORLD_QUEUE 0x229u
-#define WORLD_PUBLISHED_LIGHT 0x6c5c5cu
 #define WORLD_TOKEN_CAP 65536u
 
 typedef u32 (__attribute__((thiscall)) *Append)(void*,u32,u32,u32,u32,u32,u32,u32,
@@ -11,7 +10,7 @@ typedef u32 (__attribute__((thiscall)) *Append)(void*,u32,u32,u32,u32,u32,u32,u3
 typedef struct WorldSnapshot {
     Grid grid;
     u8* packet;
-    u32 receiver, map_bytes, light_bytes, row_count, body_count;
+    u32 receiver, map_bytes, light_bytes, light_serial, row_count, body_count;
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
     u32 capture, plan_count, native_count;
 } WorldSnapshot;
@@ -72,7 +71,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
     u32 overrides=0;
-    const u32 reference=wants_reference?world_reference(&g,light_bytes,&overrides):0;
+    const u32 light_serial=wants_reference?publish_light(&g,tick,(const u8*)light):0;
+    const u32 light_payload=light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:light_bytes;
+    const u32 reference=wants_reference?world_reference(&g,light_payload,&overrides):0;
     if (world_automatic && !reference) return;
     const u32 arm=reference?MNM_WPR_CACHED:wants_reference?MNM_WPR_FULL_FALLBACK:MNM_WPR_FULL;
     u8* packet;
@@ -104,12 +105,12 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         put(map+map_bytes-4,map_bytes);
         copy(map+map_bytes,(const u8*)light,light_bytes);
     }
-    copy(packet,(const u8*)(reference?MNM_WPR_MAGIC:MNM_WT_MAGIC),8);
+    copy(packet,(const u8*)(reference?(light_serial?MNM_WPR_LIGHT_MAGIC:MNM_WPR_MAGIC):MNM_WT_MAGIC),8);
     put(packet+8,MNM_WT_VERSION);
     put(packet+MNM_WT_WORLD,capture?world_count+1:world_plan_turn+1);
     put(packet+MNM_WT_BUILD_ID,MNM_WT_BUILD);
     put(packet+MNM_WT_MAP_BYTES,map_bytes);
-    put(packet+MNM_WT_LIGHT_BYTES,light_bytes);
+    put(packet+MNM_WT_LIGHT_BYTES,reference && light_serial?0:light_bytes);
     put(packet+MNM_WT_FLAG_COUNT,g.bytes/MNM_TH_CELL);
     put(packet+MNM_WT_MAP_REVISION,reference?reference:capture?world_count+1:world_plan_turn+1);
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
@@ -123,7 +124,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     copy(packet+MNM_WT_VIEWPORT,(const u8*)viewport,16);
     put(packet+MNM_WT_FRAME_COUNT,frame_count);
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
-        .light_bytes=light_bytes,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
+        .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
     if (plan) world_plan_request(&world_snapshot,reference,light,tick,arm);
 }

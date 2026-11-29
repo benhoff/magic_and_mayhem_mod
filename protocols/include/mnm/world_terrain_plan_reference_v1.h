@@ -22,3 +22,9 @@
 #define MNM_WPR_FULL 0u
 #define MNM_WPR_CACHED 1u
 #define MNM_WPR_FULL_FALLBACK 2u
+
+/* V2 uses a four-byte publication serial in place of inline light. The
+ * enclosing plan header supplies the original World tick for both versions. */
+#define MNM_WPR_LIGHT_MAGIC "MNMWTR02"
+#define MNM_WPR_LIGHT_SERIAL MNM_WT_HEADER
+#define MNM_WPR_LIGHT_REFERENCE_BYTES 4u
