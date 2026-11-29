@@ -18,6 +18,7 @@ def main():
     p.add_argument('--fixture', type=Path)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
+    p.add_argument('--minimap-terrain', choices=('compare', 'timing'))
     arms=p.add_mutually_exclusive_group()
     arms.add_argument('--reply-wake-abba', action='store_true')
     arms.add_argument('--pacer-deadline-abba', nargs='?', const='compare', choices=('compare','reverse'))
@@ -41,8 +42,9 @@ def main():
         until = time.monotonic() + timeout
         while time.monotonic() < until:
             values = state()
-            if predicate(values):
-                return
+            ready = predicate(values)
+            if ready:
+                return ready
             if values.get('complete'):
                 break
             time.sleep(.1)
@@ -77,12 +79,29 @@ def main():
             return words[5:7]
         return None
 
+    def minimap(values):
+        session = values.get('session')
+        if session is None:
+            return None
+        try:
+            with (Path(session)/'minimap-terrain.bin').open('rb') as source:
+                raw = source.read(96)
+        except FileNotFoundError:
+            return None
+        if len(raw) != 96 or raw[:8] != b'MNMMAP01':
+            raise ValueError('Invalid minimap channel')
+        words = struct.unpack('<24I', raw)
+        if words[5] and words[5] == words[6] and words[7] == 1:
+            return dict(sequence=words[5], orientation=words[12], background=words[18])
+        return None
+
     try:
         if not (args.pacer_load or args.world_state_load):
             fixture = load(args.fixture)
             verify_seed(fixture, args.output/'saves/navigation.sav')
             route = legs(fixture, args.seconds)
-        wait(lambda values: values.get('menu', [0]*4)[2:4] == [3, 1], 150)
+        wait(lambda values: values.get('menu', [0]*4)[2:4] == [3, 1],
+             250 if args.minimap_terrain else 150)
         send('click', x=550, y=540)
         send('wait', seconds=2)
         send('key', keysym=65293)
@@ -162,6 +181,28 @@ def main():
                 key = f'pacer_epoch_{epoch}'
                 result.update(counters_before=before, counters_after=counters(path.read_bytes()))
             record(key,result)
+        if args.minimap_terrain == 'compare':
+            rotations = [wait(minimap, 10)]
+            for _ in range(4):
+                send('key', keysym=46)
+                previous = rotations[-1]
+                rotations.append(wait(lambda values: (current := minimap(values))
+                                      and current['sequence'] > previous['sequence']
+                                      and current['orientation'] != previous['orientation'] and current, 10))
+            record('minimap_rotations', rotations)
+            if {step['orientation'] for step in rotations} != {0, 1, 2, 3}:
+                raise ValueError('Did not observe all four requested rotations')
+            before = rotations[-1]
+            send('key', keysym=65307)
+            wait(lambda values: values.get('menu', [0]*4)[2:4] == [17, 1], 15)
+            send('key', keysym=32)
+            wait(lambda values: values.get('menu', [0]*4)[2:4] == [12, 1], 15)
+            send('key', keysym=65364)
+            send('key', keysym=65293)
+            after = wait(lambda values: (current := minimap(values))
+                         and current['background'] > before['background'] and current, 30)
+            send('wait', seconds=2)
+            record('minimap_reload', dict(before=before, after=after))
         return 0
     except (OSError, ValueError, sqlite3.Error) as error:
         record('error', str(error))

@@ -233,6 +233,7 @@ def main():
     p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--minimap-batch-control', action='store_true', help='Compare scalar and batched minimap terrain stores in one battle')
+    p.add_argument('--minimap-host', choices=('compare','timing'), help='Exercise the ARM64 minimap terrain worker')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--route-legs',type=int,choices=(2,4,6,8),
@@ -253,6 +254,8 @@ def main():
         p.error('Sampled World spans require call stages and a verified route fixture')
     if a.minimap_batch_control and (a.world_queue_probe != 4 or not a.controller_fixture):
         p.error('Minimap store comparison requires detailed call stages and a verified route fixture')
+    if a.minimap_host and (a.minimap_batch_control or a.world_queue_probe != 4):
+        p.error('Host minimap pilot requires detailed call stages and its own saved route')
     terrain_controls={
         'terrain_equal_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_equal_control),
         'terrain_palette_index_control': ('MNM_WORLD_EQUAL_CONTROL',a.world_palette_index_control),
@@ -561,6 +564,13 @@ def main():
                       'runtime/native-draw/cpu_word_stores.h', 'runtime/native-draw/factory.c',
                       'reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/minimap_pixels.h',
                       'protocols/include/mnm/cpu_word_store_v1.h'))
+    if a.minimap_host:
+        from minimap_host_launch import SOURCES
+        paths.update((*SOURCES, 'tools/minimap_host_profile.py', 'tools/build-minimap-writers.py',
+                      'runtime/canvas-writers/minimap_host.h', 'runtime/canvas-writers/minimap_bridge.c',
+                      'runtime/canvas-writers/minimap_entry.S', 'runtime/canvas-writers/minimap_route.c',
+                      'tools/prepare-menu-observer.py', 'tools/run-menu-observer.py',
+                      'tools/menu-game-runner.py', 'reconstruction/rendering/minimap_pixels.c'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -673,6 +683,7 @@ def main():
         if a.animation_setup_profile:activation['MNM_NAV_SETUP_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.minimap_batch_control:activation['MNM_MINIMAP_BATCH_STORES']='compare'
+        if a.minimap_host:activation['MNM_MINIMAP_HOST']=a.minimap_host
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
         if a.world_ack_compare:
             activation['MNM_WORLD_ACK_COMPARE']={
@@ -800,6 +811,7 @@ raise SystemExit(owned.main())
                     controller_command.append('--kind13-observation')
             if a.route_legs:controller_command+=['--route-legs',str(a.route_legs)]
             if (a.world_queue_probe or a.pacer_deadline) and a.profile_stages:controller_command+=['--call-stages']
+            if a.minimap_host:controller_command+=['--minimap-terrain',a.minimap_host]
             if a.world_state_load:controller_command+=['--world-state-load']
             if pacer_load:controller_command+=['--pacer-load']
             elif a.pacer_deadline:controller_command+=['--pacer-deadline-abba',a.pacer_deadline.removeprefix('short-')]
@@ -1386,7 +1398,7 @@ raise SystemExit(owned.main())
                         decoded,trace,terminal,load(a.controller_fixture)['population'],
                         diagnostic_close=report.get('controller_exit')==0
                         and report.get('normal_close_request',{}).get('requested') is True)
-                if trace.mode==4 and report['success']:
+                if trace.mode==4 and report['success'] and not a.minimap_host:
                     from world_span_attribution import analyze
                     population=None if a.world_state_load else 12
                     report['world_span_attribution']=analyze(decoded,trace,population=population)
@@ -1420,6 +1432,14 @@ raise SystemExit(owned.main())
                                                            load(a.controller_fixture)['population'])
             except (OSError, ValueError) as error:
                 report.update(success=False, minimap_store_error=str(error))
+        if a.minimap_host and session:
+            try:
+                from minimap_host_profile import FILE, summarize as summarize_minimap
+                report['minimap_host']=summarize_minimap(
+                    (session/'game'/FILE).read_bytes(), a.minimap_host,
+                    decoded if a.minimap_host=='timing' else None)
+            except (OSError, ValueError, UnboundLocalError) as error:
+                report.update(success=False, minimap_host_error=str(error))
         db.commit()
         control_backup=sqlite3.connect(out/'control-retained.sqlite3');db.backup(control_backup);control_backup.close()
         inputs=[out/'control-retained.sqlite3']+[q for q in out.rglob('*')if q.is_file()and not q.is_relative_to(owned_prefix) and 'desktop-runtime'not in q.parts and q.suffix in('.log','.py','.sh','.png')]
@@ -1497,6 +1517,11 @@ raise SystemExit(owned.main())
             from minimap_store_profile import FILE
             inputs += [session/'game'/FILE, session/'game/native-pixel-producers.bin',
                        session/'minimap-bridge-build.json', session/'native-draw-build.json']
+        if session and a.minimap_host:
+            from minimap_host_launch import WORKER
+            from minimap_host_profile import FILE
+            inputs += [session/'game'/FILE, session/'game/MnmMinimapWriters.dll',
+                       session/'minimap-bridge-build.json', session/WORKER, session/'minimap-terrain-worker.log']
         inputs += [owned_prefix/n for n in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg')]
         for index,path in enumerate(inputs):
             if not path.is_file():continue

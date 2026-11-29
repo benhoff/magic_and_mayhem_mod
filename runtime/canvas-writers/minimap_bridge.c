@@ -32,9 +32,6 @@ static int plane(u32 pixels,struct MnmPixelPlane* p,int write){
  *p=(struct MnmPixelPlane){(u16*)pixels,d[3],d[2],d[3],word(0x6e1f88)};
  return mnm_pixel_plane(p) && span(pixels,p->stride*p->height*2,write);
 }
-static void release(const struct MnmMinimapTerrain* t){
- const u32 error=GetLastError();if(t->cells)HeapFree(GetProcessHeap(),0,(void*)t->cells);SetLastError(error);
-}
 /* Opt-in saved-battle comparison. Store one bounded row per terrain pass
  * on the admitted draw thread. */
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
@@ -60,6 +57,18 @@ static void finish_store_profile(void){
  CloseHandle(file);
 }
 #endif
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+#include "minimap_host.h"
+#endif
+static void release(const struct MnmMinimapTerrain* t){
+ const u32 error=GetLastError();
+ if(t->cells
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+    && (!map_channel || t->cells!=(const u8*)map_channel+MNM_MAP_CELLS)
+#endif
+   )HeapFree(GetProcessHeap(),0,(void*)t->cells);
+ SetLastError(error);
+}
 /* Return -1 for a provider or allocation refusal that permits scalar replay. */
 static int try_terrain_batch(const struct MnmPixelPlane* p,const struct MnmPixelPlane* history,
  const struct MnmMinimapTerrain* t,u32 count){
@@ -79,6 +88,9 @@ static int terrain_writer(const struct MnmPixelPlane* p,const struct MnmPixelPla
  const struct MnmMinimapTerrain* t){
  const u32 count=t->width*t->height;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
+ const int pilot=map_channel && !map_disabled;
+ const int local=pilot && map_timing && !store_arm(word(0x6c4830));
+ if(pilot && !local && minimap_host_write(p,history,t))return 1;
  if(compare_stores){
   const u32 tick=word(0x6c4830),arm=store_arm(tick);
   const int batch=arm?try_terrain_batch(p,history,t,count):-1;
@@ -88,6 +100,9 @@ static int terrain_writer(const struct MnmPixelPlane* p,const struct MnmPixelPla
  }
 #endif
  const int batch=try_terrain_batch(p,history,t,count);
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+ if(local)minimap_host_profile(t,0,batch==1?3:0,0,0,0,0);
+#endif
  return batch<0?mnm_minimap_terrain_with_store(p,history,t,mnm_map_store):batch;
 }
 static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelPlane* history,struct MnmMinimapTerrain* t,
@@ -106,7 +121,18 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   const u32 offset=(first-(u32)p->pixels)/2;if(offset>=p->stride*p->height)goto done;
   if(cells<(u32)p->pixels+p->stride*p->height*2&&(u32)p->pixels<cells+w*h*16)goto done;
   *t=(struct MnmMinimapTerrain){w,h,word(object+0x61a1),word(object+0x61a5),word(object+0xc5),(i32)(offset%p->stride),(i32)(offset/p->stride),0};
-  u8* copy=HeapAlloc(GetProcessHeap(),0,w*h*3);if(!copy)goto done;t->cells=copy;
+  u8* copy=0;
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+  const int pilot=map_channel && !map_disabled;
+  u32 hidden_cells=0;
+  if(pilot){
+   map_copy_start=map_clock();
+   if(!map_timing || store_arm(word(0x6c4830)))copy=(u8*)map_channel+MNM_MAP_CELLS;
+  }
+#endif
+  if(!copy)copy=HeapAlloc(GetProcessHeap(),0,w*h*3);
+  if(!copy)goto done;
+  t->cells=copy;
   const int fog=word(0x5e1404)!=0;const i32 hidden=(i32)word(0x5e18f0);
   const u32 pixels=(u32)p->pixels, pixel_bytes=p->stride*p->height*2;
   struct MinimapRegion fog_region={0};
@@ -118,8 +144,14 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
     const u32 state=word(cells+i*16+8);
     if(state-pixels<pixel_bytes || !minimap_fog_readable(state,&fog_region))goto done;
     copy[i*3+2]=(i32)*(const signed char*)state==hidden;
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+    hidden_cells+=copy[i*3+2];
+#endif
    }
   }
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+  if(pilot){map_hidden=hidden_cells;map_copy_end=map_clock();}
+#endif
  }else if(kind==MNM_MAP_CELL){
   const u32 index=r[5];if(index>=9 || (i32)r[7]<-512 || (i32)r[7]>1024 || (i32)r[0]<-2048 || (i32)r[0]>2048)goto done;
   a[0]=r[4];a[1]=(u32)(((i32)r[7]>>1)+(i32)r[0]);a[2]=*(const u16*)(object+0xcb+index*2);a[3]=r[1] && word(object+0x6141);
@@ -173,16 +205,26 @@ static int install(void){
   store_words=(StoreWords)GetProcAddress(GetModuleHandleA("MnmDraw.dll"),"NativeDrawCpuStoreWordsV1");
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
  if(compare_stores && !store_words)return 0;
+ if(!minimap_host_open())return 0;
+ static const u8 map_reload_bytes[]={0x81,0xec,0x84,0,0,0};
+ if(map_channel && (!span(0x554e00,sizeof(map_reload_bytes),0) ||
+    !same((const u8*)0x554e00,map_reload_bytes,sizeof(map_reload_bytes))))return 0;
 #endif
  if(store_words)mnm_map_terrain_writer=terrain_writer;
  u8* tramp=VirtualAlloc(0,4096,0x3000,0x40);if(!tramp)return 0;
  for(u32 i=0;i<MNM_MAP_SITES;++i){u8* t=tramp+i*32;for(u32 j=0;j<sites[i].length;++j)t[j]=sites[i].bytes[j];jump(t+sites[i].length,(void*)(sites[i].at+sites[i].length),5);mnm_map_original[i]=(uintptr_t)t;mnm_map_resume[i]=sites[i].tail;}
  u32 old;if(!VirtualProtect(tramp,4096,0x20,&old) || !FlushInstructionCache(GetCurrentProcess(),tramp,4096))return 0;
- u32 pages[7],protection[7],count=0;
- for(u32 i=0;i<MNM_MAP_SITES;++i){const u32 page=sites[i].at&~4095u;u32 j=0;while(j<count && pages[j]!=page)++j;if(j<count)continue;
+ u32 pages[8],protection[8],count=0,site_count=MNM_MAP_SITES;
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+ if(map_channel)++site_count;
+#endif
+ for(u32 i=0;i<site_count;++i){const u32 page=(i==MNM_MAP_SITES?0x554e00:sites[i].at)&~4095u;u32 j=0;while(j<count && pages[j]!=page)++j;if(j<count)continue;
   if(!VirtualProtect((void*)page,4096,0x40,protection+count)){while(count){--count;u32 ignored;if(!VirtualProtect((void*)pages[count],4096,protection[count],&ignored))ExitProcess(123);}return 0;}pages[count++]=page;}
  mnm_map_resolve=resolve;mnm_map_notice=producer_notice;mnm_map_release=release;mnm_map_store=cpu_history_store16;
  for(u32 i=0;i<MNM_MAP_SITES;++i)jump((u8*)sites[i].at,(void*)sites[i].entry,sites[i].length);
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+ if(map_channel)jump((u8*)0x554e00,mnm_map_background_enter,sizeof(map_reload_bytes));
+#endif
  while(count){--count;u32 ignored;if(!VirtualProtect((void*)pages[count],4096,protection[count],&ignored) || !FlushInstructionCache(GetCurrentProcess(),(void*)pages[count],4096))ExitProcess(123);}
  installed=1;return 1;
 }
@@ -192,7 +234,7 @@ __declspec(dllexport) int WIN MinimapWritersInstallForTest(void){return install(
 #endif
 int WIN DllMain(HANDLE module,u32 reason,void* reserved){(void)module;(void)reserved;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
- if(reason==0)finish_store_profile();
+ if(reason==0){finish_store_profile();minimap_host_close();}
 #endif
  if(reason!=1)return 1;
 #ifdef MNM_MINIMAP_WRITER_SELFTEST

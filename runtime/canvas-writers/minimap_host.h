@@ -1,0 +1,160 @@
+/* Included by the fixed-build terrain bridge after the owned-plane helpers. */
+#include "../../protocols/include/mnm/minimap_terrain_v1.h"
+
+API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
+API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
+API int WIN UnmapViewOfFile(const void*);
+API u32 WIN GetFileSize(HANDLE,u32*);
+API int WIN QueryPerformanceCounter(void*);
+API int WIN QueryPerformanceFrequency(void*);
+API u32 WIN GetTickCount(void);
+API void WIN Sleep(u32);
+
+extern void mnm_map_background_enter(void);
+u32 mnm_map_background_epoch;
+uintptr_t mnm_map_background_resume=0x554e06;
+static u32* map_channel;
+static int map_compare, map_timing, map_disabled;
+static u32 map_sequence, map_background_id, map_seen_epoch, map_seen_base, map_seen_stride, map_seen_height;
+static u32 map_hidden;
+static unsigned long long map_frequency, map_copy_start, map_copy_end;
+static struct MnmCpuWordStore* map_stores;
+static struct MnmCpuWordStore* map_reference;
+
+enum { MAP_HOST_ROWS=8192, MAP_HOST_FIELDS=16 };
+static u32 map_rows[MAP_HOST_ROWS][MAP_HOST_FIELDS];
+static u32 map_row_count,map_dropped;
+
+static unsigned long long map_clock(void){
+ unsigned long long ticks=0;
+ QueryPerformanceCounter(&ticks);
+ return ticks;
+}
+static void map_pair(u32* row,unsigned long long value){
+ row[0]=(u32)value;row[1]=(u32)(value>>32);
+}
+static int minimap_host_open(void){
+ char path[1024],flag[8];
+ const u32 n=GetEnvironmentVariableA("MNM_MINIMAP_HOST_CHANNEL",path,sizeof(path));
+ if(!n)return 1;
+ if(n>=sizeof(path) || !store_words || compare_stores)return 0;
+ const u32 compare=GetEnvironmentVariableA("MNM_MINIMAP_HOST_CHECK",flag,sizeof(flag));
+ if(compare && (compare!=1 || flag[0]!='1'))return 0;
+ const u32 timing=GetEnvironmentVariableA("MNM_MINIMAP_HOST_TIMING",flag,sizeof(flag));
+ if(timing && (timing!=1 || flag[0]!='1' || compare))return 0;
+ HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
+ if(file==(HANDLE)-1)return 0;
+ const u32 bytes=GetFileSize(file,0);
+ HANDLE mapping=bytes==MNM_MAP_WIRE_BYTES?CreateFileMappingA(file,0,4,0,bytes,0):0;
+ CloseHandle(file);
+ if(!mapping)return 0;
+ map_channel=MapViewOfFile(mapping,2,0,0,bytes);
+ CloseHandle(mapping);
+ if(!map_channel || map_channel[0]!=0x4d4d4e4du || map_channel[1]!=0x31305041u ||
+    map_channel[MNM_MAP_VERSION]!=MNM_MAP_WIRE_VERSION || map_channel[MNM_MAP_SIZE]!=bytes ||
+    __atomic_load_n(map_channel+MNM_MAP_READY,__ATOMIC_ACQUIRE)!=1 ||
+    map_channel[MNM_MAP_REQUEST] || map_channel[MNM_MAP_RESPONSE] ||
+    !QueryPerformanceFrequency(&map_frequency) || !map_frequency)return 0;
+ map_compare=compare!=0;
+ map_timing=timing!=0;
+ const u32 capacity=MNM_MAP_MAX_CELLS*sizeof(*map_stores);
+ map_stores=HeapAlloc(GetProcessHeap(),0,capacity);
+ if(map_compare)map_reference=HeapAlloc(GetProcessHeap(),0,capacity);
+ return map_stores && (!map_compare || map_reference);
+}
+static void minimap_host_close(void){
+ if(!map_channel)return;
+ HANDLE file=CreateFileA("minimap-host-profile.bin",0x40000000,0,0,2,0x80,0);
+ if(file!=(HANDLE)-1){
+  u32 header[8]={0x4d4d4e4d,0x31304d48,MAP_HOST_FIELDS,map_row_count,map_dropped,map_compare?1:map_timing?2:0,0,0},done;
+  map_pair(header+6,map_frequency);
+  if(WriteFile(file,header,sizeof(header),&done,0) && done==sizeof(header))
+   WriteFile(file,map_rows,map_row_count*sizeof(map_rows[0]),&done,0);
+  CloseHandle(file);
+ }
+ UnmapViewOfFile(map_channel);map_channel=0;
+ if(map_stores)HeapFree(GetProcessHeap(),0,map_stores);
+ if(map_reference)HeapFree(GetProcessHeap(),0,map_reference);
+}
+static void minimap_host_profile(const struct MnmMinimapTerrain* t,u32 upload,u32 result,u32 raster_ns,
+ unsigned long long prepare,unsigned long long handoff,unsigned long long commit){
+ if(map_row_count==MAP_HOST_ROWS){++map_dropped;return;}
+ u32* row=map_rows[map_row_count++];
+ row[0]=word(0x6c4830);row[1]=t->orientation;row[2]=map_background_id;row[3]=map_hidden;
+ row[4]=t->width*t->height;row[5]=upload;row[6]=result;row[7]=raster_ns;
+ map_pair(row+8,map_copy_end-map_copy_start);
+ map_pair(row+10,prepare);map_pair(row+12,handoff);map_pair(row+14,commit);
+}
+static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixelPlane* history,
+ const struct MnmMinimapTerrain* t){
+ if(!map_copy_end || map_disabled || map_sequence==0xffffffffu)return 0;
+ const u32 error=GetLastError(),count=t->width*t->height;
+ u32* channel=map_channel;
+ const u32 epoch=__atomic_load_n(&mnm_map_background_epoch,__ATOMIC_RELAXED);
+ const u32 base=(u32)history->pixels;
+ const int new_history=!map_background_id || epoch!=map_seen_epoch || base!=map_seen_base ||
+  history->stride!=map_seen_stride || history->height!=map_seen_height;
+ const u32 history_words=history->stride*history->height;
+ u32 upload=0,result=0,raster_ns=0;
+ unsigned long long published=0,received=0,checked=0;
+ const unsigned long long preparing=map_clock();
+ if(new_history){
+  ++map_background_id;
+  map_seen_epoch=epoch;map_seen_base=base;
+  map_seen_stride=history->stride;map_seen_height=history->height;
+ }
+ /* A background is a prepared source plane, built by the original minimap
+  * resource loader on 0x554e00. The output of this splice never seeds it. */
+ static u32 uploaded;
+ if(map_hidden && uploaded!=map_background_id){
+  if(history_words>MNM_MAP_MAX_HISTORY_WORDS || history->height>256 ||
+     !span(base,history_words*2,0))goto done;
+  u16* out=(u16*)((u8*)channel+MNM_MAP_HISTORY);
+  for(u32 i=0;i<history_words;++i)out[i]=history->pixels[i];
+  upload=history_words;
+ }
+ channel[MNM_MAP_GRID_WIDTH]=t->width;channel[MNM_MAP_GRID_HEIGHT]=t->height;
+ channel[MNM_MAP_CENTER_X]=t->center_x;channel[MNM_MAP_CENTER_Y]=t->center_y;
+ channel[MNM_MAP_ORIENTATION]=t->orientation;
+ channel[MNM_MAP_ROOT_X]=(u32)t->root_x;channel[MNM_MAP_ROOT_Y]=(u32)t->root_y;
+ channel[MNM_MAP_DEST_STRIDE]=p->stride;channel[MNM_MAP_DEST_HEIGHT]=p->height;
+ channel[MNM_MAP_FORMAT]=p->format;
+ channel[MNM_MAP_BACKGROUND_ID]=map_background_id;
+ channel[MNM_MAP_BACKGROUND_STRIDE]=history->stride;
+ channel[MNM_MAP_BACKGROUND_HEIGHT]=history->height;
+ channel[MNM_MAP_BACKGROUND_WORDS]=upload;
+ const u32 deadline=GetTickCount();
+ published=map_clock();
+ const u32 sequence=++map_sequence;
+ __atomic_store_n(channel+MNM_MAP_REQUEST,sequence,__ATOMIC_RELEASE);
+ while(__atomic_load_n(channel+MNM_MAP_RESPONSE,__ATOMIC_ACQUIRE)!=sequence){
+  if(GetTickCount()-deadline>=75){map_disabled=1;goto done;}
+  Sleep(1);
+ }
+ received=map_clock();
+ if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK || channel[MNM_MAP_REPLY_COUNT]!=count)goto done;
+ raster_ns=channel[MNM_MAP_RASTER_NS];
+ const u32* reply=channel+MNM_MAP_REPLY/4;
+ for(u32 i=0;i<count;++i){
+  const u32 value=*++reply;
+  if(value>65535)goto done;
+  map_stores[i]=(struct MnmCpuWordStore){reply[-1],(u16)value};
+  ++reply;
+ }
+ if(map_compare){
+  if(!mnm_minimap_terrain_plan(p,history,t,map_reference,count))goto done;
+  for(u32 i=0;i<count;++i)
+   if(map_stores[i].offset!=map_reference[i].offset || map_stores[i].value!=map_reference[i].value){
+    result=2;goto done;
+   }
+ }
+ checked=map_clock();
+ if(store_words(p->pixels,map_stores,count))goto done;
+ if(upload)uploaded=map_background_id;
+ result=1;
+done:
+ minimap_host_profile(t,upload,result,raster_ns,published?published-preparing:0,
+  received?received-published:0,checked?map_clock()-checked:0);
+ SetLastError(error);
+ return result==1;
+}

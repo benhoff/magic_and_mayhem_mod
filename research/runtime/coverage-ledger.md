@@ -35866,3 +35866,20 @@ map lifecycle, original map/entity admission, and a committed-terrain handoff
 from the Wine-backed player remain open. Existing original geometry evidence
 is historical input to the recovered projection. This batch compares native
 campaign continuation and installed resources. [Native validation](native-map-preparation-20261128.json).
+
+## ARM64 minimap terrain pilot
+
+The optional resident minimap adapter sends prepared terrain cells, visibility
+and camera state to the host rasterizer through a V1 request. It refreshes the
+host-owned auxiliary background on a map resource rebuild and commits returned
+terrain words before the original Unlock and overlay passes. The original
+click and fog decisions remain in PE32.
+
+The isolated worker comparisons cover changing fog masks and replacement
+backgrounds. A saved-battle comparison matches 651 live terrain updates
+against the PE32 planner across four rotations and an in-game reload. The
+live mask has 1,301 hidden cells. An interleaved 141-tick-per-arm run measures
+0.33 ms mean ARM64 raster and 2.65 ms round trip. Mean minimap CPU rises from
+3.90 ms to 4.54 ms and mean engine tick wall time rises from 120.98 ms to
+124.11 ms. The ordinary launch selects the PE32 batch writer.
+[Implementation and evidence](arm64-minimap-terrain.md)

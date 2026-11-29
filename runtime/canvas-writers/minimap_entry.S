@@ -54,6 +54,15 @@ map C(mnm_map_camera1_enter),4
 map C(mnm_map_camera2_enter),5
 map C(mnm_map_camera3_enter),6
 
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+/* Count each resource rebuild, even if the next allocation reuses its base. */
+.globl C(mnm_map_background_enter)
+C(mnm_map_background_enter):
+    lock incl C(mnm_map_background_epoch)
+    subl $0x84,%esp
+    jmp *C(mnm_map_background_resume)
+#endif
+
 /* Preserve integer, SSE and x87 state, including nonempty x87 stacks. The
  * supplementary legacy x87 image avoids dependency on a provider's TOP state. */
 .macro scalar name,index,b0,b1,b2,b3
