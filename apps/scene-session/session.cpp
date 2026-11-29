@@ -30,67 +30,6 @@ template <class T, class E> T decoded(std::variant<T, E> result) {
     throw std::runtime_error(e->detail);
   return std::get<T>(std::move(result));
 }
-std::int64_t wrap(std::int64_t n, std::int64_t period) {
-  n %= period;
-  return n < 0 ? n + period : n;
-}
-reconstruction::AnimationOffset project(game::Point p,
-                                        const reconstruction::TerrainCamera &c,
-                                        const assets::MapAsset &map) {
-  const auto sum = narrow(std::int64_t(c.f45) + c.f49),
-             difference = narrow(std::int64_t(c.f45) - c.f49);
-  std::int64_t x = std::int64_t(c.f11) + c.f51 / 2,
-               y = std::int64_t(c.f15) +
-                   16 * (std::int64_t(c.f41) - 2 * c.diagonal) + c.f55 / 2 +
-                   c.f4d;
-  switch (c.view) {
-  case 0:
-    x -= difference;
-    y -= std::uint32_t(sum) >> 1;
-    break;
-  case 1:
-    x -= sum;
-    y += difference / 2;
-    break;
-  case 2:
-    x += difference;
-    y += std::uint32_t(sum) >> 1;
-    break;
-  case 3:
-    x += sum;
-    y -= difference / 2;
-    break;
-  default:
-    throw std::invalid_argument("Scene camera view");
-  }
-  const auto sx = wrap(c.column + ((c.view == 1 || c.view == 2) ? 1 : -1) *
-                                      int(c.diagonal),
-                       map.width) *
-                  32,
-             sy = wrap(c.row + (c.view >= 2 ? 1 : -1) * int(c.diagonal),
-                       map.height) *
-                  32;
-  std::int64_t a = 0, b = 0;
-  switch (c.view) {
-  case 0:
-    a = wrap(std::int64_t(p.y) - sy, map.height * 32);
-    b = wrap(std::int64_t(p.x) - sx, map.width * 32);
-    break;
-  case 1:
-    a = wrap(sx + 32 - p.x, map.width * 32);
-    b = wrap(std::int64_t(p.y) - sy, map.height * 32);
-    break;
-  case 2:
-    a = wrap(sy + 32 - p.y, map.height * 32);
-    b = wrap(sx + 32 - p.x, map.width * 32);
-    break;
-  case 3:
-    a = wrap(std::int64_t(p.x) - sx, map.width * 32);
-    b = wrap(sy + 32 - p.y, map.height * 32);
-    break;
-  }
-  return {narrow(x + b - a), narrow(y + (a + b) / 2 - p.z)};
-}
 const assets::AnimationRecord &record(const assets::VisualResource &resource,
                                       const SceneAnimationSnapshot &pose) {
   const auto &a = *resource.animation;
@@ -672,18 +611,17 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;
   }
+  const reconstruction::TerrainViewProjection projection(map.width, map.height,
+                                                         camera);
   for (const auto &entity : source.entities) {
     if (manifest_.lightPlayer >= 0 &&
         !entity.visible.at(unsigned(manifest_.lightPlayer)))
       continue;
     std::optional<assets::AnimationRecord> body;
-    const auto base = project(
-        {narrow(std::int64_t(entity.fine.x) +
-                (entity.identity.family == game::Family::creature ? 16 : 0)),
-         narrow(std::int64_t(entity.fine.y) +
-                (entity.identity.family == game::Family::creature ? 16 : 0)),
-         entity.fine.z},
-        camera, map);
+    const auto centre = entity.identity.family == game::Family::creature ? 16 : 0;
+    const auto x = narrow(std::int64_t(entity.fine.x) + centre);
+    const auto y = narrow(std::int64_t(entity.fine.y) + centre);
+    const auto [anchorX, anchorY] = projection.project(x, y, entity.fine.z);
     for (const auto &layer : entity.layers) {
       if (layer.livingOnly &&
           !reconstruction::modeOneVisible(entity.health ? 1 : 0, 1))
@@ -715,8 +653,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         offset = reconstruction::spriteOffset(*displayed, entity.width,
                                               camera.view);
       render::SceneDraw draw{resourceId, frame,
-                             narrow(std::int64_t(base.x) + offset.x),
-                             narrow(std::int64_t(base.y) + offset.y)};
+                             narrow(std::int64_t(anchorX) + offset.x),
+                             narrow(std::int64_t(anchorY) + offset.y)};
       draw.viewport = viewport;
       draw.composite = layer.composite;
       const auto shade =
@@ -733,12 +671,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                             manifest_.paletteModes.size() - 1),
                         shade);
       const auto key = reconstruction::spriteDepthKey(
-          {narrow(std::int64_t(entity.fine.x) +
-                  (entity.identity.family == game::Family::creature ? 16 : 0)),
-           narrow(std::int64_t(entity.fine.y) +
-                  (entity.identity.family == game::Family::creature ? 16 : 0)),
-           entity.fine.z, layer.priority},
-          camera.view);
+          {x, y, entity.fine.z, layer.priority}, camera.view);
       add({draw, key, layer.kind, shade, entity.identity, {}}, {});
     }
   }

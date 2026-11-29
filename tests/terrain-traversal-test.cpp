@@ -21,6 +21,22 @@ int main(){
  const unsigned starts[4][2]={{3,3},{5,3},{5,5},{3,5}};
  const unsigned next[4][2]={{4,3},{5,4},{4,5},{3,4}};
  for(unsigned view=0;view<4;++view){rotated.view=view;const auto v=traverseTerrain(8,9,3,rotated,{},flags);require(v.size()==(view?9:18));require(v[0].column==starts[view][0] && v[0].row==starts[view][1]);require(v[1].column==next[view][0] && v[1].row==next[view][1]);}
+ TerrainCamera seam;
+ seam.span=3;seam.diagonal=1;seam.f41=3;seam.cutLevel=2;
+ seam.f11=7;seam.f15=11;seam.f51=255;seam.f55=191;
+ seam.f45=9;seam.f49=4;seam.f4d=3;
+ const std::array<std::int32_t,2> expected[4]={{102,133},{100,165},{166,166},{168,134}};
+ for(unsigned view=0;view<4;++view){
+    seam.view=view;
+    const TerrainViewProjection projection(8,9,seam);
+    require(projection.project(-8,19,23)==expected[view]);
+    require(projection.project(248,307,23)==expected[view]);
+    for(const auto& tile:traverseTerrain(8,9,3,seam,{7,11,262,202},flags)){
+        const auto point=projection.project(tile.column*32+16,tile.row*32+16,
+                                            tile.layer*16);
+        require(point[0]==tile.anchorX && point[1]==tile.anchorY+16);
+    }
+ }
  TerrainCamera carry;carry.view=2;carry.column=carry.row=0;carry.span=3;carry.diagonal=0;carry.f41=0;carry.f15=64;carry.cutLevel=2;
  const auto aliases=traverseTerrain(4,5,3,carry,{},flags);require(aliases.size()==18 && aliases[3].column==4 && aliases[3].row==4 && aliases[3].cell==20 && aliases[9].cell==20);
  unsigned rejected=0;const auto fails=[&](auto run){try{run();}catch(const std::exception&){++rejected;return;}require(false);};

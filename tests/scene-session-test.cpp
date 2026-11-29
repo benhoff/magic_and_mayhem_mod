@@ -139,8 +139,19 @@ int main(int argc, char **argv) try {
   view.position = {10, 10, 0};
   entity.creatureView = view;
   source.entities = {entity};
+  const auto checkBodyAnchor = [&](const scene::SceneFramePlan &frame, int x, int y) {
+    const auto bodyDraw = std::find_if(
+        frame.queue.begin(), frame.queue.end(), [&](const auto &entry) {
+          return entry.actor == entity.identity &&
+                 entry.draw.resource == body.animation.resource;
+        });
+    require(bodyDraw != frame.queue.end() && bodyDraw->draw.anchorX == x &&
+                bodyDraw->draw.anchorY == y,
+            "Committed creature body lost its terrain-aligned anchor");
+  };
   auto plan = session.prepare(source);
   require(!plan.queue.empty(), "Full scene ordered queue");
+  checkBodyAnchor(plan, 128, 112);
   const auto initial = session.animationSnapshot(entity.identity, 0);
   const auto lightTicks = session.lighting().cycle().ticks();
   session.render(plan, {1, 8192, std::chrono::microseconds(1000)});
@@ -154,6 +165,7 @@ int main(int argc, char **argv) try {
     camera.view = v;
     session.setCamera(camera);
     auto rotated = session.recompose();
+    checkBodyAnchor(rotated, 128, 112);
     require(session.lighting().cycle().ticks() == lightTicks &&
                 session.animationSnapshot(entity.identity, 0)
                         .state.forward.elapsed == initial.state.forward.elapsed,
@@ -166,6 +178,20 @@ int main(int argc, char **argv) try {
   }
   auto camera = session.camera();
   camera.view = 0;
+  camera.f45 = 7;
+  camera.f49 = 2;
+  session.setCamera(camera);
+  auto scrolled = session.recompose();
+  checkBodyAnchor(scrolled, 123, 108);
+  require(session.lighting().cycle().ticks() == lightTicks &&
+              session.animationSnapshot(entity.identity, 0)
+                      .state.forward.elapsed == initial.state.forward.elapsed,
+          "Fractional camera redraw advanced the source clock");
+  session.render(scrolled);
+  require(session.read().pixels == reference(session, scrolled, 256, 192).pixels,
+          "Fractional camera scene GPU/CPU mismatch");
+  ++frames;
+  camera.f45 = camera.f49 = 0;
   session.setCamera(camera);
   source.revision++;
   source.tick++;
@@ -469,6 +495,7 @@ int main(int argc, char **argv) try {
                    QJsonObject{
                        {"success", true},
                        {"gpu_frames", int(frames)},
+                       {"projection_anchors_and_scroll", true},
                        {"source_clock_and_rollback", true},
                        {"queued_frame_priority_and_idempotence", true},
                        {"linked_generation_retirement", true},

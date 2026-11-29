@@ -5,6 +5,12 @@ lighting, animation bindings, visibility/depth ordering and a persistent GPU
 canvas. Its source is an immutable semantic snapshot. It never steps a game
 World or a movement controller.
 
+The CPU camera transform lives in `TerrainViewProjection`. Terrain traversal
+uses its origin and first wrapped cell, and scene composition projects entity
+poses in the same view window. The transform takes map dimensions and camera
+values and can run without Qt or OpenGL. ANI attachment offsets and each
+entity family's anchor convention are applied by the session.
+
 Use `worldSceneSnapshot` with typed CombatState/CreatureEncounter health,
 `movementSceneSnapshot` with its authoritative fine-position provider, or
 `nativeSceneSnapshot` with an identified native command profile/asset registry.
@@ -89,3 +95,13 @@ relation changes request an owned light recount. See
 The native test producer accepts `--report research/runtime/<new-id>.json` to
 write a durable SQLite reference directly, retaining bounded build/log output
 under its explicitly selected working directory.
+
+## Live migration acceptance
+
+For each migrated draw type, ARM64 builds and consumes the draw list from a
+committed scene snapshot and cached assets. The live renderer bypasses PE32
+draw-list generation and per-draw packaging for those draws. Required picking
+and draw-history updates have an explicit owner.
+
+The projection controls exercise the native snapshot renderer. See the
+[coverage ledger](../../research/runtime/coverage-ledger.md) for live status.

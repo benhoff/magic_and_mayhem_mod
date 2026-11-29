@@ -5368,7 +5368,8 @@
         "HIGH04.RE.terrain_traversal-20261020",
         "RE.terrain-traversal-closeout-20261020",
         "N23.terrain-native-20261025",
-        "N23.terrain-original-20261025"
+        "N23.terrain-original-20261025",
+        "SCENE.native-projection-controls-20261128"
       ],
       "id": "RE.terrain_traversal",
       "implementation": [
@@ -137691,7 +137692,8 @@
         "CAMERA.scene-frame-sanitized-20261026",
         "CAMERA.scene-frame-installed-20261026",
         "CAMERA-MASTER.native-20261027",
-        "CAMERA-MASTER.sanitized-20261027"
+        "CAMERA-MASTER.sanitized-20261027",
+        "SCENE.native-projection-controls-20261128"
       ],
       "id": "NR.runtime-scene-composition",
       "implementation": [
@@ -137708,7 +137710,7 @@
         "Declared owned native source/session consumer implemented and executed with fresh native64 and Clang ASan/UBSan evidence. Original full-scene equivalence, physical GPU acceptance and live replacement remain separate. Native source formats that omit branch-specific camera/link/special/secondary/object-generation fields require identified typed metadata producers; absence refuses instead of guessing. Historical shared-source comparison fingerprints are retained.",
         "2026-10-27 final RGB555 merge: renderer/blit.cpp and renderer/scenes/scene_renderer.cpp/.hpp differ from inherited camera and whole-session palette executions. Those records retain historical hashes; combined-source camera/palette session re-execution is pending. Unchanged numerical mode, chain and provider leaf controls retain their own scope. See rendering-remaining-results-20261026/merge-parent-source-impact-20261027-01.json; source-impact accounting grants no execution, original comparison, physical presentation or replacement credit."
       ],
-      "scope": "Owned production rendering session joining installed MAP/ANI/TTD/profile/resource acquisition, current generation-identified native source snapshots, animation poses/attachments, typed entity lighting, terrain traversal/admission, heterogeneous visibility/depth order and bounded persistent GPU frame delivery. No second simulation/motion clock, invented gameplay balance or original full-scene equivalence is implied.",
+      "scope": "Owned production rendering session joining installed MAP/ANI/TTD/profile/resource acquisition, current generation-identified native source snapshots, animation poses/attachments, typed entity lighting, terrain traversal/admission, heterogeneous visibility/depth order and bounded persistent GPU frame delivery. No second simulation/motion clock, invented gameplay balance or original full-scene equivalence is implied. Native entity pose projection uses the terrain view origin and cell window in all four camera orientations.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -137727,7 +137729,9 @@
         "apps/scene-session/entity_map.cpp",
         "apps/scene-session/entity_lighting.cpp",
         "apps/scene-session/animation_binding.cpp",
-        "apps/scene-session/palette_binding.cpp"
+        "apps/scene-session/palette_binding.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp"
       ]
     },
     {
@@ -159919,7 +159923,8 @@
         "CAMERA.scene-frame-sanitized-20261026",
         "CAMERA.scene-frame-installed-20261026",
         "CAMERA-MASTER.native-20261027",
-        "CAMERA-MASTER.sanitized-20261027"
+        "CAMERA-MASTER.sanitized-20261027",
+        "SCENE.native-projection-controls-20261128"
       ],
       "id": "NR.scene-frame-camera",
       "implementation": [
@@ -159934,7 +159939,7 @@
         "Current native64 and Clang ASan/UBSan scene integration passes: World source health/cell delivery, bounded owned layers/catalogs, generation-safe linked rotations, once-per-successful-plan scheduling and spectator source-clock delivery, plus eight exact CPU/software OpenGL image comparisons. Original complete-session comparison, physical GPU acceptance and live replacement remain separate; unclassified original entity/type/link metadata still requires identified producers. Spectator field publication retains the recovered source-cycle latency; redraws do not force publication.",
         "2026-10-27 final RGB555 merge: renderer/blit.cpp and renderer/scenes/scene_renderer.cpp/.hpp differ from inherited camera and whole-session palette executions. Those records retain historical hashes; combined-source camera/palette session re-execution is pending. Unchanged numerical mode, chain and provider leaf controls retain their own scope. See rendering-remaining-results-20261026/merge-parent-source-impact-20261027-01.json; source-impact accounting grants no execution, original comparison, physical presentation or replacement credit."
       ],
-      "scope": "Native SceneSession acquires resident special ANI catalogs, retains accepted generation-bound creature/effect view and minimap state, delivers actual rebound resources in frame plans, and completes queued clockwise-first turns once per successful rendered plan. Failed submissions retain requests; frozen recomposition never supplies a simulation, animation or lighting tick. Admitted source ticks supply the current spectator camera and generation/relation changes force owned light recounts. No original-session, physical GPU or live replacement claim.",
+      "scope": "Native SceneSession acquires resident special ANI catalogs, retains accepted generation-bound creature/effect view and minimap state, delivers actual rebound resources in frame plans, and completes queued clockwise-first turns once per successful rendered plan. Failed submissions retain requests; frozen recomposition never supplies a simulation, animation or lighting tick. Admitted source ticks supply the current spectator camera and generation/relation changes force owned light recounts. No original-session, physical GPU or live replacement claim. Native entity pose projection uses the terrain view origin and cell window in all four camera orientations.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -159964,7 +159969,9 @@
         "reconstruction/rendering/view_refresh.cpp",
         "reconstruction/rendering/terrain_lighting_cycle.hpp",
         "reconstruction/rendering/terrain_lighting_cycle.cpp",
-        "tests/resource-fixtures.hpp"
+        "tests/resource-fixtures.hpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp"
       ]
     },
     {
@@ -205829,14 +205836,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-995ef3039d21eda87bad5bdde9e1dd1dc441e9306f75a8f0b1450d4c0a1a12e7.json",
-    "sha256": "995ef3039d21eda87bad5bdde9e1dd1dc441e9306f75a8f0b1450d4c0a1a12e7"
+    "path": "research/runtime/coverage/evidence-dependencies-450bebfc965d0189e85e734d1d2ef31859ec4a7d1e9e3c190fa522213e45a19e.json",
+    "sha256": "450bebfc965d0189e85e734d1d2ef31859ec4a7d1e9e3c190fa522213e45a19e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b.json",
-    "sha256": "c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b"
+    "path": "research/runtime/coverage/source-index-31c1c7151449989288bdbe7309377e1d0544178e85157ad6b418f71dfa8bb41f.json",
+    "sha256": "31c1c7151449989288bdbe7309377e1d0544178e85157ad6b418f71dfa8bb41f"
   },
   "dispatch_tables": [
     {
@@ -489381,6 +489388,36 @@
       "record": "research/runtime/terrain-request-preparation-20261128-controls.json",
       "scope": "Current production source builds the PE32 observer and passes the sanitizer caller-state comparison, colliding frame reuse and eviction, and exact prefix mutation controls.",
       "sha256": "af203bc820f2461c42527c78ab9058e0102c03d2fa3239d9fa5f42b6d73163e4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/terrain_release/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/terrain_sanitized/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/scene/projection_anchors_and_scroll"
+        },
+        {
+          "equals": 9,
+          "pointer": "/scene/gpu_frames"
+        }
+      ],
+      "id": "SCENE.native-projection-controls-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/native-scene-projection-controls-20261128.json",
+      "scope": "Native four-orientation terrain and immutable scene camera projection, wrapped rectangular grid seams, anchor agreement, and fractional camera scrolling with frozen animation and lighting. Native CPU and llvmpipe controls. No fresh original comparison, hardware or live replacement.",
+      "sha256": "304ada8e7fb682db35a36760b2105a307d589507f98d9d6f2e916c7c8e6a0789",
       "sources_pointer": "/sources"
     }
   ],
