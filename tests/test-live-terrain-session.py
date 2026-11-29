@@ -37,7 +37,14 @@ def stage_body_fixture(game):
     assert tuple(map(handoff.sha, paths)) == expected
     events = []
     markers = []
-    placements = ((14, (8, 6, 4)), (11, (7, 8, 4)), (14, (8, 7, 4)))
+    placements = (
+        (14, (8, 6, 4)),
+        (11, (7, 8, 4)),
+        (14, (8, 7, 4)),
+        (1, (6, 7, 4)),
+        (3, (9, 5, 4)),
+        (5, (9, 7, 4)),
+    )
     for suffix, (family, point) in enumerate(placements, start=1):
         name = f'CF50 Body Fixture {suffix}'
         markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))

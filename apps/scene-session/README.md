@@ -143,16 +143,16 @@ inputs when their state changes.
 
 The live adapter uses the same displayed-frame and pose inputs at the original
 body insertion call. The host stages one view-zero fine-position projection
-table and separate frame catalogs for the installed Redcap, Skeleton, and
-Zombie sprites.
-The adapter uses the current
-actor pose and ANI offsets, checks them against the original call arguments and
-compares the live frame bytes by size and normalized checksum. The table
-contains no actor slots or retained per-actor predictions. Eligible stationary
-width-one Redcaps, Skeletons, and Zombies use the compatibility row at the original
-insertion point. The original sorter, visibility pass, picking and draw history
-consume that row. Unsupported poses and kinds use the original appender. A
-missing or changed sprite disables only the affected family.
+table and a separate frame catalog for each installed body in the roster.
+The adapter checks the current actor pose and ANI offsets against the original
+call arguments and compares the live frame bytes by size and normalized
+checksum. The table contains no actor slots or retained per-actor predictions.
+Eligible stationary
+width-one Brownies, Elves, Heroes, Redcaps, Skeletons, and Zombies use the
+compatibility row at the original insertion point. The original sorter,
+visibility pass, picking and draw history consume that row. Unsupported poses
+and kinds use the original appender. A missing or changed sprite disables the
+affected family.
 
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
