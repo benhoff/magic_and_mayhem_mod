@@ -67,6 +67,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/candidate_scoring_hook.h',
                 'runtime/rts-controls/summon_candidate.h',
                 'runtime/rts-controls/task_valuation.h',
+                'runtime/rts-controls/group_task_execution.h',
                 'runtime/rts-controls/friendly_source_commit.h',
                 'runtime/rts-controls/friendly_source_formation.h',
                 'runtime/rts-controls/friendly_source_proposals.h',

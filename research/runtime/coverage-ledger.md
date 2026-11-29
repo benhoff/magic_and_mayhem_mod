@@ -35776,3 +35776,13 @@ The paired original and packaged Wine fixture checks stock numeric results
 across supported masked x87 modes. Campaign behavior and performance remain
 unverified.
 [Implementation and validation](task-valuation-pe32.md)
+
+### PE32 kind 12 and 13 task execution
+
+The installed callbacks at `0x43b290` and `0x43c3c0` can run in PE32.
+They preserve the budget debit, cursor lifetime, risk and retreat decisions,
+eligibility checks, and the original stop, move and follow submission.
+The isolated and packaged Wine fixtures compare packed state and ordered
+calls with supplied power and command endpoints. Campaign movement and
+performance remain unverified.
+[Implementation and validation](group-task-execution-pe32.md)

@@ -26,6 +26,13 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'group-task-execution': (
+        'ai.group-task-execution-pe32-fixture',
+        ('cases', 'kind12_finished', 'kind13_finished', 'expected_forwarded', 'adjusted_moves', 'effect_rebound'),
+        (('MNM_GROUP_TASK_EXECUTION', 'group-task-execution.bin', b'MNMGTE01',
+          ('kind12_calls', 'kind13_calls', 'forwarded', 'kind12_moves', 'kind12_stops',
+           'kind13_target_moves', 'kind13_follow_moves', 'kind13_stops')),),
+    ),
     'task-valuation': (
         'ai.task-valuation-pe32-fixture',
         ('cases', 'controls', 'masked_indefinite', 'exception_status'),
@@ -146,6 +153,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'group-task-execution': (
+        'AI.live-group-task-execution',
+        'Paired original kind 12 and 13 execution with original iterators, owner checks and geometry and supplied powers and commands',
+    ),
     'task-valuation': (
         'AI.live-task-valuation',
         'Paired original task credit valuation with packed catalogs, stock profile accessors and x87 controls',
@@ -385,8 +396,10 @@ def main():
                         help='Compare kind 15 summon candidate enumeration and scoring')
     choice.add_argument('--task-valuation', action='store_true',
                         help='Compare task contribution valuation and its packed profile lookups')
+    choice.add_argument('--group-task-execution', action='store_true',
+                        help='Compare installed kind 12 and 13 execution and order selection')
     args = parser.parse_args()
-    stage = next((name for name in ('task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -430,6 +443,12 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'group-task-execution':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex()
+                for address, size in ((0x43b290, 12), (0x43c3c0, 12), (0x5c5a28, 4), (0x5c5a44, 4),
+                                      (0x52a430, 12), (0x419920, 8), (0x50fd50, 10), (0x50fef0, 10))
+            }
         if stage == 'task-valuation':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()
