@@ -35981,9 +35981,10 @@ including melee regressions and guarded forwarding.
 
 `NP.minimap-native-composition` groups terrain, camera corners, cell markers
 and creature markers in one request on little-endian Linux. The checked
-surface commit uses the original native UI Unlock. Linux ARM64 selects
-composition by default with normal batch stores. The other host selections
-remain explicit. PE32 supplies visibility and handles click-to-world.
+surface commit uses the original native UI Unlock. The public player defaults
+to composition on little-endian Linux with normal batch stores. Launcher
+controls cover the architecture-independent selection. PE32 supplies
+visibility and handles click-to-world.
 
 The ARM64 saved-battle comparison matched 8,562,364 ordered words over 844
 updates at the end of the selected passes. It observed four rotations, two

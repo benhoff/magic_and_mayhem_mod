@@ -13,7 +13,7 @@ import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
 from live_terrain_handoff import MODE as TERRAIN_HANDOFF_MODE, mode as terrain_handoff_mode
-from minimap_host_launch import selection as minimap_selection
+from minimap_host_launch import selection as minimap_selection, supported_host as minimap_supported_host
 from native_only_contract import configure
 from native_prefix_template import clone
 from terrain_light_session import selection as lighting_selection
@@ -101,8 +101,8 @@ def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         'Graphics use our native renderer without original presentation fallback. '
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
-        'Native minimap composition is the default on Linux ARM64 with normal batch stores. '
-        'Set MNM_MINIMAP_HOST=compose to opt in on other supported hosts or off for the PE32 writer. '
+        'Native minimap composition is the default on little-endian Linux with normal batch stores. '
+        'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
         'The native player observes terrain in a host cache; set MNM_LIVE_TERRAIN_HANDOFF=0 to disable it. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
@@ -151,7 +151,7 @@ def main(argv=None, root=ROOT):
             environment.setdefault('MNM_WORLD_FIRST_SEAL_BASELINE', '1')
         environment.setdefault('MNM_TERRAIN_LIGHTING', 'native')
         lighting, _ = lighting_selection(environment)
-        if linux_arm and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
+        if minimap_supported_host() and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
             environment.setdefault('MNM_MINIMAP_HOST', 'compose')
         minimap = minimap_selection(environment)
         environment.setdefault(TERRAIN_HANDOFF_MODE, 'auto')

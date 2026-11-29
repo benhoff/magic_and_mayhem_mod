@@ -26,6 +26,10 @@ def channel_format(mode):
     return b'MNMMAP01', 1, SIZE
 
 
+def supported_host():
+    return sys.platform == 'linux' and sys.byteorder == 'little'
+
+
 def selection(environment):
     value = environment.get('MNM_MINIMAP_HOST', 'off')
     if value not in ('off', 'native', 'compare', 'timing', 'compose', 'compose-timing', 'compose-compare'):
@@ -41,7 +45,7 @@ def stage(root, original, metadata, environment):
     mode = selection(environment)
     if mode == 'off':
         return {}
-    if (sys.platform != 'linux' or sys.byteorder != 'little'
+    if (not supported_host()
             or metadata.get('native_minimap_takeover') is not True
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
             or environment.get('MNM_MINIMAP_BATCH_STORES', '1') != '1'):

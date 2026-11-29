@@ -1,7 +1,7 @@
 # Native minimap composition
 
-`MNM_MINIMAP_HOST=compose ./run-native.sh` selects the bounded pilot on a
-supported little-endian Linux host. The worker builds for the host architecture.
+`./run-native.sh` selects composition on little-endian Linux with normal batch
+stores. The worker builds for the host architecture.
 The [V2 request](../formats/minimap-composition-v2.md) groups terrain, camera
 corners, cell markers and creature markers in their original draw order.
 PE32 supplies the prepared colours, signed visibility decisions, camera state
@@ -17,8 +17,7 @@ The overlay splices
 retain their caller state handling and skip stores for the admitted batch.
 The adapter clears that state before the main-surface Unlock at `0x555ded`.
 Outer diamond borders, unsupported marker layouts and active ping lists use
-the existing path. The Linux ARM64 player selects V2 with normal batch
-stores. On supported x86-64 Linux, select `MNM_MINIMAP_HOST=compose` explicitly.
+the existing path. Set `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
 
 The ARM64 release and ASan/UBSan controls each compare 66 full updates and
 64,284 ordered reply entries against the recovered C terrain and overlay
@@ -101,3 +100,8 @@ advancing ticks. Both arms used the same original process and saved route.
 The saved-battle route used the admitted overlay geometry. Live active pings
 and outer-border cases still need separate coverage. Those updates retain the
 PE32 overlay path. Live x86-64 validation remains open.
+
+Launcher controls exercise the default with simulated ARM64, x86-64, i686 and
+RISC-V host identifiers, explicit overrides, and the Linux and byte-order
+requirements. The live pixel and timing evidence was collected on ARM64.
+[Default selection controls](native-minimap-default-all-linux-launcher-20261129.json)

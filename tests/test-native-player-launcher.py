@@ -25,6 +25,8 @@ class PlayerLaunch(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(patch.dict(os.environ, dict(MNM_MENU_GAME_SOURCE=str(ROOT/'working/player-launch-fixture-game'), **(environment or {})), clear=True))
             stack.enter_context(patch.object(player.platform, 'machine', return_value='x86_64'))
+            stack.enter_context(patch.object(player.sys, 'platform', 'linux'))
+            stack.enter_context(patch.object(player.sys, 'byteorder', 'little'))
             stack.enter_context(patch.object(Path, 'exists', return_value=existing))
             stack.enter_context(patch.object(Path, 'is_file', return_value=True))
             stack.enter_context(patch.object(Path, 'is_symlink', return_value=False))
@@ -53,7 +55,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_PUBLIC_RESIDENT_WORLD'], '1')
             self.assertEqual(environment['MNM_MENU_DIRECTPLAY_DX6'], '1')
             self.assertEqual(environment['MNM_TERRAIN_LIGHTING'], 'native')
-            self.assertNotIn('MNM_MINIMAP_HOST', environment)
+            self.assertEqual(environment['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(environment['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
@@ -106,7 +108,7 @@ class PlayerLaunch(unittest.TestCase):
                     self.assertEqual(player.main([]),0)
                     self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'],value)
 
-    def test_arm_minimap_overrides_and_batch_diagnostics_are_preserved(self):
+    def test_minimap_overrides_and_batch_diagnostics_are_preserved(self):
         cases = [
             ({'MNM_MINIMAP_HOST': mode}, mode)
             for mode in ('off', 'native', 'compare', 'timing', 'compose', 'compose-compare', 'compose-timing')
@@ -114,16 +116,23 @@ class PlayerLaunch(unittest.TestCase):
             ({'MNM_MINIMAP_BATCH_STORES': mode}, None) for mode in ('0', 'compare')
         ]
         for environment, expected in cases:
-            with self.subTest(environment=environment), self.launch(environment=environment) as (_, _, run), \
-                 patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
+            with self.subTest(environment=environment), self.launch(environment=environment) as (_, _, run):
                 self.assertEqual(player.main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env'].get('MNM_MINIMAP_HOST'), expected)
 
-    def test_x86_linux_can_select_minimap_composition(self):
-        with self.launch(environment={'MNM_MINIMAP_HOST': 'compose'}) as (_, _, run), \
-             patch.object(player.platform, 'machine', return_value='x86_64'), patch.object(player.sys, 'platform', 'linux'):
-            self.assertEqual(player.main([]), 0)
-            self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
+    def test_minimap_default_has_no_cpu_architecture_condition(self):
+        for machine in ('aarch64', 'x86_64', 'i686', 'riscv64'):
+            with (self.subTest(machine=machine), self.launch() as (_, _, run),
+                  patch.object(player.platform, 'machine', return_value=machine)):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
+
+    def test_minimap_default_requires_little_endian_linux(self):
+        for system, byteorder in (('darwin', 'little'), ('linux', 'big')):
+            with (self.subTest(system=system, byteorder=byteorder), self.launch() as (_, _, run),
+                  patch.object(player.sys, 'platform', system), patch.object(player.sys, 'byteorder', byteorder)):
+                self.assertEqual(player.main([]), 0)
+                self.assertNotIn('MNM_MINIMAP_HOST', run.call_args.kwargs['env'])
 
     def test_local_player_defaults_reuse_configured_prefix_and_saves(self):
         settings = {'schema': 1, 'prefix': 'working/my player/prefix',

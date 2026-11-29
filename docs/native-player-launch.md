@@ -68,16 +68,15 @@ and rendering runs separately from the Qt input thread. The existing two-snapsho
 limit and ordered validation/return rules remain in force. Game speed and
 simulation timing are unchanged. Other hosts retain synchronous delivery.
 
-With normal batch stores, the Linux ARM64 player selects native minimap
-composition. One update sends terrain, cell and creature markers, and camera
+With normal batch stores, the public player selects native minimap composition
+on little-endian Linux. One update sends terrain, cell and creature markers, and camera
 corners to the host worker. The existing surface Unlock publishes its reply to
 the native UI. The game still supplies visibility and handles click-to-world.
 Unsupported overlay states keep the PE32 overlay writers. If the worker times
 out, PE32 draws the minimap and the session stops sending worker requests.
 
-On other supported little-endian Linux hosts, `MNM_MINIMAP_HOST=compose` selects
-the same architecture-neutral worker. Set `MNM_MINIMAP_HOST=native` for the
-terrain-only worker or `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
+Set `MNM_MINIMAP_HOST=native` for the terrain-only worker or
+`MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
 [Composition channel and scope](../research/formats/minimap-composition-v2.md)
 
 In Linux ARM64 independent mode, extra presentations reuse the completed native
