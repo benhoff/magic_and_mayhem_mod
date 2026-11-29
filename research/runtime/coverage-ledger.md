@@ -35791,3 +35791,52 @@ reduces observed cache misses from 19.0% to 5.4% and untimed walk CPU by
 verified returns and imports. Campaign-wide cadence and normal Quit remain
 outside this result.
 [Scope, measurements and controls](world-queue-attribution.md#terrain-request-and-validation-split-after-direct-append-2026-11-28).
+
+
+
+### Default-on ordinary Move gameplay soak on 186e0c02e (2026-11-28)
+
+The movement-only 24-layer Swamp Redcap reached all 12 picker-confirmed
+goals. Ten used native routes and two reached their goals after deadline
+fallback. Native deliveries resumed after both misses. The saved 25-layer
+Crocodile reached all eight short goals with 7 native copies and
+1 deadline miss. Both long attempts reached `(76,20,6)` and
+returned to the starting cell. The first exhausted its 53-expansion
+slice. The worker expanded 27 more nodes on the next
+World update. Its reply missed the deadline, so the original search supplied
+the arriving route. The second reached the same destination without a new
+native request.
+
+The World counter advanced in all 72 four-second short-route intervals.
+The Redcap averaged 16.39 World updates/s at
+32.22% host CPU pressure. The Crocodile averaged
+16.41 updates/s at 35.71% CPU pressure.
+The Redcap's two deadline misses spent 5.08 and 5.05 ms in capture,
+checksum and worker wait combined. The measured planner work on those
+requests was 0.17 and 1.47 ms. This soak used the native default under
+the observed load. The earlier low-pressure stock/native pair establishes
+its own cadence comparison.
+
+In the mixed battle, a two-Crocodile V4 Attack recorded 3
+native applications. A verified crowd Move followed, and its buffered
+trace recorded both actors at their assigned cells. The V4 header still
+reported the previous batch after the Move. A second Attack input was sent,
+and the controller timed out waiting for a new V4 request. Repeated native
+handoff therefore remains open. The report retains the earlier setup refusals
+and the admitted replay with separate input, arrival and channel evidence.
+
+The separate coarse World diagnostic captured 1724 queue samples.
+The measured queue phase took 24.16 ms mean elapsed and
+7.18 ms mean engine-thread CPU. Traversal and callbacks
+accounted for 6.55 ms elapsed. Queue publication
+to the observed acknowledgement accounted for 15.76 ms
+elapsed and 0.17 ms of engine-thread CPU.
+During the sampled four route legs, World averaged
+18.74 updates/s at 26.63% host CPU
+pressure. The queue timers cover one part of the World update.
+
+The automatic route worker and launcher controls and nine World queue probe
+tests passed. The measurements bind the tested source above. A subsequent
+task-valuation change modified the shared RTS bridge and launcher sources.
+The terrain frame-cache integration then changed the measured scene producer.
+[Source-bound gameplay observations and capture inputs](ordinary-launch-default-soak-summary-20261128.json).
