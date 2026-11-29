@@ -46,6 +46,8 @@ def safe(name):
     return path.parts[0] not in {"original", "working", ".git"}
 
 
+# Cache only lexical normalization. Every view still checks and reads its own bytes.
+@lru_cache(maxsize=32768)
 def canonical_path(name):
     normalized = os.path.normpath(name)
     if not safe(normalized):
