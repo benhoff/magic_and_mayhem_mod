@@ -21,7 +21,8 @@ from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_sel
                                  authorize_general_queue_candidates, authorize_wizard_task_execution,
                                  authorize_regional_threat_support, authorize_candidate_scoring,
                                  authorize_summon_candidate, authorize_task_valuation,
-                                 authorize_group_task_execution, authorize_actor_regional_support)
+                                 authorize_group_task_execution, authorize_actor_regional_support,
+                                 authorize_owner_snapshot)
 
 
 class CampaignAiLaunch(unittest.TestCase):
@@ -670,6 +671,33 @@ class TaskValuationLaunch(unittest.TestCase):
 
             metadata['resident_world'] = False
             authorize_task_valuation(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+            self.assertNotIn(option + '_RESULT', environment)
+
+
+class OwnerSnapshotLaunch(unittest.TestCase):
+    def test_resident_full_controls_and_independent_scheduler(self):
+        option = 'MNM_OWNER_SNAPSHOT'
+        metadata = {'resident_world': True, 'native_render': True}
+        environment = {'MNM_RTS_CONTROLS_ACTIVE': 'selection', option: '1', option + '_OBSERVE': '1'}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            authorize_owner_snapshot(root, metadata, environment)
+            self.assertNotIn(option + '_ACTIVE', environment)
+
+            environment['MNM_RTS_CONTROLS_ACTIVE'] = '1'
+            authorize_owner_snapshot(root, metadata, environment)
+            self.assertEqual(environment[option + '_ACTIVE'], '1')
+            self.assertNotIn('MNM_OWNER_SCHEDULER_ACTIVE', environment)
+            result = root / 'owner-snapshot.bin'
+            self.assertEqual(environment[option + '_RESULT'],
+                             'Z:' + result.as_posix().replace('/', chr(92)))
+            result.touch()
+            with self.assertRaises(ValueError):
+                authorize_owner_snapshot(root, metadata, environment)
+
+            metadata['resident_world'] = False
+            authorize_owner_snapshot(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
 

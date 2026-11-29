@@ -35926,3 +35926,14 @@ minimap CPU and 1.00 ms of minimap wall time, with a 50.00 ms mean engine
 tick in both arms. The timing window used one orientation and a fixed fog mask.
 Arbitrary maps and whole-game live equivalence remain pending.
 [Scope and evidence](arm64-minimap-terrain.md)
+
+### PE32 owner snapshot refresh and swap
+
+`AI.live-owner-snapshot` ports the No-CD `0x428e40` refresh and `0x428f80`
+swap. Refresh copies the packed actor projection for all 125 slots. Swap
+exchanges it and uses the original active iterator and tile occupancy helpers
+before and after the exchange. The isolated i386 and packaged Wine fixtures
+compare complete packed state, ordered occupancy arguments, iterator state
+and LastError with the original entry bodies and supplied tile endpoints.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](owner-snapshot-pe32.md)
