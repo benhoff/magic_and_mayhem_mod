@@ -207794,6 +207794,90 @@
       }
     },
     {
+      "id": "NR.hud-combat-surfaces",
+      "title": "Native combat HUD spell slots and portrait health surfaces",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD resident direct RGB565 gameplay spell-slot layer batches at 0x4d4388 and immediate keyed portrait face and health redraws at 0x4d3a56 and 0x4d3b7d. Pack only selected colour and grayscale frames and source artwork in the V6 wire; a bounded C++ worker composes the covered words. Validate the spell slot inside its existing Lock and the portrait rail under a distinct fresh destination lease. Preserves original slot state, selection/timers, count drawing, health update and subsequent HUD layers. Compare the same original spell/portrait pixels in a bounded No-CD map 2 Quick Battle with supplied loadout. Refused or late requests execute compatibility. Health gain and loss also have independent worker controls.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/hud_combat.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_combat.h",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/spellbox_widget.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "reconstruction/rendering/word_backend_state.c",
+        "reconstruction/rendering/raster_pixels.h",
+        "reconstruction/rendering/raster_pixels.c",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/hud_portrait.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/hud_portrait.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/world_word_state.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-combat-surfaces.live-20261129",
+        "NR.hud-combat-surfaces.roster-default-20261129",
+        "NR.hud-combat-surfaces.lighting-default-20261129"
+      ],
+      "remaining_gaps": [
+        "Pixel admission is limited to direct RGB565 slot artwork and immediate keyed health copies with verified ownership.",
+        "Indexed spell layouts, the count badge, deferred copies, and the separate mana layers keep their compatibility routes.",
+        "Live coverage includes full and non-decreasing refresh requests. A confirmed HP gain and a live loss request need separate coverage. Worker comparisons exercise both update branches.",
+        "The spell and portrait scenario covers one observed map and supplied loadout. Other layouts and timing behavior remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NP.native-terrain-direct-default",
       "title": "Automatic direct terrain for the resident native player",
       "subsystem": "native_rendering",
@@ -208120,14 +208204,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2327693950607b29ecd36f9ee898df886b7f63e0c71eb1fda2afa96e3e891108.json",
-    "sha256": "2327693950607b29ecd36f9ee898df886b7f63e0c71eb1fda2afa96e3e891108"
+    "path": "research/runtime/coverage/evidence-dependencies-8ddf7b8e4bf853d6a8efa7b3e1f6a31e5bf031c9237e0a19121e9c9b8cd24138.json",
+    "sha256": "8ddf7b8e4bf853d6a8efa7b3e1f6a31e5bf031c9237e0a19121e9c9b8cd24138"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bdbd3d424e8429df8c175f68f633ae2a7998504590a2d5231ea33fbf416220a8.json",
-    "sha256": "bdbd3d424e8429df8c175f68f633ae2a7998504590a2d5231ea33fbf416220a8"
+    "path": "research/runtime/coverage/source-index-a13920f6af63b7660b2effffc0b30610b6f0e08be2a5fed7060e91fab731d045.json",
+    "sha256": "a13920f6af63b7660b2effffc0b30610b6f0e08be2a5fed7060e91fab731d045"
   },
   "dispatch_tables": [
     {
@@ -495873,6 +495957,111 @@
       ]
     },
     {
+      "id": "NR.hud-combat-surfaces.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-hud-live-20261129.json",
+      "sha256": "c1fab058404f196e5d35b415d82653a72064bb713a5002a879471e3df14cdcb7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD resident direct RGB565 gameplay spell-slot layer batches at 0x4d4388 and immediate keyed portrait face and health redraws at 0x4d3a56 and 0x4d3b7d. Pack only selected colour and grayscale frames and source artwork in the V6 wire; a bounded C++ worker composes the covered words. Validate the spell slot inside its existing Lock and the portrait rail under a distinct fresh destination lease. Preserves original slot state, selection/timers, count drawing, health update and subsequent HUD layers. Compare the same original spell/portrait pixels in a bounded No-CD map 2 Quick Battle with supplied loadout. Refused or late requests execute compatibility. Health gain and loss also have independent worker controls.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/spell_pixels_match",
+          "equals": true
+        },
+        {
+          "pointer": "/health_pixels_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.hud-combat-surfaces.lighting-default-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-hud-lighting-default-20261129.json",
+      "sha256": "02900dd7b1d1fcff75778c9df6db060c8c2875b5313b603fbc02e8d5a4d7164f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Default combat HUD handoff and normal Quick Battle Quit with the expanded ordinary body roster and native shared World/minimap lighting. The previously compared spell and portrait sources and binaries match exactly.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_and_binary_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.hud-combat-surfaces.roster-default-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-hud-roster-default-20261129.json",
+      "sha256": "88e9e98c18812de85b09d7d01ec027e66a06a1c1725628c778da55b24e949223",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Default combat HUD handoff and normal Quick Battle Quit with the expanded ordinary body roster. The previously compared spell and portrait sources and binaries match exactly.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_and_binary_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WORLD-TERRAIN.direct-default-resident-20261129",
       "kind": "live_observation",
       "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
@@ -528088,6 +528277,28 @@
       "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
       "evidence": [
         "NR.hud-portrait-decorations.live-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-combat-surfaces.quick-battle",
+      "behaviors": [
+        "NR.hud-combat-surfaces"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "Pinned No-CD resident direct RGB565 gameplay spell-slot layer batches at 0x4d4388 and immediate keyed portrait face and health redraws at 0x4d3a56 and 0x4d3b7d. Pack only selected colour and grayscale frames and source artwork in the V6 wire; a bounded C++ worker composes the covered words. Validate the spell slot inside its existing Lock and the portrait rail under a distinct fresh destination lease. Preserves original slot state, selection/timers, count drawing, health update and subsequent HUD layers. Compare the same original spell/portrait pixels in a bounded No-CD map 2 Quick Battle with supplied loadout. Refused or late requests execute compatibility. Health gain and loss also have independent worker controls.",
+      "evidence": [
+        "NR.hud-combat-surfaces.live-20261129",
+        "NR.hud-combat-surfaces.roster-default-20261129",
+        "NR.hud-combat-surfaces.lighting-default-20261129"
       ]
     },
     {

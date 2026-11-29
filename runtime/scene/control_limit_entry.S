@@ -137,7 +137,94 @@ _hud_portrait_compare_entry:
     leave
     jmp *portrait_finish
 
+.globl _hud_spell_slot_entry
+_hud_spell_slot_entry:
+    enter hud_spell_slot
+    testl %eax,%eax
+    jz 1f
+    cmpl $2,%eax
+    je 3f
+    leave
+    jmp *spell_slot_finish
+1:
+    leave
+    cmpl $2,0x3d(%ebp)
+    jne 2f
+    jmp *spell_slot_darkened
+2:
+    jmp *spell_slot_legacy
+3:
+    leave
+    jmp *spell_gray_finish
+
+.globl _hud_spell_slot_compare_entry
+_hud_spell_slot_compare_entry:
+    enter hud_combat_compare
+    leave
+    movl 0x7a(%ebp),%eax
+    cmpl $1,%eax
+    jmp *spell_slot_continue
+
+.globl _hud_spell_gray_compare_entry
+_hud_spell_gray_compare_entry:
+    enter hud_combat_compare
+    leave
+    movl 0x31(%ebp),%ebp
+    movl 0x18(%esp),%ecx
+    jmp *spell_gray_continue
+
+.globl _hud_health_delta_entry
+_hud_health_delta_entry:
+    enter hud_health_delta
+    testl %eax,%eax
+    jz 1f
+    leave
+    jmp *health_delta_finish
+1:
+    leave
+    movl $80,%edx
+    jmp *health_delta_legacy
+
+.globl _hud_health_full_entry
+_hud_health_full_entry:
+    enter hud_health_full
+    testl %eax,%eax
+    jz 1f
+    leave
+    jmp *health_full_finish
+1:
+    leave
+    movl $161,0x10(%esp)
+    jmp *health_full_legacy
+
+.globl _hud_health_delta_compare_entry
+_hud_health_delta_compare_entry:
+    enter hud_combat_compare
+    leave
+    movl %edi,0xc7(%esi)
+    jmp *health_delta_continue
+
+.globl _hud_health_full_compare_entry
+_hud_health_full_compare_entry:
+    enter hud_combat_compare
+    leave
+    movl %edi,%ecx
+    movl $0,0xdb(%edi)
+    jmp *health_full_continue
+
 .section .rdata,"dr"
+spell_slot_legacy: .long 0x4d43fe
+spell_slot_darkened: .long 0x4d438e
+spell_slot_finish: .long 0x4d45ea
+spell_slot_continue: .long 0x4d45f0
+spell_gray_finish: .long 0x4d43e2
+spell_gray_continue: .long 0x4d43e9
+health_delta_legacy: .long 0x4d3a5b
+health_delta_finish: .long 0x4d3af1
+health_delta_continue: .long 0x4d3af7
+health_full_legacy: .long 0x4d3b85
+health_full_finish: .long 0x4d3c20
+health_full_continue: .long 0x4d3c2c
 bitmap_address: .long 0x58d1a0
 locked_address: .long 0x4de709
 layout_address: .long 0x4a5ce0

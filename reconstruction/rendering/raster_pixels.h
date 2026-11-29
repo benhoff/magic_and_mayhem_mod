@@ -11,6 +11,12 @@ struct MnmRasterPixels {
     int32_t offsets[16];
     uint32_t period;
 };
+static inline uint16_t mnm_raster_gray_word(uint16_t colour, uint32_t format) {
+    const unsigned red_shift = format ? 10 : 11, green_shift = format ? 5 : 6;
+    const unsigned grey = (((colour >> red_shift) & 31) +
+                           ((colour >> green_shift) & 31) + (colour & 31)) / 3;
+    return (uint16_t)(grey + (grey << red_shift) + (grey << green_shift));
+}
 /* Modes:0copy,1half,2destination75,3displacement,4source75,
  * 5projected shadow,6grayscale,7black silhouette. Atomic admission. */
 int mnm_raster_pixels(const struct MnmPixelPlane *, const struct MnmRasterPixels *);

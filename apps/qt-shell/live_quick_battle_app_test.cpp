@@ -5,6 +5,7 @@
 #include "host_timing_trace.hpp"
 #include "acceptance_input_ack.hpp"
 #include "acceptance_gameplay_test.hpp"
+#include "spellbox_widget.hpp"
 #include <QApplication>
 #include <QMainWindow>
 #include <QPushButton>
@@ -68,7 +69,7 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         QKeyEvent event(type,value,Qt::NoModifier,scan,0,0);event.ignore();QApplication::sendEvent(viewport,&event);return event.isAccepted();
     };
     auto presentation=session.stateChanged;
-    session.stateChanged=[e,presentation,&window,path](const MenuBridge::State& state){
+    session.stateChanged=[e,presentation,&window,path,fail](const MenuBridge::State& state){
         if(presentation)presentation(state);
         if(!state.ready)return;
         const unsigned screens[]={3,22,14,25,14,7,26,26,22,3};
@@ -78,10 +79,30 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         QJsonObject row{{"screen",int(state.screen)},{"ack",int(state.ack)},{"thread",int(state.thread)},{"map",int(state.battle.map)}};
         if(state.screen==26){e->escape=true;QJsonArray players;for(const auto& p:state.results.players)players.append(QJsonObject{{"active",p.active},{"name",p.name},{"kills",p.kills},{"deaths",p.deaths},{"handicap",p.handicap},{"score",p.score}});row["results"]=players;}
         e->states.append(row);const unsigned stage=e->stage++;
-        QTimer::singleShot(0,&window,[e,&window,path,stage]{
+        QTimer::singleShot(0,&window,[e,&window,path,stage,fail]{
 
             const char* buttons[]={"mainMenuAction2","quickBattleAction2","singlePlayerMap","mapSelectionOk","singlePlayerStart","spellboxOK","quickResultAction1","quickResultAction2","quickBattleAction3","mainMenuAction4"};
             if(stage==3){auto* list=window.findChild<QListWidget*>("mapSelectionList");if(!e->valid||!list||list->count()<=e->mapRow){e->valid=false;return;}const auto* selected=list->item(e->mapRow);e->mapId=selected->data(Qt::UserRole).toString();e->mapName=selected->text();list->setCurrentRow(e->mapRow);}
+            if(stage==5 && qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_COMBAT_HUD")==1){
+                auto* box=window.findChild<SpellboxWidget*>("liveSpellSelection");
+                if(!box){fail("Combat HUD loadout unavailable");return;}
+                const auto inventory=box->inventory();
+                for(const auto& slot:inventory.talismans){
+                    if(!box->removeItem(slot.id)){fail("Combat HUD loadout removal failed");return;}
+                }
+                QStringList spells;
+                for(const auto& slot:inventory.talismans){
+                    for(const auto& item:inventory.items){
+                        const auto& spell=item.spells[int(slot.alignment)].id;
+                        if(spell.isEmpty() || spells.contains(spell) || !box->assignItem(item.id,slot.id))continue;
+                        spells.append(spell);
+                        break;
+                    }
+                    if(spells.size()==2)break;
+                }
+                if(spells.isEmpty()){fail("Combat HUD requires an offered spell");return;}
+                std::fprintf(stderr,"Combat HUD equipped spell IDs %s\n",qPrintable(spells.join(',')));
+            }
             auto* button=window.findChild<QPushButton*>(buttons[stage]);if(!button||!button->isEnabled()){e->valid=false;return;}button->click();
             if(stage==6||stage==7){button->click();button->click();} // Rapid duplicate actions.
             QTimer::singleShot(100,&window,[&window,path,stage]{window.grab().save(QFileInfo(path).dir().filePath(QString("qt-journey-%1.png").arg(stage)));});

@@ -263,10 +263,36 @@ The game owns portrait selection, health updates and the surrounding artwork
 and copy. The guard admits the pinned resident RGB565 direct-colour path.
 [Live marker comparison, default and timeout](hud-portrait-decorations-live-20261129.json)
 
-## Spell panel and minimap
+## Combat HUD spell slots and portrait health
 
-The spell panel path at `0x4d69e0` drives the original timers and image callbacks
-before its copy. Moving the paint calls requires mapping their order and inputs
-within that sequence. The minimap
-already has its own host compositor, with compatibility on refused updates.
+The spell panel at `0x4d69e0` updates its timers before calling the spell slot
+renderer at `0x4d4310`. The slot binds its original Lock and clip before the
+handoff at `0x4d4388`. For a direct RGB565 slot, the adapter supplies the
+selected base frame, the animation frame when present, and the overlay in
+paint order. Disabled slots use the recovered direct-word grayscale rule.
+Vertically clipped draws still convert to grayscale. Horizontally clipped
+draws copy the original colour words. The host worker clips and composes
+these layers, and the drawing facade applies the covered words during the
+original Lock. An admitted batch
+skips the PE32 raster calls and rejoins the slot's badge and Unlock sequence.
+The count badge has its own drawing path.
+
+The portrait's immediate keyed copies at `0x4d3a56` and `0x4d3b7d` split
+the face artwork at the game's computed health threshold. The face bitmap
+loaded by `0x4d30e0` holds side-by-side full and drained artwork. The worker
+composes both strips for a complete refresh or applies the affected strip
+for a health update. The facade verifies the offscreen destination and
+acquires a fresh write lease for the covered words. The original health
+update, selection markers, mana artwork and final copy follow in order.
+Deferred copies use the compatibility queue.
+
+The two surfaces share the V6 worker and have independent routing controls.
+`MNM_HUD_SPELL_HOST=0` or `MNM_HUD_HEALTH_HOST=0` selects compatibility
+drawing for the respective surface. Each also accepts `compare` to check
+the covered host words against the live compatibility result.
+[Combat HUD default, comparison and timeout](combat-hud-live-20261129.json)
+
+## Minimap
+
+The minimap has its own host compositor, with compatibility on refused updates.
 [Minimap composition](native-minimap-composition.md)

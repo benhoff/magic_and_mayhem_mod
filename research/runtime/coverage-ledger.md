@@ -36808,3 +36808,35 @@ A fresh bounded run with the combined six-family Auto roster verified 65
 resident World returns and 65 same-publication World/minimap ticks. The probe
 stopped after recording the handoff.
 [Combined live proof](world-minimap-light-combined-resident-20261129.json).
+
+### Combat HUD spell slots and portrait health (2026-11-29)
+
+`NR.hud-combat-surfaces` uses the shared V6 HUD worker for ordered direct
+spell layers and keyed portrait face artwork at the current health. The
+spell slot uses the original Lock. The portrait rail takes a fresh lease on
+verified offscreen storage. A No-CD map 2 Quick Battle with original offered spells compared
+61,465 spell pixels over 40 redraws, including eight grayscale redraws,
+and all sixteen spell raster workspace words per redraw. Four portrait
+rail comparisons matched 19,996 pixels and included a non-decreasing
+update request. The worker controls also cover a loss request. On the combined
+default run, 20 admitted spell redraws skipped 40 PE32 raster calls and six
+portrait redraws bypassed six keyed copies. The forced timeout returned one
+portrait request to compatibility. Both journeys reached normal Quit. The game
+continues to supply spell selection, timers and health. Count badges,
+the separate mana layers, and deferred copies use their existing
+paths.
+[Live comparison, default and timeout](combat-hud-live-20261129.json)
+
+With the six-family body roster integrated, a fresh default Quick Battle
+admitted 50 spell redraws that bypassed 123 PE32 raster calls and four
+portrait redraws that bypassed four keyed copies. The HUD source inputs
+and binaries match the pixel comparison and timeout runs. The combined
+journey reached normal Quit.
+[Combined default with the six-family body roster](combat-hud-roster-default-20261129.json)
+
+After the shared World and minimap lighting integration, a fresh default
+Quick Battle admitted 52 spell redraws that bypassed 129 PE32 raster
+calls and four portrait redraws that bypassed four keyed copies. The
+HUD source inputs and binaries matched the earlier comparisons and the
+game reached normal Quit.
+[Current combined default](combat-hud-lighting-default-20261129.json)

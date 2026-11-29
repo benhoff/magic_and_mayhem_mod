@@ -55,8 +55,7 @@ static int visit(const struct MnmPixelPlane *p,const struct MnmRasterPixels *r,i
      else if(r->mode==4){const uint32_t half=(colour>>1)&mask;colour=half+((half>>1)&mask)+((dest>>2)&(mask>>1)&mask);}
      else if(r->mode==3)colour=p->pixels[at+(uint32_t)offset];
      else if(r->mode==5)colour=(dest>>1)&mask;
-     else if(r->mode==6){const uint32_t red=(colour>>(p->format?10:11))&31,green=(colour>>(p->format?5:6))&31;
-      const uint32_t grey=(red+green+(colour&31))/3;colour=grey+(grey<<(p->format?10:11))+(grey<<(p->format?5:6));}
+     else if(r->mode==6)colour=mnm_raster_gray_word((uint16_t)colour,p->format);
      mnm_pixel_store16(store,p->pixels+at,(uint16_t)colour);
     }
     pixel+=n*step;

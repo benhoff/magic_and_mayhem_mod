@@ -348,4 +348,9 @@ portrait. The game chooses when to refresh them. The drawing facade reopens
 the same surface after the original Unlock and applies only covered pixels.
 Set `MNM_HUD_PORTRAIT_HOST=0` to use the PE32 marker pass or set it to
 `compare` to compare the host pixels with the compatibility pass.
-`MNM_CONTROL_LIMIT_HOST=0` disables the shared worker for all three surfaces.
+
+The worker also composes supported RGB565 spell-slot artwork and the portrait
+face at the current health. The slot uses its original Lock and the face uses a
+fresh checked lease. Set `MNM_HUD_SPELL_HOST=0` or
+`MNM_HUD_HEALTH_HOST=0` for compatibility drawing on either surface.
+`MNM_CONTROL_LIMIT_HOST=0` disables the shared worker for all HUD paths.
