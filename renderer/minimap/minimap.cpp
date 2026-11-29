@@ -23,6 +23,14 @@ std::size_t at(const MinimapPlane &p, std::int64_t x, std::int64_t y) {
     throw std::invalid_argument("Minimap terrain outside owned plane");
   return std::size_t(y) * p.stride + std::size_t(x);
 }
+std::size_t historyAt(const MinimapPlane &p, int x, int y) {
+  if (p.width != p.stride) return at(p, x, y);
+  // A full physical history plane uses the original linear read address.
+  const auto offset = std::int64_t(y) * p.stride + x;
+  if (offset < 0 || std::uint64_t(offset) >= p.words.size())
+    throw std::invalid_argument("Minimap terrain history outside owned plane");
+  return static_cast<std::size_t>(offset);
+}
 }
 void drawMinimapTerrain(MinimapPlane &destination, const MinimapTerrain &t,
                         const MinimapPlane *previous) {
@@ -55,7 +63,7 @@ void drawMinimapTerrain(MinimapPlane &destination, const MinimapTerrain &t,
         if (t.hidden[cell] > 1) throw std::invalid_argument("Invalid minimap visibility");
         if (t.hidden[cell]) {
           if (!previous) throw std::invalid_argument("Minimap hidden cell lacks owned history");
-          colour = previous->words[at(*previous, t.width - 1 + x, y)];
+          colour = previous->words[historyAt(*previous, t.width - 1 + x, y)];
         }
       }
       writes.push_back({index, colour});

@@ -77,7 +77,8 @@ and native minimap composition run together, they can reference one
 paired-layer field for the current map generation and World tick. The game
 advances the ping phase and handles click-to-world. After a checked commit,
 the redraw skips the PE32 cell, creature, and ping drawing loops. The
-original marker reset, creature grid refresh, and Unlock still run.
+original marker reset, creature grid refresh, and Unlock still run. Interior
+ping rings use one address check per affected row before C++ draws the points.
 Unverified layouts and refused requests retain the PE32 overlay writers.
 A timeout stops worker submissions for the rest of the session.
 

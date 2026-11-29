@@ -90,12 +90,14 @@ def main():
         else:
             proof = run('i386-executed', [binary])
         if proof.splitlines() != [
-                b'63 original/native terrain cases matched pixels and caller state. One refusal forwarded.',
-                b'32 committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.',
-                b'7168 original/native ping cases matched full surface words.']:
+                b'67 original/native terrain cases matched pixels and caller state. One refusal forwarded.',
+                b'34 committed batches, 33 scalar fallbacks and private-surface dirty/refusal controls.',
+                b'7168 original/native ping cases matched full surface words.',
+                b'3033 interior cases matched the ordered write count across all 16 phases.']:
             raise ValueError('Missing actual original terrain comparisons')
-        report.update(success=True, terrain_cases=63, forwarded_cases=1,
-                      batch_commits=32, scalar_fallbacks=31, protected_store_controls=True, ping_cases=7168)
+        report.update(success=True, terrain_cases=67, rectangular_cases=4, forwarded_cases=1,
+                      batch_commits=34, scalar_fallbacks=33, protected_store_controls=True,
+                      ping_cases=7168, interior_ping_counts=3033)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         report['error'] = str(error)
     finally:

@@ -67,9 +67,9 @@ def compare_composition(channel, model, light=None):
                                                  c.c_uint16, c.c_uint32, c.POINTER(c.c_uint32), callback_type]
     model.mnm_minimap_creature_with_store.argtypes = [c.POINTER(Plane), c.c_int32, c.c_int32, c.c_uint16, callback_type]
 
-    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, fog=True, concealed=-127, bad=None, bad_fog=False, bad_ref=None):
+    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, fog=True, concealed=-127, bad=None, bad_fog=False, bad_ref=None, rectangular=False):
         nonlocal serial, words, refusals, shared_matches
-        width, height = grid_width, grid_height
+        width, height = (grid_height, grid_width) if rectangular else (grid_width, grid_height)
         w, h, cx, cy, rw, rh = width, height, width - 2, 3, width, height
         root_x, root_y = 75, 25
         ox = 75 if not outline_view else stride - (rw if outline_view == 3 else rh) - 8
@@ -204,6 +204,8 @@ def compare_composition(channel, model, light=None):
     request(0, 0, 0, 3, True, 5)
     for concealed in (-128, -1, 0, 127, 129, -129):
         request(0, 0, 0, 3, False, 5, concealed=concealed)
+    for fmt in range(2):
+        request(0, 0, fmt, 3, False, 5, border=1, pings=True, rectangular=True)
     request(0, 0, 0, 4, False, 5, bad_fog=True)
     for bad in ((0, 4), (5, 256), (6, 0), (16, 65536), (27, 9),
                 (COMPOSITION_CREATURES + 2, 2), (COMPOSITION_CREATURES + 2, 512), (COMPOSITION_BORDER, 2),

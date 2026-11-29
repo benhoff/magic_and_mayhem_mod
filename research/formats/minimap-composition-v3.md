@@ -10,9 +10,11 @@ Four words after the creature range carry the outer-border flag, ping count,
 animation phase and diamond clip half-height. Up to 64 ordered ping records
 carry signed projected column and row relative to the validated original row
 origin. The PE32 adapter resolves wrapping and rotation from the original
-camera and validates the backing row for each addressed point. The worker
-draws the RGB565 or RGB555 ping footprint and applies the original diamond
-clipping. With an empty ping list, phase and half-height are zero.
+camera. For an interior ring it validates the bounded range of backing rows
+and the phase's exact write count. At the diamond edge it checks the rows
+addressed by the clipped points. The worker draws the RGB565 or RGB555 ping
+footprint and applies the original diamond clipping. With an empty ping list,
+phase and half-height are zero.
 
 One reply covers terrain, outer border, camera corners, cell markers,
 creature markers and pings in that order. Repeated offsets carry the final

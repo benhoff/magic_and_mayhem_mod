@@ -54,16 +54,31 @@ struct MapRows{
  u32 rows,origin_x,origin_y,writes;
 };
 
-static int map_check_row(void* context,i32 x,i32 row){
- struct MapRows* binding=context;
+static int map_bind_row(const struct MapRows* binding,i32 row){
  const struct MnmPixelPlane* p=binding->plane;
- const i32 px=(i32)binding->origin_x+x,py=(i32)binding->origin_y+row;
- if(px<0 || (u32)px>=p->width || py<0 || (u32)py>=p->height)return 0;
+ const i32 py=(i32)binding->origin_y+row;
+ if(py<0 || (u32)py>=p->height)return 0;
  const long long at=(long long)binding->rows+row*4;
  const long long expected=(long long)(u32)p->pixels+((long long)py*p->stride+binding->origin_x)*2;
- if(at<=0 || at>0xffffffffll || expected<=0 || expected>0xffffffffll ||
-    !span((u32)at,4,0) || word((u32)at)!=(u32)expected)return 0;
+ return at>0 && at<=0xffffffffll && expected>0 && expected<=0xffffffffll &&
+        span((u32)at,4,0) && word((u32)at)==(u32)expected;
+}
+
+static int map_check_row(void* context,i32 x,i32 row){
+ struct MapRows* binding=context;
+ const i32 px=(i32)binding->origin_x+x;
+ if(px<0 || (u32)px>=binding->plane->width || !map_bind_row(binding,row))return 0;
  ++binding->writes;
+ return 1;
+}
+
+static int map_bind_interior_ping(struct MapRows* binding,i32 x,i32 y,i32 phase,i32 radius){
+ const u32 count=mnm_minimap_ping_interior_count(x,y,phase,radius);
+ const i32 px=(i32)binding->origin_x+x, half=phase/2;
+ if(!count || px-phase<0 || (u32)(px+phase)>=binding->plane->width)return 0;
+ for(i32 row=y-half;row<=y+half;++row)
+  if(!map_bind_row(binding,row))return 0;
+ binding->writes+=count;
  return 1;
 }
 
@@ -157,7 +172,8 @@ static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
    if(x<-4096 || x>4096 || y<-4096 || y>4096)return -9;
    i32 column,row;
    map_project(t,packet,x,y,&column,&row);
-   if(!mnm_minimap_ping(column,row,(i32)phase,radius,map_check_row,&rows))return -9;
+   if(!map_bind_interior_ping(&rows,column,row,(i32)phase,radius) &&
+      !mnm_minimap_ping(column,row,(i32)phase,radius,map_check_row,&rows))return -9;
    u32* target=packet+MNM_MAP_COMPOSITION_PINGS+i*2;
    target[0]=(u32)column;target[1]=(u32)row;
   }

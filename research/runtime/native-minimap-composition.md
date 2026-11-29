@@ -59,6 +59,26 @@ The shared-light fallback unpacks the checked original light planes into
 a private buffer and uses the same local terrain writer as an inline
 request. This also keeps the worker's outstanding request immutable.
 
+### Active pings and rectangular border
+
+For an interior ping ring, the adapter checks the bounded row range and
+exact write count for the phase. The C++ worker walks and draws the ring.
+Rings that touch the diamond edge use the existing point-by-point
+preflight for clipping and row binding. The worker draws them in the same
+ordered batch after the cell and creature markers.
+
+The original fog loop reads a linear word offset into its fully owned
+background. A rectangular grid can put that offset in an adjacent
+physical row. The native worker and local fallback check the full
+allocation before reading that word. Destination stores still use their
+checked coordinates and original surface ownership.
+
+A private 80×100 map with two test-inserted pings matched 8,408 ordered
+writes in the first complete border redraw. The default path committed
+the same layout. The World renderer stopped both rectangular journeys
+after that redraw. On the stock map, Quick Battle returned from both
+World visits and reached normal Quit. [Live comparisons and inputs](minimap-live-layers-20261129.json).
+
 ## V3 border, ping and marker coverage
 
 The [V3 channel](../formats/minimap-composition-v3.md) extends the default
@@ -98,8 +118,8 @@ original clear and checks creature row addresses against the owned stride.
 The overlay splices
 retain their caller state handling and skip stores for the admitted batch.
 The adapter clears that state before the main-surface Unlock at `0x555ded`.
-Outer diamond borders, unsupported marker layouts and active ping lists use
-the existing path. Set `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
+The V2 handoff forwarded outer borders, unsupported marker layouts and
+active ping lists. Set `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
 
 The ARM64 release and ASan/UBSan controls each compare 66 full updates and
 64,284 ordered reply entries against the recovered C terrain and overlay

@@ -233,12 +233,15 @@ static void wire_provider_checks(void){
     reset_surface();
 }
 
+struct PingPaint {u16 colour;u32 writes;};
+
 static int paint_ping(void* context,i32 x,i32 y){
-    const u16 colour=*(const u16*)context;
+    struct PingPaint* paint=context;
     x+=70;
     y+=2;
     assert(x>=0 && x<WIDTH && y>=0 && y<HEIGHT);
-    original_pixels[y*STRIDE+x]=colour;
+    original_pixels[y*STRIDE+x]=paint->colour;
+    ++paint->writes;
     return 1;
 }
 
@@ -255,7 +258,7 @@ static void ping_checks(void){
     field(0x107,48);
     field(0x61a1,32);
     field(0x61a5,24);
-    u32 cases=0;
+    u32 cases=0,interior=0,interior_phases=0;
     for(i32 radius=24;radius<=32;radius+=8){
         field(0x1d,(u32)radius*2);
         for(u32 view=0;view<4;++view){
@@ -270,7 +273,14 @@ static void ping_checks(void){
                     memset(destination,0x52,sizeof(destination));
                     memset(original_pixels,0x52,sizeof(original_pixels));
                     draw(object,x,y,phase,colour);
-                    assert(mnm_minimap_ping(u-v,(u+v)/2,phase,radius,paint_ping,(void*)&colour));
+                    struct PingPaint paint={colour,0};
+                    assert(mnm_minimap_ping(u-v,(u+v)/2,phase,radius,paint_ping,&paint));
+                    const u32 count=mnm_minimap_ping_interior_count(u-v,(u+v)/2,phase,radius);
+                    if(count){
+                        assert(count==paint.writes);
+                        ++interior;
+                        interior_phases|=1u<<phase;
+                    }
                     if(memcmp(original_pixels,destination,sizeof(destination))){
                         printf("Ping mismatch in case %u\n",cases);
                         assert(0);
@@ -280,7 +290,9 @@ static void ping_checks(void){
             }
         }
     }
+    assert(interior_phases==0xffff);
     printf("%u original/native ping cases matched full surface words.\n",cases);
+    printf("%u interior cases matched the ordered write count across all 16 phases.\n",interior);
 }
 
 int main(void){
@@ -296,9 +308,12 @@ int main(void){
     __asm__ volatile("fninit; fxsave %0":"=m"(pixel_seed_fx));
     u32 table[33]={0};table[32]=(u32)mnm_pixel_test_unlock;u32 iface=(u32)table;
     unsigned matches=0,covered[2]={0};
-    for(u32 test=0;test<64;++test){
-        const u32 fog=test/8%4, alternate=test/32;
-        format=test/4%2;
+    for(u32 test=0;test<68;++test){
+        const int rectangular=test>=64;
+        const u32 width=rectangular?24:32,height=rectangular?32:24;
+        const u32 view=rectangular?test%2:test%4;
+        const u32 fog=rectangular?2:test/8%4, alternate=rectangular?0:test/32;
+        format=rectangular?test/2%2:test/4%2;
         global(0x5e1404,!!fog);global(0x5e18f0,UINT32_MAX);global(0x6e1f88,(u32)format);
         for(u32 i=0;i<CELLS;++i){
             const u32 offset=alternate?i+(i&1)*4096:i;
@@ -306,9 +321,9 @@ int main(void){
             cells[i][2]=(u32)&visibility[offset];cells[i][3]=(u16)(3137*i+211*test);
         }
         memset(object,0,sizeof(object));
-        field(0x29,(u32)cells);field(0xc5,test%4);field(0xdf,(u32)destination);field(0xff,0x13572468);
+        field(0x29,(u32)cells);field(0xc5,view);field(0xdf,(u32)destination);field(0xff,0x13572468);
         field(0xe7,(u32)(destination+26*STRIDE+58));field(0xeb,STRIDE);
-        field(0x6199,32);field(0x619d,24);field(0x61a1,test%32);field(0x61a5,test%24);
+        field(0x6199,width);field(0x619d,height);field(0x61a1,test%width);field(0x61a5,test%height);
         field(0x61ad,(u32)&iface);field(0x61c1,STRIDE*2);field(0x61cd,(u32)history);
         u8 seed_object[sizeof(object)];memcpy(seed_object,object,sizeof(object));
         pixel_function=0x553a40;pixel_object=(u32)object;pixel_seed_flags=0x202|(test%2?0xcd5:0);
@@ -316,7 +331,7 @@ int main(void){
         memcpy(original_pixels,destination,sizeof(destination));memcpy(original_object,object,sizeof(object));
         struct Caller expected,actual;capture(&expected);
         const u32 count=mnm_map_native[0], forwards=refusals, old_batches=batch_calls, old_commits=batch_commits;
-        decline_batch=((test>>3) ^ (test>>5) ^ 1)&1;
+        decline_batch=rectangular?((test>>1)^test)&1:((test>>3) ^ (test>>5) ^ 1)&1;
         /* The final iteration offers unreadable fog metadata. The backing is
          * still readable for the retained original fallback in this fixture. */
         reserved_visibility=(test==63);
@@ -330,13 +345,13 @@ int main(void){
             assert(refusals==forwards&&mnm_map_native[0]==count+1);
             assert(batch_calls==old_batches+1&&batch_commits==old_commits+!decline_batch);
             assert(fog_queries==(fog?(alternate?CELLS:1):0));
-            covered[decline_batch]|=1u<<(format*4+test%4);
+            covered[decline_batch]|=1u<<(format*4+view);
             ++matches;
         }
     }
-    assert(batch_calls==63&&batch_commits==32&&covered[0]==255&&covered[1]==255);
+    assert(batch_calls==67&&batch_commits==34&&covered[0]==255&&covered[1]==255);
     printf("%u original/native terrain cases matched pixels and caller state. One refusal forwarded.\n",matches);
-    printf("%u committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.\n",batch_commits);
+    printf("%u committed batches, 33 scalar fallbacks and private-surface dirty/refusal controls.\n",batch_commits);
     ping_checks();
     return 0;
 }

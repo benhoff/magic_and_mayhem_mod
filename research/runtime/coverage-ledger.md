@@ -37061,3 +37061,33 @@ rendered windows are a single timed observation of each setting.
 
 [Rebaseline result](native-terrain-rebaseline-20261129.json).
 [Probe traces and reproduction inputs](native-terrain-rebaseline-inputs-20261129.bin).
+
+### Minimap active pings and rectangular fog (2026-11-29)
+
+`NR.minimap-composition-tail-handoff` keeps terrain, border, camera corners,
+cell and creature markers, and pings in one ordered C++ batch. The adapter
+binds the rows of an interior ring and checks its phase's exact write
+count. The worker walks those points. Rings that touch the diamond edge
+keep the exact point-by-point preflight. The game still advances the
+phase, clears its markers and unlocks the surface.
+
+A private No-CD fixture inserted two pings through original `0x556820`.
+The final map 2 comparison matched 2,363,012 ordered writes across 233
+redraws. The default route committed all 227 redraws. Both runs included
+square and ring cell markers, visible creature markers, and active phases
+1 through 15, and reached normal Quit. The stock production build
+committed all 198 redraws and also reached normal Quit.
+
+The initial 80×100 rectangular fixture refused a fog background read.
+The fixed worker and local fallback now check the original linear word
+address against the full owned physical allocation. The first
+rectangular redraw matched 8,408 ordered writes with the border and both
+pings active, and the default path committed its first redraw. The World
+renderer stopped both rectangular journeys after that redraw. Naturally
+occurring pings and a complete rectangular journey remain open.
+
+The pinned original-code fixture matched 67 terrain cases, including four
+rectangular cases, and 7,168 ping surfaces. It checked 3,033 interior
+counts across all 16 phases. Release and ASan/UBSan each matched 108
+inline-light and 109 shared-light compositions.
+[Live minimap outcomes and controls](minimap-live-layers-20261129.json).

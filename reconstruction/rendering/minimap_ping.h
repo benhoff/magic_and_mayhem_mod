@@ -5,6 +5,20 @@
  * original halves the vertical radius and clips each point to the diamond. */
 typedef int (*MnmPingPoint)(void* context, int32_t x, int32_t y);
 
+/* An interior ring needs only a row binding for y +/- phase/2. Every
+ * ordered write (including duplicates) fits the unclipped bounding box. */
+static inline uint32_t mnm_minimap_ping_interior_count(int32_t x, int32_t y,
+                                                       int32_t phase, int32_t radius) {
+    static const uint8_t writes[] = {4, 4, 12, 16, 24, 28, 32, 40, 44, 52, 56, 64, 68, 72, 80, 84};
+    if (x < -256 || x > 256 || y < 0 || y > 256 ||
+        phase < 0 || phase > 15 || radius < 0 || radius > 256)
+        return 0;
+    const int32_t dy = y - radius;
+    const int32_t widestX = (x < 0 ? -x : x) + phase;
+    const int32_t narrowest = 2 * (radius - (dy < 0 ? -dy : dy) - phase / 2);
+    return widestX < narrowest ? writes[phase] : 0;
+}
+
 static inline int mnm_ping_point(MnmPingPoint point, void* context,
                                  int32_t radius, int32_t x, int32_t y) {
     const int32_t dy = y - radius;

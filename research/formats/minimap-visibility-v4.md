@@ -15,7 +15,10 @@ packet carries no game pointers.
 
 The C++ worker interprets a sample as a signed byte. With fog enabled, an exact
 match against the full concealment value hides the cell or creature. Hidden
-terrain uses the auxiliary background. Hidden creatures emit no writes and
+terrain uses the auxiliary background. A full physical background is read
+at the original linear word offset, with the offset checked against the
+allocation. This preserves the original read when a rectangular map crosses
+a background row boundary. Hidden creatures emit no writes and
 may omit a valid destination row. A visible creature requires a checked row.
 The terrain and marker raster APIs continue to receive resolved flags.
 

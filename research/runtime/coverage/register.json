@@ -206496,11 +206496,12 @@
         "tools/run-qt-shell.sh"
       ],
       "evidence": [
-        "NR.minimap-composition-tail-handoff.live-20261129"
+        "NR.minimap-composition-tail-handoff.live-20261129",
+        "NR.minimap-composition-tail-handoff.live-layers-20261129"
       ],
       "remaining_gaps": [
         "The full batch still requires the owned positive-stride geometry and original readable list and palette bindings.",
-        "The worker controls cover both word formats and the original leaf fixture covers all ping phases. Live coverage is limited to the retained captures.",
+        "The worker controls cover both word formats and the original leaf fixture covers all ping phases. The scoped live fixture covers all normal active phases and the first 80x100 combined border and ping redraw. Naturally occurring pings and the complete rectangular World journey remain open.",
         "Independent original frames with marker overflow or unsupported row aliases, additional maps, and x86-64 live acceptance remain open."
       ],
       "status": {
@@ -208501,14 +208502,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-55c6ed4f216a59bc91865f43bf4654f1e4459856fa8703954ef262d026fe06e9.json",
-    "sha256": "55c6ed4f216a59bc91865f43bf4654f1e4459856fa8703954ef262d026fe06e9"
+    "path": "research/runtime/coverage/evidence-dependencies-adde492089b1e4f13403b67660dd6fb2841fb48320c6922a41322ac44cfc0384.json",
+    "sha256": "adde492089b1e4f13403b67660dd6fb2841fb48320c6922a41322ac44cfc0384"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-2677109e0b0fd44346e678c2eaa9d8eb349d03b3340ec42a4b07d8972f9215f8.json",
-    "sha256": "2677109e0b0fd44346e678c2eaa9d8eb349d03b3340ec42a4b07d8972f9215f8"
+    "path": "research/runtime/coverage/source-index-3e630b1233faad102918a68b1dc38cff0c2416b48563abe315f1b46ea5fb9007.json",
+    "sha256": "3e630b1233faad102918a68b1dc38cff0c2416b48563abe315f1b46ea5fb9007"
   },
   "dispatch_tables": [
     {
@@ -495299,6 +495300,45 @@
       ]
     },
     {
+      "id": "NR.minimap-composition-tail-handoff.live-layers-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-live-layers-20261129.json",
+      "sha256": "47b04767e2926cb456b45fccade8668ae77c1c3a98ea7cfbd7ab46d3223ec435",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD minimap redraw with the bounded test fixture appending two active ping centres through original 0x556820. The worker composes terrain, outer border when enabled, camera, cell and creature markers, and pings in existing order. The owned adapter binds interior rings by rows and preserves exact ordered write counts. Diamond-edge clipping uses the existing exact preflight. A full physical fog background permits the original linear read within the allocation. Live comparison samples the original locked surface after the ping calls, and default exercises the checked commit. The stock route and portable controls cover additional marker arrangements and honour the original lifecycle. The rectangular live comparison covers the first complete minimap redraw.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/active_ping_comparison",
+          "equals": true
+        },
+        {
+          "pointer": "/active_ping_default",
+          "equals": true
+        },
+        {
+          "pointer": "/stock_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_fixtures_match",
+          "equals": true
+        },
+        {
+          "pointer": "/rectangular_first_redraw",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "VISIBILITY.world-field-controls-20261129",
       "kind": "native_integration",
       "record": "research/runtime/visibility-world-field-controls-20261129.json",
@@ -529193,6 +529233,24 @@
       "scope": "Pinned No-CD resident V4/V5 minimap composition applies one complete checked reply in the original paint order. An admitted redraw reaches the original camera epilogue without walking the cell marker list, refreshes the two grid fields at the creature-call boundary, and skips the outer ping walk before the original phase advance. Marker reset, later UI draws, original Unlock, and local fallback are preserved. The target is the normal Linux batch-store launcher with independent rejection for unverified geometry or missing worker replies.",
       "evidence": [
         "NR.minimap-composition-tail-handoff.live-20261129"
+      ]
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff.quick-battle-active-pings",
+      "behaviors": [
+        "NR.minimap-composition-tail-handoff"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "tools/test-minimap-host.py",
+        "tools/test-minimap-fog-admission.py",
+        "tests/minimap-fog-splice-test.c",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "scope": "Pinned No-CD minimap redraw with the bounded test fixture appending two active ping centres through original 0x556820. The worker composes terrain, outer border when enabled, camera, cell and creature markers, and pings in existing order. The owned adapter binds interior rings by rows and preserves exact ordered write counts. Diamond-edge clipping uses the existing exact preflight. A full physical fog background permits the original linear read within the allocation. Live comparison samples the original locked surface after the ping calls, and default exercises the checked commit. The stock route and portable controls cover additional marker arrangements and honour the original lifecycle. The rectangular live comparison covers the first complete minimap redraw.",
+      "evidence": [
+        "NR.minimap-composition-tail-handoff.live-layers-20261129"
       ]
     },
     {

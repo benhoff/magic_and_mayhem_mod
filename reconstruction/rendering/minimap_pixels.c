@@ -4,6 +4,13 @@ static int slot(const struct MnmPixelPlane *p,int32_t x,int32_t y,uint32_t *at){
  if(x<0 || y<0 || (uint32_t)x>=p->width || (uint32_t)y>=p->height)return 0;
  *at=(uint32_t)y*p->stride+(uint32_t)x;return 1;
 }
+static int history_slot(const struct MnmPixelPlane *p,int32_t x,int32_t y,uint32_t *at){
+ if(p->width!=p->stride)return slot(p,x,y,at);
+ /* The original advances this read pointer across the owned allocation. */
+ const int64_t index=(int64_t)y*p->stride+x;
+ if(index<0 || (uint64_t)index>=(uint64_t)p->stride*p->height)return 0;
+ *at=(uint32_t)index;return 1;
+}
 static int point(const struct MnmPixelPlane *p,int32_t x,int32_t y,uint16_t colour,int commit,MnmPixelStore16 store){
  uint32_t at;if(!slot(p,x,y,&at))return 0;if(commit)mnm_pixel_store16(store,p->pixels+at,colour);return 1;
 }
@@ -57,7 +64,7 @@ static int terrain(const struct MnmPixelPlane *p,const struct MnmPixelPlane *pre
     uint32_t at;if(!slot(p,t->root_x+x,t->root_y+y,&at) || source[2]>1)return 0;
     uint16_t colour=(uint16_t)(source[0]|(uint32_t)source[1]<<8);
     if(source[2]){
-     uint32_t old;if(!previous || !slot(previous,w-1+x,y,&old))return 0;
+     uint32_t old;if(!previous || !history_slot(previous,w-1+x,y,&old))return 0;
      colour=previous->pixels[old];
     }
     if(plan){next->offset=at*2;next->value=colour;++next;}
