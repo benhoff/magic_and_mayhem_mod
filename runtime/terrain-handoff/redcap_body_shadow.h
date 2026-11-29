@@ -1,12 +1,14 @@
 /* Included by world_snapshot.h after WorldSnapshot and its state. */
-#include "../../protocols/include/mnm/redcap_body_shadow_v1.h"
-#include "../../protocols/include/mnm/redcap_body_cache_v1.h"
+#include "../../protocols/include/mnm/ordinary_body_shadow_v2.h"
+#include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
 
 static HANDLE redcap_trace;
 static u8* redcap_cache;
-static u32 redcap_frames, redcap_installed;
+typedef struct {const u8* frames; u32 count;} BodyFamily;
+static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
+static u32 redcap_installed;
 static u32 redcap_count, redcap_loss;
-static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_RBS_ROW/4], redcap_live[MNM_RBS_ROW/4];
+static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS_ROW/4], redcap_live[MNM_OBS_ROW/4];
 
 /* Exclude the embedded palette pointer from the version-4 SPR frame bytes. */
 static u32 redcap_frame_checksum(const u8* data,u32 size) {
@@ -20,11 +22,12 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     const u32 pool=word((void*)0x6def58), capacity=word((void*)0x6def5c);
     if (!pool || actor<pool || actor>0xffffffffu-0xe4bu) return 0;
     const u32 slot=(actor-pool)/0xe4bu;
-    if (slot>=capacity || slot>=256 || pool+slot*0xe4bu!=actor ||
-        word((void*)(actor+0xa8))!=10) return 0;
+    if (slot>=capacity || slot>=256 || pool+slot*0xe4bu!=actor) return 0;
+    const u32 family=word((void*)(actor+0xa8));
+    if (family>=MNM_OBC_MAX_FAMILIES) return 0;
     const int shadow=redcap_trace && frame->capture && frame->traversing &&
-        !redcap_loss && (u32)queue==frame->receiver+WORLD_QUEUE;
-    if ((!shadow && !redcap_cache) || !owner || GetCurrentThreadId()!=owner ||
+        !redcap_loss && (family==10 || family==14) && (u32)queue==frame->receiver+WORLD_QUEUE;
+    if ((!shadow && !body_families[family].frames) || !owner || GetCurrentThreadId()!=owner ||
         (u32)queue<WORLD_QUEUE || args[8]!=0 || !readable(actor,0xe4b) ||
         !word((void*)(actor+4)) || !word((void*)(actor+0xe4)) ||
         word((void*)(actor+0x855)) ||
@@ -63,6 +66,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     u32* row=shadow?redcap_rows[redcap_count]:redcap_live;
     row[MNM_RBS_ORDINAL]=ordinal;
     row[MNM_RBS_ACTOR]=slot;
+    row[MNM_OBS_FAMILY]=family;
     for (u32 i=0;i<3;++i) {
         row[MNM_RBS_CELL+i]=word((void*)(actor+8+4*i));
         row[MNM_RBS_FINE+i]=word((void*)(actor+20+4*i));
@@ -94,17 +98,18 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
         (args[9]!=3 && args[9]!=4)) return 0;
     const u32 frame=row[MNM_RBS_SPR_FRAME], x=row[MNM_RBS_CELL], y=row[MNM_RBS_CELL+1],
         z=row[MNM_RBS_CELL+2];
-    if (frame>=redcap_frames || x>=word((void*)(MAP+4)) || x>=128 ||
+    const BodyFamily* family=&body_families[row[MNM_OBS_FAMILY]];
+    if (frame>=family->count || x>=word((void*)(MAP+4)) || x>=128 ||
         y>=word((void*)(MAP+8)) || y>=128 ||
         z>=word((void*)(MAP+12)) || z>=32 || row[MNM_RBS_LAYER]>=32 ||
         args[1]!=x*32+16 || args[2]!=y*32+16 || args[3]!=z*16) return 0;
-    const u8* asset=redcap_cache+MNM_RBC_FRAME_START+frame*8;
+    const u8* asset=family->frames+frame*8;
     if (word(asset)!=row[MNM_RBS_SPR_BYTES] ||
         word(asset+4)!=row[MNM_RBS_SPR_CHECKSUM]) return 0;
     const u32 dx=row[MNM_RBS_FINE]-x*32+row[MNM_RBS_RESIDUAL];
     const u32 dy=row[MNM_RBS_FINE+1]-y*32+row[MNM_RBS_RESIDUAL+1];
     if (dx>=32 || dy>=32) return 0;
-    const u8* entry=redcap_cache+MNM_RBC_HEADER+(dx*32+dy)*4;
+    const u8* entry=redcap_cache+MNM_OBC_HEADER+(dx*32+dy)*4;
     const u32 sx=row[MNM_RBS_ANCHOR]+(u32)(short)half(entry)+row[MNM_RBS_ANI_OFFSET];
     const u32 sy=row[MNM_RBS_ANCHOR+1]+(u32)(short)half(entry+2)+
         row[MNM_RBS_LAYER]*16-row[MNM_RBS_FINE+2]+row[MNM_RBS_ANI_OFFSET+1];
@@ -139,10 +144,10 @@ u32 redcap_append(void* queue,const u32* args,u32 actor) {
     u32 result,outgoing=incoming;
     const int native=redcap_native_append(queue,args,row,&result);
     if (native) {
-        put(redcap_cache+MNM_RBC_APPENDED,word(redcap_cache+MNM_RBC_APPENDED)+1);
+        put(redcap_cache+MNM_OBC_APPENDED,word(redcap_cache+MNM_OBC_APPENDED)+1);
     } else {
         if (redcap_cache && row)
-            put(redcap_cache+MNM_RBC_FALLBACK,word(redcap_cache+MNM_RBC_FALLBACK)+1);
+            put(redcap_cache+MNM_OBC_FALLBACK,word(redcap_cache+MNM_OBC_FALLBACK)+1);
         SetLastError(incoming);
         result=((Append)0x4ffd30)(queue,args[0],args[1],args[2],args[3],
             args[4],args[5],args[6],args[7],args[8],args[9],args[10],args[11],args[12],args[13]);
@@ -200,39 +205,76 @@ static int redcap_install(void) {
     return redcap_installed=1;
 }
 
+static u32 body_family_mask(void) {
+    char text[9];
+    if (GetEnvironmentVariableA("MNM_REDCAP_BODY_FAMILIES",text,sizeof text)!=8) return 0;
+    u32 mask=0;
+    for (u32 i=0;i<8;++i) {
+        const char c=text[i];
+        if (c>='0' && c<='9') mask=(mask<<4)|(u32)(c-'0');
+        else if (c>='a' && c<='f') mask=(mask<<4)|(u32)(c-'a'+10);
+        else return 0;
+    }
+    return mask;
+}
+
+static int read_body_families(const u8* bytes,u32 size,u32 mask) {
+    if (!same(bytes,(const u8*)MNM_OBC_MAGIC,8) || word(bytes+8)!=size ||
+        word(bytes+12)!=MNM_OBC_VERSION || word(bytes+16)!=MNM_OBC_BUILD ||
+        word(bytes+MNM_OBC_READY) || word(bytes+MNM_OBC_APPENDED) ||
+        word(bytes+MNM_OBC_FALLBACK) || word(bytes+36)) return 0;
+    const u32 count=word(bytes+20);
+    if (!count || count>MNM_OBC_MAX_FAMILIES) return 0;
+    const u32 start=MNM_OBC_FAMILIES+count*MNM_OBC_FAMILY_BYTES;
+    if (start>=size || (size-start)%8) return 0;
+    const u32 frame_count=(size-start)/8;
+    BodyFamily parsed[MNM_OBC_MAX_FAMILIES];
+    zero((u8*)parsed,sizeof parsed);
+    u32 next=0, seen=0;
+    for (u32 i=0;i<count;++i) {
+        const u8* entry=bytes+MNM_OBC_FAMILIES+i*MNM_OBC_FAMILY_BYTES;
+        const u32 family=word(entry), first=word(entry+4), frames=word(entry+8);
+        if (family>=MNM_OBC_MAX_FAMILIES || (seen&(1u<<family)) ||
+            first!=next || !frames || frames>MNM_OBC_MAX_FRAMES || frames>frame_count-next)
+            return 0;
+        seen|=1u<<family;
+        if (mask&(1u<<family)) parsed[family]=(BodyFamily){bytes+start+8*first,frames};
+        next+=frames;
+    }
+    if (next!=frame_count || !mask || (mask&seen)!=mask || !redcap_install()) return 0;
+    copy((u8*)body_families,(const u8*)parsed,sizeof parsed);
+    return 1;
+}
+
 static void redcap_open_cache(const char* path) {
+    const u32 mask=body_family_mask();
+    if (!mask) return;
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;
     const u32 size=GetFileSize(file,0);
-    HANDLE mapping=size>=MNM_RBC_FRAME_START+8 &&
-        size<=MNM_RBC_FRAME_START+MNM_RBC_MAX_FRAMES*8?
+    HANDLE mapping=size>=MNM_OBC_FAMILIES+MNM_OBC_FAMILY_BYTES+8 &&
+        size<=MNM_OBC_FAMILIES+MNM_OBC_MAX_FAMILIES*(MNM_OBC_FAMILY_BYTES+MNM_OBC_MAX_FRAMES*8)?
         CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
     if (!mapping) return;
     u8* bytes=MapViewOfFile(mapping,2,0,0,size);
     CloseHandle(mapping);
     if (!bytes) return;
-    const u32 count=word(bytes+20);
-    if (!same(bytes,(const u8*)MNM_RBC_MAGIC,8) || word(bytes+8)!=size ||
-        word(bytes+12)!=MNM_RBC_VERSION || word(bytes+16)!=MNM_RBC_BUILD ||
-        !count || count>MNM_RBC_MAX_FRAMES || size!=MNM_RBC_FRAME_START+count*8 ||
-        word(bytes+MNM_RBC_READY) || word(bytes+MNM_RBC_APPENDED) ||
-        word(bytes+MNM_RBC_FALLBACK) || word(bytes+36) || !redcap_install()) {
+    if (!read_body_families(bytes,size,mask)) {
         UnmapViewOfFile(bytes);
         return;
     }
     redcap_cache=bytes;
-    redcap_frames=count;
-    put(bytes+MNM_RBC_READY,1);
+    put(bytes+MNM_OBC_READY,1);
 }
 
 static void redcap_write(const u8* world,u32 ordinal) {
     if (!redcap_trace || redcap_loss) return;
-    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_RBS_ROW+MNM_RBS_TRAILER;
+    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_OBS_ROW+MNM_RBS_TRAILER;
     u8 header[MNM_RBS_HEADER];
-    copy(header,(const u8*)MNM_RBS_MAGIC,8);
+    copy(header,(const u8*)MNM_OBS_MAGIC,8);
     put(header+8,size);
-    put(header+12,MNM_RBS_VERSION);
+    put(header+12,MNM_OBS_VERSION);
     put(header+16,MNM_RBS_BUILD);
     put(header+20,ordinal);
     const u8* map=world+MNM_WT_HEADER;
@@ -243,7 +285,7 @@ static void redcap_write(const u8* world,u32 ordinal) {
     const u32 trailer[]={ordinal,size};
     u32 n=0;
     if (!WriteFile(redcap_trace,header,sizeof header,&n,0) || n!=sizeof header ||
-        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_RBS_ROW,&n,0) || n!=redcap_count*MNM_RBS_ROW ||
+        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_OBS_ROW,&n,0) || n!=redcap_count*MNM_OBS_ROW ||
         !WriteFile(redcap_trace,trailer,sizeof trailer,&n,0) || n!=sizeof trailer) {
         CloseHandle(redcap_trace);
         redcap_trace=0;

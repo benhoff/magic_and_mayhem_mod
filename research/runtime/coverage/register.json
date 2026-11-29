@@ -207630,7 +207630,9 @@
       ],
       "evidence": [
         "WORLD-ACTOR.redcap-body-auto-policy-forest-20261129",
-        "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129"
+        "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129",
+        "WORLD-ACTOR.ordinary-body-families-forest-20261129",
+        "WORLD-ACTOR.ordinary-body-families-combined-6576d591c5a6-20261129"
       ],
       "remaining_gaps": [
         "Existing No-CD address accounting for the guarded consumer is RS.world-cell-queue-publication at 0x4ffd30 and RS.world-queue-sort at 0x4fff60. The policy introduces no recovered entrypoint. The checked body call in the existing traversal is documented at 0x4fa61d.",
@@ -207786,6 +207788,70 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-families",
+      "title": "Shared ordinary-body projection and independent Redcap and Zombie admission",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "In pinned No-CD view zero, a single immutable host cache contains the existing fine-position projection table and separate authenticated frame slices for ordinary width-one Redcap (type 10) and Zombie (type 14) bodies. The adapter validates the current displayed SPR frame and original placement at the existing World insertion point, preserves mixed queue insertion and sort, and declines each family independently.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/world_continuous_main.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/redcap_body_cache_v1.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_continuous_v7.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "run-native.sh",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/build-scene-observer.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-families-forest-20261129",
+        "WORLD-ACTOR.ordinary-body-families-combined-6576d591c5a6-20261129"
+      ],
+      "remaining_gaps": [
+        "Existing original appender and mixed-sort address contracts stay linked through RS.world-cell-queue-publication and RS.world-queue-sort. The launcher policy retains the original simulation, frame advancement, viewport and original appender on misses.",
+        "The live scope is the No-CD Forest scene and the stationary width-one body in view zero. Movement-specific offsets, other views and families, attachments and effects have independent coverage."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207797,14 +207863,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0ff786eb00926f02c10250c6fabc6f278f3feaf49a695f7bf9ee8bbb8f88771d.json",
-    "sha256": "0ff786eb00926f02c10250c6fabc6f278f3feaf49a695f7bf9ee8bbb8f88771d"
+    "path": "research/runtime/coverage/evidence-dependencies-f4dd48ae41cdbac9cd13aac9c6cfb703f9dc4bfd30d689ec6c9389e1e5327580.json",
+    "sha256": "f4dd48ae41cdbac9cd13aac9c6cfb703f9dc4bfd30d689ec6c9389e1e5327580"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6b81b182041ebdc9dba976d7c4f07444eea7711ee22ce627dcb0bc1c6d4114e3.json",
-    "sha256": "6b81b182041ebdc9dba976d7c4f07444eea7711ee22ce627dcb0bc1c6d4114e3"
+    "path": "research/runtime/coverage/source-index-ca6b30391140ac5dd22a77bd1cc6ba79bd0dda6a28168d10d77149a3f53c7bf9.json",
+    "sha256": "ca6b30391140ac5dd22a77bd1cc6ba79bd0dda6a28168d10d77149a3f53c7bf9"
   },
   "dispatch_tables": [
     {
@@ -495643,6 +495709,100 @@
           "equals": 179
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.ordinary-body-families-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Live No-CD Forest Redcap and Zombie bodies, equal-depth overlap of installed sprite masks, complete mixed queue sort, isolated Zombie misses with Redcap appends, unchanged full portable Zombie row lanes across the two arms, and resident Auto save/reload.",
+      "record": "research/runtime/ordinary-body-families-forest-result-20261129.json",
+      "sha256": "58e7a038579e9e13ab31605b764ee5e742ea8b3d3178290249c1f2f5dfa0f173",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/overlap/redcap_native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/overlap/zombie_native",
+          "equals": 10
+        },
+        {
+          "pointer": "/counts/overlap/tied_overlaps",
+          "equals": 3
+        },
+        {
+          "pointer": "/counts/zombie-miss/zombie_native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/zombie-miss/redcap_native",
+          "equals": 4
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.ordinary-body-families-combined-6576d591c5a6-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Live No-CD Forest Redcap and Zombie bodies, equal-depth overlap of installed sprite masks, complete mixed queue sort, isolated Zombie misses with Redcap appends, unchanged full portable Zombie row lanes across the two arms, and resident Auto save/reload.",
+      "record": "research/runtime/ordinary-body-families-combined-6576d591c5a6-result-20261129.json",
+      "sha256": "bbd8545675a096566ce4e21d6dcf525b38be965880bdab606d3826d685901b7f",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/overlap/redcap_native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/overlap/zombie_native",
+          "equals": 10
+        },
+        {
+          "pointer": "/counts/overlap/tied_overlaps",
+          "equals": 3
+        },
+        {
+          "pointer": "/counts/zombie-miss/zombie_native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/zombie-miss/redcap_native",
+          "equals": 4
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -527447,6 +527607,24 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.direct-default-combined-resident-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-families-forest",
+      "scope": "One private Celtic Forest render fixture with Redcap and Zombie bodies on original tiles and temporary authored fine poses to exercise opaque overlap at equal depth. Check the mixed queue and renderer ordering, isolated Zombie catalog refusal, and the Auto resident channel.",
+      "level": "live_equivalence",
+      "behaviors": [
+        "NP.live-ordinary-body-families",
+        "NP.live-redcap-body-cache"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-families-forest-20261129",
+        "WORLD-ACTOR.ordinary-body-families-combined-6576d591c5a6-20261129"
       ]
     }
   ],

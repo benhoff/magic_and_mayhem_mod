@@ -27,7 +27,8 @@ REDCAP_NAME = 'redcap-bodies.bin'
 REDCAP_BODY = 'MNM_REDCAP_BODY'
 REDCAP_CACHE_WIRE = 'MNM_REDCAP_BODY_CACHE'
 REDCAP_CACHE_NAME = 'redcap-cache.bin'
-REDCAP_SPRITE = Path('Creatures/RedCap.spr')
+BODY_FAMILY_WIRE = 'MNM_REDCAP_BODY_FAMILIES'
+BODY_SPRITES = {10: Path('Creatures/RedCap.spr'), 14: Path('Creatures/zombie.spr')}
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_MAP = 'MNM_NATIVE_TERRAIN_PLAN_MAP'
@@ -132,19 +133,54 @@ def redcap_mode(environment):
     return value
 
 
-def prepare_redcap_cache(output, sprite):
+def prepare_redcap_cache(output, game):
     model = module('verify-redcap-body-shadow.py')
-    frames = model.sprite_frames(sprite)
     projection = b''.join(struct.pack('<2h', *model.relative_projection(x, y, 0))
                           for x in range(32) for y in range(32))
-    catalog = b''.join(struct.pack('<2I', size, checksum) for size, checksum, _ in frames)
+    records, slices, sprites = [], [], {}
+    first = 0
+    for family, name in BODY_SPRITES.items():
+        try:
+            source = game/name
+            digest = sha(source)
+            frames = model.sprite_frames(source)
+            if sha(source) != digest:
+                raise ValueError('Sprite changed while cataloging it')
+        except (OSError, ValueError) as error:
+            print(f'Ordinary body type {family} unavailable: {error}', flush=True)
+            continue
+        records.append(struct.pack('<3I', family, first, len(frames)))
+        slices.extend(struct.pack('<2I', size, checksum) for size, checksum, _ in frames)
+        sprites[str(family)] = digest
+        first += len(frames)
+    if not records:
+        raise ValueError('No installed ordinary body sprite is available')
+    directory, catalog = b''.join(records), b''.join(slices)
     path = output/REDCAP_CACHE_NAME
     with path.open('xb') as stream:
-        stream.write(struct.pack('<8s8I', b'MNMRBC01', 40+len(projection)+len(catalog),
-                                 1, 0x40209ca7, len(frames), 0, 0, 0, 0))
+        stream.write(struct.pack('<8s8I', b'MNMOBC02', 40+len(projection)+len(directory)+len(catalog),
+                                 2, 0x40209ca7, len(records), 0, 0, 0, 0))
         stream.write(projection)
+        stream.write(directory)
         stream.write(catalog)
-    return dict(cache=sha(path), sprite=sha(sprite))
+    return dict(cache=sha(path), sprites=sprites)
+
+
+def admitted_body_families(game, proof):
+    mask = 0
+    for family, name in BODY_SPRITES.items():
+        expected = proof['sprites'].get(str(family))
+        if expected is None:
+            continue
+        try:
+            current = sha(game/name)
+        except OSError:
+            current = None
+        if current == expected:
+            mask |= 1 << family
+        else:
+            print(f'Ordinary body type {family} sprite changed; using original append', flush=True)
+    return mask
 
 
 def build(output, bypass=False):
@@ -272,13 +308,13 @@ def stage(root, original, patched, environment, *, resident_world=False):
     redcap = redcap_mode(environment)
     if redcap != '0':
         try:
-            policy['redcap_cache'] = prepare_redcap_cache(output, game/REDCAP_SPRITE)
+            policy['redcap_cache'] = prepare_redcap_cache(output, game)
             source = ROOT/'tools/verify-redcap-body-shadow.py'
             hashes['sources'][source.relative_to(ROOT).as_posix()] = sha(source)
         except (OSError, ValueError) as error:
             if redcap == '1':
                 raise
-            print(f'Redcap body cache unavailable: {error}', flush=True)
+            print(f'Ordinary body cache unavailable: {error}', flush=True)
     return staged, {'live_terrain_handoff': policy}
 
 
@@ -358,6 +394,7 @@ def authorize(root, metadata, environment):
     environment.pop(WORLD_WIRE, None)
     environment.pop(REDCAP_WIRE, None)
     environment.pop(REDCAP_CACHE_WIRE, None)
+    environment.pop(BODY_FAMILY_WIRE, None)
     environment.pop(PLAN_WIRE, None)
     environment.pop(PLAN_MAP_WIRE, None)
     environment.pop(PLAN_AUTO_WIRE, None)
@@ -372,14 +409,17 @@ def authorize(root, metadata, environment):
         try:
             proof = metadata['live_terrain_handoff'].get('redcap_cache')
             path = directory/REDCAP_CACHE_NAME
-            if not proof or path.is_symlink() or sha(path) != proof['cache'] or \
-                    sha(root/'game'/REDCAP_SPRITE) != proof['sprite']:
-                raise ValueError('Missing or changed Redcap body cache or sprite')
+            if not proof or path.is_symlink() or sha(path) != proof['cache']:
+                raise ValueError('Missing or changed ordinary body cache')
+            mask = admitted_body_families(root/'game', proof)
+            if not mask:
+                raise ValueError('No unchanged ordinary body sprite is available')
             environment[REDCAP_CACHE_WIRE] = 'Z:'+str(path.resolve()).replace('/', chr(92))
+            environment[BODY_FAMILY_WIRE] = f'{mask:08x}'
         except (OSError, ValueError) as error:
             if redcap == '1':
                 raise
-            print(f'Redcap body cache not admitted: {error}', flush=True)
+            print(f'Ordinary body cache not admitted: {error}', flush=True)
     automatic = mode(environment) == 'auto'
     window = 'Z:'+str(directory.resolve()).replace('/', chr(92))+chr(92)
     if automatic:

@@ -36625,3 +36625,30 @@ verified World returns. It completed 31
 further verified returns and quit normally. The original terrain reset and
 automatic compact map requests were present in the same run.
 [Combined worker-loss evidence](terrain-planner-default-deadline-final-loss-20261129.json).
+
+
+### Shared ordinary body catalog with Zombies (2026-11-29)
+
+`NP.live-ordinary-body-families` extends the default view-0 body path to
+stationary width-one Zombies (type 14). Redcaps (type 10) and Zombies have
+separate installed sprite catalogs and share the projection table. A missing
+or changed sprite disables its family. Runtime mismatches return to the
+original appender. The live draw still uses the original displayed frame,
+actor pose, priority, and mixed queue insertion point.
+
+The private Forest fixture used original Redcap and Zombie tiles with opposed
+fine positions during view-zero traversal. Across four Worlds, the enabled
+run used the cache for four Redcap and ten Zombie rows and verified the sort
+of 5,860 mixed rows. Three mixed-family pairs overlapped at equal depth with
+up to 427 opaque pixels in common. Both families took the front position in
+the original ordering across those turns. Corrupting only the Zombie catalog
+sent all ten Zombie rows through the original appender. All four Redcap rows
+kept using the cache and another 5,860 mixed rows matched. Eight portable
+Zombie row identities matched across both paths. The resident Auto journey
+survived a terrain reset and original save/reload. The overlap check compares
+installed sprite masks at the captured placements.
+[Mixed Forest evidence](ordinary-body-families-forest-result-20261129.json).
+
+The combined tree with the planner deadline repeated the paired Forest
+fixture, resident Auto save/reload, and native terrain planner controls.
+[Combined evidence](ordinary-body-families-combined-6576d591c5a6-result-20261129.json).
