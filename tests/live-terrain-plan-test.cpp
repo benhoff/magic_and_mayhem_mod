@@ -1,6 +1,7 @@
 #include "live_terrain_world.hpp"
 #include "../reconstruction/rendering/published_visibility.hpp"
 #include "../runtime/terrain-handoff/world_plan_budget.h"
+#include "../runtime/terrain-handoff/world_plan_overrides.h"
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
@@ -241,6 +242,110 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
             continue;
         }
         throw std::runtime_error("Invalid revision, light or live flags admitted");
+    }
+
+    auto sparseBase = full.map;
+    sparseBase.geometry.cells[changedCell].definition = 0;
+    sparseBase.geometry.cells[changedCell].flags10 ^= 8;
+    const unsigned other = (changedCell+1)%original.size();
+    sparseBase.geometry.cells[other].flags8 ^= 0x8004;
+    Cells sparseCells;
+    std::copy(sparseBase.geometry.cells.begin(),sparseBase.geometry.cells.end(),sparseCells.begin());
+    const auto baseline = record(1,1,sparseCells,*resource.terrainCatalog);
+    const auto cellOffset = baseline.size()-MNM_TH_TRAILER-original.size()*MNM_TH_CELL;
+    const auto flagOffset = MNM_WT_HEADER+width*height;
+    assets::Bytes sparse(flagOffset+original.size()*MNM_WPR_FLAG_BYTES+
+                         MNM_WPR_MAX_OVERRIDES*MNM_WPR_OVERRIDE_BYTES);
+    std::copy_n(compact.begin(),flagOffset,sparse.begin());
+    std::copy_n(MNM_WPR_SPARSE_MAGIC,8,sparse.begin());
+    WorldPlanOverrides collected{};
+    check(world_plan_collect_overrides(committed.data()+cellOffset, baseline.data()+cellOffset,
+              original.size(), resource.terrainCatalog->records.size(), 1,
+              sparse.data()+flagOffset, &collected) && collected.sparse &&
+          collected.flags==2 && collected.definitions==1, "Sparse producer did not encode both flag words");
+    const auto definitionOffset = flagOffset+collected.flags*MNM_WPR_SPARSE_FLAG_BYTES;
+    sparse.resize(definitionOffset+MNM_WPR_OVERRIDE_BYTES);
+    put(sparse.data()+8,MNM_WPR_SPARSE_VERSION,4);
+    put(sparse.data()+MNM_WT_SIZE,sparse.size(),4);
+    put(sparse.data()+MNM_WPR_SPARSE_FLAG_COUNT,collected.flags,4);
+    const auto sparseFrame = scene::decodeLiveTerrainWorldReference(sparse.data(),sparse.size(),sparseBase,19);
+    assets::Bytes sharedSparse(sparse.size()-width*height+MNM_WPR_LIGHT_REFERENCE_BYTES);
+    std::copy_n(sparse.begin(),MNM_WT_HEADER,sharedSparse.begin());
+    std::copy(sparse.begin()+flagOffset,sparse.end(),
+              sharedSparse.begin()+MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES);
+    put(sharedSparse.data()+MNM_WT_SIZE,sharedSparse.size(),4);
+    put(sharedSparse.data()+MNM_WT_LIGHT_BYTES,0,4);
+    put(sharedSparse.data()+MNM_WPR_LIGHT_SERIAL,8,4);
+    const auto sharedSparseFrame = scene::decodeLiveTerrainWorldReference(
+        sharedSparse.data(),sharedSparse.size(),sparseBase,19,capture.data()+lightAt);
+    check(sharedSparseFrame.publishedLight==sparseFrame.publishedLight &&
+          sharedSparseFrame.liveFlagOverrides.size()==2 &&
+          sharedSparseFrame.liveFlagOverrides[0].flags==sparseFrame.liveFlagOverrides[0].flags &&
+          sharedSparseFrame.liveFlagOverrides[1].flags==sparseFrame.liveFlagOverrides[1].flags &&
+          sharedSparseFrame.liveDefinitions.size()==1 &&
+          sharedSparseFrame.liveDefinitions[0].cell==changedCell,
+          "Shared light changed the sparse terrain inputs");
+    const auto sparsePlan = scene::planLiveTerrainWorld(sparseBase,sparseFrame,full.frameCount,id,resource);
+    check(sparseFrame.liveFlags.empty() && sparseFrame.liveFlagOverrides.size()==2 &&
+          sparsePlan.terrainRows==referenced.terrainRows &&
+          sparsePlan.bodies.size()==referenced.bodies.size() &&
+          sparsePlan.flags8.size()==referenced.flags8.size(), "Sparse terrain plan cardinality differs");
+    for (std::size_t i=0;i<sparsePlan.bodies.size();++i) {
+        const auto compare = [](const auto& row) {
+            const auto& d = row.draw;
+            return std::tie(row.cell,row.visit,row.terrainRow,row.palette,d.frame,d.role,d.key,
+                            d.anchorX,d.anchorY,d.shade,d.kind,d.depth.x,d.depth.y,d.depth.height,d.depth.priority);
+        };
+        check(compare(sparsePlan.bodies[i])==compare(referenced.bodies[i]), "Sparse terrain body order differs");
+    }
+    for (std::size_t i=0;i<sparsePlan.flags8.size();++i) {
+        const auto& a=sparsePlan.flags8[i];
+        const auto& b=referenced.flags8[i];
+        check(std::tie(a.cell,a.before,a.after)==std::tie(b.cell,b.before,b.after),
+              "Sparse terrain flag writes differ");
+    }
+    const auto rejectSparse = [&](const assets::Bytes& invalid) {
+        try {
+            scene::decodeLiveTerrainWorldReference(invalid.data(),invalid.size(),sparseBase,19);
+        } catch (const std::invalid_argument&) {
+            return;
+        }
+        throw std::runtime_error("Invalid sparse flag request admitted");
+    };
+    auto invalidSparse=sparse;
+    rejectSparse(sharedSparse);
+    put(invalidSparse.data()+flagOffset,original.size(),4);
+    rejectSparse(invalidSparse);
+    invalidSparse=sparse;
+    std::copy_n(invalidSparse.begin()+flagOffset,4,
+                invalidSparse.begin()+flagOffset+MNM_WPR_SPARSE_FLAG_BYTES);
+    rejectSparse(invalidSparse);
+    invalidSparse=sparse;
+    const auto& firstFlag = sparseCells[std::min(changedCell,other)];
+    put(invalidSparse.data()+flagOffset+4,firstFlag.flags8,2);
+    put(invalidSparse.data()+flagOffset+6,firstFlag.flags10,2);
+    rejectSparse(invalidSparse);
+    invalidSparse=sparse;
+    put(invalidSparse.data()+8,MNM_WT_VERSION,4);
+    rejectSparse(invalidSparse);
+
+    assets::Bytes selected(original.size()*MNM_WPR_FLAG_BYTES+
+                           MNM_WPR_MAX_OVERRIDES*MNM_WPR_OVERRIDE_BYTES);
+    check(world_plan_collect_overrides(committed.data()+cellOffset,committed.data()+cellOffset,
+              original.size(),resource.terrainCatalog->records.size(),1,selected.data(),&collected) &&
+          collected.sparse && !collected.flags && !collected.definitions,
+          "Unchanged map must use an empty sparse override list");
+    Cells widespread=original;
+    for (std::size_t i=0;i<original.size()/2;++i)
+        widespread[i].flags8 ^= 0x8004;
+    widespread[changedCell].definition=0;
+    const auto denseBase=record(1,1,widespread,*resource.terrainCatalog);
+    for (const int capable : {0,1}) {
+        check(world_plan_collect_overrides(committed.data()+cellOffset,denseBase.data()+cellOffset,
+                  original.size(),resource.terrainCatalog->records.size(),capable,selected.data(),&collected) &&
+              !collected.sparse && !collected.flags && collected.definitions==1 &&
+              std::equal(compact.begin()+flagOffset,compact.end(),selected.begin()),
+              "Dense fallback changed flags or definition bytes");
     }
 
     const std::array<std::size_t,9> mutations{MNM_WT_WORLD, MNM_WT_MAP_REVISION,

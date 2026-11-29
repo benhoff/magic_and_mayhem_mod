@@ -400,7 +400,9 @@ def validate_plan(directory, policy):
 def plan_ready(directory):
     with (directory/PLAN_NAME).open('rb', buffering=0) as channel:
         header = channel.read(56)
-    return len(header) == 56 and header[:12] == struct.pack('<8sI', b'MNMWTP01', PLAN_BYTES) and header[52:56] == b'\1\0\0\0'
+    return (len(header) == 56 and
+            header[:12] == struct.pack('<8sI', b'MNMWTP01', PLAN_BYTES) and
+            bool(struct.unpack_from('<I', header, 52)[0] & 1))
 
 
 def authorize(root, metadata, environment):

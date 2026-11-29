@@ -206849,7 +206849,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in pinned No-CD view 0 World body plans. The compact request binds the acknowledged terrain generation and ring sequence, retains current light and both live tile flag words, and carries bounded tile definition changes. The original appender retains admission and checked insertion. Full requests remain available for an unavailable reference.",
+      "scope": "Pinned No-CD view 0 World body plans. The cached request binds an acknowledged terrain generation and ring sequence. It carries a published light serial or the inline light field, bounded tile definition changes, and both live flag words through sparse overrides or the dense array. The original appender retains admission and checked insertion. Automatic mode uses the regular World path without a usable map reference. The diagnostic full request remains available.",
       "original": [],
       "documents": [
         "docs/native-player-launch.md",
@@ -206863,13 +206863,15 @@
         "protocols/include/mnm/world_terrain_plan_reference_v1.h",
         "runtime/terrain-handoff/observer.c",
         "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_overrides.h",
         "runtime/terrain-handoff/world_snapshot.h",
         "tools/live_terrain_handoff.py",
         "tools/verify-live-terrain-world.cpp"
       ],
       "tests": [
         "tests/live-terrain-plan-test.cpp",
-        "tools/world-terrain-plan-profile.py"
+        "tools/world-terrain-plan-profile.py",
+        "tests/test-native-terrain-default.py"
       ],
       "validation_dependencies": [
         "apps/world-scene/live_terrain_cache.cpp",
@@ -206890,11 +206892,18 @@
         "tools/test-crowd-navigation-live.py"
       ],
       "evidence": [
-        "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129"
+        "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129",
+        "WORLD-TERRAIN.flag-overrides-shared-20261129",
+        "WORLD-TERRAIN.flag-overrides-replay-20261129",
+        "WORLD-TERRAIN.flag-overrides-resident-20261129",
+        "WORLD-TERRAIN.flag-overrides-roster-20261129",
+        "WORLD-TERRAIN.flag-overrides-shared-live-20261129",
+        "WORLD-TERRAIN.flag-overrides-promotion-controls-20261129"
       ],
       "remaining_gaps": [
         "Recovered terrain and checked insertion addresses are tracked in RE.terrain_traversal and RS.world-cell-queue-publication.",
-        "Fresh live tests over sustained busy scenes and other camera orientations remain open. Timing depends on pacing and test load."
+        "Fresh live tests over sustained busy scenes and other camera orientations remain open. Timing depends on pacing and test load.",
+        "Sparse flag density, scan timing and pacing across sustained moving and edited terrain remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -208180,7 +208189,10 @@
       ],
       "evidence": [
         "WORLD-LIGHT.shared-resident-20261129",
-        "WORLD-LIGHT.shared-resident-combined-20261129"
+        "WORLD-LIGHT.shared-resident-combined-20261129",
+        "WORLD-TERRAIN.flag-overrides-shared-20261129",
+        "WORLD-TERRAIN.flag-overrides-shared-live-20261129",
+        "WORLD-TERRAIN.flag-overrides-promotion-controls-20261129"
       ],
       "remaining_gaps": [
         "Exact World pre-traversal, signed light and minimap pixel ABI links remain under RE.terrain_lighting, NP.live-terrain-plan-map-reference and RS.minimap-pixel-passes. Original light writers still require complete accounting before any dirty-region publication.",
@@ -208264,14 +208276,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9f666498d111bb9b5a406b1be97ba2754f1d0e9771b6a7d3ca9fb79a91e8e177.json",
-    "sha256": "9f666498d111bb9b5a406b1be97ba2754f1d0e9771b6a7d3ca9fb79a91e8e177"
+    "path": "research/runtime/coverage/evidence-dependencies-f4ad747a723d4e35811a273a875ad6226c512b3da58354019eb2db23deadb3e5.json",
+    "sha256": "f4ad747a723d4e35811a273a875ad6226c512b3da58354019eb2db23deadb3e5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5630a66fa92a8a8c024262af78212753d4c901fc5bcb991b9efe2d8c0f38e2b2.json",
-    "sha256": "5630a66fa92a8a8c024262af78212753d4c901fc5bcb991b9efe2d8c0f38e2b2"
+    "path": "research/runtime/coverage/source-index-8b30aaa72e54aff5e7a15d5e725ebfb198f904d907c2ad5c082a0c95fab46062.json",
+    "sha256": "8b30aaa72e54aff5e7a15d5e725ebfb198f904d907c2ad5c082a0c95fab46062"
   },
   "dispatch_tables": [
     {
@@ -496647,6 +496659,134 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-shared-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/world-terrain-flag-overrides-shared-20261129.json",
+      "sha256": "49fb6b409652cbd6315b9eb736f9242177d82d82e3832f0c671a7b3d89bf6b76",
+      "scope": "Current combined sparse flags and published light. The compiled encoder and real planner compare full snapshots plus dense and sparse requests with inline and mapped lighting on eight retained Forest Worlds. Each frame also exercises stale shared-light serial refusal.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_plan_rows",
+          "equals": 11786
+        },
+        {
+          "pointer": "/stale_light_refusals",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-replay-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/world-terrain-flag-overrides-20261129.json",
+      "sha256": "8a1b903d84ca739719909ff47fad24fff51a1553ee5aa4b79043b28f98b28e15",
+      "scope": "Current native planner and shared encoder replay two retained No-CD Celtic Forest captures. The first pre-traversal map is supplied as the synthetic acknowledged baseline for its four Worlds. Full, dense and sparse plans match every reply word. This replay establishes neither live timing nor the rate of flag changes relative to a production ring.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_worlds",
+          "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-resident-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-flag-overrides-live-20261129.json",
+      "sha256": "8cb084584897e4d068e468ac97e38344a5e1b091b649a0ad2b879eed46ed1657",
+      "scope": "Private No-CD resident native Quick Battle, ARM64 Linux/FEX/Wine and software OpenGL. The fixture resets a tile during play and quits normally. Cached request length describes the final observed request. Timing and the full request-size distribution were not measured.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_worlds",
+          "equals": 103
+        },
+        {
+          "pointer": "/last_plan/request_bytes",
+          "equals": 142112
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-roster-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/world-terrain-flag-overrides-combined-20261129.json",
+      "sha256": "953737b27b49da0c3cb105ac2dd66af6c5ea5e113b8fc4be2d1e90ba84fabf71",
+      "scope": "The combined roster base rebuilds byte-identical PE32 observer and native planner binaries and repeats the eight retained full, dense and sparse planner comparisons. Release and ASan/UBSan controls and 54 launcher and body-catalog tests pass. The combined private launch ended at the storage floor before any World and remains a separate failed acquisition.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/same_production_binaries",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-shared-live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-flag-overrides-shared-live-20261129.json",
+      "sha256": "fc7217ad9c2746fcc99f9a95de8dfcd6cfda73c019739bc5d89fb34ed4366bfc",
+      "scope": "Private No-CD ARM64/FEX/Wine resident Quick Battle with software OpenGL, shared published light and an original tile reset. The final cached request extent and both light consumers are observed through normal Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_worlds",
+          "equals": 105
+        },
+        {
+          "pointer": "/last_plan/request_bytes",
+          "equals": 21004
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.flag-overrides-promotion-controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/world-terrain-flag-overrides-promotion-controls-20261129.json",
+      "sha256": "8a00fa8f0ce84f3841042bfd0ae4a948660d0e23adfc3c79f7bc0b8fe90ba5a2",
+      "scope": "Combined observer and planner binary identity, eight retained Forest preimages and launcher and body-catalog controls after the five-family roster expansion.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/shared_live_dll_and_planner_byte_match",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_plan_rows",
+          "equals": 11786
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -528571,6 +528711,37 @@
       ],
       "evidence": [
         "WORLD-ACTOR.grounded-body-batch-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-sparse-resident-quick-battle",
+      "level": "live_observation",
+      "scope": "Private resident No-CD ARM64 Quick Battle through a controlled original tile reset and normal Quit. Check verified World returns, direct terrain draws and the final cached sparse request extent.",
+      "behaviors": [
+        "NP.live-terrain-plan-map-reference"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.flag-overrides-resident-20261129"
+      ],
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ]
+    },
+    {
+      "id": "native-world.sparse-flags-shared-light-quick-battle",
+      "level": "live_observation",
+      "scope": "Private No-CD ARM64/FEX/Wine resident Quick Battle with software OpenGL, shared published light and an original tile reset. The final cached request extent and both light consumers are observed through normal Quit.",
+      "behaviors": [
+        "NP.live-terrain-plan-map-reference",
+        "NP.shared-published-light"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.flag-overrides-shared-live-20261129"
+      ],
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
       ]
     }
   ],

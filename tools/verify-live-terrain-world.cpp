@@ -175,7 +175,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             word(catalog->bytes+MNM_TS_USED)!=MNM_TS_DATA)
             throw std::runtime_error("Invalid World terrain source catalog header");
     }
-    __atomic_store_n(channel.atomic(MNM_WP_READY), 1, __ATOMIC_RELEASE);
+    __atomic_store_n(channel.atomic(MNM_WP_READY),
+                     MNM_WP_READY_BIT|MNM_WP_READY_SPARSE_FLAGS, __ATOMIC_RELEASE);
     assets::ResourceId id{assets::ResourceKind::terrain, {}};
     assets::VisualResource resource;
     std::unique_ptr<scene::TerrainRasterSources> rasterSources;
@@ -204,8 +205,10 @@ void serve(const char* path, const char* root, const char* sources, const char* 
         const auto arm = word(channel.bytes+MNM_WPR_ARM);
         auto* payload = channel.bytes+MNM_WP_HEADER;
         std::uint32_t count = 0;
-        const bool sharedLight=std::memcmp(payload,MNM_WPR_LIGHT_MAGIC,8)==0;
-        const bool reference=sharedLight || std::memcmp(payload,MNM_WPR_MAGIC,8)==0;
+        const bool sparse=std::memcmp(payload,MNM_WPR_SPARSE_MAGIC,8)==0;
+        const bool sharedLight=std::memcmp(payload,MNM_WPR_LIGHT_MAGIC,8)==0 ||
+            (sparse && word(payload+MNM_WT_LIGHT_BYTES)==0);
+        const bool reference=sparse || sharedLight || std::memcmp(payload,MNM_WPR_MAGIC,8)==0;
         if (turn!=last+1 || size<MNM_WT_HEADER || size>MNM_WP_BYTES-MNM_WP_HEADER ||
             word(payload+MNM_WT_SIZE)!=size ||
             (reference?arm!=MNM_WPR_CACHED:

@@ -44,7 +44,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const u32 tick=word((void*)TICK);
     const int capture=world_trace && world_count<MNM_WT_MAX_FRAMES &&
         world_attempts<MNM_WT_MAX_FRAMES*4 && (world_map_generation!=generation || world_tick!=tick);
-    const int plan=world_plan && view==0 && plan_read(MNM_WP_READY) &&
+    const int plan=world_plan && view==0 && (plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) &&
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
         (!world_automatic || (world_sources && __atomic_load_n(
             (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)));
@@ -70,7 +70,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
     const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
-    u32 overrides=0;
+    WorldPlanOverrides overrides={0};
     const u32 light_serial=wants_reference?publish_light(&g,tick,(const u8*)light):0;
     const u32 light_payload=light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:light_bytes;
     const u32 reference=wants_reference?world_reference(&g,light_payload,&overrides):0;
@@ -82,7 +82,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         packet=reference_header;
         zero(packet,MNM_WT_HEADER);
         put(packet+MNM_WPR_GENERATION,generation);
-        put(packet+MNM_WPR_OVERRIDES,overrides);
+        put(packet+MNM_WPR_OVERRIDES,overrides.definitions);
+        put(packet+MNM_WPR_SPARSE_FLAG_COUNT,overrides.flags);
     } else {
         const u32 count=grid_definition_count(&g,0), flag_bytes=(g.bytes/MNM_TH_CELL)*2;
         if (!count) return;
@@ -105,8 +106,11 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         put(map+map_bytes-4,map_bytes);
         copy(map+map_bytes,(const u8*)light,light_bytes);
     }
-    copy(packet,(const u8*)(reference?(light_serial?MNM_WPR_LIGHT_MAGIC:MNM_WPR_MAGIC):MNM_WT_MAGIC),8);
-    put(packet+8,MNM_WT_VERSION);
+    const int sparse=reference && overrides.sparse;
+    const char* magic=sparse?MNM_WPR_SPARSE_MAGIC:
+        reference?(light_serial?MNM_WPR_LIGHT_MAGIC:MNM_WPR_MAGIC):MNM_WT_MAGIC;
+    copy(packet,(const u8*)magic,8);
+    put(packet+8,sparse?MNM_WPR_SPARSE_VERSION:MNM_WT_VERSION);
     put(packet+MNM_WT_WORLD,capture?world_count+1:world_plan_turn+1);
     put(packet+MNM_WT_BUILD_ID,MNM_WT_BUILD);
     put(packet+MNM_WT_MAP_BYTES,map_bytes);

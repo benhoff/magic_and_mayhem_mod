@@ -10,6 +10,11 @@ struct LiveTerrainDefinitionChange {
     std::uint32_t cell, definition;
 };
 
+struct LiveTerrainFlagOverride {
+    std::uint32_t cell;
+    std::array<std::uint16_t, 2> flags;
+};
+
 // All values come from a single committed World input. Light is the published
 // signed field in paired-layer, row, column order. Asset revisions belong to
 // the resource manager used by the consumer.
@@ -28,6 +33,7 @@ struct LiveTerrainFrame {
     // flags. A diagnostic preimage already carries these in its owned map.
     std::vector<std::array<std::uint16_t, 2>> liveFlags;
     std::vector<LiveTerrainDefinitionChange> liveDefinitions;
+    std::vector<LiveTerrainFlagOverride> liveFlagOverrides;
 };
 
 struct LiveTerrainBodyRow {

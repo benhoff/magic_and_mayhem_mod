@@ -3,6 +3,7 @@
 #include "../../protocols/include/mnm/world_terrain_plan_reference_v1.h"
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
 #include "world_plan_budget.h"
+#include "world_plan_overrides.h"
 _Static_assert(MNM_TS_ROWS+MNM_WT_MAX_QUEUE*4==MNM_TS_DATA,"Terrain source plan row extent");
 
 API u32 WIN GetTickCount(void);
@@ -39,9 +40,8 @@ static u32 plan_read(u32 at) { return __atomic_load_n(plan_atomic(at),__ATOMIC_A
 static void plan_add(u32 at) { __atomic_add_fetch(plan_atomic(at),1,__ATOMIC_RELAXED); }
 static void plan_store(u32 at,u32 value) { __atomic_store_n(plan_atomic(at),value,__ATOMIC_RELEASE); }
 
-/* Compare view-0 art and collect bounded live cell drift. Flags can change
- * independently of the edit stream and are always copied from the frame. */
-static u32 world_reference(const Grid* grid, u32 light_payload, u32* overrides) {
+/* Compare view-0 art and capture changes against this exact map record. */
+static u32 world_reference(const Grid* grid, u32 light_payload, WorldPlanOverrides* overrides) {
     const u32 committed=mnm_thr_committed(ring);
     if (!committed || committed!=sequence) return 0;
     const u8* record=ring+MNM_THR_HEADER+((committed-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
@@ -66,27 +66,15 @@ static u32 world_reference(const Grid* grid, u32 light_payload, u32* overrides) 
             word(live+0xe0)!=word(cached+64)) return 0;
     }
     const u8* cached_cells=catalog+count*MNM_TH_CATALOG+before;
-    const u8* live_cells=(const u8*)grid->cells;
     u8* flags=world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_payload;
-    u8* delta=flags+cells*MNM_WPR_FLAG_BYTES;
-    u32 changed=0;
-    for (u32 i=0;i<cells;++i,live_cells+=MNM_TH_CELL,cached_cells+=MNM_TH_CELL,flags+=MNM_WPR_FLAG_BYTES) {
-        const u32 definition=half(live_cells);
-        if (definition!=half(cached_cells)) {
-            if (definition>=count || changed==MNM_WPR_MAX_OVERRIDES) return 0;
-            put(delta,i);
-            put(delta+4,definition);
-            delta+=MNM_WPR_OVERRIDE_BYTES;
-            ++changed;
-        }
-        copy(flags,live_cells+8,MNM_WPR_FLAG_BYTES);
-    }
-    *overrides=changed;
+    if (!world_plan_collect_overrides((const u8*)grid->cells,cached_cells,cells,count,
+            plan_read(MNM_WP_READY)&MNM_WP_READY_SPARSE_FLAGS,flags,overrides)) return 0;
     return committed;
 }
 
 static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 tick,u32 arm) {
-    if (!world_plan || !plan_read(MNM_WP_READY) || plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
+    if (!world_plan || !(plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) ||
+        plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
     if (world_plan_turn==0xffffffffu) {plan_store(MNM_WP_STATE,MNM_WP_RETIRED); return;}
     const WorldPlanClock now=world_automatic?world_plan_clock():GetTickCount;
     if (!now) return;
@@ -95,8 +83,11 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
     if (!limit) return;
     const u32 prefix=MNM_WT_HEADER+frame->map_bytes;
     const u32 light_payload=frame->light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:frame->light_bytes;
+    const u32 flag_bytes=word(frame->packet+8)==MNM_WPR_SPARSE_VERSION
+        ? word(frame->packet+MNM_WPR_SPARSE_FLAG_COUNT)*MNM_WPR_SPARSE_FLAG_BYTES
+        : frame->grid.bytes/MNM_TH_CELL*MNM_WPR_FLAG_BYTES;
     const u32 bytes=prefix+light_payload+
-                    (reference?frame->grid.bytes/MNM_TH_CELL*MNM_WPR_FLAG_BYTES+
+                    (reference?flag_bytes+
                         word(frame->packet+MNM_WPR_OVERRIDES)*MNM_WPR_OVERRIDE_BYTES:0);
     u8* request=world_plan+MNM_WP_HEADER;
     if (reference) {
@@ -130,7 +121,7 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
     }
     if (!world_automatic) start=now();
     while (plan_read(MNM_WP_STATE)==MNM_WP_REQUEST) {
-        if (!plan_read(MNM_WP_READY)) {
+        if (!(plan_read(MNM_WP_READY)&MNM_WP_READY_BIT)) {
             plan_add(MNM_WP_TIMED_OUT);
             plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
             return;
