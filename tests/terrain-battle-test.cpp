@@ -1,5 +1,6 @@
 #include "persistence/snapshot.hpp"
 #include "terrain_battle.hpp"
+#include "terrain_preparation.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
@@ -9,8 +10,80 @@ void check(bool b, const char *m) {
   if (!b)
     throw std::runtime_error(m);
 }
+namespace {
+namespace assets = mnm::assets;
+namespace scene = mnm::scene;
+assets::Bytes read(const assets::AssetStore& store, const std::string& name) {
+  auto file = store.open(name);
+  return std::get<assets::Bytes>(assets::readWhole(
+      *std::get<std::unique_ptr<assets::AssetFile>>(file), 16 * 1024 * 1024));
+}
+template<class Error, class F> void expectRefusal(F&& action) {
+  try {
+    action();
+  } catch (const Error&) {
+    return;
+  }
+  throw std::runtime_error("Terrain preparation accepted invalid input");
+}
+void checkPreparation(const std::filesystem::path& root) {
+  const auto store = std::get<assets::AssetStore>(assets::AssetStore::create(root));
+  const auto source = mnm::skirmish::plainsTerrainSource(true);
+  const auto map = read(store, source.mapPath);
+  const auto catalog = read(store, source.catalogPath);
+  scene::TerrainPreparation preparation(source, map, catalog);
+  const auto initial = preparation.current();
+  const auto& before = initial->projection;
+  check(initial->revision == 0 && preparation.commit(initial, {}) == initial,
+        "empty edit replaced the cached version");
+
+  const auto z = before.geometry.layers - 1;
+  const auto replacement = static_cast<std::uint16_t>(
+      before.geometry.cell(2, 2, z).definition == 0 ? 1 : 0);
+  const scene::TerrainEdit edit{source.crop.x + 2, source.crop.y + 2, z, replacement, 0, 0};
+  auto outOfRange = edit;
+  outOfRange.x = 1000000;
+  expectRefusal<std::out_of_range>([&] { preparation.commit(initial, {edit, outOfRange}); });
+  auto invalidDefinition = edit;
+  invalidDefinition.definition = 65535;
+  expectRefusal<std::invalid_argument>([&] { preparation.commit(initial, {edit, invalidDefinition}); });
+  check(preparation.current() == initial, "failed edit batch published a partial result");
+
+  scene::TerrainPreparation other(source, map, catalog);
+  expectRefusal<std::invalid_argument>([&] { preparation.commit(other.current(), {edit}); });
+  const auto changed = preparation.commit(initial, {edit});
+  check(changed == preparation.current() && changed->revision == 1 &&
+            changed->catalog == initial->catalog &&
+            changed->projection.geometry.cell(2, 2, z).definition == replacement &&
+            before.geometry.cell(2, 2, z).definition != replacement &&
+            changed->projection.frozen != before.frozen,
+        "committed edit failed to replace both cached projections");
+  scene::validateMapGeometry(changed->projection.geometry, *changed->catalog, changed->projection.frozen);
+  expectRefusal<std::invalid_argument>([&] { preparation.commit(initial, {edit}); });
+
+  // Every commit must derive from raw terrain with all previously accepted edits.
+  auto second = edit;
+  ++second.x;
+  second.flags8 = 1;
+  const auto next = preparation.commit(changed, {second});
+  auto raw = std::get<assets::MapAsset>(assets::decodeMap(map));
+  for (const auto& e : {edit, second}) {
+    auto& cell = raw.cells.at((std::size_t(e.z) * raw.height + e.y) * raw.width + e.x);
+    cell.definition = e.definition;
+    cell.flags8 = e.flags8;
+    cell.flags10 = e.flags10;
+  }
+  const auto expected = scene::projectMapNavigation(raw, *initial->catalog, source.crop);
+  check(next->revision == 2 && next->projection.frozen == expected.frozen &&
+            next->projection.standing == expected.standing,
+        "subsequent edit rederived from stale or already-cropped terrain");
+  expectRefusal<std::invalid_argument>([&] { scene::TerrainPreparation bad(source, {}, catalog); });
+  expectRefusal<std::invalid_argument>([&] { scene::TerrainPreparation bad(source, map, {}); });
+}
+}
 int main(int argc, char **argv) try {
   check(argc == 2, "usage: terrain-battle-test INSTALLATION");
+  checkPreparation(argv[1]);
   auto t = mnm::skirmish::installedTerrainBattle(argv[1]);
   auto rebound = mnm::skirmish::decodeTerrainBattle(t.bytes);
   check(rebound.bytes == t.bytes &&

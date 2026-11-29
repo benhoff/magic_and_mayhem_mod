@@ -106,6 +106,12 @@ against the active battle. See [scope and evidence](../../research/runtime/nativ
 
 ## Installed Plains campaign
 
+The campaign prepares its installed MAP and TTD on the host when resources load.
+Terrain presentation and creature navigation use the same prepared cell grid.
+The preparation API rebuilds geometry and navigation together when a caller
+commits terrain edits against the active snapshot. Campaign play currently uses
+the installed revision. The Wine-backed player still owns its map loading.
+
 The map campaign plays an authored first mission on a sealed8x8 crop of the
 installed Plains terrain, then advances to the existing arena finale. The
 synthetic one-cell movement profile and native combat rules are unchanged.

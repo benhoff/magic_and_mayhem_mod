@@ -1,4 +1,5 @@
 #include "map_campaign.hpp"
+#include "terrain_preparation.hpp"
 #include "creature_runtime.hpp"
 #include "arena.hpp"
 #include "plains_mission_data.hpp"
@@ -59,25 +60,31 @@ MapCampaignResources::MapCampaignResources(const std::filesystem::path &root,boo
     if(staged_ && (!mixedActors || !spheres_)) throw std::invalid_argument("Staged mission requires mixed installed actors and Sphere resources");
     if(mixedActors && !creatures_) throw std::invalid_argument("Mixed actor profiles require installed creatures");
     auto store=take(assets::AssetStore::create(root));
-    const auto mapBytes=read(store,"Realms/Celtic/Plains/CPsec01.map"),
-               ttdBytes=read(store,"Realms/Celtic/Plains/Terrain.ttd"),
+    const auto source=plainsTerrainSource(creatures_);
+    const auto mapBytes=read(store,source.mapPath),
+               ttdBytes=read(store,source.catalogPath),
                sprBytes=read(store,"Realms/Celtic/Plains/Terrain.spr");
     hashes_={sha(mapBytes),sha(ttdBytes),sha(sprBytes)};
-    catalog_=take(assets::decodeTerrainCatalog(ttdBytes));sprites_=take(assets::decodeSprite(sprBytes));
+    const scene::TerrainPreparation preparation(source,mapBytes,ttdBytes);
+    const auto prepared=preparation.current();
+    catalog_=prepared->catalog;
+    map_=prepared->projection;
+    sprites_=take(assets::decodeSprite(sprBytes));
     if(sprites_.frames.empty()) throw std::invalid_argument("Empty campaign terrain sprites");
-    map_=scene::projectMapNavigation(take(assets::decodeMap(mapBytes)),catalog_,creatures_?scene::MapCrop{4,4,12,12}:scene::MapCrop{0,0,8,8});
-    std::vector<std::byte> frozen;for(auto b:map_.frozen) frozen.push_back(std::byte(b));
-    navigation_=sandbox::loadFrozenNavigationBytes(std::move(frozen),{},true,true);
     std::optional<TerrainBattle> terrain;
     if(creatures_) {
-        mapDriver_=installedTerrainCreatureRuntime(root,mixedActors,staged_);arenaDriver_=installedCreatureRuntime(root);
-        terrain=creatureTerrain(*mapDriver_);navigation_=terrain->navigation;
+        terrain=prepareTerrainBattle(store,*prepared,hashes_[0],hashes_[1],mixedActors);
+        navigation_=terrain->navigation;
         map_.frozen=terrain->frozen;map_.standing.clear();
         for(auto p:terrain->standing)map_.standing.push_back({p.x,p.y,p.z});
+        // Binding the installed actor profile must preserve every terrain byte.
+        scene::validateMapGeometry(map_.geometry,*catalog_,map_.frozen);
+        arenaDriver_=installedCreatureRuntime(root);
+    } else {
+        std::vector<std::byte> frozen;
+        for(auto b:map_.frozen) frozen.push_back(std::byte(b));
+        navigation_=sandbox::loadFrozenNavigationBytes(std::move(frozen),{},true,true);
     }
-    // Navigation extends its hash with occupancy policy; geometry validation
-    // compares the exact owned raw MAP/TTD/frozen bytes before that extension.
-    scene::validateMapGeometry(map_.geometry,catalog_,map_.frozen);
     mission_={mapName,navigation_->binding().dimensions,{{{1,6,3},{6,1,3}}},
               {{5,2,3},{5,1,3},{6,2,3},{4,2,3}}, {}};
     for(const auto &p:map_.standing) mission_.standing.push_back({p[0],p[1],p[2]});
@@ -89,6 +96,7 @@ MapCampaignResources::MapCampaignResources(const std::filesystem::path &root,boo
         const auto overlaps=[](auto a,auto b){return std::abs(a.x-b.x)<2 && std::abs(a.y-b.y)<2 && a.z==b.z;};
         for(auto p:mission_.standing)if(distance(p,mission_.wizards[1])<=2 && !overlaps(p,mission_.wizards[0]) && !overlaps(p,mission_.wizards[1]))mission_.aiSummons.push_back(p);
         std::stable_sort(mission_.aiSummons.begin(),mission_.aiSummons.end(),[&](auto a,auto b){return distance(a,mission_.wizards[0])<distance(b,mission_.wizards[0]);});
+        mapDriver_=terrainCreatureRuntime(root,std::move(*terrain),staged_);
     }
     game::validateMission(mission_);
     if(spheres_) {
@@ -97,7 +105,7 @@ MapCampaignResources::MapCampaignResources(const std::filesystem::path &root,boo
         std::vector<std::array<std::uint8_t,32>> palette(1);
         for(const auto &cell:map_.geometry.cells) {
             std::array<std::uint8_t,32> bitmap{};
-            const auto &record=catalog_.records.at(cell.definition);
+            const auto &record=catalog_->records.at(cell.definition);
             std::copy_n(record.begin(),32,bitmap.begin());
             auto it=std::find(palette.begin(),palette.end(),bitmap);
             if(it==palette.end()) {

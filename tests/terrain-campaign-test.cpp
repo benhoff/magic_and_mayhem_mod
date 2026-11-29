@@ -32,6 +32,9 @@ g::CampaignSession seed(const std::filesystem::path &root,
   auto combat = campaign.battle()->combat();
   auto meta = campaign.battle()->state();
   auto terrain = *app::creatureTerrain(*combat.driver());
+  check(resources->map().frozen == terrain.frozen &&
+            combat.navigation()->binding() == terrain.navigation->binding(),
+        "campaign presentation and installed creature runtime have different terrain bindings");
   auto friendly = combat.spawn(actor({8, 2, int(terrain.plane)}, 0),
                                combat.driver()->creatureStats());
   auto enemy = combat.spawn(actor({8, pursuit ? 6 : 4, int(terrain.plane)}, 1),
