@@ -207448,6 +207448,85 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.hud-tooltip-panel",
+      "title": "Gameplay tooltip panel artwork composed by the host",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "No-CD RGB565 tooltip chrome for the gameplay tooltip object with style zero, the nine-frame direct WORD atlas and a checked original CPU write lease. Host composition replaces the tiled backdrop, edge and corner passes. The original text layout, glyph pass, Unlock and display copy retain their ordering. Current live scope covers a portrait-hover Quick Battle on map 2 and a forced worker timeout. Independent original-span controls exercise both WORD backends.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/hud_tooltip_panel.cpp",
+        "compat/legacy/hud_tooltip_panel.hpp",
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "runtime/native-draw/control_limit.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "tests/hud-tooltip-panel-test.cpp",
+        "tests/hud-tooltip-panel-original.c",
+        "tests/hud-tooltip-panel-original.S",
+        "tools/test-control-limit-worker.py",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "apps/qt-shell/live_quick_battle_app_test.cpp"
+      ],
+      "validation_dependencies": [
+        "tests/original-pe32-image.h",
+        "runtime/shadow/win32_min.h",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "renderer/sprites/word_raster.c",
+        "reconstruction/rendering/word_backend_state.c",
+        "reconstruction/rendering/word_backend_state.h",
+        "runtime/scene/world_word_state.h",
+        "runtime/scene/observer.c",
+        "runtime/native-draw/factory.c",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/prepare-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/run-qt-shell.sh",
+        "tools/run-game.sh",
+        "tools/original-manifest.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-tooltip-panel.live-20261129"
+      ],
+      "remaining_gaps": [
+        "Tooltip text and publication remain in the original caller.",
+        "Other styles, indexed atlases, pixel formats and tooltip owners use compatibility drawing.",
+        "Portrait decoration, spell panel callbacks, selection panels and remaining HUD surfaces need their own admission.",
+        "The original word producer scopes are linked by RS.word-backend-state and RS.canvas-producer-sequence."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207459,14 +207538,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9f1ebed6bff1e3cefe46b6da3ec5dea17c463900031967af2aaeee6f2b8a22ef.json",
-    "sha256": "9f1ebed6bff1e3cefe46b6da3ec5dea17c463900031967af2aaeee6f2b8a22ef"
+    "path": "research/runtime/coverage/evidence-dependencies-4fb417efdeb7d20a45faf066d99524b4e8024fb9e48dd73eab168746bf9de7df.json",
+    "sha256": "4fb417efdeb7d20a45faf066d99524b4e8024fb9e48dd73eab168746bf9de7df"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7b62f3fe4092752f06b5a9b32c71bad4065a513b47eb86055af8ac951abc9f32.json",
-    "sha256": "7b62f3fe4092752f06b5a9b32c71bad4065a513b47eb86055af8ac951abc9f32"
+    "path": "research/runtime/coverage/source-index-9c0c8c401193fa484f2038095cbd5de30a9ec7c4fdafd3139528540c27b13d24.json",
+    "sha256": "9c0c8c401193fa484f2038095cbd5de30a9ec7c4fdafd3139528540c27b13d24"
   },
   "dispatch_tables": [
     {
@@ -494921,6 +495000,53 @@
           "equals": 556624
         }
       ]
+    },
+    {
+      "id": "NR.hud-tooltip-panel.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/hud-tooltip-panel-live-20261129.json",
+      "sha256": "3a1c8f6d977c95c3d0c5d383da52a0dea9bcedc2f2c01d1939b659d604cd10af",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "No-CD RGB565 tooltip chrome for the gameplay tooltip object with style zero, the nine-frame direct WORD atlas and a checked original CPU write lease. Host composition replaces the tiled backdrop, edge and corner passes. The original text layout, glyph pass, Unlock and display copy retain their ordering. Current live scope covers a portrait-hover Quick Battle on map 2 and a forced worker timeout. Independent original-span controls exercise both WORD backends.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_originals",
+          "equals": true
+        },
+        {
+          "pointer": "/original_span_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/original_workspace_matches",
+          "equals": true
+        },
+        {
+          "pointer": "/default_tooltip_committed",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_used_compatibility",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/fallback_quit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -526606,6 +526732,26 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.direct-draw-combined-forest-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-tooltip-panel.quick-battle",
+      "behaviors": [
+        "NR.hud-tooltip-panel"
+      ],
+      "level": "live_observation",
+      "scope": "No-CD RGB565 tooltip chrome for the gameplay tooltip object with style zero, the nine-frame direct WORD atlas and a checked original CPU write lease. Host composition replaces the tiled backdrop, edge and corner passes. The original text layout, glyph pass, Unlock and display copy retain their ordering. Current live scope covers a portrait-hover Quick Battle on map 2 and a forced worker timeout. Independent original-span controls exercise both WORD backends.",
+      "tests": [
+        "tests/hud-tooltip-panel-test.cpp",
+        "tests/hud-tooltip-panel-original.c",
+        "tests/hud-tooltip-panel-original.S",
+        "tools/test-control-limit-worker.py",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "apps/qt-shell/live_quick_battle_app_test.cpp"
+      ],
+      "evidence": [
+        "NR.hud-tooltip-panel.live-20261129"
       ]
     }
   ],

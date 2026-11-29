@@ -91,6 +91,18 @@ _control_limit_copy_result:
 1:
     jmp *copy_success
 
+.globl _hud_tooltip_panel_entry
+_hud_tooltip_panel_entry:
+    enter hud_tooltip_panel
+    testl %eax, %eax
+    jz 1f
+    leave
+    jmp *tooltip_text
+1:
+    leave
+    movl 0x6e2108, %ecx
+    jmp *tooltip_legacy
+
 .section .rdata,"dr"
 bitmap_address: .long 0x58d1a0
 locked_address: .long 0x4de709
@@ -99,3 +111,5 @@ glyph_address: .long 0x581ec0
 copy_address: .long 0x58c140
 copy_success: .long 0x58c354
 copy_error: .long 0x58c283
+tooltip_text: .long 0x4dc06c
+tooltip_legacy: .long 0x4dbbdc

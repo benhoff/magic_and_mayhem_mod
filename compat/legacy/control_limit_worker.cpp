@@ -1,6 +1,6 @@
 #include "canvas_producers.hpp"
+#include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/control_limit_v2.h"
 
 #include <chrono>
 #include <fstream>
@@ -66,6 +66,13 @@ mnm::render::Image compose(const std::uint8_t *request, unsigned count,
     }
     return replay.read(1);
 }
+
+void reply(std::uint8_t *output, const mnm::render::Image& tile) {
+    for (auto pixel : tile.pixels) {
+        *output++ = std::uint8_t(pixel);
+        *output++ = std::uint8_t(pixel >> 8);
+    }
+}
 }
 
 int main(int argc, char **argv) {
@@ -77,20 +84,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_CONTROL_LIMIT_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_COMPOSE_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_CONTROL_LIMIT_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_COMPOSE_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_CONTROL_LIMIT_MAGIC || header[MNM_CL_VERSION] != MNM_CONTROL_LIMIT_VERSION ||
-        header[MNM_CL_SIZE] != MNM_CONTROL_LIMIT_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_COMPOSE_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_COMPOSE_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_COMPOSE_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -100,11 +107,21 @@ int main(int argc, char **argv) {
             continue;
         }
         try {
-            auto tile = compose(data + MNM_CONTROL_LIMIT_HEADER_BYTES, header[MNM_CL_COUNT], bitmap);
-            auto *reply = data + MNM_CONTROL_LIMIT_REPLY_AT;
-            for (auto pixel : tile.pixels) {
-                *reply++ = std::uint8_t(pixel);
-                *reply++ = std::uint8_t(pixel >> 8);
+            const auto *meta = data + MNM_HUD_META_AT;
+            switch (word(meta + MNM_HUD_COMMAND * 4)) {
+            case MNM_HUD_CONTROL_LIMIT:
+                reply(data + MNM_CONTROL_LIMIT_REPLY_AT,
+                      compose(data + MNM_CONTROL_LIMIT_HEADER_BYTES, header[MNM_CL_COUNT], bitmap));
+                break;
+            case MNM_HUD_TOOLTIP: {
+                const auto *atlas = data + MNM_HUD_TOOLTIP_ATLAS_AT;
+                reply(data + MNM_HUD_TOOLTIP_REPLY_AT, mnm::legacy::composeHudTooltipPanel(
+                    {atlas, atlas + MNM_HUD_TOOLTIP_ATLAS_BYTES}, word(meta + MNM_HUD_WIDTH * 4),
+                    word(meta + MNM_HUD_HEIGHT * 4)));
+                break;
+            }
+            default:
+                throw std::invalid_argument("Unknown HUD composition command");
             }
             header[MNM_CL_RESULT] = 1;
         } catch (const std::exception &error) {

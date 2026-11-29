@@ -196,3 +196,35 @@ completed Quick Battle and normal Quit under Wine and software OpenGL.
 The combined candidate repeated both live paths and the original pixel
 comparison after incorporating the terrain source change.
 [Combined live validation](control-limit-redraw-combined-20261129.json)
+
+## Gameplay tooltip panel
+
+The HUD worker also composes the gameplay tooltip backdrop and frame. The
+No-CD constructor at `0x4dba60` measures the original text and binds the
+original writable RGB565 tooltip surface. At `0x4dbbd6` the adapter supplies
+the selected nine-frame direct atlas and canvas dimensions to the shared
+worker. The portable C++ compositor tiles the center first, then paints the
+edges and corners in original order. The drawing facade copies the finished
+rectangle into the checked source Lock and preserves the surrounding storage.
+The adapter restores the raster workspace and continues at `0x4dc06c`, where
+the game renders text before Unlock and the existing tooltip copy.
+
+The live boundary admits the gameplay tooltip object and style zero. It
+requires the existing HUD worker, a supported direct-word backend, an opaque
+center tile and a matching owned write lease. A refused or late reply
+continues into the original backdrop and frame raster. Set
+`MNM_HUD_TOOLTIP_HOST=0` to use compatibility drawing for the tooltip panel.
+
+The independent PE32 fixture executes the original panel span with both
+direct-word backends. It checks 24 panel cases, including the 151×53 live
+portrait tooltip, 291,610 pixels, 7,976 guard words, and all 16 raster
+workspace words per case. The live worker uses the same boundary and leaves
+the tooltip's text and placement under original control.
+[Live validation and original comparison](hud-tooltip-panel-live-20261129.json)
+
+The portrait decoration path at `0x4d3c90` writes its sprites after the original
+Unlock. That path needs an explicit owned destination handoff. The spell
+panel path at `0x4d69e0` drives the original timers and image callbacks before
+its copy. It needs the panel's ordered writer and state mapping. The minimap
+already has its own host compositor, with compatibility on refused updates.
+[Minimap composition](native-minimap-composition.md)

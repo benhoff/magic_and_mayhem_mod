@@ -322,3 +322,8 @@ writers. If artwork validation, worker admission or the request fails, the game
 runs the compatibility redraw. Set `MNM_CONTROL_LIMIT_HOST=0` to disable the
 worker or `MNM_CONTROL_LIMIT_HOST=1` to require its startup for diagnostics.
 [Control Limit composition](../research/runtime/native-ui-surface-composition.md)
+
+The same worker composes the backdrop and border for supported gameplay
+tooltips. Tooltip text, placement and publication follow the game's existing
+path. Set `MNM_HUD_TOOLTIP_HOST=0` to use compatibility drawing for the panel.
+The shared worker setting `MNM_CONTROL_LIMIT_HOST=0` disables both host paths.

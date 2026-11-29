@@ -72,6 +72,7 @@ def build(output, declared=None):
                'NativeDrawCpuStoreWordsV1': ('NativeDrawCpuStoreWordsV1', 12),
                'NativeDrawCpuStoreWireWordsV1': ('NativeDrawCpuStoreWireWordsV1', 12),
                'NativeDrawControlLimitCommitV2': ('NativeDrawControlLimitCommitV2', 20),
+               'NativeDrawHudTooltipV3': ('NativeDrawHudTooltipV3', 24),
                'NativeDrawGpuCopyV1': ('NativeDrawGpuCopyV1', 28),
                'NativeDrawGpuCopyPlanV1': ('NativeDrawGpuCopyPlanV1', 28),
                'NativeDrawCpuCopyPlanV1': ('NativeDrawCpuCopyPlanV1', 28),

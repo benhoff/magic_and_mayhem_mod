@@ -36506,3 +36506,15 @@ requests and 141 of 276 (51.1%) with cached requests. The checked original
 appender consumed both arms' plans, with zero cached full fallbacks in the
 measurement window. Deadline attainment remains open after this run.
 [Combined Forest timing and inputs](world-plan-map-reference-combined-forest-20261129.json).
+
+### Gameplay tooltip backdrop and border bypass (2026-11-29)
+
+`NR.hud-tooltip-panel` composes the style-zero RGB565 tooltip backdrop and
+border on the existing portable host worker. It adds a checked handoff under
+the original source Lock before the guest draws text and publishes the tooltip.
+The default live Quick Battle on No-CD map 2 commits one 151×53 panel and
+matches all 8,003 original words. That extent has 185 original sprite
+placements. Pausing only the HUD worker forces one timeout and one
+compatibility redraw. Both runs quit normally. The Control Limit host path
+also committed once per run.
+[Live tooltip and original span checks](hud-tooltip-panel-live-20261129.json)

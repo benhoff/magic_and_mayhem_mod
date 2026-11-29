@@ -30,6 +30,7 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
     const QString& path,std::function<CampaignPresentationProbe()> probe){
     struct Evidence {int mapRow=1;QString mapId,mapName;unsigned stage=0;unsigned worldVisits=0;unsigned originalInputRows=0;quint32 thread=0;bool done=false,valid=true,world=false,actions=false,focusReleased=false,resized=false,escape=false;quint64 initialFrames=0,initialPaints=0;QElapsedTimer worldClock;QJsonArray states,inputs,probes,display,cursor;};
     auto e=std::make_shared<Evidence>();
+    auto tooltipHover=std::make_shared<QElapsedTimer>();
     auto gameplay=std::make_shared<QJsonArray>();
     if(qEnvironmentVariableIntValue("MNM_ACCEPTANCE_PILOT")==1){
         if(auto* scaling=window.findChild<QComboBox*>("viewportScaling"))scaling->setCurrentIndex(2);
@@ -94,7 +95,7 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         if(e->stage==7){const auto p=probe();e->actions=false;e->escape=false;e->initialFrames=p.frames;e->initialPaints=p.paints;e->worldClock.restart();++e->worldVisits;}
     };
     auto* timer=new QTimer(&window);timer->setInterval(50);
-    QObject::connect(timer,&QTimer::timeout,&window,[e,gameplay,probe,&window,&session,path,key,input,fail]{
+    QObject::connect(timer,&QTimer::timeout,&window,[e,gameplay,probe,&window,&session,path,key,input,fail,tooltipHover]{
         if(e->done)return;
         const auto p=probe();
         if(p.fallback||!p.error.isEmpty()){fail(p.error.isEmpty()?QString("Native presentation fallback"):p.error);return;}
@@ -102,6 +103,31 @@ void installQuickBattleAppTest(QApplication& app,QMainWindow& window,LiveMenuSes
         auto* viewport=dynamic_cast<GlViewport*>(window.findChild<QWidget*>("nativeGameViewport"));
         if(!viewport||!viewport->isVisible()||!p.active||p.frames<e->initialFrames+3||p.paints<e->initialPaints+3||e->worldClock.elapsed()<(qEnvironmentVariableIntValue("MNM_ACCEPTANCE_PILOT")==1?2000:6000))return;
         if(!qEnvironmentVariable("MNM_ACCEPTANCE_CAPTURE_DIRECTORY").isEmpty() && !viewport->swappedWorldGeneration())return;
+        if(qEnvironmentVariableIntValue("MNM_QUICK_BATTLE_HUD_TOOLTIP_TEST")==1 && e->worldVisits==1){
+            if(!tooltipHover->isValid()){
+                const auto size=viewport->frameSize();
+                const auto image=viewport->imageRect();
+                const QPointF position(image.left()+image.width()*737.5/800.0,
+                                       image.top()+image.height()*522.5/600.0);
+                QPoint mapped;
+                if(size.width()!=800 || size.height()!=600 || !viewport->imagePoint(position,mapped) ||
+                   mapped!=QPoint(737,522)){
+                    fail("Tooltip hover bounds changed");
+                    return;
+                }
+                QMouseEvent event(QEvent::MouseMove,position,QPointF(viewport->mapToGlobal(position.toPoint())),
+                                  Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+                event.ignore();
+                QApplication::sendEvent(viewport,&event);
+                if(!event.isAccepted()){
+                    fail("Tooltip hover was refused");
+                    return;
+                }
+                tooltipHover->start();
+            }
+            if(tooltipHover->elapsed()<3000)return;
+            window.grab().save(QFileInfo(path).dir().filePath("qt-hud-tooltip.png"));
+        }
         e->actions=true;e->probes.append(QJsonObject{{"frames",double(p.frames)},{"paints",double(p.paints)},{"active",p.active},{"fallback",p.fallback},{"recoveries",int(p.recoveries)},{"renderer",p.renderer}});
         window.activateWindow();window.raise();viewport->setFocus(Qt::OtherFocusReason);
         // Isolated Xvfb has no window manager to honor activation requests.

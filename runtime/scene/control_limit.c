@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/control_limit_v2.h"
+#include "../../protocols/include/mnm/hud_composition_v3.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
@@ -12,6 +12,7 @@ API void WIN Sleep(u32);
 
 extern void control_limit_bitmap_entry(void),control_limit_layout_entry(void),control_limit_glyph_entry(void);
 extern void control_limit_unlock_return(void),control_limit_copy_entry(void),control_limit_copy_result(void);
+extern void hud_tooltip_panel_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
 
 enum { FONT_OBJECT=0x656680, FONT_BYTES=0xe3c, FONT_LINES=0xe38, COVERAGE=0x6f5dac };
@@ -114,20 +115,31 @@ static int plan(const u32* saved,const u8* fx,u32 current,u32 limit){
  return !plan_refused && plan_count && memory((u32)font_trial+FONT_LINES)==1;
 }
 
-static const u16* request(void){
+static u32* hud_meta(void){return (u32*)((u8*)channel+MNM_HUD_META_AT);}
+static int hud_idle(void){
+ const u32 phase=__atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE);
+ return phase==MNM_CL_IDLE || phase==MNM_CL_REPLY;
+}
+static int hud_reply(u32* timeouts){
  u32* state=channel+MNM_CL_STATE;
- u32 phase=__atomic_load_n(state,__ATOMIC_ACQUIRE);
- if(phase!=MNM_CL_IDLE && phase!=MNM_CL_REPLY)return 0;
- channel[MNM_CL_COUNT]=plan_count;
- bytes_copy((u8*)channel+MNM_CONTROL_LIMIT_HEADER_BYTES,requests,plan_count*MNM_CONTROL_LIMIT_RECORD_BYTES);
  __atomic_store_n(state,MNM_CL_REQUEST,__ATOMIC_RELEASE);
  const u32 started=GetTickCount();
  while(__atomic_load_n(state,__ATOMIC_ACQUIRE)!=MNM_CL_REPLY){
-  if(GetTickCount()-started>=20){increment(MNM_CL_TIMEOUTS);return 0;}
+  if(GetTickCount()-started>=20){++*timeouts;return 0;}
   Sleep(1);
  }
- return channel[MNM_CL_RESULT]?(const u16*)((u8*)channel+MNM_CONTROL_LIMIT_REPLY_AT):0;
+ return channel[MNM_CL_RESULT]!=0;
 }
+
+static const u16* request(void){
+ if(!hud_idle())return 0;
+ hud_meta()[MNM_HUD_COMMAND]=MNM_HUD_CONTROL_LIMIT;
+ channel[MNM_CL_COUNT]=plan_count;
+ bytes_copy((u8*)channel+MNM_CONTROL_LIMIT_HEADER_BYTES,requests,plan_count*MNM_CONTROL_LIMIT_RECORD_BYTES);
+ return hud_reply(channel+MNM_CL_TIMEOUTS)?(const u16*)((u8*)channel+MNM_CONTROL_LIMIT_REPLY_AT):0;
+}
+
+#include "hud_tooltip.h"
 
 /* Rejoin after the original Lock on success. Refusal leaves the ordinary
  * bitmap/Lock/layout path in charge. No pixel writes precede a refusal. */
@@ -257,18 +269,25 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_CONTROL_LIMIT_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_COMPOSE_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_CONTROL_LIMIT_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_COMPOSE_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_CONTROL_LIMIT_MAGIC || channel[MNM_CL_VERSION]!=MNM_CONTROL_LIMIT_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_CONTROL_LIMIT_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_COMPOSE_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_COMPOSE_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_COMPOSE_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
   if(sites[i].entry && !patch(sites[i].address,sites[i].entry,sites[i].op,sites[i].length))return 0;
+ commit_tooltip=(void*)GetProcAddress(draw,"NativeDrawHudTooltipV3");
+ static const u8 expected[]={0x8b,0x0d,0x08,0x21,0x6e,0};
+ static const u8 continuation[]={0x8b,0x4c,0x24,0x14,0x6a,0};
+ for(u32 i=0;i<sizeof expected;++i)
+  if(((const u8*)0x4dbbd6)[i]!=expected[i] || ((const u8*)0x4dc06c)[i]!=continuation[i])return 1;
+ if(commit_tooltip && (GetEnvironmentVariableA("MNM_HUD_TOOLTIP_HOST",profile,2)!=1 || profile[0]!='0') &&
+    !patch(0x4dbbd6,hud_tooltip_panel_entry,0xe9,sizeof expected))return 0;
  return 1;
 }

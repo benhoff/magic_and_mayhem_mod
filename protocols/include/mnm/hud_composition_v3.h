@@ -1,0 +1,22 @@
+#pragma once
+
+#include "control_limit_v2.h"
+
+/* Fixed little-endian HUD composition channel. Keep the original Control
+ * Limit fields and tile in place. The command selects the one in-flight
+ * request sharing its acquire/release state. */
+#define MNM_HUD_COMPOSE_MAGIC 0x334c434du /* MCL3 */
+#define MNM_HUD_COMPOSE_VERSION 3u
+#define MNM_HUD_TOOLTIP_ATLAS_BYTES 2904u
+#define MNM_HUD_TOOLTIP_WIDTH_MAX 512u
+#define MNM_HUD_TOOLTIP_HEIGHT_MAX 192u
+#define MNM_HUD_META_AT MNM_CONTROL_LIMIT_BYTES
+#define MNM_HUD_TOOLTIP_ATLAS_AT (MNM_HUD_META_AT + 32u)
+#define MNM_HUD_TOOLTIP_REPLY_AT (MNM_HUD_TOOLTIP_ATLAS_AT + MNM_HUD_TOOLTIP_ATLAS_BYTES)
+#define MNM_HUD_COMPOSE_BYTES (MNM_HUD_TOOLTIP_REPLY_AT + MNM_HUD_TOOLTIP_WIDTH_MAX * MNM_HUD_TOOLTIP_HEIGHT_MAX * 2u)
+
+enum { MNM_HUD_CONTROL_LIMIT, MNM_HUD_TOOLTIP };
+enum {
+    MNM_HUD_COMMAND, MNM_HUD_WIDTH, MNM_HUD_HEIGHT,
+    MNM_HUD_TOOLTIP_ATTEMPTS, MNM_HUD_TOOLTIP_COMMITS, MNM_HUD_TOOLTIP_FALLBACKS, MNM_HUD_TOOLTIP_TIMEOUTS
+};
