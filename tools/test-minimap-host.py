@@ -67,7 +67,7 @@ def compare_composition(channel, model):
                                                  c.c_uint16, c.c_uint32, c.POINTER(c.c_uint32), callback_type]
     model.mnm_minimap_creature_with_store.argtypes = [c.POINTER(Plane), c.c_int32, c.c_int32, c.c_uint16, callback_type]
 
-    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, bad=None):
+    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, fog=True, concealed=-127, bad=None, bad_fog=False):
         nonlocal serial, words, refusals
         width, height = grid_width, grid_height
         w, h, cx, cy, rw, rh = width, height, width - 2, 3, width, height
@@ -80,11 +80,14 @@ def compare_composition(channel, model):
         markers = [(4, 7, 1, 0), (4, 7, 7, 1), (2, 5, 3, 1)]
         if many:
             markers *= 85
-        creatures = [(4, 7, 0), (10, 8, 1), (2, 5, 0)]
+        creatures = [(4, 7, -1), (10, 8, -127), (2, 5, 127)]
         cells = bytearray(3 * w * h)
+        resolved = bytearray(len(cells))
         for i in range(w * h):
-            struct.pack_into('<HB', cells, i * 3, (i * 233 + serial) % 65536,
-                             int(mask != 0 and (i + mask) % 7 < mask))
+            sample = -127 if (i + mask) % 7 < mask else (-128, -1, 0, 127)[i % 4]
+            colour = (i * 233 + serial) % 65536
+            struct.pack_into('<HB', cells, i * 3, colour, sample & 255)
+            struct.pack_into('<HB', resolved, i * 3, colour, fog and sample == concealed)
         channel[128:128 + len(cells)] = cells
         if upload:
             for i in range(len(old)):
@@ -93,13 +96,15 @@ def compare_composition(channel, model):
         struct.pack_into('<13I', channel, 32, w, h, cx, cy, terrain_view, root_x, root_y,
                          stride, len(old) // stride, fmt, generation, stride, len(old) // stride)
         struct.pack_into('<I', channel, 84, len(old) if upload else 0)
-        struct.pack_into('<I', channel, 96, 1)
+        struct.pack_into('<2Ii', channel, 96, 1, 2 if bad_fog else fog, concealed)
         struct.pack_into('<6I8i2I9I', channel, SIZE, outline_view, rw, rh, *viewport,
                          len(markers) | len(creatures) << 16, *corners, ox, oy, *palette)
         for i, marker in enumerate(markers):
             struct.pack_into('<4I', channel, SIZE + 4 * (25 + i * 4), *marker)
-        for i, creature in enumerate(creatures):
-            struct.pack_into('<3I', channel, SIZE + 4 * (COMPOSITION_CREATURES + i * 3), *creature)
+        for i, (x, y, sample) in enumerate(creatures):
+            row_bound = not (fog and sample == concealed)
+            struct.pack_into('<3I', channel, SIZE + 4 * (COMPOSITION_CREATURES + i * 3),
+                             x, y, (sample & 255) | (row_bound << 8))
         struct.pack_into('<4I', channel, SIZE + 4 * COMPOSITION_BORDER,
                          border, 2 if pings else 0, int(pings), 24 if pings else 0)
         if pings:
@@ -115,14 +120,20 @@ def compare_composition(channel, model):
             time.sleep(.0001)
         result = struct.unpack_from('<I', channel, 28)[0]
         written, raster_ns = struct.unpack_from('<2I', channel, 88)
-        if bad is not None:
+        if bad is not None or bad_fog:
             assert (result, written, raster_ns) == (2, 0, 0)
             refusals += 1
             return
         assert result == 1 and written and raster_ns
         dst = Plane(dest, stride, len(dest) // stride, stride, fmt)
         prior = Plane(old, stride, len(old) // stride, stride, fmt)
-        terrain = Terrain(w, h, cx, cy, terrain_view, root_x, root_y, bytes(cells))
+        hidden = resolved[2::3]
+        signature = 2166136261
+        for bit in hidden:
+            signature = ((signature ^ bit) * 16777619) & 0xffffffff
+        visible = sum(not (fog and value == concealed) for _, _, value in creatures)
+        assert struct.unpack_from('<3I', channel, 108) == (sum(hidden), signature, visible)
+        terrain = Terrain(w, h, cx, cy, terrain_view, root_x, root_y, bytes(resolved))
         assert model.mnm_minimap_terrain_plan(c.byref(dst), c.byref(prior), c.byref(terrain), plan, len(plan))
         stores[:] = [(item.offset, item.value) for item in plan]
         view = View(w, h, cx, cy, rw, rh, ox, oy, outline_view)
@@ -133,8 +144,8 @@ def compare_composition(channel, model):
             offset = c.c_uint32()
             assert model.mnm_minimap_cell_with_store(c.byref(dst), c.byref(view), x, y,
                                                      palette[colour], ring, c.byref(offset), sink)
-        for x, y, hidden in creatures:
-            if hidden:
+        for x, y, sample in creatures:
+            if fog and sample == concealed:
                 continue
             u, v = (x + w // 2 - cx) % w, (y + h // 2 - cy) % h
             u, v = [(u, v), (v, rw-u), (rw-u, rh-v), (rh-v, u)][terrain_view]
@@ -160,8 +171,13 @@ def compare_composition(channel, model):
         for outline in range(4):
             for fmt in range(2):
                 request(terrain, outline, fmt, 2, False, 3, border=1, pings=True, many=True)
+    request(0, 0, 0, 3, False, 5, fog=False)
+    request(0, 0, 0, 3, True, 5)
+    for concealed in (-128, -1, 0, 127, 129, -129):
+        request(0, 0, 0, 3, False, 5, concealed=concealed)
+    request(0, 0, 0, 4, False, 5, bad_fog=True)
     for bad in ((0, 4), (5, 256), (6, 0), (16, 65536), (27, 9),
-                (COMPOSITION_CREATURES + 2, 2), (COMPOSITION_BORDER, 2),
+                (COMPOSITION_CREATURES + 2, 2), (COMPOSITION_CREATURES + 2, 512), (COMPOSITION_BORDER, 2),
                 (COMPOSITION_BORDER + 1, 65), (COMPOSITION_BORDER + 2, 16),
                 (COMPOSITION_BORDER + 4, 0x80000000)):
         request(0, 0, 0, 2, False, 1, pings=True, bad=bad)
@@ -183,8 +199,10 @@ def time_composition(channel):
                      *(0x1000 + i * 39 for i in range(9)))
     for i in range(8):
         struct.pack_into('<4I', channel, SIZE + (25 + 4 * i) * 4, 30 + i, 50, i, i % 2)
+    struct.pack_into('<2I', channel, 100, 1, 1)
     for i in range(12):
-        struct.pack_into('<3I', channel, SIZE + (COMPOSITION_CREATURES + 3 * i) * 4, 40, 50 + i, i % 4 == 0)
+        struct.pack_into('<3I', channel, SIZE + (COMPOSITION_CREATURES + 3 * i) * 4,
+                         40, 50 + i, 0x100 | (i % 4 == 0))
     struct.pack_into('<4I', channel, SIZE + 4 * COMPOSITION_BORDER, 0, 0, 0, 0)
     result = [[], []]
     for i in range(328):

@@ -1,4 +1,5 @@
 #include "live_terrain_world.hpp"
+#include "../reconstruction/rendering/published_visibility.hpp"
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
 
@@ -189,7 +190,34 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
 }
 }
 
+static void visibilitySamples() {
+    using namespace mnm::reconstruction;
+    const std::vector<std::int8_t> before{-127, 127, -1, -128, 0, -127, 42, 1};
+    const PublishedTerrainField world(2, 2, 3, before);
+    const MinimapFog fog{true, -127};
+    for (std::uint32_t z = 0; z < 3; ++z)
+        for (std::uint32_t y = 0; y < 2; ++y)
+            for (std::uint32_t x = 0; x < 2; ++x) {
+                const auto expected = before[(z / 2) * 4 + y * 2 + x];
+                if (world.at(x, y, z) != expected ||
+                    fog.hidden(static_cast<std::uint8_t>(world.at(x, y, z))) != (expected == -127))
+                    throw std::runtime_error("World and minimap disagreed on the published field");
+            }
+    for (unsigned i = 0; i < 256; ++i) {
+        const auto byte = static_cast<std::uint8_t>(i);
+        if (fog.hidden(byte) != (i == 129) || MinimapFog{true, 129}.hidden(byte) ||
+            MinimapFog{false, -127}.hidden(byte))
+            throw std::runtime_error("Incorrect signed or disabled fog predicate");
+    }
+    const std::vector<std::int8_t> reloaded(8, -1);
+    const PublishedTerrainField replacement(2, 2, 3, reloaded);
+    if (fog.hidden(static_cast<std::uint8_t>(replacement.at(0, 0, 0))) ||
+        !fog.hidden(static_cast<std::uint8_t>(world.at(0, 0, 0))))
+        throw std::runtime_error("Same-size replacement reused the prior visibility");
+}
+
 int main() try {
+    visibilitySamples();
     using namespace mnm;
     const assets::ResourceId terrainId{assets::ResourceKind::terrain, "forest"};
     assets::VisualResource resource;

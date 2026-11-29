@@ -52,7 +52,7 @@ static int map_check_row(void* context,i32 x,i32 row){
 }
 
 static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
- const struct MnmMinimapTerrain* t,u32 object){
+ const struct MnmMinimapTerrain* t,u32 object,int fog){
  if(object!=map_outer_object)return -2;
  if(!span(object,0x65bf,0) || t->orientation>3 || t->center_x>=t->width || t->center_y>=t->height ||
     t->width!=word(0x6c5494) || t->height!=word(0x6c5498))return -1;
@@ -99,26 +99,22 @@ static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
  struct MapRows rows={p,word(object+0xf3),ox,oy,0};
  if(end<begin || (end-begin)%12 || (end-begin)/12>MNM_MAP_COMPOSITION_MAX_CREATURES ||
     (end!=begin && !span(begin,end-begin,0)))return -5;
- const u32 creatures=(end-begin)/12,fog=word(0x5e1404),origin=word(0x6c5c5c);
- const i32 concealed=(i32)word(0x5e18f0);
+ const u32 creatures=(end-begin)/12,origin=word(0x6c5c5c);
  struct MinimapRegion region={0};
  for(u32 i=0;i<creatures;++i){
   const u32 entry=begin+i*12,x=word(entry),y=word(entry+4),z=word(entry+8)/2;
   if(x>=t->width || y>=t->height || y>=128 || z>=32)return -5;
-  u32 hidden=0;
+  u32 sample=0;
   if(fog){
    const u32 state=origin+word(0x6cb942+y*4)+word(0x6cb8c2+z*4)+x;
-   if(!minimap_fog_readable(state,&region))return -5;
-   hidden=(i32)*(const signed char*)state==concealed;
+   if(state-(u32)p->pixels<p->stride*p->height*2 || !minimap_fog_readable(state,&region))return -5;
+   sample=*(const u8*)state;
   }
-  if(!hidden){
-   i32 column,row;
-   map_project(t,packet,(i32)x,(i32)y,&column,&row);
-   if(!map_check_row(&rows,column,row))return -6;
-   writes+=13;
-  }
+  i32 column,row;
+  map_project(t,packet,(i32)x,(i32)y,&column,&row);
+  const u32 bound=map_check_row(&rows,column,row)?MNM_MAP_CREATURE_ROW_BOUND:0;
   u32* target=packet+MNM_MAP_COMPOSITION_CREATURES+i*3;
-  target[0]=x;target[1]=y;target[2]=hidden;
+  target[0]=x;target[1]=y;target[2]=sample|bound;
  }
  // The original clears cell-marker state before this outer ping list.
  const u32 ping_begin=word(object+0x65b7),ping_end=word(object+0x65bb);

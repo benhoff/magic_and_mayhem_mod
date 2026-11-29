@@ -1,5 +1,35 @@
 # Native minimap composition
 
+## V4 portable visibility
+
+The [V4 channel](../formats/minimap-visibility-v4.md) sends the published light
+samples and fog controls for the same minimap update. The portable worker
+produces the visibility flags and uses them for terrain and creature markers.
+The native World terrain planner uses the portable paired-layer reader for
+light from its own committed frame. The engine remains the source of published
+light and refresh timing for these live paths.
+
+V4 preserves the original view-specific policies. The minimap uses the exact
+full signed concealment value. World terrain uses its existing shade and
+visibility overrides. The local fallback resolves the samples in a separate
+buffer, so a timed-out worker can finish reading its immutable request.
+
+Release and ASan/UBSan matched 106 V4 compositions and 161,293 ordered writes
+per build, with 12 malformed requests refused. These controls exercise signed
+light, fog transitions, creature layer samples, and same-size reloads. The
+local i386 fixture renewed 63 original terrain comparisons, one forwarded
+refusal, and 7,168 ping comparisons. The current World planner matched four
+retained original pre-visibility frames.
+[Worker controls](minimap-v4-visibility-worker-20261129.json) ·
+[Original fallback controls](minimap-v4-visibility-original-20261129.json) ·
+[World field replay](visibility-world-field-controls-20261129.json).
+
+The private saved-battle comparison was stopped twice by the 10 GiB storage
+guard during startup. The V4 live visibility comparison is pending.
+[Initial run](minimap-v4-visibility-live-20261129.json) ·
+[Retry](minimap-v4-visibility-live-retry-20261129.json) ·
+[Prior replay applicability](minimap-v4-visibility-applicability-20261129.json).
+
 ## V3 border, ping and marker coverage
 
 The [V3 channel](../formats/minimap-composition-v3.md) extends the default
