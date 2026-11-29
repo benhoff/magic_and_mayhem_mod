@@ -36375,3 +36375,16 @@ software OpenGL pair measured warm native-frame p95 of 40.8 ms with automatic
 publication and 63.8 ms with the worker disabled. Frame workload varied
 between the runs.
 [Default Control Limit validation](control-limit-default-live-20261129.json)
+
+
+### Control Limit bitmap and glyph redraw bypass (2026-11-29)
+
+`NR.control-limit-redraw-bypass` records the immediate keyed RGB565 path on
+No-CD map 2. Native C++ generates all 1,056 words before the original Unlock
+and keyed copy. The live host tile matched the retained original capture.
+The successful request skipped both PE32 pixel writers. A paused worker
+caused one timeout and one compatibility redraw with four glyph raster calls.
+Both runs completed Quick Battle and normal Quit. The guest retains layout and
+surface lifetime. Deferred and opaque routes and other HUD surfaces remain
+outside this scope.
+[Live redraw and fallback validation](control-limit-redraw-live-20261129.json)

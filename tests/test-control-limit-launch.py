@@ -45,6 +45,9 @@ class ControlLimitLaunchTest(unittest.TestCase):
             worker.write_text('#!/bin/sh\nexit 7\n')
             worker.chmod(0o700)
             (root/launch.BITMAP).write_bytes(b'fixture')
+            installed = root/'game/Bitmaps/Control Limit.bmp'
+            installed.parent.mkdir(parents=True)
+            installed.write_bytes(b'fixture')
             stage = dict(RESIDENT, control_limit_host={name: launch.digest(root/name)
                                                         for name in (launch.WORKER, launch.BITMAP)})
             env = {launch.SELECTION: 'auto', launch.READY_ENV: '1',
@@ -68,6 +71,22 @@ class ControlLimitLaunchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'game failed'):
             with launch.supervise(Path('/unused'), {}, {launch.SELECTION: 'auto'}):
                 raise ValueError('game failed')
+
+    def test_changed_installed_bitmap_refuses_worker_authorization(self):
+        with TemporaryDirectory() as directory, patch.object(launch, 'supported_host', return_value=True):
+            root = Path(directory)
+            (root/launch.WORKER).write_bytes(b'worker')
+            (root/launch.BITMAP).write_bytes(b'original')
+            installed = root/'game/Bitmaps/Control Limit.bmp'
+            installed.parent.mkdir(parents=True)
+            installed.write_bytes(b'edited')
+            manifest = dict(RESIDENT, control_limit_host={name: launch.digest(root/name)
+                                                           for name in (launch.WORKER, launch.BITMAP)})
+            env = {launch.SELECTION: 'auto', launch.READY_ENV: '1'}
+            with redirect_stderr(StringIO()) as log:
+                launch.authorize(root, manifest, env)
+            self.assertEqual(env, {launch.SELECTION: 'auto'})
+            self.assertIn('installed artwork differs', log.getvalue())
 
 
 if __name__ == '__main__':

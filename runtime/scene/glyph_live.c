@@ -1,7 +1,6 @@
 /* Fixed-build, bounded glyph admission. All trial buffers are privately owned.
  * Other drawing and all layout remain original. No source pointer is cached. */
 #include "glyph_live.h"
-#include "control_limit.h"
 #include "glyph_route.h"
 API u32 WIN GetCurrentThreadId(void);
 API HANDLE WIN HeapCreate(u32,u32,u32);
@@ -140,7 +139,7 @@ static void sample(u32* returned,u8* fx){
  int ok=write(f,h,256)&&write(f,pending.frame,pending.frame_bytes)&&write(f,pending.before,pending.canvas_bytes)&&write(f,(void*)pending.canvas,pending.canvas_bytes)&&write(f,pending.coverage_before,256)&&write(f,(void*)0x6f5dac,256)&&write(f,pending.fx_before,512)&&write(f,fx,512);CloseHandle(f);
  if(!ok){++stats[11];return;}copy(keys[stats[12]],key,sizeof key);++stats[12];++categories[category];
 }
-int glyph_live_enter(u32* saved,u8* fx,u32 original_caller){
+int glyph_live_enter(u32* saved,u8* fx){
  if(!mode){glyph_native_only_refuse(21);return 0;}
  if(__sync_lock_test_and_set(&busy,1)){__sync_fetch_and_add(stats+14,1);__sync_fetch_and_add(stats+10,1);glyph_native_only_refuse(22);return 0;}
  if(stats[6]!=0xffffffffu)++stats[6];if(closed||(capture && stats[6]>stats[13]))return refuse(20);
@@ -164,13 +163,7 @@ int glyph_live_enter(u32* saved,u8* fx,u32 original_caller){
   b->state.right=(i32)pending.width;b->state.bottom=(i32)pending.height;b->state.cold=pending.cold;
   b->pixels=(u16*)pending.canvas;b->width=pending.stride;b->height=pending.height;b->stride=pending.stride;
   b->coverage=(u32*)0x6f5dac;b->format=pending.format;
-  /* The recovered route changes the saved registers, so keep the input
-   * arguments for the host glyph request and use the initialized coverage. */
-  u32 incoming[14];
-  const int control_limit=control_limit_recording(pending.canvas);
-  if(control_limit)copy(incoming,saved,sizeof incoming);
   if(!mnm_glyph_route_owned(saved,fx,&context,pending.frame_address))return refuse(17);
-  if(control_limit)control_limit_glyph(incoming,original_caller,pending.canvas,(const void*)pending.frame_address,pending.frame_bytes);
   ++stats[7];++stats[8];release();return 1;
  }
  u32 frame_span=(pending.frame_bytes+15)&~15u;
@@ -240,7 +233,7 @@ __declspec(dllexport) u32 WIN GlyphProductionForTest(void){
   if(i==2 && extent(word(0x658174),520*600*2,1))return 64;
   u32 saved[14];for(u32 j=0;j<14;++j)saved[j]=0;
   saved[6]=(u32)frame;saved[5]=2;saved[8]=0x202;saved[10]=(i&4)?7:2;saved[11]=173;saved[12]=91;saved[13]=237;
-  if(!glyph_live_enter(saved,fx,saved[9])){__asm__ volatile("fxrstor %0"::"m"(host):"memory");return 8;}
+  if(!glyph_live_enter(saved,fx)){__asm__ volatile("fxrstor %0"::"m"(host):"memory");return 8;}
   if(saved[6]!=(format?10u:11u) || saved[11]!=21 || saved[12]!=(format?11u:22u) || saved[13]!=29){
    __asm__ volatile("fxrstor %0"::"m"(host):"memory");return 16;}
  }

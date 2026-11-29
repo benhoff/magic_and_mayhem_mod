@@ -118,7 +118,7 @@ The headless API writes a caller-owned CPU image. The resident player uses
 its drawing facade and existing keyed copy transaction for destination
 publication.
 
-## Control Limit host publication
+## Earlier Control Limit host publication
 
 The normal native player selects the immediate keyed path automatically on
 little-endian Linux when native drawing, the resident renderer and uncaptured
@@ -169,3 +169,26 @@ The combined master-based candidate repeated the normal native-only Quick
 Battle with the setting unset. The host tile published after a successful
 Unlock, the keyed copy succeeded, and normal Quit retired the session.
 [Combined launch validation](control-limit-default-combined-20261129.json)
+
+## Default Control Limit redraw
+
+For the immediate keyed 48×22 RGB565 Control Limit tile, the guest intercepts
+the bitmap call at `0x4de6fd` before either pixel writer runs. It checks the
+source and destination drawing allocations and collects glyph positions by
+running the original layout on a private font copy. The exact glyph call at
+`0x4a612e` records glyph inputs without rasterizing them. The portable C++
+worker composes the verified installed bitmap, key-colour fill and glyphs into
+one tile. The drawing facade takes the complete tile under the original source
+Lock. The original formatter, font-layout state, Unlock and destination keyed
+copy retain their roles. Deferred and opaque copies still use the compatibility
+composition.
+
+The live No-CD map 2 comparison matched all 1,056 host tile words against the
+earlier original source checkpoint. The host reply led to one successful
+Unlock and keyed copy with zero PE32 bitmap calls and zero PE32 glyph raster
+calls. A paused worker led to one timeout, one compatibility bitmap call, four
+compatibility glyph raster calls, and one successful Unlock and keyed copy.
+The default native-only launch and the paused-worker resident run both
+completed Quick Battle and normal Quit under Wine and software OpenGL.
+[Live results](control-limit-redraw-live-20261129.json) ·
+[Test inputs and binaries](control-limit-redraw-live-inputs-20261129.bin)

@@ -298,9 +298,11 @@ its badge for the observed-state explanation. Labels do not infer fear causes.
 
 ### Control Limit host publication
 
-The normal native player selects host publication for the immediate keyed
-Control Limit tile on supported resident Linux configurations. Automatic
-selection uses compatibility drawing if worker staging or startup fails, or if
-a reply is late, refused or different. Set `MNM_CONTROL_LIMIT_HOST=0` to disable
-the worker, or set `MNM_CONTROL_LIMIT_HOST=1` to require its startup for diagnostics.
+The normal native player selects host composition for the immediate keyed
+Control Limit tile on supported resident Linux configurations. The host builds
+the tile and the game uses its existing surface Lock, Unlock and keyed copy to
+display it. Successful host composition skips the PE32 bitmap and glyph pixel
+writers. If artwork validation, worker admission or the request fails, the game
+runs the compatibility redraw. Set `MNM_CONTROL_LIMIT_HOST=0` to disable the
+worker or `MNM_CONTROL_LIMIT_HOST=1` to require its startup for diagnostics.
 [Control Limit composition](../research/runtime/native-ui-surface-composition.md)
