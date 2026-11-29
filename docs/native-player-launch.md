@@ -119,6 +119,14 @@ hardware performance retain their separate acceptance boundaries.
 The default and override policy passes 18 launcher controls; Wine, prefix
 initialization and owner execution are mocked in those controls.
 
+Run `MNM_LIVE_TERRAIN_HANDOFF=1 ./run-native.sh` to observe the active map in
+a native terrain cache. The session's `terrain-handoff/native.log` lists
+the original map label, generation, edit revision and cell counts. The original
+engine still prepares terrain and owns gameplay. The journal is bounded to
+32 records and 128 MiB. A single private Forest test covered the original
+geometry pass, one controlled tile reset and a saved battle reload. See
+[terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
+
 The first launch initializes a dedicated prefix at
 `working/native-player/wineprefix`, using the existing hash-checked supplied
 DirectPlay installer. Later launches reuse it. Checkout-local settings can select

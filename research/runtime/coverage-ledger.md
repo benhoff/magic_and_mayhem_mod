@@ -35926,3 +35926,32 @@ minimap CPU and 1.00 ms of minimap wall time, with a 50.00 ms mean engine
 tick in both arms. The timing window used one orientation and a fixed fog mask.
 Arbitrary maps and whole-game live equivalence remain pending.
 [Scope and evidence](arm64-minimap-terrain.md)
+
+
+
+### Live terrain handoff (2026-11-28)
+
+`NP.live-terrain-handoff` publishes bounded No-CD Forest terrain to an
+opt-in native cache. The observer preserves original calls and uses the map
+label and generation as identity. It observes initial geometry at `0x4ecf20`,
+completed initialization at `0x4f06b0`, successful save restoration at
+`0x471af0`, and map retirement at `0x4ecbe0`. Selected edit call sites observe
+terrain damage at `0x4eb040`, clear at `0x4eb490` and reset at `0x4eb8a0`.
+The reader checks the commit trailer, generation order, cell and catalog
+extents, and original row and layer ordinals before publishing snapshots.
+
+In one private Wine session the native geometry pass matched all 153,600
+original cells. The test driver called the original tile reset on tick 2.
+Its committed edit changed 11 terrain cells and advanced the cache to
+revision 1. A separate 1,553-cell difference between map admission and the
+edit preimage was observed but unattributed. With the Restart adapter installed, original Save and Load
+retired generation 1 and admitted generation 2. An independent comparison of
+the original save's terrain block matched all 153,600 restored cells, including
+the reset tile. [Live capture](live-terrain-handoff-20261128-restart-capture.json).
+
+The original addresses describe the adapter boundary. The native cache evidence
+leaves the recovered engine contracts in their existing register entries. The
+scenario uses a private original session and a controlled edit. The
+ordinary Qt journey, naturally triggered edits, drift attribution, generated
+map families, native save reconstruction and live rendering or navigation
+takeover remain open. [Scoped validation](live-terrain-handoff-20261128-native-cache-validation.json).

@@ -1,0 +1,151 @@
+"""Stage and supervise an explicit read-only original terrain handoff."""
+import argparse
+import contextlib
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
+MODE = 'MNM_LIVE_TERRAIN_HANDOFF'
+WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
+DLL = 'MnmTerrainHandoff.dll'
+WORKER = 'mnm-live-terrain-handoff'
+
+
+def sha(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def module(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT/'tools'/name)
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
+
+
+def selected(environment):
+    value = environment.get(MODE, '0')
+    if value not in ('0', '1'):
+        raise ValueError(f'{MODE} must be 0 or 1')
+    return value == '1'
+
+
+def build(output):
+    output.mkdir(exist_ok=False)
+    observer = ROOT/'runtime/terrain-handoff/observer.c'
+    native = [ROOT/path for path in (
+        'tools/live-terrain-handoff.cpp', 'apps/world-scene/live_terrain_cache.cpp',
+        'reconstruction/rendering/terrain_map.cpp')]
+    pe_flags = ['clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding',
+                '-fno-builtin', '-fno-stack-protector', '-mno-sse', '-mno-mmx',
+                '-Wall', '-Wextra', '-Werror']
+    native_flags = ['clang++', '-std=c++17', '-O2', '-pthread', '-Wall', '-Wextra', '-Werror']
+    for directory in ('apps/world-scene', 'assets', 'reconstruction/rendering', 'protocols/include'):
+        native_flags += ['-I', str(ROOT/directory)]
+    inputs = {Path(__file__).resolve(), ROOT/'tools/build-shadow-bridge.py',
+              ROOT/'tools/prepare-shadow-experiment.py', ROOT/'tools/export-menu-support.py'}
+    for unit, flags in [(observer, pe_flags), *((unit, native_flags) for unit in native)]:
+        listing = subprocess.check_output([*flags, '-MM', unit], text=True).replace('\\\n', ' ')
+        inputs.update(Path(path).resolve() for path in shlex.split(listing.split(':', 1)[1]))
+    sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
+    imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12)
+    definition = output/'kernel32.def'
+    definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
+                          ''.join(f'{name}@{size}\n' for name, size in imports.items()))
+    library = output/'kernel32.lib'
+    obj = output/'observer.obj'
+    subprocess.run(['llvm-dlltool', '-m', 'i386', '-D', 'KERNEL32.dll', '-d',
+                    definition, '-l', library, '--kill-at'], check=True)
+    subprocess.run([*pe_flags, '-c', observer, '-o', obj], check=True)
+    subprocess.run(['lld-link', '/dll', '/machine:x86', '/entry:DllMain@12',
+                    '/nodefaultlib', '/safeseh:no', '/timestamp:0', '/export:TerrainHandoffAnchor',
+                    f'/out:{output/DLL}', obj, library], check=True)
+    subprocess.run([*native_flags, *native, '-o', output/WORKER], check=True)
+    if any(sha(ROOT/path) != digest for path, digest in sources.items()):
+        raise ValueError('Terrain handoff build sources changed during compilation')
+    return dict(sources=sources, dll=sha(output/DLL), worker=sha(output/WORKER))
+
+
+def stage(root, original, patched, environment):
+    if not selected(environment):
+        return patched, {}
+    if hashlib.sha256(original).hexdigest() != BUILD:
+        raise ValueError('Unsupported terrain handoff executable')
+    game = root/'game'
+    target = game/DLL
+    if game.is_symlink() or target.exists() or target.is_symlink():
+        raise ValueError('Unsafe or occupied terrain handoff DLL destination')
+    output = root/'terrain-handoff'
+    hashes = build(output)
+    shutil.copy2(output/DLL, target)
+    patched = module('prepare-shadow-experiment.py').add_import(
+        patched, DLL, 'TerrainHandoffAnchor', b'.mnterre')
+    return patched, {'live_terrain_handoff': dict(version=1, **hashes)}
+
+
+def validate(root, metadata, environment):
+    policy = metadata.get('live_terrain_handoff')
+    if selected(environment) != bool(policy):
+        raise ValueError('Terrain handoff selection differs from the staged session')
+    if policy is None:
+        return None
+    if policy.get('version') != 1 or not root.resolve().is_relative_to(ROOT/'working'):
+        raise ValueError('Unsupported terrain handoff session')
+    directory = root/'terrain-handoff'
+    if directory.is_symlink():
+        raise ValueError('Redirected terrain handoff directory')
+    dll, worker = root/'game'/DLL, directory/WORKER
+    for path, expected in ((dll, policy['dll']), (worker, policy['worker'])):
+        if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
+            raise ValueError('Staged terrain handoff binary changed')
+    for path, expected in policy['sources'].items():
+        source = (ROOT/path).resolve()
+        if Path(path).is_absolute() or not source.is_relative_to(ROOT) or sha(source) != expected:
+            raise ValueError('Staged terrain handoff source changed')
+    journal = directory/'journal.bin'
+    if journal.exists() or journal.is_symlink():
+        raise ValueError('Stale or redirected terrain handoff journal')
+    return directory
+
+
+def authorize(root, metadata, environment):
+    environment.pop(WIRE, None)
+    directory = validate(root, metadata, environment)
+    if directory is not None:
+        environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
+
+
+@contextlib.contextmanager
+def supervise(root, metadata, environment):
+    directory = validate(root, metadata, environment)
+    if directory is None:
+        yield
+        return
+    with (directory/'native.log').open('x') as log:
+        process = subprocess.Popen([directory/WORKER, directory/'journal.bin', '--follow'],
+                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            yield
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            try:
+                result = process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise RuntimeError('Terrain handoff worker did not stop')
+    if result:
+        raise RuntimeError(f'Terrain handoff worker refused the session. See {directory/"native.log"}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--build', required=True, type=Path)
+    print(build(parser.parse_args().build.resolve()))
