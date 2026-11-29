@@ -5,6 +5,10 @@
 #define MNM_SEARCH_WORLD_LIMIT (32u*1024u*1024u)
 typedef unsigned (*MnmSearchWindowCapture)(unsigned address,unsigned char* output,const unsigned* start,unsigned layers);
 typedef unsigned (*MnmSearchTerrainReference)(unsigned address,unsigned count,unsigned layers);
+typedef struct {
+    unsigned (*clock)(void);
+    unsigned cells_start,cells_end,catalog_end;
+} MnmSearchWorldTiming;
 static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned object,
                                        unsigned char* out){
     if(!read(context,object,out,0xd07))return 0;
@@ -16,7 +20,7 @@ static unsigned mnm_search_world_actor(MnmCombatRead read,void* context,unsigned
 static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsigned object,
                                 const unsigned* args,unsigned budget,unsigned char* out,unsigned cap,
                                 MnmSearchWindowCapture capture_window,const unsigned* start,
-                                MnmSearchTerrainReference terrain_reference){
+                                MnmSearchTerrainReference terrain_reference,MnmSearchWorldTiming* timing){
     unsigned g[8],after[8],plane,boundary,terrain,scalar,slope;
     if(!out||cap<8192||!mnm_combat_globals(read,context,g)||args[0]!=object||
        !mnm_combat_word(read,context,0x6c54a0,&plane)||plane!=g[4]*g[5]||
@@ -35,8 +39,10 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
     for(unsigned i=0;i<g[6];++i)if(mnm_combat_get(out+at+i*4)!=i*plane)return 0;at+=layers;
     unsigned count=1;
     if(capture_window){
+        if(timing)timing->cells_start=timing->clock();
         count=capture_window(g[2],out+at,start,g[6]);
         if(!count)return 0;
+        if(timing)timing->cells_end=timing->clock();
     }else{
         if(!read(context,g[2],out+at,cells))return 0;
         for(unsigned i=0;i<cells;i+=12){
@@ -55,6 +61,7 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
             out[at+4+i]=(unsigned char)(count>>(i*8));
         }
     }else if(!read(context,terrain,out+at,terrain_bytes))return 0;
+    if(timing)timing->catalog_end=timing->clock();
     at+=terrain_bytes;
     const unsigned profile=mnm_search_world_actor(read,context,object,out+at);
     if(!profile)return 0;
@@ -72,6 +79,6 @@ static unsigned mnm_search_world_capture(MnmCombatRead read,void* context,unsign
 }
 static unsigned mnm_search_world(MnmCombatRead read,void* context,unsigned object,
                                 const unsigned* args,unsigned budget,unsigned char* out,unsigned cap){
-    return mnm_search_world_capture(read,context,object,args,budget,out,cap,0,0,0);
+    return mnm_search_world_capture(read,context,object,args,budget,out,cap,0,0,0,0);
 }
 #endif

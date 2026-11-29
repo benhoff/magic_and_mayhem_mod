@@ -153,6 +153,14 @@ live cell window whenever its structural fields differ from the projection.
 If the game cannot use a reference, it sends the existing full input. A
 compact request that the worker declines goes through the original search.
 
+Set `MNM_ORDINARY_CAPTURE_TIMING=1` to record up to 64 automatic Move
+captures, including captures that miss the deadline before sending a request.
+After the session stops, read its `ordinary-route.bin` with
+`python3 tools/read-ordinary-capture-timing.py <channel>`. The report splits
+capture time into the fused cell copy and terrain ID scan, catalog handling,
+checksum, and other packet work. Times include any game-thread scheduling
+delay. The complete handoff still has a 5 ms deadline.
+
 To enable the bounded ordinary indexed terrain bypass for view 0, launch with
 the explicit handoff mode:
 

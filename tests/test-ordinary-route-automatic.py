@@ -16,6 +16,10 @@ from importlib.util import module_from_spec, spec_from_file_location
 SPEC = spec_from_file_location('ordinary_fixture', Path(__file__).with_name('test-ordinary-route-worker.py'))
 fixture = module_from_spec(SPEC)
 SPEC.loader.exec_module(fixture)
+TIMING_SPEC = spec_from_file_location(
+    'capture_timing', Path(__file__).resolve().parents[1]/'tools/read-ordinary-capture-timing.py')
+capture_timing = module_from_spec(TIMING_SPEC)
+TIMING_SPEC.loader.exec_module(capture_timing)
 
 from coverage_evidence import read_bytes, read_json
 import ordinary_route_launch as launch
@@ -79,6 +83,11 @@ def worker_cases(worker, slices, *, refused=None):
             child = subprocess.Popen([str(worker), stream.name, str(os.getpid())])
             try:
                 fixture.wait(channel, 4, 1, child)
+                timing_at = launch.SIZE - capture_timing.TIMING_SIZE
+                struct.pack_into('<I', channel, 25 * 4, 10_000_000)
+                timing = struct.pack('<10I', 0x3154434f, 1, 11, 489948, 54000, 22000,
+                                     4000, 8000, 20000, 1)
+                channel[timing_at:timing_at + len(timing)] = timing
 
                 def request(ticket, index, init, prior, tick, *, actor=5, epoch=2,
                             crc_flip=0, fixtures=slices):
@@ -110,6 +119,18 @@ def worker_cases(worker, slices, *, refused=None):
                 if refused is not None:
                     assert request(11, 0, 1, 0, 10, fixtures=refused) == 0
                 assert launch.HEADER.unpack_from(channel)[29] > 0
+                assert channel[timing_at:timing_at + len(timing)] == timing
+                [profile] = capture_timing.read_capture_timing(Path(stream.name))
+                assert profile == dict(order=11, packet_bytes=489948, total_us=5400, cells_us=2200,
+                                       catalog_us=400, checksum_us=800, other_us=2000,
+                                       capture_missed_deadline=True)
+                struct.pack_into('<I', channel, timing_at + 4, 65)
+                try:
+                    capture_timing.read_capture_timing(Path(stream.name))
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError('Accepted an out-of-bounds profile row count')
             finally:
                 launch.stop(child)
 

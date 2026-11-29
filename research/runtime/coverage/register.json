@@ -206947,6 +206947,52 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.ordinary-route-fused-capture",
+      "title": "Fused ordinary Move cell window capture and capture-phase timing",
+      "subsystem": "pathfinding",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Automatic mode-1 ordinary Move at the known No-CD 0x5131b3 caller copies the wrapped 24- or 25-layer cell window and computes the unsigned terrain row prefix in one PE32 pass. The request bytes, CRC and terminal checks keep their existing definitions. Optional diagnostic timing in the unused channel suffix records up to 64 valid captures with a bounded release-published count, including capture misses that send no request. The 5 ms fallback and request deadline remain in effect. Current evidence covers retained input and FEX comparison, not a fresh original live delivery.",
+      "original": [],
+      "implementation": [
+        "runtime/combat-observe/ordinary_snapshot_copy.h",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/search_world.h",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "tools/read-ordinary-capture-timing.py"
+      ],
+      "tests": [
+        "tests/ordinary-route-snapshot-copy-test.c",
+        "tests/test-ordinary-route-automatic.py"
+      ],
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tests/test-ordinary-route-worker.py",
+        "runtime/scene/world_packet_equal.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "protocols/include/mnm/route_world_window.h",
+        "tools/ordinary_route_launch.py",
+        "tools/build-menu-observer.py",
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "apps/live-movement-replay/route_terrain_cache.cpp",
+        "reconstruction/pathfinding/route_world.cpp"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "ORDCAP20261129.fused-window-final"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206958,14 +207004,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bd922c63b6ad9e0167d017db5d46bbd3ba1400c27a584b9242829f0bc59d8543.json",
-    "sha256": "bd922c63b6ad9e0167d017db5d46bbd3ba1400c27a584b9242829f0bc59d8543"
+    "path": "research/runtime/coverage/evidence-dependencies-2593b4b73dce84358ea977a6b90b40d778b03bb42977c61416f20a488bc25a74.json",
+    "sha256": "2593b4b73dce84358ea977a6b90b40d778b03bb42977c61416f20a488bc25a74"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4a6ab26b143d2fa600350cdeae6ae4d4dafcd8d7edd93e9e6e35e1dbc46f1ba2.json",
-    "sha256": "4a6ab26b143d2fa600350cdeae6ae4d4dafcd8d7edd93e9e6e35e1dbc46f1ba2"
+    "path": "research/runtime/coverage/source-index-1845ffe9fecd285c5ee32426c46d3e093110fc5bb48c880f8b235016cc02e0c1.json",
+    "sha256": "1845ffe9fecd285c5ee32426c46d3e093110fc5bb48c880f8b235016cc02e0c1"
   },
   "dispatch_tables": [
     {
@@ -493644,6 +493690,33 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "ORDCAP20261129.fused-window-final",
+      "kind": "native_integration",
+      "scope": "Compare wrapped exact cell payloads and terrain maxima in FEX for both supported depths and a retained Swamp automatic Move. Recheck complete retained route replies, diagnostic tail isolation and timing-record decoding without an original game run.",
+      "record": "research/runtime/ordinary-fused-capture-controls-final-20261129.json",
+      "sha256": "6c2532f852ded4fb36e8e50189a6b5bf04f2e50e9565210a678445e8661ea9c5",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/wrapped_windows",
+          "equals": 162
+        },
+        {
+          "pointer": "/controls/full_retained_route_replies",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/timing_reader_bounds",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525054,6 +525127,21 @@
       ],
       "evidence": [
         "TNV20261129.route-catalog-mixed-controls"
+      ]
+    },
+    {
+      "id": "terrain.ordinary-route-capture-timing",
+      "behaviors": [
+        "NP.ordinary-route-fused-capture"
+      ],
+      "level": "headless",
+      "scope": "Compare wrapped exact cell payloads and terrain maxima in FEX for both supported depths and a retained Swamp automatic Move. Recheck complete retained route replies, diagnostic tail isolation and timing-record decoding without an original game run.",
+      "tests": [
+        "tests/ordinary-route-snapshot-copy-test.c",
+        "tests/test-ordinary-route-automatic.py"
+      ],
+      "evidence": [
+        "ORDCAP20261129.fused-window-final"
       ]
     }
   ],

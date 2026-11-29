@@ -36259,3 +36259,25 @@ i386 fallback and ping comparisons passed. World checks matched four retained
 original pre-visibility frames. Current live minimap equivalence and a common
 live publication boundary between the two views remain pending.
 [Visibility scope and evidence](native-minimap-composition.md#v4-portable-visibility).
+
+
+
+
+### Fused ordinary Move capture and phase timing (2026-11-29)
+
+`NP.ordinary-route-fused-capture` combines the wrapped terrain-window copy
+and unsigned catalog prefix scan in the existing PE32 automatic Move
+adapter. The 5 ms deadline still covers capture, reply and terminal
+verification. The worker receives the same request bytes. The opt-in
+capture journal uses a bounded suffix of the existing channel and records
+stage timings even when capture reaches the deadline before publication.
+
+FEX compared 162 wrapped windows at both supported depths and the
+489,948-byte retained Swamp capture. Median window work dropped from 47 to
+34 microseconds in paired batches, with matching bytes and terrain maxima. The window controls
+include unsigned IDs up through 65,535.
+Release and sanitizer replay matched retained route outputs and preserved
+the unused timing area during worker handling. The PE32 bridge built and
+the native worker sources compiled for x86-64. No fresh live deadline
+qualification was performed.
+[Capture controls and samples](ordinary-fused-capture-controls-final-20261129.json).
