@@ -35966,3 +35966,14 @@ compare complete packed state, ordered occupancy arguments, iterator state
 and LastError with the original entry bodies and supplied tile endpoints.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](owner-snapshot-pe32.md)
+
+## Native UI surface composition — 2026-11-29
+
+`NR.ui-surface-composition` composes a closed RGB565 surface and its final copy
+in one native host transaction. Release and sanitizer checks exercise artwork
+followed by destination-dependent bevel and glyph operations, keyed copy and
+seven refused transactions. The AArch64 preview also reproduces the exact
+1,056-word original Control Limit tile from retained encoded artwork and glyph
+inputs. Its final copy is checked against an independent keyed-copy reference
+on an authored background. The live PE32 handoff and replacement are pending.
+[Composition contract and verification](native-ui-surface-composition.md)
