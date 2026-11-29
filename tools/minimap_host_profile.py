@@ -1,5 +1,5 @@
 """Decode bounded host minimap terrain timings and join them to engine ticks."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import fmean
 import struct
 
@@ -17,22 +17,34 @@ def summarize(raw, mode, navigation=None):
         raise ValueError('Missing host minimap profile')
     magic, fields, count, dropped, policy, frequency = HEADER.unpack_from(raw)
     if (magic != b'MNMMHM01' or fields != 16 or not 0 < count <= 8192 or dropped
-            or not frequency or policy != {'compare':1, 'timing':2}[mode]
+            or not frequency or policy != {'compare':1, 'timing':2, 'compose-timing':3}[mode]
             or len(raw) != HEADER.size + ROW.size * count):
         raise ValueError('Incomplete host minimap profile')
     rows = list(ROW.iter_unpack(raw[HEADER.size:]))
+    composition = mode == 'compose-timing'
+    if composition:
+        refusals = Counter(row[6] for row in rows if row[6] >= 17)
+        if refusals:
+            reasons = {17: 'object, border, pings or map', 18: 'caller',
+                       19: 'outline geometry', 20: 'cell markers', 21: 'creature inputs',
+                       22: 'creature row binding', 23: 'reply capacity'}
+            raise ValueError('Minimap composition fell back: ' + ', '.join(
+                f'{reasons.get(code, code)} ({count})' for code, count in sorted(refusals.items())))
     if any(view > 3 or not 0 <= hidden <= cells <= 65536 or not cells or upload > 524288
-           or outcome != (3 if mode == 'timing' and not selected(tick) else 1)
+           or outcome != ((4 if selected(tick) else 1) if composition
+                          else (3 if mode == 'timing' and not selected(tick) else 1))
            for tick, view, _, hidden, cells, upload, outcome, *_ in rows):
         raise ValueError('Host minimap profile contains a refusal, mismatch or wrong timing arm')
 
-    host = [row for row in rows if row[6] == 1]
+    host = [row for row in rows if row[6] in (1, 4)]
     result = dict(updates=len(rows), host_updates=len(host),
                   orientations=sorted({row[1] for row in host}),
                   hidden_word_counts=sorted({row[3] for row in host}),
                   background_uploads=[dict(tick=row[0], background=row[2], words=row[5])
                                       for row in host if row[5]],
                   compared_words=sum(row[4] for row in host) if mode == 'compare' else 0)
+    if composition:
+        result['composed_updates'] = sum(row[6] == 4 for row in host)
     if mode == 'compare':
         return result
     if navigation['version'] != 6:
@@ -62,7 +74,7 @@ def summarize(raw, mode, navigation=None):
                                      (clock(finish)-clock(start)) * 1000 / nav_frequency,
                                      (clock(following)-clock(first)) * 1000 / nav_frequency))
 
-    for arm, name in ((0, 'pe32'), (1, 'arm64')):
+    for arm, name in enumerate(('terrain_only', 'composition') if composition else ('pe32', 'arm64')):
         samples = arms[arm]
         if len(samples) < 50:
             raise ValueError('Too few complete timing samples in an arm')
@@ -71,7 +83,7 @@ def summarize(raw, mode, navigation=None):
                             engine_tick_ms=distribution([s[3] for s in samples]),
                             updates_over_50_ms=sum(s[3] > 50 for s in samples),
                             snapshot_ms=distribution([s[0][8] * 1000 / frequency for s in samples]))
-        if arm:
+        if arm or composition:
             measurements.update(
                 publish_prepare_ms=distribution([s[0][9] * 1000 / frequency for s in samples]),
                 round_trip_ms=distribution([s[0][10] * 1000 / frequency for s in samples]),

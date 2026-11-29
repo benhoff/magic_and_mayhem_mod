@@ -1,5 +1,5 @@
-#include "../../protocols/include/mnm/minimap_terrain_v1.h"
-#include "../../renderer/minimap/minimap.hpp"
+#include "../../protocols/include/mnm/minimap_composition_v2.h"
+#include "../../renderer/minimap/overlays.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -22,7 +22,7 @@ using mnm::render::MinimapTerrain;
 
 class TerrainWorker {
 public:
-    void render(std::uint32_t* header) {
+    void render(std::uint32_t* header, bool composition) {
         const auto* bytes = reinterpret_cast<const std::uint8_t*>(header);
         const auto width = header[MNM_MAP_GRID_WIDTH];
         const auto height = header[MNM_MAP_GRID_HEIGHT];
@@ -82,6 +82,9 @@ public:
         destination_.writeCandidates = &writes_;
         const auto start = Clock::now();
         mnm::render::drawMinimapTerrain(destination_, terrain, history);
+        if (composition) drawOverlays(header);
+        if (writes_.size() > MNM_MAP_MAX_CELLS)
+            throw std::invalid_argument("Minimap composition exceeds reply capacity");
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start);
 
         auto* reply = header + MNM_MAP_REPLY / 4;
@@ -95,10 +98,63 @@ public:
     }
 
 private:
+    void drawOverlays(const std::uint32_t* header) {
+        using namespace mnm::render;
+        const auto* packet = header + MNM_MAP_COMPOSITION_OFFSET / 4;
+        const auto counts = packet[MNM_MAP_MARKER_COUNTS];
+        const auto markers = counts & 0xffffu, creatures = counts >> 16;
+        const auto rw = packet[MNM_MAP_ROTATION_WIDTH], rh = packet[MNM_MAP_ROTATION_HEIGHT];
+        const auto vw = packet[MNM_MAP_VIEWPORT_WIDTH], vh = packet[MNM_MAP_VIEWPORT_HEIGHT];
+        const auto outlineView = packet[MNM_MAP_OUTLINE_VIEW];
+        const auto ox = packet[MNM_MAP_ORIGIN_X], oy = packet[MNM_MAP_ORIGIN_Y];
+        if (markers > MNM_MAP_COMPOSITION_MAX_MARKERS || creatures > MNM_MAP_COMPOSITION_MAX_CREATURES ||
+            rw > 256 || rh > 256 || vw > 8192 || vh > 8192 || outlineView > 3 ||
+            ox >= unsigned(destination_.stride) || oy >= unsigned(destination_.height))
+            throw std::invalid_argument("Invalid minimap overlay geometry");
+        MinimapOverlayView view{terrain_.width, terrain_.height, terrain_.centerX, terrain_.centerY,
+            int(rw), int(rh), int(ox), int(oy), outlineView, header[MNM_MAP_FORMAT] != 0};
+        MinimapCameraOutline outline{int(vw), int(vh), {}, true};
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto dx = packet[MNM_MAP_OUTLINE_DIRECTIONS + i * 2];
+            const auto dy = packet[MNM_MAP_OUTLINE_DIRECTIONS + i * 2 + 1];
+            if ((dx != 1 && dx != UINT32_MAX) || (dy != 1 && dy != UINT32_MAX))
+                throw std::invalid_argument("Invalid minimap outline direction");
+            outline.corners[i] = {dx == 1 ? 1 : -1, dy == 1 ? 1 : -1};
+        }
+        const auto origin = drawMinimapCameraOutline(destination_, view, outline);
+        view.originX = origin.originX;
+        view.originY = origin.originY;
+        view.orientation = terrain_.orientation;
+        std::array<std::uint16_t, 9> palette{};
+        for (unsigned i = 0; i < palette.size(); ++i) {
+            const auto value = packet[MNM_MAP_COMPOSITION_HEADER_WORDS + i];
+            if (value > 65535) throw std::invalid_argument("Invalid minimap marker colour");
+            palette[i] = static_cast<std::uint16_t>(value);
+        }
+        for (unsigned i = 0; i < markers; ++i) {
+            const auto* marker = packet + MNM_MAP_COMPOSITION_MARKERS + i * 4;
+            if (marker[0] >= unsigned(terrain_.width) || marker[1] >= unsigned(terrain_.height) ||
+                marker[3] > 1)
+                throw std::invalid_argument("Invalid minimap cell marker");
+            drawMinimapCellMarker(destination_, view,
+                {int(marker[0]), int(marker[1]), marker[2], marker[3] != 0}, palette, true);
+        }
+        creatures_.clear();
+        for (unsigned i = 0; i < creatures; ++i) {
+            const auto* marker = packet + MNM_MAP_COMPOSITION_CREATURES + i * 3;
+            if (marker[0] >= unsigned(terrain_.width) || marker[1] >= unsigned(terrain_.height) ||
+                marker[2] > 1)
+                throw std::invalid_argument("Invalid minimap creature marker");
+            creatures_.push_back({int(marker[0]), int(marker[1]), marker[2] != 0});
+        }
+        drawMinimapCreatureMarkers(destination_, view, creatures_, true);
+    }
+
     std::uint32_t backgroundId_ = 0;
     MinimapPlane background_{}, destination_{};
     MinimapTerrain terrain_{};
     std::vector<std::size_t> writes_;
+    std::vector<mnm::render::MinimapCreatureMarker> creatures_;
 };
 }
 
@@ -111,17 +167,19 @@ int main(int argc, char** argv) {
     const int fd = open(argv[1], O_RDWR | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return 1;
     struct stat info{};
-    if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_MAP_WIRE_BYTES) {
+    if (fstat(fd, &info) || !S_ISREG(info.st_mode) ||
+        (info.st_size != MNM_MAP_WIRE_BYTES && info.st_size != MNM_MAP_COMPOSITION_BYTES)) {
         close(fd);
         return 1;
     }
+    const bool composition = info.st_size == MNM_MAP_COMPOSITION_BYTES;
     auto* header = static_cast<std::uint32_t*>(
-        mmap(nullptr, MNM_MAP_WIRE_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
+        mmap(nullptr, info.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0));
     close(fd);
     if (header == MAP_FAILED) return 1;
-    if (std::memcmp(header, MNM_MAP_WIRE_MAGIC, 8) ||
-        header[MNM_MAP_VERSION] != MNM_MAP_WIRE_VERSION ||
-        header[MNM_MAP_SIZE] != MNM_MAP_WIRE_BYTES ||
+    if (std::memcmp(header, composition ? MNM_MAP_COMPOSITION_MAGIC : MNM_MAP_WIRE_MAGIC, 8) ||
+        header[MNM_MAP_VERSION] != (composition ? MNM_MAP_COMPOSITION_VERSION : MNM_MAP_WIRE_VERSION) ||
+        header[MNM_MAP_SIZE] != info.st_size ||
         header[MNM_MAP_READY] || header[MNM_MAP_REQUEST] || header[MNM_MAP_RESPONSE])
         return 1;
 
@@ -137,7 +195,9 @@ int main(int argc, char** argv) {
         if (request != completed + 1) return 1;
         header[MNM_MAP_REPLY_COUNT] = header[MNM_MAP_RASTER_NS] = 0;
         try {
-            worker.render(header);
+            const auto requested = composition ? header[MNM_MAP_COMPOSITION] : 0;
+            if (requested > 1) throw std::invalid_argument("Invalid minimap mode");
+            worker.render(header, requested != 0);
             header[MNM_MAP_RESULT] = MNM_MAP_REPLY_OK;
         } catch (const std::exception&) {
             header[MNM_MAP_RESULT] = MNM_MAP_REPLY_REFUSED;

@@ -1,5 +1,6 @@
 /* Included by the fixed-build terrain bridge after the owned-plane helpers. */
-#include "../../protocols/include/mnm/minimap_terrain_v1.h"
+#include "../../protocols/include/mnm/minimap_composition_v2.h"
+#include "minimap_composition.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
@@ -14,7 +15,7 @@ extern void mnm_map_background_enter(void);
 u32 mnm_map_background_epoch;
 uintptr_t mnm_map_background_resume=0x554e06;
 static u32* map_channel;
-static int map_compare, map_timing, map_disabled;
+static int map_compare, map_timing, map_disabled, map_composition, map_composition_timing;
 static u32 map_sequence, map_background_id, map_seen_epoch, map_seen_base, map_seen_stride, map_seen_height;
 static u32 map_hidden;
 static unsigned long long map_frequency, map_copy_start, map_copy_end;
@@ -43,22 +44,27 @@ static int minimap_host_open(void){
  const u32 compare=GetEnvironmentVariableA("MNM_MINIMAP_HOST_CHECK",flag,sizeof(flag));
  if(compare && (compare!=1 || flag[0]!='1'))return 0;
  const u32 timing=GetEnvironmentVariableA("MNM_MINIMAP_HOST_TIMING",flag,sizeof(flag));
- if(timing && (timing!=1 || flag[0]!='1' || compare))return 0;
+ if(timing && (timing!=1 || (flag[0]!='1' && flag[0]!='2') || compare))return 0;
+ map_timing=timing && flag[0]=='1';
+ map_composition_timing=timing && flag[0]=='2';
  HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return 0;
  const u32 bytes=GetFileSize(file,0);
- HANDLE mapping=bytes==MNM_MAP_WIRE_BYTES?CreateFileMappingA(file,0,4,0,bytes,0):0;
+ map_composition=bytes==MNM_MAP_COMPOSITION_BYTES;
+ HANDLE mapping=(bytes==MNM_MAP_WIRE_BYTES || map_composition)?CreateFileMappingA(file,0,4,0,bytes,0):0;
  CloseHandle(file);
  if(!mapping)return 0;
  map_channel=MapViewOfFile(mapping,2,0,0,bytes);
  CloseHandle(mapping);
- if(!map_channel || map_channel[0]!=0x4d4d4e4du || map_channel[1]!=0x31305041u ||
-    map_channel[MNM_MAP_VERSION]!=MNM_MAP_WIRE_VERSION || map_channel[MNM_MAP_SIZE]!=bytes ||
+ if(!map_channel || map_channel[0]!=0x4d4d4e4du ||
+    map_channel[1]!=(map_composition?0x32305041u:0x31305041u) ||
+    map_channel[MNM_MAP_VERSION]!=(map_composition?MNM_MAP_COMPOSITION_VERSION:MNM_MAP_WIRE_VERSION) ||
+    map_channel[MNM_MAP_SIZE]!=bytes || (map_composition && (compare || map_timing)) ||
+    (!map_composition && map_composition_timing) ||
     __atomic_load_n(map_channel+MNM_MAP_READY,__ATOMIC_ACQUIRE)!=1 ||
     map_channel[MNM_MAP_REQUEST] || map_channel[MNM_MAP_RESPONSE] ||
     !QueryPerformanceFrequency(&map_frequency) || !map_frequency)return 0;
  map_compare=compare!=0;
- map_timing=timing!=0;
  const u32 capacity=MNM_MAP_MAX_CELLS*sizeof(*map_stores);
  map_store_wire=(MapStoreWireWords)GetProcAddress(GetModuleHandleA("MnmDraw.dll"),"NativeDrawCpuStoreWireWordsV1");
  if(!map_store_wire)map_stores=HeapAlloc(GetProcessHeap(),0,capacity);
@@ -69,7 +75,8 @@ static void minimap_host_close(void){
  if(!map_channel)return;
  HANDLE file=CreateFileA("minimap-host-profile.bin",0x40000000,0,0,2,0x80,0);
  if(file!=(HANDLE)-1){
-  u32 header[8]={0x4d4d4e4d,0x31304d48,MAP_HOST_FIELDS,map_row_count,map_dropped,map_compare?1:map_timing?2:0,0,0},done;
+  u32 header[8]={0x4d4d4e4d,0x31304d48,MAP_HOST_FIELDS,map_row_count,map_dropped,
+                 map_compare?1:map_timing?2:map_composition_timing?3:0,0,0},done;
   map_pair(header+6,map_frequency);
   if(WriteFile(file,header,sizeof(header),&done,0) && done==sizeof(header))
    WriteFile(file,map_rows,map_row_count*sizeof(map_rows[0]),&done,0);
@@ -126,6 +133,7 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  channel[MNM_MAP_BACKGROUND_STRIDE]=history->stride;
  channel[MNM_MAP_BACKGROUND_HEIGHT]=history->height;
  channel[MNM_MAP_BACKGROUND_WORDS]=upload;
+ if(map_composition)channel[MNM_MAP_COMPOSITION]=map_request_object!=0;
  const u32 deadline=GetTickCount();
  published=map_clock();
  const u32 sequence=++map_sequence;
@@ -135,10 +143,11 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
   Sleep(1);
  }
  received=map_clock();
- if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK || channel[MNM_MAP_REPLY_COUNT]!=count)goto done;
+ const u32 replies=map_request_object?map_request_writes:count;
+ if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK || channel[MNM_MAP_REPLY_COUNT]!=replies)goto done;
  raster_ns=channel[MNM_MAP_RASTER_NS];
  const u32* reply=channel+MNM_MAP_REPLY/4;
- if(!map_store_wire)for(u32 i=0;i<count;++i){
+ if(!map_store_wire)for(u32 i=0;i<replies;++i){
   const u32 value=reply[2*i+1];
   if(value>65535)goto done;
   map_stores[i]=(struct MnmCpuWordStore){reply[2*i],(u16)value};
@@ -151,12 +160,15 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
    }
  }
  checked=map_clock();
- if(map_store_wire?map_store_wire(p->pixels,reply,count):store_words(p->pixels,map_stores,count))goto done;
+ if(map_store_wire?map_store_wire(p->pixels,reply,replies):store_words(p->pixels,map_stores,replies))goto done;
  if(upload)uploaded=map_background_id;
- result=1;
+ map_composed_object=map_request_object;
+ /* A composed arm that falls back to terrain keeps the proof of the whole
+  * request's admission refusal in its profile, separately from failure. */
+ result=map_composed_object?4:map_admission<0?(u32)(16-map_admission):1;
 done:
  minimap_host_profile(t,upload,result,raster_ns,published?published-preparing:0,
   received?received-published:0,checked?map_clock()-checked:0);
  SetLastError(error);
- return result==1;
+ return result==1 || result==4 || result>=17;
 }

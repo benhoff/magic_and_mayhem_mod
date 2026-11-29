@@ -100,7 +100,7 @@ def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         'Graphics use our native renderer without original presentation fallback. '
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
-        'ARM64 uses native minimap terrain; set MNM_MINIMAP_HOST=off to use the PE32 path. '
+        'Set MNM_MINIMAP_HOST=compose for the native minimap pilot or off for the PE32 writer. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
     parser.add_argument('--prefix', type=Path,
@@ -200,7 +200,7 @@ def main(argv=None, root=ROOT):
                     os.environ['MNM_MENU_DIRECTPLAY_DX6'] = previous
             print('Native renderer required; original renderer fallback disabled.\n'
                   'Terrain lighting: ' + lighting + '.\n'
-                  'Minimap terrain: ' + ('PE32' if minimap == 'off' else 'ARM64 (' + minimap + ')') + '.\n'
+                  'Minimap: ' + ('PE32' if minimap == 'off' else 'native host (' + minimap + ')') + '.\n'
                   'World delivery: ' + ('independent' if '--independent-world' in extra else 'synchronous') + '.\n'
                   'Wine runs the original simulation. Prefix: ' + str(prefix), flush=True)
             return subprocess.run([sys.executable, '-B', str(root / 'tools/run-native-owned.py'),

@@ -74,6 +74,12 @@ outlines and click-to-world. A refused or timed-out terrain reply uses the PE32
 writer. Set `MNM_MINIMAP_HOST=off` to use that writer for the whole session.
 [Minimap implementation and verification](../research/runtime/arm64-minimap-terrain.md)
 
+Set `MNM_MINIMAP_HOST=compose` to try the native minimap composition pilot on
+supported little-endian Linux hosts. It submits terrain, cell and creature
+markers, and camera corners in one request.
+The existing surface Unlock publishes the result to the host UI. Unsupported
+updates use the existing rendering path. [Composition channel and scope](../research/formats/minimap-composition-v2.md)
+
 In Linux ARM64 independent mode, extra presentations reuse the completed native
 World image on the GPU, then compose the UI. Replaying only the prepared draw
 list can omit native surface writes between World subqueues, making parts of

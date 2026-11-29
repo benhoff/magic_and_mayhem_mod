@@ -150,6 +150,12 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
    }
   }
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
+  map_request_object=0;
+  map_admission=0;
+  if(pilot && map_composition && (!map_composition_timing || store_arm(word(0x6c4830)))){
+   map_admission=map_snapshot_overlays(map_channel+MNM_MAP_COMPOSITION_OFFSET/4,p,t,object);
+   if(map_admission>0)map_request_object=object;
+  }
   if(pilot){map_hidden=hidden_cells;map_copy_end=map_clock();}
 #endif
  }else if(kind==MNM_MAP_CELL){
@@ -171,6 +177,9 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   c->viewport_width=(i32)width;c->viewport_height=(i32)height;c->border=!word(object+0x6207);c->border_colour=(u16)r[7];
   for(u32 i=0;i<8;++i)c->directions[i]=(i32)word(object+0x6121+i*4);
  }
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+ a[7]=kind!=MNM_MAP_TERRAIN && object==map_composed_object;
+#endif
  ok=1;
 done:SetLastError(error);return ok;
 }
@@ -209,21 +218,31 @@ static int install(void){
  static const u8 map_reload_bytes[]={0x81,0xec,0x84,0,0,0};
  if(map_channel && (!span(0x554e00,sizeof(map_reload_bytes),0) ||
     !same((const u8*)0x554e00,map_reload_bytes,sizeof(map_reload_bytes))))return 0;
+ if(map_composition && (!span(0x555c3c,sizeof(map_composition_enter_bytes),0) ||
+    !same((const u8*)0x555c3c,map_composition_enter_bytes,sizeof(map_composition_enter_bytes)) ||
+    !span(0x555dde,sizeof(map_composition_end_bytes),0) ||
+    !same((const u8*)0x555dde,map_composition_end_bytes,sizeof(map_composition_end_bytes))))return 0;
 #endif
  if(store_words)mnm_map_terrain_writer=terrain_writer;
  u8* tramp=VirtualAlloc(0,4096,0x3000,0x40);if(!tramp)return 0;
  for(u32 i=0;i<MNM_MAP_SITES;++i){u8* t=tramp+i*32;for(u32 j=0;j<sites[i].length;++j)t[j]=sites[i].bytes[j];jump(t+sites[i].length,(void*)(sites[i].at+sites[i].length),5);mnm_map_original[i]=(uintptr_t)t;mnm_map_resume[i]=sites[i].tail;}
  u32 old;if(!VirtualProtect(tramp,4096,0x20,&old) || !FlushInstructionCache(GetCurrentProcess(),tramp,4096))return 0;
- u32 pages[8],protection[8],count=0,site_count=MNM_MAP_SITES;
+ u32 pages[10],protection[10],count=0,site_count=MNM_MAP_SITES;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
  if(map_channel)++site_count;
+ if(map_composition)site_count+=2;
 #endif
- for(u32 i=0;i<site_count;++i){const u32 page=(i==MNM_MAP_SITES?0x554e00:sites[i].at)&~4095u;u32 j=0;while(j<count && pages[j]!=page)++j;if(j<count)continue;
+ const u32 extra_sites[]={0x554e00,0x555c3c,0x555dde};
+ for(u32 i=0;i<site_count;++i){const u32 page=(i<MNM_MAP_SITES?sites[i].at:extra_sites[i-MNM_MAP_SITES])&~4095u;u32 j=0;while(j<count && pages[j]!=page)++j;if(j<count)continue;
   if(!VirtualProtect((void*)page,4096,0x40,protection+count)){while(count){--count;u32 ignored;if(!VirtualProtect((void*)pages[count],4096,protection[count],&ignored))ExitProcess(123);}return 0;}pages[count++]=page;}
  mnm_map_resolve=resolve;mnm_map_notice=producer_notice;mnm_map_release=release;mnm_map_store=cpu_history_store16;
  for(u32 i=0;i<MNM_MAP_SITES;++i)jump((u8*)sites[i].at,(void*)sites[i].entry,sites[i].length);
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
  if(map_channel)jump((u8*)0x554e00,mnm_map_background_enter,sizeof(map_reload_bytes));
+ if(map_composition){
+  jump((u8*)0x555c3c,mnm_map_composition_enter,sizeof(map_composition_enter_bytes));
+  jump((u8*)0x555dde,mnm_map_composition_end,sizeof(map_composition_end_bytes));
+ }
 #endif
  while(count){--count;u32 ignored;if(!VirtualProtect((void*)pages[count],4096,protection[count],&ignored) || !FlushInstructionCache(GetCurrentProcess(),(void*)pages[count],4096))ExitProcess(123);}
  installed=1;return 1;

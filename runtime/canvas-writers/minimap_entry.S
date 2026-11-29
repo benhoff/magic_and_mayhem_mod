@@ -61,6 +61,33 @@ C(mnm_map_background_enter):
     lock incl C(mnm_map_background_epoch)
     subl $0x84,%esp
     jmp *C(mnm_map_background_resume)
+
+/* Bind the original outer update without depending on return addresses
+ * replaced by the independent producer observer. */
+.globl C(mnm_map_composition_enter)
+C(mnm_map_composition_enter):
+    pushfl
+    pushal
+    leal -0x21(%esi),%eax
+    pushl %eax
+    call C(mnm_map_composition_begin)
+    addl $4,%esp
+    popal
+    popfl
+    movl 0xa4(%esi),%eax
+    jmp *C(mnm_map_composition_start)
+
+/* Retire the composed batch before the original owned UI Unlock. */
+.globl C(mnm_map_composition_end)
+C(mnm_map_composition_end):
+    pushfl
+    pushal
+    call C(mnm_map_composition_clear)
+    popal
+    popfl
+    movl 0x6a49e4,%eax
+    movl 0xbe(%esi),%edx
+    jmp *C(mnm_map_composition_resume)
 #endif
 
 /* Preserve integer, SSE and x87 state, including nonempty x87 stacks. The

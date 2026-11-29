@@ -233,7 +233,7 @@ def main():
     p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--minimap-batch-control', action='store_true', help='Compare scalar and batched minimap terrain stores in one battle')
-    p.add_argument('--minimap-host', choices=('compare','timing'), help='Exercise the ARM64 minimap terrain worker')
+    p.add_argument('--minimap-host', choices=('compare','timing','compose-timing'), help='Exercise the native minimap worker')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--route-legs',type=int,choices=(2,4,6,8),
@@ -567,8 +567,9 @@ def main():
     if a.minimap_host:
         from minimap_host_launch import SOURCES
         paths.update((*SOURCES, 'tools/minimap_host_profile.py', 'tools/build-minimap-writers.py',
-                      'runtime/canvas-writers/minimap_host.h', 'runtime/canvas-writers/minimap_bridge.c',
-                      'runtime/canvas-writers/minimap_entry.S', 'runtime/canvas-writers/minimap_route.c',
+                      'runtime/canvas-writers/minimap_host.h', 'runtime/canvas-writers/minimap_composition.h',
+                      'runtime/canvas-writers/minimap_bridge.c', 'runtime/canvas-writers/minimap_route.c',
+                      'runtime/native-draw/cpu_word_stores.h', 'runtime/canvas-writers/minimap_entry.S',
                       'tools/prepare-menu-observer.py', 'tools/run-menu-observer.py',
                       'tools/menu-game-runner.py', 'reconstruction/rendering/minimap_pixels.c'))
     if a.reply_wake:
@@ -1437,7 +1438,7 @@ raise SystemExit(owned.main())
                 from minimap_host_profile import FILE, summarize as summarize_minimap
                 report['minimap_host']=summarize_minimap(
                     (session/'game'/FILE).read_bytes(), a.minimap_host,
-                    decoded if a.minimap_host=='timing' else None)
+                    decoded if a.minimap_host in ('timing','compose-timing') else None)
             except (OSError, ValueError, UnboundLocalError) as error:
                 report.update(success=False, minimap_host_error=str(error))
         db.commit()

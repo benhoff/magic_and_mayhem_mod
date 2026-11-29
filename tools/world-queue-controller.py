@@ -18,7 +18,7 @@ def main():
     p.add_argument('--fixture', type=Path)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
-    p.add_argument('--minimap-terrain', choices=('compare', 'timing'))
+    p.add_argument('--minimap-terrain', choices=('compare', 'timing', 'compose-timing'))
     arms=p.add_mutually_exclusive_group()
     arms.add_argument('--reply-wake-abba', action='store_true')
     arms.add_argument('--pacer-deadline-abba', nargs='?', const='compare', choices=('compare','reverse'))

@@ -97,7 +97,8 @@ class PlayerLaunch(unittest.TestCase):
 
     def test_arm_minimap_overrides_and_batch_diagnostics_are_preserved(self):
         cases = [
-            ({'MNM_MINIMAP_HOST': mode}, mode) for mode in ('off', 'compare', 'timing')
+            ({'MNM_MINIMAP_HOST': mode}, mode)
+            for mode in ('off', 'compare', 'timing', 'compose', 'compose-timing')
         ] + [
             ({'MNM_MINIMAP_BATCH_STORES': mode}, None) for mode in ('0', 'compare')
         ]
@@ -106,6 +107,12 @@ class PlayerLaunch(unittest.TestCase):
                  patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
                 self.assertEqual(player.main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env'].get('MNM_MINIMAP_HOST'), expected)
+
+    def test_x86_linux_can_select_minimap_composition(self):
+        with self.launch(environment={'MNM_MINIMAP_HOST': 'compose'}) as (_, _, run), \
+             patch.object(player.platform, 'machine', return_value='x86_64'), patch.object(player.sys, 'platform', 'linux'):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
 
     def test_local_player_defaults_reuse_configured_prefix_and_saves(self):
         settings = {'schema': 1, 'prefix': 'working/my player/prefix',

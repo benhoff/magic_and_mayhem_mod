@@ -20,13 +20,16 @@ int mnm_map_route(uint32_t *r,unsigned kind){
   ok=mnm_map_terrain_writer?mnm_map_terrain_writer(&p,&history,&t):
       mnm_minimap_terrain_with_store(&p,&history,&t,mnm_map_store);
  else if(kind==MNM_MAP_CELL){
-  ok=mnm_minimap_cell_at_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)a[2],a[3],&returned,mnm_map_store);
+  if(a[7]){
+   returned=(a[1]+(a[3]?2:1))*p.stride+a[0]+(a[3]?2:0);
+   ok=1;
+  }else ok=mnm_minimap_cell_at_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)a[2],a[3],&returned,mnm_map_store);
   if(ok){r[7]=(uint32_t)(uintptr_t)p.pixels+returned*2;r[6]=p.stride;r[5]=(r[5]&0xffff0000u)|a[2];
    const uint32_t before=(uint32_t)(uintptr_t)p.pixels+((a[1]+(a[3]?1:0))*p.stride+a[0])*2;
    r[8]=add_flags(before,2,r[8]);}
- }else if(kind==MNM_MAP_CREATURE)ok=mnm_minimap_creature_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)r[1],mnm_map_store);
+ }else if(kind==MNM_MAP_CREATURE)ok=a[7] || mnm_minimap_creature_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)r[1],mnm_map_store);
  else {
-  ok=mnm_minimap_camera_with_store(&p,&v,&c,mnm_map_store);
+  ok=a[7] || mnm_minimap_camera_with_store(&p,&v,&c,mnm_map_store);
   if(ok){const int swapped=v.orientation==1 || v.orientation==2;
    const int32_t first=(swapped?v.realm_height:v.realm_width)/2,second=(swapped?v.realm_width:v.realm_height)/2,dy=c.directions[7];
    r[6]=(uint32_t)((first+second)/2-1-dy*(c.viewport_height/64)+(dy<0));

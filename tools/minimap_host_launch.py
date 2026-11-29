@@ -3,24 +3,33 @@ from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
-import platform
 import struct
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'minimap-terrain.bin'
 WORKER = 'minimap-terrain-worker'
 SOURCES = ('compat/legacy/minimap_terrain_worker.cpp', 'renderer/minimap/minimap.cpp',
-           'renderer/minimap/minimap.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
+           'renderer/minimap/minimap.hpp', 'renderer/minimap/overlays.cpp',
+           'renderer/minimap/overlays.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
+           'protocols/include/mnm/minimap_composition_v2.h',
            'tools/minimap_host_launch.py')
 SIZE = 128 + 3 * 256**2 + 2 * 2048 * 256 + 8 * 256**2
+COMPOSITION_SIZE = SIZE + 4 * (16 + 9 + 4 * 64 + 3 * 1024)
+
+
+def channel_format(mode):
+    if mode in ('compose', 'compose-timing'):
+        return b'MNMMAP02', 2, COMPOSITION_SIZE
+    return b'MNMMAP01', 1, SIZE
 
 
 def selection(environment):
     value = environment.get('MNM_MINIMAP_HOST', 'off')
-    if value not in ('off', 'native', 'compare', 'timing'):
-        raise ValueError('MNM_MINIMAP_HOST must be off, native, compare or timing')
+    if value not in ('off', 'native', 'compare', 'timing', 'compose', 'compose-timing'):
+        raise ValueError('MNM_MINIMAP_HOST must be off, native, compare, timing, compose or compose-timing')
     return value
 
 
@@ -32,15 +41,22 @@ def stage(root, original, metadata, environment):
     mode = selection(environment)
     if mode == 'off':
         return {}
-    if (platform.machine() != 'aarch64' or metadata.get('native_minimap_takeover') is not True
+    if (sys.platform != 'linux' or sys.byteorder != 'little'
+            or metadata.get('native_minimap_takeover') is not True
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
             or environment.get('MNM_MINIMAP_BATCH_STORES', '1') != '1'):
-        raise ValueError('Host minimap terrain requires ARM64 resident play, DirectPlay staging and batch stores')
+        raise ValueError('The native minimap requires little-endian Linux, resident play, DirectPlay staging and batch stores')
     from minimap_backend_launch import load
     exporter = load('minimap_host_offsets', 'tools/export-menu-support.py')
     offset = exporter.image_offset(original, 0x554e00, 6)
     if original[offset:offset+6] != bytes.fromhex('81ec84000000'):
         raise ValueError('Unsupported minimap background loader')
+    if mode in ('compose', 'compose-timing'):
+        for address, expected in ((0x555c3c, bytes.fromhex('8b86a4000000')),
+                                  (0x555dde, bytes.fromhex('a1e4496a008b96be000000'))):
+            offset = exporter.image_offset(original, address, len(expected))
+            if original[offset:offset+len(expected)] != expected:
+                raise ValueError('Unsupported minimap composition boundary')
     sources = {name: digest(ROOT/name) for name in SOURCES}
     worker = root/WORKER
     if os.path.lexists(worker):
@@ -78,12 +94,13 @@ def authorize(root, metadata, environment):
     mode = validate(root, metadata, environment)
     if mode is None:
         return
+    magic, version, size = channel_format(mode)
     path = root/NAME
-    if path.is_symlink() or not path.is_file() or path.stat().st_size != SIZE:
+    if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
         raise ValueError('Missing supervised minimap terrain channel')
     with path.open('rb') as source:
         header = source.read(128)
-    if header != struct.pack('<8s3I108x', b'MNMMAP01', 1, SIZE, 1):
+    if header != struct.pack('<8s3I108x', magic, version, size, 1):
         raise ValueError('Minimap terrain worker is unready or channel is stale')
     profile = root/'game/minimap-host-profile.bin'
     if os.path.lexists(profile):
@@ -93,18 +110,22 @@ def authorize(root, metadata, environment):
         environment['MNM_MINIMAP_HOST_CHECK'] = '1'
     if mode == 'timing':
         environment['MNM_MINIMAP_HOST_TIMING'] = '1'
+    elif mode == 'compose-timing':
+        environment['MNM_MINIMAP_HOST_TIMING'] = '2'
 
 
 @contextmanager
 def supervise(root, metadata, environment):
-    if validate(root, metadata, environment) is None:
+    mode = validate(root, metadata, environment)
+    if mode is None:
         yield
         return
+    magic, version, size = channel_format(mode)
     path = root/NAME
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as stream:
-        stream.write(struct.pack('<8s3I', b'MNMMAP01', 1, SIZE, 0))
-        stream.truncate(SIZE)
+        stream.write(struct.pack('<8s3I', magic, version, size, 0))
+        stream.truncate(size)
     with (root/'minimap-terrain-worker.log').open('xb') as log:
         worker = subprocess.Popen([root/WORKER, path], stdin=subprocess.DEVNULL,
                                   stdout=log, stderr=subprocess.STDOUT)

@@ -7,12 +7,13 @@ import json
 import mmap
 import os
 from pathlib import Path
+from statistics import median
 import struct
 import subprocess
 import time
 
 from coverage_evidence import write_report
-from minimap_host_launch import ROOT, SIZE, SOURCES, WORKER, supervise
+from minimap_host_launch import COMPOSITION_SIZE, ROOT, SIZE, SOURCES, WORKER, supervise
 
 MODEL = ('reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/pixel_kernel.c')
 DEPENDENCIES = (*SOURCES, *MODEL, 'reconstruction/rendering/minimap_pixels.h',
@@ -35,6 +36,157 @@ class Terrain(c.Structure):
 
 class Store(c.Structure):
     _fields_ = [('offset', c.c_uint32), ('value', c.c_uint16)]
+
+
+class View(c.Structure):
+    _fields_ = [(name, c.c_int32) for name in
+                ('width', 'height', 'cx', 'cy', 'rw', 'rh', 'ox', 'oy', 'orientation')]
+
+
+class Camera(c.Structure):
+    _fields_ = [('width', c.c_int32), ('height', c.c_int32), ('directions', c.c_int32 * 8),
+                ('border', c.c_uint32), ('colour', c.c_uint16)]
+
+
+def compare_composition(channel, model):
+    serial = 0
+    words = 0
+    refusals = 0
+    stride, height = 160, 96
+    grid_width, grid_height = 32, 28
+    old = (c.c_uint16 * (stride * height))()
+    dest = (c.c_uint16 * len(old))()
+    plan = (Store * (grid_width * grid_height))()
+    origin = c.addressof(dest)
+    stores = []
+    callback_type = c.CFUNCTYPE(None, c.c_void_p, c.c_uint16)
+    sink = callback_type(lambda address, colour: stores.append((address - origin, colour)))
+    model.mnm_minimap_camera_with_store.argtypes = [c.POINTER(Plane), c.POINTER(View), c.POINTER(Camera), callback_type]
+    model.mnm_minimap_cell_with_store.argtypes = [c.POINTER(Plane), c.POINTER(View), c.c_int32, c.c_int32,
+                                                 c.c_uint16, c.c_uint32, c.POINTER(c.c_uint32), callback_type]
+    model.mnm_minimap_creature_with_store.argtypes = [c.POINTER(Plane), c.c_int32, c.c_int32, c.c_uint16, callback_type]
+
+    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, bad=None):
+        nonlocal serial, words, refusals
+        width, height = grid_width, grid_height
+        w, h, cx, cy, rw, rh = width, height, width - 2, 3, width, height
+        root_x, root_y = 75, 25
+        ox = 75 if not outline_view else stride - (rw if outline_view == 3 else rh) - 8
+        oy = 25 if not outline_view else 6
+        viewport = (1024, 384)
+        corners = (-1, -1, 1, -1, -1, 1, 1, 1)
+        palette = [0x1234 + i * 211 for i in range(9)]
+        markers = [(4, 7, 1, 0), (4, 7, 7, 1), (2, 5, 3, 1)]
+        creatures = [(4, 7, 0), (10, 8, 1), (2, 5, 0)]
+        cells = bytearray(3 * w * h)
+        for i in range(w * h):
+            struct.pack_into('<HB', cells, i * 3, (i * 233 + serial) % 65536,
+                             int(mask != 0 and (i + mask) % 7 < mask))
+        channel[128:128 + len(cells)] = cells
+        if upload:
+            for i in range(len(old)):
+                old[i] = (i * 17 + generation * 413) % 65536
+            channel[HISTORY:HISTORY + len(old) * 2] = bytes(old)
+        struct.pack_into('<13I', channel, 32, w, h, cx, cy, terrain_view, root_x, root_y,
+                         stride, len(old) // stride, fmt, generation, stride, len(old) // stride)
+        struct.pack_into('<I', channel, 84, len(old) if upload else 0)
+        struct.pack_into('<I', channel, 96, 1)
+        struct.pack_into('<6I8i2I9I', channel, SIZE, outline_view, rw, rh, *viewport,
+                         len(markers) | len(creatures) << 16, *corners, ox, oy, *palette)
+        for i, marker in enumerate(markers):
+            struct.pack_into('<4I', channel, SIZE + 4 * (25 + i * 4), *marker)
+        for i, creature in enumerate(creatures):
+            struct.pack_into('<3I', channel, SIZE + 4 * (25 + 4 * 64 + i * 3), *creature)
+        if bad is not None:
+            struct.pack_into('<I', channel, SIZE + 4 * bad[0], bad[1])
+        serial += 1
+        struct.pack_into('<I', channel, 20, serial)
+        deadline = time.monotonic() + 3
+        while struct.unpack_from('<I', channel, 24)[0] != serial:
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Composition worker reply deadline')
+            time.sleep(.0001)
+        result = struct.unpack_from('<I', channel, 28)[0]
+        written, raster_ns = struct.unpack_from('<2I', channel, 88)
+        if bad is not None:
+            assert (result, written, raster_ns) == (2, 0, 0)
+            refusals += 1
+            return
+        assert result == 1 and written and raster_ns
+        dst = Plane(dest, stride, len(dest) // stride, stride, fmt)
+        prior = Plane(old, stride, len(old) // stride, stride, fmt)
+        terrain = Terrain(w, h, cx, cy, terrain_view, root_x, root_y, bytes(cells))
+        assert model.mnm_minimap_terrain_plan(c.byref(dst), c.byref(prior), c.byref(terrain), plan, len(plan))
+        stores[:] = [(item.offset, item.value) for item in plan]
+        view = View(w, h, cx, cy, rw, rh, ox, oy, outline_view)
+        camera = Camera(*viewport, (c.c_int32 * 8)(*corners), 0, 0)
+        assert model.mnm_minimap_camera_with_store(c.byref(dst), c.byref(view), c.byref(camera), sink)
+        view.orientation = terrain_view
+        for x, y, colour, ring in markers:
+            offset = c.c_uint32()
+            assert model.mnm_minimap_cell_with_store(c.byref(dst), c.byref(view), x, y,
+                                                     palette[colour], ring, c.byref(offset), sink)
+        for x, y, hidden in creatures:
+            if hidden:
+                continue
+            u, v = (x + w // 2 - cx) % w, (y + h // 2 - cy) % h
+            u, v = [(u, v), (v, rw-u), (rw-u, rh-v), (rh-v, u)][terrain_view]
+            assert model.mnm_minimap_creature_with_store(c.byref(dst), ox + u - v, oy + (u + v)//2,
+                                                         0x7e00 if fmt else 0xfc00, sink)
+        final = dict(stores)
+        actual = list(struct.iter_unpack('<2I', channel[REPLY:REPLY + written * 8]))
+        assert actual == [(offset, final[offset]) for offset, _ in stores]
+        words += written
+
+    for generation in range(1, 3):
+        request(0, 0, 0, generation, True, 2)
+        for terrain in range(4):
+            for outline in range(4):
+                for fmt in range(2):
+                    request(terrain, outline, fmt, generation, False, (terrain + outline + fmt) % 6)
+    for bad in ((0, 4), (5, 65), (6, 0), (16, 65536), (27, 9), (25 + 4 * 64 + 2, 2)):
+        request(0, 0, 0, 2, False, 1, bad=bad)
+    return dict(matched=serial-refusals, words=words, refusals=refusals)
+
+
+def time_composition(channel):
+    """Interleave identical synthetic requests with and without the overlays."""
+    serial = struct.unpack_from('<I', channel, 24)[0]
+    cells = bytearray(100 * 100 * 3)
+    for i in range(100 * 100):
+        struct.pack_into('<HB', cells, i * 3, i * 313 % 65536, int(i * 1877 % 10000 < 1301))
+    channel[128:128 + len(cells)] = cells
+    prior = struct.pack('<20000H', *(i * 301 % 65536 for i in range(20000)))
+    channel[HISTORY:HISTORY + len(prior)] = prior
+    struct.pack_into('<13I', channel, 32, 100, 100, 35, 56, 2, 260, 6, 800, 600, 0, 3, 200, 100)
+    struct.pack_into('<6I8i2I9I', channel, SIZE, 0, 100, 100, 800, 600,
+                     8 | 12 << 16, -1, -1, -1, 1, 1, -1, 1, 1, 260, 6,
+                     *(0x1000 + i * 39 for i in range(9)))
+    for i in range(8):
+        struct.pack_into('<4I', channel, SIZE + (25 + 4 * i) * 4, 30 + i, 50, i, i % 2)
+    for i in range(12):
+        struct.pack_into('<3I', channel, SIZE + (25 + 4 * 64 + 3 * i) * 4, 40, 50 + i, i % 4 == 0)
+    result = [[], []]
+    for i in range(328):
+        arm = (i + i // 2) % 2
+        struct.pack_into('<I', channel, 84, len(prior) // 2 if not i else 0)
+        struct.pack_into('<I', channel, 96, arm)
+        serial += 1
+        start = time.perf_counter_ns()
+        struct.pack_into('<I', channel, 20, serial)
+        while struct.unpack_from('<I', channel, 24)[0] != serial:
+            if time.perf_counter_ns() - start > 3_000_000_000:
+                raise RuntimeError('Composition timing reply deadline')
+            time.sleep(.0001)
+        duration = time.perf_counter_ns() - start
+        assert struct.unpack_from('<I', channel, 28)[0] == 1
+        written, raster_ns = struct.unpack_from('<2I', channel, 88)
+        assert written == 10000 + arm * (32 + 4 * 4 + 4 * 8 + 9 * 13)
+        if i >= 8:
+            result[arm].append((duration, raster_ns))
+    return {name: dict(updates=len(samples), median_round_trip_ns=median(x[0] for x in samples),
+                       median_raster_ns=median(x[1] for x in samples))
+            for name, samples in zip(('terrain_only', 'composition'), result)}
 
 
 def exercise(channel, planner):
@@ -124,7 +276,8 @@ def main():
     try:
         model = out/'minimap-model.so'
         run(['clang', '-shared', '-fPIC', '-O2', *MODEL, '-o', model])
-        planner = c.CDLL(str(model)).mnm_minimap_terrain_plan
+        library = c.CDLL(str(model))
+        planner = library.mnm_minimap_terrain_plan
         planner.argtypes = [c.POINTER(Plane), c.POINTER(Plane), c.POINTER(Terrain),
                             c.POINTER(Store), c.c_uint32]
         for mode, flags in (('release', ['-O2']), ('sanitized', ['-O1', '-g', '-fsanitize=address,undefined'])):
@@ -142,6 +295,18 @@ def main():
                         report[mode] = exercise(channel, planner)
             if (place/'minimap-terrain-worker.log').stat().st_size:
                 raise RuntimeError('Terrain worker diagnostic or sanitizer error')
+            composed = out/('composition-'+mode)
+            composed.mkdir()
+            os.link(worker, composed/WORKER)
+            policy['minimap_host_terrain']['mode'] = 'compose'
+            with supervise(composed, policy, {'MNM_MINIMAP_HOST': 'compose'}):
+                with (composed/'minimap-terrain.bin').open('r+b') as stream:
+                    with mmap.mmap(stream.fileno(), COMPOSITION_SIZE) as channel:
+                        report['composition_'+mode] = compare_composition(channel, library)
+                        if mode == 'release':
+                            report['synthetic_worker_timing'] = time_composition(channel)
+            if (composed/'minimap-terrain-worker.log').stat().st_size:
+                raise RuntimeError('Composition worker diagnostic or sanitizer error')
         report['success'] = all(sha(ROOT/name) == expected for name, expected in sources.items())
     except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         report['error'] = repr(error)
@@ -151,7 +316,10 @@ def main():
             report['artifacts'][str(path.relative_to(out))] = dict(
                 record=artifact.relative_to(ROOT).as_posix(), sha256=write_report(ROOT, artifact, path.read_bytes()))
     write_report(ROOT, record, (json.dumps(report, indent=2) + '\n').encode())
-    print(json.dumps({key: report[key] for key in ('success', 'release', 'sanitized', 'error') if key in report}))
+    print(json.dumps({key: report[key] for key in
+                      ('success', 'release', 'sanitized', 'composition_release', 'composition_sanitized',
+                       'synthetic_worker_timing', 'error')
+                      if key in report}))
     return 0 if report['success'] else 1
 
 

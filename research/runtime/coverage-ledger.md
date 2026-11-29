@@ -35976,3 +35976,20 @@ and non-ranged distance ranges. Original engine queries and command delivery
 remain in use. The paired i386 and packaged Wine fixtures compare 4,096 calls,
 including melee regressions and guarded forwarding.
 [Implementation and validation](hostile-task-execution-pe32.md)
+
+## Native minimap composition pilot
+
+`NP.minimap-native-composition` groups the original terrain, camera corners,
+cell markers and creature markers in one V2 native host request on supported
+little-endian Linux. The No-CD dispatcher identifies the locked minimap
+update, PE32 supplies visibility and caller state, and the checked surface
+commit reaches the existing host UI stream at the original Unlock. Explicit
+pilot selection works through the launcher on ARM64 and x86-64.
+
+Release and sanitizer controls each match 66 complete replies against the
+recovered C writers. An ARM64 saved-battle run completed 195 bundled replies
+and joined 170 terrain-only and 169 bundled advancing updates. Composition
+added 0.20 ms of minimap CPU and 0.29 ms of minimap wall time per mean
+update. Mean engine ticks were 97.03 and 98.09 ms. The run used a fixed fog
+mask and orientation. Wider live pixel equivalence, x86-64 live timing and
+a default rollout remain open. [Scope and evidence](native-minimap-composition.md)
