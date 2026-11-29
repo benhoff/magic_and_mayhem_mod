@@ -36748,3 +36748,27 @@ The frame timing represents one pair on a software-rendered desktop.
 
 [Measured pair](native-terrain-auto-off-profile-20261129.json).
 [Probe traces and reproduction inputs](native-terrain-auto-off-profile-inputs-20261129.bin).
+
+
+### Brownie, Elf, and Hero ordinary body Auto (2026-11-29)
+
+`NP.live-ordinary-body-celtic-batch` adds Brownie (1), Elf (3), and Hero (5)
+to the ordinary body roster. The launcher, observer, and verifier use the
+same catalog paths. The existing stationary width-one guards apply in view
+0. The original caller supplies the displayed frame and pose at draw time.
+
+The private six-family Forest fixture checked 29,658 rows across the
+original-appender, Auto, and three isolated-miss runs. All three newcomers
+used their own cache slices in Auto. Forcing a disagreement in each slice
+in turn sent that family through the original appender while the other five
+kept using the cache. The validation checks installed frame identities,
+exact matching portable rows, complete mixed order, and opaque coverage
+at the captured positions. The existing Redcap and Zombie tie remains in
+the fixture. Resident Auto completed the original terrain reset and
+save/reload.
+[Six-family Forest evidence](celtic-body-batch-forest-result-20261129.json).
+
+On the combined tree, all live test sources and contracts retained their
+exact identities. The verifier replayed all 29,658 rows, and the launcher
+and catalog controls passed.
+[Combined check](celtic-body-batch-retained-993c70507060-20261129.json).

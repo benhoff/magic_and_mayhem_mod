@@ -207983,6 +207983,65 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-celtic-batch",
+      "title": "Brownie, Elf and Hero admission to the ordinary Auto body roster",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD view-zero stationary width-one Brownie (type 1), Elf (type 3), and Hero (type 5) use separate verified SPR frame slices in the ordinary body roster. The original caller supplies the current position, frame, and insertion point. The catalog admits each family independently and the original appender handles misses.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.celtic-body-batch-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Original roles retain lifetime, animation, queue ordering, and selection. See RS.world-cell-queue-publication and RS.world-queue-sort for their address accounting.",
+        "Live proof covers the ordinary body in a bounded Forest fixture and resident Auto. Wider footprints, other views, movement-specific positions, attachments and effects have separate contracts."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207994,14 +208053,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3.json",
-    "sha256": "6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3"
+    "path": "research/runtime/coverage/evidence-dependencies-0323bfcc7cc507f4655c7e1be352b87e18d418af738766a698af0bcff7f7c78c.json",
+    "sha256": "0323bfcc7cc507f4655c7e1be352b87e18d418af738766a698af0bcff7f7c78c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14.json",
-    "sha256": "e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14"
+    "path": "research/runtime/coverage/source-index-3615067d255d04f9a9ff393088293a30bb2d5907b8a09c677a73a85e68c1f6f7.json",
+    "sha256": "3615067d255d04f9a9ff393088293a30bb2d5907b8a09c677a73a85e68c1f6f7"
   },
   "dispatch_tables": [
     {
@@ -496024,6 +496083,69 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.celtic-body-batch-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "No-CD six-family Forest fixture, original ordering and matching portable rows, independently forced Brownie, Elf and Hero misses, and resident Auto save/reload.",
+      "record": "research/runtime/celtic-body-batch-forest-result-20261129.json",
+      "sha256": "27fbc9b0a0458e8384ebcb53eacf61762929d1fccabb41920041f7fc598f46c9",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        },
+        {
+          "pointer": "/counts/auto/families/1/native",
+          "equals": 3
+        },
+        {
+          "pointer": "/counts/miss-1/families/1/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-1/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/3/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-3/families/3/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-3/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/5/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-5/families/5/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-5/families/10/native",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -527879,6 +528001,22 @@
       ],
       "evidence": [
         "WORLD-ACTOR.skeleton-body-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-celtic-batch-forest",
+      "scope": "One private Forest fixture with the six ordinary families. Compare original-appender capture, full Auto, separate Brownie, Elf and Hero cache misses, retained equal-depth mixed shape, and resident Auto save and reload.",
+      "level": "live_equivalence",
+      "behaviors": [
+        "NP.live-ordinary-body-celtic-batch"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.celtic-body-batch-forest-20261129"
       ]
     }
   ],

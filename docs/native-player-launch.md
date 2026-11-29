@@ -144,8 +144,9 @@ occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
 On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
-For a supported stationary, width-one Redcap, Skeleton, or Zombie in view zero, the original World
-insertion point can append a row using the host's staged sprite catalog and
+The body roster covers stationary width-one Brownies, Elves, Heroes, Redcaps,
+Skeletons, and Zombies in view zero. The original World insertion point can
+append a row using the host's staged sprite catalog and
 projection table. Each draw checks the current pose and displayed frame.
 Unsupported draws and cache misses use the original appender. Each creature
 family is checked independently.

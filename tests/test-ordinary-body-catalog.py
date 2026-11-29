@@ -63,7 +63,8 @@ class OrdinaryBodyCatalog(unittest.TestCase):
                    handoff.BODY_SHADOW_FAMILY_WIRE: 'ffffffff'}
             with patch.object(handoff, 'validate', return_value=root):
                 handoff.authorize(root, {'live_terrain_handoff': {}}, env)
-            self.assertEqual(env[handoff.BODY_SHADOW_FAMILY_WIRE], '00004c00')
+            expected = sum(1 << family for family in handoff.BODY_SPRITES)
+            self.assertEqual(env[handoff.BODY_SHADOW_FAMILY_WIRE], f'{expected:08x}')
             self.assertNotIn(handoff.BODY_FAMILY_WIRE, env)
             self.assertNotIn(handoff.REDCAP_CACHE_WIRE, env)
 
