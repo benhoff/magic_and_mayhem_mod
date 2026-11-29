@@ -206844,6 +206844,67 @@
       }
     },
     {
+      "id": "NP.live-terrain-plan-map-reference",
+      "title": "Reuse an acknowledged terrain map in the native World body planner",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in pinned No-CD view 0 World body plans. The compact request binds the acknowledged terrain generation and ring sequence, retains current light and both live tile flag words, and carries bounded tile definition changes. The original appender retains admission and checked insertion. Full requests remain available for an unavailable reference.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tools/world-terrain-plan-profile.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/shadow/win32_min.h",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/original-manifest.sh",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Recovered terrain and checked insertion addresses are tracked in RE.terrain_traversal and RS.world-cell-queue-publication.",
+        "Fresh live tests over sustained busy scenes and other camera orientations remain open. Timing depends on pacing and test load."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NR.ui-surface-owned-destination",
       "title": "Copy a composed RGB565 UI surface into current host-owned storage",
       "subsystem": "native_rendering",
@@ -207398,14 +207459,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-dc7174c5a1c599fac1927eee50a9b954e475d979a67f74665a6a0d3eb7dda03b.json",
-    "sha256": "dc7174c5a1c599fac1927eee50a9b954e475d979a67f74665a6a0d3eb7dda03b"
+    "path": "research/runtime/coverage/evidence-dependencies-9f1ebed6bff1e3cefe46b6da3ec5dea17c463900031967af2aaeee6f2b8a22ef.json",
+    "sha256": "9f1ebed6bff1e3cefe46b6da3ec5dea17c463900031967af2aaeee6f2b8a22ef"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e4d4956477e1388e7be664202a4d3394f492e990f2e82bcb8b516107fc58b618.json",
-    "sha256": "e4d4956477e1388e7be664202a4d3394f492e990f2e82bcb8b516107fc58b618"
+    "path": "research/runtime/coverage/source-index-7b62f3fe4092752f06b5a9b32c71bad4065a513b47eb86055af8ac951abc9f32.json",
+    "sha256": "7b62f3fe4092752f06b5a9b32c71bad4065a513b47eb86055af8ac951abc9f32"
   },
   "dispatch_tables": [
     {
@@ -493888,6 +493949,45 @@
       ]
     },
     {
+      "id": "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/world-plan-map-reference-combined-forest-20261129.json",
+      "sha256": "d24b3d9bb2ceec034915025d2cd075cdf08be81264a2214bb2121e496b6ecb12",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Private normal No-CD Celtic Forest in the local Qt launcher with scripted dialogue disabled. Alternate full and cached requests in eight-update ABBA blocks, check native consumption and measure original engine-thread CPU before pacing and accepted intervals over 50 ms.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/measurement/arms/full/request_bytes/median",
+          "equals": 2074480
+        },
+        {
+          "pointer": "/measurement/arms/cache/full_fallbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/measurement/arms/cache/request_bytes/median",
+          "equals": 691384.0
+        }
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination.controls-20261129",
       "kind": "native_integration",
       "record": "research/runtime/native-ui-surface-owned-destination-controls-20261129.json",
@@ -526200,6 +526300,20 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.body-bypass-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-plan-map-reference-abba",
+      "behaviors": [
+        "NP.live-terrain-plan-map-reference"
+      ],
+      "level": "live_observation",
+      "scope": "Private normal No-CD World on the local ARM64 software presentation profile. Compare full and cached requests in eight-update ABBA blocks. Require continuous original call-stage timing and checked consumption of all native plans, and compare accepted-update-to-pacer thread CPU and complete update intervals over 50 ms.",
+      "tests": [
+        "tools/world-terrain-plan-profile.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129"
       ]
     },
     {

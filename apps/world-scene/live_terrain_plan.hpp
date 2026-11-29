@@ -6,6 +6,10 @@
 #include <optional>
 
 namespace mnm::scene {
+struct LiveTerrainDefinitionChange {
+    std::uint32_t cell, definition;
+};
+
 // All values come from a single committed World input. Light is the published
 // signed field in paired-layer, row, column order. Asset revisions belong to
 // the resource manager used by the consumer.
@@ -20,6 +24,10 @@ struct LiveTerrainFrame {
     std::vector<std::int8_t> publishedLight;
     // Original World traversal derives its palette and light bias per layer.
     std::optional<std::int32_t> layerLightRamp;
+    // The revision-reference request supplies current traversal and visibility
+    // flags. A diagnostic preimage already carries these in its owned map.
+    std::vector<std::array<std::uint16_t, 2>> liveFlags;
+    std::vector<LiveTerrainDefinitionChange> liveDefinitions;
 };
 
 struct LiveTerrainBodyRow {

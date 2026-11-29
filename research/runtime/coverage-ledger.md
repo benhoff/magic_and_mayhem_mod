@@ -36482,3 +36482,27 @@ The combined run with the Control Limit redraw path checked the same four
 mixed queues and eight CPU-reference returns. Its 6,962 direct draws used
 111,728 bytes of placements and contexts and avoided 556,624 descriptor bytes.
 [Combined Forest evidence](terrain-direct-draw-combined-forest-20261129.json).
+
+### 2026-11-29 — World planner map reference
+
+`NP.live-terrain-plan-map-reference` binds the native World body plan to an
+acknowledged terrain generation and ring sequence. PE32 sends paired-layer
+light, live flags and a bounded list of cell definition changes. The native
+planner decodes the committed map once per sequence. The original appender
+checks the body fields before adding them to its queue.
+
+The first comparison identified a full-request fallback when live tile
+definitions differed from the acknowledged map. The bounded definition delta
+addresses that case. Fresh stage-window acceptance remains pending.
+[Initial guarded fallback](world-plan-map-reference-rejected-20261129.json).
+
+The combined candidate passed the original two-marker stage window in a
+private Celtic Forest run with scripted dialogue disabled. The 28-second
+comparison alternated full and cache requests in eight-update blocks. The
+full arm sent 2,074,480 bytes per request and the cache averaged 691,384.
+Mean engine-thread CPU before pacing fell from 10.65 ms to 10.11 ms per
+update. Complete intervals over 50 ms were 136 of 279 (48.7%) with full
+requests and 141 of 276 (51.1%) with cached requests. The checked original
+appender consumed both arms' plans, with zero cached full fallbacks in the
+measurement window. Deadline attainment remains open after this run.
+[Combined Forest timing and inputs](world-plan-map-reference-combined-forest-20261129.json).

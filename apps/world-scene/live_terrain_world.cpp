@@ -1,6 +1,7 @@
 #include "live_terrain_world.hpp"
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
+#include "mnm/world_terrain_plan_reference_v1.h"
 
 #include <algorithm>
 #include <cstring>
@@ -134,15 +135,56 @@ LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes& record) {
     return {std::move(map), std::move(frame), commit.tick, word(header+MNM_WT_FRAME_COUNT)};
 }
 
-LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput& input,
+LiveTerrainFrame decodeLiveTerrainWorldReference(const Byte* data, std::size_t size,
+        const LiveTerrain& map, Word sequence) {
+    require(size>=MNM_WT_HEADER && size<=MNM_WT_MAX_RECORD &&
+            std::memcmp(data,MNM_WPR_MAGIC,8)==0 && word(data+8)==MNM_WT_VERSION &&
+            word(data+MNM_WT_SIZE)==size && word(data+MNM_WT_BUILD_ID)==MNM_WT_BUILD &&
+            !word(data+MNM_WT_MAP_BYTES) &&
+            !word(data+MNM_WT_QUEUE_COUNT) && !word(data+MNM_WT_BODY_COUNT),
+            "World terrain revision request header");
+    const auto world = word(data+MNM_WT_WORLD);
+    const auto count = word(data+MNM_WT_FLAG_COUNT), lightBytes = word(data+MNM_WT_LIGHT_BYTES);
+    const auto overrides = word(data+MNM_WPR_OVERRIDES);
+    const auto& grid = map.geometry;
+    require(world && sequence && word(data+MNM_WT_MAP_REVISION)==sequence &&
+            word(data+MNM_WPR_GENERATION)==map.generation && count==grid.cells.size() &&
+            lightBytes==grid.width*grid.height*((grid.layers+1)/2) &&
+            overrides<=MNM_WPR_MAX_OVERRIDES &&
+            MNM_WT_HEADER+std::uint64_t(lightBytes)+std::uint64_t(count)*MNM_WPR_FLAG_BYTES+
+                std::uint64_t(overrides)*MNM_WPR_OVERRIDE_BYTES==size &&
+            !word(data+MNM_WT_CAMERA), "World terrain revision request identity or extent");
+    auto frame = frameState(data,map,world,0,data+MNM_WT_HEADER,lightBytes);
+    frame.liveFlags.resize(count);
+    const auto* flags = data+MNM_WT_HEADER+lightBytes;
+    for (auto& cell : frame.liveFlags) {
+        cell = {static_cast<std::uint16_t>(half(flags)),static_cast<std::uint16_t>(half(flags+2))};
+        flags += MNM_WPR_FLAG_BYTES;
+    }
+    for (Word i=0;i<overrides;++i,flags+=MNM_WPR_OVERRIDE_BYTES) {
+        const auto cell=word(flags), definition=word(flags+4);
+        require(cell<count && definition<map.catalog.records.size() &&
+                definition!=grid.cells[cell].definition &&
+                (!i || frame.liveDefinitions.back().cell<cell), "World terrain definition delta");
+        frame.liveDefinitions.push_back({cell,definition});
+    }
+    return frame;
+}
+
+LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrain& map, LiveTerrainFrame frame,
+        Word frameCount,
         const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
-    require(!input.map.mapLabel.empty() && terrainPath(input.map.mapLabel)==terrainPath(terrainId.name),
+    require(!map.mapLabel.empty() && terrainPath(map.mapLabel)==terrainPath(terrainId.name),
             "World terrain snapshot and cached asset name differ");
     const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
-    require(sprite && sprite->frames.size()==input.frameCount, "World terrain cached bag extent");
-    auto frame = input.frame;
+    require(sprite && sprite->frames.size()==frameCount, "World terrain cached bag extent");
     frame.assetRevision = resource.revision;
-    return planLiveTerrainBodies(input.map, frame, terrainId, resource);
+    return planLiveTerrainBodies(map, frame, terrainId, resource);
+}
+
+LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput& input,
+        const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
+    return planLiveTerrainWorld(input.map,input.frame,input.frameCount,terrainId,resource);
 }
 
 VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
