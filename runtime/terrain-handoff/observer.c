@@ -460,12 +460,17 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         UnmapViewOfFile(world_plan);
     }
     if (reason==0 && world_sources) UnmapViewOfFile(world_sources);
+    if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
+    if (reason==0 && redcap_trace) CloseHandle(redcap_trace);
     if (reason==0 && world_trace) CloseHandle(world_trace);
     if (reason==0 && journal) CloseHandle(journal);
     if (reason==0 && pending_cells) HeapFree(GetProcessHeap(),0,pending_cells);
     if (reason==0 && ring) UnmapViewOfFile(ring);
     if (reason!=1) return 1;
     char path[1024];
+    const u32 redcap_cache_size=GetEnvironmentVariableA("MNM_REDCAP_BODY_CACHE",path,sizeof(path));
+    if (redcap_cache_size && redcap_cache_size<sizeof(path) &&
+        GetModuleHandleA(0)==(void*)0x400000) redcap_open_cache(path);
     const u32 ring_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_RING",path,sizeof(path));
     if (ring_size) {
         if (ring_size<sizeof(path) && open_ring(path)) {
@@ -485,7 +490,15 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     if (plan_size && (plan_size>=sizeof(path) || !world_open_plan(path))) return 0;
     const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
     if (world_plan && source_size && source_size<sizeof(path)) world_open_sources(path);
+    const u32 redcap_size=GetEnvironmentVariableA("MNM_REDCAP_BODY_SHADOW_JOURNAL",path,sizeof(path));
+    if (redcap_size) {
+        if (redcap_size>=sizeof(path)) return 0;
+        redcap_trace=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+        if (redcap_trace==(HANDLE)-1) {redcap_trace=0; return 0;}
+        if (!redcap_install()) {CloseHandle(redcap_trace); redcap_trace=0; return 0;}
+    }
     const u32 world_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_JOURNAL",path,sizeof(path));
+    if (redcap_trace && !world_size) return 0;
     if ((world_size || world_plan) && (world_size>=sizeof(path) || !world_install(world_size?path:0))) return 0;
     return 1;
 }

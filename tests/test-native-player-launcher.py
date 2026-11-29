@@ -58,6 +58,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(environment['MNM_CONTROL_LIMIT_HOST'], 'auto')
             self.assertEqual(environment['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
+            self.assertEqual(environment['MNM_REDCAP_BODY'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
             self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
@@ -73,6 +74,19 @@ class PlayerLaunch(unittest.TestCase):
             with self.subTest(mode=mode), self.launch(environment={'MNM_CONTROL_LIMIT_HOST': mode}) as (_, _, run):
                 self.assertEqual(player.main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_CONTROL_LIMIT_HOST'], mode)
+
+    def test_redcap_body_overrides_are_preserved(self):
+        for mode in ('0', '1'):
+            with self.subTest(mode=mode), self.launch(environment={'MNM_REDCAP_BODY': mode}) as (_, _, run):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_REDCAP_BODY'], mode)
+
+    def test_required_redcap_cache_refuses_disabled_terrain_handoff(self):
+        with self.launch(environment={'MNM_REDCAP_BODY': '1',
+                                      'MNM_LIVE_TERRAIN_HANDOFF': '0'}) as (prepare, _, run):
+            self.assertEqual(player.main([]), 1)
+            prepare.assert_not_called()
+            run.assert_not_called()
 
     def test_manual_shell_override_is_preserved(self):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):

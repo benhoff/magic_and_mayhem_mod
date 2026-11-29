@@ -36482,3 +36482,25 @@ The combined run with the Control Limit redraw path checked the same four
 mixed queues and eight CPU-reference returns. Its 6,962 direct draws used
 111,728 bytes of placements and contexts and avoided 556,624 descriptor bytes.
 [Combined Forest evidence](terrain-direct-draw-combined-forest-20261129.json).
+
+### Native Player Auto for ordinary Redcap bodies (2026-11-29)
+
+`NP.live-redcap-body-cache` adds a guarded replacement for the ordinary Redcap
+body queue insertion at No-CD call `0x4fa61d`. The launcher precomputes a
+view-0 projection table and a catalogue of installed SPR frame identities.
+The adapter reads the current actor pose and original displayed frame at the
+call, checks the candidate against the original placement arguments, and
+publishes the body at its original position in the mixed queue. Auto uses the
+original append on a cache miss or outside the admitted body domain.
+`MNM_REDCAP_BODY=0 ./run-native.sh` selects the original append for every draw.
+
+An enabled Forest run verified four Redcap body rows and all 5,802 mixed rows
+across four Worlds. Eight original World returns matched the host CPU raster
+reference. A forced cache miss sent all four sampled Redcap body draws through
+the original appender and verified all 6,050 mixed rows. The resident Auto
+trial also crossed a terrain reset and an original save and reload. Earlier controlled
+SceneSession tests cover overlapping bodies and equal depth. The live Forest
+captures contained no equal-depth Redcap rows. The proof covers the stationary
+width-one ordinary body in view 0. The original simulation owns actor lifetime,
+animation advancement, picking, visibility and mixed ordering.
+[Forest Auto, enabled and fallback evidence](live-redcap-body-auto-forest-20261129.json).

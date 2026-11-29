@@ -18,6 +18,13 @@ WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
 WORLD_CAPTURE = 'MNM_LIVE_TERRAIN_WORLD_CAPTURE'
 WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
+REDCAP_SHADOW = 'MNM_REDCAP_BODY_SHADOW'
+REDCAP_WIRE = 'MNM_REDCAP_BODY_SHADOW_JOURNAL'
+REDCAP_NAME = 'redcap-bodies.bin'
+REDCAP_BODY = 'MNM_REDCAP_BODY'
+REDCAP_CACHE_WIRE = 'MNM_REDCAP_BODY_CACHE'
+REDCAP_CACHE_NAME = 'redcap-cache.bin'
+REDCAP_SPRITE = Path('Creatures/RedCap.spr')
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_NAME = 'plan.bin'
@@ -55,9 +62,14 @@ def mode(environment):
     value = environment.get(MODE, '0')
     if value not in ('0', '1', 'auto'):
         raise ValueError(f'{MODE} must be 0, 1 or auto')
+    if redcap_mode(environment) == '1' and value == '0':
+        raise ValueError(f'{REDCAP_BODY}=1 requires terrain handoff')
     capture = environment.get(WORLD_CAPTURE, '0')
     if capture not in ('0', '1') or (capture == '1' and value != '1'):
         raise ValueError(f'{WORLD_CAPTURE} requires explicit {MODE}=1')
+    redcap = environment.get(REDCAP_SHADOW, '0')
+    if redcap not in ('0', '1') or (redcap == '1' and capture != '1'):
+        raise ValueError(f'{REDCAP_SHADOW} requires {WORLD_CAPTURE}=1')
     bypass = environment.get(BYPASS, '0')
     if bypass not in ('0', '1') or (bypass == '1' and value != '1'):
         raise ValueError(f'{BYPASS} requires explicit {MODE}=1')
@@ -68,6 +80,28 @@ def mode(environment):
     if direct not in ('0', '1') or (direct == '1' and sources != '1'):
         raise ValueError(f'{DIRECT} requires {SOURCES}=1')
     return value
+
+
+def redcap_mode(environment):
+    value = environment.get(REDCAP_BODY, '0')
+    if value not in ('0', '1', 'auto'):
+        raise ValueError(f'{REDCAP_BODY} must be 0, 1 or auto')
+    return value
+
+
+def prepare_redcap_cache(output, sprite):
+    model = module('verify-redcap-body-shadow.py')
+    frames = model.sprite_frames(sprite)
+    projection = b''.join(struct.pack('<2h', *model.relative_projection(x, y, 0))
+                          for x in range(32) for y in range(32))
+    catalog = b''.join(struct.pack('<2I', size, checksum) for size, checksum, _ in frames)
+    path = output/REDCAP_CACHE_NAME
+    with path.open('xb') as stream:
+        stream.write(struct.pack('<8s8I', b'MNMRBC01', 40+len(projection)+len(catalog),
+                                 1, 0x40209ca7, len(frames), 0, 0, 0, 0))
+        stream.write(projection)
+        stream.write(catalog)
+    return dict(cache=sha(path), sprite=sha(sprite))
 
 
 def build(output, bypass=False):
@@ -174,8 +208,20 @@ def stage(root, original, patched, environment):
             raise
         print(f'Terrain cache staging unavailable: {error}', flush=True)
         return patched, {}
-    return staged, {'live_terrain_handoff': dict(version=2 if selection=='auto' else 1,
-        world_capture=environment.get(WORLD_CAPTURE)=='1', **hashes)}
+    policy = dict(version=2 if selection=='auto' else 1,
+                  world_capture=environment.get(WORLD_CAPTURE)=='1',
+                  redcap_shadow=environment.get(REDCAP_SHADOW)=='1', **hashes)
+    redcap = redcap_mode(environment)
+    if redcap != '0':
+        try:
+            policy['redcap_cache'] = prepare_redcap_cache(output, game/REDCAP_SPRITE)
+            source = ROOT/'tools/verify-redcap-body-shadow.py'
+            hashes['sources'][source.relative_to(ROOT).as_posix()] = sha(source)
+        except (OSError, ValueError) as error:
+            if redcap == '1':
+                raise
+            print(f'Redcap body cache unavailable: {error}', flush=True)
+    return staged, {'live_terrain_handoff': policy}
 
 
 def validate(root, metadata, environment):
@@ -196,6 +242,8 @@ def validate(root, metadata, environment):
         raise ValueError('Native terrain drawing selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
+    if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
+        raise ValueError('Redcap shadow selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
         raise ValueError('Unsupported terrain handoff session')
     directory = root/'terrain-handoff'
@@ -225,6 +273,9 @@ def validate(root, metadata, environment):
         raise ValueError('Stale or redirected terrain handoff journal')
     if capture and ((directory/WORLD_NAME).exists() or (directory/WORLD_NAME).is_symlink()):
         raise ValueError('Stale or redirected terrain World journal')
+    redcap = directory/REDCAP_NAME
+    if policy.get('redcap_shadow') and (redcap.exists() or redcap.is_symlink()):
+        raise ValueError('Stale or redirected Redcap shadow journal')
     if version==2:
         channel=directory/RING_NAME
         if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=RING_BYTES:
@@ -235,17 +286,34 @@ def validate(root, metadata, environment):
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
+    environment.pop(REDCAP_WIRE, None)
+    environment.pop(REDCAP_CACHE_WIRE, None)
     environment.pop(PLAN_WIRE, None)
     environment.pop(SOURCE_WIRE, None)
     environment.pop(RING, None)
     directory = validate(root, metadata, environment)
     if directory is not None:
+        redcap = redcap_mode(environment)
+        if redcap != '0':
+            try:
+                proof = metadata['live_terrain_handoff'].get('redcap_cache')
+                path = directory/REDCAP_CACHE_NAME
+                if not proof or path.is_symlink() or sha(path) != proof['cache'] or \
+                        sha(root/'game'/REDCAP_SPRITE) != proof['sprite']:
+                    raise ValueError('Missing or changed Redcap body cache or sprite')
+                environment[REDCAP_CACHE_WIRE] = 'Z:'+str(path.resolve()).replace('/', chr(92))
+            except (OSError, ValueError) as error:
+                if redcap == '1':
+                    raise
+                print(f'Redcap body cache not admitted: {error}', flush=True)
         if mode(environment)=='auto':
             environment[RING] = 'Z:'+str(directory.resolve()/RING_NAME).replace('/', chr(92))
         else:
             environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
             if environment.get(WORLD_CAPTURE)=='1':
                 environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
+            if environment.get(REDCAP_SHADOW)=='1':
+                environment[REDCAP_WIRE] = 'Z:'+str(directory.resolve()/REDCAP_NAME).replace('/', chr(92))
             if environment.get(BYPASS)=='1':
                 environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
             if environment.get(SOURCES)=='1':

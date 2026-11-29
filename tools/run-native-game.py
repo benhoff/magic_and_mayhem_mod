@@ -12,7 +12,8 @@ import sys
 import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
-from live_terrain_handoff import MODE as TERRAIN_HANDOFF_MODE, mode as terrain_handoff_mode
+from live_terrain_handoff import (MODE as TERRAIN_HANDOFF_MODE, REDCAP_BODY,
+                                  mode as terrain_handoff_mode)
 from control_limit_launch import SELECTION as CONTROL_LIMIT_HOST, selection as control_limit_selection
 from minimap_host_launch import selection as minimap_selection, supported_host as minimap_supported_host
 from native_only_contract import configure
@@ -158,6 +159,8 @@ def main(argv=None, root=ROOT):
             environment.setdefault('MNM_MINIMAP_HOST', 'compose')
         minimap = minimap_selection(environment)
         environment.setdefault(TERRAIN_HANDOFF_MODE, 'auto')
+        if sys.platform == 'linux' and sys.byteorder == 'little':
+            environment.setdefault(REDCAP_BODY, 'auto')
         terrain_handoff_mode(environment)
         if environment.get('MNM_MENU_DIRECTPLAY_DX6', '1') != '1':
             raise ValueError('Native player launch requires MNM_MENU_DIRECTPLAY_DX6=1')

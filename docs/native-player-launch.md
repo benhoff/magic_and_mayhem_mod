@@ -143,6 +143,15 @@ request's terrain if the cache is behind, unavailable or disagrees. Original
 occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
+On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
+For a supported stationary, width-one Redcap in view zero, the original World
+insertion point can append a row using the host's staged sprite catalog and
+projection table. Each draw checks the current pose and displayed frame.
+Unsupported draws and missing or changed caches use the original appender.
+Set `MNM_REDCAP_BODY=0` to use the original appender for every body or
+`MNM_REDCAP_BODY=1` to require a valid Redcap cache when terrain handoff stages.
+[Redcap scope and ownership](../apps/scene-session/README.md#redcap-bodies).
+
 `MNM_NATIVE_ROUTE_CATALOG=1 MNM_ORDINARY_ROUTE=auto ./run-native.sh` opts an eligible Move
 into referencing the acknowledged terrain catalog. Each compact request
 carries the terrain sequence and catalog count instead of the PE32 catalog
