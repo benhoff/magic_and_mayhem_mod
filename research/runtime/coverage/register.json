@@ -234,7 +234,7 @@
       "title": "Windowed automatic ordinary Move route delivery",
       "original": [],
       "confidence": "provisional",
-      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded. The aarch64 selection-mode public launcher requests guarded automatic ordinary routes. The compact snapshot supports both observed map depths, and the terrain prefix uses an SSE2 maximum while preserving the serialized bytes.",
+      "scope": "Automatic v3 mode-1 ordinary Move handoffs using an exact wrapped cell window. In an opt-in saved Crocodile group input run with crowd spread, idle yielding, completed-hold settings and V4 Attack worker active, one fresh and one resumed route were copied. The paired original session reached the same sampled destination. Reference replay compares complete route scratch and exercised compact boundaries, stale worker data and startup fallback. Release timing and supported scope remain bounded. The aarch64 selection-mode public launcher requests guarded automatic ordinary routes. The compact snapshot supports both observed map depths, and the terrain prefix uses an SSE2 maximum while preserving the serialized bytes. The ARM64 public default reached all 12 Redcap and eight Crocodile short goals on the 24- and 25-layer fixtures. A 53-expansion Crocodile request resumed on the next World update and the deadline guard forwarded the terminal delivery.",
       "implementation": [
         "apps/live-movement-replay/ordinary_worker.cpp",
         "protocols/include/mnm/ordinary_route_v1.h",
@@ -368,7 +368,8 @@
         "WMOVE.ordinary-cadence-v4-faults-20261127",
         "WMOVE.selection-loop-attribution-20261127",
         "WMOVE.selection-ai-cadence-pair-20261127",
-        "WMOVE.ordinary-default-r4-20261128"
+        "WMOVE.ordinary-default-r4-20261128",
+        "WMOVE.ordinary-default-soak-20261128"
       ],
       "status": {
         "understanding": "scoped",
@@ -200212,7 +200213,8 @@
         "WQUEUE.capture-20261125",
         "WQUEUE.timing-20261125",
         "WQUEUE.replay-20261125",
-        "WQUEUE.controls-20261125"
+        "WQUEUE.controls-20261125",
+        "WMOVE.ordinary-default-soak-20261128"
       ],
       "id": "HOST.world-queue-attribution",
       "implementation": [
@@ -200814,7 +200816,8 @@
       "evidence": [
         "CHANDOFF.controls-20261126",
         "CHANDOFF.ordinary-play-20261126",
-        "CROWD.hold-command-combined-handoff-20261126"
+        "CROWD.hold-command-combined-handoff-20261126",
+        "WMOVE.ordinary-default-soak-20261128"
       ],
       "id": "NP.combat-crowd-handoff",
       "implementation": [
@@ -205770,8 +205773,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f.json",
-    "sha256": "12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f"
+    "path": "research/runtime/coverage/evidence-dependencies-8fbf39d8747cd000d260bedbfa045fce43da54a853d8aace6366d9760f303233.json",
+    "sha256": "8fbf39d8747cd000d260bedbfa045fce43da54a853d8aace6366d9760f303233"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -489142,6 +489145,58 @@
       ],
       "sha256": "a2237e782c3960eaa9f10abec7061ce6cc2c55a574af3bf2d88b9c7335eee79c",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "WMOVE.ordinary-default-soak-20261128",
+      "kind": "live_observation",
+      "record": "research/runtime/ordinary-launch-default-soak-summary-20261128.json",
+      "sha256": "4fa1ca06b0bff0122af4c43af1b57014b45f0e359750278b4478d6f09beb661b",
+      "sources_pointer": "/sources",
+      "scope": "ARM64 public selection-mode ordinary Move soak on a 24-layer movement-only Redcap scenario and 25-layer Crocodile campaign save. It includes natural deadline fallback, a subsequent return to native delivery, a full-budget resumed reply, and four-second World counter intervals. The mixed battle records one native V4 Attack and both crowd Move arrivals. Its follow-up Attack did not produce an observed fresh V4 request. An instrumented Redcap run captures the selected World queue phases.",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/redcap24/arrivals",
+          "equals": 12
+        },
+        {
+          "pointer": "/croc25/arrivals",
+          "equals": 8
+        },
+        {
+          "pointer": "/croc25/longs/0/resumed_reply",
+          "equals": true
+        },
+        {
+          "pointer": "/croc25/longs/0/arrived",
+          "equals": true
+        },
+        {
+          "pointer": "/mixed25/attacks/0/slots",
+          "equals": [
+            9,
+            11
+          ]
+        },
+        {
+          "pointer": "/mixed25/moves/0/arrived",
+          "equals": [
+            9,
+            11
+          ]
+        },
+        {
+          "pointer": "/world_probe/queue/queues",
+          "equals": 1724
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -520145,6 +520200,22 @@
       "evidence": [
         "AISM.wine-summon-candidate"
       ]
+    },
+    {
+      "id": "native-world.ordinary-default-soak",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-ordinary-automatic",
+        "NP.combat-crowd-handoff",
+        "HOST.world-queue-attribution"
+      ],
+      "evidence": [
+        "WMOVE.ordinary-default-soak-20261128"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py"
+      ],
+      "scope": "ARM64 public selection-mode ordinary Move soak on a 24-layer movement-only Redcap scenario and 25-layer Crocodile campaign save. It includes natural deadline fallback, a subsequent return to native delivery, a full-budget resumed reply, and four-second World counter intervals. The mixed battle records one native V4 Attack and both crowd Move arrivals. Its follow-up Attack did not produce an observed fresh V4 request. An instrumented Redcap run captures the selected World queue phases."
     }
   ],
   "schema": 1,
