@@ -40,14 +40,18 @@ def source_references(behaviors):
 
 
 def index(root, register):
+    return index_paths(source_paths(root), register, lambda path: hashlib.sha256((root/path).read_bytes()).hexdigest())
+
+
+def index_paths(paths, register, sha256):
     rows = []
     linked = source_references(register['behaviors'])
-    for path in source_paths(root):
+    for path in paths:
         references = linked.get(path, [])
         prefix = '/'.join(Path(path).parts[:2]) if path.startswith(('apps/', 'runtime/', 'reconstruction/', 'compat/')) else Path(path).parts[0]
         role = 'build' if Path(path).name in BUILD_NAMES or Path(path).suffix in BUILD_SUFFIXES else ('test' if path.startswith('tests/') else
                'tool' if path.startswith('tools/') else 'protocol' if path.startswith('protocols/') else 'code')
-        rows.append({'path': path, 'sha256': hashlib.sha256((root/path).read_bytes()).hexdigest(),
+        rows.append({'path': path, 'sha256': sha256(path),
                      'component': prefix, 'role': role, 'references': references})
     return {'schema': 1, 'scope': 'Source census and explicit links only; file presence is not semantic or validation coverage.',
             'roots': list(SOURCE_ROOTS), 'suffixes': sorted(SUFFIXES),

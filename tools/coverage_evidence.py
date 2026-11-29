@@ -409,17 +409,24 @@ class Resolver:
         for store in self.stores:
             if store.has(sha, size):
                 return store
+        opened = None
         for path in self.extra_pending:
             if not path.is_file():
                 raise ValueError('Configured auxiliary evidence unavailable: ' + str(path))
+            if opened is None:
+                opened = set()
+                for store in self.stores:
+                    info = store.path.stat()
+                    opened.add((info.st_dev, info.st_ino))
             info = path.stat()
-            existing = next((s for s in self.stores
-                             if (s.path.stat().st_dev, s.path.stat().st_ino) == (info.st_dev, info.st_ino)), None)
-            if existing is None:
-                existing = Store(path, readonly=True)
-                self.stores.append(existing)
-            if existing.has(sha, size):
-                return existing
+            key = (info.st_dev, info.st_ino)
+            if key in opened:
+                continue  # Each open database was already searched above.
+            store = Store(path, readonly=True)
+            self.stores.append(store)
+            opened.add(key)
+            if store.has(sha, size):
+                return store
         for archive in (self.spec or {}).get('archives', []):
             expected = cache_root(self.root)/(archive['sha256'] + '.sqlite3')
             if _local_archive_mode.get() == 'targeted' and not expected.is_file():
@@ -445,9 +452,10 @@ class Reader:
     Connections belong to one invocation. A later audit always observes the
     current pointer or edited file, and every resolved payload is hash checked.
     """
-    def __init__(self, root, *, memoize=False, cache_bytes=16*1024**2):
+    def __init__(self, root, *, memoize=False, cache_bytes=16*1024**2, read_snapshot=None):
         self.root = Path(root).resolve()
         self.resolver = Resolver(self.root)
+        self._read_snapshot = read_snapshot
         self._token = None
         self._memoize = memoize
         if type(cache_bytes) is not int or cache_bytes < 0:
@@ -475,6 +483,8 @@ class Reader:
         self.resolver.close()
 
     def _stamp(self, target):
+        if self._read_snapshot is not None:
+            return None  # The provider supplies one fixed view for this reader.
         s = target.stat()
         return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
@@ -510,23 +520,24 @@ class Reader:
     def path(self, path):
         path = Path(path)
         target = path if path.is_absolute() else self.root/path
-        if not target.resolve().is_relative_to(self.root):
+        target = Path(os.path.normpath(target)) if self._read_snapshot is not None else target.resolve()
+        if not target.is_relative_to(self.root):
             raise ValueError('Escaping evidence read: ' + str(path))
-        return target.resolve()
+        return target
 
     def read_bytes(self, path):
         target = self.path(path)
+        relative = target.relative_to(self.root).as_posix()
         stamp, known = self._observed(target)
         if known is not None and target in self._bodies:
             self._bodies.move_to_end(target)
             return self._bodies[target]
-        data = target.read_bytes()
+        data = self._read_snapshot(relative) if self._read_snapshot is not None else target.read_bytes()
         if len(data) > 160 or not data.startswith(MAGIC):
             if self._memoize:
                 self._remember(target, stamp, hashlib.sha256(data).hexdigest(), data)
             return data
         ident = identity(data)
-        relative = target.relative_to(self.root).as_posix()
         if not artifact(relative):
             raise ValueError('Evidence pointer outside report storage policy: ' + relative)
         safe_path(self.root, relative)
@@ -549,11 +560,18 @@ class Reader:
         stamp, known = self._observed(target)
         if known is not None:
             return known
-        with target.open('rb') as stream:
-            head = stream.read(161)
+        relative = target.relative_to(self.root).as_posix()
+        body = None
+        if self._read_snapshot is not None:
+            body = self._read_snapshot(relative)
+            head = body[:161]
+        else:
+            with target.open('rb') as stream:
+                head = stream.read(161)
         if len(head) > 160 or not head.startswith(MAGIC):
-            if self._memoize and target.stat().st_size <= self._cache_limit:
-                body = target.read_bytes()
+            if body is not None or (self._memoize and target.stat().st_size <= self._cache_limit):
+                if body is None:
+                    body = target.read_bytes()
                 sha = hashlib.sha256(body).hexdigest()
                 self._remember(target, stamp, sha, body)
             else:
@@ -561,7 +579,6 @@ class Reader:
                 self._remember(target, stamp, sha)
             return sha
         ident = identity(head)
-        relative = target.relative_to(self.root).as_posix()
         if not artifact(relative):
             raise ValueError('Evidence pointer outside report storage policy: ' + relative)
         safe_path(self.root, relative)

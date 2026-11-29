@@ -104,6 +104,7 @@ class View:
             stdout=subprocess.PIPE,
         )
         self.cache = {}
+        self.working_stamps = {}
         self.reader = Reader(self.root)
 
     def close(self):
@@ -117,10 +118,12 @@ class View:
         if not safe(name) or name not in self.entries:
             raise ValueError("Missing scoped input: " + name)
         if not self.revision and not self.staged:
-            path = self.root / name
-            if path.is_symlink() or not path.resolve().is_relative_to(self.root):
-                raise ValueError("Escaping input: " + name)
-            return path.read_bytes()
+            with self.working_path(name).open('rb') as source:
+                stamp = self.working_stamp(source)
+                data = source.read()
+                if self.working_stamp(source) != stamp or self.working_stamps.setdefault(name, stamp) != stamp:
+                    raise ValueError('Input changed during coverage snapshot: ' + name)
+                return data
         sha = self.entries[name][1]
         if sha not in self.cache:
             self.batch.stdin.write(sha + b"\n")
@@ -134,6 +137,17 @@ class View:
                 raise ValueError("Truncated Git blob")
             self.cache[sha] = body
         return self.cache[sha]
+
+    def working_path(self, name):
+        path = self.root / name
+        if path.is_symlink() or not path.resolve().is_relative_to(self.root):
+            raise ValueError("Escaping input: " + name)
+        return path
+
+    @staticmethod
+    def working_stamp(source):
+        stat = os.fstat(source.fileno())
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
     def payload(self, name):
         data = self.raw(name)
@@ -475,7 +489,10 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
             if build['id'] not in historical_builds:
                 raise UnavailableEvidence('New or changed original mapping requires its inventory: ' + build['id'])
             unavailable_inventories.add(build['id'])
-    names = {n for n in view.entries if source_index.in_scope(n)}
+    roots = set(source_index.SOURCE_ROOTS)
+    source_names = {n for n in view.entries
+                    if (n.partition('/')[0] in roots or '/' not in n) and source_index.in_scope(n)}
+    names = set(source_names)
     names.update(
         n
         for n in (*CONTROL_FILES, REGISTER, REVIEWS, BASELINE, ".evidence-store.json")
@@ -527,19 +544,29 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
         names.add(reg["code_index"]["path"])
     if INDEX in reg:
         names.add(reg[INDEX]["path"])
-    with shared_cache(view.root), tempfile.TemporaryDirectory(
-        prefix="coverage-scoped-"
-    ) as temporary:
+    names = {canonical_path(n) for n in names}
+    missing = names - view.entries.keys()
+    if missing:
+        raise ValueError("Missing scoped input: " + min(missing))
+
+    def snapshot_file(name):
+        name = canonical_path(name)
+        if name not in names or (not view.revision and not view.staged and not view.working_path(name).is_file()):
+            raise ValueError("Missing scoped input: " + name)
+        return name
+
+    with shared_cache(view.root), tempfile.TemporaryDirectory(prefix="coverage-scoped-") as temporary:
         target = Path(temporary)
-        for n in sorted(names):
-            p = target / canonical_path(n)
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(view.raw(n))
-        with Reader(target, memoize=True) as reader:
+        # The resolver needs the exact view's archive manifest. Source and
+        # report reads go directly to the selected Git blobs or working files.
+        manifest = ".evidence-store.json"
+        if manifest in names:
+            (target / manifest).write_bytes(view.raw(manifest))
+        with Reader(target, memoize=True, read_snapshot=view.raw) as reader:
             observed = {}
             report = audit(target, selected, recorded_sources=observed, reader=reader,
                            retired_evidence=selected_retired, unavailable_evidence=unavailable_evidence,
-                           unavailable_inventories=unavailable_inventories)
+                           unavailable_inventories=unavailable_inventories, file_lookup=snapshot_file)
             if unavailable_applicability:
                 report['findings']['unavailable_applicability'] = sorted(unavailable_applicability)
                 report['warnings'].append('Historical applicability payloads unavailable; no preservation credit granted for those reviews.')
@@ -547,7 +574,7 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 raise ValueError(
                     "Affected coverage audit failed: " + "; ".join(report["errors"])
                 )
-            census = source_index.index(target, reg)
+            census = source_index.index_paths(sorted(source_names), reg, lambda n: hashlib.sha256(view.raw(n)).hexdigest())
             if "code_index" not in reg:
                 raise ValueError("Coverage gate requires a pinned code_index")
             ref = reg["code_index"]
@@ -657,7 +684,6 @@ def scoped_snapshot(view, reg, deps, changed, bids, eids, wide=False, trusted_ar
                 historical_reviews=journal["reviews"],
                 claim_bindings_required=reg.get("claim_bindings_required", False),
                 evidence_applicability=reg.get("evidence_applicability", []),
-                gaps=gap_items(report),
             )
             # Preserve all original inventory identities even when their builds
             # are outside this semantic audit. Changed inventory bytes are read.
@@ -685,6 +711,9 @@ def _capture(root, base, staged=False):
         .strip(),
     )
     after = View(root, staged=staged)
+    if staged:
+        # Both views address blobs in this repository by immutable object ID.
+        after.cache = before.cache
     try:
         original_changes = git(
             root,

@@ -206420,8 +206420,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4729f28e9fc43b49aadbcff0b5bf0514323306ca6c6ab27ecd95ec5028337091.json",
-    "sha256": "4729f28e9fc43b49aadbcff0b5bf0514323306ca6c6ab27ecd95ec5028337091"
+    "path": "research/runtime/coverage/source-index-a2f329f67dd7f10eaf25a2074993a997823f19db1e1728eaa25ed7a226f3ecc2.json",
+    "sha256": "a2f329f67dd7f10eaf25a2074993a997823f19db1e1728eaa25ed7a226f3ecc2"
   },
   "dispatch_tables": [
     {
