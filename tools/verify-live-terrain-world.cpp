@@ -2,7 +2,7 @@
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
-#include "mnm/world_terrain_sources_v2.h"
+#include "mnm/world_terrain_draws_v1.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -92,10 +93,19 @@ void serve(const char* path, const char* root, const char* sources) {
         word(channel.bytes+8)!=MNM_WP_BYTES || word(channel.bytes+MNM_WP_TURN))
         throw std::runtime_error("Invalid World terrain plan channel header");
     std::unique_ptr<PlanChannel> catalog;
+    std::uint8_t* draws=nullptr;
     if (sources) {
-        catalog = std::make_unique<PlanChannel>(sources,MNM_TS_BYTES);
+        const auto extent=std::filesystem::file_size(sources);
+        if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES)
+            throw std::runtime_error("Invalid World terrain source mapping extent");
+        catalog = std::make_unique<PlanChannel>(sources,static_cast<std::uint32_t>(extent));
+        if (extent==MNM_TD_BYTES) {
+            draws=catalog->bytes+MNM_TD_OFFSET;
+            if (std::memcmp(draws,MNM_TD_MAGIC,8))
+                throw std::runtime_error("Invalid World terrain draw mapping");
+        }
         if (std::memcmp(catalog->bytes,MNM_TS_MAGIC,8) ||
-            word(catalog->bytes+8)!=MNM_TS_BYTES ||
+            word(catalog->bytes+8)!=extent ||
             word(catalog->bytes+MNM_TS_USED)!=MNM_TS_DATA)
             throw std::runtime_error("Invalid World terrain source catalog header");
     }
@@ -159,9 +169,22 @@ void serve(const char* path, const char* root, const char* sources) {
                 channel.put(at+28, draw.depth.y);
                 channel.put(at+32, draw.depth.height);
                 channel.put(at+36, draw.depth.priority);
-                if (transfer) catalog->put(MNM_TS_ROWS+i*4,rasterSources->known(body));
+                if (transfer) {
+                    const auto handle=rasterSources->known(body);
+                    catalog->put(MNM_TS_ROWS+i*4,handle);
+                    if (draws) {
+                        const auto placement=MNM_TD_OFFSET+MNM_TD_ROWS+i*MNM_TD_ROW_BYTES;
+                        catalog->put(placement,handle);
+                        catalog->put(placement+4,draw.anchorX);
+                        catalog->put(placement+8,draw.anchorY);
+                    }
+                }
             }
             if (transfer) {
+                if (draws) {
+                    catalog->put(MNM_TD_OFFSET+MNM_TD_COUNT,count);
+                    __atomic_store_n(catalog->atomic(MNM_TD_OFFSET+MNM_TD_TURN),turn,__ATOMIC_RELEASE);
+                }
                 catalog->put(MNM_TS_REPLY,turn);
                 pendingSources=std::move(plan.bodies);
             }

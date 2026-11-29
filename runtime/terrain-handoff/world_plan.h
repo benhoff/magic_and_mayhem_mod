@@ -1,6 +1,6 @@
 /* Included by the pinned legacy World adapter. Queue pointers remain local. */
 #include "../../protocols/include/mnm/world_terrain_plan_v1.h"
-#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
+#include "../../protocols/include/mnm/world_terrain_draws_v1.h"
 _Static_assert(MNM_TS_ROWS+MNM_WT_MAX_QUEUE*4==MNM_TS_DATA,"Terrain source plan row extent");
 
 API u32 WIN GetTickCount(void);
@@ -9,6 +9,7 @@ API void WIN Sleep(u32);
 #define WORLD_SIGNATURE_SLOTS 32768u
 static u8* world_plan;
 static u8* world_sources;
+static u8* world_draws;
 static u32 world_plan_turn;
 static u32 native_queue, native_base, native_rows;
 static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
@@ -168,8 +169,8 @@ __declspec(dllexport) int MnmTerrainNativeRow(u32 thread,u32 queue,u32 row,u32 s
     return 1;
 }
 
-__declspec(dllexport) const u8* MnmTerrainNativeSource(u32 thread,u32 queue,u32 row,u32 sprite,
-        u32 nonce_low,u32 nonce_high,u32 style,u32* handle) {
+static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
+        u32 nonce_low,u32 nonce_high,u32 style,u32* handle,u32 placement[4]) {
     if (!world_sources || word(world_sources+MNM_TS_NONCE)!=nonce_low ||
         word(world_sources+MNM_TS_NONCE+4)!=nonce_high) return 0;
     const u32 id=world_native_row(thread,queue,row,sprite);
@@ -185,23 +186,47 @@ __declspec(dllexport) const u8* MnmTerrainNativeSource(u32 thread,u32 queue,u32 
     if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
         rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
+    if (placement && world_draws &&
+        __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
+        const u32 count=word(world_draws+MNM_TD_COUNT);
+        const u8* native=world_draws+MNM_TD_ROWS+(id-1)*MNM_TD_ROW_BYTES;
+        if (count<=MNM_TD_MAX_ROWS && id<=count && word(native)==at) {
+            placement[0]=world_plan_turn;
+            placement[1]=id;
+            placement[2]=word(native+4);
+            placement[3]=word(native+8);
+        }
+    }
     return entry;
+}
+
+__declspec(dllexport) const u8* MnmTerrainNativeSource(u32 thread,u32 queue,u32 row,u32 sprite,
+        u32 nonce_low,u32 nonce_high,u32 style,u32* handle) {
+    return world_native_source(thread,queue,row,sprite,nonce_low,nonce_high,style,handle,0);
+}
+
+__declspec(dllexport) const u8* MnmTerrainNativeSourceV2(u32 thread,u32 queue,u32 row,u32 sprite,
+        u32 nonce_low,u32 nonce_high,u32 style,u32* handle,u32 placement[4]) {
+    return world_native_source(thread,queue,row,sprite,nonce_low,nonce_high,style,handle,placement);
 }
 
 static void world_open_sources(const char* path) {
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;
-    HANDLE mapping=GetFileSize(file,0)==MNM_TS_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+    const u32 size=GetFileSize(file,0);
+    HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES)?CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
     if (!mapping) return;
-    u8* channel=MapViewOfFile(mapping,2,0,0,MNM_TS_BYTES);
+    u8* channel=MapViewOfFile(mapping,2,0,0,size);
     CloseHandle(mapping);
     if (!channel) return;
-    if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=MNM_TS_BYTES) {
+    if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
+        (size==MNM_TD_BYTES && !same(channel+MNM_TD_OFFSET,(const u8*)MNM_TD_MAGIC,8))) {
         UnmapViewOfFile(channel);
         return;
     }
     world_sources=channel;
+    if (size==MNM_TD_BYTES) world_draws=channel+MNM_TD_OFFSET;
 }
 
 static int world_open_plan(const char* path) {

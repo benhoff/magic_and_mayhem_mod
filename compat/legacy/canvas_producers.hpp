@@ -5,6 +5,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 namespace mnm::legacy {
 struct CanvasProducer {
@@ -14,6 +15,7 @@ struct CanvasProducer {
   // Packet-local definition checked by the owned World decoder.
   unsigned sourceSequence = 0;
   bool nativeTerrainSource = false;
+  std::optional<std::uint32_t> nativeTerrainCrc = {};
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {
@@ -23,16 +25,25 @@ struct CanvasProducerStream {
   std::map<unsigned, CanvasProducer> ownedPayloads = {};
   std::size_t ownedPayloadBytes = 0;
   std::size_t nativeTerrainDraws = 0, nativeTerrainDefinitions = 0, inlineRasterSourceBytes = 0;
+  std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);
 using TerrainSourceResolver = std::function<std::shared_ptr<const std::vector<std::uint8_t>>(
     std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize)>;
+struct TerrainDrawContext {
+  std::uint32_t turn, canvas;
+  std::array<std::uint32_t,3> extent;
+  std::array<std::uint32_t,4> clip;
+  std::array<std::uint32_t,2> translation;
+};
+using TerrainDrawResolver = std::function<CanvasProducer(const TerrainDrawContext&,
+                                                          unsigned id, unsigned sequence)>;
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,
-                                           const TerrainSourceResolver& = {});
+                                           const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {});
 // Single V3 envelope with packet-local source definitions. The result is
 // consumed as one handoff and does not build an incremental source map.
 CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint,
-                                              const TerrainSourceResolver& = {});
+                                              const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {});
 struct CanvasFrameCacheLimits {
   std::size_t frames = 4096, bytes = 64 * 1024 * 1024;
 };
