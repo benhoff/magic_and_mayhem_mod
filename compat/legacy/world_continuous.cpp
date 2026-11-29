@@ -3,6 +3,8 @@
 #include "../../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
+#include <QFileInfo>
+#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
 #include <cerrno>
 #include <unistd.h>
 #include <cstring>
@@ -76,7 +78,7 @@ void WorldContinuousChannel::create(const QString &path, std::uint64_t nonce,
     }
   }
 }
-WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake)
+WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake, bool terrainSources)
     : file_(path) {
   require(file_.open(QIODevice::ReadWrite) && file_.size() == MNM_CONT_BYTES,
           "Continuous channel extent");
@@ -105,13 +107,63 @@ WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWa
             "Continuous native role already owned");
     if (replyWake && resident_)
       openReplyWake(path);
+    if (terrainSources) openTerrainCatalog(path);
   } catch (...) {
     file_.unmap(map_);
     map_ = nullptr;
     throw;
   }
 }
+void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
+  const auto name=QFileInfo(path).dir().filePath("terrain-handoff/" MNM_TS_FILE);
+  if (QFileInfo(name).isSymLink()) return;
+  terrainCatalog_.setFileName(name);
+  if (!terrainCatalog_.open(QIODevice::ReadWrite|QIODevice::ExistingOnly) || terrainCatalog_.size()!=MNM_TS_BYTES) return;
+  auto* map=terrainCatalog_.map(0,MNM_TS_BYTES);
+  if (!map) return;
+  if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=MNM_TS_BYTES ||
+      load(map,MNM_TS_READY/4) || load(map,MNM_TS_USED/4)!=MNM_TS_DATA) {
+    terrainCatalog_.unmap(map);
+    return;
+  }
+  terrainMap_=map;
+  put(map,MNM_TS_NONCE/4,unsigned(nonce_));
+  put(map,MNM_TS_NONCE/4+1,unsigned(nonce_>>32));
+  store(map,MNM_TS_READY/4,1);
+}
+
+std::shared_ptr<const std::vector<std::uint8_t>> WorldContinuousChannel::terrainSource(
+    std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize) {
+  const auto seen=terrainEntries_.find(id);
+  if (seen!=terrainEntries_.end()) {
+    require(seen->second.crc==crc && seen->second.size==frameSize,"Native terrain source identity changed");
+    ++terrainCacheHits_;
+    return seen->second.payload;
+  }
+  const auto used=load(terrainMap_,MNM_TS_USED/4);
+  const auto size=frameSize+MNM_TS_PALETTE;
+  require(terrainEntries_.size()<MNM_TS_MAX_DEFINITIONS && frameSize>=40 &&
+          frameSize<=MNM_TS_FRAME_MAX && id>=MNM_TS_DATA && !(id&3) &&
+          used<=MNM_TS_BYTES && id<used && used-id>=MNM_TS_ENTRY &&
+          size<=used-id-MNM_TS_ENTRY,"Native terrain source extent");
+  const auto* entry=terrainMap_+id;
+  const auto* bytes=entry+MNM_TS_ENTRY;
+  require(word(entry,0)==frameSize && word(entry,1)==crc && checksum(bytes,size)==crc,
+          "Native terrain source checksum");
+  auto payload=std::make_shared<const std::vector<std::uint8_t>>(bytes,bytes+size);
+  terrainEntries_.emplace(id,TerrainEntry{crc,frameSize,payload});
+  return payload;
+}
+
+CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool optimized, unsigned recordHint) {
+  TerrainSourceResolver resolver;
+  if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
+  return optimized?decodeOwnedWorldSources(block.source,recordHint,resolver)
+                  :decodeCanvasProducers(block.source,false,resolver);
+}
+
 WorldContinuousChannel::~WorldContinuousChannel() {
+  if (terrainMap_) terrainCatalog_.unmap(terrainMap_);
   if (replyWakeMode_)
     replyWake_.unmap(replyWakeMode_ - MNM_REPLY_WAKE_MODE);
   if (map_)

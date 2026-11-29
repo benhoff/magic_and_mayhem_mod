@@ -36305,3 +36305,57 @@ The standard native-only player also published the host tile and completed the
 owned copy on map 2 using independent World delivery and software OpenGL.
 Normal Quit retired the renderer.
 [Native-only player run](control-limit-host-native-player-20261129.json)
+
+
+
+
+
+
+### Native World terrain source catalog (2026-11-29)
+
+`NP.live-terrain-raster-sources` builds selected kind 33 indexed source payloads
+from the installed SPR and captured palette settings. The checked No-CD
+continuation at `0x5003c9` uses palette ordinal plus two for the mode 8/9
+tables. The native worker prepares sources between plan replies. It publishes
+immutable session IDs, and the World consumer imports each ID once after
+verifying its extent and checksum. PE32 compares the live source bytes and
+keeps the caller workspace and result model. Unknown or unprepared styles use
+the existing source path. Mixed ordering and side-effect ownership follow the
+previous terrain bypass.
+
+Both private Forest runs bracket the same original tile reset, verify four
+mixed queues, and return eight native batches matching the CPU reference.
+The native run emitted 7,089 catalog-backed draws. The consumer imported
+1,201 distinct sources and reused those entries 5,216 times. Across the eight
+Worlds, inline raster payload fell from 20,063,304 to 6,325,792 bytes.
+The comparison uses the same current PE32 and native renderer binaries with
+the source catalog toggled and fresh RAM-backed Wine prefixes.
+
+| Measurement | Existing source path | Native catalog |
+| --- | ---: | ---: |
+| Inline raster payload bytes, eight Worlds | 20,063,304 | 6,325,792 |
+| Median PE32 queue walk, Worlds 2–8 | 6.74 ms | 9.32 ms |
+| PE32 queue thread CPU total, Worlds 2–8 | 50 ms | 50 ms |
+| Median frame interval, Worlds 2–8 | 100 ms | 103 ms |
+| Largest frame interval, Worlds 2–8 | 129 ms | 181 ms |
+
+The CPU clock reports 10 ms steps in these runs. Original map population and
+draw counts vary between the private launches. The short pair establishes a
+wire reduction. It leaves CPU savings and sustained frame pacing open, and
+the catalog remains opt-in. The synchronous pilot exceeded the plan deadline
+during source construction. Its result remains evidence for moving preparation
+between replies. [Initial trial](terrain-source-pilot-run-log-20261129.json).
+[Matched Forest proof](terrain-source-forest-pair-verified-20261129.json) ·
+[Portable and wire controls](terrain-source-portable-controls-20261129.json).
+
+The current combined Forest run renewed four mixed queues and eight checked
+World returns after the shared terrain header additions. It used 6,865
+catalog-backed draws. [Current Forest proof](terrain-source-current-forest-20261129.json).
+
+The current combined Forest run renewed four mixed queues and eight checked
+World returns with the shared minimap visibility planner and Control Limit scene code. It used 8,280
+catalog-backed draws. [Current Forest proof](terrain-source-promotion-forest-20261129.json).
+
+The combined planner and Control Limit checks also passed the terrain plan
+unit test, 46 launcher checks, and the 1,056-word worker fixture with three
+malformed requests refused. [Focused controls](terrain-source-promotion-focused-controls-20261129.json).

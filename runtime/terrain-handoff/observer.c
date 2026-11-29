@@ -459,6 +459,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
         UnmapViewOfFile(world_plan);
     }
+    if (reason==0 && world_sources) UnmapViewOfFile(world_sources);
     if (reason==0 && world_trace) CloseHandle(world_trace);
     if (reason==0 && journal) CloseHandle(journal);
     if (reason==0 && pending_cells) HeapFree(GetProcessHeap(),0,pending_cells);
@@ -482,6 +483,8 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     if (!install()) {CloseHandle(journal); journal=0; return 0;}
     const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
     if (plan_size && (plan_size>=sizeof(path) || !world_open_plan(path))) return 0;
+    const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
+    if (world_plan && source_size && source_size<sizeof(path)) world_open_sources(path);
     const u32 world_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_JOURNAL",path,sizeof(path));
     if ((world_size || world_plan) && (world_size>=sizeof(path) || !world_install(world_size?path:0))) return 0;
     return 1;
