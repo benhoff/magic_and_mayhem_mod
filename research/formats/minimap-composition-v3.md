@@ -19,11 +19,13 @@ creature markers and pings in that order. Repeated offsets carry the final
 colour. The checked provider validates the count and complete footprint
 before publishing any writes. The reply capacity is 65,536 pairs.
 
-The fixed No-CD caller at `0x555ce4` suppresses its original ping pixel
-routine after the composed reply commits. PE32 still advances the ping
-phase, clears the cell list, supplies visibility, handles click-to-world,
-and unlocks the UI surface. Invalid input or a refused or missing reply
-uses the existing local path. The comparison at `0x555d14` samples the
+On the current fixed No-CD adapter, a checked commit skips the camera
+tail's cell draw walk, the creature draw walk at `0x555c69`, and the full
+ping draw walk from `0x555cb2` to the phase advance at `0x555cf6`. The
+initial V3 adapter suppressed the ping pixel routine at
+`0x555ce4`. PE32 owns the creature grid refresh, the ping phase, cell-list
+clearing, visibility inputs, click-to-world, and Unlock. Invalid input or a
+refused or missing reply uses the original draw walks. The comparison at `0x555d14` samples the
 locked destination and ordered footprint after the ping calls and before
 later UI draws. The previous compare boundary at `0x555c6e` remains the
 identity of the historical V2 evidence.

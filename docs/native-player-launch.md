@@ -75,7 +75,9 @@ The existing surface Unlock publishes its reply to the native UI. The host
 resolves fog from the game's published light. When the cached World planner
 and native minimap composition run together, they can reference one
 paired-layer field for the current map generation and World tick. The game
-advances the ping phase and handles click-to-world.
+advances the ping phase and handles click-to-world. After a checked commit,
+the redraw skips the PE32 cell, creature, and ping drawing loops. The
+original marker reset, creature grid refresh, and Unlock still run.
 Unverified layouts and refused requests retain the PE32 overlay writers.
 A timeout stops worker submissions for the rest of the session.
 

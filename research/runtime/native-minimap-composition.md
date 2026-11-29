@@ -38,13 +38,34 @@ still controls projection, fog, history, marker admission, and Unlock.
 The [shared channel](../formats/published-light-v1.md) documents the
 identity and the fallbacks.
 
+## Committed redraw handoff
+
+The V4 inline and V5 shared-light routes send the same ordered terrain,
+outer diamond border, camera corners, cell markers, creature markers and
+pings to the portable C++ worker. The checked destination lease must
+successfully apply the full reply before any of the original walks can
+be skipped.
+
+The camera splices return through their verified original epilogues after
+the original terrain call and origin preparation. This skips the cell
+drawing walk while leaving the outer marker-table reset at `0x555c6e` in
+place. The outer creature call at `0x555c69` updates the two original grid
+fields and skips the creature walk. The ping handoff at `0x555cb2` rejoins
+at `0x555cf6`, where the engine advances the original phase. Click
+conversion, earlier ping list updates, later UI draws, and Unlock remain
+with the original caller. A refused or late worker request takes the
+original walks, and `compose-compare` runs them for the live comparison.
+The shared-light fallback unpacks the checked original light planes into
+a private buffer and uses the same local terrain writer as an inline
+request. This also keeps the worker's outstanding request immutable.
+
 ## V3 border, ping and marker coverage
 
 The [V3 channel](../formats/minimap-composition-v3.md) extends the default
 batch to the diamond border and active pings, and raises the cell-marker
 limit from 64 to 255. PE32 prepares the same visibility and ping phase and
-retains input, state mutations, list retirement and Unlock. The ping call
-at `0x555ce4` skips its pixel body only after an admitted batch commits.
+retains input, state mutations, list retirement and Unlock. The initial V3
+adapter skipped the ping pixel body at `0x555ce4` after a checked commit.
 A failed or refused reply leaves the original writers available.
 
 The release and ASan/UBSan worker controls compare 98 composed requests and
@@ -158,9 +179,9 @@ advancing ticks. Both arms used the same original process and saved route.
 
 [Current paired timing](native-minimap-default-timing-20261129.json)
 
-The saved-battle route used the admitted overlay geometry. Live active pings
-and outer-border cases still need separate coverage. Those updates retain the
-PE32 overlay path. Live x86-64 validation remains open.
+The V2 saved-battle route used the admitted overlay geometry and retained the
+PE32 path for outer borders and active pings. Live x86-64 validation remains
+open.
 
 Launcher controls exercise the default with simulated ARM64, x86-64, i686 and
 RISC-V host identifiers, explicit overrides, and the Linux and byte-order

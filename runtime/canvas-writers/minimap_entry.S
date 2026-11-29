@@ -21,6 +21,10 @@
     addl $16,%esp
     testl %eax,%eax
     jz 1f
+.if \kind >= 3
+    cmpl $2,%eax
+    je 2f
+.endif
     fxrstor (%esp)
     movl %ebx,%esp
     popal
@@ -45,6 +49,13 @@
     popal
     popfl
     jmp *C(mnm_map_original)+4*\kind
+.if \kind >= 3
+2:  fxrstor (%esp)
+    movl %ebx,%esp
+    popal
+    popfl
+    jmp *C(mnm_map_camera_done)+4*(\kind-3)
+.endif
 .endm
 map C(mnm_map_terrain_enter),0
 map C(mnm_map_cell_enter),1
@@ -95,24 +106,41 @@ C(mnm_map_composition_compare_end):
     cmpl %ebp,0x61e6(%esi)
     jmp *C(mnm_map_composition_compare_resume)
 
-/* The caller still advances the original ping phase and walks its list. */
-.globl C(mnm_map_composition_ping)
-C(mnm_map_composition_ping):
+/* Skip the creature walk after updating its two original grid fields. */
+.globl C(mnm_map_composition_creatures)
+C(mnm_map_composition_creatures):
     pushfl
     pushal
     pushl %ecx
-    call C(mnm_map_ping_composed)
+    call C(mnm_map_creatures_composed)
     addl $4,%esp
     testl %eax,%eax
     jz 1f
     popal
     popfl
-    leal 16(%esp),%esp
-    jmp *C(mnm_map_ping_resume)
+    jmp *C(mnm_map_creatures_resume)
 1:  popal
     popfl
-    pushl C(mnm_map_ping_resume)
-    jmp *C(mnm_map_ping_original)
+    pushl C(mnm_map_creatures_resume)
+    jmp *C(mnm_map_creatures_original)
+
+/* Skip the entire ping walk and rejoin its original phase advance. */
+.globl C(mnm_map_composition_pings)
+C(mnm_map_composition_pings):
+    pushfl
+    pushal
+    pushl %ebx
+    call C(mnm_map_pings_composed)
+    addl $4,%esp
+    testl %eax,%eax
+    jz 1f
+    popal
+    popfl
+    jmp *C(mnm_map_pings_done)
+1:  popal
+    popfl
+    movl 0x6596(%esi),%edi
+    jmp *C(mnm_map_pings_resume)
 
 /* Retire the composed batch before the original owned UI Unlock. */
 .globl C(mnm_map_composition_end)

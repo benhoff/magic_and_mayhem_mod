@@ -206346,7 +206346,7 @@
       "title": "Native minimap terrain and overlay composition",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "V4 native composition selected by default on little-endian Linux with batch stores. The No-CD dispatcher at 0x555c3c binds the terrain splice at 0x553a6f to the owned locked UI surface. PE32 captures raw published light samples and supplies fog mode, signed concealment, checked row bindings, click conversion, list state, ping phase and Unlock at 0x555ded. Portable C++ derives the resolved terrain and creature visibility before batching terrain, borders, camera corners, up to 255 cell markers, creatures and active pings. The ping call at 0x555ce4 bypasses the pixel body only after checked commit. The comparison boundary at 0x555d14 precedes later UI draws. Refused input or a missing reply keeps the local fallback.",
+      "scope": "V4 native composition selected by default on little-endian Linux with batch stores. The No-CD dispatcher at 0x555c3c binds the terrain splice at 0x553a6f to the owned locked UI surface. PE32 captures raw published light samples and supplies fog mode, signed concealment, checked row bindings, click conversion, list state, ping phase and Unlock at 0x555ded. Portable C++ derives the resolved terrain and creature visibility before batching terrain, borders, camera corners, up to 255 cell markers, creatures and active pings. After checked commit the camera splice skips the cell drawing walk, the outer creature call at 0x555c69 refreshes only the grid dimensions, and the ping walk at 0x555cb2 rejoins the original phase advance at 0x555cf6. The comparison boundary at 0x555d14 precedes later UI draws. Refused input or a missing reply keeps the local fallback.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -206429,6 +206429,85 @@
         "implementation": "partial",
         "comparison": "none",
         "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff",
+      "title": "Minimap overlay walks bypass after a checked native redraw",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD resident V4/V5 minimap composition applies one complete checked reply in the original paint order. An admitted redraw reaches the original camera epilogue without walking the cell marker list, refreshes the two grid fields at the creature-call boundary, and skips the outer ping walk before the original phase advance. Marker reset, later UI draws, original Unlock, and local fallback are preserved. The target is the normal Linux batch-store launcher with independent rejection for unverified geometry or missing worker replies.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-minimap-composition.md",
+        "research/runtime/coverage-ledger.md",
+        "research/formats/minimap-composition-v3.md"
+      ],
+      "implementation": [
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_composition.h",
+        "runtime/canvas-writers/minimap_entry.S",
+        "runtime/canvas-writers/minimap_route.c",
+        "runtime/canvas-writers/minimap_route.h",
+        "tools/minimap_host_launch.py"
+      ],
+      "tests": [
+        "tools/test-minimap-host.py",
+        "tools/test-minimap-fog-admission.py",
+        "tests/minimap-fog-splice-test.c",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/minimap_terrain_worker.cpp",
+        "protocols/include/mnm/minimap_composition_v2.h",
+        "protocols/include/mnm/minimap_composition_v3.h",
+        "protocols/include/mnm/minimap_terrain_v1.h",
+        "protocols/include/mnm/minimap_visibility_v4.h",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/published_light_v1.h",
+        "reconstruction/rendering/minimap_ping.h",
+        "reconstruction/rendering/minimap_pixels.c",
+        "reconstruction/rendering/published_visibility.hpp",
+        "renderer/minimap/minimap.cpp",
+        "renderer/minimap/minimap.hpp",
+        "renderer/minimap/overlays.cpp",
+        "renderer/minimap/overlays.hpp",
+        "runtime/canvas-writers/minimap_host.h",
+        "runtime/canvas-writers/minimap_memory.h",
+        "runtime/canvas-writers/minimap_scalar_stores.h",
+        "runtime/native-draw/cpu_word_stores.h",
+        "runtime/native-draw/history.h",
+        "runtime/terrain-handoff/published_light_source.h",
+        "tests/fixtures/world-reply-wake-route.json",
+        "tests/pixel-splice-state-probe.S",
+        "tools/build-minimap-writers.py",
+        "tools/check_inputs.py",
+        "tools/menu-game-runner.py",
+        "tools/minimap_host_profile.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "evidence": [
+        "NR.minimap-composition-tail-handoff.live-20261129"
+      ],
+      "remaining_gaps": [
+        "The full batch still requires the owned positive-stride geometry and original readable list and palette bindings.",
+        "The worker controls cover both word formats and the original leaf fixture covers all ping phases. Live coverage is limited to the retained captures.",
+        "Independent original frames with marker overflow or unsupported row aliases, additional maps, and x86-64 live acceptance remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
         "replacement": "none"
       }
     },
@@ -208276,14 +208355,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f4ad747a723d4e35811a273a875ad6226c512b3da58354019eb2db23deadb3e5.json",
-    "sha256": "f4ad747a723d4e35811a273a875ad6226c512b3da58354019eb2db23deadb3e5"
+    "path": "research/runtime/coverage/evidence-dependencies-bd8bb6da57ee16b26eaaec0e491f8e3d6b704cb6a143ff2ea3cddd3607c3a609.json",
+    "sha256": "bd8bb6da57ee16b26eaaec0e491f8e3d6b704cb6a143ff2ea3cddd3607c3a609"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8b30aaa72e54aff5e7a15d5e725ebfb198f904d907c2ad5c082a0c95fab46062.json",
-    "sha256": "8b30aaa72e54aff5e7a15d5e725ebfb198f904d907c2ad5c082a0c95fab46062"
+    "path": "research/runtime/coverage/source-index-e6d84aea5a201887f3b1981ffbbc2d75ed83bfde1a90787dc7ec4991d4889eaf.json",
+    "sha256": "e6d84aea5a201887f3b1981ffbbc2d75ed83bfde1a90787dc7ec4991d4889eaf"
   },
   "dispatch_tables": [
     {
@@ -495039,6 +495118,41 @@
       "original_hash_pointer": "/original_sha256"
     },
     {
+      "id": "NR.minimap-composition-tail-handoff.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-completion-live-final-20261129.json",
+      "sha256": "d75f52cc0db51ea9deff0637416d771fc9c873881c84b783921d3b596e0c7c31",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD resident V4/V5 minimap composition applies one complete checked reply in the original paint order. An admitted redraw reaches the original camera epilogue without walking the cell marker list, refreshes the two grid fields at the creature-call boundary, and skips the outer ping walk before the original phase advance. Marker reset, later UI draws, original Unlock, and local fallback are preserved. The target is the normal Linux batch-store launcher with independent rejection for unverified geometry or missing worker replies.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_forwarded",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "VISIBILITY.world-field-controls-20261129",
       "kind": "native_integration",
       "record": "research/runtime/visibility-world-field-controls-20261129.json",
@@ -528742,6 +528856,24 @@
       "tests": [
         "tests/test-native-terrain-default.py",
         "tests/live-terrain-edit-driver.c"
+      ]
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff.quick-battle",
+      "behaviors": [
+        "NR.minimap-composition-tail-handoff"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "tools/test-minimap-host.py",
+        "tools/test-minimap-fog-admission.py",
+        "tests/minimap-fog-splice-test.c",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "scope": "Pinned No-CD resident V4/V5 minimap composition applies one complete checked reply in the original paint order. An admitted redraw reaches the original camera epilogue without walking the cell marker list, refreshes the two grid fields at the creature-call boundary, and skips the outer ping walk before the original phase advance. Marker reset, later UI draws, original Unlock, and local fallback are preserved. The target is the normal Linux batch-store launcher with independent rejection for unverified geometry or missing worker replies.",
+      "evidence": [
+        "NR.minimap-composition-tail-handoff.live-20261129"
       ]
     }
   ],

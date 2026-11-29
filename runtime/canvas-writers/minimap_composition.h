@@ -2,19 +2,35 @@
 
 /* Snapshot at the terrain splice, after the outer update has prepared origins
  * and acquired the destination, before any of the selected pixel passes. */
-extern void mnm_map_composition_enter(void),mnm_map_composition_end(void),mnm_map_composition_ping(void);
+extern void mnm_map_composition_enter(void), mnm_map_composition_end(void);
+extern void mnm_map_composition_creatures(void), mnm_map_composition_pings(void);
 uintptr_t mnm_map_composition_start=0x555c42;
 uintptr_t mnm_map_composition_resume=0x555de9;
 static u32 map_outer_object, map_composed_object, map_request_object, map_request_writes;
 static int map_admission;
 static const u8 map_composition_enter_bytes[]={0x8b,0x86,0xa4,0,0,0};
-uintptr_t mnm_map_ping_original=0x556380, mnm_map_ping_resume=0x555ce9;
-static const u8 map_composition_ping_bytes[]={0xe8,0x97,0x06,0,0};
+uintptr_t mnm_map_creatures_original=0x553850, mnm_map_creatures_resume=0x555c6e;
+uintptr_t mnm_map_pings_resume=0x555cb8, mnm_map_pings_done=0x555cf6;
+static const u8 map_composition_creatures_bytes[]={0xe8,0xe2,0xdb,0xff,0xff};
+static const u8 map_composition_pings_bytes[]={0x8b,0xbe,0x96,0x65,0,0};
+static const u8 map_composition_phase_bytes[]={0x8b,0x8e,0x8e,0x65,0,0};
+static const u8 map_camera_done_bytes[]={0x5f,0x5e,0x5d,0x5b,0x83,0xc4,0x28,0xc3};
 static const u8 map_composition_end_bytes[]={0xa1,0xe4,0x49,0x6a,0,0x8b,0x96,0xbe,0,0,0};
 
 void mnm_map_composition_begin(u32 object){map_outer_object=object;map_composed_object=0;}
 void mnm_map_composition_clear(void){map_outer_object=map_composed_object=0;}
-int mnm_map_ping_composed(u32 object){return object && object==map_composed_object;}
+int mnm_map_pings_composed(u32 object){
+ return object && object==map_composed_object;
+}
+
+int mnm_map_creatures_composed(u32 object){
+ if(!object || object!=map_composed_object)return 0;
+ /* The original list walker refreshes the grid dimensions even for an
+  * empty list. The committed batch already resolved every visible marker. */
+ *(u32*)(object+0x6199)=word(0x6c5494);
+ *(u32*)(object+0x619d)=word(0x6c5498);
+ return 1;
+}
 
 static i32 map_wrap(i32 n, i32 size){
  i32 value=n%size;

@@ -4,6 +4,7 @@ MnmMapTerrainWriter mnm_map_terrain_writer;
 MnmPixelStore16 mnm_map_store;
 MnmMapRelease mnm_map_release;
 uintptr_t mnm_map_original[MNM_MAP_SITES],mnm_map_resume[MNM_MAP_SITES];
+const uintptr_t mnm_map_camera_done[4]={0x552b41,0x552f14,0x5532e4,0x5536b4};
 uint32_t mnm_map_native[MNM_MAP_SITES],mnm_map_forwarded[MNM_MAP_SITES];
 static uint32_t add_flags(uint32_t a,uint32_t n,uint32_t flags){
  uint32_t r=a+n,p=r&255,out=0;p^=p>>4;p^=p>>2;p^=p>>1;
@@ -30,12 +31,14 @@ int mnm_map_route(uint32_t *r,unsigned kind){
  }else if(kind==MNM_MAP_CREATURE)ok=a[7] || mnm_minimap_creature_with_store(&p,(int32_t)a[0],(int32_t)a[1],(uint16_t)r[1],mnm_map_store);
  else {
   ok=a[7] || mnm_minimap_camera_with_store(&p,&v,&c,mnm_map_store);
-  if(ok){const int swapped=v.orientation==1 || v.orientation==2;
+  if(ok && !a[7]){const int swapped=v.orientation==1 || v.orientation==2;
    const int32_t first=(swapped?v.realm_height:v.realm_width)/2,second=(swapped?v.realm_width:v.realm_height)/2,dy=c.directions[7];
    r[6]=(uint32_t)((first+second)/2-1-dy*(c.viewport_height/64)+(dy<0));
    r[5]=r[1]+0x6141;}
  }
 done:
  if(mnm_map_release)mnm_map_release(&t);
- if(ok)++mnm_map_native[kind];else ++mnm_map_forwarded[kind];if(mnm_map_notice)mnm_map_notice(kind,ok);return ok;
+ if(ok)++mnm_map_native[kind];else ++mnm_map_forwarded[kind];if(mnm_map_notice)mnm_map_notice(kind,ok);
+ if(ok && kind>=MNM_MAP_CAMERA0 && a[7])return MNM_MAP_COMPOSED_CAMERA;
+ return ok?MNM_MAP_RESUME:MNM_MAP_FORWARD;
 }

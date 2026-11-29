@@ -74,7 +74,10 @@ def stage(root, original, metadata, environment):
         raise ValueError('Unsupported minimap background loader')
     if mode in ('compose', 'compose-timing', 'compose-compare'):
         boundaries = [(0x555c3c, '8b86a4000000'), (0x555dde, 'a1e4496a008b96be000000'),
-                      (0x555ce4, 'e897060000')]
+                      (0x555c69, 'e8e2dbffff'), (0x555cb2, '8bbe96650000'),
+                      (0x555cf6, '8b8e8e650000')]
+        boundaries.extend((address, '5f5e5d5b83c428c3')
+                          for address in (0x552b41, 0x552f14, 0x5532e4, 0x5536b4))
         if mode == 'compose-compare':
             boundaries.append((0x555d14, '39aee6610000'))
         for address, signature in boundaries:

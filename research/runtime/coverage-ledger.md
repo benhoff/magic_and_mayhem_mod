@@ -36931,3 +36931,33 @@ eight retained Forest replies and all 11,786 plan rows matched again. The
 release, sanitizer, launcher and body-catalog controls passed. This comparison
 covers the terrain and light boundary.
 [Combined candidate controls](world-terrain-flag-overrides-promotion-controls-20261129.json).
+
+### Minimap overlay handoff after the native batch (2026-11-29)
+
+`NR.minimap-composition-tail-handoff` applies terrain, the outer border,
+camera corners, cell and creature markers, and pings in a single checked
+redraw. The fixed No-CD camera splices skip the cell-marker draw walk
+through their original epilogues. The outer creature call refreshes its
+two grid fields and the ping splice rejoins the original phase advance.
+The original caller still clears the marker table and unlocks the surface.
+
+The current stock Quick Battle comparison matched 2,412,451 ordered
+writes across 240 redraws, including square and ring cell markers and
+visible creature markers. It reached normal Quit. The original-code
+fixture matched 7,168 ping surfaces across all phases and 63 terrain
+and caller-state cases with one forwarded refusal. The portable worker
+matched 106 ordered compositions in each of Release and ASan/UBSan.
+
+A private 60×60 recipe matched the first outer-border redraw with 3,884
+writes using the earlier bridge. The World renderer subsequently stopped
+that journey. A separate forced shared-light timeout exposed an original
+terrain forward that tripped the native-only pixel guard. The repaired
+bridge resolved a private visibility copy, committed three earlier native
+redraws, took one timeout, and reached normal Quit. Active pings have
+controlled pixel coverage, and remain unobserved in the live runs.
+[Border comparison](minimap-completion-live-20261129.json) ·
+[Initial timeout refusal](minimap-completion-timeout-refusal-20261129.json).
+
+The current combined default run committed all 235 minimap redraws
+and reached normal Quit.
+[Current default, comparison and timeout](minimap-completion-live-final-20261129.json).
