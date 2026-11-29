@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
+from minimap_host_launch import selection as minimap_selection
 from native_only_contract import configure
 from native_prefix_template import clone
 from terrain_light_session import selection as lighting_selection
@@ -99,6 +100,7 @@ def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         'Graphics use our native renderer without original presentation fallback. '
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
+        'ARM64 uses native minimap terrain; set MNM_MINIMAP_HOST=off to use the PE32 path. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
     parser.add_argument('--prefix', type=Path,
@@ -146,6 +148,9 @@ def main(argv=None, root=ROOT):
             environment.setdefault('MNM_WORLD_FIRST_SEAL_BASELINE', '1')
         environment.setdefault('MNM_TERRAIN_LIGHTING', 'native')
         lighting, _ = lighting_selection(environment)
+        if linux_arm and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
+            environment.setdefault('MNM_MINIMAP_HOST', 'native')
+        minimap = minimap_selection(environment)
         if environment.get('MNM_MENU_DIRECTPLAY_DX6', '1') != '1':
             raise ValueError('Native player launch requires MNM_MENU_DIRECTPLAY_DX6=1')
         environment['MNM_MENU_DIRECTPLAY_DX6'] = '1'
@@ -195,6 +200,7 @@ def main(argv=None, root=ROOT):
                     os.environ['MNM_MENU_DIRECTPLAY_DX6'] = previous
             print('Native renderer required; original renderer fallback disabled.\n'
                   'Terrain lighting: ' + lighting + '.\n'
+                  'Minimap terrain: ' + ('PE32' if minimap == 'off' else 'ARM64 (' + minimap + ')') + '.\n'
                   'World delivery: ' + ('independent' if '--independent-world' in extra else 'synchronous') + '.\n'
                   'Wine runs the original simulation. Prefix: ' + str(prefix), flush=True)
             return subprocess.run([sys.executable, '-B', str(root / 'tools/run-native-owned.py'),

@@ -18,6 +18,8 @@ static int map_compare, map_timing, map_disabled;
 static u32 map_sequence, map_background_id, map_seen_epoch, map_seen_base, map_seen_stride, map_seen_height;
 static u32 map_hidden;
 static unsigned long long map_frequency, map_copy_start, map_copy_end;
+typedef i32 (WIN *MapStoreWireWords)(void*,const u32*,u32);
+static MapStoreWireWords map_store_wire;
 static struct MnmCpuWordStore* map_stores;
 static struct MnmCpuWordStore* map_reference;
 
@@ -58,9 +60,10 @@ static int minimap_host_open(void){
  map_compare=compare!=0;
  map_timing=timing!=0;
  const u32 capacity=MNM_MAP_MAX_CELLS*sizeof(*map_stores);
- map_stores=HeapAlloc(GetProcessHeap(),0,capacity);
+ map_store_wire=(MapStoreWireWords)GetProcAddress(GetModuleHandleA("MnmDraw.dll"),"NativeDrawCpuStoreWireWordsV1");
+ if(!map_store_wire)map_stores=HeapAlloc(GetProcessHeap(),0,capacity);
  if(map_compare)map_reference=HeapAlloc(GetProcessHeap(),0,capacity);
- return map_stores && (!map_compare || map_reference);
+ return (map_store_wire || map_stores) && (!map_compare || map_reference);
 }
 static void minimap_host_close(void){
  if(!map_channel)return;
@@ -135,21 +138,20 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK || channel[MNM_MAP_REPLY_COUNT]!=count)goto done;
  raster_ns=channel[MNM_MAP_RASTER_NS];
  const u32* reply=channel+MNM_MAP_REPLY/4;
- for(u32 i=0;i<count;++i){
-  const u32 value=*++reply;
+ if(!map_store_wire)for(u32 i=0;i<count;++i){
+  const u32 value=reply[2*i+1];
   if(value>65535)goto done;
-  map_stores[i]=(struct MnmCpuWordStore){reply[-1],(u16)value};
-  ++reply;
+  map_stores[i]=(struct MnmCpuWordStore){reply[2*i],(u16)value};
  }
  if(map_compare){
   if(!mnm_minimap_terrain_plan(p,history,t,map_reference,count))goto done;
   for(u32 i=0;i<count;++i)
-   if(map_stores[i].offset!=map_reference[i].offset || map_stores[i].value!=map_reference[i].value){
+   if(reply[2*i]!=map_reference[i].offset || reply[2*i+1]!=map_reference[i].value){
     result=2;goto done;
    }
  }
  checked=map_clock();
- if(store_words(p->pixels,map_stores,count))goto done;
+ if(map_store_wire?map_store_wire(p->pixels,reply,count):store_words(p->pixels,map_stores,count))goto done;
  if(upload)uploaded=map_background_id;
  result=1;
 done:

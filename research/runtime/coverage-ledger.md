@@ -35901,3 +35901,18 @@ The bounded checks cover the native scene path. The live legacy World still
 supplies its own scene queue. Original comparison fingerprints retain their
 historical source hashes. Live snapshot admission and whole-scene equivalence
 remain open. [Native checks](native-scene-projection-controls-20261128.json).
+
+## Default ARM64 minimap terrain
+
+The public Linux ARM64 player now selects the native minimap terrain worker
+with standard batch stores. Explicit host modes and PE32 batch diagnostics
+retain precedence. The guarded provider validates the acknowledged V1 wire
+reply and commits it directly, without copying it to a second PE32 batch.
+Existing fog, overlays, click conversion and refused-update fallback remain
+on the original route. Launcher checks and the isolated i386 fixture cover
+policy and provider admission. One interleaved saved-battle timing run joined
+324 advancing ticks per writer. The ARM64 arm added 0.31 ms of minimap CPU
+and 1.01 ms of minimap wall time, with mean tick wall time near 50.6 ms in
+both arms. The timing window used one orientation and a fixed fog mask.
+Arbitrary maps and whole-game live equivalence remain pending.
+[Scope and evidence](arm64-minimap-terrain.md)

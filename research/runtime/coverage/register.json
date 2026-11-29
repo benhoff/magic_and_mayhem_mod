@@ -157873,9 +157873,10 @@
         "Original simulation/preparation/UI bodies remain in Wine. Native-only ownership does not establish full original-driver/pixel equivalence or complete engine replacement.",
         "Source-specific expanded x86 public-launch profiles cover natural intros/music/voices, two offered map rows, a new save and display rebuilds, twelve-minute physical stress and a separate NVIDIA lifecycle run. Arbitrary maps/saves/duration, hardware cadence, original-driver pixels and ARM strict ownership retain separate milestones. Earlier source phases and failed attempts remain historical.",
         "Public launches default to native terrain lighting under TL.player-lighting-default. Bounded media, map, storage, NVIDIA and longer player journeys are recorded with exact source phases; these do not grant original lighting equivalence, hour-long stability, all-hardware performance or universal intermittent reliability.",
-        "PLAYERMERGE27 public lifetime journey is retained at its exact source phase before the later palette/RGB555 integrations. Final supplied controls are freshly repeated, but there is no new actual-game lifetime claim on the later combined source."
+        "PLAYERMERGE27 public lifetime journey is retained at its exact source phase before the later palette/RGB555 integrations. Final supplied controls are freshly repeated, but there is no new actual-game lifetime claim on the later combined source.",
+        "The ARM64 minimap launch selection is covered by launcher controls. The saved-battle engine timing uses the instrumented lower-level launcher."
       ],
-      "scope": "Intentional native player-launch policy:run-x86 defaults to the storage-guarded strict native owner with no original presentation fallback;the default persistent Wine prefix is initialized by the hash-pinned DirectPlay installer or checked and reused under an exclusive player lease and stopped-server check. Bounded fresh/reuse public-launch acceptance includes actual Qt build,original Apprentice simulation,physical input,Mini/No/Yes,balanced Worlds,cursor ownership and normal resource retirement. Original simulation remains in Wine;whole-game driver/pixel equivalence,arbitrary hardware and all-map/long-duration acceptance remain separate.",
+      "scope": "Intentional native player-launch policy:run-x86 defaults to the storage-guarded strict native owner with no original presentation fallback;the default persistent Wine prefix is initialized by the hash-pinned DirectPlay installer or checked and reused under an exclusive player lease and stopped-server check. Bounded fresh/reuse public-launch acceptance includes actual Qt build,original Apprentice simulation,physical input,Mini/No/Yes,balanced Worlds,cursor ownership and normal resource retirement. Original simulation remains in Wine;whole-game driver/pixel equivalence,arbitrary hardware and all-map/long-duration acceptance remain separate. Linux ARM64 public launches select the ARM64 minimap terrain path with normal batch stores, as documented by NP.minimap-arm64-terrain.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -203327,7 +203328,8 @@
         "MINWALK.i386-plan-timing-20261127",
         "MINWALK.live-reservation-refusal-20261127",
         "MINWALK.holds-live-observation-20261127",
-        "MINWALK.combined-original-terrain-20261127"
+        "MINWALK.combined-original-terrain-20261127",
+        "MAPHOST.wire-provider-i386-20261128"
       ],
       "id": "NP.minimap-batched-word-stores",
       "implementation": [
@@ -203348,7 +203350,7 @@
         "Isolated original terrain and provider controls cover the stated pixel and owner-state boundaries. Whole-game pixel equivalence and other providers remain separate.",
         "Row traversal matches the targeted original terrain and isolated plan controls. The single completed 18-creature live replay confirms the current writer was staged through both measurement markers. A matched before-and-after live comparison remains pending. Historical batch live timings bind the earlier traversal."
       ],
-      "scope": "One ordered terrain plan from current colours and signed visibility/history, with one process-local surface admission per batch and exact public or guarded WORD writes. Unsupported storage or scratch allocation falls back to the scalar terrain writer. Original Lock/Unlock and writer refusal before pixel changes retain their prior roles. This policy uses the No-CD terrain splice at 0x553a6f described by RS.minimap-pixel-passes.",
+      "scope": "One ordered terrain plan from current colours and signed visibility/history, with one process-local surface admission per batch and exact public or guarded WORD writes. Unsupported storage or scratch allocation falls back to the scalar terrain writer. Original Lock/Unlock and writer refusal before pixel changes retain their prior roles. This policy uses the No-CD terrain splice at 0x553a6f described by RS.minimap-pixel-passes. The ARM64 reply provider also admits ordered, aligned V1 wire pairs directly and validates their full word encoding before writes.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -205957,12 +205959,13 @@
       "title": "ARM64 minimap terrain request and ordered surface commit",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "Opt-in resident ARM64 minimap terrain raster at the fixed No-CD 0x553a6f splice. Original caller planes, fog decisions, input, overlay order and Unlock are retained. Prepared background ownership is scoped to the versioned worker generation, refreshed at the 0x554e00 resource boundary. A bounded PE32-local fallback protects missing or rejected replies.",
+      "scope": "Resident ARM64 minimap terrain raster at the fixed No-CD 0x553a6f splice, selected by default by the public Linux ARM64 player with normal batch stores. Explicit host modes and batch diagnostics retain their prior selection roles. The checked surface provider consumes the acknowledged ordered wire pairs with one lease and refuses malformed batches before writes. Original caller planes, fog decisions, input, overlay order and Unlock are retained. Prepared background ownership is scoped to the versioned worker generation, refreshed at the 0x554e00 resource boundary. A bounded PE32-local fallback protects missing or rejected replies.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/arm64-minimap-terrain.md",
-        "research/formats/minimap-terrain-v1.md"
+        "research/formats/minimap-terrain-v1.md",
+        "docs/native-player-launch.md"
       ],
       "implementation": [
         "compat/legacy/minimap_terrain_worker.cpp",
@@ -205975,18 +205978,20 @@
         "tools/build-minimap-writers.py",
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
-        "tools/menu-game-runner.py"
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "runtime/native-draw/cpu_word_stores.h"
       ],
       "tests": [
         "tools/test-minimap-host.py",
         "tools/test-minimap-fog-admission.py",
         "tools/test-crowd-navigation-live.py",
         "tools/world-queue-controller.py",
-        "tools/minimap_host_profile.py"
+        "tools/minimap_host_profile.py",
+        "tests/test-native-player-launcher.py"
       ],
       "validation_dependencies": [
         "renderer/minimap/minimap.hpp",
-        "runtime/native-draw/cpu_word_stores.h",
         "reconstruction/rendering/minimap_pixels.c",
         "runtime/canvas-writers/minimap_route.c",
         "tests/minimap-fog-splice-test.c",
@@ -205996,12 +206001,14 @@
         "MAPHOST.worker-controls-20261128",
         "MAPHOST.original-fallback-20261128",
         "MAPHOST.saved-rotations-reload-20261128",
-        "MAPHOST.saved-timing-20261128"
+        "MAPHOST.saved-timing-20261128",
+        "MAPHOST.wire-provider-i386-20261128",
+        "MAPHOST.wire-saved-timing-20261128"
       ],
       "remaining_gaps": [
         "Live four-orientation and reload comparison covers one saved battle with 1,301 hidden cells. Live visibility transitions remain unobserved. Changing masks are verified by the isolated worker controls.",
-        "Arbitrary maps, provider failures and default rollout have no promoted acceptance.",
-        "The interleaved saved-battle timing shows higher PE32 engine CPU and wall time with the host round trip. Timing reflects one polling route and host load.",
+        "Launcher tests exercise the Linux ARM64 default and its overrides. The interleaved run exercises one explicit timing route. Uninstrumented public-default playback, arbitrary maps and other providers remain pending.",
+        "The current saved-battle timing shows higher PE32 engine CPU and minimap call wall time with the host round trip, with similar mean engine tick time in both arms. Across-run cadence differences prevent isolating a wire-copy speedup.",
         "The existing RS.minimap-terrain-raster and RS.minimap-pixel-passes retain their original inventory links. The locally unavailable No-CD inventory limits new formal mappings."
       ],
       "status": {
@@ -206022,14 +206029,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-af90a8a170bb3abcd68542902bd1dc913f943617a15abdc2ca7d76ef55b11a7c.json",
-    "sha256": "af90a8a170bb3abcd68542902bd1dc913f943617a15abdc2ca7d76ef55b11a7c"
+    "path": "research/runtime/coverage/evidence-dependencies-e09f8de62b0cc3e388d3ec4524a98529298a991273eb50a5e6ea16e21ba2dd0b.json",
+    "sha256": "e09f8de62b0cc3e388d3ec4524a98529298a991273eb50a5e6ea16e21ba2dd0b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-63c4154de520f79f047bb244562fd12c382c164050c49c14621174b4f633c077.json",
-    "sha256": "63c4154de520f79f047bb244562fd12c382c164050c49c14621174b4f633c077"
+    "path": "research/runtime/coverage/source-index-7799be655c4b36e25cb8444d6a473df452e5340227882326218b77832a1c9fb7.json",
+    "sha256": "7799be655c4b36e25cb8444d6a473df452e5340227882326218b77832a1c9fb7"
   },
   "dispatch_tables": [
     {
@@ -490022,6 +490029,88 @@
       "record": "research/runtime/native-scene-projection-controls-20261128.json",
       "scope": "Native four-orientation terrain and immutable scene camera projection, wrapped rectangular grid seams, anchor agreement, and fractional camera scrolling with frozen animation and lighting. Native CPU and llvmpipe controls. No fresh original comparison, hardware or live replacement.",
       "sha256": "304ada8e7fb682db35a36760b2105a307d589507f98d9d6f2e916c7c8e6a0789",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPHOST.wire-provider-i386-20261128",
+      "record": "research/runtime/arm64-minimap-wire-i386-20261128.json",
+      "kind": "isolated_original",
+      "scope": "Current i386 fixture executes the original terrain entry and matched adapters for 63 admitted comparisons and one forwarded refusal. Direct wire batch controls exercise public and guarded writes, repeated offsets, padding, dirty masks, one lifetime lease per call and refusal before mutation.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ],
+      "sha256": "6d91e560eb340b4abc0ae5f3dc2b52e09ad8e45b1fc8de6a039727f469dc2217",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MAPHOST.wire-saved-timing-20261128",
+      "record": "research/runtime/arm64-minimap-wire-timing-20261128.json",
+      "kind": "live_observation",
+      "scope": "Interleaved PE32 and ARM64 terrain profiles join 324 advancing ticks per writer on one 12-actor save. All 372 selected ARM64 replies complete. The run holds one orientation and fog mask. Staged PE32 provider and bridge identities are retained in the native output admission.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/minimap_host/host_updates",
+          "equals": 372
+        },
+        {
+          "pointer": "/minimap_host/pe32/updates",
+          "equals": 324
+        },
+        {
+          "pointer": "/minimap_host/arm64/updates",
+          "equals": 324
+        },
+        {
+          "pointer": "/minimap_host/orientations",
+          "equals": [
+            2
+          ]
+        },
+        {
+          "pointer": "/minimap_host/hidden_word_counts",
+          "equals": [
+            1301
+          ]
+        }
+      ],
+      "sha256": "845f9acd4027dd4f3a4182d65eae05cb3cf5522611ef6ff4695a7b396716d894",
       "sources_pointer": "/sources"
     }
   ],

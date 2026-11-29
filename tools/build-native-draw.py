@@ -70,6 +70,7 @@ def build(output, declared=None):
                'NativeDrawCpuHistoryV1': ('NativeDrawCpuHistoryV1', 24),
                'NativeDrawCpuStoreV1': ('NativeDrawCpuStoreV1', 12),
                'NativeDrawCpuStoreWordsV1': ('NativeDrawCpuStoreWordsV1', 12),
+               'NativeDrawCpuStoreWireWordsV1': ('NativeDrawCpuStoreWireWordsV1', 12),
                'NativeDrawGpuCopyV1': ('NativeDrawGpuCopyV1', 28),
                'NativeDrawGpuCopyPlanV1': ('NativeDrawGpuCopyPlanV1', 28),
                'NativeDrawCpuCopyPlanV1': ('NativeDrawCpuCopyPlanV1', 28),
