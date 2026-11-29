@@ -207711,7 +207711,79 @@
         "Original text measurement, wrapping, surface lifetime and tooltip placement remain guest-owned.",
         "Other styles, RGB555 and unsupported glyph or font admissions use compatibility drawing.",
         "RS.font-line-layout and RS.glyph-backend cover the underlying original behavior separately.",
-        "Portrait decorations need a post-Unlock destination handoff. Spell-panel callbacks need separate writer and timing mapping."
+        "Portrait markers use the post-Unlock handoff tracked by NR.hud-portrait-decorations. Spell-panel callbacks need separate writer and timing mapping."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NR.hud-portrait-decorations",
+      "title": "Host composition of four gameplay portrait selection markers",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/hud_portrait.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_portrait.h",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "reconstruction/rendering/word_backend_state.c",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/world_word_state.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-portrait-decorations.live-20261129"
+      ],
+      "remaining_gaps": [
+        "The game chooses and refreshes the portrait, owns health and other portrait artwork, and schedules display copies.",
+        "Direct RGB565 is the admitted layout. Indexed, RGB555 and unsupported surface leases keep the compatibility marker path.",
+        "The live input exercises ordinary map 2 selection. Other maps, health-driven callers, other formats and timing equivalence remain open.",
+        "The spell panel retains original timer and callback boundaries."
       ],
       "status": {
         "understanding": "scoped",
@@ -207863,14 +207935,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f4dd48ae41cdbac9cd13aac9c6cfb703f9dc4bfd30d689ec6c9389e1e5327580.json",
-    "sha256": "f4dd48ae41cdbac9cd13aac9c6cfb703f9dc4bfd30d689ec6c9389e1e5327580"
+    "path": "research/runtime/coverage/evidence-dependencies-864e8801500a7f1d5e196178947138d7d60fa02cfb27c0eaa02a0986d3180ba5.json",
+    "sha256": "864e8801500a7f1d5e196178947138d7d60fa02cfb27c0eaa02a0986d3180ba5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ca6b30391140ac5dd22a77bd1cc6ba79bd0dda6a28168d10d77149a3f53c7bf9.json",
-    "sha256": "ca6b30391140ac5dd22a77bd1cc6ba79bd0dda6a28168d10d77149a3f53c7bf9"
+    "path": "research/runtime/coverage/source-index-0c3c2cac16bf8af6665d713ea11e2711917ab293a3dae664cf59c317ae5101bc.json",
+    "sha256": "0c3c2cac16bf8af6665d713ea11e2711917ab293a3dae664cf59c317ae5101bc"
   },
   "dispatch_tables": [
     {
@@ -495573,6 +495645,49 @@
       ]
     },
     {
+      "id": "NR.hud-portrait-decorations.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/hud-portrait-decorations-live-zombie-default-20261129.json",
+      "sha256": "72f5fa1b6791c2a3dd4094bb0d45f3f62a70615ecf67d4cbf83121ddea3b06b4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_live_pixels",
+          "equals": true
+        },
+        {
+          "pointer": "/matching_raster_workspace",
+          "equals": true
+        },
+        {
+          "pointer": "/default_committed",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/all_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "WORLD-TERRAIN.direct-default-resident-20261129",
       "kind": "live_observation",
       "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
@@ -527575,6 +527690,23 @@
       "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
       "evidence": [
         "NR.hud-tooltip-glyphs.live-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-portrait-decorations.quick-battle",
+      "behaviors": [
+        "NR.hud-portrait-decorations"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
+      "evidence": [
+        "NR.hud-portrait-decorations.live-20261129"
       ]
     },
     {

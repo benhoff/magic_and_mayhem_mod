@@ -43,6 +43,7 @@ def build(selftest=False):
     paths += [ROOT/'protocols/include/mnm/drawing_caller_bindings_v1.h', ROOT/'protocols/include/mnm/control_limit_v2.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v3.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v4.h']
+    paths += [ROOT/'protocols/include/mnm/hud_composition_v5.h']
     paths += [ROOT/'reconstruction/rendering/world_generic_runs.h',
               ROOT/'protocols/include/mnm/world_terrain_sources_v2.h',
               ROOT/'protocols/include/mnm/world_terrain_draws_v1.h']

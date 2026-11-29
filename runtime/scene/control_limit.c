@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v4.h"
+#include "../../protocols/include/mnm/hud_composition_v5.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
@@ -14,6 +14,7 @@ extern void control_limit_bitmap_entry(void),control_limit_layout_entry(void),co
 extern void control_limit_unlock_return(void),control_limit_copy_entry(void),control_limit_copy_result(void);
 extern void hud_tooltip_panel_entry(void);
 extern void hud_tooltip_compare_entry(void);
+extern void hud_portrait_entry(void),hud_portrait_compare_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
 
 enum { FONT_OBJECT=0x656680, FONT_BYTES=0xe3c, FONT_LINES=0xe38, COVERAGE=0x6f5dac };
@@ -168,6 +169,7 @@ static const u16* request(void){
 }
 
 #include "hud_tooltip.h"
+#include "hud_portrait.h"
 
 /* Rejoin after the original Lock on success. Refusal leaves the ordinary
  * bitmap/Lock/layout path in charge. No pixel writes precede a refusal. */
@@ -266,8 +268,39 @@ static int patch(u32 address,void (*target)(void),u8 op,u32 length){
  return VirtualProtect((void*)address,length,protection,&unused) && flushed;
 }
 
+static u32 hud_mode(const char* name){
+ char value[8];
+ const u32 size=GetEnvironmentVariableA(name,value,sizeof value);
+ if(size==1 && value[0]=='0')return 0;
+ const char compare[]="compare";
+ if(size==sizeof compare-1){
+  u32 i=0;while(i<sizeof compare && value[i]==compare[i])++i;
+  if(i==sizeof compare)return 2;
+ }
+ return 1;
+}
+
+static int install_portrait(HANDLE draw){
+ commit_portrait=(void*)GetProcAddress(draw,"NativeDrawHudPortraitV5");
+ const u32 mode=hud_mode("MNM_HUD_PORTRAIT_HOST");
+ if(!commit_portrait || !mode)return 1;
+ const u8 expected[]={0x8b,0x0d,0xe8,0x93,0x65,0};
+ const u8 epilogue[]={0x5f,0x5e,0x5d,0x5b,0x59,0xc3};
+ const u8 draw_words[]={0xff,0x15,0xdc,0x03,0x69,0x00};
+ const u32 calls[]={0x4d3d35,0x4d3d9b,0x4d3e01,0x4d3e64};
+ for(u32 i=0;i<sizeof expected;++i){
+  if(((const u8*)0x4d3d0f)[i]!=expected[i] || ((const u8*)0x4d3e6d)[i]!=epilogue[i] ||
+     ((const u8*)0x4d3e98)[i]!=epilogue[i])return 1;
+  for(u32 j=0;j<sizeof calls/sizeof *calls;++j)
+   if(((const u8*)calls[j])[i]!=draw_words[i])return 1;
+ }
+ portrait_compare_mode=mode==2;
+ if(!patch(0x4d3d0f,hud_portrait_entry,0xe9,sizeof expected))return 0;
+ return patch(0x4d3e6d,hud_portrait_compare_entry,0xe9,5);
+}
+
 int control_limit_install(void){
- char path[260],profile[8];
+ char path[260],profile[2];
  const u32 size=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_CHANNEL",path,sizeof path);
  if(!size)return 1;
  const int automatic=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_AUTOMATIC",profile,2)==1 && profile[0]=='1';
@@ -293,32 +326,27 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_V4_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V5_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_V4_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V5_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_V4_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V4_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_V4_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V5_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V5_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V5_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
   if(sites[i].entry && !patch(sites[i].address,sites[i].entry,sites[i].op,sites[i].length))return 0;
+ if(!install_portrait(draw))return 0;
  commit_tooltip=(void*)GetProcAddress(draw,"NativeDrawHudTooltipV3");
  static const u8 expected[]={0x8b,0x0d,0x08,0x21,0x6e,0};
  static const u8 continuation[]={0x8b,0x4c,0x24,0x14,0x6a,0};
  for(u32 i=0;i<sizeof expected;++i)
   if(((const u8*)0x4dbbd6)[i]!=expected[i] || ((const u8*)0x4dc06c)[i]!=continuation[i])return 1;
  static const u8 text_layout[]={0xe8,0x59,0x9c,0xfc,0xff,0x8b,0x87,0x28,0x01,0,0};
- const u32 text_option=GetEnvironmentVariableA("MNM_HUD_TOOLTIP_TEXT_HOST",profile,sizeof profile);
- const char compare[]="compare";
- tooltip_text_mode=(text_option==1 && profile[0]=='0')?0:1;
- if(text_option==sizeof compare-1){
-  u32 i=0;while(i<sizeof compare && profile[i]==compare[i])++i;
-  if(i==sizeof compare)tooltip_text_mode=2;
- }
+ tooltip_text_mode=hud_mode("MNM_HUD_TOOLTIP_TEXT_HOST");
  for(u32 i=0;i<sizeof text_layout;++i)
   if(((const u8*)0x4dc082)[i]!=text_layout[i])tooltip_text_mode=0;
  if(commit_tooltip && (GetEnvironmentVariableA("MNM_HUD_TOOLTIP_HOST",profile,2)!=1 || profile[0]!='0') &&

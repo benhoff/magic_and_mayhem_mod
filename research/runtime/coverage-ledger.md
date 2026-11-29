@@ -36557,9 +36557,34 @@ bypassed those calls and committed the identical tile before Unlock.
 Pausing only the worker caused one complete compatibility redraw. All
 three native-only Quick Battles quit normally, with Control Limit still
 using its host tile. The immediate tooltip copy routes through the existing
-native drawing facade. Portrait decoration and spell-panel paint retain
-their original caller boundaries.
+native drawing facade.
 [Live comparison, default and timeout](hud-tooltip-glyphs-live-20261129.json)
+
+### Gameplay portrait selection marker cutover (2026-11-29)
+
+`NR.hud-portrait-decorations` sends four direct-colour marker frames to the
+portable HUD worker. The facade validates a new write lease on the same
+backing after the game's original Unlock and writes only the 180 covered
+RGB565 words for the tested portrait. The No-CD map 2 comparison matched
+every word with the live PE32 pass and reproduced all 16 raster workspace
+words. Native publication skipped the four original sprite calls. Pausing
+the worker sent the expired request through one complete PE32 pass. A second
+redraw kept using PE32 while that reply was outstanding. The timeout test
+disabled host tooltip drawing to isolate the portrait request.
+Quick Battle continued through normal Quit. The game still owns selection,
+health, the other portrait artwork and the copy. The spell panel retains
+its original paint callbacks.
+[Live marker comparison, default and timeout](hud-portrait-decorations-live-20261129.json)
+
+The combined World planner tree repeated the default and comparison journeys.
+The first combined attempt committed markers before the menu adapter retired.
+The default retry completed through normal Quit.
+[Combined-tree receipts](hud-portrait-decorations-live-combined-20261129.json)
+
+The tree with ordinary Zombie body rendering repeated the default journey.
+The portrait reply, worker and both HUD adapters matched the binaries and
+pixels from the comparison and timeout captures.
+[Ordinary Zombie combined-tree validation](hud-portrait-decorations-live-zombie-default-20261129.json)
 
 
 

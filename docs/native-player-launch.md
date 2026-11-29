@@ -338,4 +338,10 @@ gameplay tooltips. The game supplies text layout and placement, then publishes
 the finished tooltip through its drawing facade. Set
 `MNM_HUD_TOOLTIP_TEXT_HOST=0` to keep the host panel with compatibility text,
 or `MNM_HUD_TOOLTIP_HOST=0` to use compatibility drawing for the whole tooltip.
-The shared worker setting `MNM_CONTROL_LIMIT_HOST=0` disables both host paths.
+
+The worker also draws the four RGB565 selection markers around the gameplay
+portrait. The game chooses when to refresh them. The drawing facade reopens
+the same surface after the original Unlock and applies only covered pixels.
+Set `MNM_HUD_PORTRAIT_HOST=0` to use the PE32 marker pass or set it to
+`compare` to compare the host pixels with the compatibility pass.
+`MNM_CONTROL_LIMIT_HOST=0` disables the shared worker for all three surfaces.

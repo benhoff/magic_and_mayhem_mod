@@ -1,13 +1,14 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/hud_composition_v4.h"
+#include "../../protocols/include/mnm/hud_composition_v5.h"
 
 #include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <thread>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -23,6 +24,53 @@ constexpr auto height = MNM_CONTROL_LIMIT_HEIGHT;
 std::uint32_t word(const std::uint8_t *p) {
     return std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8 |
            std::uint32_t(p[2]) << 16 | std::uint32_t(p[3]) << 24;
+}
+
+void putWord(std::uint8_t *out, std::uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i)
+        out[i] = std::uint8_t(value >> (8 * i));
+}
+
+void composePortrait(std::uint8_t *shared) {
+    const auto *meta = shared + MNM_PORTRAIT_META_AT;
+    const auto left = word(meta), top = word(meta + 4);
+    const auto right = word(meta + 8), bottom = word(meta + 12);
+    if (left >= right || top >= bottom || right > 2048 || bottom > 2048)
+        throw std::invalid_argument("Invalid portrait clip");
+    const auto *encoded = shared + MNM_PORTRAIT_FRAMES_AT;
+    mnm::legacy::CanvasFrameCache frames;
+    std::map<std::uint32_t, std::uint16_t> writes;
+    for (unsigned i = 0; i < MNM_PORTRAIT_FRAMES; ++i, encoded += MNM_PORTRAIT_RECORD_BYTES) {
+        const auto size = word(encoded), x = word(encoded+4), y = word(encoded+8);
+        if (size < 40 || size > MNM_CONTROL_LIMIT_FRAME_BYTES || x > 4096 || y > 4096 ||
+            word(encoded+12) || word(encoded+16) != size || word(encoded+16+28))
+            throw std::invalid_argument("Invalid portrait frame");
+        CanvasProducer entry{};
+        entry.fields[19] = size;
+        entry.payload.assign(encoded+16, encoded+16+size);
+        const auto frame = frames.frame(entry, false);
+        if (frame->width != MNM_PORTRAIT_TILE || frame->height != MNM_PORTRAIT_TILE ||
+            frame->originX != int(8*(i&1)) || frame->originY != int(8*(i>>1)))
+            throw std::invalid_argument("Unsupported portrait frame geometry");
+        const auto& pixels = std::get<std::vector<std::uint16_t>>(frame->pixels);
+        for (unsigned row = 0; row < frame->height; ++row)
+            for (unsigned col = 0; col < frame->width; ++col) {
+                const int px = int(x) - frame->originX + int(col);
+                const int py = int(y) - frame->originY + int(row);
+                const auto at = row * frame->width + col;
+                if (px >= int(left) && px < int(right) && py >= int(top) &&
+                    py < int(bottom) && frame->opaqueMask[at])
+                    writes[(std::uint32_t(py)<<16) | std::uint32_t(px)] = pixels[at];
+            }
+    }
+    auto *out = shared + MNM_PORTRAIT_REPLY_AT;
+    putWord(out, writes.size());
+    out += 4;
+    for (const auto& [position,pixel] : writes) {
+        putWord(out, position);
+        putWord(out+4, pixel);
+        out += 8;
+    }
 }
 
 CanvasProducer operation(unsigned kind) {
@@ -126,20 +174,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V4_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V5_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V4_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V5_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_V4_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V4_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_V4_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V5_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V5_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V5_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -161,6 +209,9 @@ int main(int argc, char **argv) {
                 reply(data + MNM_HUD_TOOLTIP_REPLY_AT, composeTooltip(data,
                     word(meta + MNM_HUD_WIDTH * 4), word(meta + MNM_HUD_HEIGHT * 4),
                     command == MNM_HUD_TOOLTIP_TEXT));
+                break;
+            case MNM_HUD_PORTRAIT:
+                composePortrait(data);
                 break;
             default:
                 throw std::invalid_argument("Unknown HUD composition command");

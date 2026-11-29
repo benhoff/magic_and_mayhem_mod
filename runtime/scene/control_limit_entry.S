@@ -115,6 +115,28 @@ _hud_tooltip_compare_entry:
     movl 0x128(%edi), %eax
     jmp *tooltip_compare_return
 
+.globl _hud_portrait_entry
+_hud_portrait_entry:
+    enter hud_portrait
+    testl %eax, %eax
+    jz 1f
+    leave
+    # Match the flags from the original final caller's argument discard.
+    leal -12(%esp), %eax
+    addl $12, %eax
+    movl $0, %eax
+    jmp *portrait_finish
+1:
+    leave
+    movl 0x6593e8, %ecx
+    jmp *portrait_legacy
+
+.globl _hud_portrait_compare_entry
+_hud_portrait_compare_entry:
+    enter hud_portrait_compare
+    leave
+    jmp *portrait_finish
+
 .section .rdata,"dr"
 bitmap_address: .long 0x58d1a0
 locked_address: .long 0x4de709
@@ -127,3 +149,5 @@ tooltip_text: .long 0x4dc06c
 tooltip_legacy: .long 0x4dbbdc
 tooltip_unlock: .long 0x4dc087
 tooltip_compare_return: .long 0x4dc08d
+portrait_finish: .long 0x4d3e98
+portrait_legacy: .long 0x4d3d15

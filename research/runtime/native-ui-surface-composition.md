@@ -244,12 +244,29 @@ rectangles. It also owns the deferred branch at `0x4db95d` and its queue
 lifetime.
 [Live glyph comparison and fallback](hud-tooltip-glyphs-live-20261129.json)
 
-## Other HUD surfaces
+## Gameplay portrait selection markers
 
-The portrait decoration path at `0x4d3c90` writes its sprites after the original
-Unlock. That path needs an explicit owned destination handoff. The spell
-panel path at `0x4d69e0` drives the original timers and image callbacks before
-its copy. Moving the paint calls requires mapping their order and inputs
-within the original timer and callback sequence. The minimap
+The portrait path at `0x4d3c90` locks and immediately unlocks the surface
+before it draws. The handoff at `0x4d3d0f` keeps those original calls and
+passes the clip and four encoded RGB565 frames from `Sprites/markers.spr` to
+the native worker. The worker applies the sprite origins, clip and draw order.
+Its reply contains only the final opaque RGB565 words and their canvas
+coordinates. Transparent runs leave the portrait beneath them intact.
+
+The drawing facade checks the original alias, pointer, pitch, format and lock
+generation. It takes a fresh lock, applies the sparse reply and releases the
+lock before the caller resumes. Successful publication bypasses the four
+PE32 raster calls at `0x4d3d35`, `0x4d3d9b`, `0x4d3e01` and `0x4d3e64`.
+The adapter preserves the original raster workspace and rejoins the original
+epilogue. Refused or late requests proceed through the original four calls.
+The game owns portrait selection, health updates and the surrounding artwork
+and copy. The guard admits the pinned resident RGB565 direct-colour path.
+[Live marker comparison, default and timeout](hud-portrait-decorations-live-20261129.json)
+
+## Spell panel and minimap
+
+The spell panel path at `0x4d69e0` drives the original timers and image callbacks
+before its copy. Moving the paint calls requires mapping their order and inputs
+within that sequence. The minimap
 already has its own host compositor, with compatibility on refused updates.
 [Minimap composition](native-minimap-composition.md)
