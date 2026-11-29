@@ -92,7 +92,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(prepare.call_args.args[-1]['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
-            self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'native')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertNotIn('MNM_MINIMAP_HOST', os.environ)
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', os.environ)
@@ -109,7 +109,7 @@ class PlayerLaunch(unittest.TestCase):
     def test_arm_minimap_overrides_and_batch_diagnostics_are_preserved(self):
         cases = [
             ({'MNM_MINIMAP_HOST': mode}, mode)
-            for mode in ('off', 'compare', 'timing', 'compose', 'compose-timing')
+            for mode in ('off', 'native', 'compare', 'timing', 'compose', 'compose-compare', 'compose-timing')
         ] + [
             ({'MNM_MINIMAP_BATCH_STORES': mode}, None) for mode in ('0', 'compare')
         ]

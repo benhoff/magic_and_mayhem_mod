@@ -157876,7 +157876,7 @@
         "PLAYERMERGE27 public lifetime journey is retained at its exact source phase before the later palette/RGB555 integrations. Final supplied controls are freshly repeated, but there is no new actual-game lifetime claim on the later combined source.",
         "The ARM64 minimap launch selection is covered by launcher controls. The saved-battle engine timing uses the instrumented lower-level launcher."
       ],
-      "scope": "Intentional native player-launch policy:run-x86 defaults to the storage-guarded strict native owner with no original presentation fallback;the default persistent Wine prefix is initialized by the hash-pinned DirectPlay installer or checked and reused under an exclusive player lease and stopped-server check. Bounded fresh/reuse public-launch acceptance includes actual Qt build,original Apprentice simulation,physical input,Mini/No/Yes,balanced Worlds,cursor ownership and normal resource retirement. Original simulation remains in Wine;whole-game driver/pixel equivalence,arbitrary hardware and all-map/long-duration acceptance remain separate. Linux ARM64 public launches select the ARM64 minimap terrain path with normal batch stores, as documented by NP.minimap-arm64-terrain.",
+      "scope": "Intentional native player-launch policy:run-x86 defaults to the storage-guarded strict native owner with no original presentation fallback;the default persistent Wine prefix is initialized by the hash-pinned DirectPlay installer or checked and reused under an exclusive player lease and stopped-server check. Bounded fresh/reuse public-launch acceptance includes actual Qt build,original Apprentice simulation,physical input,Mini/No/Yes,balanced Worlds,cursor ownership and normal resource retirement. Original simulation remains in Wine;whole-game driver/pixel equivalence,arbitrary hardware and all-map/long-duration acceptance remain separate. Linux ARM64 public launches select native minimap composition with normal batch stores, as documented by NP.minimap-native-composition.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -205965,7 +205965,7 @@
       "title": "ARM64 minimap terrain request and ordered surface commit",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "Resident ARM64 minimap terrain raster at the fixed No-CD 0x553a6f splice, selected by default by the public Linux ARM64 player with normal batch stores. Explicit host modes and batch diagnostics retain their prior selection roles. The checked surface provider consumes the acknowledged ordered wire pairs with one lease and refuses malformed batches before writes. Original caller planes, fog decisions, input, overlay order and Unlock are retained. Prepared background ownership is scoped to the versioned worker generation, refreshed at the 0x554e00 resource boundary. A bounded PE32-local fallback protects missing or rejected replies. The native terrain worker can be selected explicitly on supported little-endian Linux hosts. NP.minimap-native-composition records the opt-in composed route.",
+      "scope": "Resident ARM64 minimap terrain raster at the fixed No-CD 0x553a6f splice, the previous Linux ARM64 player default and current explicit terrain-only option. Explicit host modes and batch diagnostics retain their prior selection roles. The checked surface provider consumes the acknowledged ordered wire pairs with one lease and refuses malformed batches before writes. Original caller planes, fog decisions, input, overlay order and Unlock are retained. Prepared background ownership is scoped to the versioned worker generation, refreshed at the 0x554e00 resource boundary. A bounded PE32-local fallback protects missing or rejected replies. The native terrain worker can be selected explicitly on supported little-endian Linux hosts. NP.minimap-native-composition records the composed route and current default.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -206342,7 +206342,7 @@
       "title": "Native minimap terrain and overlay composition",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "Opt-in V2 native Linux host minimap composition. The fixed No-CD dispatcher at 0x555c3c binds a terrain splice at 0x553a6f to its locked UI surface. The worker composes terrain, camera corners, cell markers and creature markers in one ordered result. PE32 supplies visibility and caller state and retains click conversion. The checked provider commits once before the original native UI Unlock at 0x555ded. Unsupported scopes use existing terrain and overlay routes.",
+      "scope": "V2 native Linux host minimap composition, the public Linux ARM64 default with normal batch stores and explicitly selectable on other supported little-endian Linux hosts. The fixed No-CD dispatcher at 0x555c3c binds a terrain splice at 0x553a6f to its locked UI surface. The worker composes terrain, camera corners, cell markers and creature markers in one ordered result. PE32 supplies visibility and caller state and retains click conversion. The checked provider commits once before the original native UI Unlock at 0x555ded. Unsupported scopes use existing terrain and overlay routes. The diagnostic at 0x555c6e observes the exact selected writes and locked RGB565 output before later original UI work.",
       "confidence": "provisional",
       "original": [],
       "documents": [
@@ -206383,18 +206383,26 @@
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
         "tools/menu-game-runner.py",
-        "tests/fixtures/world-reply-wake-route.json"
+        "tests/fixtures/world-reply-wake-route.json",
+        "runtime/native-draw/history.h"
       ],
       "evidence": [
         "MAPCOMP.worker-20261129",
         "MAPCOMP.i386-fallback-20261129",
-        "MAPCOMP.saved-battle-20261129"
+        "MAPCOMP.saved-battle-20261129",
+        "MAPCOMP.default-worker-final-20261129",
+        "MAPCOMP.default-launcher-current-20261129",
+        "MAPCOMP.default-i386-final-20261129",
+        "MAPCOMP.default-footprint-20261129",
+        "MAPCOMP.default-selected-20261129",
+        "MAPCOMP.default-public-20261129",
+        "MAPCOMP.default-timing-20261129"
       ],
       "remaining_gaps": [
-        "The interleaved live timing covers one saved battle in one orientation and a fixed visibility mask. Wider live input parity and stable player-path cadence across architectures remain open.",
-        "Active ping lists, outer borders, broader layouts and the unselected fourth outline body use or require separately validated routes. The ordinary V1 rollout stays separate.",
-        "x86-64 Linux launcher selection is covered in controls. Current worker execution and any live timing were on an ARM64 host.",
-        "RS.minimap-camera-dispatch, RS.minimap-pixel-passes and NP.minimap-update-closeout hold the existing original and UI address/phase accounting. The new pilot does not widen those inventory mappings."
+        "The ARM64 replay covers one saved battle, all four orientations, two observed visibility masks, minimap recentering and a same-size reload. Whole-surface scanout, long sessions and broader maps remain outside this scope.",
+        "Active ping and outer-border scopes retain existing PE32 overlays. Those live modes and the fourth outline body absent from this dispatch were outside the new run.",
+        "The x86-64 Linux launcher can select the same architecture-neutral worker. Host hardware timing and live default acceptance on x86-64 remain open.",
+        "RS.minimap-camera-dispatch, RS.minimap-pixel-passes and NP.minimap-update-closeout retain the original address and UI phase accounting."
       ],
       "status": {
         "understanding": "partial",
@@ -206544,14 +206552,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-98095e4aefb5fe9ce2c86a3853eb789422fb8ab26e977fd63cec223093e9e108.json",
-    "sha256": "98095e4aefb5fe9ce2c86a3853eb789422fb8ab26e977fd63cec223093e9e108"
+    "path": "research/runtime/coverage/evidence-dependencies-2d1840c24db3dfbafdeda0ac70ed3cd08690204d2c9163c31a540a39001ebe66.json",
+    "sha256": "2d1840c24db3dfbafdeda0ac70ed3cd08690204d2c9163c31a540a39001ebe66"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6c7ce7263fd65a2fa49ad299b3193da2f820b26f8f676c0b8cb893e267f8bd69.json",
-    "sha256": "6c7ce7263fd65a2fa49ad299b3193da2f820b26f8f676c0b8cb893e267f8bd69"
+    "path": "research/runtime/coverage/source-index-3e859b95af4b72443ec5b3dfd30cd8696b9f67a360211c7788a2578e53fb99b2.json",
+    "sha256": "3e859b95af4b72443ec5b3dfd30cd8696b9f67a360211c7788a2578e53fb99b2"
   },
   "dispatch_tables": [
     {
@@ -492193,6 +492201,249 @@
           "equals": 7
         }
       ]
+    },
+    {
+      "id": "MAPCOMP.default-worker-final-20261129",
+      "record": "research/runtime/native-minimap-default-worker-final-20261129.json",
+      "kind": "native_integration",
+      "scope": "Host release and sanitizer controls execute 66 complete V2 terrain and overlay requests per build on ARM64. Includes changing visibility, repeated marker destinations, rotated outlines, a background change and six rejected replies.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/composition_release/matched",
+          "equals": 66
+        },
+        {
+          "pointer": "/composition_release/words",
+          "equals": 64284
+        },
+        {
+          "pointer": "/composition_sanitized/matched",
+          "equals": 66
+        },
+        {
+          "pointer": "/composition_sanitized/refusals",
+          "equals": 6
+        }
+      ],
+      "sha256": "44a94aa7975e68d68fd49deff212795e0fd32d3fb5f5e78e9d3815c4a8aaac4a",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPCOMP.default-launcher-current-20261129",
+      "record": "research/runtime/native-minimap-default-launcher-current-20261129.json",
+      "kind": "native_integration",
+      "scope": "In-memory launcher control covers ARM64 selection, explicit modes, scalar and compare batching, and explicit x86-64 composition. Actual Bash routing is tested; Wine and native ownership are substituted by mocks.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/tests",
+          "equals": 41
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ],
+      "sha256": "bafade7544da5606a0887477323553503370397d7b346fd01a473fcdb24d2d38",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPCOMP.default-i386-final-20261129",
+      "record": "research/runtime/native-minimap-default-i386-final-20261129.json",
+      "kind": "isolated_original",
+      "scope": "Bounded original i386 control of the PE32 terrain fallback, caller state, and checked UI batch provider.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ],
+      "sha256": "7da35dc6a04eb1b4e8b654b28d3278f360766e257d9dc42a6d5edeba16db77eb",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MAPCOMP.default-footprint-20261129",
+      "record": "research/runtime/native-minimap-default-footprint-20261129.json",
+      "kind": "live_observation",
+      "scope": "Earlier after-tail comparator observed a later PE32 overlay over selected writes. Retained V2 packet and actual PE32 store tape separately match all ordered destinations and final values for one discrepant snapshot. This diagnostic supplies no full-frame equivalence credit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        }
+      ],
+      "sha256": "a3999e7a81f005996f972d37f190bac84e71115fcba1ec92c4b1892a3728f8be",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPCOMP.default-selected-20261129",
+      "record": "research/runtime/native-minimap-default-selected-20261129.json",
+      "kind": "live_observation",
+      "scope": "ARM64 RGB565 saved-battle comparison at 0x555c6e of the ordered footprint and final words of all selected minimap passes. Actual controller visited four rotations, two live visibility masks, two background generations and one minimap click. Captured before the independent later UI writes. The unrelated launcher unit-test file changed after the run; the executed minimap inputs and code remain pinned.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/minimap_host/compared_words",
+          "equals": 8562364
+        },
+        {
+          "pointer": "/minimap_host/composed_updates",
+          "equals": 844
+        },
+        {
+          "pointer": "/minimap_host/orientations",
+          "equals": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "pointer": "/minimap_host/backgrounds",
+          "equals": [
+            1,
+            2
+          ]
+        },
+        {
+          "pointer": "/minimap_host/hidden_word_counts",
+          "equals": [
+            1297,
+            1301
+          ]
+        }
+      ],
+      "sha256": "5b99aeda01a0235cf093999aa49504ff40182290db68d88d6a3f58abd11e8dc4",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPCOMP.default-public-20261129",
+      "record": "research/runtime/native-minimap-default-public-20261129.json",
+      "kind": "live_observation",
+      "scope": "The public ARM64 Python player launcher selected V2 without a minimap override, then the owned saved-battle replay ran the staged original executable and native worker with an exact prebuilt renderer in a private desktop. All four orientations, click-to-world and background reload observed.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/minimap_host/orientations",
+          "equals": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "pointer": "/minimap_host/backgrounds",
+          "equals": [
+            1,
+            2
+          ]
+        },
+        {
+          "pointer": "/minimap_host/composed_updates",
+          "equals": 796
+        }
+      ],
+      "sha256": "e69b391269078b0a431d2af2d641cd4c4fd65f521649da641b92834d267324c2",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPCOMP.default-timing-20261129",
+      "record": "research/runtime/native-minimap-default-timing-20261129.json",
+      "kind": "live_observation",
+      "scope": "Current ARM64 interleaved terrain-only and native composition timing in the same saved battle. Capture, worker preparation and reply, native raster, checked commit, caller CPU and wall time, and advancing original engine cadence are recorded.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/minimap_host/terrain_only/updates",
+          "equals": 288
+        },
+        {
+          "pointer": "/minimap_host/composition/updates",
+          "equals": 289
+        }
+      ],
+      "sha256": "a66bb8752dca48bbda19c30fe78429633a2e6d6420340fdce95d560e6039d74f",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [

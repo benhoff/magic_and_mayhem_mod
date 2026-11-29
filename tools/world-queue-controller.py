@@ -18,7 +18,7 @@ def main():
     p.add_argument('--fixture', type=Path)
     p.add_argument('--call-stages', action='store_true')
     p.add_argument('--capture-only', action='store_true')
-    p.add_argument('--minimap-terrain', choices=('compare', 'timing', 'compose-timing'))
+    p.add_argument('--minimap-terrain', choices=('compare', 'timing', 'compose-timing', 'compose-compare', 'compose-default'))
     arms=p.add_mutually_exclusive_group()
     arms.add_argument('--reply-wake-abba', action='store_true')
     arms.add_argument('--pacer-deadline-abba', nargs='?', const='compare', choices=('compare','reverse'))
@@ -85,14 +85,17 @@ def main():
             return None
         try:
             with (Path(session)/'minimap-terrain.bin').open('rb') as source:
-                raw = source.read(96)
+                raw = source.read(100)
         except FileNotFoundError:
             return None
-        if len(raw) != 96 or raw[:8] != b'MNMMAP01':
+        if len(raw) != 100 or raw[:8] not in (b'MNMMAP01', b'MNMMAP02'):
             raise ValueError('Invalid minimap channel')
-        words = struct.unpack('<24I', raw)
+        words = struct.unpack('<25I', raw)
         if words[5] and words[5] == words[6] and words[7] == 1:
-            return dict(sequence=words[5], orientation=words[12], background=words[18])
+            if raw[:8] == b'MNMMAP02' and not words[24]:
+                return None
+            return dict(sequence=words[5], orientation=words[12], background=words[18],
+                        center=words[10:12], origin=words[13:15], grid=words[8:10])
         return None
 
     try:
@@ -181,8 +184,10 @@ def main():
                 key = f'pacer_epoch_{epoch}'
                 result.update(counters_before=before, counters_after=counters(path.read_bytes()))
             record(key,result)
-        if args.minimap_terrain == 'compare':
+        if args.minimap_terrain in ('compare', 'compose-compare', 'compose-default'):
             rotations = [wait(minimap, 10)]
+            if args.minimap_terrain == 'compose-compare':
+                send('capture')
             for _ in range(4):
                 send('key', keysym=46)
                 previous = rotations[-1]
@@ -193,6 +198,18 @@ def main():
             if {step['orientation'] for step in rotations} != {0, 1, 2, 3}:
                 raise ValueError('Did not observe all four requested rotations')
             before = rotations[-1]
+            if args.minimap_terrain != 'compare':
+                # This point is inside the right side of the saved route's
+                # minimap diamond in the private Workshop window.
+                point = (975, 132)
+                send('click', x=point[0], y=point[1])
+                moved = wait(lambda values: (current := minimap(values))
+                             and current['sequence'] > before['sequence']
+                             and current['background'] == before['background']
+                             and current['orientation'] == before['orientation']
+                             and current['center'] != before['center'] and current, 10)
+                record('minimap_click', dict(point=point, before=before, after=moved))
+                before = moved
             send('key', keysym=65307)
             wait(lambda values: values.get('menu', [0]*4)[2:4] == [17, 1], 15)
             send('key', keysym=32)

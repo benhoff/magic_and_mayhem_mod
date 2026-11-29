@@ -77,6 +77,24 @@ C(mnm_map_composition_enter):
     movl 0xa4(%esi),%eax
     jmp *C(mnm_map_composition_start)
 
+/* Compare the selected passes before other original UI can cover them. */
+.globl C(mnm_map_composition_compare_end)
+C(mnm_map_composition_compare_end):
+    pushfl
+    pushal
+    movl %esp,%ebx
+    subl $528,%esp
+    andl $-16,%esp
+    fxsave (%esp)
+    cld
+    call C(mnm_map_composition_compared)
+    fxrstor (%esp)
+    movl %ebx,%esp
+    popal
+    popfl
+    movl 0x6119(%ebx),%eax
+    jmp *C(mnm_map_composition_compare_resume)
+
 /* Retire the composed batch before the original owned UI Unlock. */
 .globl C(mnm_map_composition_end)
 C(mnm_map_composition_end):

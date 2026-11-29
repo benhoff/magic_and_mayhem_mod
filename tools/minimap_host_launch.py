@@ -21,15 +21,15 @@ COMPOSITION_SIZE = SIZE + 4 * (16 + 9 + 4 * 64 + 3 * 1024)
 
 
 def channel_format(mode):
-    if mode in ('compose', 'compose-timing'):
+    if mode in ('compose', 'compose-timing', 'compose-compare'):
         return b'MNMMAP02', 2, COMPOSITION_SIZE
     return b'MNMMAP01', 1, SIZE
 
 
 def selection(environment):
     value = environment.get('MNM_MINIMAP_HOST', 'off')
-    if value not in ('off', 'native', 'compare', 'timing', 'compose', 'compose-timing'):
-        raise ValueError('MNM_MINIMAP_HOST must be off, native, compare, timing, compose or compose-timing')
+    if value not in ('off', 'native', 'compare', 'timing', 'compose', 'compose-timing', 'compose-compare'):
+        raise ValueError('MNM_MINIMAP_HOST must be off, native, compare, timing, compose, compose-compare or compose-timing')
     return value
 
 
@@ -51,9 +51,12 @@ def stage(root, original, metadata, environment):
     offset = exporter.image_offset(original, 0x554e00, 6)
     if original[offset:offset+6] != bytes.fromhex('81ec84000000'):
         raise ValueError('Unsupported minimap background loader')
-    if mode in ('compose', 'compose-timing'):
-        for address, expected in ((0x555c3c, bytes.fromhex('8b86a4000000')),
-                                  (0x555dde, bytes.fromhex('a1e4496a008b96be000000'))):
+    if mode in ('compose', 'compose-timing', 'compose-compare'):
+        boundaries = [(0x555c3c, '8b86a4000000'), (0x555dde, 'a1e4496a008b96be000000')]
+        if mode == 'compose-compare':
+            boundaries.append((0x555c6e, '8b8319610000'))
+        for address, signature in boundaries:
+            expected = bytes.fromhex(signature)
             offset = exporter.image_offset(original, address, len(expected))
             if original[offset:offset+len(expected)] != expected:
                 raise ValueError('Unsupported minimap composition boundary')
@@ -108,6 +111,8 @@ def authorize(root, metadata, environment):
     environment['MNM_MINIMAP_HOST_CHANNEL'] = 'Z:' + str(path).replace('/', '\\')
     if mode == 'compare':
         environment['MNM_MINIMAP_HOST_CHECK'] = '1'
+    elif mode == 'compose-compare':
+        environment['MNM_MINIMAP_HOST_CHECK'] = '2'
     if mode == 'timing':
         environment['MNM_MINIMAP_HOST_TIMING'] = '1'
     elif mode == 'compose-timing':

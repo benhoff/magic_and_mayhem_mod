@@ -32,11 +32,11 @@ existing PE32 writer.
 If a request times out, PE32 uses that writer for the rest of the session
 so a late reply cannot race with a reused slot.
 
-The public player, `./run-native.sh`, defaults to the worker on Linux ARM64
-with normal batch stores. `MNM_MINIMAP_HOST=off` selects the PE32 writer and
-explicit batch-store diagnostics skip the ARM64 default. On the lower-level
-resident launcher, `MNM_MINIMAP_HOST=native` still explicitly selects the worker
-with the minimap writers, batch stores and supplied DirectPlay process wait.
+The public Linux ARM64 player initially selected the terrain worker with
+normal batch stores. The [composition rollout](native-minimap-composition.md)
+selects V2 on that path. `MNM_MINIMAP_HOST=native` selects the terrain-only
+worker with the minimap writers, batch stores and supplied DirectPlay
+process wait. `MNM_MINIMAP_HOST=off` selects the PE32 writer.
 `MNM_MINIMAP_HOST=compare` checks every admitted host offset and word against
 the existing PE32 planner before commit.
 `MNM_MINIMAP_HOST=timing` interleaves the two writers in the same game using

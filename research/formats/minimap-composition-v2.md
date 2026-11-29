@@ -33,4 +33,8 @@ existing native UI command path. The adapter clears its suppression state at
 
 The original route handles unsupported callers, borders, ping lists, source
 layouts and worker refusals. A timeout disables future worker submissions.
-The default launch still uses V1.
+The Linux ARM64 player selects V2 with normal batch stores. The same native
+worker is selectable on other supported little-endian Linux hosts. The
+`compose-compare` diagnostic checks a V2 reply against the ordered PE32
+writes and the locked UI surface at `0x555c6e`, just after the selected passes.
+The original caller can draw more UI before Unlock.

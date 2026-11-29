@@ -233,7 +233,7 @@ def main():
     p.add_argument('--world-state-load',action='store_true',help='Measure caller-state preparation from the retained dense save opening')
     p.add_argument('--reply-wake',choices=('compare','capture','poll'),help='Select a resident reply notification diagnostic or force polling')
     p.add_argument('--minimap-batch-control', action='store_true', help='Compare scalar and batched minimap terrain stores in one battle')
-    p.add_argument('--minimap-host', choices=('compare','timing','compose-timing'), help='Exercise the native minimap worker')
+    p.add_argument('--minimap-host', choices=('compare','timing','compose-timing','compose-compare','compose-default'), help='Exercise the native minimap worker')
     p.add_argument('--controller',type=Path,help='Owned ordinary-input controller, invoked with --output')
     p.add_argument('--measure-seconds',type=int,default=40)
     p.add_argument('--route-legs',type=int,choices=(2,4,6,8),
@@ -571,7 +571,10 @@ def main():
                       'runtime/canvas-writers/minimap_bridge.c', 'runtime/canvas-writers/minimap_route.c',
                       'runtime/native-draw/cpu_word_stores.h', 'runtime/canvas-writers/minimap_entry.S',
                       'tools/prepare-menu-observer.py', 'tools/run-menu-observer.py',
-                      'tools/menu-game-runner.py', 'reconstruction/rendering/minimap_pixels.c'))
+                      'tools/menu-game-runner.py', 'reconstruction/rendering/minimap_pixels.c',
+                      'tools/world-queue-controller.py', 'runtime/native-draw/history.h'))
+        if a.minimap_host == 'compose-default':
+            paths.update(('run-native.sh', 'tools/run-native-game.py'))
     if a.reply_wake:
         paths.update(('tools/world_reply_wake.py','compat/legacy/world_continuous.cpp',
                       'compat/legacy/world_continuous.hpp','apps/qt-shell/resident_world_session.cpp',
@@ -684,7 +687,8 @@ def main():
         if a.animation_setup_profile:activation['MNM_NAV_SETUP_PROFILE']='1'
         if a.planner_evaluator_profile:activation['MNM_NAV_EVALUATOR_PROFILE']='1'
         if a.minimap_batch_control:activation['MNM_MINIMAP_BATCH_STORES']='compare'
-        if a.minimap_host:activation['MNM_MINIMAP_HOST']=a.minimap_host
+        if a.minimap_host and a.minimap_host != 'compose-default':
+            activation['MNM_MINIMAP_HOST']=a.minimap_host
         if a.ai_energy_trial:activation['MNM_AI_ENERGY_TRIAL']='1'
         if a.world_ack_compare:
             activation['MNM_WORLD_ACK_COMPARE']={
@@ -763,6 +767,7 @@ def main():
         report['requested_activation']=activation
         launch=out/'launch.py'
         legacy_display=f':{private_display_number(out)}'
+        public_minimap_default = a.minimap_host == 'compose-default'
         launch.write_text('''from pathlib import Path
 import importlib.util,json,os,sqlite3,subprocess,sys
 out=Path(__file__).resolve().parent
@@ -785,6 +790,24 @@ def popen(command,*args,**kwargs):
 subprocess.Popen=popen
 sys.argv=['owned','--native-only','--prefix','''+repr(str(owned_prefix))+''','--output',str(out/'owner'),'--','--independent-world','--skip-movies','--no-native-music']
 os.chdir(root)
+if '''+repr(public_minimap_default)+''':
+ # Exercise the public launcher with its real default selection. Keep the
+ # replay's isolated display and prebuilt renderer when it delegates.
+ os.environ.pop('MNM_MINIMAP_HOST',None)
+ original_run=subprocess.run
+ def run(command,*args,**kwargs):
+  if list(command[:3])!=[sys.executable,'-B',str(root/'tools/run-native-owned.py')]:
+   return original_run(command,*args,**kwargs)
+  os.environ.update(kwargs['env'])
+  sys.argv=command[2:]
+  return subprocess.CompletedProcess(command,owned.main())
+ subprocess.run=run
+ player_path=root/'tools/run-native-game.py'
+ spec=importlib.util.spec_from_file_location('player',player_path)
+ player=importlib.util.module_from_spec(spec)
+ spec.loader.exec_module(player)
+ raise SystemExit(player.main(['--prefix', '''+repr(str(owned_prefix))+''','--output-owner',str(out/'owner'),
+                              '--','--skip-movies','--no-native-music']))
 raise SystemExit(owned.main())
 ''')
         runtime=Path(tempfile.mkdtemp(prefix='mnm-nav-',dir='/tmp'));state('desktop_runtime',str(runtime))
@@ -1522,7 +1545,8 @@ raise SystemExit(owned.main())
             from minimap_host_launch import WORKER
             from minimap_host_profile import FILE
             inputs += [session/'game'/FILE, session/'game/MnmMinimapWriters.dll',
-                       session/'minimap-bridge-build.json', session/WORKER, session/'minimap-terrain-worker.log']
+                       session/'minimap-bridge-build.json', session/WORKER, session/'minimap-terrain-worker.log',
+                       session/'game/minimap-host-difference.bin']
         inputs += [owned_prefix/n for n in ('.mnm-directplay-dx6.json','system.reg','user.reg','userdef.reg')]
         for index,path in enumerate(inputs):
             if not path.is_file():continue

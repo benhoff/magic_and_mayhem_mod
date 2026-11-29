@@ -101,7 +101,8 @@ def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         'Graphics use our native renderer without original presentation fallback. '
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
-        'Set MNM_MINIMAP_HOST=compose for the native minimap pilot or off for the PE32 writer. '
+        'Native minimap composition is the default on Linux ARM64 with normal batch stores. '
+        'Set MNM_MINIMAP_HOST=compose to opt in on other supported hosts or off for the PE32 writer. '
         'The native player observes terrain in a host cache; set MNM_LIVE_TERRAIN_HANDOFF=0 to disable it. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
@@ -151,7 +152,7 @@ def main(argv=None, root=ROOT):
         environment.setdefault('MNM_TERRAIN_LIGHTING', 'native')
         lighting, _ = lighting_selection(environment)
         if linux_arm and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
-            environment.setdefault('MNM_MINIMAP_HOST', 'native')
+            environment.setdefault('MNM_MINIMAP_HOST', 'compose')
         minimap = minimap_selection(environment)
         environment.setdefault(TERRAIN_HANDOFF_MODE, 'auto')
         terrain_handoff_mode(environment)

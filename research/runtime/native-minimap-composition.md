@@ -1,4 +1,4 @@
-# Native minimap composition pilot
+# Native minimap composition
 
 `MNM_MINIMAP_HOST=compose ./run-native.sh` selects the bounded pilot on a
 supported little-endian Linux host. The worker builds for the host architecture.
@@ -16,8 +16,9 @@ original clear and checks creature row addresses against the owned stride.
 The overlay splices
 retain their caller state handling and skip stores for the admitted batch.
 The adapter clears that state before the main-surface Unlock at `0x555ded`.
-Outer diamond borders, unsupported marker layouts and active ping lists
-use the existing path. The public default remains the V1 terrain worker.
+Outer diamond borders, unsupported marker layouts and active ping lists use
+the existing path. The Linux ARM64 player selects V2 with normal batch
+stores. On supported x86-64 Linux, select `MNM_MINIMAP_HOST=compose` explicitly.
 
 The ARM64 release and ASan/UBSan controls each compare 66 full updates and
 64,284 ordered reply entries against the recovered C terrain and overlay
@@ -53,11 +54,50 @@ samples. The route used orientation 2 and a fixed mask with 1,301 hidden cells.
 | Advancing engine tick wall | 97.03 ms | 98.09 ms |
 
 The full bundle added 0.20 ms of engine CPU and 0.29 ms of minimap wall time
-per measured update. It remains opt-in. The launcher selection is tested on
+per measured update in that pilot. The launcher selection is tested on
 ARM64 and x86-64 Linux. Live timing is available for ARM64.
 [Live timing](native-minimap-composition-live-20261129.json)
 
-The original i386 compatibility route also matched 63 terrain and caller-state
-cases and the forwarded refusal. The selected overlay writes are compared in
-the worker controls. Full live pixel comparison, changing fog and additional
-providers remain open. [Current fallback check](native-minimap-composition-i386-20261129.json)
+The original i386 compatibility route matched 63 terrain and caller-state
+cases and the forwarded refusal. [Compatibility check](native-minimap-default-i386-final-20261129.json)
+
+`compose-compare` leaves writes to the PE32 terrain and overlay writers. It
+checks the ordered footprint and final RGB565 words at `0x555c6e`, just after
+the selected passes on the locked main UI surface. The original caller can
+draw more UI before Unlock. A trace from the earlier comparison boundary
+showed that all 10,141 writes agreed even though the later surface snapshot
+contained different words. [Boundary investigation](native-minimap-default-footprint-20261129.json)
+
+The live ARM64 comparison at the selected boundary matched 8,562,364 entries
+over 844 updates. It covered all four rotations, two live visibility masks
+with 1,297 and 1,301 hidden cells, and a same-size save reload that advanced the
+background generation. A Workshop minimap click moved the original camera
+center from `[18, 39]` to `[90, 46]`.
+[Saved-battle parity](native-minimap-default-selected-20261129.json)
+
+The public ARM64 launcher selected composition with no minimap override in a
+private saved-battle replay using the pinned prebuilt Qt renderer. All 796
+observed updates used the complete composition. The replay covered the same
+rotations, camera click and reload, and closed normally.
+[Default launcher replay](native-minimap-default-public-20261129.json)
+
+The current paired ARM64 replay kept 288 terrain-only and 289 composed
+advancing ticks. Both arms used the same original process and saved route.
+
+| Time per update | Terrain-only | Composition |
+| --- | ---: | ---: |
+| Input capture, mean | 0.113 ms | 0.151 ms |
+| Worker round trip, mean | 1.324 ms | 1.263 ms |
+| Native raster, mean | 0.232 ms | 0.228 ms |
+| Checked commit, mean | 0.570 ms | 0.592 ms |
+| Minimap CPU, mean | 2.71 ms | 2.28 ms |
+| Minimap wall, mean | 4.12 ms | 4.08 ms |
+| Minimap wall, p95 | 6.52 ms | 6.55 ms |
+| Advancing engine tick, mean | 56.55 ms | 57.49 ms |
+| Advancing engine tick, p95 | 75.81 ms | 75.85 ms |
+
+[Current paired timing](native-minimap-default-timing-20261129.json)
+
+The saved-battle route used the admitted overlay geometry. Live active pings
+and outer-border cases still need separate coverage. Those updates retain the
+PE32 overlay path. Live x86-64 validation remains open.

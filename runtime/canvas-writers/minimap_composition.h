@@ -30,10 +30,10 @@ static int map_creature_row(const struct MnmPixelPlane* p,const struct MnmMinima
 static int map_snapshot_overlays(u32* packet,const struct MnmPixelPlane* p,
  const struct MnmMinimapTerrain* t,u32 object){
  if(object!=map_outer_object)return -2;
- if(!span(object,0x65bf,0) || !word(object+0x6207) ||
-    word(object+0x65b7)!=word(object+0x65bb) ||
-    t->orientation>3 || t->center_x>=t->width || t->center_y>=t->height ||
+ if(!span(object,0x65bf,0) || t->orientation>3 || t->center_x>=t->width || t->center_y>=t->height ||
     t->width!=word(0x6c5494) || t->height!=word(0x6c5498))return -1;
+ if(!word(object+0x6207))return -8;
+ if(word(object+0x65b7)!=word(object+0x65bb))return -9;
  /* This is the actual dispatch at 0x555c3c, including case 2's alias. */
  static const u8 outline_views[]={0,2,0,1};
  packet[MNM_MAP_OUTLINE_VIEW]=outline_views[t->orientation];

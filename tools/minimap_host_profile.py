@@ -17,17 +17,43 @@ def summarize(raw, mode, navigation=None):
         raise ValueError('Missing host minimap profile')
     magic, fields, count, dropped, policy, frequency = HEADER.unpack_from(raw)
     if (magic != b'MNMMHM01' or fields != 16 or not 0 < count <= 8192 or dropped
-            or not frequency or policy != {'compare':1, 'timing':2, 'compose-timing':3}[mode]
+            or not frequency or policy != {'compare':1, 'timing':2, 'compose-timing':3,
+                                            'compose-compare':4, 'compose-default':0}[mode]
             or len(raw) != HEADER.size + ROW.size * count):
         raise ValueError('Incomplete host minimap profile')
     rows = list(ROW.iter_unpack(raw[HEADER.size:]))
+    # The final column records checked word counts in comparison mode.
+    if mode in ('compose-compare', 'compose-default'):
+        expected = 6 if mode == 'compose-compare' else 4
+        outcomes = Counter(row[6] for row in rows)
+        fallback = {code: count for code, count in sorted(outcomes.items()) if 17 <= code <= 25}
+        verified = [row for row in rows if row[6] == expected]
+        if not verified or set(outcomes) - {expected, *fallback}:
+            difference = next((row for row in rows if row[6] in (2, 7, 8)), None)
+            if difference is not None and expected == 6:
+                fields = tuple(word for pair in difference[8:11] for word in (pair & 0xffffffff, pair >> 32))
+                detail = dict(zip(('reply_words', 'written_words', 'index', 'offset', 'expected', 'actual'), fields))
+                raise ValueError(f'Invalid minimap composition results: {dict(outcomes)}. First difference {detail}')
+            raise ValueError(f'Invalid minimap composition results: {dict(outcomes)}')
+        if any(row[1] > 3 or not 0 < row[4] <= 65536 or row[3] > row[4]
+               or (expected == 6 and not row[4] < row[11] <= 65536) for row in rows
+               if row[6] == expected):
+            raise ValueError('Invalid minimap composition sample')
+        orientations = sorted({row[1] for row in verified})
+        backgrounds = sorted({row[2] for row in verified})
+        return dict(updates=len(rows), composed_updates=len(verified), orientations=orientations,
+                    backgrounds=backgrounds, hidden_word_counts=sorted({row[3] for row in verified}),
+                    compared_words=sum(row[11] for row in verified) if expected == 6 else 0,
+                    visibility_masks=sorted({row[7] for row in verified}) if expected == 6 else [],
+                    fallback_updates=fallback)
     composition = mode == 'compose-timing'
     if composition:
         refusals = Counter(row[6] for row in rows if row[6] >= 17)
         if refusals:
-            reasons = {17: 'object, border, pings or map', 18: 'caller',
+            reasons = {17: 'object or map', 18: 'caller',
                        19: 'outline geometry', 20: 'cell markers', 21: 'creature inputs',
-                       22: 'creature row binding', 23: 'reply capacity'}
+                       22: 'creature row binding', 23: 'reply capacity',
+                       24: 'diamond border', 25: 'active pings'}
             raise ValueError('Minimap composition fell back: ' + ', '.join(
                 f'{reasons.get(code, code)} ({count})' for code, count in sorted(refusals.items())))
     if any(view > 3 or not 0 <= hidden <= cells <= 65536 or not cells or upload > 524288
