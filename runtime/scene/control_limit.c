@@ -132,8 +132,9 @@ int control_limit_install(void){
  char path[260],profile[2];
  const u32 size=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_CHANNEL",path,sizeof path);
  if(!size)return 1;
+ const int automatic=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_AUTOMATIC",profile,2)==1 && profile[0]=='1';
  if(size>=sizeof path || (u32)GetModuleHandleA(0)!=0x400000 ||
-    GetEnvironmentVariableA("MNM_PUBLIC_RESIDENT_WORLD",profile,2)!=1 || profile[0]!='1')return 0;
+    GetEnvironmentVariableA("MNM_PUBLIC_RESIDENT_WORLD",profile,2)!=1 || profile[0]!='1')return automatic;
  static const struct {u32 address,length;u8 code[10];} sites[]={
   {0x4de792,5,{0xe8,0x49,0x75,0xfc,0xff}},
   {0x4de79e,6,{0xff,0x92,0x80,0,0,0}},
@@ -142,24 +143,24 @@ int control_limit_install(void){
   {0x58c279,10,{0x8b,0xf0,0x85,0xf6,0x0f,0x84,0xd1,0,0,0}}
  };
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
-  for(u32 b=0;b<sites[i].length;++b)if(*(const u8*)(sites[i].address+b)!=sites[i].code[b])return 0;
+  for(u32 b=0;b<sites[i].length;++b)if(*(const u8*)(sites[i].address+b)!=sites[i].code[b])return automatic;
  HANDLE draw=GetModuleHandleA("MnmDraw.dll");
- if(!draw)return 0;
+ if(!draw)return automatic;
  lock_serial=(void*)GetProcAddress(draw,"NativeDrawControlLimitLockV1");
  publish=(void*)GetProcAddress(draw,"NativeDrawControlLimitPublishV1");
- if(!lock_serial || !publish)return 0;
+ if(!lock_serial || !publish)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
- if(file==(HANDLE)-1)return 0;
+ if(file==(HANDLE)-1)return automatic;
  HANDLE map=GetFileSize(file,0)==MNM_CONTROL_LIMIT_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
- if(!map)return 0;
+ if(!map)return automatic;
  channel=MapViewOfFile(map,6,0,0,MNM_CONTROL_LIMIT_BYTES);
  CloseHandle(map);
- if(!channel)return 0;
+ if(!channel)return automatic;
  if(channel[MNM_CL_MAGIC]!=MNM_CONTROL_LIMIT_MAGIC || channel[MNM_CL_VERSION]!=1 ||
     channel[MNM_CL_SIZE]!=MNM_CONTROL_LIMIT_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
-  UnmapViewOfFile(channel);channel=0;return 0;
+  UnmapViewOfFile(channel);channel=0;return automatic;
  }
  return patch(sites[0].address,control_limit_layout_entry,0xe8,5) &&
         patch(sites[2].address,control_limit_unlock_return,0xe9,6) &&

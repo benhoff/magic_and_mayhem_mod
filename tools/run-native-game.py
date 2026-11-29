@@ -13,6 +13,7 @@ import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
 from live_terrain_handoff import MODE as TERRAIN_HANDOFF_MODE, mode as terrain_handoff_mode
+from control_limit_launch import SELECTION as CONTROL_LIMIT_HOST, selection as control_limit_selection
 from minimap_host_launch import selection as minimap_selection, supported_host as minimap_supported_host
 from native_only_contract import configure
 from native_prefix_template import clone
@@ -149,6 +150,8 @@ def main(argv=None, root=ROOT):
             # Moving native UI/occlusion must use this World's completed UI,
             # rather than presenting the preceding generation's literal pixels.
             environment.setdefault('MNM_WORLD_FIRST_SEAL_BASELINE', '1')
+        environment.setdefault(CONTROL_LIMIT_HOST, 'auto')
+        control_limit_selection(environment)
         environment.setdefault('MNM_TERRAIN_LIGHTING', 'native')
         lighting, _ = lighting_selection(environment)
         if minimap_supported_host() and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':

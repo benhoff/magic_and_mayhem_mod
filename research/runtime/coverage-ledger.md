@@ -36359,3 +36359,19 @@ catalog-backed draws. [Current Forest proof](terrain-source-promotion-forest-202
 The combined planner and Control Limit checks also passed the terrain plan
 unit test, 46 launcher checks, and the 1,056-word worker fixture with three
 malformed requests refused. [Focused controls](terrain-source-promotion-focused-controls-20261129.json).
+
+
+
+### Automatic Control Limit publication (2026-11-29)
+
+`NR.control-limit-default` enables the immediate keyed host tile on supported
+resident native launches. Automatic build, startup and channel-admission
+failures leave compatibility drawing available. The off override leaves the
+worker disabled, and explicit one requires admission. The normal native-only
+run with the setting unset published one host tile on No-CD map 2. Startup
+refusal and a paused-worker timeout both completed play and Quit. A hard
+restart published in both independent gameplay generations. One traced
+software OpenGL pair measured warm native-frame p95 of 40.8 ms with automatic
+publication and 63.8 ms with the worker disabled. Frame workload varied
+between the runs.
+[Default Control Limit validation](control-limit-default-live-20261129.json)

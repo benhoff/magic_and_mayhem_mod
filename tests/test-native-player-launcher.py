@@ -56,6 +56,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_MENU_DIRECTPLAY_DX6'], '1')
             self.assertEqual(environment['MNM_TERRAIN_LIGHTING'], 'native')
             self.assertEqual(environment['MNM_MINIMAP_HOST'], 'compose')
+            self.assertEqual(environment['MNM_CONTROL_LIMIT_HOST'], 'auto')
             self.assertEqual(environment['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
@@ -66,6 +67,12 @@ class PlayerLaunch(unittest.TestCase):
             self.assertNotIn('MNM_TERRAIN_LIGHTING', os.environ)
             prepare.assert_called_once()
             self.assertEqual(run.call_count, 1)  # No wineserver wait before fresh initialization.
+
+    def test_control_limit_overrides_are_preserved(self):
+        for mode in ('0', '1'):
+            with self.subTest(mode=mode), self.launch(environment={'MNM_CONTROL_LIMIT_HOST': mode}) as (_, _, run):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_CONTROL_LIMIT_HOST'], mode)
 
     def test_manual_shell_override_is_preserved(self):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
