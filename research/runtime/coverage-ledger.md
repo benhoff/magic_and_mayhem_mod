@@ -35966,3 +35966,13 @@ compare complete packed state, ordered occupancy arguments, iterator state
 and LastError with the original entry bodies and supplied tile endpoints.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](owner-snapshot-pe32.md)
+
+### PE32 kind 6 wizard-source execution
+
+`AI.live-hostile-task-execution` extends `0x432900` to nonallied wizard
+singletons and homogeneous flat wizard groups. It preserves the wizard busy
+exception, the conflicting-task and dirty gates, and the separate all-source
+and non-ranged distance ranges. Original engine queries and command delivery
+remain in use. The paired i386 and packaged Wine fixtures compare 4,096 calls,
+including melee regressions and guarded forwarding.
+[Implementation and validation](hostile-task-execution-pe32.md)

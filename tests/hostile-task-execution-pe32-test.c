@@ -1,48 +1,71 @@
+#ifdef MNM_SOURCE_WINE
+#pragma code_seg(".text$z")
+#include "original-pe32-image.h"
+int _fltused;
+API HANDLE WIN LoadLibraryA(const char*);
+API int WIN FreeLibrary(HANDLE);
+#define assert(v) original_require((v), 2 + (__LINE__ % 200))
+__asm__(".section .text$a,\"xr\"\n.globl _original_reservation\n_original_reservation:\n.space 8388608\n");
+void* memcpy(void* out, const void* in, unsigned n) { original_copy(out, in, n); return out; }
+void* memset(void* out, int value, unsigned n) {
+    for (unsigned i = 0; i < n; ++i)
+        ((unsigned char*)out)[i] = value;
+    return out;
+}
+int memcmp(const void* a, const void* b, unsigned n) {
+    for (unsigned i = 0; i < n; ++i)
+        if (((const unsigned char*)a)[i] != ((const unsigned char*)b)[i])
+            return 1;
+    return 0;
+}
+#else
 #include "rts-controls-freestanding32.h"
 #include "hostile-original-image.h"
-
 typedef unsigned u32;
 typedef unsigned char u8;
 typedef void* HANDLE;
-#define THIS __attribute__((thiscall))
 #define WIN __attribute__((stdcall))
-static int selection_only;
 static u32 last_error;
+static int world_ready;
 static u32 GetLastError(void) { return last_error; }
 static void SetLastError(u32 error) { last_error = error; }
-static int world(void) { return 1; }
-static int readable(const void* p, u32 size) { return p && size; }
-static int same(u32 p, const u8* bytes, u32 size) {
-    return !memcmp((const void*)p, bytes, size);
-}
-
-static u32 get(const void* value) {
-    const u8* p = value;
-    return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
-}
-
-static void put(void* value, u32 n) {
-    u8* p = value;
-    p[0] = n;
-    p[1] = n >> 8;
-    p[2] = n >> 16;
-    p[3] = n >> 24;
-}
-
-static void copy(void* destination, const void* source, u32 n) {
-    memcpy(destination, source, n);
-}
-
 extern u32 GetEnvironmentVariableA(const char*, char*, u32);
 extern HANDLE CreateFileA(const char*, u32, u32, void*, u32, u32, HANDLE);
 extern int WriteFile(HANDLE, const void*, u32, u32*, void*);
 extern int CloseHandle(HANDLE);
+#endif
+
+#define THIS __attribute__((thiscall))
+static int selection_only;
+static int world(void) {
+#ifdef MNM_SOURCE_WINE
+    return 1;
+#else
+    last_error = 7;
+    return world_ready;
+#endif
+}
+static int readable(const void* p, u32 size) { return p && size; }
+static int same(u32 address, const u8* expected, u32 size) {
+    return !memcmp((const void*)address, expected, size);
+}
+static u32 get(const void* value) {
+    const u8* p = value;
+    return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24;
+}
+static void put(void* value, u32 n) {
+    u8* p = value;
+    for (unsigned i = 0; i < 4; ++i)
+        p[i] = n >> (8 * i);
+}
+static void copy(void* out, const void* in, u32 n) { memcpy(out, in, n); }
 #include "../runtime/rts-controls/owner_task_hook.h"
 #include "../runtime/rts-controls/hostile_preparation.h"
 #include "../runtime/rts-controls/hostile_memory_grouping.h"
 #include "../runtime/rts-controls/hostile_task_install.h"
 #include "../runtime/rts-controls/hostile_task_execution.h"
 
+#ifndef MNM_SOURCE_WINE
 static void attach_exception_segment(void) {
     static u32 thread[1024];
     struct { u32 index, base, limit, flags; } descriptor = {
@@ -55,11 +78,17 @@ static void attach_exception_segment(void) {
     __asm__ volatile("movw %0, %%fs" :: "rm"(selector));
 }
 
+#endif
+
 enum {
-    EXAMPLES = 2048, ACTOR_COUNT = 7, SOURCE_LIMIT = 3, TARGET_LIMIT = 3,
+    BASE_CASES = 2048, WIZARD_CASES = 2048, EXAMPLES = BASE_CASES + WIZARD_CASES, ACTOR_COUNT = 7, SOURCE_LIMIT = 3, TARGET_LIMIT = 3,
     MEMORY_BYTES = 0xe68, GROUP_BYTES = 0x8d, ACTOR_BYTES = 0xe4b,
     ATTACK = 1, MOVE, STOP, RELEASE,
+    CASES = 0, WIZARD_SINGLETON, WIZARD_GROUP, WIZARD_BUSY_ATTACK, WIZARD_SPREAD_STOP,
+    WIZARD_RANGED_OVERRIDE, WIZARD_WRAPPED, WIZARD_DIRTY, COVERAGE_FIELDS,
 };
+
+static u32 coverage[COVERAGE_FIELDS];
 
 static struct Fixture {
     u8 actors[ACTOR_COUNT][ACTOR_BYTES], config[ACTOR_COUNT][0x5c9];
@@ -76,9 +105,9 @@ static struct Fixture {
 
 static struct Event* command(u32 action, const u8* actor) {
     assert(fixture.event_count < sizeof(fixture.events) / sizeof(*fixture.events));
-    assert(last_error == 100 + fixture.event_count);
+    assert(GetLastError() == 100 + fixture.event_count);
     struct Event* event = fixture.events + fixture.event_count++;
-    last_error = 100 + fixture.event_count;
+    SetLastError(100 + fixture.event_count);
     event->action = action;
     event->actor = actor ? get(actor) : 0;
     return event;
@@ -112,6 +141,9 @@ static void release(void* memory) {
 static void patch_jump(u32 address, const void* callback) {
     *(u8*)address = 0xe9;
     put((u8*)address + 1, (u32)callback - address - 5);
+#ifdef MNM_SOURCE_WINE
+    assert(FlushInstructionCache(GetCurrentProcess(), (void*)address, 5));
+#endif
 }
 
 static void group(u8* node, u8* parent, u8* actor, u32* children, u32 count, u32 rotation) {
@@ -157,6 +189,12 @@ static void initialize(u32 n) {
     put((void*)0x6c5498, n & 64 ? 32 : 64);
     put((void*)0x6c549c, 8);
     put((void*)0x6e1f64, mode == 15);
+    const int resident = n < BASE_CASES || mode != 14;
+#ifdef MNM_SOURCE_WINE
+    put((void*)0x689920, resident ? 5 : 4);
+#else
+    world_ready = resident;
+#endif
     put((void*)0x5d854c, 3);
     put((void*)0x6eaf08, (u32)fixture.region);
     put((void*)0x6eaf0c, 1);
@@ -226,6 +264,23 @@ static void initialize(u32 n) {
     if (mode == 13)
         put(fixture.config[0], 0);
 
+    if (n >= BASE_CASES) {
+        const u32 classes[] = {0, 24, 25, 26};
+        for (u32 i = 0; i < SOURCE_LIMIT; ++i) {
+            put(fixture.config[i], classes[(n / 16 + i) % 4]);
+            put(fixture.config[i] + 0x34, (n / 128 + i) % 5 == 0);
+            if (mode == 9 && source_count > 1) {
+                /* Keep two non-ranged wizards at very different distances. */
+                put(fixture.config[i] + 0x34, i == 2);
+                position(fixture.actors[i] + 8, i == 1 ? 43 : 24, 24, 0);
+            }
+            if (mode == 10)
+                position(fixture.actors[i] + 8, (u32)(-8 - (int)i), 83 + i, 0);
+        }
+        if (mode == 2)
+            put(fixture.actors[0] + (n / 16 % 4 == 3 ? 0x932 : 0x664), 1);
+    }
+
     if (source_count == 1) {
         group(fixture.source, 0, fixture.actors[0], 0, 0, rotation);
     } else {
@@ -276,43 +331,91 @@ static void initialize(u32 n) {
     fixture.budget[2] = n & 64 ? n % 17 : 0x80000000 + n % 17;
 }
 
-static void run(u32 n) {
+static void run(u32 n, ExecutionBody body) {
     initialize(n);
     const unsigned short control = n % 16 == 0 && n & 0x100 ? 0x037f : 0x027f;
     __asm__ volatile("fninit\n fldcw %0" :: "m"(control));
-    last_error = 100;
-    const ExecutionBody body = (ExecutionBody)get((void*)HOSTILE_EXECUTION_SLOT);
+    SetLastError(100);
     fixture.result = (u8)body(fixture.task, fixture.rows, fixture.tick, (u8*)fixture.budget);
     unsigned short status, after;
     __asm__ volatile("fnstsw %0\n fnstcw %1" : "=am"(status), "=m"(after));
     assert(after == control);
     fixture.floating = status & 0x38ff;
     fixture.activity = get((void*)0x5d854c);
-    fixture.error = last_error;
+    fixture.error = GetLastError();
     memcpy(fixture.assigned, execution_assigned, sizeof(fixture.assigned));
     assert(fixture.budget[2] == (n & 64 ? n % 17 : 0x80000000 + n % 17) - 8);
     assert(fixture.event_count && fixture.events[fixture.event_count - 1].action == RELEASE);
 }
 
+static int wizard_admitted(u32 n) {
+    return n >= BASE_CASES && n % 16 < 14 && (n % 16 || !(n & 0x100));
+}
+
+static void cover_wizards(u32 n) {
+    if (!wizard_admitted(n))
+        return;
+    const u32 number = n / 16 % SOURCE_LIMIT + 1;
+    ++coverage[number == 1 ? WIZARD_SINGLETON : WIZARD_GROUP];
+    if (n % 16 == 10)
+        ++coverage[WIZARD_WRAPPED];
+    if (get(fixture.actors[0] + 0x932)) {
+        for (u32 i = 0; i < fixture.event_count; ++i)
+            assert(fixture.events[i].action == RELEASE || fixture.events[i].actor != 0);
+        ++coverage[WIZARD_DIRTY];
+    }
+    for (u32 i = 0; i < fixture.event_count; ++i) {
+        const struct Event* event = &fixture.events[i];
+        if (event->action == ATTACK && execution_busy(fixture.actors[event->actor]))
+            ++coverage[WIZARD_BUSY_ATTACK];
+        if (n % 16 == 9 && number > 1) {
+            if (event->action == STOP && fixture.result)
+                ++coverage[WIZARD_SPREAD_STOP];
+            if (event->action == ATTACK && get(fixture.config[event->actor] + 0x34))
+                ++coverage[WIZARD_RANGED_OVERRIDE];
+        }
+    }
+}
+
+#ifdef MNM_SOURCE_WINE
+void start(void) {
+    original_map();
+    put((void*)0x6f34e0, 0x6cbb78);
+    put((void*)0x6cbb7c, 2);
+#else
 int main(void) {
     assert(mmap((void*)ORIGINAL_BASE, ORIGINAL_LENGTH, 7,
                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == (void*)ORIGINAL_BASE);
-    for (u32 i = 0; i < sizeof(original_sections) / sizeof(*original_sections); ++i)
+    for (u32 i = 0; i < sizeof(original_sections)/sizeof(*original_sections); ++i)
         memcpy((void*)original_sections[i].address, original_bytes + original_sections[i].offset,
                original_sections[i].size);
     attach_exception_segment();
+#endif
     assert(same(HOSTILE_EXECUTION_SLOT, hostile_execution_slot_bytes, sizeof(hostile_execution_slot_bytes)));
-    patch_jump(0x50af10, &attack);
-    patch_jump(0x50fd50, &move);
-    patch_jump(0x50fef0, &stop);
-    patch_jump(0x597870, &release);
+    const ExecutionBody stock = (ExecutionBody)get((void*)HOSTILE_EXECUTION_SLOT);
+    patch_jump(0x50af10, attack);
+    patch_jump(0x50fd50, move);
+    patch_jump(0x50fef0, stop);
+    patch_jump(0x597870, release);
+#ifdef MNM_SOURCE_WINE
+    HANDLE dll = LoadLibraryA("MnmRtsControls.dll");
+    assert(dll && (u32)dll > 0x6f0000 && get((void*)HOSTILE_EXECUTION_SLOT) - (u32)dll < 0x100000);
+#else
+    put((void*)HOSTILE_EXECUTION_SLOT, (u32)hostile_execution_entry);
+#endif
     for (u32 example = 0; example < EXAMPLES; ++example) {
-        put((void*)HOSTILE_EXECUTION_SLOT, HOSTILE_EXECUTION_ORIGINAL);
-        run(example);
+        run(example, stock);
         memcpy(&expected, &fixture, sizeof(fixture));
-        put((void*)HOSTILE_EXECUTION_SLOT, (u32)&hostile_execution_entry);
-        run(example);
+#ifndef MNM_SOURCE_WINE
+        const u32 applied = execution_applied;
+#endif
+        run(example, (ExecutionBody)get((void*)HOSTILE_EXECUTION_SLOT));
+#ifndef MNM_SOURCE_WINE
+        if (example >= BASE_CASES)
+            assert(execution_applied - applied == (u32)wizard_admitted(example));
+#endif
         if (memcmp(&expected, &fixture, sizeof(fixture))) {
+#ifndef MNM_SOURCE_WINE
             printf("case %u\n", example);
             const u8* original = (const u8*)&expected;
             const u8* native = (const u8*)&fixture;
@@ -324,13 +427,33 @@ int main(void) {
                     break;
                 }
             }
+#endif
             assert(0);
         }
+        ++coverage[CASES];
+        cover_wizards(example);
     }
+    for (u32 field = 0; field < COVERAGE_FIELDS; ++field)
+        assert(coverage[field]);
+#ifdef MNM_SOURCE_WINE
+    assert(FreeLibrary(dll));
+    HANDLE file = CreateFileA("compared.bin", 0x40000000, 1, 0, 2, 0, 0);
+    u32 written;
+    assert(file != (HANDLE)-1 && WriteFile(file, coverage, sizeof(coverage), &written, 0) &&
+           written == sizeof(coverage) && CloseHandle(file));
+    ExitProcess(0);
+#else
     assert(execution_applied + execution_forwarded == EXAMPLES && execution_forwarded);
     assert(execution_grouped && execution_attacks && execution_moves && execution_stops);
     assert(execution_blocked && execution_completed);
-    printf("{\"cases\":%u,", EXAMPLES);
+    printf("{\"cases\":%u,", coverage[CASES]);
+    printf("\"wizard_singletons\":%u,", coverage[WIZARD_SINGLETON]);
+    printf("\"wizard_groups\":%u,", coverage[WIZARD_GROUP]);
+    printf("\"wizard_busy_attacks\":%u,", coverage[WIZARD_BUSY_ATTACK]);
+    printf("\"wizard_spread_stops\":%u,", coverage[WIZARD_SPREAD_STOP]);
+    printf("\"wizard_ranged_attacks\":%u,", coverage[WIZARD_RANGED_OVERRIDE]);
+    printf("\"wizard_wrapped\":%u,", coverage[WIZARD_WRAPPED]);
+    printf("\"wizard_dirty\":%u,", coverage[WIZARD_DIRTY]);
     printf("\"applied\":%u,", execution_applied);
     printf("\"grouped\":%u,", execution_grouped);
     printf("\"attacks\":%u,", execution_attacks);
@@ -340,4 +463,5 @@ int main(void) {
     printf("\"completed\":%u,", execution_completed);
     printf("\"forwarded\":%u}\n", execution_forwarded);
     return 0;
+#endif
 }

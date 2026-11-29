@@ -26,6 +26,13 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'task-execution': (
+        'ai.hostile-wizard-source-execution-pe32-fixture',
+        ('cases', 'wizard_singletons', 'wizard_groups', 'wizard_busy_attacks', 'wizard_spread_stops',
+         'wizard_ranged_attacks', 'wizard_wrapped', 'wizard_dirty'),
+        (('MNM_HOSTILE_TASK_EXECUTION', 'hostile-task-execution.bin', b'MNMATE01',
+          ('applied', 'grouped', 'attacks', 'moves', 'stops', 'blocked', 'completed', 'forwarded')),),
+    ),
     'owner-snapshot': (
         'ai.owner-snapshot-pe32-fixture',
         ('refresh_calls', 'swap_calls', 'expected_forwarded', 'tile_clears', 'tile_installs', 'empty_swaps'),
@@ -246,7 +253,7 @@ STAGES = {
     'task-retirement': ('AI.live-hostile-task-retirement',
                         'Isolated i386 task-map retirement with original progress, expiry dispatch and cleanup continuations'),
     'task-execution': ('AI.live-hostile-task-execution',
-                       'Isolated i386 kind 6 active-body slot with original refresh, danger, traversal and distance, and supplied command endpoints'),
+                       'Paired original kind 6 melee and wizard-source execution with original refresh, danger, traversal and distance and supplied command endpoints'),
     'initial-groups': ('AI.live-hostile-initial-groups',
                        'Isolated i386 cache-miss root and singleton construction with original clone ownership'),
     'task-install': ('AI.live-hostile-task-install',
@@ -467,6 +474,12 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'task-execution':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex()
+                for address, size in ((0x5c5980, 4), (0x432900, 12), (0x432af3, 21), (0x432c5f, 12),
+                                      (0x432e8f, 12), (0x432ed4, 12), (0x40e290, 12), (0x40e8a0, 12))
+            }
         if stage == 'owner-snapshot':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()

@@ -204282,7 +204282,11 @@
         "AIHE.isolated-execution",
         "AIHE.wine-release-fixture",
         "AIHE.griffin-forwarding",
-        "AIHE.griffin-wizard-diagnostic"
+        "AIHE.griffin-wizard-diagnostic",
+        "AIHE.wizard-source-isolated",
+        "AIHE.wizard-source-wine",
+        "AIHE.wizard-griffin-storage-stop",
+        "AIHE.wizard-griffin-storage-retry"
       ],
       "id": "AI.live-hostile-task-execution",
       "kind": "native_policy",
@@ -204295,9 +204299,10 @@
         "tools/rts_controls_launch.py"
       ],
       "remaining_gaps": [
-        "Ordinary melee orders in an unmodified campaign, wizard and ranged sources, transformed type 18, nested or mixed source groups, alternate callers, live original-versus-native outcome comparison and performance remain open. Target refresh, iterators, geometry, queries and engine command endpoints use the original services."
+        "Ranged non-wizard sources, transformed type 18, nested or mixed groups, alternate callers, campaign outcome equivalence and performance remain open. Keep the original refresh, iterators, geometry, queries and command endpoints. The Griffin fallback diagnostic predates wizard admission.",
+        "The two Griffin replay startup attempts were stopped by the free-space guard. No live wizard order outcome was observed."
       ],
-      "scope": "Opt-in No-CD kind 6 active-task body at vtable slot 0x5c5980 (0x432900; AI.owner-hostile-task-execution and AI.owner-source-group-execution). Port count debit, danger rejection, ordinary-melee readiness, target priority and assigned threat, and the attack, move, stop or completion decision for a living nonallied singleton or flat source group.",
+      "scope": "Opt-in pinned No-CD kind 6 active-task body through vtable slot 0x5c5980 (0x432900). Preserve count debit, danger rejection, target priority and assigned threat, completion, and attack, move or stop for living nonallied singleton or homogeneous flat melee and wizard sources. Wizard classes 0 and 24 through 26 bypass the ordinary busy gate, keep the opposing-task and dirty flags, and use non-wizard and non-ranged ranges as in the original.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -204318,9 +204323,10 @@
         "runtime/rts-controls/hostile_task_install.h",
         "tests/rts-controls-freestanding32.h",
         "tools/original_x86.py",
-        "runtime/crowd-navigation/adapter.h"
+        "runtime/crowd-navigation/adapter.h",
+        "tests/original-pe32-image.h"
       ],
-      "title": "Guarded PE32 ordinary hostile melee task execution"
+      "title": "Guarded PE32 kind 6 hostile melee and wizard-source execution"
     },
     {
       "confidence": "high_within_scope",
@@ -206339,14 +206345,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9.json",
-    "sha256": "593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9"
+    "path": "research/runtime/coverage/evidence-dependencies-4ba1b6c368114c99830cc10164d26b0c2147c593837378e74c418e15dbcb1f93.json",
+    "sha256": "4ba1b6c368114c99830cc10164d26b0c2147c593837378e74c418e15dbcb1f93"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c.json",
-    "sha256": "445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c"
+    "path": "research/runtime/coverage/source-index-a2b6b7cc87a3657876514856aa71d6ee5737918b97abaae29928e9331ebfe1e3.json",
+    "sha256": "a2b6b7cc87a3657876514856aa71d6ee5737918b97abaae29928e9331ebfe1e3"
   },
   "dispatch_tables": [
     {
@@ -491384,6 +491390,278 @@
           "equals": 10
         }
       ]
+    },
+    {
+      "id": "AIHE.wizard-source-isolated",
+      "record": "research/runtime/hostile-wizard-source-execution-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Original No-CD kind 6 task execution for melee, wizard-only and guarded source cases through original queries and supplied task command and cleanup endpoints.",
+      "sha256": "ac2e388ac82565711346d891b3a824be24b3c172cc2ff289d765f35872d5f120",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/comparison/wizard_singletons",
+          "equals": 580
+        },
+        {
+          "pointer": "/comparison/wizard_groups",
+          "equals": 1148
+        },
+        {
+          "pointer": "/comparison/wizard_busy_attacks",
+          "equals": 93
+        },
+        {
+          "pointer": "/comparison/wizard_spread_stops",
+          "equals": 53
+        },
+        {
+          "pointer": "/comparison/wizard_ranged_attacks",
+          "equals": 43
+        },
+        {
+          "pointer": "/comparison/wizard_wrapped",
+          "equals": 128
+        },
+        {
+          "pointer": "/comparison/wizard_dirty",
+          "equals": 32
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 3243
+        },
+        {
+          "pointer": "/comparison/grouped",
+          "equals": 2125
+        },
+        {
+          "pointer": "/comparison/attacks",
+          "equals": 3092
+        },
+        {
+          "pointer": "/comparison/moves",
+          "equals": 425
+        },
+        {
+          "pointer": "/comparison/stops",
+          "equals": 1477
+        },
+        {
+          "pointer": "/comparison/blocked",
+          "equals": 416
+        },
+        {
+          "pointer": "/comparison/completed",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 853
+        },
+        {
+          "pointer": "/original_entry_anchors/0x5c5980",
+          "equals": "00294300"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x432900",
+          "equals": "6aff68a8ef5b0064a1000000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x432af3",
+          "equals": "8b0a85c9741983f918741483f919740f83f91a740a"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x432c5f",
+          "equals": "8b87ac0000008b0085c0741e"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x432e8f",
+          "equals": "8b8fac0000008b0985c9740f"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x432ed4",
+          "equals": "3b4424180f8c840000008b8f"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40e290",
+          "equals": "8b5424048bc18b0d94546c00"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40e8a0",
+          "equals": "8b5424048bc18b0d98546c00"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AIHE.wizard-source-wine",
+      "record": "research/runtime/hostile-wizard-source-execution-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged Wine DLL publishes the same original kind 6 slot and matches 4,096 paired body decisions, state, command arguments and counters.",
+      "sha256": "ac2e388ac82565711346d891b3a824be24b3c172cc2ff289d765f35872d5f120",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 4096
+        },
+        {
+          "pointer": "/wine_release/result/wizard_singletons",
+          "equals": 580
+        },
+        {
+          "pointer": "/wine_release/result/wizard_groups",
+          "equals": 1148
+        },
+        {
+          "pointer": "/wine_release/result/wizard_busy_attacks",
+          "equals": 93
+        },
+        {
+          "pointer": "/wine_release/result/wizard_spread_stops",
+          "equals": 53
+        },
+        {
+          "pointer": "/wine_release/result/wizard_ranged_attacks",
+          "equals": 43
+        },
+        {
+          "pointer": "/wine_release/result/wizard_wrapped",
+          "equals": 128
+        },
+        {
+          "pointer": "/wine_release/result/wizard_dirty",
+          "equals": 32
+        },
+        {
+          "pointer": "/wine_release/result/applied",
+          "equals": 3243
+        },
+        {
+          "pointer": "/wine_release/result/grouped",
+          "equals": 2125
+        },
+        {
+          "pointer": "/wine_release/result/attacks",
+          "equals": 3092
+        },
+        {
+          "pointer": "/wine_release/result/moves",
+          "equals": 425
+        },
+        {
+          "pointer": "/wine_release/result/stops",
+          "equals": 1477
+        },
+        {
+          "pointer": "/wine_release/result/blocked",
+          "equals": 416
+        },
+        {
+          "pointer": "/wine_release/result/completed",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 853
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "96675991ebfb0f12146b5e5f62bfaf70189b16fabb47d19ae02f1ab9dbf9d535"
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "60e945cd24d8f5b8ce7ba6d173ba33c24384370b0da0bc713492e4c3abdbec25"
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "AIHE.wizard-griffin-storage-stop",
+      "record": "research/runtime/hostile-wizard-source-execution-griffin.json",
+      "kind": "static",
+      "scope": "The first private Griffin startup was stopped by the 10 GiB free-space guard. Preserve the reproducible setup and shutdown evidence. It supplies no runtime decision observation.",
+      "sha256": "09d79d7c1bd7e410f6a964833601f3c5aab8732ae8a8947efc6709f4dde0bf00",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/error",
+          "equals": "Private probe interrupted by signal 15"
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AIHE.wizard-griffin-storage-retry",
+      "record": "research/runtime/hostile-wizard-source-execution-griffin-retry.json",
+      "kind": "static",
+      "sha256": "775e37b5580dea1ac14e50c88e7acabbaf301d51ae9f2d1587fc73640867a047",
+      "sources_pointer": "/sources",
+      "scope": "The targeted Griffin retry was stopped by the 10 GiB storage guard before original gameplay. The report preserves the exact known seed and host inputs and observed private shutdown.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/error",
+          "equals": "Private probe interrupted by signal 15"
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -522571,6 +522849,23 @@
       "evidence": [
         "AIOS.wine-snapshot",
         "AIOS.wine-snapshot-combined-v2"
+      ]
+    },
+    {
+      "id": "ai.hostile-wizard-source-execution-pe32-fixture",
+      "behaviors": [
+        "AI.live-hostile-task-execution"
+      ],
+      "level": "headless",
+      "scope": "Compare original and packaged DLL through the kind 6 vtable slot with wizard singletons and homogeneous flat wizard groups, melee regressions and guarded forwarding. Preserve stock geometry, danger and refresh with supplied command and cleanup endpoints.",
+      "tests": [
+        "tests/hostile-task-execution-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIHE.wizard-source-wine"
       ]
     }
   ],

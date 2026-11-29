@@ -15,6 +15,7 @@ typedef u32 (THIS *ExecutionPower)(const u8*, u32);
 typedef const u8* (THIS *ExecutionTask)(const u8*, u32);
 typedef const u8* (THIS *ExecutionOpponent)(const u8*);
 typedef u32 (THIS *ExecutionRefresh)(u8*, u8*, u32, u32);
+typedef void (THIS *ExecutionCoordinate)(u32*, u32);
 typedef int (WIN *ExecutionDistance)(u32, u32, u32, u32, u32, u32);
 typedef void (THIS *ExecutionAttack)(u8*, const u8*);
 typedef void (THIS *ExecutionMove)(u8*, u32, u32, u32, u32, u32, u32);
@@ -29,49 +30,65 @@ static const TaskSourceBegin execution_begin = (TaskSourceBegin)0x407920;
 static const TaskSourceRead execution_actor = (TaskSourceRead)0x4079f0;
 static const GroupNext execution_leaf = (GroupNext)0x407a80;
 
-static int execution_melee_leaf(const u8* leaf, u32 owner) {
-    if (!readable(leaf, 0x8d) || get(leaf + GROUP_BEGIN) != get(leaf + GROUP_END))
-        return 0;
-    const u8* actor = owner_task_hostile_actor(leaf);
-    if (!actor || get(actor + 0x174) != owner)
-        return 0;
-    const u8* config = (const u8*)get(actor + 0xac);
-    if (!readable(config, 0x38))
-        return 0;
-    const u32 actor_class = get(config);
-    return actor_class > 0 && actor_class < 24 && !get(config + 0x34) &&
-           (get(actor + 0xa8) != 18 || !get(actor + 0x108));
+enum ExecutionSourceKind { EXECUTION_UNSUPPORTED, EXECUTION_MELEE, EXECUTION_WIZARD };
+
+static int execution_wizard_class(u32 actor_class) {
+    return !actor_class || actor_class - 24 < 3;
 }
 
-static int execution_source_count(const u8* task, const u8* rows, const u8* budget) {
+static int execution_wizard(const u8* actor) {
+    return execution_wizard_class(get((const void*)get(actor + 0xac)));
+}
+
+static enum ExecutionSourceKind execution_leaf_kind(const u8* leaf, u32 owner) {
+    if (!readable(leaf, 0x8d) || get(leaf + GROUP_BEGIN) != get(leaf + GROUP_END))
+        return EXECUTION_UNSUPPORTED;
+    const u8* actor = owner_task_hostile_actor(leaf);
+    if (!actor || get(actor + 0x174) != owner || (get(actor + 0xa8) == 18 && get(actor + 0x108)))
+        return EXECUTION_UNSUPPORTED;
+    const u8* config = (const u8*)get(actor + 0xac);
+    if (!readable(config, 0x38))
+        return EXECUTION_UNSUPPORTED;
+    const u32 actor_class = get(config);
+    if (execution_wizard_class(actor_class))
+        return EXECUTION_WIZARD;
+    if (actor_class < 24 && !get(config + 0x34))
+        return EXECUTION_MELEE;
+    return EXECUTION_UNSUPPORTED;
+}
+
+static enum ExecutionSourceKind execution_source_kind(const u8* task, const u8* rows,
+                                                       const u8* budget, u32* count) {
     if (!world() || get((void*)0x6e1f64) || !owner_task_float_mode() ||
         !readable(task, EXECUTION_RISK + 4) || get(task) != INSTALL_KIND6_VTABLE ||
         get(task + 4) != 6 || get(task + INSTALL_OWNER) >= 8 ||
         !readable(rows, 8 * EXECUTION_OWNER_ROW) || !readable(budget, 12) ||
         !readable((const void*)get(task + EXECUTION_TARGETS), 0x8d))
-        return 0;
+        return EXECUTION_UNSUPPORTED;
 
     const u8* source = (const u8*)get(task + INSTALL_SOURCE);
     if (!readable(source, 0x8d) || get(source + 5) != (u32)task || get(source + GROUP_PARENT))
-        return 0;
+        return EXECUTION_UNSUPPORTED;
     const u32 owner = get(task + INSTALL_OWNER);
     const u32 begin = get(source + GROUP_BEGIN), end = get(source + GROUP_END);
+    *count = 1;
     if (begin == end)
-        return execution_melee_leaf(source, owner);
+        return execution_leaf_kind(source, owner);
     if (get(source + GROUP_ACTOR) || end < begin || (end - begin) % 4 ||
         end - begin > EXECUTION_TARGET_LIMIT * 4 || !readable((const void*)begin, end - begin))
-        return 0;
-    for (u32 slot = begin; slot != end; slot += 4) {
-        const u8* leaf = (const u8*)get((const void*)slot);
-        if (!execution_melee_leaf(leaf, owner) || get(leaf + GROUP_PARENT) != (u32)source)
-            return 0;
-    }
-    return (int)((end - begin) / 4);
-}
+        return EXECUTION_UNSUPPORTED;
 
-static int execution_wizard(const u8* actor) {
-    const u32 actor_class = get((const void*)get(actor + 0xac));
-    return !actor_class || (actor_class >= 24 && actor_class <= 26);
+    const u8* first = (const u8*)get((const void*)begin);
+    const enum ExecutionSourceKind kind = execution_leaf_kind(first, owner);
+    if (!kind || get(first + GROUP_PARENT) != (u32)source)
+        return EXECUTION_UNSUPPORTED;
+    for (u32 slot = begin + 4; slot != end; slot += 4) {
+        const u8* leaf = (const u8*)get((const void*)slot);
+        if (execution_leaf_kind(leaf, owner) != kind || get(leaf + GROUP_PARENT) != (u32)source)
+            return EXECUTION_UNSUPPORTED;
+    }
+    *count = (end - begin) / 4;
+    return kind;
 }
 
 static int execution_busy(const u8* actor) {
@@ -95,8 +112,13 @@ static void execution_stop(u8* actor) {
     ((ExecutionStop)0x50fef0)(actor, execution_force(actor));
 }
 
-static int execution_squared_distance(const u8* actor, const u8* root) {
-    return ((ExecutionDistance)0x40a6b0)(get(actor + 8), get(actor + 12), get(actor + 16),
+static int execution_squared_distance(const u8* actor, const u8* root, int wizard) {
+    u32 x = get(actor + 8), y = get(actor + 12);
+    if (wizard) {
+        ((ExecutionCoordinate)0x40e290)(&x, x);
+        ((ExecutionCoordinate)0x40e8a0)(&y, y);
+    }
+    return ((ExecutionDistance)0x40a6b0)(x, y, get(actor + 16),
         get(root + GROUP_X), get(root + GROUP_Y), get(root + GROUP_Z));
 }
 
@@ -105,6 +127,15 @@ static int execution_distance(int squared) {
     __asm__ volatile("fildl %1\n fsqrt\n movl $0x59bee0, %%eax\n call *%%eax"
                      : "=a"(distance) : "m"(squared) : "ecx", "edx", "cc", "memory", "st");
     return distance;
+}
+
+static int execution_spread(int near, int far, int count) {
+    const u32 sum = (u32)near + (u32)far;
+    return (int)((u32)far - (u32)near) > count + 1 ? (int)(sum * sum) / 4 : 0;
+}
+
+static int execution_ranged(const u8* actor) {
+    return get((const u8*)get(actor + 0xac) + 0x34) != 0;
 }
 
 static int execution_priority(const u8* actor, const u8* target, u32 owner) {
@@ -144,7 +175,7 @@ static const u8* execution_target(const u8* actor, u8* root, u32 owner) {
     return target;
 }
 
-static u32 hostile_execution_run(u8* task, u8* rows, u32 tick, u8* budget) {
+static u32 hostile_execution_run(u8* task, u8* rows, u32 tick, u8* budget, int wizard) {
     u8* source = (u8*)get(task + INSTALL_SOURCE);
     put(budget + 8, get(budget + 8) - 8);
 
@@ -171,20 +202,33 @@ static u32 hostile_execution_run(u8* task, u8* rows, u32 tick, u8* budget) {
         return 0;
 
     const int count = (int)((ExecutionQuery)0x4078f0)(source);
-    int minimum = 2147483647, maximum = 0;
+    int minimum = 2147483647, furthest = 0;
+    int close_minimum = 2147483647, close_maximum = 0;
     cursor = execution_begin(source);
     for (const u8* actor = execution_actor(source, cursor); actor; actor = execution_actor(source, cursor)) {
-        const int distance = execution_squared_distance(actor, root);
+        const int distance = execution_squared_distance(actor, root, wizard);
         if (distance < minimum)
             minimum = distance;
-        if (distance > maximum)
-            maximum = distance;
+        if (!wizard && distance > furthest)
+            furthest = distance;
+        if (wizard && !execution_ranged(actor)) {
+            if (distance < close_minimum)
+                close_minimum = distance;
+            if (distance > close_maximum)
+                close_maximum = distance;
+        }
     }
 
-    /* All admitted actors contribute to both original distance ranges. */
-    const int near = execution_distance(minimum), far = execution_distance(maximum);
-    const u32 sum = (u32)near + (u32)far;
-    const int spread = far - near > count + 1 ? (int)(sum * sum) / 4 : 0;
+    /* The farthest non-wizard distance also sets the original wizard
+       stand-off threshold. Both are zero in a homogeneous wizard source.
+       The non-ranged range applies when attacking. */
+    const int near = execution_distance(minimum), far = execution_distance(furthest);
+    const int spread = execution_spread(near, far, count);
+    int attack_spread = spread;
+    if (wizard) {
+        const int close_near = execution_distance(close_minimum), close_far = execution_distance(close_maximum);
+        attack_spread = execution_spread(close_near, close_far, count);
+    }
     if (minimum <= 9 && !((ExecutionQuery)0x4078a0)(root))
         return 0;
 
@@ -194,12 +238,15 @@ static u32 hostile_execution_run(u8* task, u8* rows, u32 tick, u8* budget) {
     for (u8* leaf = execution_leaf(source, cursor); leaf; leaf = execution_leaf(source, cursor)) {
         u8* actor = (u8*)get(leaf + GROUP_ACTOR);
         const u8* other = ((ExecutionTask)0x522770)(actor, 1);
-        if ((other && get(other + 4) != 0x3b) || execution_busy(actor) || get(actor + 0x932)) {
+        if ((other && get(other + 4) != 0x3b) || (!wizard && execution_busy(actor)) || get(actor + 0x932)) {
             ++execution_blocked;
             continue;
         }
         const u8* target = execution_target(actor, root, owner);
-        if (execution_squared_distance(actor, root) < spread) {
+        const int distance = execution_squared_distance(actor, root, wizard);
+        const int stop = target && wizard ? (!execution_ranged(actor) && distance < attack_spread) :
+                                           distance < spread;
+        if (stop) {
             execution_stop(actor);
         } else if (target) {
             execution_assigned[get(target)] += get(actor + EXECUTION_THREAT);
@@ -217,15 +264,19 @@ static u32 hostile_execution_run(u8* task, u8* rows, u32 tick, u8* budget) {
 
 static u32 THIS hostile_execution_entry(u8* task, u8* rows, u32 tick, u8* budget) {
     const u32 error = GetLastError();
-    const int count = execution_source_count(task, rows, budget);
+    u32 count;
+    const enum ExecutionSourceKind kind = execution_source_kind(task, rows, budget, &count);
+    const int wizard = kind == EXECUTION_WIZARD;
+    const int admitted = kind && (!wizard || ((int)get((const void*)0x6c5494) > 0 &&
+                                             (int)get((const void*)0x6c5498) > 0));
     SetLastError(error);
-    if (!count) {
+    if (!admitted) {
         ++execution_forwarded;
         return ((ExecutionBody)HOSTILE_EXECUTION_ORIGINAL)(task, rows, tick, budget);
     }
     ++execution_applied;
     execution_grouped += count > 1;
-    const u32 active = hostile_execution_run(task, rows, tick, budget);
+    const u32 active = hostile_execution_run(task, rows, tick, budget, wizard);
     ((void (*)(void*))0x597870)(0);
     execution_completed += !active;
     return active;
