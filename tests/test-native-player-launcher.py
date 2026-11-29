@@ -53,6 +53,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_PUBLIC_RESIDENT_WORLD'], '1')
             self.assertEqual(environment['MNM_MENU_DIRECTPLAY_DX6'], '1')
             self.assertEqual(environment['MNM_TERRAIN_LIGHTING'], 'native')
+            self.assertNotIn('MNM_MINIMAP_HOST', environment)
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
             self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
@@ -90,7 +91,21 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(prepare.call_args.args[-1]['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'native')
+            self.assertNotIn('MNM_MINIMAP_HOST', os.environ)
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', os.environ)
+
+    def test_arm_minimap_overrides_and_batch_diagnostics_are_preserved(self):
+        cases = [
+            ({'MNM_MINIMAP_HOST': mode}, mode) for mode in ('off', 'compare', 'timing')
+        ] + [
+            ({'MNM_MINIMAP_BATCH_STORES': mode}, None) for mode in ('0', 'compare')
+        ]
+        for environment, expected in cases:
+            with self.subTest(environment=environment), self.launch(environment=environment) as (_, _, run), \
+                 patch.object(player.platform, 'machine', return_value='aarch64'), patch.object(player.sys, 'platform', 'linux'):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env'].get('MNM_MINIMAP_HOST'), expected)
 
     def test_local_player_defaults_reuse_configured_prefix_and_saves(self):
         settings = {'schema': 1, 'prefix': 'working/my player/prefix',

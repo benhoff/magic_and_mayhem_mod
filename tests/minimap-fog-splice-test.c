@@ -202,8 +202,39 @@ static void provider_checks(void){
     reset_surface();
 }
 
+static void wire_provider_checks(void){
+    u8 dirty[(WIDTH*HEIGHT*2+7)/8]={0};
+    const u32 wire[]={0,0x1234,0,0x5678,WIDTH*2,0xabcd,
+        STRIDE*2+2,0x2378,sizeof(destination)-2,0xbeef};
+    const u32 bad_value[]={0,0x1111,2,0x10000};
+    const u32 bad_offset[]={0,0x1111,sizeof(destination),0x2222};
+    reset_surface();
+    memset(destination,0x45,sizeof(destination));memset(original_pixels,0x67,sizeof(original_pixels));
+    surface.history_stale=surface.cpu_guard=1;surface.pixels_alias=original_pixels;surface.cpu_dirty=dirty;
+    ns_guard_enabled=3;
+    lease_entries=lease_exits=0;
+    last_error=1234;
+    assert(!NativeDrawCpuStoreWireWordsV1(destination,wire,5));
+    assert(original_pixels[0]==0x5678 && original_pixels[WIDTH]==0xabcd &&
+           original_pixels[STRIDE+1]==0x2378 &&
+           original_pixels[HEIGHT*STRIDE-1]==0xbeef && destination[0]==0x4545);
+    assert(NativeDrawCpuStoreWireWordsV1(destination,bad_value,2));
+    assert(NativeDrawCpuStoreWireWordsV1(destination,bad_offset,2));
+    assert(original_pixels[0]==0x5678 && original_pixels[1]==0x6767 &&
+           surface.cpu_dirty_count==4 && surface.cpu_dirty_partial==0 && last_error==1234);
+    assert(dirty[0]==3 && dirty[(WIDTH*2+2)/8]==(3u<<((WIDTH*2+2)%8)));
+    assert(lease_entries==3 && lease_exits==3);
+    reset_surface();
+    assert(!NativeDrawCpuStoreWireWordsV1(destination,wire,5));
+    assert(destination[0]==0x5678 && destination[WIDTH]==0xabcd &&
+           destination[STRIDE+1]==0x2378 &&
+           destination[HEIGHT*STRIDE-1]==0xbeef);
+    reset_surface();
+}
+
 int main(void){
     provider_checks();
+    wire_provider_checks();
     map_original();
     u8* site=(u8*)0x553a6f;
     u8 native_entry[5],original_entry[5];

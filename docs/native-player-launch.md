@@ -68,6 +68,12 @@ and rendering runs separately from the Qt input thread. The existing two-snapsho
 limit and ordered validation/return rules remain in force. Game speed and
 simulation timing are unchanged. Other hosts retain synchronous delivery.
 
+On Linux ARM64, `./run-native.sh` also defaults to native minimap terrain when
+batch stores are enabled. The game still handles fog decisions, markers, camera
+outlines and click-to-world. A refused or timed-out terrain reply uses the PE32
+writer. Set `MNM_MINIMAP_HOST=off` to use that writer for the whole session.
+[Minimap implementation and verification](../research/runtime/arm64-minimap-terrain.md)
+
 In Linux ARM64 independent mode, extra presentations reuse the completed native
 World image on the GPU, then compose the UI. Replaying only the prepared draw
 list can omit native surface writes between World subqueues, making parts of

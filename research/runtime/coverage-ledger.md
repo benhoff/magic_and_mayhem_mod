@@ -35911,3 +35911,18 @@ The engine connectivity and distance helpers still run. The isolated and
 packaged Wine fixtures compare direct support and its movement-scoring caller.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](actor-regional-support-pe32.md)
+
+## Default ARM64 minimap terrain
+
+The public Linux ARM64 player now selects the native minimap terrain worker
+with standard batch stores. Explicit host modes and PE32 batch diagnostics
+retain precedence. The guarded provider validates the acknowledged V1 wire
+reply and commits it directly, without copying it to a second PE32 batch.
+Existing fog, overlays, click conversion and refused-update fallback remain
+on the original route. Launcher checks and the isolated i386 fixture cover
+policy and provider admission. The combined interleaved saved-battle timing
+joined 327 advancing ticks per writer. The ARM64 arm added 0.06 ms of
+minimap CPU and 1.00 ms of minimap wall time, with a 50.00 ms mean engine
+tick in both arms. The timing window used one orientation and a fixed fog mask.
+Arbitrary maps and whole-game live equivalence remain pending.
+[Scope and evidence](arm64-minimap-terrain.md)
