@@ -149,16 +149,20 @@ call arguments and compares the live frame bytes by size and normalized
 checksum. The table contains no actor slots or retained per-actor predictions.
 Eligible stationary width-one Brownies, Elves, Heroes, Redcaps, Skeletons,
 Zombies, Basilisks, Champions of Law, Trolls, Spying Eyes, and Champions of
-Chaos use the compatibility row at the original insertion point. The original sorter,
-visibility pass, picking and draw history consume that row. Unsupported poses
-and kinds use the original appender. A missing or changed sprite disables the
-affected family.
+Chaos use the compatibility row at the original insertion point. Stationary
+width-two Centaurs, Unicorns, Black Dogs, Manticores, and Crocodiles can use the
+same path in view zero. Their depth anchor uses the far footprint corner.
+Crocodiles also use the original facing-dependent depth offset. The original
+sorter, visibility pass, picking and draw history consume that row. Unsupported
+poses and kinds use the original appender. A missing or changed sprite disables
+the affected family.
 
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion
-ordinal, and appender used for each captured body. Compare it to the mixed
-queue and installed sprites using the launcher roster.
+ordinal, and appender used for each captured body. Version 3 adds footprint
+width and facing. The verifier also reads versions 1 and 2. Compare it to the
+mixed queue and installed sprites using the launcher roster.
 
 ```sh
 python3 tools/verify-redcap-body-shadow.py world.bin redcap-bodies.bin --game GAME_ROOT

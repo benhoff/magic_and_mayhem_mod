@@ -31,12 +31,17 @@ BODY_FAMILY_WIRE = 'MNM_REDCAP_BODY_FAMILIES'
 BODY_SHADOW_FAMILY_WIRE = 'MNM_REDCAP_BODY_SHADOW_FAMILIES'
 BODY_SPRITES = {
     1: Path('Creatures/Brownie.spr'),
+    2: Path('Creatures/Centaur.spr'),
     3: Path('Creatures/Elf.spr'),
     5: Path('Creatures/Hero.spr'),
+    7: Path('Creatures/Unicorn.spr'),
+    8: Path('Creatures/Dog.spr'),
+    9: Path('Creatures/Manticore.spr'),
     10: Path('Creatures/RedCap.spr'),
     11: Path('Creatures/skeleton.spr'),
     14: Path('Creatures/zombie.spr'),
     16: Path('Creatures/basilisk.spr'),
+    17: Path('Creatures/Crocodile.spr'),
     20: Path('Creatures/Law.spr'),
     21: Path('Creatures/Troll.spr'),
     22: Path('Creatures/eye.spr'),

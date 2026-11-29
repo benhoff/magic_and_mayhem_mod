@@ -25,17 +25,27 @@ static void put(void* p,u32 value) {
     for (u32 i=0;i<4;++i) bytes[i]=(u8)(value>>(8*i));
 }
 
-/* Keep the original allocated bodies on their own tiles. The two fine poses
- * meet at opposite corners for this draw and are restored before simulation. */
-static void overlap_bodies(BodyPose* poses) {
+static void bring_together(const BodyPose* left,const BodyPose* right,u32 span) {
+    if (!left->actor || !right->actor) return;
+    put(left->actor+20,word(left->actor+8)*32+span-1);
+    put(left->actor+24,word(left->actor+12)*32);
+    put(right->actor+20,word(right->actor+8)*32);
+    put(right->actor+24,word(right->actor+12)*32+span-1);
+}
+
+/* Keep the allocated bodies on their original tiles. Move each pair's fine
+ * poses toward adjacent corners and exercise the Crocodile depth cases for
+ * this draw. Restore these fields before returning to simulation. */
+static u8* stage_body_poses(BodyPose* poses) {
     const u32 pool=word((void*)0x6def58), count=word((void*)0x6def5c);
-    if (!pool || pool>0xffffffffu-256u*0xe4bu) return;
+    if (!pool || pool>0xffffffffu-256u*0xe4bu) return 0;
+    u8* crocodile=0;
     for (u32 i=0;i<count && i<256;++i) {
         const u32 address=pool+i*0xe4bu;
         u32 region[7];
         if (VirtualQuery((void*)address,region,sizeof region)!=sizeof region ||
             region[4]!=0x1000 || (region[5]&0x101) || !(region[5]&0xcc) ||
-            region[0]>address || region[3]<0xacu || address-region[0]>region[3]-0xacu)
+            region[0]>address || region[3]<0x60cu || address-region[0]>region[3]-0x60cu)
             continue;
         u8* actor=(u8*)address;
         if (!word(actor+4) || word(actor)!=i || word(actor+16)!=4) continue;
@@ -44,15 +54,15 @@ static void overlap_bodies(BodyPose* poses) {
             poses[0]=(BodyPose){actor,word(actor+20),word(actor+24)};
         if (type==14 && x==8 && y==66)
             poses[1]=(BodyPose){actor,word(actor+20),word(actor+24)};
+        if (type==2 && x==6 && y==63)
+            poses[2]=(BodyPose){actor,word(actor+20),word(actor+24)};
+        if (type==7 && x==8 && y==61)
+            poses[3]=(BodyPose){actor,word(actor+20),word(actor+24)};
+        if (type==17 && x==12 && y==68) crocodile=actor;
     }
-    if (!poses[0].actor || !poses[1].actor) {
-        poses[0].actor=poses[1].actor=0;
-        return;
-    }
-    put(poses[0].actor+20,7*32+31);
-    put(poses[0].actor+24,67*32);
-    put(poses[1].actor+20,8*32);
-    put(poses[1].actor+24,66*32+31);
+    bring_together(&poses[0],&poses[1],32);
+    bring_together(&poses[2],&poses[3],64);
+    return crocodile;
 }
 static void witness(u32 ordinal,u32 before,u32 after) {
     HANDLE file=CreateFileA(witness_path,0x40000000,1,0,1,0x80,0);
@@ -89,19 +99,27 @@ static void request_reset(void) {
 }
 static u32 __attribute__((fastcall)) view(void* receiver,void* unused,void* viewport) {
     (void)unused;
-    BodyPose poses[2]={{0,0,0},{0,0,0}};
+    BodyPose poses[4]={0};
+    u8* crocodile=0;
+    u32 facing=0;
     const u32 tick=word((void*)0x6c4830);
     if (tick>=1 && tick<=7) {
         const u32 error=GetLastError();
-        overlap_bodies(poses);
+        crocodile=stage_body_poses(poses);
+        if (crocodile) {
+            const u32 depth_facings[]={0,6,7,3};
+            facing=word(crocodile+0x608);
+            put(crocodile+0x608,depth_facings[(tick-1)/2]);
+        }
         SetLastError(error);
     }
     const u32 result=original_view(receiver,viewport);
     const u32 error=GetLastError();
-    for (u32 i=0;i<2;++i) if (poses[i].actor) {
+    for (u32 i=0;i<4;++i) if (poses[i].actor) {
         put(poses[i].actor+20,poses[i].x);
         put(poses[i].actor+24,poses[i].y);
     }
+    if (crocodile) put(crocodile+0x608,facing);
     SetLastError(error);
     return result;
 }

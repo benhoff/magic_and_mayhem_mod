@@ -1,5 +1,5 @@
 /* Included by world_snapshot.h after WorldSnapshot and its state. */
-#include "../../protocols/include/mnm/ordinary_body_shadow_v2.h"
+#include "../../protocols/include/mnm/ordinary_body_shadow_v3.h"
 #include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
 
 static HANDLE redcap_trace;
@@ -9,7 +9,7 @@ typedef struct {const u8* frames; u32 count;} BodyFamily;
 static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
 static u32 redcap_installed;
 static u32 redcap_count, redcap_loss;
-static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS_ROW/4], redcap_live[MNM_OBS_ROW/4];
+static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS3_ROW/4], redcap_live[MNM_OBS3_ROW/4];
 
 /* Exclude the embedded palette pointer from the version-4 SPR frame bytes. */
 static u32 redcap_frame_checksum(const u8* data,u32 size) {
@@ -39,9 +39,11 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     if (word((void*)actor)!=slot) return 0;
     const u32 type=word((void*)(actor+0xac)), display=word((void*)(actor+0xb4));
     const u32 resource=word((void*)(actor+0xcc));
-    if (!readable(type,12) || word((void*)(type+8))!=1 ||
+    if (!readable(type,12) ||
         !readable(display,44) || word((void*)display) ||
         !readable(resource,0x114)) return 0;
+    const u32 width=word((void*)(type+8)), scene=(u32)queue-WORLD_QUEUE;
+    if (width!=1 && (width!=2 || !readable(scene,0x35) || word((void*)(scene+0x31)))) return 0;
     const u32 sprite=word((void*)(resource+0x110));
     if (!readable(sprite,16)) return 0;
     const u32 header=word((void*)sprite), table=word((void*)(sprite+8));
@@ -62,12 +64,13 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
         redcap_loss=1;
         return 0;
     }
-    const u32 scene=(u32)queue-WORLD_QUEUE;
     *observed=shadow;
     u32* row=shadow?redcap_rows[redcap_count]:redcap_live;
     row[MNM_RBS_ORDINAL]=ordinal;
     row[MNM_RBS_ACTOR]=slot;
     row[MNM_OBS_FAMILY]=family;
+    row[MNM_OBS3_WIDTH]=width;
+    row[MNM_OBS3_FACING]=word((void*)(actor+0x608))&7u;
     for (u32 i=0;i<3;++i) {
         row[MNM_RBS_CELL+i]=word((void*)(actor+8+4*i));
         row[MNM_RBS_FINE+i]=word((void*)(actor+20+4*i));
@@ -99,21 +102,31 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
         (args[9]!=3 && args[9]!=4)) return 0;
     const u32 frame=row[MNM_RBS_SPR_FRAME], x=row[MNM_RBS_CELL], y=row[MNM_RBS_CELL+1],
         z=row[MNM_RBS_CELL+2];
+    const u32 width=row[MNM_OBS3_WIDTH], family_id=row[MNM_OBS_FAMILY];
     const BodyFamily* family=&body_families[row[MNM_OBS_FAMILY]];
-    if (frame>=family->count || x>=word((void*)(MAP+4)) || x>=128 ||
-        y>=word((void*)(MAP+8)) || y>=128 ||
-        z>=word((void*)(MAP+12)) || z>=32 || row[MNM_RBS_LAYER]>=32 ||
-        args[1]!=x*32+16 || args[2]!=y*32+16 || args[3]!=z*16) return 0;
+    if (frame>=family->count || x>=128 || y>=128 ||
+        x+width>word((void*)(MAP+4)) || y+width>word((void*)(MAP+8)) ||
+        z>=word((void*)(MAP+12)) || z>=32 || row[MNM_RBS_LAYER]>=32 || args[3]!=z*16) return 0;
+    // Width two uses the far corner of the footprint for depth in view zero.
+    u32 depth_x=(x+width-1)*32+16, depth_y=(y+width-1)*32+16;
+    if (width==2 && family_id==17) {
+        const u32 facing=row[MNM_OBS3_FACING];
+        if (facing==0 || facing==6) depth_x+=30;
+        if (facing==7) {depth_x+=32;depth_y+=30;}
+    }
+    if (args[1]!=depth_x || args[2]!=depth_y) return 0;
     const u8* asset=family->frames+frame*8;
     if (word(asset)!=row[MNM_RBS_SPR_BYTES] ||
         word(asset+4)!=row[MNM_RBS_SPR_CHECKSUM]) return 0;
     const u32 dx=row[MNM_RBS_FINE]-x*32+row[MNM_RBS_RESIDUAL];
     const u32 dy=row[MNM_RBS_FINE+1]-y*32+row[MNM_RBS_RESIDUAL+1];
-    if (dx>=32 || dy>=32) return 0;
-    const u8* entry=redcap_cache+MNM_OBC_HEADER+(dx*32+dy)*4;
-    const u32 sx=row[MNM_RBS_ANCHOR]+(u32)(short)half(entry)+row[MNM_RBS_ANI_OFFSET];
+    if (dx>=width*32 || dy>=width*32) return 0;
+    // Project the subcell from the existing table and add whole tile offsets.
+    const u32 tile_x=dx>>5, tile_y=dy>>5;
+    const u8* entry=redcap_cache+MNM_OBC_HEADER+((dx&31)*32+(dy&31))*4;
+    const u32 sx=row[MNM_RBS_ANCHOR]+(u32)(short)half(entry)+row[MNM_RBS_ANI_OFFSET]+32*(tile_x-tile_y);
     const u32 sy=row[MNM_RBS_ANCHOR+1]+(u32)(short)half(entry+2)+
-        row[MNM_RBS_LAYER]*16-row[MNM_RBS_FINE+2]+row[MNM_RBS_ANI_OFFSET+1];
+        row[MNM_RBS_LAYER]*16-row[MNM_RBS_FINE+2]+row[MNM_RBS_ANI_OFFSET+1]+16*(tile_x+tile_y);
     const u32 height=z*16*82/100;
     if (sx!=args[4] || sy!=args[5] || height!=word((void*)(0x6e818c+args[3]*4))) return 0;
     const int quantum=(int)word((void*)0x5e41ac);
@@ -123,7 +136,7 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     const u32 ordinal=row[MNM_RBS_ORDINAL], base=word(queue), target=word((u8*)queue+4);
     if (ordinal*36>0xffffffffu-base || target!=base+ordinal*36 ||
         target>0xffffffffu-36 || !redcap_write_span(target,36)) return 0;
-    put((u8*)target,args[1]+args[2]+height+args[6]);
+    put((u8*)target,depth_x+depth_y+height+args[6]);
     put((u8*)target+4,args[0]);
     put((u8*)target+8,sx);
     put((u8*)target+12,sy);
@@ -271,11 +284,11 @@ static void redcap_open_cache(const char* path) {
 
 static void redcap_write(const u8* world,u32 ordinal) {
     if (!redcap_trace || redcap_loss) return;
-    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_OBS_ROW+MNM_RBS_TRAILER;
+    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_OBS3_ROW+MNM_RBS_TRAILER;
     u8 header[MNM_RBS_HEADER];
-    copy(header,(const u8*)MNM_OBS_MAGIC,8);
+    copy(header,(const u8*)MNM_OBS3_MAGIC,8);
     put(header+8,size);
-    put(header+12,MNM_OBS_VERSION);
+    put(header+12,MNM_OBS3_VERSION);
     put(header+16,MNM_RBS_BUILD);
     put(header+20,ordinal);
     const u8* map=world+MNM_WT_HEADER;
@@ -286,7 +299,7 @@ static void redcap_write(const u8* world,u32 ordinal) {
     const u32 trailer[]={ordinal,size};
     u32 n=0;
     if (!WriteFile(redcap_trace,header,sizeof header,&n,0) || n!=sizeof header ||
-        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_OBS_ROW,&n,0) || n!=redcap_count*MNM_OBS_ROW ||
+        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_OBS3_ROW,&n,0) || n!=redcap_count*MNM_OBS3_ROW ||
         !WriteFile(redcap_trace,trailer,sizeof trailer,&n,0) || n!=sizeof trailer) {
         CloseHandle(redcap_trace);
         redcap_trace=0;

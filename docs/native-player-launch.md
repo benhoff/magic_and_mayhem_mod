@@ -151,9 +151,10 @@ occupancy and movement participants still come from the current request. See
 On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
 The body roster covers stationary width-one Brownies, Elves, Heroes, Redcaps,
 Skeletons, Zombies, Basilisks, Champions of Law, Trolls, Spying Eyes,
-and Champions of Chaos in view zero. The original World insertion point can
-append a row using the host's staged sprite catalog and
-projection table. Each draw checks the current pose and displayed frame.
+and Champions of Chaos. It also covers stationary width-two Centaurs, Unicorns,
+Black Dogs, Manticores, and Crocodiles. Both groups use view zero. The original
+World insertion point can append a row using the host's staged sprite catalog
+and projection table. Each draw checks the current pose and displayed frame.
 Unsupported draws and cache misses use the original appender. Each creature
 family is checked independently.
 Set `MNM_REDCAP_BODY=0` to use the original appender for every body or

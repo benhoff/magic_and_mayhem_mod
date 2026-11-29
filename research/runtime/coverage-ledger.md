@@ -36988,3 +36988,28 @@ tile creation. The separate console-to-display copy is covered by an
 opaque copy control. The portable surface composer validates tightly
 packed RGB565 fades in paint order before copying. The main display
 transition fade still uses its existing live path.
+
+### Grounded width-two ordinary body Auto (2026-11-29)
+
+`NP.live-ordinary-body-wide-grounded` adds Centaur (2), Unicorn (7), Black Dog (8),
+Manticore (9), and Crocodile (17) to the Native Player Auto roster. The live
+adapter checks the original width and view, adds the far footprint corner to
+view-zero depth, and projects the fine pose with the existing cache table.
+Crocodile facing 0 or 6 adds 30 to the depth key. Facing 7 adds 62.
+
+The private Forest fixture checked 42,640 mixed queue rows across the original,
+Auto, and five isolated cache-miss runs. The new families contributed 20
+Auto body draws. Every family had exact portable row matches with the original
+and with its isolated checksum miss. That miss used the original appender
+for one family while the other fifteen stayed on Auto. The Centaur and
+Unicorn overlapped at equal depth in every capture. Their front actor followed
+the original sorter for each mixed queue, including runs with different
+tie outcomes.
+The Crocodile matched original rows at facings 0, 3, 6 and 7. Resident Auto
+passed the original terrain reset and save/reload.
+
+The V3 diagnostic includes footprint width and facing. The verifier replayed
+11,958 mixed rows from retained V1 and V2 captures. The new live scope covers
+stationary grounded bodies in view zero. The original engine owns actor
+lifetime, animation, visibility, selection and mixed sorting.
+[Forest comparisons and captured inputs](wide-body-batch-forest-result-20261129.json).

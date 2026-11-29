@@ -49,6 +49,11 @@ def stage_body_fixture(game):
         (21, (11, 7, 4)),
         (22, (10, 8, 4)),
         (23, (9, 9, 4)),
+        (2, (6, 3, 4)),
+        (7, (8, 1, 4)),
+        (8, (10, 3, 4)),
+        (9, (11, 5, 4)),
+        (17, (12, 8, 4)),
     )
     for suffix, (family, point) in enumerate(placements, start=1):
         name = f'CF50 Body {suffix:02d}'
@@ -467,11 +472,16 @@ def main():
             model = handoff.module('verify-redcap-body-shadow.py')
             worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,game=game)
             assert len(worlds)==4
-            assert any(pair['equal_depth'] and pair['pixels']>0
-                       for world in worlds for pair in world['mixed_family_overlaps'])
+            for pair_types in ({10,14}, {2,7}):
+                assert any(pair['equal_depth'] and pair['pixels']>0 and set(pair['families'])==pair_types
+                           for world in worlds for pair in world['mixed_family_overlaps']), pair_types
+            assert {row['facing'] for world in worlds for row in world['body_rows']
+                    if row['family']==17} == {0,3,6,7}
             for family in handoff.BODY_SPRITES:
                 samples = [row for world in worlds for row in world['body_rows'] if row['family']==family]
                 native = args.redcap_body!='0' and not args.redcap_miss and args.body_family_miss!=family
+                width = 2 if family in (2,7,8,9,17) else 1
+                assert {row['width'] for row in samples} == {width}, (family,samples)
                 assert samples and all(bool(row['route'])==native for row in samples), (family,samples)
         if args.redcap_body!='0':
             with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('rb') as cache:

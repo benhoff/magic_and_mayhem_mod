@@ -208429,6 +208429,67 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-wide-grounded",
+      "title": "Five grounded width-two families join ordinary body Auto",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD ordinary stationary width-two view-zero Centaur (2), Unicorn (7), Black Dog (8), Manticore (9), and Crocodile (17) bodies use independent installed SPR frame slices at the guarded original World insertion. Whole-tile fine-position offsets and the far footprint corner stay separate. Crocodile depth includes the original view-zero facing correction. Diagnostic V3 records footprint width and facing and retains the V1 and V2 reader paths.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wide-body-batch-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "The original World owns lifetime, animation, picking, visibility and mixed sort. Address accounting is in RS.world-cell-queue-publication at 0x4ffd30 and RS.world-queue-sort at 0x4fff60. The guarded ordinary body call remains at 0x4fa61d.",
+        "The new families are scoped to the width-two grounded ordinary body in view zero. Moving poses, other views, flyer bodies, attachments and effects need separate validation."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -208440,14 +208501,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-63d7d9680a69e83d11c09681a1cdf011924dc30b963a125d3ac7f598b604699c.json",
-    "sha256": "63d7d9680a69e83d11c09681a1cdf011924dc30b963a125d3ac7f598b604699c"
+    "path": "research/runtime/coverage/evidence-dependencies-55c6ed4f216a59bc91865f43bf4654f1e4459856fa8703954ef262d026fe06e9.json",
+    "sha256": "55c6ed4f216a59bc91865f43bf4654f1e4459856fa8703954ef262d026fe06e9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-197a8d500bb80b9fee86c1e3c06a9747299a1803a8bf7b1f61f2c68af6f4e7a2.json",
-    "sha256": "197a8d500bb80b9fee86c1e3c06a9747299a1803a8bf7b1f61f2c68af6f4e7a2"
+    "path": "research/runtime/coverage/source-index-2677109e0b0fd44346e678c2eaa9d8eb349d03b3340ec42a4b07d8972f9215f8.json",
+    "sha256": "2677109e0b0fd44346e678c2eaa9d8eb349d03b3340ec42a4b07d8972f9215f8"
   },
   "dispatch_tables": [
     {
@@ -497029,6 +497090,115 @@
           "equals": 11786
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.wide-body-batch-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "No-CD sixteen-family Forest fixture. Check exact portable body rows, full original mixed queue order, tied Centaur and Unicorn sprite masks, all view-zero Crocodile depth cases, five isolated misses and resident terrain reset and original save and reload. Retained version 1 and 2 captures exercise decoder compatibility.",
+      "record": "research/runtime/wide-body-batch-forest-result-20261129.json",
+      "sha256": "61187fd99e70fa5895922059fbf4770e94913c1fc04ef95e326b8ec96fae1879",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 42640
+        },
+        {
+          "pointer": "/exact_matching_portable_rows/17/original_facings",
+          "equals": [
+            0,
+            3,
+            6,
+            7
+          ]
+        },
+        {
+          "pointer": "/exact_matching_portable_rows/17/fallback_facings",
+          "equals": [
+            0,
+            3,
+            6,
+            7
+          ]
+        },
+        {
+          "pointer": "/counts/auto/families/2/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-2/families/2/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-2/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/7/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-7/families/7/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-7/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/8/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-8/families/8/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-8/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/9/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-9/families/9/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-9/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/17/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-17/families/17/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-17/families/10/native",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -529023,6 +529193,22 @@
       "scope": "Pinned No-CD resident V4/V5 minimap composition applies one complete checked reply in the original paint order. An admitted redraw reaches the original camera epilogue without walking the cell marker list, refreshes the two grid fields at the creature-call boundary, and skips the outer ping walk before the original phase advance. Marker reset, later UI draws, original Unlock, and local fallback are preserved. The target is the normal Linux batch-store launcher with independent rejection for unverified geometry or missing worker replies.",
       "evidence": [
         "NR.minimap-composition-tail-handoff.live-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-wide-grounded-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest fixture compares original and Auto body frames, projection and complete mixed queue order across old and new types. It exercises tied opaque overlap, Crocodile depth corrections, one forced miss per new family, and resident Auto reset and save/reload.",
+      "behaviors": [
+        "NP.live-ordinary-body-wide-grounded"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wide-body-batch-forest-20261129"
       ]
     }
   ],

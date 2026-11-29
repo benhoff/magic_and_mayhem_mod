@@ -96,7 +96,7 @@ def sprite_frames(path, *, encoded_frames=False):
     return result
 
 
-def placement(row, view, dimensions):
+def placement(row, view, dimensions, width=1, family=10, facing=0):
     x, y, z, fx, fy, fz, rx, ry, ax, ay, layer = map(signed, row[2:13])
     require(0 <= x < dimensions[0] and 0 <= y < dimensions[1] and
             0 <= z < dimensions[2] and 0 <= layer < dimensions[2], "Redcap map coordinates")
@@ -104,6 +104,12 @@ def placement(row, view, dimensions):
     px, py = relative_projection(dx, dy, view)
     depth = ((x+y, y-x, -x-y, x-y)[view] * 32 + (32 if view == 0 else -32 if view == 2 else 0)
              if z*16 < 500 else (x+y)*32+32)
+    if width == 2:
+        require(view == 0 and x+1 < dimensions[0] and y+1 < dimensions[1],
+                "Wide body view or footprint extent")
+        depth += 64
+        if family == 17:
+            depth += {0: 30, 6: 30, 7: 62}.get(facing, 0)
     key = depth + z*16*82//100 + signed(row[19])
     return (key & WORD, (ax+px+signed(row[15])) & WORD,
             (ay+layer*16-fz+py+signed(row[16])) & WORD)
@@ -153,7 +159,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
     world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024)
     with shadow_path.open("rb") as stream:
         magic = stream.read(8)
-    formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116)}
+    formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116), b"MNMOBS03": (3, 124)}
     require(magic in formats, "Unknown actor body sidecar")
     shadow_version, stride = formats[magic]
     shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8)
@@ -187,7 +193,9 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
         equal_keys = native_rows = 0
         families, body_details, tied_families = {}, [], {}
         for row in struct.iter_unpack(f"<{stride//4}I", bodies):
-            family = row[28] if shadow_version == 2 else 10
+            family = row[28] if shadow_version >= 2 else 10
+            width, facing = row[29:31] if shadow_version == 3 else (1, 0)
+            require(width in (1, 2) and facing < 8, "Invalid body footprint or facing")
             require(family in paths, f"No sprite for captured body family {family}")
             if family not in art:
                 art[family] = sprite_frames(paths[family], encoded_frames=inspect_overlap)
@@ -206,17 +214,20 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             draw = (original[0], *original[2:7])
             require(draw == row[20:26] and draw[4] == 0 and original[7] == row[27],
                     "Redcap draw lost its original queue row")
-            require(placement(row, view, dims) == draw[:3], "Host Redcap pose or depth differs")
+            require(placement(row, view, dims, width, family, facing) == draw[:3],
+                    f"Host body pose or depth differs for family {family}")
             tied_families.setdefault(original[0], set()).add(family)
             body_details.append(dict(family=family, ordinal=index, frame=frame,
                                      cell=row[2:5], fine=row[5:8], route=row[26],
                                      row=(original[0], *original[2:])))
+            if shadow_version == 3:
+                body_details[-1].update(width=width, facing=facing)
             position = positions[index]
             equal_keys += ((position > 0 and after[position-1][0] == original[0]) or
                            (position+1 < count and after[position+1][0] == original[0]))
         summary = dict(world=ordinal, tick=tick, view=view, mixed_rows=count, bodies=body_count,
                        native_bodies=native_rows, equal_depth_bodies=equal_keys)
-        if shadow_version == 2:
+        if shadow_version >= 2:
             summary.update(families=families, body_rows=body_details,
                            mixed_family_depths=sum(len(types) > 1 for types in tied_families.values()))
             if inspect_overlap:
@@ -232,6 +243,8 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                         front = max((body, other), key=lambda b: positions[b["ordinal"]])
                         overlaps.append(dict(pixels=pixels, front_family=front["family"],
                                              equal_depth=body["row"][0] == other["row"][0]))
+                        if shadow_version == 3:
+                            overlaps[-1]['families'] = [body['family'], other['family']]
                 summary["mixed_family_overlaps"] = overlaps
         result.append(summary)
     require(any(row["bodies"] for row in result), "No eligible Redcap body in the captured Worlds")
