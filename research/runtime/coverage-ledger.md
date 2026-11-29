@@ -35883,3 +35883,13 @@ live mask has 1,301 hidden cells. An interleaved 141-tick-per-arm run measures
 3.90 ms to 4.54 ms and mean engine tick wall time rises from 120.98 ms to
 124.11 ms. The ordinary launch selects the PE32 batch writer.
 [Implementation and evidence](arm64-minimap-terrain.md)
+
+### PE32 per-actor regional support
+
+The resident No-CD callback at `0x529e40` can calculate individual support
+in PE32. The port handles directed alliance and commander admission, packed
+movement descriptors, and the original x87 distance weighting and truncation.
+The engine connectivity and distance helpers still run. The isolated and
+packaged Wine fixtures compare direct support and its movement-scoring caller.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](actor-regional-support-pe32.md)
