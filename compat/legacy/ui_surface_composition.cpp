@@ -16,6 +16,8 @@ bool uiPaint(unsigned kind) {
   case MNM_PRODUCER_PCX:
   case MNM_PRODUCER_JPEG:
   case MNM_PRODUCER_FONT:
+  case MNM_PRODUCER_RASTER:
+  case MNM_PRODUCER_FADE:
   case MNM_PRODUCER_BEVEL:
   case MNM_PRODUCER_HALO:
   case MNM_PRODUCER_WASH:
@@ -56,7 +58,8 @@ CanvasProducerStream decodeUiSurface(const std::vector<std::uint8_t> &packet, bo
     const auto kind = fields[2];
     const bool outputFill = !ownedDestination && kind == MNM_PRODUCER_FILL && describes(*it, output);
     if (fields[4] || !uiPaint(kind) || (!describes(*it, surface) && !outputFill) ||
-        (kind == MNM_PRODUCER_FILL && fields[14] > 65535))
+        (kind == MNM_PRODUCER_FILL && fields[14] > 65535) ||
+        (kind == MNM_PRODUCER_FADE && (fields[7] != surface.fields[5] || fields[14])))
       throw std::invalid_argument("Invalid UI surface paint operation");
   }
   return stream;

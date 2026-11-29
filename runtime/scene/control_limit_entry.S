@@ -238,3 +238,62 @@ tooltip_unlock: .long 0x4dc087
 tooltip_compare_return: .long 0x4dc08d
 portrait_finish: .long 0x4d3e98
 portrait_legacy: .long 0x4d3d15
+
+.text
+.globl _hud_card_pcx_entry
+_hud_card_pcx_entry:
+    enter hud_card_pcx
+    testl %eax, %eax
+    jz 1f
+    movl %eax, 28(%ebx)
+    leave
+    leal 8(%esp), %esp
+    jmp *card_after_lock
+1:
+    leave
+    jmp *card_pcx_original
+
+.globl _hud_card_labels_entry
+_hud_card_labels_entry:
+    enter hud_card_labels
+    testl %eax, %eax
+    jz 1f
+    leave
+    # Match the empty message path after the captured labels were painted.
+    movl $20, 0x24(%esp)
+    movl $48, 0x28(%esp)
+    xorl %edi, %edi
+    popl %ebx
+    jmp *card_after_labels
+1:
+    leave
+    leal 0xdf(%esi), %edx
+    jmp *card_labels_original
+
+.globl _hud_card_wash_entry
+_hud_card_wash_entry:
+    enter hud_card_wash
+    testl %eax, %eax
+    jz 1f
+    leave
+    ret $4
+1:
+    leave
+    jmp *card_wash_original
+
+.globl _hud_card_finish_entry
+_hud_card_finish_entry:
+    enter hud_card_finish
+    leave
+    popl %edi
+    popl %esi
+    popl %ebp
+    addl $0x34, %esp
+    ret
+
+.p2align 2
+card_after_lock: .long 0x4dcb02
+card_after_labels: .long 0x4dcc92
+card_labels_original: .long 0x4dcb64
+card_pcx_original: .long 0x54b2d0
+card_wash_original: .long 0x58e2c0

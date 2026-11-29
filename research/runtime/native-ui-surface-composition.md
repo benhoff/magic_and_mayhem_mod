@@ -12,10 +12,11 @@ The compatibility entry reuses the [No-CD V1 canvas producer encoding](../format
 The envelope declares one queue and contains a source-only prefix with no queue
 markers. The batch starts with CREATE records for two distinct logical canvases,
 followed by the fills, encoded artwork, glyph and panel operations in execution
-order. Each of those operations names the UI canvas. Fills may also initialize
-the copy destination. The only COPY is last, from the UI canvas to the output
-canvas. It uses the existing opaque or single-key copy geometry. Every record
-agrees with the canvas dimensions supplied by its CREATE.
+order. The UI canvas can also receive direct-word icon rasters and tightly
+packed RGB565 fades. Fills may initialize the copy destination. The final
+record copies the finished UI canvas to the output canvas using the existing
+opaque or single-key geometry. Every record agrees with the canvas dimensions
+supplied by its CREATE.
 
 The two canvases begin undefined. Artwork and fills establish pixels before
 bevel or glyph blending reads them. The final copy samples the completed UI
@@ -291,6 +292,47 @@ The two surfaces share the V6 worker and have independent routing controls.
 drawing for the respective surface. Each also accepts `compare` to check
 the covered host words against the live compatibility result.
 [Combat HUD default, comparison and timeout](combat-hud-live-20261129.json)
+
+## Chat Console
+
+The 436×108 Chat Console uses `Bitmaps/ChatConsole.pcx`. Its original
+redraw at `0x4dcab0` paints the background, interleaves up to three 16×16
+direct-word icons with their labels, and applies the cursor wash. The
+PCX paint call at `0x4dcacd` begins the handoff. The adapter validates the
+original artwork, labels and surface allocation. It runs the same glyph
+layout on a private font copy and sends the copied inputs to portable C++.
+The worker paints the complete tile before the adapter takes the original
+write Lock. The original bind and clip setters still run. The adapter
+restores the selected layout and raster workspace before the original
+Unlock at `0x4dcc9d`.
+
+The game keeps console state, the final draw-facade copy and deferred queue
+ownership. That copy has a separate caller at `0x4dca40`. Admission covers
+the 436×108 RGB565 surface with the message field empty. The alternate
+400×100 fill, typed messages, unsupported icons and changed or unavailable
+leases follow the original sequence. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
+for compatibility or `compare` to check the finished native tile against
+the original paint sequence.
+
+The closed-surface controls also compose fade after artwork, panel and
+glyph draws and before the final copy. The main display transition fade
+reads a different surface with existing history and still uses the pinned
+display-loop path.
+
+## Off-World destination groups
+
+These logical surface IDs come from the retained original-active Quick Battle
+capture. The fade record at `0x5597af` targets the same display canvas as HUD
+copies and menu raster and text draws. Its paint history includes the pixels
+present when the transition starts. [Retained producer stream](native-ui-surface-live-quick-battle-inputs-20261129.bin).
+
+| Surface in the capture | Ordered work on that surface |
+|---|---|
+| 16, 436×108 | Chat Console background, interleaved icons and labels, then cursor wash. The resident worker owns the admitted repaint. |
+| 52, 48×22 | Control Limit fill, bitmap, and text. The resident path also has a checked immediate keyed copy. |
+| 20, 204×140, and 21, 596×140 | Combat HUD canvas copies from portrait and spell-slot sources. Canvas 20 also receives raster overlays. The spell-slot and portrait handoffs cover their separately validated portions of this paint sequence. |
+| 12, 598×36 | Image initialization, followed by repeated copies from the other 598×36 canvas at `0x4dc662`. |
+| 2, 800×600 | Display composition with incoming UI surface copies, panel effects, text and 25 transition fades. The transition still uses the live display-loop path. |
 
 ## Minimap
 

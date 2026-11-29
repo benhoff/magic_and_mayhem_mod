@@ -76,6 +76,7 @@ def build(output, declared=None):
                'NativeDrawHudPortraitV5': ('NativeDrawHudPortraitV5', 28),
                'NativeDrawHudCombatPatchV6': ('NativeDrawHudCombatPatchV6', 24),
                'NativeDrawHudHealthInputV6': ('NativeDrawHudHealthInputV6', 12),
+               'NativeDrawChatConsoleV7': ('NativeDrawChatConsoleV7', 24),
                'NativeDrawGpuCopyV1': ('NativeDrawGpuCopyV1', 28),
                'NativeDrawGpuCopyPlanV1': ('NativeDrawGpuCopyPlanV1', 28),
                'NativeDrawCpuCopyPlanV1': ('NativeDrawCpuCopyPlanV1', 28),

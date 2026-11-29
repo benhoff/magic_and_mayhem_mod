@@ -36961,3 +36961,30 @@ controlled pixel coverage, and remain unobserved in the live runs.
 The current combined default run committed all 235 minimap redraws
 and reached normal Quit.
 [Current default, comparison and timeout](minimap-completion-live-final-20261129.json).
+
+### Chat Console repaint handoff (2026-11-29)
+
+`NR.chat-console-composition` groups the PCX background, direct icons and
+labels, and cursor wash into the complete 436×108 RGB565 Chat Console tile.
+The resident adapter checks the native drawing allocation and takes the
+original write Lock before copying the finished tile. It preserves the
+bind, clip, and Unlock and restores the selected font layout and raster
+workspace. The game still owns its later console-to-display copy.
+
+The pinned No-CD Quick Battle on map 2 matched 188,352 original pixels
+across four redraws, three with labels or icons. The compared font layout
+and all 16 raster workspace words matched. The default run committed all
+four redraws and skipped four original PCX draws, six icon draws, 63
+glyph draws, and four cursor washes. The forced timeout used the original
+paint sequence once, then committed the next three redraws. All three
+journeys returned from both visits to the World and reached normal Quit.
+Release and ASan/UBSan each matched 141,264 retained pixels over three
+complete redraws and exercised three worker refusals.
+[Comparison, default and fallback](chat-console-live-20261129.json).
+
+Typed chat, the alternate 400×100 fill, and unsupported source and
+destination layouts retain the existing route. The live journey reaches
+tile creation. The separate console-to-display copy is covered by an
+opaque copy control. The portable surface composer validates tightly
+packed RGB565 fades in paint order before copying. The main display
+transition fade still uses its existing live path.

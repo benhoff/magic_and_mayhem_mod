@@ -188,7 +188,23 @@ void exercise() {
   changed = operations;
   changed[6].payload.pop_back();
   refuses(changed);
-  std::cout << "Ordered UI surface and owned keyed/opaque copies with 12 refusals\n";
+  auto fade = operation(MNM_PRODUCER_FADE, 1, 5, 5);
+  fade.fields[7] = 5;
+  auto faded = operations;
+  faded.insert(faded.end() - 1, fade);
+  const auto afterFade = mnm::legacy::composeUiSurface(packet(faded), noExternalArtwork);
+  for (unsigned i = 0; i < surface.size(); ++i) {
+    const auto expected = i < 20 ? (surface[i] >> 1) & 0x7bef : surface[i];
+    expect(afterFade.surface.pixels[i] == expected, "Fade did not read the completed surface");
+  }
+  expect(afterFade.output.pixels[7] == afterFade.surface.pixels[0],
+         "Final copy did not read the faded surface");
+  faded[faded.size() - 2].fields[7] = 6;
+  refuses(faded);
+  faded[faded.size() - 2].fields[7] = 5;
+  faded[faded.size() - 2].fields[14] = 1;
+  refuses(faded);
+  std::cout << "Ordered UI surface, fade and owned keyed/opaque copies with 14 refusals\n";
 }
 }
 

@@ -359,3 +359,9 @@ face at the current health. The slot uses its original Lock and the face uses a
 fresh checked lease. Set `MNM_HUD_SPELL_HOST=0` or
 `MNM_HUD_HEALTH_HOST=0` for compatibility drawing on either surface.
 `MNM_CONTROL_LIMIT_HOST=0` disables the shared worker for all HUD paths.
+
+The worker also draws the 436×108 Chat Console background, supported
+icons and labels, and cursor wash as one tile. The game retains the
+original Lock, Unlock and display copy. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
+to keep the original redraw or `compare` to check the host tile.
+[Chat Console handoff](../research/runtime/native-ui-surface-composition.md#chat-console)

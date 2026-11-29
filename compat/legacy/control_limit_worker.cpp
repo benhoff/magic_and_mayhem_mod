@@ -1,7 +1,7 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/hud_composition_v6.h"
+#include "../../protocols/include/mnm/hud_composition_v7.h"
 #include "../../reconstruction/rendering/raster_pixels.h"
 
 #include <chrono>
@@ -238,6 +238,66 @@ mnm::render::Image compose(const std::uint8_t *request, unsigned count,
     return replay.read(1);
 }
 
+mnm::render::Image composeChatConsole(const std::uint8_t *shared) {
+    const auto size = word(shared + MNM_CARD_META_AT + MNM_CARD_PCX_BYTES * 4);
+    if (size < 897 || size > MNM_CARD_PCX_MAX)
+        throw std::invalid_argument("Invalid Chat Console PCX size");
+    const auto *input = shared + MNM_CARD_SOURCE_AT;
+    CanvasProducerReplay replay([](const std::string &) -> std::vector<std::uint8_t> {
+        throw std::invalid_argument("Loading-card artwork must be inline");
+    });
+    auto create = operation(MNM_PRODUCER_CREATE);
+    create.fields[5] = MNM_CARD_WIDTH;
+    create.fields[6] = MNM_CARD_HEIGHT;
+    replay.apply(create);
+    auto artwork = create;
+    artwork.fields[2] = MNM_PRODUCER_PCX;
+    artwork.fields[14] = MNM_CARD_WIDTH;
+    artwork.fields[15] = MNM_CARD_HEIGHT;
+    artwork.fields[19] = size;
+    artwork.payload.assign(input, input + size);
+    const auto *palette = input + MNM_CARD_PCX_MAX;
+    artwork.payload.insert(artwork.payload.end(), palette, palette + MNM_CARD_PALETTE_BYTES);
+    replay.apply(artwork);
+
+    const auto count = word(shared + MNM_CARD_PAINT_META_AT);
+    if (count > MNM_CARD_PAINT_MAX)
+        throw std::invalid_argument("Invalid Chat Console paint count");
+    const auto *record = shared + MNM_CARD_PAINT_AT;
+    for (unsigned i = 0; i < count; ++i, record += MNM_CONTROL_LIMIT_RECORD_BYTES) {
+        const auto kind = word(record + 8);
+        const auto length = word(record + 19 * 4);
+        const auto x = word(record + 8 * 4), y = word(record + 9 * 4);
+        if ((kind != MNM_PRODUCER_RASTER && kind != MNM_PRODUCER_FONT) ||
+            length < 48 || length > MNM_CONTROL_LIMIT_FRAME_BYTES ||
+            word(record + 96) != length || word(record + 96 + 28) ||
+            x >= MNM_CARD_WIDTH || y >= MNM_CARD_HEIGHT)
+            throw std::invalid_argument("Invalid Chat Console icon or glyph");
+        auto paint = create;
+        paint.fields[2] = kind;
+        paint.fields[8] = x;
+        paint.fields[9] = y;
+        paint.fields[12] = MNM_CARD_WIDTH;
+        paint.fields[13] = MNM_CARD_HEIGHT;
+        paint.fields[19] = length;
+        if (kind == MNM_PRODUCER_RASTER)
+            paint.fields[15] = 8;
+        else
+            paint.fields[20] = 272;
+        paint.payload.assign(record + 96, record + 96 + length + paint.fields[20]);
+        replay.apply(paint);
+    }
+
+    auto wash = create;
+    wash.fields[2] = MNM_PRODUCER_WASH;
+    wash.fields[10] = 21;
+    wash.fields[11] = 48;
+    wash.fields[12] = 23;
+    wash.fields[13] = 72;
+    replay.apply(wash);
+    return replay.read(1);
+}
+
 void reply(std::uint8_t *output, const mnm::render::Image& tile) {
     for (auto pixel : tile.pixels) {
         *output++ = std::uint8_t(pixel);
@@ -255,20 +315,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V6_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V7_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V6_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V7_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_V6_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V6_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_V6_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V7_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V7_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V7_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -297,6 +357,9 @@ int main(int argc, char **argv) {
             case MNM_HUD_SPELL_SLOT:
             case MNM_HUD_PORTRAIT_HEALTH:
                 composeCombatHud(data, command);
+                break;
+            case MNM_HUD_CHAT_CONSOLE:
+                reply(data + MNM_HUD_TOOLTIP_REPLY_AT, composeChatConsole(data));
                 break;
             default:
                 throw std::invalid_argument("Unknown HUD composition command");

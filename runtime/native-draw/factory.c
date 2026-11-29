@@ -56,6 +56,7 @@ static u32 WIN nd_release(struct NdObject* self) {
 #include "control_limit.h"
 #include "hud_portrait.h"
 #include "hud_combat.h"
+#include "hud_chat_console.h"
 #include "cpu_copy_boundary.h"
 #include "status.h"
 #include "producer_status.h"

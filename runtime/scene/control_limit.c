@@ -1,5 +1,6 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v6.h"
+#include "../../protocols/include/mnm/hud_composition_v7.h"
+#include "../../protocols/include/mnm/canvas_producers_v1.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
@@ -19,6 +20,8 @@ extern void hud_spell_slot_entry(void),hud_spell_slot_compare_entry(void);
 extern void hud_spell_gray_compare_entry(void);
 extern void hud_health_full_entry(void),hud_health_delta_entry(void);
 extern void hud_health_full_compare_entry(void),hud_health_delta_compare_entry(void);
+extern void hud_card_pcx_entry(void),hud_card_wash_entry(void),hud_card_finish_entry(void);
+extern void hud_card_labels_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
 
 enum { FONT_OBJECT=0x656680, FONT_BYTES=0xe3c, FONT_LINES=0xe38, COVERAGE=0x6f5dac };
@@ -175,6 +178,7 @@ static const u16* request(void){
 #include "hud_tooltip.h"
 #include "hud_portrait.h"
 #include "hud_combat.h"
+#include "hud_chat_console.h"
 
 /* Rejoin after the original Lock on success. Refusal leaves the ordinary
  * bitmap/Lock/layout path in charge. No pixel writes precede a refusal. */
@@ -337,6 +341,23 @@ static int install_combat_hud(HANDLE draw){
  return 1;
 }
 
+static int install_chat_console(HANDLE draw){
+ card_mode=hud_mode("MNM_UI_CHAT_CONSOLE_HOST");
+ card_tile=(void*)GetProcAddress(draw,"NativeDrawChatConsoleV7");
+ if(!card_mode || !card_tile)return 1;
+ if(!combat_instructions(0x4dcacd,(const u8[]){0xe8,0xfe,0xe7,0x06,0},5) ||
+    !combat_instructions(0x4dcb02,(const u8[]){0x8b,0xe8,0x85,0xed,0x89,0x6c,0x24,0x1c},8) ||
+    !combat_instructions(0x4dcb5e,(const u8[]){0x8d,0x96,0xdf,0,0,0},6) ||
+    !combat_instructions(0x4dcc92,(const u8[]){0x8b,0x74,0x24,0x10,0x55},5) ||
+    !combat_instructions(0x4dcc9d,(const u8[]){0xff,0x92,0x80,0,0,0},6) ||
+    !combat_instructions(0x4dcccc,(const u8[]){0xe8,0xef,0x15,0x0b,0},5) ||
+    !combat_instructions(0x4dccd1,(const u8[]){0x5f,0x5e,0x5d,0x83,0xc4,0x34},6))return 1;
+ if(!patch(0x4dcacd,hud_card_pcx_entry,0xe8,5) ||
+    !patch(0x4dcb5e,hud_card_labels_entry,0xe9,6) ||
+    !patch(0x4dcccc,hud_card_wash_entry,0xe8,5))return 0;
+ return patch(0x4dccd1,hud_card_finish_entry,0xe9,6);
+}
+
 int control_limit_install(void){
  char path[260],profile[2];
  const u32 size=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_CHANNEL",path,sizeof path);
@@ -364,20 +385,20 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_V6_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V7_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_V6_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V7_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_V6_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V6_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_V6_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V7_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V7_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V7_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
   if(sites[i].entry && !patch(sites[i].address,sites[i].entry,sites[i].op,sites[i].length))return 0;
- if(!install_portrait(draw) || !install_combat_hud(draw))return 0;
+ if(!install_portrait(draw) || !install_combat_hud(draw) || !install_chat_console(draw))return 0;
  commit_tooltip=(void*)GetProcAddress(draw,"NativeDrawHudTooltipV3");
  static const u8 expected[]={0x8b,0x0d,0x08,0x21,0x6e,0};
  static const u8 continuation[]={0x8b,0x4c,0x24,0x14,0x6a,0};

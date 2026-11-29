@@ -207966,6 +207966,91 @@
       }
     },
     {
+      "id": "NR.chat-console-composition",
+      "title": "Native Chat Console repaint",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD Chat Console redraw at 0x4dcab0. The resident worker composes the 436x108 RGB565 PCX background, supported direct 16x16 icons and interleaved labels, and the cursor wash for an empty typed-message field. The adapter verifies the original surface and Lock ownership, preserves font and raster state and rejoins its original Unlock. The later draw-facade copy at 0x4dca40 retains its existing ownership. No-CD map 2 Quick Battle covers original pixel and caller-state comparison, default commit and compatibility on a forced late reply.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "compat/legacy/ui_surface_composition.cpp",
+        "protocols/include/mnm/hud_composition_v7.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/hud_chat_console.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_chat_console.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-chat-console-surface.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "assets/pcx.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/ui_surface_composition.hpp",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/raster_pixels.h",
+        "reconstruction/rendering/word_backend_state.c",
+        "renderer/canvas_sequence.cpp",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/world_word_state.h",
+        "tools/drawing_copy_records.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.chat-console-composition.live-20261129"
+      ],
+      "remaining_gaps": [
+        "Typed chat, the alternate 400x100 fill and unsupported icon or surface layouts retain compatibility.",
+        "The separate console-to-display copy and later deferred presentation were not exercised by this live journey. The retained surface controls exercise an opaque final copy.",
+        "The main display transition fade remains on its existing live path. The closed batch composer has native controls for tightly packed RGB565 fade and final copy."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NP.native-terrain-direct-default",
       "title": "Automatic direct terrain for the resident native player",
       "subsystem": "native_rendering",
@@ -208355,14 +208440,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bd8bb6da57ee16b26eaaec0e491f8e3d6b704cb6a143ff2ea3cddd3607c3a609.json",
-    "sha256": "bd8bb6da57ee16b26eaaec0e491f8e3d6b704cb6a143ff2ea3cddd3607c3a609"
+    "path": "research/runtime/coverage/evidence-dependencies-63d7d9680a69e83d11c09681a1cdf011924dc30b963a125d3ac7f598b604699c.json",
+    "sha256": "63d7d9680a69e83d11c09681a1cdf011924dc30b963a125d3ac7f598b604699c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e6d84aea5a201887f3b1981ffbbc2d75ed83bfde1a90787dc7ec4991d4889eaf.json",
-    "sha256": "e6d84aea5a201887f3b1981ffbbc2d75ed83bfde1a90787dc7ec4991d4889eaf"
+    "path": "research/runtime/coverage/source-index-197a8d500bb80b9fee86c1e3c06a9747299a1803a8bf7b1f61f2c68af6f4e7a2.json",
+    "sha256": "197a8d500bb80b9fee86c1e3c06a9747299a1803a8bf7b1f61f2c68af6f4e7a2"
   },
   "dispatch_tables": [
     {
@@ -496186,6 +496271,49 @@
       ]
     },
     {
+      "id": "NR.chat-console-composition.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/chat-console-live-20261129.json",
+      "sha256": "3e13bbe401e492486df40285f5457ab548f6fb100d81b1571c27c8fc30fbb2d2",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD Chat Console redraw at 0x4dcab0. The resident worker composes the 436x108 RGB565 PCX background, supported direct 16x16 icons and interleaved labels, and the cursor wash for an empty typed-message field. The adapter verifies the original surface and Lock ownership, preserves font and raster state and rejoins its original Unlock. The later draw-facade copy at 0x4dca40 retains its existing ownership. No-CD map 2 Quick Battle covers original pixel and caller-state comparison, default commit and compatibility on a forced late reply.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/compare_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/retained_controls_match",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "NR.hud-combat-surfaces.lighting-default-20261129",
       "kind": "live_observation",
       "record": "research/runtime/combat-hud-lighting-default-20261129.json",
@@ -528712,6 +528840,27 @@
         "NR.hud-combat-surfaces.live-20261129",
         "NR.hud-combat-surfaces.roster-default-20261129",
         "NR.hud-combat-surfaces.lighting-default-20261129"
+      ]
+    },
+    {
+      "id": "NR.chat-console-composition.quick-battle",
+      "behaviors": [
+        "NR.chat-console-composition"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-chat-console-surface.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "Pinned No-CD Chat Console redraw at 0x4dcab0. The resident worker composes the 436x108 RGB565 PCX background, supported direct 16x16 icons and interleaved labels, and the cursor wash for an empty typed-message field. The adapter verifies the original surface and Lock ownership, preserves font and raster state and rejoins its original Unlock. The later draw-facade copy at 0x4dca40 retains its existing ownership. No-CD map 2 Quick Battle covers original pixel and caller-state comparison, default commit and compatibility on a forced late reply.",
+      "evidence": [
+        "NR.chat-console-composition.live-20261129"
       ]
     },
     {
