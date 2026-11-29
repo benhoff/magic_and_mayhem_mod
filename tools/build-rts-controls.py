@@ -63,6 +63,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/wizard_task_execution.h',
                 'runtime/rts-controls/regional_threat_support.h',
                 'runtime/rts-controls/actor_regional_support.h',
+                'runtime/rts-controls/owner_snapshot.h',
                 'runtime/rts-controls/regional_classification.h',
                 'runtime/rts-controls/candidate_scoring.h',
                 'runtime/rts-controls/candidate_scoring_hook.h',

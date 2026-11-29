@@ -26,6 +26,12 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'owner-snapshot': (
+        'ai.owner-snapshot-pe32-fixture',
+        ('refresh_calls', 'swap_calls', 'expected_forwarded', 'tile_clears', 'tile_installs', 'empty_swaps'),
+        (('MNM_OWNER_SNAPSHOT', 'owner-snapshot.bin', b'MNMOSN01',
+          ('refreshed', 'swapped', 'forwarded', 'cleared', 'placed', 'second_route')),),
+    ),
     'actor-regional-support': (
         'ai.actor-regional-support-pe32-fixture',
         ('direct', 'movement_scoring', 'nonzero', 'disconnected', 'expected_forwarded', 'descriptor_flags'),
@@ -159,6 +165,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'owner-snapshot': (
+        'AI.live-owner-snapshot',
+        'Paired owner snapshot refresh and swap with original actor iteration and supplied occupancy endpoints',
+    ),
     'actor-regional-support': (
         'AI.live-actor-regional-support',
         'Paired per-actor regional support and original movement scoring with original connectivity and distance',
@@ -408,10 +418,12 @@ def main():
                         help='Compare task contribution valuation and its packed profile lookups')
     choice.add_argument('--group-task-execution', action='store_true',
                         help='Compare installed kind 12 and 13 execution and order selection')
+    choice.add_argument('--owner-snapshot', action='store_true',
+                        help='Compare owner snapshot refresh, swap and occupancy command order')
     choice.add_argument('--actor-regional-support', action='store_true',
                         help='Compare per-actor regional support and its movement-scoring caller')
     args = parser.parse_args()
-    stage = next((name for name in ('actor-regional-support', 'group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('owner-snapshot', 'actor-regional-support', 'group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -455,6 +467,13 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'owner-snapshot':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex()
+                for address, size in ((0x428e40, 9), (0x428f80, 8), (0x52a670, 10),
+                                      (0x428fa2, 5), (0x428ffc, 5), (0x429256, 5),
+                                      (0x5093e0, 8), (0x509230, 8))
+            }
         if stage == 'actor-regional-support':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()

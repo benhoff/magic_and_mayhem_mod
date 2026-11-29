@@ -411,6 +411,11 @@ def authorize_actor_regional_support(root, metadata, environment):
                              'MNM_ACTOR_REGIONAL_SUPPORT', 'actor-regional-support.bin')
 
 
+def authorize_owner_snapshot(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_OWNER_SNAPSHOT', 'owner-snapshot.bin')
+
+
 def authorize_candidate_scoring(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_CANDIDATE_SCORING', 'candidate-scoring.bin')

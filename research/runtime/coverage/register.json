@@ -206266,6 +206266,68 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-owner-snapshot",
+      "title": "PE32 owner snapshot refresh and swap",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD owner snapshot refresh at 0x428e40 and swap at 0x428f80. Preserve the packed projection of 125 physical actor slots, paired route records, retained refresh sub-action, original active iteration, and clear and install occupancy phases.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-snapshot-pe32.md",
+        "research/runtime/owner-task-scheduler.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/owner_snapshot.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-owner-snapshot-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/source_queue.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "game/input/rts_controls.c",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/idle_yield.c"
+      ],
+      "evidence": [
+        "AIOS.isolated-snapshot",
+        "AIOS.wine-snapshot",
+        "AIOS.adapter-guards",
+        "AIOS.isolated-snapshot-combined-v2",
+        "AIOS.wine-snapshot-combined-v2",
+        "AIOS.adapter-guards-combined-v2"
+      ],
+      "remaining_gaps": [
+        "Exact entry and helper anchors are captured by the paired fixture. The historical No-CD inventory is unavailable locally for additional formal function links. The original tile occupancy endpoints are retained in the DLL and supplied by the fixtures. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206277,14 +206339,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-78b83c831328075c4a652a96d6978ec9caa4dc538769c45ab75e4315de797328.json",
-    "sha256": "78b83c831328075c4a652a96d6978ec9caa4dc538769c45ab75e4315de797328"
+    "path": "research/runtime/coverage/evidence-dependencies-593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9.json",
+    "sha256": "593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-38cbe6a90f9be5a78b76922ba41522663aab93a25391f8965c668a2026e65f7c.json",
-    "sha256": "38cbe6a90f9be5a78b76922ba41522663aab93a25391f8965c668a2026e65f7c"
+    "path": "research/runtime/coverage/source-index-445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c.json",
+    "sha256": "445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c"
   },
   "dispatch_tables": [
     {
@@ -490870,6 +490932,458 @@
           "equals": true
         }
       ]
+    },
+    {
+      "record": "research/runtime/owner-snapshot-pe32-validation.json",
+      "sha256": "e67df7120f5ed3374e6a8cf754e2b357bd5de3a3761a75cdd9f0adbcd9dc14f9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "id": "AIOS.isolated-snapshot",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "scope": "Original No-CD owner snapshot entry bodies and actor iterator with supplied occupancy endpoints across 96 full actor banks.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/refresh_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/swap_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/comparison/tile_clears",
+          "equals": 4200
+        },
+        {
+          "pointer": "/comparison/tile_installs",
+          "equals": 4200
+        },
+        {
+          "pointer": "/comparison/empty_swaps",
+          "equals": 58
+        },
+        {
+          "pointer": "/comparison/refreshed",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/swapped",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/comparison/cleared",
+          "equals": 2483
+        },
+        {
+          "pointer": "/comparison/placed",
+          "equals": 2483
+        },
+        {
+          "pointer": "/comparison/second_route",
+          "equals": 18768
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428e40",
+          "equals": "8b1558ef6d00535556"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428f80",
+          "equals": "a158ef6d0083ec3c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x52a670",
+          "equals": "8b4108568bb128020000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428fa2",
+          "equals": "e8c9161000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428ffc",
+          "equals": "e8df030e00"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x429256",
+          "equals": "e8d5ff0d00"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x5093e0",
+          "equals": "8b4424088b54240c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x509230",
+          "equals": "8b4424088b54240c"
+        }
+      ]
+    },
+    {
+      "record": "research/runtime/owner-snapshot-pe32-validation.json",
+      "sha256": "e67df7120f5ed3374e6a8cf754e2b357bd5de3a3761a75cdd9f0adbcd9dc14f9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "id": "AIOS.wine-snapshot",
+      "kind": "native_integration",
+      "scope": "Through both packaged DLL entry hooks under Wine, compare complete actor and brain bytes, occupancy calls, iterator state, LastError and native/forwarded counters.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/refresh_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/swap_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/wine_release/result/tile_clears",
+          "equals": 4200
+        },
+        {
+          "pointer": "/wine_release/result/tile_installs",
+          "equals": 4200
+        },
+        {
+          "pointer": "/wine_release/result/empty_swaps",
+          "equals": 58
+        },
+        {
+          "pointer": "/wine_release/result/refreshed",
+          "equals": 120
+        },
+        {
+          "pointer": "/wine_release/result/swapped",
+          "equals": 120
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/wine_release/result/cleared",
+          "equals": 2483
+        },
+        {
+          "pointer": "/wine_release/result/placed",
+          "equals": 2483
+        },
+        {
+          "pointer": "/wine_release/result/second_route",
+          "equals": 18768
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "25d56f0308cdcefe65409d96656807b366ece3e8ac25491db3692fd4897ef25e"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "1bcaf5704188cc719d721194a8dd1c932dacca49281c4241ff65a7041e6b732f"
+        }
+      ]
+    },
+    {
+      "id": "AIOS.adapter-guards",
+      "record": "research/runtime/owner-snapshot-pe32-adapter-guard.json",
+      "kind": "static",
+      "sources_pointer": "/sources",
+      "scope": "Check opt-in and both entry guards, either-site flush failure rollback, both installed targets, launch isolation and original caller anchors.",
+      "sha256": "b512d507d8f6be0d11761a3a121f0f05006527c47c856d2136ba6ed04b0bc372",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 882
+        },
+        {
+          "pointer": "/original_call_sites/0x415d19",
+          "equals": "e822310100"
+        },
+        {
+          "pointer": "/original_call_sites/0x415d2d",
+          "equals": "e84e320100"
+        },
+        {
+          "pointer": "/original_call_sites/0x42227d",
+          "equals": "e8fe6c0000"
+        },
+        {
+          "pointer": "/original_call_sites/0x4222b2",
+          "equals": "e8c96c0000"
+        },
+        {
+          "pointer": "/launch_checks/campaign_ai",
+          "equals": 39
+        },
+        {
+          "pointer": "/launch_checks/rts_controls_config",
+          "equals": 10
+        }
+      ]
+    },
+    {
+      "record": "research/runtime/owner-snapshot-pe32-combined-v2-validation.json",
+      "sha256": "0e89a20117e6c16278150a8ce2709ea0cb55f284ced40f3fce0510edcf79121d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "id": "AIOS.isolated-snapshot-combined-v2",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "scope": "Original No-CD owner snapshot entry bodies and actor iterator with supplied occupancy endpoints across 96 full actor banks. Fresh execution on the combined terrain handoff launcher.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/refresh_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/swap_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/comparison/tile_clears",
+          "equals": 4200
+        },
+        {
+          "pointer": "/comparison/tile_installs",
+          "equals": 4200
+        },
+        {
+          "pointer": "/comparison/empty_swaps",
+          "equals": 58
+        },
+        {
+          "pointer": "/comparison/refreshed",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/swapped",
+          "equals": 120
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/comparison/cleared",
+          "equals": 2483
+        },
+        {
+          "pointer": "/comparison/placed",
+          "equals": 2483
+        },
+        {
+          "pointer": "/comparison/second_route",
+          "equals": 18768
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428e40",
+          "equals": "8b1558ef6d00535556"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428f80",
+          "equals": "a158ef6d0083ec3c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x52a670",
+          "equals": "8b4108568bb128020000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428fa2",
+          "equals": "e8c9161000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x428ffc",
+          "equals": "e8df030e00"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x429256",
+          "equals": "e8d5ff0d00"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x5093e0",
+          "equals": "8b4424088b54240c"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x509230",
+          "equals": "8b4424088b54240c"
+        }
+      ]
+    },
+    {
+      "record": "research/runtime/owner-snapshot-pe32-combined-v2-validation.json",
+      "sha256": "0e89a20117e6c16278150a8ce2709ea0cb55f284ced40f3fce0510edcf79121d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "id": "AIOS.wine-snapshot-combined-v2",
+      "kind": "native_integration",
+      "scope": "Through both packaged DLL entry hooks under Wine, compare complete actor and brain bytes, occupancy calls, iterator state, LastError and native/forwarded counters. Fresh execution on the combined terrain handoff launcher.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/refresh_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/swap_calls",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/wine_release/result/tile_clears",
+          "equals": 4200
+        },
+        {
+          "pointer": "/wine_release/result/tile_installs",
+          "equals": 4200
+        },
+        {
+          "pointer": "/wine_release/result/empty_swaps",
+          "equals": 58
+        },
+        {
+          "pointer": "/wine_release/result/refreshed",
+          "equals": 120
+        },
+        {
+          "pointer": "/wine_release/result/swapped",
+          "equals": 120
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 144
+        },
+        {
+          "pointer": "/wine_release/result/cleared",
+          "equals": 2483
+        },
+        {
+          "pointer": "/wine_release/result/placed",
+          "equals": 2483
+        },
+        {
+          "pointer": "/wine_release/result/second_route",
+          "equals": 18768
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "25d56f0308cdcefe65409d96656807b366ece3e8ac25491db3692fd4897ef25e"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "1bcaf5704188cc719d721194a8dd1c932dacca49281c4241ff65a7041e6b732f"
+        }
+      ]
+    },
+    {
+      "id": "AIOS.adapter-guards-combined-v2",
+      "record": "research/runtime/owner-snapshot-pe32-combined-v2-guards.json",
+      "kind": "static",
+      "sources_pointer": "/sources",
+      "scope": "Check opt-in and both entry guards, either-site flush failure rollback, both installed targets, launch isolation and original caller anchors. Fresh execution on the combined terrain handoff launcher.",
+      "sha256": "201cc32cbce55c3740dbf386e2e48f5ec45eb5f0508f43ca07c73b2ad1fb372d",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 882
+        },
+        {
+          "pointer": "/original_call_sites/0x415d19",
+          "equals": "e822310100"
+        },
+        {
+          "pointer": "/original_call_sites/0x415d2d",
+          "equals": "e84e320100"
+        },
+        {
+          "pointer": "/original_call_sites/0x42227d",
+          "equals": "e8fe6c0000"
+        },
+        {
+          "pointer": "/original_call_sites/0x4222b2",
+          "equals": "e8c96c0000"
+        },
+        {
+          "pointer": "/launch_checks/campaign_ai",
+          "equals": 39
+        },
+        {
+          "pointer": "/launch_checks/rts_controls_config",
+          "equals": 10
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -522039,6 +522553,24 @@
       ],
       "evidence": [
         "TERRAINHANDOFF.cache-forest-reload-20261128"
+      ]
+    },
+    {
+      "id": "ai.owner-snapshot-pe32-fixture",
+      "behaviors": [
+        "AI.live-owner-snapshot"
+      ],
+      "level": "headless",
+      "scope": "Compare original and packaged Wine refresh and swap across packed actor banks, retained sub-actions, route cursor transitions, guarded forwarding and two ordered occupancy passes. Retain the original active actor iterator and supply tile endpoints.",
+      "tests": [
+        "tests/hostile-owner-snapshot-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIOS.wine-snapshot",
+        "AIOS.wine-snapshot-combined-v2"
       ]
     }
   ],

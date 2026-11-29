@@ -35955,3 +35955,14 @@ scenario uses a private original session and a controlled edit. The
 ordinary Qt journey, naturally triggered edits, drift attribution, generated
 map families, native save reconstruction and live rendering or navigation
 takeover remain open. [Scoped validation](live-terrain-handoff-20261128-native-cache-validation.json).
+
+### PE32 owner snapshot refresh and swap
+
+`AI.live-owner-snapshot` ports the No-CD `0x428e40` refresh and `0x428f80`
+swap. Refresh copies the packed actor projection for all 125 slots. Swap
+exchanges it and uses the original active iterator and tile occupancy helpers
+before and after the exchange. The isolated i386 and packaged Wine fixtures
+compare complete packed state, ordered occupancy arguments, iterator state
+and LastError with the original entry bodies and supplied tile endpoints.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](owner-snapshot-pe32.md)
