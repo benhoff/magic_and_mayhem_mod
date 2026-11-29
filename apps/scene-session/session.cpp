@@ -263,6 +263,11 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       if (layer.channel > 15 || !channels.insert(layer.channel).second)
         throw std::invalid_argument("Scene layer channel identity");
       const auto &visual = load(layer.animation.resource);
+      if (layer.animation.fixedFrameOffset &&
+          (!layer.animation.fixedFrame || layer.attachment ||
+           !std::holds_alternative<assets::Sprite>(visual.image)))
+        throw std::invalid_argument(
+            "Scene fixed frame offset requires a direct SPR frame");
       const AnimationReceiverId id{entity.identity.token(), layer.channel};
       if (layer.animation.fixedFrame || !visual.animation) {
         if (layer.animation.continuation || layer.animation.pose)
@@ -643,7 +648,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         throw std::out_of_range("Scene entity frame");
       if (!layer.attachment && displayed)
         body = displayed;
-      reconstruction::AnimationOffset offset{};
+      auto offset = layer.animation.fixedFrameOffset.value_or(
+          reconstruction::AnimationOffset{});
       if (layer.attachment) {
         if (!body)
           continue;

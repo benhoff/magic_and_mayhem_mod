@@ -207269,6 +207269,54 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/scene-actor-observation-v2.md"
+      ],
+      "evidence": [
+        "SCENE.redcap-body-controls-20261129"
+      ],
+      "id": "NR.scene-redcap-body-frame",
+      "implementation": [
+        "apps/scene-session/actor_body_source.cpp",
+        "apps/scene-session/actor_body_source.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/main.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "tools/export-redcap-body-frame.py",
+        "apps/scene-session/resource_manifest.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Live owner publishing exact fine poses, allocation generations and unsorted body submission order remains open.",
+        "Original mixed-queue placement, visibility, picks, draw-history mutations and live takeover remain unverified. Other families and layers are outside this pilot."
+      ],
+      "scope": "Bounded display-only ordinary width-one Redcap (type 10) frame import to SceneSession. The producer supplies source session/World generation, tick, admitted bodies in submission order, slot allocation, pose and authoritative effective frame. The v2 observer export joins closed actor records and explicit same-generation source context, consuming body role only. Source-bound installed SPR lookup, ANI displacement, host camera projection and recovered signed queue permutation feed diagnostic software rendering. Scene animation, actor lifetime and gameplay selection remain source-owned.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/scene-session-test.cpp",
+        "tests/test-scene-actor-bodies.py",
+        "tests/scene-installed-test.cpp"
+      ],
+      "title": "Redcap display state to SceneSession body draws",
+      "validation_dependencies": [
+        "tools/scene_actor_observation.py",
+        "tests/resource-fixtures.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/sprite_queue.cpp"
+      ]
     }
   ],
   "builds": [
@@ -207280,14 +207328,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-122a44fb052df5d70a7caeaa316dcc0caca09f9e6e24e47bb2c879d9f3f3251a.json",
-    "sha256": "122a44fb052df5d70a7caeaa316dcc0caca09f9e6e24e47bb2c879d9f3f3251a"
+    "path": "research/runtime/coverage/evidence-dependencies-1799ca969327fa0711703d4b3928ae881b7cdf6746c0b214a5c9ce82485cb480.json",
+    "sha256": "1799ca969327fa0711703d4b3928ae881b7cdf6746c0b214a5c9ce82485cb480"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4109bdc04872a33c7e4b2096a43c68ccab122c3541f66959a7aeb5ea029f5ab2.json",
-    "sha256": "4109bdc04872a33c7e4b2096a43c68ccab122c3541f66959a7aeb5ea029f5ab2"
+    "path": "research/runtime/coverage/source-index-c81cdccbc5fde9dc87558dbfe4b6c79cc44b9a880d7e54baedec5eee3849d112.json",
+    "sha256": "c81cdccbc5fde9dc87558dbfe4b6c79cc44b9a880d7e54baedec5eee3849d112"
   },
   "dispatch_tables": [
     {
@@ -494606,6 +494654,33 @@
           "equals": 2737
         }
       ]
+    },
+    {
+      "id": "SCENE.redcap-body-controls-20261129",
+      "record": "research/runtime/scene-redcap-body-controls-20261129.json",
+      "kind": "native_integration",
+      "scope": "Bounded actor body snapshot intake and installed ordinary Redcap diagnostic software rendering. No original executable, live publication or original mixed-queue comparison.",
+      "sha256": "1cccbf814265eb1e99012d4125cc58dd7a0118636781015c3f77e9eb0d1b8422",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/scene/actor_body_overlap_and_equal_depth",
+          "equals": true
+        },
+        {
+          "pointer": "/installed/opposing_overlap_pixels",
+          "equals": 317
+        },
+        {
+          "pointer": "/exporter_checks",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -526225,6 +526300,22 @@
       "evidence": [
         "TNV20261129.edited-move-installed",
         "TNV20261129.edited-move-installed-combined"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.scene-redcap-body-frame"
+      ],
+      "evidence": [
+        "SCENE.redcap-body-controls-20261129"
+      ],
+      "id": "SCENE.redcap-body-overlap",
+      "level": "headless",
+      "scope": "Independently encoded closed v2 role and source-context controls, host frame/generation guards, two overlapping body depths and four identical depth keys, llvmpipe pixel ownership, frozen camera redraw and diagnostic executable with installed Forest terrain and Redcap SPR. No original executable run or live bypass.",
+      "tests": [
+        "tests/scene-session-test.cpp",
+        "tests/test-scene-actor-bodies.py",
+        "tests/scene-installed-test.cpp"
       ]
     }
   ],

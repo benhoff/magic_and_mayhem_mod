@@ -36434,3 +36434,24 @@ outside this scope.
 [Live redraw and fallback validation](control-limit-redraw-live-20261129.json)
 The combined tree repeated both live routes and the all-word comparison.
 [Combined Control Limit validation](control-limit-redraw-combined-20261129.json)
+
+
+
+### 2026-11-29 — Redcap body display handoff
+
+The diagnostic SceneSession entry point accepts ordinary width-one Redcap bodies
+from a versioned display frame. The v2 observer supplies the effective SPR frame
+and signed ANI offsets. An identified source supplies the allocation generation,
+fine pose, simulation tick and submission order for the same session and World.
+The host resolves the resource, projects the body and uses the existing scene
+sorter. Animation advancement, actor lifetime and gameplay selection stay with
+the source owner.
+
+Native controls verified the four-way permutation for equal keys, the visible
+winner at equal and unequal depth, reuse of a slot with a new generation, and
+camera redraw without changing the display frame. With installed Forest terrain
+and Redcap frames 0 and 1, separate and combined renders found 317 overlapping
+pixels with distinct competing colours. The combined output matched the visible
+front body at all 317. Original live publication of the companion context,
+mixed-queue parity, visibility and picking remain open.
+[Native checks](scene-redcap-body-controls-20261129.json).

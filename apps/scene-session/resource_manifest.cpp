@@ -210,13 +210,15 @@ SceneManifest decodeSceneManifest(const assets::Bytes &bytes,
   }
   if (root.contains("camera")) {
     auto o = object(root["camera"]);
-    keys(o, {"view", "column", "row", "cutLevel", "autoFocus"});
+    keys(o, {"view", "column", "row", "layer", "cutLevel", "autoFocus"});
     if (o.contains("view"))
       result.camera.view = integer(o["view"], 0, 3);
     if (o.contains("column"))
       result.camera.column = integer(o["column"], -133, 133);
     if (o.contains("row"))
       result.camera.row = integer(o["row"], -133, 133);
+    if (o.contains("layer"))
+      result.camera.f41 = integer(o["layer"], 0, 31);
     if (o.contains("cutLevel"))
       result.camera.cutLevel = integer(o["cutLevel"], 0, 32);
     if (o.contains("autoFocus"))
