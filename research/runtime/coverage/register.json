@@ -83,6 +83,70 @@
   ],
   "behaviors": [
     {
+      "id": "NP.live-navigation-terrain-cache",
+      "title": "Committed native terrain input for automatic ordinary Move",
+      "subsystem": "pathfinding",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "A portable native consumer imports terrain definition, neighbor links, static cell flags and support/classification from the latest acknowledged map revision for an eligible automatic ordinary Move. It verifies the equivalent fields in the already owned current request, preserves live occupancy and uses the original packet on mismatch, unavailability, pending edits or unsupported windows. Production observation coalesces original mutations after the selected No-CD World effects pass and defers an edit when all four slots are in use. A private Quick Battle uses ordinary player input for Redcap and Apocalypse. Exact native route parity covers retained ordinary movement requests including continuation and fallback. Wider movement consumers and live draw selection are separate scope.",
+      "original": [],
+      "implementation": [
+        "apps/live-movement-replay/CMakeLists.txt",
+        "apps/live-movement-replay/ordinary_worker.cpp",
+        "apps/live-movement-replay/route_terrain_cache.cpp",
+        "apps/live-movement-replay/route_terrain_cache.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_navigation_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/live-terrain-handoff.cpp",
+        "tools/live_terrain_handoff.py",
+        "tools/ordinary_route_launch.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-live-terrain-handoff.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "reconstruction/pathfinding/route_cell_support.cpp",
+        "reconstruction/pathfinding/route_cell_validity.cpp",
+        "reconstruction/pathfinding/route_clearance.cpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_occupancy.hpp",
+        "reconstruction/pathfinding/route_world.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/campaign_spell.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "TNV20261129.controls",
+        "TNV20261129.apocalypse-burst"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/coverage-ledger.md",
@@ -206603,14 +206667,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11.json",
-    "sha256": "3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11"
+    "path": "research/runtime/coverage/evidence-dependencies-003ffd4f06835c4fcfa6a1d3c70c69a74d4f24e1348107be0d2eaf9622880f4a.json",
+    "sha256": "003ffd4f06835c4fcfa6a1d3c70c69a74d4f24e1348107be0d2eaf9622880f4a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649.json",
-    "sha256": "be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649"
+    "path": "research/runtime/coverage/source-index-b0e3b6a86962636ae77e0b5a644411e42bfe5816e561af2443ca917dfdf59d02.json",
+    "sha256": "b0e3b6a86962636ae77e0b5a644411e42bfe5816e561af2443ca917dfdf59d02"
   },
   "dispatch_tables": [
     {
@@ -217318,6 +217382,80 @@
     }
   ],
   "evidence": [
+    {
+      "id": "TNV20261129.controls",
+      "kind": "native_integration",
+      "scope": "Retained original route requests and exact result bytes before and after consuming a cache revision, plus existing routing for stale, invalid, unavailable and pending terrain. Compare native ring projection and bounded shutdown.",
+      "record": "research/runtime/native-navigation-terrain-20261129.json",
+      "sha256": "d793b3c36533f7fc9bff19c3bf208e6fdc92b1dc6aca052d8b69d712d90607c1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/control_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/route_parity",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/sanitized_route",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/ring/records",
+          "equals": 67
+        },
+        {
+          "pointer": "/controls/ring/navigation_projection",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/x86_64_objects",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "id": "TNV20261129.apocalypse-burst",
+      "kind": "live_observation",
+      "scope": "Private normal Qt launcher Quick Battle through original player input. Record admitted spell cast and committed terrain changes, compare navigation projection against every original cell, and compare the previous overrun and current bounded channel outcome.",
+      "record": "research/runtime/native-navigation-terrain-20261129.json",
+      "sha256": "d793b3c36533f7fc9bff19c3bf208e6fdc92b1dc6aca052d8b69d712d90607c1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_battle/bounded_burst",
+          "equals": true
+        },
+        {
+          "pointer": "/original_battle/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_battle/after/projection/matched_cells",
+          "equals": 240000
+        },
+        {
+          "pointer": "/original_battle/before/ring/2",
+          "equals": 3
+        },
+        {
+          "pointer": "/original_battle/after/ring/2",
+          "equals": 1
+        }
+      ]
+    },
     {
       "assertions": [
         {
@@ -494398,6 +494536,37 @@
     }
   ],
   "scenarios": [
+    {
+      "id": "terrain.navigation-window-parity",
+      "behaviors": [
+        "NP.live-navigation-terrain-cache"
+      ],
+      "level": "headless",
+      "scope": "Retained original route requests and exact result bytes before and after consuming a cache revision, plus existing routing for stale, invalid, unavailable and pending terrain. Compare native ring projection and bounded shutdown.",
+      "tests": [
+        "tests/test-ordinary-route-automatic.py",
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-live-terrain-handoff.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "TNV20261129.controls"
+      ]
+    },
+    {
+      "id": "terrain.natural-apocalypse-burst",
+      "behaviors": [
+        "NP.live-navigation-terrain-cache"
+      ],
+      "level": "live_observation",
+      "scope": "Private normal Qt launcher Quick Battle through original player input. Record admitted spell cast and committed terrain changes, compare navigation projection against every original cell, and compare the previous overrun and current bounded channel outcome.",
+      "tests": [
+        "tests/test-terrain-handoff-ring.py"
+      ],
+      "evidence": [
+        "TNV20261129.apocalypse-burst"
+      ]
+    },
     {
       "behaviors": [
         "AI.live-owner-scheduler"

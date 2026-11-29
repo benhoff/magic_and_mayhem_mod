@@ -129,12 +129,17 @@ The native player observes the active map in a host terrain cache by default
 on both x86 and ARM64.
 Set `MNM_LIVE_TERRAIN_HANDOFF=0 ./run-native.sh` to disable observation. The
 game can continue if the cache becomes unavailable. A fixed four-slot channel
-carries map generations and edit revisions for the duration of a session.
+carries map generations and edit revisions for the duration of a session. The
+producer combines edits from the same World effects pass before publishing a
+revision. A full channel delays the pending edit until a later pass.
 The session's `terrain-handoff/native.log` lists the original map label,
 generation, edit revision and cell counts. The explicit diagnostic mode
 `MNM_LIVE_TERRAIN_HANDOFF=1` records a journal of up to 32 records and 128 MiB.
-The cache observes terrain for comparison while the game uses original terrain
-preparation. See
+When automatic ordinary Move routing is active, the native worker can use the
+cache for terrain definitions, structural flags, links and support classes.
+It checks the committed projection against the current request and uses the
+request's terrain if the cache is behind, unavailable or disagrees. Original
+occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
 The first launch initializes a dedicated prefix at
