@@ -35756,3 +35756,13 @@ The saved 25-layer coexistence test recorded both completed holds and their rele
 combined PE32 and host builds. The automatic-route worker and launcher
 controls passed. Original media matched the verified manifests.
 [Source-bound gameplay and fixture evidence](ordinary-launch-default-qualified-r4-redcap-combined-20261128.json).
+
+### PE32 kind 15 summon candidate enumeration
+
+The resident No-CD callback at `0x4422a0` can enumerate its prepared choices
+in PE32. The detour handles the budget, deadline, capacity and friendly roster
+adjustments and the visible-enemy penalty. It reuses the stock scoring endpoints
+and actor lifetime continuations. The paired original and packaged Wine
+comparisons cover successive callbacks with supplied endpoints. Campaign
+behavior and performance remain unverified.
+[Implementation and validation](summon-candidate-pe32.md)

@@ -26,6 +26,12 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'summon-candidate': (
+        'ai.summon-candidate-pe32-fixture',
+        ('cases', 'slices', 'candidates', 'expired', 'profile_errors', 'expected_forwarded'),
+        (('MNM_SUMMON_CANDIDATE', 'summon-candidate.bin', b'MNMSMC01',
+          ('emitted', 'exhausted', 'forwarded', 'penalties')),),
+    ),
     'candidate-scoring': (
         'ai.candidate-scoring-pe32-fixture', ('cases',),
         (('MNM_CANDIDATE_SCORING', 'candidate-scoring.bin', b'MNMCSS01',
@@ -134,6 +140,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'summon-candidate': (
+        'AI.live-summon-candidate',
+        'Paired original kind 15 summon callbacks with supplied actor lifetime, profile and score endpoints',
+    ),
     'candidate-scoring': (
         'AI.live-candidate-scoring',
         'Paired original score and owner weighting with real commander lookup and packed task inputs',
@@ -361,8 +371,10 @@ def main():
                         help='Compare both regional threat and friendly support producers')
     choice.add_argument('--candidate-scoring', action='store_true',
                         help='Compare shared candidate scoring and owner weighting')
+    choice.add_argument('--summon-candidate', action='store_true',
+                        help='Compare kind 15 summon candidate enumeration and scoring')
     args = parser.parse_args()
-    stage = next((name for name in ('candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -406,6 +418,12 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'summon-candidate':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex()
+                for address, size in ((0x4422a0, 12), (0x4422df, 6), (0x442606, 23), (0x44262d, 22))
+            }
+            report['original_scoring_constants'] = image.read(0x5c5b90, 36).hex()
         if stage == 'candidate-scoring':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()

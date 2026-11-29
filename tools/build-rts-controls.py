@@ -65,6 +65,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/regional_classification.h',
                 'runtime/rts-controls/candidate_scoring.h',
                 'runtime/rts-controls/candidate_scoring_hook.h',
+                'runtime/rts-controls/summon_candidate.h',
                 'runtime/rts-controls/friendly_source_commit.h',
                 'runtime/rts-controls/friendly_source_formation.h',
                 'runtime/rts-controls/friendly_source_proposals.h',
