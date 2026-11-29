@@ -207056,6 +207056,58 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.control-limit-default",
+      "title": "Automatic Control Limit publication for the resident native player",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Automatic immediate keyed Control Limit on the normal little-endian Linux resident player. Explicit off leaves compatibility drawing, explicit one requires worker admission. Automatic stage, worker readiness, channel and pre-patch guest admission failures retain compatibility drawing. All original Lock, source generation, Unlock and owned keyed-copy checks remain in force.",
+      "original": [],
+      "implementation": [
+        "tools/control_limit_launch.py",
+        "tools/run-native-game.py",
+        "runtime/scene/control_limit.c"
+      ],
+      "tests": [
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tools/test-control-limit-worker.py",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "apps/qt-shell/resident_restart_test.cpp"
+      ],
+      "validation_dependencies": [
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/build-scene-observer.py",
+        "tools/run-native-owned.py",
+        "tools/owned-menu-game-runner.py",
+        "protocols/include/mnm/control_limit_v1.h",
+        "compat/legacy/control_limit_worker.cpp",
+        "runtime/native-draw/control_limit.h",
+        "apps/qt-shell/native_frame_trace.hpp"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.control-limit-default.live-20261129"
+      ],
+      "remaining_gaps": [
+        "The scoped timing comparison uses one paired traced software OpenGL Quick Battle, with no platform-wide performance inference.",
+        "Compatibility composition stays active for comparison and fallback. Deferred and opaque copies remain outside the immediate keyed pilot."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207067,14 +207119,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-71d41376aa99abd3a4a60aeafb8237b274f759f6a266668b1682b00e5dc01888.json",
-    "sha256": "71d41376aa99abd3a4a60aeafb8237b274f759f6a266668b1682b00e5dc01888"
+    "path": "research/runtime/coverage/evidence-dependencies-bd647945ebf8d17ddd54ebecebc5759b28e03c0745dd548d6443bdd99d6dfa1c.json",
+    "sha256": "bd647945ebf8d17ddd54ebecebc5759b28e03c0745dd548d6443bdd99d6dfa1c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-043a67396c1816e54de98bfa1b0d1e3f6421e229d4719b74e433090328d0b79f.json",
-    "sha256": "043a67396c1816e54de98bfa1b0d1e3f6421e229d4719b74e433090328d0b79f"
+    "path": "research/runtime/coverage/source-index-fe2c60781e39f6e72a85dd0997399dc0232296f6ee9f48c5afc0b7bee29a6e48.json",
+    "sha256": "fe2c60781e39f6e72a85dd0997399dc0232296f6ee9f48c5afc0b7bee29a6e48"
   },
   "dispatch_tables": [
     {
@@ -493936,6 +493988,49 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NR.control-limit-default.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/control-limit-default-live-20261129.json",
+      "sha256": "0492d71034e76f962fbdb584ea429a7ad7e04049375c0706face1721897ab9d5",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD live software OpenGL Quick Battle map 2 with automatic and off launch, automatic startup rejection and paused-worker timeout, plus a fresh resident gameplay restart. Compare warm World frame intervals from the bounded native traces for the native-only automatic and off runs.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/automatic_publication",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/explicit_off",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/automatic_startup_refusal",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/automatic_timeout",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/completed_restart",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525409,6 +525504,24 @@
       "evidence": [
         "NR.control-limit-live-publication.native-player-20261129"
       ]
+    },
+    {
+      "id": "NR.control-limit-default.default-and-fallback",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.control-limit-default"
+      ],
+      "tests": [
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tools/test-control-limit-worker.py",
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "apps/qt-shell/resident_restart_test.cpp"
+      ],
+      "evidence": [
+        "NR.control-limit-default.live-20261129"
+      ],
+      "scope": "Pinned No-CD live software OpenGL Quick Battle map 2 with automatic and off launch, automatic startup rejection and paused-worker timeout, plus a fresh resident gameplay restart. Compare warm World frame intervals from the bounded native traces for the native-only automatic and off runs."
     }
   ],
   "schema": 1,

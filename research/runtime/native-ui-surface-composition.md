@@ -118,9 +118,13 @@ The headless API writes a caller-owned CPU image. The resident player uses
 its drawing facade and existing keyed copy transaction for destination
 publication.
 
-## Opt-in Control Limit publication
+## Control Limit host publication
 
-`MNM_CONTROL_LIMIT_HOST=1` enables the pilot in the resident native player.
+The normal native player selects the immediate keyed path automatically on
+little-endian Linux when native drawing, the resident renderer and uncaptured
+glyph takeover are staged. A worker that cannot be staged, started or admitted
+leaves the compatibility drawing available. `MNM_CONTROL_LIMIT_HOST=0` disables the
+worker and `MNM_CONTROL_LIMIT_HOST=1` requires explicit startup admission.
 The host worker composes the 48×22 RGB565 tile from the staged Control Limit
 bitmap, the key-colour fill, and the live glyph frames, positions, tint and
 coverage. The request carries copied bytes and the reply carries RGB565 words.
@@ -151,3 +155,12 @@ independent World delivery and native music disabled. It published one host
 tile, recorded successful Unlock and keyed-copy returns, and retired the
 renderer on normal Quit.
 [Native-only player run](control-limit-host-native-player-20261129.json)
+
+With the setting unset, the native-only player published the tile and completed
+the keyed copy. A staged worker without execute permission and a paused live
+worker each led to a successful compatibility draw. The resident hard restart
+published once in each of its distinct gameplay generations and quit normally.
+In the paired native-only map 2 software OpenGL runs, the observed warm native
+frame interval p95 was 40.8 ms with automatic publication and 63.8 ms with the
+worker disabled. The two runs sampled different mixes of World and UI output.
+[Default validation and timing](control-limit-default-live-20261129.json)

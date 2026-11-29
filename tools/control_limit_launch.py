@@ -1,5 +1,5 @@
-"""Stage and supervise the explicit resident Control Limit publication pilot."""
-from contextlib import contextmanager
+"""Stage and supervise resident Control Limit host publication."""
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import hashlib
 import os
@@ -15,45 +15,67 @@ WORKER = 'mnm-control-limit-worker'
 BITMAP = 'control-limit.bmp'
 SIZE = 64 + 8 * (96 + 1024 + 272) + 48 * 22 * 2
 MAGIC = 0x314c434d
+SELECTION = 'MNM_CONTROL_LIMIT_HOST'
+CHANNEL_ENV = 'MNM_CONTROL_LIMIT_CHANNEL'
+AUTOMATIC_ENV = 'MNM_CONTROL_LIMIT_AUTOMATIC'
+READY_ENV = 'MNM_CONTROL_LIMIT_WORKER_READY'
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def selected(environment):
-    value = environment.get('MNM_CONTROL_LIMIT_HOST', '0')
-    if value not in ('0', '1'):
-        raise ValueError('MNM_CONTROL_LIMIT_HOST must be 0 or 1')
-    return value == '1'
+def supported_host():
+    return sys.platform == 'linux' and sys.byteorder == 'little'
+
+
+def selection(environment):
+    value = environment.get(SELECTION, '0')
+    if value not in ('0', '1', 'auto'):
+        raise ValueError(f'{SELECTION} must be 0, 1 or auto')
+    return value
 
 
 def resident(metadata):
     return (metadata.get('resident_world') is True and metadata.get('native_draw') is True
-            and metadata.get('native_render') is True and metadata.get('glyph_backend_mode') == 'takeover' and metadata.get('glyph_capture') is False)
+            and metadata.get('native_render') is True and metadata.get('glyph_backend_mode') == 'takeover'
+            and metadata.get('glyph_capture') is False)
+
+
+def fallback(mode, phase, error):
+    if mode != 'auto':
+        raise error
+    print(f'Control Limit host {phase}: {error}. Using compatibility drawing.', file=sys.stderr, flush=True)
 
 
 def stage(root, metadata, environment):
-    if not selected(environment):
+    mode = selection(environment)
+    if mode == '0':
         return {}
-    if not resident(metadata) or sys.platform != 'linux' or sys.byteorder != 'little':
-        raise ValueError('Control Limit host publication requires the resident native player on little-endian Linux')
-    build = ROOT/'working/build/control-limit-host'
-    subprocess.run(['cmake', '-S', ROOT/'compat/legacy/ui-surface', '-B', build,
-                    '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF'], check=True)
-    subprocess.run(['cmake', '--build', build, '--target', WORKER, '-j4'], check=True)
-    shutil.copy2(build/WORKER, root/WORKER)
-    artwork = root/'game/Bitmaps/Control Limit.bmp'
-    shutil.copyfile(artwork, root/BITMAP)
-    return {'control_limit_host': {name: digest(root/name) for name in (WORKER, BITMAP)}}
+    if not resident(metadata) or not supported_host():
+        if mode == '1':
+            raise ValueError('Control Limit host publication requires the resident native player on little-endian Linux')
+        return {}
+    try:
+        build = ROOT/'working/build/control-limit-host'
+        subprocess.run(['cmake', '-S', ROOT/'compat/legacy/ui-surface', '-B', build,
+                        '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF'], check=True)
+        subprocess.run(['cmake', '--build', build, '--target', WORKER, '-j4'], check=True)
+        shutil.copy2(build/WORKER, root/WORKER)
+        shutil.copyfile(root/'game/Bitmaps/Control Limit.bmp', root/BITMAP)
+        return {'control_limit_host': {name: digest(root/name) for name in (WORKER, BITMAP)}}
+    except (OSError, subprocess.SubprocessError) as error:
+        fallback(mode, 'staging failed', error)
+        return {}
 
 
-def validate(root, metadata, environment):
-    enabled = selected(environment)
+def validate(root, metadata, mode):
     policy = metadata.get('control_limit_host')
-    if not enabled and policy is None:
+    if policy is None and mode in ('0', 'auto'):
         return False
-    if not enabled or not resident(metadata) or not isinstance(policy, dict):
+    if (mode == '0' or not resident(metadata) or not supported_host()
+            or not isinstance(policy, dict)):
         raise ValueError('Control Limit selection differs from staging')
     for name in (WORKER, BITMAP):
         path = root/name
@@ -63,46 +85,75 @@ def validate(root, metadata, environment):
 
 
 def authorize(root, metadata, environment):
-    environment.pop('MNM_CONTROL_LIMIT_CHANNEL', None)
-    if not validate(root, metadata, environment):
+    environment.pop(CHANNEL_ENV, None)
+    environment.pop(AUTOMATIC_ENV, None)
+    ready = environment.pop(READY_ENV, None)
+    mode = selection(environment)
+    # An automatic startup failure leaves the staged manifest intact. Only the
+    # supervisor that actually started a ready worker may grant its channel.
+    if mode == 'auto' and ready != '1':
         return
-    path = root/CHANNEL
-    if path.is_symlink() or not path.is_file() or path.stat().st_size != SIZE:
-        raise ValueError('Missing supervised Control Limit channel')
-    with path.open('rb') as stream:
-        if stream.read(64) != struct.pack('<4I48x', MAGIC, 1, SIZE, 1):
-            raise ValueError('Control Limit worker is unready or channel is stale')
-    environment['MNM_CONTROL_LIMIT_CHANNEL'] = 'Z:'+str(path).replace('/', chr(92))
+    try:
+        if not validate(root, metadata, mode):
+            return
+        if ready != '1':
+            raise ValueError('Control Limit worker was not supervised')
+        path = root/CHANNEL
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != SIZE:
+            raise ValueError('Missing supervised Control Limit channel')
+        with path.open('rb') as stream:
+            if stream.read(64) != struct.pack('<4I48x', MAGIC, 1, SIZE, 1):
+                raise ValueError('Control Limit worker is unready or channel is stale')
+    except (OSError, ValueError) as error:
+        fallback(mode, 'authorization failed', error)
+        return
+    environment[CHANNEL_ENV] = 'Z:'+str(path).replace('/', chr(92))
+    if mode == 'auto':
+        environment[AUTOMATIC_ENV] = '1'
 
 
-@contextmanager
-def supervise(root, metadata, environment):
-    if not validate(root, metadata, environment):
-        yield
-        return
+def stop_worker(worker):
+    worker.terminate()
+    try:
+        worker.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        worker.kill()
+        worker.wait(timeout=3)
+
+
+def start_worker(stack, root):
     path = root/CHANNEL
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(struct.pack('<4I48x', MAGIC, 1, SIZE, 0))
         stream.truncate(SIZE)
-    with (root/'control-limit-worker.log').open('xb') as log:
-        worker = subprocess.Popen([root/WORKER, path, root/BITMAP], stdin=subprocess.DEVNULL,
-                                  stdout=log, stderr=subprocess.STDOUT)
+    log = stack.enter_context((root/'control-limit-worker.log').open('xb'))
+    worker = subprocess.Popen([root/WORKER, path, root/BITMAP], stdin=subprocess.DEVNULL,
+                              stdout=log, stderr=subprocess.STDOUT)
+    stack.callback(stop_worker, worker)
+    deadline = time.monotonic() + 3
+    with path.open('rb', buffering=0) as source:
+        while worker.poll() is None:
+            source.seek(12)
+            if source.read(4) == b'\1\0\0\0':
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(.005)
+    raise RuntimeError('Control Limit worker failed to start')
+
+
+@contextmanager
+def supervise(root, metadata, environment):
+    environment.pop(READY_ENV, None)
+    mode = selection(environment)
+    with ExitStack() as stack:
         try:
-            deadline = time.monotonic() + 3
-            with path.open('rb', buffering=0) as stream:
-                while True:
-                    stream.seek(12)
-                    if stream.read(4) == b'\1\0\0\0':
-                        break
-                    if worker.poll() is not None or time.monotonic() >= deadline:
-                        raise RuntimeError('Control Limit worker failed to start')
-                    time.sleep(.005)
-            yield
-        finally:
-            worker.terminate()
-            try:
-                worker.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                worker.kill()
-                worker.wait(timeout=3)
+            if validate(root, metadata, mode):
+                start_worker(stack, root)
+                environment[READY_ENV] = '1'
+                stack.callback(environment.pop, READY_ENV, None)
+        except (OSError, RuntimeError, ValueError) as error:
+            stack.close()
+            fallback(mode, 'startup failed', error)
+        yield

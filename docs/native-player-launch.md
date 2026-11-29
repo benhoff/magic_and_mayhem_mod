@@ -291,10 +291,11 @@ single gentle entry pulse settles to a steady badge. Select the creature or hove
 its badge for the observed-state explanation. Labels do not infer fear causes.
 [Retreat feedback scope](../research/runtime/creature-status-feedback.md).
 
-### Control Limit publication pilot
+### Control Limit host publication
 
-Run the resident player with `MNM_CONTROL_LIMIT_HOST=1 ./tools/run-native-game.py`
-to enable host composition for the immediate keyed Control Limit tile. The
-game can use its existing tile if the worker reply is late, refused or
-different. See the pilot scope and current results.
+The normal native player selects host publication for the immediate keyed
+Control Limit tile on supported resident Linux configurations. Automatic
+selection uses compatibility drawing if worker staging or startup fails, or if
+a reply is late, refused or different. Set `MNM_CONTROL_LIMIT_HOST=0` to disable
+the worker, or set `MNM_CONTROL_LIMIT_HOST=1` to require its startup for diagnostics.
 [Control Limit composition](../research/runtime/native-ui-surface-composition.md)
