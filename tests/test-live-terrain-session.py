@@ -387,7 +387,11 @@ def main():
                     ('native_terrain_definitions','native_terrain_draws','inline_raster_source_bytes')}
             if not totals['native_terrain_definitions'] or not totals['native_terrain_draws']:
                 raise ValueError(f'No native terrain sources consumed {totals}')
-            print(json.dumps(totals),flush=True)
+            with (out/'terrain-handoff'/handoff.SOURCE_NAME).open('rb') as source:
+                prepared, = struct.unpack_from('<I',source.read(44),40)
+            if not prepared:
+                raise ValueError('No terrain draws used host-prepared sprite runs')
+            print(json.dumps(dict(**totals,host_prepared_draws=prepared)),flush=True)
     finally:
         run(verify,'verify')
 

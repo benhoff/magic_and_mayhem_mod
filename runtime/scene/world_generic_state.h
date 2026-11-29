@@ -1,5 +1,7 @@
 #pragma once
 #include "../canvas-writers/raster_workspace.h"
+#include "../../reconstruction/rendering/world_generic_runs.h"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 
 /* Selected original generic/black/displacement state. The owned command's
  * palette marker is canonical, so indexing and the guest frame identity are
@@ -22,14 +24,7 @@ static inline uint32_t mnm_world_compare_flags(uint32_t left,uint32_t right){
         (((left^right)&(left^result)&0x80000000u)?0x800u:0u);
 }
 
-typedef struct {
-    uint32_t first, last, run_start, run_end;
-} MnmWorldTerrainRuns;
-
 enum { MNM_TERRAIN_PREFIX_BYTES=1024, MNM_TERRAIN_PREFIX_ROWS=64 };
-typedef struct {
-    uint16_t row, start, end;
-} MnmWorldTerrainRun;
 typedef struct {
     uint32_t prefix_size;
     uint8_t prefix[MNM_TERRAIN_PREFIX_BYTES];
@@ -70,58 +65,13 @@ typedef struct {
     void* sample;
 } MnmWorldGenericProbe;
 
-static inline int mnm_world_generic_frame(const MnmWorldGenericInput* in,uint32_t width,uint32_t height,
-                                          MnmWorldTerrainRuns* visible,MnmWorldTerrainRun* summary){
-    const uint32_t table=40+height*8;
-    if(table>in->bytes)return 0;
-    uint32_t end=in->bytes;
-    for(unsigned i=0;i<2;++i){
-        const uint32_t extra=mnm_raster_word(in->frame+32+i*4);
-        if(extra&&(extra<table||extra>in->bytes))return 0;
-        if(extra&&extra<end)end=extra;
-    }
-    const uint32_t colour_start=mnm_raster_word(in->frame+44);
-    if(colour_start<table||colour_start>end)return 0;
-    uint32_t previous_control=0,previous_pixel=0;
-    MnmWorldTerrainRun terminal={0,0,0};
-    for(uint32_t row=0;row<height;++row){
-        uint32_t control=mnm_raster_word(in->frame+40+row*8),pixel=mnm_raster_word(in->frame+44+row*8);
-        const uint32_t row_start=control;
-        if(control<table||control>=colour_start||pixel<colour_start||pixel>end||
-           (in->family!=4&&row&&(control!=previous_control||pixel!=previous_pixel)))return 0;
-        uint32_t x=0,opaque=0;
-        while(x<width){
-            if(control>=colour_start)return 0;
-            const uint32_t count=in->frame[control++];
-            if(count>width-x||(opaque&&!count))return 0;
-            if(opaque){const uint32_t step=in->indexed?1u:2u;if(count>(end-pixel)/step)return 0;pixel+=count*step;}
-            x+=count;opaque=!opaque;
-        }
-        if((summary||(visible&&row>=visible->first&&row<visible->last))&&control-row_start>1){
-            /* A row either ends in an opaque run or in one trailing skip.
-             * A single skip leaves the previous opaque run in scratch. */
-            const uint32_t end_x=width-(opaque?in->frame[control-1]:0);
-            terminal.row=(uint16_t)row;
-            terminal.start=(uint16_t)(end_x-in->frame[control-1-opaque]);
-            terminal.end=(uint16_t)end_x;
-        }
-        if(summary)summary[row]=terminal;
-        previous_control=control;previous_pixel=pixel;
-    }
-    if(visible&&!summary){
-        visible->run_start=terminal.start;
-        visible->run_end=terminal.end;
-    }
-    return 1;
-}
-
 static inline int mnm_world_terrain_frame(const MnmWorldGenericInput* in,uint32_t width,uint32_t height,
                                           MnmWorldTerrainRuns* visible,const MnmWorldTerrainReuse* reuse){
     if(!reuse||height>MNM_TERRAIN_PREFIX_ROWS||in->bytes<48)
-        return mnm_world_generic_frame(in,width,height,visible,0);
+        return mnm_world_generic_frame(in->frame,in->bytes,width,height,in->family,in->indexed,visible,0);
     const uint32_t prefix=mnm_raster_word(in->frame+44);
     if(prefix<40+height*8||prefix>in->bytes||prefix>MNM_TERRAIN_PREFIX_BYTES)
-        return mnm_world_generic_frame(in,width,height,visible,0);
+        return mnm_world_generic_frame(in->frame,in->bytes,width,height,in->family,in->indexed,visible,0);
 
     /* The validator reads the header, row table and run controls before the
      * first colour byte. The extent is in that header. Compare the current
@@ -129,7 +79,7 @@ static inline int mnm_world_terrain_frame(const MnmWorldGenericInput* in,uint32_
     MnmWorldTerrainValidation* entry=reuse->entry;
     if(entry->prefix_size!=prefix||!reuse->equal(entry->prefix,in->frame,prefix)){
         entry->prefix_size=0;
-        if(!mnm_world_generic_frame(in,width,height,0,entry->rows))return 0;
+        if(!mnm_world_generic_frame(in->frame,in->bytes,width,height,in->family,in->indexed,0,entry->rows))return 0;
         reuse->copy(entry->prefix,in->frame,prefix);
         entry->prefix_size=prefix;
     }
@@ -143,10 +93,10 @@ static inline int mnm_world_terrain_frame(const MnmWorldGenericInput* in,uint32_
     return 1;
 }
 
-static inline int mnm_world_generic_prepare_cached(const MnmWorldGenericInput* in,const uint32_t before[16],
+static inline int mnm_world_generic_prepare_with_runs(const MnmWorldGenericInput* in,const uint32_t before[16],
                                                const uint8_t fx[512],MnmWorldGenericState* output,
                                                int fuse_terrain,const MnmWorldGenericProbe* probe,
-                                               const MnmWorldTerrainReuse* reuse){
+                                               const MnmWorldTerrainReuse* reuse,const uint8_t* prepared_runs){
     if(!in||!before||!fx||!output||!in->frame||in->bytes<40||in->bytes>1048576||
        mnm_raster_word(in->frame)!=in->bytes||in->family>6||in->family==5||in->indexed>1||
        !in->right||in->right>2048||!in->bottom||in->bottom>2048||
@@ -180,7 +130,18 @@ static inline int mnm_world_generic_prepare_cached(const MnmWorldGenericInput* i
                 const int visible=last>(int32_t)first;
                 MnmWorldTerrainRuns runs={first,(uint32_t)last,0,0};
                 if(probe)probe->mark(probe->sample,MNM_GENERIC_VALIDATION);
-                if(!mnm_world_terrain_frame(in,width,height,fused&&clipped&&visible?&runs:0,fused?reuse:0))return 1;
+                if(fused&&prepared_runs){
+                    if(clipped&&visible){
+                        const uint8_t* terminal=prepared_runs+(runs.last-1)*MNM_TS_RUN_BYTES;
+                        const uint32_t row=mnm_world_run_word(terminal);
+                        const uint32_t packed=mnm_world_run_word(terminal+4);
+                        if(row>=runs.last||(packed&0xffffu)>(packed>>16)||(packed>>16)>width)return 1;
+                        if(row>=runs.first){
+                            runs.run_start=packed&0xffffu;
+                            runs.run_end=packed>>16;
+                        }
+                    }
+                }else if(!mnm_world_terrain_frame(in,width,height,fused&&clipped&&visible?&runs:0,fused?reuse:0))return 1;
                 if(probe)probe->mark(probe->sample,MNM_GENERIC_VALIDATION_END);
 
                 const uint32_t control=fx[0]|(uint32_t)fx[1]<<8,top_slot=(fx[3]>>3)&7;
@@ -228,6 +189,13 @@ static inline int mnm_world_generic_prepare_cached(const MnmWorldGenericInput* i
     output->eax=state.eax;output->flags=state.flags;output->clear_c1=state.clear_c1;
     output->x=state.x;output->y=state.y;
     return 0;
+}
+
+static inline int mnm_world_generic_prepare_cached(const MnmWorldGenericInput* in,const uint32_t before[16],
+                                               const uint8_t fx[512],MnmWorldGenericState* output,
+                                               int fuse_terrain,const MnmWorldGenericProbe* probe,
+                                               const MnmWorldTerrainReuse* reuse){
+    return mnm_world_generic_prepare_with_runs(in,before,fx,output,fuse_terrain,probe,reuse,0);
 }
 
 static inline int mnm_world_generic_prepare_mode(const MnmWorldGenericInput* in,const uint32_t before[16],

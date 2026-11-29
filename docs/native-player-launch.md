@@ -174,7 +174,8 @@ is opt-in. [Terrain bypass and ownership](../apps/scene-session/README.md#world-
 
 Add `MNM_NATIVE_TERRAIN_SOURCES=1` to let the native World renderer import
 verified terrain raster sources from a session catalog and reuse them across
-Worlds. A source awaiting preparation still uses the existing packaging path.
+Worlds. The catalog includes host validation of the compressed sprite runs.
+A source awaiting preparation still uses the existing packaging path.
 [Native terrain source scope](../apps/scene-session/README.md#native-terrain-raster-sources).
 
 The first launch initializes a dedicated prefix at

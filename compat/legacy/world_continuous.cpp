@@ -4,7 +4,7 @@
 #include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
 #include <QFileInfo>
-#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 #include <cerrno>
 #include <unistd.h>
 #include <cstring>

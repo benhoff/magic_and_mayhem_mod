@@ -1,6 +1,6 @@
 /* Included by the pinned legacy World adapter. Queue pointers remain local. */
 #include "../../protocols/include/mnm/world_terrain_plan_v1.h"
-#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 _Static_assert(MNM_TS_ROWS+MNM_WT_MAX_QUEUE*4==MNM_TS_DATA,"Terrain source plan row extent");
 
 API u32 WIN GetTickCount(void);
@@ -163,6 +163,8 @@ static u32 world_native_row(u32 thread,u32 queue,u32 row,u32 sprite) {
 __declspec(dllexport) int MnmTerrainNativeRow(u32 thread,u32 queue,u32 row,u32 sprite,u32 reused) {
     if (!world_native_row(thread,queue,row,sprite)) return 0;
     if (reused) plan_add(MNM_WP_REFERENCED);
+    if (reused==MNM_TS_ACCEPT_PREPARED && world_sources)
+        __atomic_add_fetch((u32*)(world_sources+MNM_TS_PREPARED_DRAWS),1,__ATOMIC_RELAXED);
     return 1;
 }
 
@@ -179,6 +181,9 @@ __declspec(dllexport) const u8* MnmTerrainNativeSource(u32 thread,u32 queue,u32 
     const u32 size=word(entry);
     if (size<40 || size>MNM_TS_FRAME_MAX || size+MNM_TS_PALETTE>used-at-MNM_TS_ENTRY ||
         word(entry+12)!=style) return 0;
+    const u32 rows=word(entry+MNM_TS_PREPARED_ROWS);
+    if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
+        rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
     return entry;
 }

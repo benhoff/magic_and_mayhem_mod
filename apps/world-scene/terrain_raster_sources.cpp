@@ -1,6 +1,5 @@
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_continuous_checksum.h"
-#include "mnm/world_terrain_sources_v1.h"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -54,10 +53,23 @@ void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body) {
     auto& handle=handles_[{frame,style}];
     if (handle) return;
     handle=~0u;
+    const auto* source=encoded_.data()+art.sourceOffset;
+    const auto [prepared,firstUse]=preparedFrames_.try_emplace(frame);
+    auto& runs=prepared->second;
+    if (firstUse) {
+        const auto width=word(source+4), height=word(source+8);
+        if (word(source)==art.encodedSize && height && height<=MNM_TS_MAX_ROWS) {
+            runs.resize(height);
+            if (!mnm_world_generic_frame(source,art.encodedSize,width,height,3,1,nullptr,runs.data()))
+                runs.clear();
+        }
+    }
     const auto used=__atomic_load_n(atomic(shared_+MNM_TS_USED),__ATOMIC_RELAXED);
-    const auto end=used+MNM_TS_ENTRY+((art.encodedSize+MNM_TS_PALETTE+3u)&~3u);
+    const auto payloadSize=art.encodedSize+MNM_TS_PALETTE;
+    const auto entrySize=MNM_TS_ENTRY+((payloadSize+3u)&~3u)+runs.size()*MNM_TS_RUN_BYTES;
     const auto definitions=word(shared_+MNM_TS_DEFINITIONS);
-    if (used<MNM_TS_DATA || end>MNM_TS_BYTES || definitions>=MNM_TS_MAX_DEFINITIONS) return;
+    if (used<MNM_TS_DATA || used>MNM_TS_BYTES || entrySize>MNM_TS_BYTES-used ||
+        definitions>=MNM_TS_MAX_DEFINITIONS) return;
     const auto count=word(settings_.data());
     const auto* config=settings_.data()+8+(ordinal-2)*24;
     if (count<2 || count>256 || (count&1)) return;
@@ -85,19 +97,26 @@ void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body) {
     }
     auto* entry=shared_+used;
     auto* payload=entry+MNM_TS_ENTRY;
-    std::copy_n(encoded_.data()+art.sourceOffset,art.encodedSize,payload);
+    std::copy_n(source,art.encodedSize,payload);
     put(payload+28,0);
     for (unsigned i=0;i<table->size();++i) {
         const auto colour=(*table)[i];
         payload[art.encodedSize+2*i]=static_cast<std::uint8_t>(colour);
         payload[art.encodedSize+2*i+1]=static_cast<std::uint8_t>(colour>>8);
     }
+    auto* preparedRun=payload+payloadSize;
+    for (const auto& run:runs) {
+        put(preparedRun,run.row);
+        put(preparedRun+4,run.start | std::uint32_t(run.end)<<16);
+        preparedRun+=MNM_TS_RUN_BYTES;
+    }
     put(entry,art.encodedSize);
-    put(entry+4,mnm_cont_crc32c(payload,art.encodedSize+MNM_TS_PALETTE));
+    put(entry+4,mnm_cont_crc32c(payload,payloadSize));
     put(entry+8,frame);
     put(entry+12,style);
+    put(entry+MNM_TS_PREPARED_ROWS,static_cast<std::uint32_t>(runs.size()));
     put(shared_+MNM_TS_DEFINITIONS,definitions+1);
-    __atomic_store_n(atomic(shared_+MNM_TS_USED),end,__ATOMIC_RELEASE);
+    __atomic_store_n(atomic(shared_+MNM_TS_USED),static_cast<std::uint32_t>(used+entrySize),__ATOMIC_RELEASE);
     handle=used;
 }
 }

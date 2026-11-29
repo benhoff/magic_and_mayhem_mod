@@ -1381,6 +1381,7 @@
       "id": "HOST.world-terrain-validation-reuse",
       "implementation": [
         "runtime/scene/world_generic_state.h",
+        "reconstruction/rendering/world_generic_runs.h",
         "runtime/scene/canvas_producers.c",
         "runtime/scene/world_continuous.c",
         "runtime/scene/world_queue_probe.h"
@@ -1392,7 +1393,7 @@
         "The reuse cache covers caller-state validation. Publishing and native ingestion remain separate costs.",
         "The new 18-creature split and balanced comparison cover the measured terrain spans, cache misses and queue walk on one ARM64/FEX route. Full campaign timing and normal Quit remain open."
       ],
-      "scope": "The admitted continuous indexed No-CD terrain callback at 0x59603e reuses a full family 3 validation only after equal current frame header, row table and run-control bytes. A private cache of 256 two-entry address buckets holds up to 1024 prefix bytes and the last opaque run through each of up to 64 rows per entry. Addresses select the entry and never substitute for exact prefix comparison. Compute placement, clip, flags and the caller workspace for each draw, retaining live pixel and palette bytes, the exact wire, and full validation on a miss or unsupported extent. The paired control measures relative saved-route work.",
+      "scope": "The admitted continuous indexed No-CD terrain callback at 0x59603e reuses a full family 3 validation only after equal current frame header, row table and run-control bytes. A private cache of 256 two-entry address buckets holds up to 1024 prefix bytes and the last opaque run through each of up to 64 rows per entry. Addresses select the entry and never substitute for exact prefix comparison. Compute placement, clip, flags and the caller workspace for each draw, retaining live pixel and palette bytes, the exact wire, and full validation on a miss or unsupported extent. Catalog-backed ordinary terrain can use the exact host-computed terminal-run table after matching the live frame and palette. The paired control measures relative saved-route work.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -207063,7 +207064,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in pinned No-CD kind 33 direct indexed continuation 0x5003c9 with ordinary source modes 8/9. A native worker builds immutable session-local source entries from the resolved installed SPR bytes and the original mode-zero or mode-one palette settings captured at the plan boundary. Work between planner replies associates verified sources with the native body assignment. Original PE32 compares exact live frame and palette bytes at admission, then publishes a catalog reference and commits existing caller state. The nonce-paired native consumer imports checksum-checked shared bytes once per source identity and uses the same World acknowledgement. Unprepared, mismatched and unnegotiated sources fall back to the ordinary packaging route. Original mixed sort, visibility, picking, flags and history retain their owners.",
+      "scope": "Opt-in pinned No-CD kind 33 direct indexed continuation 0x5003c9 with ordinary source modes 8/9. A native worker builds immutable session-local source entries from the resolved installed SPR bytes and the original mode-zero or mode-one palette settings captured at the plan boundary. Work between planner replies associates verified sources with the native body assignment. The host validates compressed runs once for each cached SPR frame and publishes the latest opaque run through each scanline. Original PE32 compares exact live frame and palette bytes at admission, skips frame-run validation when a host table is available, and commits placement-dependent clipping, caller workspace and return state. The nonce-paired native consumer imports checksum-checked shared bytes once per source identity and uses the same World acknowledgement. Unprepared, mismatched and unnegotiated sources fall back to the ordinary packaging route. Original mixed sort, visibility, picking, flags and history retain their owners.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -207076,7 +207077,9 @@
         "apps/world-scene/CMakeLists.txt",
         "tools/verify-live-terrain-world.cpp",
         "tools/live_terrain_handoff.py",
-        "protocols/include/mnm/world_terrain_sources_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "reconstruction/rendering/world_generic_runs.h",
+        "runtime/scene/world_generic_state.h",
         "runtime/terrain-handoff/observer.c",
         "runtime/terrain-handoff/world_plan.h",
         "runtime/scene/world_terrain_reference.h",
@@ -207091,6 +207094,7 @@
       ],
       "tests": [
         "tests/world-continuous-channel-test.cpp",
+        "tests/world-terrain-caller-state-test.cpp",
         "tests/test-live-terrain-session.py"
       ],
       "validation_dependencies": [
@@ -207114,6 +207118,7 @@
         "compat/legacy/world_rolling_handoff.cpp",
         "compat/legacy/world-rolling/CMakeLists.txt",
         "tools/build-scene-observer.py",
+        "tools/test-canvas-producers.py",
         "tools/original-manifest.sh",
         "tools/run-game.sh",
         "tools/working-retention.py",
@@ -207123,7 +207128,8 @@
         "WORLD-TERRAIN.raster-source-controls-20261129",
         "WORLD-TERRAIN.raster-source-forest-pair-20261129",
         "WORLD-TERRAIN.raster-source-current-forest-20261129",
-        "WORLD-TERRAIN.raster-source-promotion-forest-20261129"
+        "WORLD-TERRAIN.raster-source-promotion-forest-20261129",
+        "WORLD-TERRAIN.host-run-preparation-forest-20261129"
       ],
       "remaining_gaps": [
         "Recovered call addresses and source effects remain linked in RS.world-cell-queue-publication, RS.world-raster-batch-return, NP.live-terrain-body-bypass and the original terrain palette-count and shade-mode research.",
@@ -207201,14 +207207,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7d2ee86d8caf5753f8c8e6b2147c44912800a51dc6617ac0bf7c6a86a6e0a644.json",
-    "sha256": "7d2ee86d8caf5753f8c8e6b2147c44912800a51dc6617ac0bf7c6a86a6e0a644"
+    "path": "research/runtime/coverage/evidence-dependencies-b0b3a23a9fc763cbd0a803d92d045e66d05de53e4e7e3ffc4c8741042fd0cfd9.json",
+    "sha256": "b0b3a23a9fc763cbd0a803d92d045e66d05de53e4e7e3ffc4c8741042fd0cfd9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8af92d01f9e307bd8c7b303d1ebdc8103981bb1e19202880fa2a495d745f879d.json",
-    "sha256": "8af92d01f9e307bd8c7b303d1ebdc8103981bb1e19202880fa2a495d745f879d"
+    "path": "research/runtime/coverage/source-index-bca25cd5fe6faeef90c5205d9977539ece61c121f31f567ff1eda2d54423a39c.json",
+    "sha256": "bca25cd5fe6faeef90c5205d9977539ece61c121f31f567ff1eda2d54423a39c"
   },
   "dispatch_tables": [
     {
@@ -494292,6 +494298,41 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.host-run-preparation-forest-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh private No-CD Celtic Forest view 0 run on the combined source. The original terrain reset brackets four verified mixed queues. Eight native World returns match the CPU raster reference, and each catalog-backed draw uses host-prepared indexed SPR runs. Native unit and byte-ownership controls cover clipping, malformed input, and existing packaging fallback.",
+      "record": "research/runtime/terrain-host-run-preparation-forest-20261129.json",
+      "sha256": "95df623ec5c1bbe160ba17fb43751cb8acbb7435ee211b1a6ee5865654ebecb4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/checked_worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/verified_mixed_queues",
+          "equals": 4
+        },
+        {
+          "pointer": "/native_terrain_draws",
+          "equals": 6975
+        },
+        {
+          "pointer": "/host_prepared_draws",
+          "equals": 6975
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525860,6 +525901,23 @@
       ],
       "evidence": [
         "NR.control-limit-default.combined-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-host-prepared-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-terrain-raster-sources"
+      ],
+      "scope": "Fresh private No-CD Celtic Forest view 0 run on the combined source. The original terrain reset brackets four verified mixed queues. Eight native World returns match the CPU raster reference, and each catalog-backed draw uses host-prepared indexed SPR runs. Native unit and byte-ownership controls cover clipping, malformed input, and existing packaging fallback.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c",
+        "tests/world-terrain-caller-state-test.cpp",
+        "tests/world-continuous-channel-test.cpp"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.host-run-preparation-forest-20261129"
       ]
     }
   ],

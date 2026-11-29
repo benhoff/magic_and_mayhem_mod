@@ -148,7 +148,7 @@ def stage(root, original, patched, environment):
         if environment.get(SOURCES)=='1':
             with (output/SOURCE_NAME).open('xb') as channel:
                 channel.truncate(SOURCE_BYTES)
-                channel.write(struct.pack('<8sIII',b'MNMWTS01',SOURCE_BYTES,0,SOURCE_DATA))
+                channel.write(struct.pack('<8sIII',b'MNMWTS02',SOURCE_BYTES,0,SOURCE_DATA))
             hashes['native_sources'] = True
         if selection=='auto':
             with (output/RING_NAME).open('xb') as channel:

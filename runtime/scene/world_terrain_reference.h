@@ -1,4 +1,4 @@
-#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 /* A warm compatible body uses the source definition already committed to
  * this WRITING World. Only a descriptor is emitted. */
 #define TERRAIN_STYLE_SLOTS 1024u
@@ -143,7 +143,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     const u8* entry=terrain_native_source?
         terrain_native_source(thread,terrain_queue,regs[1],f->args[0],
                               continuous_nonce_low,continuous_nonce_high,style_key,&handle):0;
-    const u8* canonical=0;
+    const u8 *canonical=0,*prepared_runs=0;
     u32 size=0,crc=0;
     if (entry) {
         size=get(entry);
@@ -152,6 +152,8 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
         if (!terrain_source_matches(f,canonical,size)) {
             canonical=0;
             handle=0;
+        }else if (get(entry+MNM_TS_PREPARED_ROWS)) {
+            prepared_runs=canonical+size+MNM_TS_PALETTE;
         }
     }
     const struct SourcePacket* source=style->source;
@@ -179,10 +181,11 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     const u32 address=in.frame_address;
     const u32 slot=((address>>4)^(address>>12))&(TERRAIN_VALIDATION_SLOTS-1);
     MnmWorldTerrainValidation* validation=0;
-    if (fused && __atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE))
+    if (fused && !prepared_runs && __atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE))
         validation=mnm_world_terrain_validation_entry(terrain_validations+slot,address);
     const MnmWorldTerrainReuse reuse={validation,continuous_equal,copy};
-    if (mnm_world_generic_prepare_cached(&in,(const u32*)0x5f1e50,fx,&state,fused,0,validation?&reuse:0))
+    if (mnm_world_generic_prepare_with_runs(&in,(const u32*)0x5f1e50,fx,&state,fused,0,
+                                            validation?&reuse:0,prepared_runs))
         return 0;
     r[21]=state.eax;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
@@ -193,6 +196,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     if (!batch_accept_digest(r,s,hooks[16].address,crc)) {fail(42,16);ExitProcess(95);}
     ++s->dirty;
     mnm_world_generic_commit(&state,(u32*)0x5f1e50,regs,fx);
-    terrain_native_row(thread,terrain_queue,regs[1],f->args[0],1);
+    terrain_native_row(thread,terrain_queue,regs[1],f->args[0],
+                       fused&&prepared_runs?MNM_TS_ACCEPT_PREPARED:1);
     return 1;
 }

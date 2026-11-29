@@ -2,7 +2,7 @@
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
-#include "mnm/world_terrain_sources_v1.h"
+#include "mnm/world_terrain_sources_v2.h"
 
 #include <algorithm>
 #include <chrono>

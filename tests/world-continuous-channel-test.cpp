@@ -1,6 +1,6 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
-#include "../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../protocols/include/mnm/world_terrain_sources_v2.h"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../protocols/include/mnm/world_descriptor_capability_v1.h"
@@ -62,6 +62,9 @@ void terrainCatalog(const QTemporaryDir& dir) {
   const auto crc=fnv(payload,payloadSize);
   put(entry,0,frame);
   put(entry,1,crc);
+  put(entry,MNM_TS_PREPARED_ROWS/4,1);
+  put(payload+payloadSize,0,0);
+  put(payload+payloadSize,1,5u<<16);
 
   WorldContinuousChannel::Block block{1,std::vector<std::uint8_t>(64+3*96),{}};
   auto* header=block.source.data();
@@ -96,7 +99,7 @@ void terrainCatalog(const QTemporaryDir& dir) {
   put(raster,20,MNM_TS_PALETTE);
 
   refuses([&]{native.decode(block);});
-  state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize);
+  state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize+MNM_TS_RUN_BYTES);
   refuses([&]{decodeCanvasProducers(block.source,false);});
   put(definition,9,crc^1);
   refuses([&]{native.decode(block);});
@@ -105,7 +108,8 @@ void terrainCatalog(const QTemporaryDir& dir) {
   const auto second=native.decode(block,true,3);
   assert(first.nativeTerrainDraws==1 && first.nativeTerrainDefinitions==1 &&
          first.inlineRasterSourceBytes==0 && second.nativeTerrainDraws==1);
-  assert(first.operations.back().bytes()[frame]==42 &&
+  assert(first.operations.back().ownedPayload->size()==payloadSize &&
+         first.operations.back().bytes()[frame]==42 &&
          first.operations.back().ownedPayload==second.operations.back().ownedPayload &&
          second.operations.back().sourceSequence==2);
   assert(native.terrainCacheEntries()==1 && native.terrainCacheHits()==1);

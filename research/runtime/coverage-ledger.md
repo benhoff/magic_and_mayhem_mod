@@ -36375,3 +36375,24 @@ software OpenGL pair measured warm native-frame p95 of 40.8 ms with automatic
 publication and 63.8 ms with the worker disabled. Frame workload varied
 between the runs.
 [Default Control Limit validation](control-limit-default-live-20261129.json)
+
+### Host terrain sprite-run preparation (2026-11-29)
+
+`NP.live-terrain-raster-sources` now validates the indexed run stream in the
+native catalog worker once per cached SPR frame. The session catalog carries
+one terminal-run record per scanline. The checked PE32 terrain reference
+uses the record after matching the live frame and palette. It applies the
+current clipping, caller workspace and return semantics with no per-draw
+frame-run validation or prefix-cache lookup on the admitted path. The existing
+path handles cold and mismatched sources. The original traversal and World
+queue keep ground picking, cell-flag writes, draw history, sorting and visibility.
+
+The combined No-CD Celtic Forest run used host-prepared runs for all 6,975
+catalog-backed draws. Eight native returns matched the CPU raster reference.
+Four mixed queue snapshots covered 5,904 admitted bodies, their original
+sorted placement, ground candidates and absent-layer writes across the reset
+of cell 25,762 from terrain definition 519 to zero at tick 2. The caller-state
+controls matched 28,000 synthetic cases, including clipping, invalid run
+bytes and refused FPU state. The live check covers the opt-in view-0 indexed
+terrain family. Sustained performance, further maps and families remain open.
+[Live Forest evidence](terrain-host-run-preparation-forest-20261129.json).

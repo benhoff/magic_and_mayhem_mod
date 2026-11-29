@@ -183,10 +183,14 @@ palette settings captured with the terrain plan. Source preparation runs
 between plan replies. IDs are session-local and remain valid across Worlds.
 The native World consumer verifies and owns each source on its first import.
 
-The guarded PE32 callback compares the live frame and selected palette to
-the native bytes before it emits the ID. The existing adapter still updates
-the caller workspace and return state. A style whose preparation is pending,
-an asset mismatch, or a consumer without the catalog uses the existing
-source path. Standalone wire captures retain their self-contained sources.
+The native host validates the compressed terrain runs once per cached SPR
+frame and stores the latest opaque run through each scanline. The guarded
+PE32 callback compares the live frame and selected palette before using
+that table. It skips sprite-run validation and applies the original clipping,
+workspace, and return state using the current draw inputs. PE32 continues to
+own picking, cell flag writes, draw history, mixed ordering, and visibility.
+Unprepared styles, source mismatches, and consumers without the catalog use
+the existing preparation path. Standalone captures retain their self-contained
+raster sources.
 
 See the [matched Forest results](../../research/runtime/coverage-ledger.md#native-world-terrain-source-catalog-2026-11-29).

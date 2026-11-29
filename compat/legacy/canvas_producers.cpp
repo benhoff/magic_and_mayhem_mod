@@ -1,6 +1,6 @@
 #include "../../protocols/include/mnm/world_effect_raster_v1.h"
 #include "canvas_producers.hpp"
-#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 #include "../../assets/jpeg.hpp"
 #include "../../assets/pcx.hpp"
 #include "../../renderer/dib.hpp"

@@ -67,8 +67,8 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
     fx[1]=3;fx[3]=uint8_t((random_state&7)*8+2);
     MnmWorldGenericInput in={frame.data(),static_cast<uint32_t>(frame.size()),0x100000,
         0x200000u+(random_state&2),right,bottom,right+8,3,1,left,top,x,y};
-    MnmWorldGenericState previous={},fused={},cached={};
-    previous.eax=fused.eax=cached.eax=0xa98b7821u;
+    MnmWorldGenericState previous={},fused={},cached={},prepared={};
+    previous.eax=fused.eax=cached.eax=prepared.eax=0xa98b7821u;
     const bool refusal=mnm_world_generic_prepare(&in,scratch,fx,&previous)!=0;
     require(refusal==(mnm_world_generic_prepare_mode(&in,scratch,fx,&fused,1,nullptr)!=0),"terrain admission");
     require(equal(previous,fused),"terrain caller state");
@@ -77,6 +77,21 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
     require(refusal==(mnm_world_generic_prepare_cached(&in,scratch,fx,&cached,1,nullptr,&current_reuse)!=0),
             "cached terrain admission");
     require(equal(previous,cached),"cached terrain caller state");
+    const auto width=mnm_world_run_word(frame.data()+4), rows=mnm_world_run_word(frame.data()+8);
+    std::vector<uint8_t> wire;
+    if (width && width<=2048 && rows && rows<=MNM_TS_MAX_ROWS) {
+        std::vector<MnmWorldTerrainRun> summary(rows);
+        if (mnm_world_generic_frame(frame.data(),in.bytes,width,rows,3,1,nullptr,summary.data())) {
+            wire.resize(rows*MNM_TS_RUN_BYTES);
+            for (unsigned row=0; row<rows; ++row) {
+                word(wire,row*MNM_TS_RUN_BYTES,summary[row].row);
+                word(wire,row*MNM_TS_RUN_BYTES+4,summary[row].start | uint32_t(summary[row].end)<<16);
+            }
+        }
+    }
+    require(refusal==(mnm_world_generic_prepare_with_runs(&in,scratch,fx,&prepared,1,nullptr,nullptr,
+            wire.empty()?nullptr:wire.data())!=0),"host-prepared terrain admission");
+    require(equal(previous,prepared),"host-prepared terrain caller state");
     if (refusal) {
         require(fused.eax==0xa98b7821u,"refusal touched output");
         return false;
@@ -86,7 +101,7 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
     std::memcpy(current_scratch,scratch,sizeof(scratch));
     std::memcpy(current_saved,saved,sizeof(saved));
     mnm_world_generic_commit(&previous,scratch,saved,fx);
-    mnm_world_generic_commit(&fused,current_scratch,current_saved,current_fx);
+    mnm_world_generic_commit(&prepared,current_scratch,current_saved,current_fx);
     require(std::memcmp(scratch,current_scratch,sizeof(scratch))==0 &&
             std::memcmp(saved,current_saved,sizeof(saved))==0 &&
             std::memcmp(fx,current_fx,sizeof(fx))==0,"terrain commit");
