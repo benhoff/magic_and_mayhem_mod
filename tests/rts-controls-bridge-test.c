@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested, task_valuation_requested;
+static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested, task_valuation_requested, group_execution_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -108,6 +108,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_TASK_VALUATION_ACTIVE")){
         if(!task_valuation_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_GROUP_TASK_EXECUTION_ACTIVE")){
+        if(!group_execution_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WIZARD_SPELL_AVAILABILITY_ACTIVE")){
@@ -417,6 +421,34 @@ static void task_valuation_hook_test(void) {
     CHECK(get((void*)(TASK_VALUATION_SITE+1))+TASK_VALUATION_SITE+5==(u32)&task_valuation_entry);
     copy((void*)TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes));
     task_valuation_requested=0;
+}
+
+static void group_execution_hook_test(void) {
+    const u32 sites[] = {KIND12_EXECUTION_SLOT, KIND13_EXECUTION_SLOT};
+    const u8* bytes[] = {kind12_execution_bytes, kind13_execution_bytes};
+    activation_mode="1";
+    for (u32 i=0;i<2;++i) copy((void*)sites[i],bytes[i],4);
+    group_execution_requested=0;
+    key_installed=0;anchors();
+    CHECK(install()&&!group_execution_enabled);
+    for (u32 i=0;i<2;++i) CHECK(same(sites[i],bytes[i],4));
+    group_execution_requested=1;
+    for (u32 i=0;i<2;++i) {
+        key_installed=0;anchors();
+        put((void*)sites[i],0xcafebabe);
+        CHECK(install()&&!group_execution_enabled&&get((void*)sites[i])==0xcafebabe);
+        CHECK(same(sites[1-i],bytes[1-i],4));
+        copy((void*)sites[i],bytes[i],4);
+        key_installed=0;anchors();
+        flush_refused_site=sites[i];
+        CHECK(!install()&&!flush_refused_site);
+        for (u32 j=0;j<2;++j) CHECK(same(sites[j],bytes[j],4));
+    }
+    anchors();CHECK(install()&&enabled&&group_execution_enabled);
+    CHECK(get((void*)sites[0])==(u32)&kind12_execution_entry);
+    CHECK(get((void*)sites[1])==(u32)&kind13_execution_entry);
+    for (u32 i=0;i<2;++i) copy((void*)sites[i],bytes[i],4);
+    group_execution_requested=0;
 }
 
 static void candidate_scoring_hook_test(void) {
@@ -793,6 +825,7 @@ int MNM_RTS_TEST_MAIN(void){
     wizard_availability_hook_test();
     summon_candidate_hook_test();
     task_valuation_hook_test();
+    group_execution_hook_test();
     wizard_features_hook_test();
     general_candidates_hook_test();
     wizard_execution_hook_test();

@@ -401,6 +401,11 @@ def authorize_task_valuation(root, metadata, environment):
                              'MNM_TASK_VALUATION', 'task-valuation.bin')
 
 
+def authorize_group_task_execution(root, metadata, environment):
+    _authorize_hostile_stage(root, metadata, environment,
+                             'MNM_GROUP_TASK_EXECUTION', 'group-task-execution.bin')
+
+
 def authorize_candidate_scoring(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_CANDIDATE_SCORING', 'candidate-scoring.bin')

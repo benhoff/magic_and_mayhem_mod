@@ -35840,3 +35840,13 @@ tests passed. The measurements bind the tested source above. A subsequent
 task-valuation change modified the shared RTS bridge and launcher sources.
 The terrain frame-cache integration then changed the measured scene producer.
 [Source-bound gameplay observations and capture inputs](ordinary-launch-default-soak-summary-20261128.json).
+
+### PE32 kind 12 and 13 task execution
+
+The installed callbacks at `0x43b290` and `0x43c3c0` can run in PE32.
+They preserve the budget debit, cursor lifetime, risk and retreat decisions,
+eligibility checks, and the original stop, move and follow submission.
+The isolated and packaged Wine fixtures compare packed state and ordered
+calls with supplied power and command endpoints. Campaign movement and
+performance remain unverified.
+[Implementation and validation](group-task-execution-pe32.md)

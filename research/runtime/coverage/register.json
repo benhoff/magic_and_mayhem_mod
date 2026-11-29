@@ -205821,6 +205821,66 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-group-task-execution",
+      "title": "PE32 installed kind 12 and 13 task execution",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD installed kind 12 and 13 execution through 0x5c5a28 and 0x5c5a44, with original bodies 0x43b290 and 0x43c3c0. Preserve the modulo budget debit, cursor lifetime, actor risk, owner readiness checks, task and actor eligibility, effect activity, target or follower positions, and stop and move submission.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/group-task-execution-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/group_task_execution.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-group-task-execution-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "runtime/rts-controls/hostile_task_execution.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "game/input/rts_controls.c",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/idle_yield.c"
+      ],
+      "evidence": [
+        "AIGX.isolated-execution",
+        "AIGX.wine-execution",
+        "AIGX.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "The paired fixture pins both slots and original bodies. The archived No-CD inventory is unavailable locally for adding a formal inventory link. Campaign playback, real command consequences, and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205832,14 +205892,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7a012dbef2e72e8f8ebeb594a763829f4be2e821f3b63bbd9d4c92f9c7fa162d.json",
-    "sha256": "7a012dbef2e72e8f8ebeb594a763829f4be2e821f3b63bbd9d4c92f9c7fa162d"
+    "path": "research/runtime/coverage/evidence-dependencies-d1e0f799c3f42fe12afdafc45997ecd8d7f0813a5972e223cc7a5cdbaf87c16f.json",
+    "sha256": "d1e0f799c3f42fe12afdafc45997ecd8d7f0813a5972e223cc7a5cdbaf87c16f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b.json",
-    "sha256": "c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b"
+    "path": "research/runtime/coverage/source-index-c614d362485d50b928f6aa2c0f9f9931a008e8f7fc0a90aea0a2fb9c37d47a88.json",
+    "sha256": "c614d362485d50b928f6aa2c0f9f9931a008e8f7fc0a90aea0a2fb9c37d47a88"
   },
   "dispatch_tables": [
     {
@@ -489437,6 +489497,224 @@
           "equals": 1724
         }
       ]
+    },
+    {
+      "id": "AIGX.isolated-execution",
+      "record": "research/runtime/group-task-execution-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Pinned stock callbacks at 0x43b290 and 0x43c3c0 with original cursor machinery, owner and task queries and distance, and supplied power and command endpoints.",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 6080
+        },
+        {
+          "pointer": "/comparison/kind12_finished",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/kind13_finished",
+          "equals": 960
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/adjusted_moves",
+          "equals": 176
+        },
+        {
+          "pointer": "/comparison/effect_rebound",
+          "equals": 160
+        },
+        {
+          "pointer": "/comparison/kind12_calls",
+          "equals": 2720
+        },
+        {
+          "pointer": "/comparison/kind13_calls",
+          "equals": 2720
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 640
+        },
+        {
+          "pointer": "/comparison/kind12_moves",
+          "equals": 6720
+        },
+        {
+          "pointer": "/comparison/kind12_stops",
+          "equals": 1920
+        },
+        {
+          "pointer": "/comparison/kind13_target_moves",
+          "equals": 1120
+        },
+        {
+          "pointer": "/comparison/kind13_follow_moves",
+          "equals": 320
+        },
+        {
+          "pointer": "/comparison/kind13_stops",
+          "equals": 480
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43b290",
+          "equals": "8b44240c5356578b78088bf1"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x43c3c0",
+          "equals": "8b44240c538bd9558b500856"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x5c5a28",
+          "equals": "90b24300"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x5c5a44",
+          "equals": "c0c34300"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x52a430",
+          "equals": "56578bf96a00e8058effff6a"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x419920",
+          "equals": "568bf1518b4c2420"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x50fd50",
+          "equals": "83ec18558be95683bdf0"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x50fef0",
+          "equals": "83ec0c56578bf983bff0"
+        }
+      ],
+      "sha256": "00a8fcb278192c10aa0f3cc6f5cda9a616cb8f8e90ca2275902728a5bbc4f0db",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIGX.wine-execution",
+      "record": "research/runtime/group-task-execution-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Both packaged PE32 vtable entries reproduce all paired callbacks under Wine and agree with the independent dispatch and submission counts.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 6080
+        },
+        {
+          "pointer": "/wine_release/result/kind12_finished",
+          "equals": 640
+        },
+        {
+          "pointer": "/wine_release/result/kind13_finished",
+          "equals": 960
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 640
+        },
+        {
+          "pointer": "/wine_release/result/adjusted_moves",
+          "equals": 176
+        },
+        {
+          "pointer": "/wine_release/result/effect_rebound",
+          "equals": 160
+        },
+        {
+          "pointer": "/wine_release/result/kind12_calls",
+          "equals": 2720
+        },
+        {
+          "pointer": "/wine_release/result/kind13_calls",
+          "equals": 2720
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 640
+        },
+        {
+          "pointer": "/wine_release/result/kind12_moves",
+          "equals": 6720
+        },
+        {
+          "pointer": "/wine_release/result/kind12_stops",
+          "equals": 1920
+        },
+        {
+          "pointer": "/wine_release/result/kind13_target_moves",
+          "equals": 1120
+        },
+        {
+          "pointer": "/wine_release/result/kind13_follow_moves",
+          "equals": 320
+        },
+        {
+          "pointer": "/wine_release/result/kind13_stops",
+          "equals": 480
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "fa601d6b26f37218a1224418ea16803ffa3a77e323b193f01c0bfa528aff0923"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "5224939eaf60be3a1f8d88d3a378f2bc6ef1b0a24d78353f1abc8113534507a2"
+        }
+      ],
+      "sha256": "00a8fcb278192c10aa0f3cc6f5cda9a616cb8f8e90ca2275902728a5bbc4f0db",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIGX.adapter-guards",
+      "record": "research/runtime/group-task-execution-pe32-adapter-guard.json",
+      "kind": "static",
+      "scope": "Freestanding i386 bridge suite verifies opt-in, both original slot guards, either cache-flush rollback and both installed pointers.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 823
+        }
+      ],
+      "sha256": "0e323b81e6a43f5a4dc58f9337893a61cc7205a2ce2a648e3ffb44c87bf07fc3",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -520473,6 +520751,23 @@
         "tests/test-ordinary-route-automatic.py"
       ],
       "scope": "ARM64 public selection-mode ordinary Move soak on a 24-layer movement-only Redcap scenario and 25-layer Crocodile campaign save. It includes natural deadline fallback, a subsequent return to native delivery, a full-budget resumed reply, and four-second World counter intervals. The mixed battle records one native V4 Attack and both crowd Move arrivals. Its follow-up Attack did not produce an observed fresh V4 request. An instrumented Redcap run captures the selected World queue phases."
+    },
+    {
+      "id": "ai.group-task-execution-pe32-fixture",
+      "behaviors": [
+        "AI.live-group-task-execution"
+      ],
+      "level": "headless",
+      "scope": "Compare successive original and native kind 12 and 13 calls through their installed slots with real iterators, assigned-task lookup, owner readiness, and distance. Supply power values and command endpoints. Compare ordered commands, full packed fixture state, return, budget, x87 state and original forwarding. Repeat with the packaged DLL under Wine.",
+      "tests": [
+        "tests/hostile-group-task-execution-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIGX.wine-execution"
+      ]
     }
   ],
   "schema": 1,
