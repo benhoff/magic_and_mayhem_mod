@@ -43,7 +43,7 @@ target_link_libraries(mnm-scene-palette PUBLIC mnm-scene-renderer mnm-profile-lo
 target_compile_definitions(mnm-scene-palette PUBLIC QT_NO_KEYWORDS)
 target_compile_options(mnm-scene-palette PRIVATE -Wall -Wextra -Werror -pedantic)
 include(CTest)
-add_library(mnm-scene-sources STATIC source_snapshot.cpp native_source.cpp)
+add_library(mnm-scene-sources STATIC source_snapshot.cpp native_source.cpp actor_body_source.cpp)
 target_include_directories(mnm-scene-sources PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-scene-sources PUBLIC mnm-scene-camera mnm-world)
 target_compile_options(mnm-scene-sources PRIVATE -Wall -Wextra -Werror -pedantic)

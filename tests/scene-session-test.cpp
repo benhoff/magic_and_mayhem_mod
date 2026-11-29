@@ -1,3 +1,4 @@
+#include "actor_body_source.hpp"
 #include "resource-fixtures.hpp"
 #include "session.hpp"
 #include <QGuiApplication>
@@ -66,6 +67,110 @@ static render::Image reference(const scene::SceneSession &session,
   }
   return result;
 }
+
+static void testActorBodies(render::GlBlitter &gl,
+                            const std::filesystem::path &root,
+                            scene::SceneManifest manifest) {
+  const assets::ResourceId redcap{assets::ResourceKind::creature, "redcap"};
+  write(root, "redcap.spr", sprite(true));
+  write(root, "empty.ttd", terrain());
+  manifest.assets.front().recipe.terrainCatalog = "empty.ttd";
+  auto recipe = spr("redcap.spr");
+  recipe.animation = "body.ani";
+  manifest.assets.push_back({redcap, recipe});
+  auto profile = manifest.types.front();
+  profile.type = 10;
+  profile.layers.front().animation.resource = redcap;
+  manifest.types.push_back(profile);
+  manifest.useLighting = false;
+  manifest.visibility = false;
+  manifest.paletteModes.clear();
+  manifest.paletteOrdinal.reset();
+  scene::SceneSession session(gl, store(root), manifest, {}, grid());
+  const auto decode = [&](const QJsonObject &packet) {
+    const auto bytes = QJsonDocument(packet).toJson(QJsonDocument::Compact);
+    return scene::decodeActorBodyFrame(Bytes(bytes.begin(), bytes.end()),
+                                      {32, 32, 3}, manifest.types);
+  };
+  auto actor = [](int slot, int frame, int dx) {
+    return QJsonObject{{"slot", slot}, {"allocation", 5}, {"owner", 0},
+                       {"health", 10}, {"cell", QJsonArray{10, 10, 0}},
+                       {"fine", QJsonArray{320, 320, 0}}, {"frame", frame},
+                       {"offset", QJsonArray{dx, -3}}};
+  };
+  QJsonArray actors{actor(8, 0, 2), actor(2, 1, 2), actor(9, 1, 8),
+                    actor(4, 1, 12)};
+  QJsonObject packet{{"version", 1}, {"session", "ffffffff00000001"},
+                     {"generation", "0000000100000001"}, {"tick", 44},
+                     {"view", 0}, {"actors", actors}};
+  auto source = decode(packet);
+  const auto plan = session.prepare(source);
+  constexpr unsigned expected[]{2, 8, 9, 4};
+  require(plan.queue.size() == 4, "Exactly one draw per Redcap body");
+  for (unsigned i = 0; i < 4; ++i) {
+    const auto &entry = plan.queue[i];
+    require(entry.actor && entry.actor->slot == expected[i] &&
+                entry.actor->generation == 5 && entry.draw.resource == redcap &&
+                entry.key == 678 && entry.draw.anchorY == 109,
+            "Equal depth lost its original submission permutation or body pose");
+  }
+  require(plan.queue[0].draw.frame == 1 && plan.queue[1].draw.frame == 0 &&
+              plan.queue[0].draw.anchorX == 130 &&
+              plan.queue[1].draw.anchorX == 130,
+          "Distinct authoritative frames must overlap at the supplied pose");
+  session.render(plan);
+  {
+    const auto image = session.read();
+    const auto &sprite = std::get<assets::Sprite>(
+        session.resources().resident(redcap).image);
+    const auto front = render::prepareSpriteFrame(sprite, 0);
+    const auto back = render::prepareSpriteFrame(sprite, 1);
+    require(front.pixels.pixels[1] != back.pixels.pixels[1] &&
+                image.pixels[110 * 256 + 130] == front.pixels.pixels[1] &&
+                image.pixels == reference(session, plan, 256, 192).pixels,
+            "Equal-depth overlap did not render the recovered front body");
+  }
+  rejected([&] { session.prepare(source); });
+  rejected([&] { session.animationSnapshot(*plan.queue[0].actor, 0); });
+  packet["generation"] = "0000000100000002";
+  packet["tick"] = 45;
+  auto replacement = actor(8, 1, 2);
+  replacement["allocation"] = 6;
+  replacement["fine"] = QJsonArray{322, 322, 0};
+  replacement["offset"] = QJsonArray{2, -5};
+  packet["actors"] = QJsonArray{replacement, actor(2, 0, 2)};
+  const auto next = decode(packet);
+  scene::SceneFrameOptions extraClock;
+  extraClock.visualTicks.push_back(next.entities[0].identity);
+  rejected([&] { session.prepare(next, extraClock); });
+  const auto advanced = session.prepare(next);
+  rejected([&] { session.render(plan); });
+  require(advanced.queue.size() == 2 &&
+              advanced.queue[0].actor->slot == 2 &&
+              advanced.queue[1].actor->slot == 8 &&
+              advanced.queue[1].actor->generation == 6 &&
+              advanced.queue[1].draw.frame == 1 &&
+              advanced.queue[1].key > advanced.queue[0].key &&
+              advanced.queue[1].draw.anchorX == advanced.queue[0].draw.anchorX &&
+              advanced.queue[1].draw.anchorY == advanced.queue[0].draw.anchorY,
+          "Unequal depth, reused slot or authoritative pose did not reach queue");
+  session.render(advanced);
+  require(session.read().pixels == reference(session, advanced, 256, 192).pixels,
+          "Unequal-depth overlap differs from CPU composition");
+  auto camera = session.camera();
+  camera.view = 1;
+  session.setCamera(camera);
+  const auto redraw = session.recompose();
+  require(std::any_of(redraw.queue.begin(), redraw.queue.end(), [&](const auto &entry) {
+            return entry.actor == next.entities[0].identity && entry.draw.frame == 1;
+          }), "Camera redraw replaced the imported display frame");
+  packet["actors"] = QJsonArray{replacement, replacement};
+  rejected([&] { decode(packet); });
+  packet["actors"] = QJsonArray{actor(8, 8192, 2)};
+  packet["generation"] = "0000000100000003";
+  rejected([&] { session.prepare(decode(packet)); });
+}
+
 int main(int argc, char **argv) try {
   QGuiApplication app(argc, argv);
   QTemporaryDir directory;
@@ -490,6 +595,7 @@ int main(int argc, char **argv) try {
   require(currentSession.read().pixels == reference(currentSession, currentUpdate, 256, 192).pixels,
           "Current World producer frame differs from CPU composition");
   ++frames;
+  testActorBodies(gl, root, manifest);
   const auto driver = gl.driver();
   std::cout << QJsonDocument(
                    QJsonObject{
@@ -501,6 +607,7 @@ int main(int argc, char **argv) try {
                        {"linked_generation_retirement", true},
                        {"actual_catalog_resource_delivery", true},
                        {"current_world_producer_delivery", true},
+                       {"actor_body_overlap_and_equal_depth", true},
                        {"spectator_live_camera_source_clock", true},
                        {"owner_generation_and_epoch_controls", true},
                        {"manifest_resource_and_palette_loading", true},
