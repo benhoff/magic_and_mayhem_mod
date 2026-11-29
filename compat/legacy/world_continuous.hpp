@@ -33,6 +33,9 @@ public:
   CanvasProducerStream decode(const Block&, bool optimized = false, unsigned recordHint = 0);
   std::size_t terrainCacheEntries() const { return terrainEntries_.size(); }
   std::size_t terrainCacheHits() const { return terrainCacheHits_; }
+  std::uint64_t directTerrainDraws() const {
+    return directTerrainDraws_.load(std::memory_order_relaxed);
+  }
   void reply(std::uint64_t, const std::vector<std::uint8_t> &);
   bool returned(std::uint64_t, std::vector<std::uint8_t> &);
   bool returnRecords(std::uint64_t, const std::vector<std::uint8_t> &,
@@ -50,6 +53,7 @@ private:
   };
   std::map<std::uint32_t,TerrainEntry> terrainEntries_;
   std::size_t terrainCacheHits_=0;
+  std::atomic<std::uint64_t> directTerrainDraws_{0};
   void openTerrainCatalog(const QString&);
   std::shared_ptr<const std::vector<std::uint8_t>> terrainSource(
       std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize);

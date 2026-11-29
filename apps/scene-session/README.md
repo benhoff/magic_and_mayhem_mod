@@ -251,7 +251,7 @@ See the [matched Forest results](../../research/runtime/coverage-ledger.md#nativ
 
 #### Direct native terrain rows
 
-The opt-in direct path uses the native plan's cached row and source handle as
+The direct path uses the native plan's cached row and source handle as
 the renderer input. The PE32 queue walk issues a placement token at the actual
 kind 33 raster call, which preserves mixed sorting and the original visibility
 decision. One context per World binds the plan turn, destination, clipping and
@@ -263,4 +263,7 @@ catalog path uses a 96-byte draw descriptor and may also emit a 96-byte source
 definition. The same batch acknowledgement verifies the reconstructed raster.
 PE32 retains its compatibility rows, live asset checks, ground picking, cell
 flag writes, draw history and caller-visible raster state. The regular path
-covers cold or mismatched sources, repeated rows and changed clipping.
+covers cold or mismatched sources, repeated rows and changed clipping. The
+normal resident launcher selects direct terrain automatically on little-endian
+Linux. It keeps the terrain cache active when the planner fails to start.
+Each new map takes the regular path while the planner warms its assets.

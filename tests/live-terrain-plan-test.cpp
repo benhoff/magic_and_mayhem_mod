@@ -1,5 +1,6 @@
 #include "live_terrain_world.hpp"
 #include "../reconstruction/rendering/published_visibility.hpp"
+#include "../runtime/terrain-handoff/world_plan_budget.h"
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
@@ -277,6 +278,14 @@ static void visibilitySamples() {
 }
 
 int main() try {
+    check(world_plan_wait_budget(1010, 1000, 50) == 25, "Planner wait exceeded its cap");
+    check(world_plan_wait_budget(1038, 1000, 50) == 8, "Planner ignored remaining update time");
+    check(world_plan_wait_budget(1046, 1000, 50) == 0, "Planner spent time reserved for original drawing");
+    check(world_plan_wait_budget(1060, 1000, 50) == 0, "Planner waited on an overdue update");
+    check(world_plan_wait_budget(34, 0xfffffff4u, 50) == 0, "Unexpected DWORD wrapping deadline");
+    check(world_plan_wait_budget(26, 0xfffffff4u, 50) == 8, "Planner mishandled DWORD clock wrap");
+    check(world_plan_wait_budget(1020, 1000, 33) == 0, "Planner admitted an unsupported pacing period");
+
     visibilitySamples();
     using namespace mnm;
     const assets::ResourceId terrainId{assets::ResourceKind::terrain, "forest"};

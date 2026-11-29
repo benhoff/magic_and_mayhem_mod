@@ -58,6 +58,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(environment['MNM_CONTROL_LIMIT_HOST'], 'auto')
             self.assertEqual(environment['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
+            self.assertEqual(environment['MNM_NATIVE_TERRAIN_DIRECT'], 'auto')
             self.assertEqual(environment['MNM_REDCAP_BODY'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
@@ -128,6 +129,75 @@ class PlayerLaunch(unittest.TestCase):
                      patch.object(player.platform,'machine',return_value=machine):
                     self.assertEqual(player.main([]),0)
                     self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'],value)
+
+    def test_direct_terrain_default_and_overrides(self):
+        from live_terrain_handoff import plan_options, planner_map
+        cases = [
+            ({}, (True, True, True)),
+            ({'MNM_NATIVE_TERRAIN_DIRECT': '0'}, (False, False, False)),
+            ({'MNM_NATIVE_TERRAIN_BYPASS': '0'}, (False, False, False)),
+            ({'MNM_NATIVE_TERRAIN_DIRECT': '1'}, (True, True, True)),
+            ({'MNM_NATIVE_TERRAIN_PLAN_MAP': 'compare'}, (True, True, True)),
+            ({'MNM_NATIVE_TERRAIN_BYPASS': '1'}, (True, False, False)),
+            ({'MNM_LIVE_TERRAIN_HANDOFF': '0'}, (False, False, False)),
+            ({'MNM_LIVE_TERRAIN_HANDOFF': '1'}, (False, False, False)),
+            ({'MNM_LIVE_TERRAIN_HANDOFF': '1', 'MNM_NATIVE_TERRAIN_BYPASS': '1',
+              'MNM_NATIVE_TERRAIN_SOURCES': '1', 'MNM_NATIVE_TERRAIN_DIRECT': '1'},
+             (True, True, True)),
+        ]
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides), self.launch(environment=overrides) as (_, _, run):
+                self.assertEqual(player.main([]),0)
+                environment=run.call_args.kwargs['env']
+                self.assertEqual(plan_options(environment,True),expected)
+                reference = overrides.get('MNM_NATIVE_TERRAIN_PLAN_MAP', 'cache')
+                self.assertEqual(planner_map(environment,expected[0]),
+                            reference if expected[0] and environment['MNM_LIVE_TERRAIN_HANDOFF']=='auto' else '0')
+                self.assertNotIn('MNM_LIVE_TERRAIN_WORLD_CAPTURE',environment)
+        for system, order in (('darwin','little'),('linux','big')):
+            with patch.object(sys,'platform',system),patch.object(sys,'byteorder',order):
+                self.assertEqual(plan_options({'MNM_LIVE_TERRAIN_HANDOFF':'auto',
+                                               'MNM_NATIVE_TERRAIN_DIRECT':'auto'},True),
+                                 (False,False,False))
+        self.assertEqual(plan_options({'MNM_LIVE_TERRAIN_HANDOFF':'auto',
+                                      'MNM_NATIVE_TERRAIN_DIRECT':'auto'},False),
+                         (False,False,False))
+
+    def test_automatic_terrain_plan_keeps_ring_when_planner_unavailable(self):
+        import hashlib
+        import struct
+        import live_terrain_handoff as terrain
+        with tempfile.TemporaryDirectory() as scratch:
+            root=Path(scratch)
+            directory=root/'terrain-handoff'
+            directory.mkdir()
+            (directory/terrain.RING_NAME).touch()
+            (directory/terrain.PLAN_NAME).write_bytes(b'MNMWTP01'+struct.pack('<12I',
+                terrain.PLAN_BYTES,0,0,0,0,0,0,0,0,0,0,1))
+            policy={'planner':hashlib.sha256(b'').hexdigest(),'native_sources':True,
+                    'native_direct':True,'plan_map':'cache'}
+            metadata={'live_terrain_handoff':policy,'resident_world':True}
+            env={terrain.MODE:'auto',terrain.DIRECT:'auto',terrain.PLAN_READY:'1'}
+            with patch.object(terrain,'validate',return_value=directory), contextlib.redirect_stderr(io.StringIO()):
+                # A missing planner never grants a plan or source channel.
+                with terrain.supervise_plan(root,directory,policy,env):
+                    self.assertNotIn(terrain.PLAN_READY,env)
+                    terrain.authorize(root,metadata,env)
+                self.assertIn(terrain.RING,env)
+                for key in (terrain.WIRE,terrain.WORLD_WIRE,terrain.PLAN_WIRE,terrain.SOURCE_WIRE,
+                            terrain.PLAN_MAP_WIRE,terrain.PLAN_AUTO_WIRE):
+                    self.assertNotIn(key,env)
+                # A supervised, ready planner adds its two channels to the same ring.
+                env[terrain.PLAN_READY]='1'
+                with patch.object(terrain,'validate_plan'):
+                    terrain.authorize(root,metadata,env)
+                self.assertIn(terrain.PLAN_WIRE,env)
+                self.assertIn(terrain.SOURCE_WIRE,env)
+                self.assertEqual(env[terrain.PLAN_MAP_WIRE],'1')
+                self.assertEqual(env[terrain.PLAN_AUTO_WIRE],'1')
+                self.assertNotIn(terrain.PLAN_READY,env)
+                self.assertNotIn(terrain.WIRE,env)
+                self.assertNotIn(terrain.WORLD_WIRE,env)
 
     def test_minimap_overrides_and_batch_diagnostics_are_preserved(self):
         cases = [

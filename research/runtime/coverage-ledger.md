@@ -36560,3 +36560,40 @@ using its host tile. The immediate tooltip copy routes through the existing
 native drawing facade. Portrait decoration and spell-panel paint retain
 their original caller boundaries.
 [Live comparison, default and timeout](hud-tooltip-glyphs-live-20261129.json)
+
+### Automatic direct terrain in the resident player (2026-11-29)
+
+`NP.native-terrain-direct-default` starts the direct planner with the read-only
+cache for the standard resident native launch on little-endian Linux. The first
+World on a new map uses the regular path while the planner warms its assets.
+Later Worlds admit current rows with matching sources. The direct opt-out and
+a missing planner keep the regular terrain route with the passive cache.
+The original World retains picking, flags, history, and mixed queue placement.
+
+Plan requests still carry the per-World map preimage. Total bridge traffic and sustained pacing remain unmeasured.
+
+The automatic Quick Battle consumed 78,242 direct rows across 66 verified Worlds. The opt-out and unavailable-planner trials verified 129 and 161 Worlds, respectively, with zero direct rows. All three runs published the original terrain edit in the cache and retired normally. The earlier private mixed-queue and CPU reference comparisons remain historical.
+[Resident launch evidence](terrain-direct-default-resident-20261129.json).
+
+### 2026-11-29 — Automatic cached terrain plan deadline
+
+`NP.native-terrain-planner-launch-deadline` uses the same clock and previous
+timestamp as the checked original 50 ms pacing path. The automatic wait is
+capped at 25 ms and leaves four nominal milliseconds of the period for
+remaining original work. Unavailable references and late replies use the
+regular World path. A late reply can be discarded on the next World. The
+explicit `MNM_NATIVE_TERRAIN_BYPASS=0` setting keeps passive map observation.
+
+The launch path completed the original terrain reset and 185 verified World
+returns when the active planner was stopped. The test verified at least eight
+returns after worker loss. Blocking planner startup produced 167 verified
+returns through the regular path. Both journeys quit normally.
+
+A single Celtic Forest comparison measured the bypass-off and automatic paths
+over 28 seconds each. Mean original CPU before pacing fell from 20.04 to
+13.14 ms per update. The share of complete updates over 50 ms was 333 of 488
+(68.2%) with bypass off and 288 of 522 (55.2%) with automatic planning. The
+99th-percentile interval was 102.55 and 97.88 ms, respectively. Launch to the
+Main menu, including private preparation and staging, took 58.6 and 114.7 s
+respectively. Sustained busy scenes and startup variability remain open.
+[Live validation and timing](terrain-planner-default-deadline-live-20261129.json).

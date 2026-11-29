@@ -455,11 +455,7 @@ static int open_ring(const char* path) {
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
-    if (reason==0 && world_plan) {
-        plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
-        UnmapViewOfFile(world_plan);
-    }
-    if (reason==0 && world_sources) UnmapViewOfFile(world_sources);
+    if (reason==0) world_close_plan();
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
     if (reason==0 && redcap_trace) CloseHandle(redcap_trace);
     if (reason==0 && world_trace) CloseHandle(world_trace);
@@ -479,22 +475,30 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             return 1;
         }
         ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
-    } else {
-        const u32 size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_JOURNAL",path,sizeof(path));
-        if (!size) return 1;
-        if (size>=sizeof(path) || GetModuleHandleA(0)!=(void*)0x400000) return 0;
-        journal=CreateFileA(path,0x40000000,1,0,1,0x80,0);
-        if (journal==(HANDLE)-1) {journal=0; return 0;}
-        if (!install()) {CloseHandle(journal); journal=0; return 0;}
-    }
-    const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
-    if (plan_size && (plan_size>=sizeof(path) || !world_open_plan(path))) return 0;
-    if (ring && world_plan) {
+        const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
+        if (!plan_size || plan_size>=sizeof(path) || !world_open_plan(path)) return 1;
         char mode[2];
         if (GetEnvironmentVariableA("MNM_TERRAIN_PLAN_REFERENCE",mode,sizeof(mode))!=1 ||
-            (mode[0]!='1' && mode[0]!='2')) return 0;
+            (mode[0]!='1' && mode[0]!='2')) {
+            world_close_plan();
+            return 1;
+        }
         world_plan_map_mode=mode[0]-'0';
+        const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
+        if (source_size && source_size<sizeof(path)) world_open_sources(path);
+        const int automatic=GetEnvironmentVariableA("MNM_TERRAIN_PLAN_AUTOMATIC",mode,sizeof(mode))==1 && mode[0]=='1';
+        if ((!automatic || world_draws) && world_install(0)) world_automatic=automatic;
+        else world_close_plan();
+        return 1;
     }
+    const u32 size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_JOURNAL",path,sizeof(path));
+    if (!size) return 1;
+    if (size>=sizeof(path) || GetModuleHandleA(0)!=(void*)0x400000) return 0;
+    journal=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if (journal==(HANDLE)-1) {journal=0; return 0;}
+    if (!install()) {CloseHandle(journal); journal=0; return 0;}
+    const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
+    if (plan_size && (plan_size>=sizeof(path) || !world_open_plan(path))) return 0;
     const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
     if (world_plan && source_size && source_size<sizeof(path)) world_open_sources(path);
     const u32 redcap_size=GetEnvironmentVariableA("MNM_REDCAP_BODY_SHADOW_JOURNAL",path,sizeof(path));

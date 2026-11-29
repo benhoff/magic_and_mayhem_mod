@@ -206905,6 +206905,60 @@
       }
     },
     {
+      "id": "NP.native-terrain-planner-launch-deadline",
+      "title": "Automatic cached World planning with a bounded original frame wait",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/pacer-deadline-wait.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
+      ],
+      "validation_dependencies": [
+        "runtime/terrain-handoff/observer.c",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/prepare-menu-observer.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/original-manifest.sh",
+        "tests/live-terrain-edit-driver.c",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "remaining_gaps": [
+        "Sustained busy battle and additional hardware timing remain open. The scheduling guard reserves nominal time and leaves original pacing in control."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "WORLD-TERRAIN.default-deadline-live-20261129"
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination",
       "title": "Copy a composed RGB565 UI surface into current host-owned storage",
       "subsystem": "native_rendering",
@@ -207663,6 +207717,72 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.native-terrain-direct-default",
+      "title": "Automatic direct terrain for the resident native player",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Default native launcher on little-endian Linux with a resident World and the checked No-CD build. Automatic mode starts the native planner with the passive terrain cache, warms a new map outside the World wait, and uses guarded direct native rows once the current plan and renderer sources are ready. The explicit direct opt-out keeps passive observation. Missing or failed planner startup keeps regular terrain drawing for the session. The explicit diagnostic journal route remains available.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/run-native-game.py",
+        "tools/prepare-menu-observer.py",
+        "tools/live_terrain_handoff.py",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "validation_dependencies": [
+        "run-native.sh",
+        "tools/run-qt-shell.sh",
+        "tools/run-menu-observer.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/menu-game-runner.py",
+        "tools/run-game.sh",
+        "tools/directplay_dx6_launch.py",
+        "tools/original-manifest.sh",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/scene/world_raster_batch.c",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "tools/verify-live-terrain-world.cpp",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-default-resident-20261129",
+        "WORLD-TERRAIN.default-deadline-live-20261129"
+      ],
+      "remaining_gaps": [
+        "Fresh execution covers the Linux Quick Battle and exact No-CD view 0 scope. Other platforms, maps, sustained pacing, and total bridge traffic remain open.",
+        "The earlier private direct terrain evidence pins older launcher, observer and native decoder bytes. Its mixed queue and CPU raster comparisons remain historical. See NP.live-terrain-direct-draws for unchanged ownership and scope.",
+        "Eligible direct rows still depend on exact assets, original compatibility queue placement and original picking, draw history and flag writes."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207674,14 +207794,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155.json",
-    "sha256": "70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155"
+    "path": "research/runtime/coverage/evidence-dependencies-00530529002809d81eb15a147ec2165f293021245e50dcf78b38db8266cd9ec3.json",
+    "sha256": "00530529002809d81eb15a147ec2165f293021245e50dcf78b38db8266cd9ec3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55.json",
-    "sha256": "14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55"
+    "path": "research/runtime/coverage/source-index-3fddfe638ee6984f4a9193c716a5554e045ed3fdc9b8fd87c68b24ef1e6eeb91.json",
+    "sha256": "3fddfe638ee6984f4a9193c716a5554e045ed3fdc9b8fd87c68b24ef1e6eeb91"
   },
   "dispatch_tables": [
     {
@@ -494203,6 +494323,41 @@
       ]
     },
     {
+      "id": "WORLD-TERRAIN.default-deadline-live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-planner-default-deadline-live-20261129.json",
+      "sha256": "1fb0821398bc5275837635c485b2fe94e1e311c3d37229ba921c0ee789ea283e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Single local paired Celtic Forest public terrain policy timing and original Quick Battle reset with live planner loss and startup failure. The timing includes staging through Main menu and 28 seconds of original accepted updates.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/outcomes/lost/minimum_verified_returns_after_loss",
+          "equals": 8
+        },
+        {
+          "pointer": "/outcomes/unavailable/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcomes/automatic/whole_session_plans/appended",
+          "equals": 1211504
+        }
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination.controls-20261129",
       "kind": "native_integration",
       "record": "research/runtime/native-ui-surface-owned-destination-controls-20261129.json",
@@ -495317,6 +495472,61 @@
         },
         {
           "pointer": "/all_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.direct-default-resident-20261129",
+      "kind": "live_observation",
+      "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
+      "record": "research/runtime/terrain-direct-default-resident-20261129.json",
+      "sha256": "22d3132877ef2a043d47b7a445a477b09abce35a94cd17fb39d3b9048ade1843",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/automatic/direct_draws",
+          "equals": 78242
+        },
+        {
+          "pointer": "/trials/off/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/unavailable/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/automatic/verified_worlds",
+          "equals": 66
+        },
+        {
+          "pointer": "/trials/automatic/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/off/verified_worlds",
+          "equals": 129
+        },
+        {
+          "pointer": "/trials/off/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/unavailable/verified_worlds",
+          "equals": 161
+        },
+        {
+          "pointer": "/trials/unavailable/native_quit",
           "equals": true
         }
       ]
@@ -526716,6 +526926,22 @@
       ]
     },
     {
+      "id": "native-world.automatic-map-plan-deadline",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-planner-launch-deadline",
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Private No-CD resident Quick Battle with original terrain reset and live planner termination after checked World returns. A separate paired local Celtic Forest stage run compares automatic cache use with explicit bypass off through launch, accepted-update CPU before pacing and complete update wall intervals.",
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.default-deadline-live-20261129"
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination.headless",
       "level": "headless",
       "behaviors": [
@@ -527059,6 +527285,22 @@
       "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
       "evidence": [
         "NR.hud-tooltip-glyphs.live-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-direct-default-resident",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-default-resident-20261129"
       ]
     }
   ],

@@ -2,16 +2,31 @@
 #include "../../protocols/include/mnm/world_terrain_plan_v1.h"
 #include "../../protocols/include/mnm/world_terrain_plan_reference_v1.h"
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "world_plan_budget.h"
 _Static_assert(MNM_TS_ROWS+MNM_WT_MAX_QUEUE*4==MNM_TS_DATA,"Terrain source plan row extent");
 
 API u32 WIN GetTickCount(void);
 API void WIN Sleep(u32);
 
+typedef u32 (WIN *WorldPlanClock)(void);
+
+static WorldPlanClock world_plan_clock(void) {
+    /* The pinned pacer reads this IAT slot. The resident renderer can install
+     * a more precise implementation with the same clock epoch. */
+    return (WorldPlanClock)word((const void*)0x5c5164);
+}
+
+static u32 world_plan_time_left(u32 now) {
+    return world_plan_wait_budget(now, word((const void*)0x6e8100),
+                                  word((const void*)0x6dbe95));
+}
+
 #define WORLD_SIGNATURE_SLOTS 32768u
 static u8* world_plan;
 static u8* world_sources;
 static u8* world_draws;
-static u32 world_plan_turn;
+static u32 world_plan_turn, world_plan_generation, world_plan_reference;
+static int world_automatic;
 static u32 world_plan_map_mode;
 static u32 native_queue, native_base, native_rows;
 static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
@@ -73,6 +88,11 @@ static u32 world_reference(const Grid* grid, u32 light_bytes, u32* overrides) {
 static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 tick,u32 arm) {
     if (!world_plan || !plan_read(MNM_WP_READY) || plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
     if (world_plan_turn==0xffffffffu) {plan_store(MNM_WP_STATE,MNM_WP_RETIRED); return;}
+    const WorldPlanClock now=world_automatic?world_plan_clock():GetTickCount;
+    if (!now) return;
+    u32 start=world_automatic?now():0;
+    const u32 limit=world_automatic?world_plan_time_left(start):world_plan_turn==0?500:80;
+    if (!limit) return;
     const u32 prefix=MNM_WT_HEADER+frame->map_bytes;
     const u32 bytes=prefix+frame->light_bytes+
                     (reference?frame->grid.bytes/MNM_TH_CELL*MNM_WPR_FLAG_BYTES+
@@ -83,6 +103,7 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
     } else copy(request,frame->packet,bytes);
     put(request+MNM_WT_SIZE,bytes);
+    if (world_automatic && (u32)(now()-start)>=limit) return;
     put(world_plan+MNM_WP_TURN,++world_plan_turn);
     put(world_plan+MNM_WP_REQUEST_BYTES,bytes);
     put(world_plan+MNM_WPR_TICK,tick);
@@ -96,16 +117,36 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         put(world_sources+MNM_TS_REQUEST,world_plan_turn);
     }
     plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
-    const u32 start=GetTickCount(), limit=world_plan_turn==1?500:80;
+    if (world_automatic && (world_plan_generation!=generation ||
+        (reference && reference!=world_plan_reference))) {
+        /* Warm the native map and assets off the critical path. Traversal and
+         * sorting keep their original route until a new World requests a
+         * fresh, fully synchronized plan. */
+        world_plan_generation=generation;
+        world_plan_reference=reference;
+        return;
+    }
+    if (!world_automatic) start=now();
     while (plan_read(MNM_WP_STATE)==MNM_WP_REQUEST) {
-        if ((u32)(GetTickCount()-start)>=limit || !plan_read(MNM_WP_READY)) {
+        if (!plan_read(MNM_WP_READY)) {
             plan_add(MNM_WP_TIMED_OUT);
             plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
+            return;
+        }
+        if ((u32)(now()-start)>=limit) {
+            plan_add(MNM_WP_TIMED_OUT);
+            /* Leave the in-flight bytes alone. A later World can reclaim the
+             * reply, but this traversal must use its original appender. */
+            if (!world_automatic) plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
             return;
         }
         Sleep(1);
     }
     if (plan_read(MNM_WP_STATE)!=MNM_WP_REPLY) return;
+    if (world_automatic && (u32)(now()-start)>=limit) {
+        plan_add(MNM_WP_TIMED_OUT);
+        return;
+    }
     const u32 count=word(world_plan+MNM_WP_COUNT);
     if (word(world_plan+MNM_WP_COMMIT)!=world_plan_turn || count>MNM_WT_MAX_QUEUE ||
         (reference && mnm_thr_committed(ring)!=reference)) {
@@ -302,4 +343,17 @@ static int world_open_plan(const char* path) {
     }
     world_plan=channel;
     return 1;
+}
+
+static void world_close_plan(void) {
+    if (world_plan) {
+        plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
+        UnmapViewOfFile(world_plan);
+        world_plan=0;
+    }
+    if (world_sources) {
+        UnmapViewOfFile(world_sources);
+        world_sources=0;
+        world_draws=0;
+    }
 }
