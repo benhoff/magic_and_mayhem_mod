@@ -1,5 +1,28 @@
 # Native minimap composition
 
+## V3 border, ping and marker coverage
+
+The [V3 channel](../formats/minimap-composition-v3.md) extends the default
+batch to the diamond border and active pings, and raises the cell-marker
+limit from 64 to 255. PE32 prepares the same visibility and ping phase and
+retains input, state mutations, list retirement and Unlock. The ping call
+at `0x555ce4` skips its pixel body only after an admitted batch commits.
+A failed or refused reply leaves the original writers available.
+
+The release and ASan/UBSan worker controls compare 98 composed requests and
+153,436 ordered reply entries per build. They exercise 255-marker batches,
+the border and overlapping ping writes in both formats, all terrain and
+outline orientation pairs, and ten malformed requests. The freestanding
+FEX fixture compares 7,168 full surfaces against unmodified No-CD ping
+entry `0x556380` across four rotations, 16 phases and two diamond heights.
+It also repeats 63 original terrain/splice comparisons and one forwarded
+refusal. These controls leave ordinary live border and ping admission,
+natural marker overflow, and live x86-64 acceptance pending.
+[Worker controls](minimap-v3-edge-controls-20261129.json) ·
+[Original comparison](minimap-v3-original-20261129.json).
+
+## V2 implementation and live evidence
+
 `./run-native.sh` selects composition on little-endian Linux with normal batch
 stores. The worker builds for the host architecture.
 The [V2 request](../formats/minimap-composition-v2.md) groups terrain, camera

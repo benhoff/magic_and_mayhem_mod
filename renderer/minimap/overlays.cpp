@@ -85,7 +85,7 @@ MinimapCreatureResult drawMinimapCreatureMarkers(MinimapPlane &p,
 MinimapOutlineResult drawMinimapCameraOutline(MinimapPlane &p,
     const MinimapOverlayView &v, const MinimapCameraOutline &c) {
   validate(p, v);
-  if (!c.skipOuterBorder || c.viewportWidth < 0 || c.viewportWidth > 8192 ||
+  if (c.viewportWidth < 0 || c.viewportWidth > 8192 ||
       c.viewportHeight < 0 || c.viewportHeight > 8192)
     throw std::invalid_argument("Unsupported minimap camera outline");
   const bool swapped = v.orientation == 1 || v.orientation == 2;
@@ -96,6 +96,19 @@ MinimapOutlineResult drawMinimapCameraOutline(MinimapPlane &p,
   const int originY = v.orientation == 0 ? v.originY : 6;
   const int sw = c.viewportWidth / 128 + 1, sh = c.viewportHeight / 64;
   std::vector<Write> writes;
+  if (!c.skipOuterBorder) {
+    const auto colour = std::uint16_t(v.rgb555 ? 0x6260 : 0xc4c0);
+    const auto pair = [&](int x, int y) {
+      const auto column = std::int64_t(originX) + x;
+      const auto row = std::int64_t(originY) + y;
+      writes.push_back({slot(p, column, row), colour});
+      writes.push_back({slot(p, column + 1, row), colour});
+    };
+    for (int j = 0; j <= a; ++j) pair(2 * j, j - 1);
+    for (int j = 0; j <= b; ++j) pair(2 * (a - j), a + j);
+    for (int j = 0; j < a; ++j) pair(2 * (a - b - 1 - j), a + b - 1 - j);
+    for (int j = 0; j < b; ++j) pair(2 * (j - b), b - 1 - j);
+  }
   for (const auto &corner : c.corners) {
     const int dx = corner.xDirection, dy = corner.yDirection;
     if ((dx != -1 && dx != 1) || (dy != -1 && dy != 1))

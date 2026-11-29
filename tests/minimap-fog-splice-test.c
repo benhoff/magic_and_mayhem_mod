@@ -2,6 +2,7 @@
 #include "rts-controls-freestanding32.h"
 #include "../runtime/canvas-writers/minimap_route.h"
 #include "../runtime/shadow/win32_min.h"
+#include "../reconstruction/rendering/minimap_ping.h"
 
 u32 WIN GetCurrentThreadId(void);
 extern int WIN MinimapWritersInstallForTest(void);
@@ -232,6 +233,56 @@ static void wire_provider_checks(void){
     reset_surface();
 }
 
+static int paint_ping(void* context,i32 x,i32 y){
+    const u16 colour=*(const u16*)context;
+    x+=70;
+    y+=2;
+    assert(x>=0 && x<WIDTH && y>=0 && y<HEIGHT);
+    original_pixels[y*STRIDE+x]=colour;
+    return 1;
+}
+
+static void ping_checks(void){
+    typedef void (__attribute__((thiscall)) *Ping)(void*,i32,i32,i32,u32);
+    Ping draw=(Ping)0x556380;
+    u32 rows[HEIGHT];
+    for(u32 y=0;y<HEIGHT;++y)rows[y]=(u32)(destination+y*STRIDE+70);
+    memset(object,0,sizeof(object));
+    global(0x6c5494,64);
+    global(0x6c5498,48);
+    field(0xf3,(u32)(rows+2));
+    field(0x103,64);
+    field(0x107,48);
+    field(0x61a1,32);
+    field(0x61a5,24);
+    u32 cases=0;
+    for(i32 radius=24;radius<=32;radius+=8){
+        field(0x1d,(u32)radius*2);
+        for(u32 view=0;view<4;++view){
+            field(0xc5,view);
+            for(i32 phase=0;phase<16;++phase){
+                const u16 colour=phase&1?0x03ff:0x07ff;
+                for(i32 x=-3;x<65;x+=11)for(i32 y=-2;y<49;y+=7){
+                    i32 u=(x+64)%64,v=(y+48)%48,old=u;
+                    if(view==1){u=v;v=64-old;}
+                    else if(view==2){u=64-u;v=48-v;}
+                    else if(view==3){u=48-v;v=old;}
+                    memset(destination,0x52,sizeof(destination));
+                    memset(original_pixels,0x52,sizeof(original_pixels));
+                    draw(object,x,y,phase,colour);
+                    assert(mnm_minimap_ping(u-v,(u+v)/2,phase,radius,paint_ping,(void*)&colour));
+                    if(memcmp(original_pixels,destination,sizeof(destination))){
+                        printf("Ping mismatch in case %u\n",cases);
+                        assert(0);
+                    }
+                    ++cases;
+                }
+            }
+        }
+    }
+    printf("%u original/native ping cases matched full surface words.\n",cases);
+}
+
 int main(void){
     provider_checks();
     wire_provider_checks();
@@ -286,5 +337,6 @@ int main(void){
     assert(batch_calls==63&&batch_commits==32&&covered[0]==255&&covered[1]==255);
     printf("%u original/native terrain cases matched pixels and caller state. One refusal forwarded.\n",matches);
     printf("%u committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.\n",batch_commits);
+    ping_checks();
     return 0;
 }

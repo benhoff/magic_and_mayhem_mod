@@ -36071,3 +36071,19 @@ the immediate path. Actual Unlock success, destination ownership, refusal
 and lifetime until deferred retirement require further execution proof. The
 host comparison occurs after capture and the PE32 writers remain active.
 [Live evidence and its limits](native-ui-surface-composition.md#live-control-limit-copy)
+
+
+### Native minimap border and pings
+
+The default V3 worker composes the outer diamond border and ordered active
+pings with terrain and markers. It accepts up to 255 original cell-marker
+records. The PE32 adapter checks the original row bindings and retains
+visibility, ping phase, list clearing, click conversion and Unlock. A failed
+admission uses the existing local path.
+
+Worker fixtures match 98 compositions and 153,436 ordered replies in each of
+Release and ASan/UBSan, with ten malformed requests refused. An i386 FEX
+fixture compares all 7,168 ping surfaces with the unmodified No-CD leaf and
+renews 63 terrain/splice cases and one forwarded refusal. Live border and ping
+admission and wider supported-player equivalence remain pending.
+[Scope and controls](native-minimap-composition.md#v3-border-ping-and-marker-coverage).

@@ -1,5 +1,5 @@
 /* Included by the fixed-build terrain bridge after the owned-plane helpers. */
-#include "../../protocols/include/mnm/minimap_composition_v2.h"
+#include "../../protocols/include/mnm/minimap_composition_v3.h"
 #include "minimap_composition.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -12,8 +12,8 @@ API u32 WIN GetTickCount(void);
 API void WIN Sleep(u32);
 
 extern void mnm_map_composition_compare_end(void);
-uintptr_t mnm_map_composition_compare_resume=0x555c74;
-static const u8 map_composition_compare_bytes[]={0x8b,0x83,0x19,0x61,0,0};
+uintptr_t mnm_map_composition_compare_resume=0x555d1a;
+static const u8 map_composition_compare_bytes[]={0x39,0xae,0xe6,0x61,0,0};
 
 extern void mnm_map_background_enter(void);
 u32 mnm_map_background_epoch;
@@ -145,7 +145,7 @@ static int minimap_host_open(void){
  map_channel=MapViewOfFile(mapping,2,0,0,bytes);
  CloseHandle(mapping);
  if(!map_channel || map_channel[0]!=0x4d4d4e4du ||
-    map_channel[1]!=(map_composition?0x32305041u:0x31305041u) ||
+    map_channel[1]!=(map_composition?0x33305041u:0x31305041u) ||
     map_channel[MNM_MAP_VERSION]!=(map_composition?MNM_MAP_COMPOSITION_VERSION:MNM_MAP_WIRE_VERSION) ||
     map_channel[MNM_MAP_SIZE]!=bytes || (map_composition && (map_compare || map_timing)) ||
     (!map_composition && (map_compose_compare || map_composition_timing)) ||

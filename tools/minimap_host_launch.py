@@ -14,15 +14,18 @@ WORKER = 'minimap-terrain-worker'
 SOURCES = ('compat/legacy/minimap_terrain_worker.cpp', 'renderer/minimap/minimap.cpp',
            'renderer/minimap/minimap.hpp', 'renderer/minimap/overlays.cpp',
            'renderer/minimap/overlays.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
-           'protocols/include/mnm/minimap_composition_v2.h',
+           'protocols/include/mnm/minimap_composition_v3.h',
+           'reconstruction/rendering/minimap_ping.h',
            'tools/minimap_host_launch.py')
 SIZE = 128 + 3 * 256**2 + 2 * 2048 * 256 + 8 * 256**2
-COMPOSITION_SIZE = SIZE + 4 * (16 + 9 + 4 * 64 + 3 * 1024)
+COMPOSITION_CREATURES = 16 + 9 + 4 * 255
+COMPOSITION_BORDER = COMPOSITION_CREATURES + 3 * 1024
+COMPOSITION_SIZE = SIZE + 4 * (COMPOSITION_BORDER + 4 + 2 * 64)
 
 
 def channel_format(mode):
     if mode in ('compose', 'compose-timing', 'compose-compare'):
-        return b'MNMMAP02', 2, COMPOSITION_SIZE
+        return b'MNMMAP03', 3, COMPOSITION_SIZE
     return b'MNMMAP01', 1, SIZE
 
 
@@ -56,9 +59,10 @@ def stage(root, original, metadata, environment):
     if original[offset:offset+6] != bytes.fromhex('81ec84000000'):
         raise ValueError('Unsupported minimap background loader')
     if mode in ('compose', 'compose-timing', 'compose-compare'):
-        boundaries = [(0x555c3c, '8b86a4000000'), (0x555dde, 'a1e4496a008b96be000000')]
+        boundaries = [(0x555c3c, '8b86a4000000'), (0x555dde, 'a1e4496a008b96be000000'),
+                      (0x555ce4, 'e897060000')]
         if mode == 'compose-compare':
-            boundaries.append((0x555c6e, '8b8319610000'))
+            boundaries.append((0x555d14, '39aee6610000'))
         for address, signature in boundaries:
             expected = bytes.fromhex(signature)
             offset = exporter.image_offset(original, address, len(expected))

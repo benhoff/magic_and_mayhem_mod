@@ -33,8 +33,7 @@ std::size_t drawMinimapCellMarker(MinimapPlane &, const MinimapOverlayView &,
     bool flashEnabled);
 MinimapCreatureResult drawMinimapCreatureMarkers(MinimapPlane &,
     const MinimapOverlayView &, const std::vector<MinimapCreatureMarker> &, bool fog);
-// Selected camera-corner path; terrain, outer border and subsequent marker
-// list composition remain separate. Returned origin preserves entry selection.
+// Outer border precedes camera corners. Returned origin preserves entry selection.
 MinimapOutlineResult drawMinimapCameraOutline(MinimapPlane &,
     const MinimapOverlayView &, const MinimapCameraOutline &);
 }

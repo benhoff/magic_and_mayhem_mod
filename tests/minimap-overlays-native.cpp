@@ -42,7 +42,7 @@ void selftest() {
   reject([&](auto &p, auto &v) { v.originY = std::numeric_limits<int>::min(); drawMinimapCreatureMarkers(p, v, {{5,6,false}}, false); });
   reject([&](auto &p, auto &v) { drawMinimapCreatureMarkers(p, v, {{5,6,false},{16,6,false}}, false); });
   reject([&](auto &p, auto &v) { drawMinimapCreatureMarkers(p, v, std::vector<MinimapCreatureMarker>(1025, {5,6,false}), false); });
-  reject([&](auto &p, auto &v) { auto c0 = outline(c); c0.skipOuterBorder = false; drawMinimapCameraOutline(p, v, c0); });
+  reject([&](auto &p, auto &v) { auto c0 = outline(c); c0.skipOuterBorder = false; v.originX = std::numeric_limits<int>::max(); drawMinimapCameraOutline(p, v, c0); });
   reject([&](auto &p, auto &v) { auto c0 = outline(c); c0.viewportWidth = 8193; drawMinimapCameraOutline(p, v, c0); });
   reject([&](auto &p, auto &v) { auto c0 = outline(c); c0.corners[3].xDirection = 0; drawMinimapCameraOutline(p, v, c0); });
   reject([&](auto &p, auto &v) { auto c0 = outline(c); c0.viewportHeight = 8192; drawMinimapCameraOutline(p, v, c0); });

@@ -13,7 +13,8 @@ import subprocess
 import time
 
 from coverage_evidence import write_report
-from minimap_host_launch import COMPOSITION_SIZE, ROOT, SIZE, SOURCES, WORKER, supervise
+from minimap_host_launch import (COMPOSITION_BORDER, COMPOSITION_CREATURES, COMPOSITION_SIZE,
+                                 ROOT, SIZE, SOURCES, WORKER, supervise)
 
 MODEL = ('reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/pixel_kernel.c')
 DEPENDENCIES = (*SOURCES, *MODEL, 'reconstruction/rendering/minimap_pixels.h',
@@ -66,7 +67,7 @@ def compare_composition(channel, model):
                                                  c.c_uint16, c.c_uint32, c.POINTER(c.c_uint32), callback_type]
     model.mnm_minimap_creature_with_store.argtypes = [c.POINTER(Plane), c.c_int32, c.c_int32, c.c_uint16, callback_type]
 
-    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, bad=None):
+    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, bad=None):
         nonlocal serial, words, refusals
         width, height = grid_width, grid_height
         w, h, cx, cy, rw, rh = width, height, width - 2, 3, width, height
@@ -77,6 +78,8 @@ def compare_composition(channel, model):
         corners = (-1, -1, 1, -1, -1, 1, 1, 1)
         palette = [0x1234 + i * 211 for i in range(9)]
         markers = [(4, 7, 1, 0), (4, 7, 7, 1), (2, 5, 3, 1)]
+        if many:
+            markers *= 85
         creatures = [(4, 7, 0), (10, 8, 1), (2, 5, 0)]
         cells = bytearray(3 * w * h)
         for i in range(w * h):
@@ -96,7 +99,11 @@ def compare_composition(channel, model):
         for i, marker in enumerate(markers):
             struct.pack_into('<4I', channel, SIZE + 4 * (25 + i * 4), *marker)
         for i, creature in enumerate(creatures):
-            struct.pack_into('<3I', channel, SIZE + 4 * (25 + 4 * 64 + i * 3), *creature)
+            struct.pack_into('<3I', channel, SIZE + 4 * (COMPOSITION_CREATURES + i * 3), *creature)
+        struct.pack_into('<4I', channel, SIZE + 4 * COMPOSITION_BORDER,
+                         border, 2 if pings else 0, int(pings), 24 if pings else 0)
+        if pings:
+            struct.pack_into('<4i', channel, SIZE + 4 * (COMPOSITION_BORDER + 4), 0, 24, -3, 23)
         if bad is not None:
             struct.pack_into('<I', channel, SIZE + 4 * bad[0], bad[1])
         serial += 1
@@ -119,7 +126,7 @@ def compare_composition(channel, model):
         assert model.mnm_minimap_terrain_plan(c.byref(dst), c.byref(prior), c.byref(terrain), plan, len(plan))
         stores[:] = [(item.offset, item.value) for item in plan]
         view = View(w, h, cx, cy, rw, rh, ox, oy, outline_view)
-        camera = Camera(*viewport, (c.c_int32 * 8)(*corners), 0, 0)
+        camera = Camera(*viewport, (c.c_int32 * 8)(*corners), border, 0x6260 if fmt else 0xc4c0)
         assert model.mnm_minimap_camera_with_store(c.byref(dst), c.byref(view), c.byref(camera), sink)
         view.orientation = terrain_view
         for x, y, colour, ring in markers:
@@ -133,6 +140,11 @@ def compare_composition(channel, model):
             u, v = [(u, v), (v, rw-u), (rw-u, rh-v), (rh-v, u)][terrain_view]
             assert model.mnm_minimap_creature_with_store(c.byref(dst), ox + u - v, oy + (u + v)//2,
                                                          0x7e00 if fmt else 0xfc00, sink)
+        if pings:
+            for x, y in ((0, 24), (-3, 23)):
+                for dx, dy in ((0, 0), (0, 0), (1, 0), (-1, 0)):
+                    offset = ((oy + y + dy) * stride + ox + x + dx) * 2
+                    stores.append((offset, 0x03ff if fmt else 0x07ff))
         final = dict(stores)
         actual = list(struct.iter_unpack('<2I', channel[REPLY:REPLY + written * 8]))
         assert actual == [(offset, final[offset]) for offset, _ in stores]
@@ -144,8 +156,15 @@ def compare_composition(channel, model):
             for outline in range(4):
                 for fmt in range(2):
                     request(terrain, outline, fmt, generation, False, (terrain + outline + fmt) % 6)
-    for bad in ((0, 4), (5, 65), (6, 0), (16, 65536), (27, 9), (25 + 4 * 64 + 2, 2)):
-        request(0, 0, 0, 2, False, 1, bad=bad)
+    for terrain in range(4):
+        for outline in range(4):
+            for fmt in range(2):
+                request(terrain, outline, fmt, 2, False, 3, border=1, pings=True, many=True)
+    for bad in ((0, 4), (5, 256), (6, 0), (16, 65536), (27, 9),
+                (COMPOSITION_CREATURES + 2, 2), (COMPOSITION_BORDER, 2),
+                (COMPOSITION_BORDER + 1, 65), (COMPOSITION_BORDER + 2, 16),
+                (COMPOSITION_BORDER + 4, 0x80000000)):
+        request(0, 0, 0, 2, False, 1, pings=True, bad=bad)
     return dict(matched=serial-refusals, words=words, refusals=refusals)
 
 
@@ -165,7 +184,8 @@ def time_composition(channel):
     for i in range(8):
         struct.pack_into('<4I', channel, SIZE + (25 + 4 * i) * 4, 30 + i, 50, i, i % 2)
     for i in range(12):
-        struct.pack_into('<3I', channel, SIZE + (25 + 4 * 64 + 3 * i) * 4, 40, 50 + i, i % 4 == 0)
+        struct.pack_into('<3I', channel, SIZE + (COMPOSITION_CREATURES + 3 * i) * 4, 40, 50 + i, i % 4 == 0)
+    struct.pack_into('<4I', channel, SIZE + 4 * COMPOSITION_BORDER, 0, 0, 0, 0)
     result = [[], []]
     for i in range(328):
         arm = (i + i // 2) % 2

@@ -25,7 +25,7 @@ SOURCES = SPLICE + [
     'runtime/canvas-writers/minimap_scalar_stores.h', 'runtime/canvas-writers/producer_status.h',
     'runtime/canvas-writers/history.h', 'runtime/shadow/win32_min.h',
     'reconstruction/rendering/minimap_pixels.h', 'reconstruction/rendering/pixel_kernel.h',
-    'tests/rts-controls-freestanding32.h', 'tools/original-manifest.sh',
+    'reconstruction/rendering/minimap_ping.h', 'tests/rts-controls-freestanding32.h', 'tools/original-manifest.sh',
     'protocols/include/mnm/cpu_word_store_v1.h', 'runtime/native-draw/cpu_word_stores.h',
     'runtime/native-draw/dirty_bytes.h',
     'tools/test-minimap-fog-admission.py',
@@ -48,7 +48,7 @@ def main():
     original = ROOT/'original/Arcane_Nocd/Chaos.exe'
     report = dict(schema=1, success=False, original_sha256=ORIGINAL_SHA,
                   sources={name: sha((ROOT/name).read_bytes()) for name in SOURCES},
-                  scope='One-region fog proofs and exact original terrain versus the actual production splice in an i386 host with supplied Win32 and owned-plane adapters.',
+                  scope='One-region fog proofs and exact original terrain versus the actual production splice in an i386 host with supplied Win32 and owned-plane adapters. Also compares the native ping footprint to unmodified original 0x556380 over all four rotations, 16 phases, and clipped and wrapped inputs.',
                   commands=[], artifacts={})
 
     def run(label, command, env=None):
@@ -91,10 +91,11 @@ def main():
             proof = run('i386-executed', [binary])
         if proof.splitlines() != [
                 b'63 original/native terrain cases matched pixels and caller state. One refusal forwarded.',
-                b'32 committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.']:
+                b'32 committed batches, 31 scalar fallbacks and private-surface dirty/refusal controls.',
+                b'7168 original/native ping cases matched full surface words.']:
             raise ValueError('Missing actual original terrain comparisons')
         report.update(success=True, terrain_cases=63, forwarded_cases=1,
-                      batch_commits=32, scalar_fallbacks=31, protected_store_controls=True)
+                      batch_commits=32, scalar_fallbacks=31, protected_store_controls=True, ping_cases=7168)
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         report['error'] = str(error)
     finally:

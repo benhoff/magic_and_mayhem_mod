@@ -92,8 +92,27 @@ C(mnm_map_composition_compare_end):
     movl %ebx,%esp
     popal
     popfl
-    movl 0x6119(%ebx),%eax
+    cmpl %ebp,0x61e6(%esi)
     jmp *C(mnm_map_composition_compare_resume)
+
+/* The caller still advances the original ping phase and walks its list. */
+.globl C(mnm_map_composition_ping)
+C(mnm_map_composition_ping):
+    pushfl
+    pushal
+    pushl %ecx
+    call C(mnm_map_ping_composed)
+    addl $4,%esp
+    testl %eax,%eax
+    jz 1f
+    popal
+    popfl
+    leal 16(%esp),%esp
+    jmp *C(mnm_map_ping_resume)
+1:  popal
+    popfl
+    pushl C(mnm_map_ping_resume)
+    jmp *C(mnm_map_ping_original)
 
 /* Retire the composed batch before the original owned UI Unlock. */
 .globl C(mnm_map_composition_end)
