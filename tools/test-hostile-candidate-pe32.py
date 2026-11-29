@@ -26,6 +26,12 @@ WIZARD_PROBE_RESULTS = tuple(
     for kind in (8, 9)
 )
 WINE_FIXTURES = {
+    'actor-regional-support': (
+        'ai.actor-regional-support-pe32-fixture',
+        ('direct', 'movement_scoring', 'nonzero', 'disconnected', 'expected_forwarded', 'descriptor_flags'),
+        (('MNM_ACTOR_REGIONAL_SUPPORT', 'actor-regional-support.bin', b'MNMARS01',
+          ('applied', 'ineligible', 'broad', 'narrow', 'connected', 'forwarded')),),
+    ),
     'group-task-execution': (
         'ai.group-task-execution-pe32-fixture',
         ('cases', 'kind12_finished', 'kind13_finished', 'expected_forwarded', 'adjusted_moves', 'effect_rebound'),
@@ -153,6 +159,10 @@ WINE_FIXTURES = {
     ),
 }
 STAGES = {
+    'actor-regional-support': (
+        'AI.live-actor-regional-support',
+        'Paired per-actor regional support and original movement scoring with original connectivity and distance',
+    ),
     'group-task-execution': (
         'AI.live-group-task-execution',
         'Paired original kind 12 and 13 execution with original iterators, owner checks and geometry and supplied powers and commands',
@@ -398,8 +408,10 @@ def main():
                         help='Compare task contribution valuation and its packed profile lookups')
     choice.add_argument('--group-task-execution', action='store_true',
                         help='Compare installed kind 12 and 13 execution and order selection')
+    choice.add_argument('--actor-regional-support', action='store_true',
+                        help='Compare per-actor regional support and its movement-scoring caller')
     args = parser.parse_args()
-    stage = next((name for name in ('group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
+    stage = next((name for name in ('actor-regional-support', 'group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
     prefix = args.wine_prefix.resolve() if args.wine_prefix else None
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
@@ -443,6 +455,13 @@ def main():
         image = PE32(executable.read_bytes())
         if image.sha256 != HASH:
             raise ValueError('Unsupported original image')
+        if stage == 'actor-regional-support':
+            report['original_entry_anchors'] = {
+                hex(address): image.read(address, size).hex()
+                for address, size in ((0x529e40, 8), (0x41dbbb, 5), (0x52a11a, 5),
+                                      (0x542810, 7), (0x40a6b0, 9), (0x59bee0, 11))
+            }
+            report['original_support_constants'] = image.read(0x5c72a0, 16).hex()
         if stage == 'group-task-execution':
             report['original_entry_anchors'] = {
                 hex(address): image.read(address, size).hex()

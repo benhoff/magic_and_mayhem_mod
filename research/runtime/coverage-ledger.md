@@ -35850,3 +35850,13 @@ The isolated and packaged Wine fixtures compare packed state and ordered
 calls with supplied power and command endpoints. Campaign movement and
 performance remain unverified.
 [Implementation and validation](group-task-execution-pe32.md)
+
+### PE32 per-actor regional support
+
+The resident No-CD callback at `0x529e40` can calculate individual support
+in PE32. The port handles directed alliance and commander admission, packed
+movement descriptors, and the original x87 distance weighting and truncation.
+The engine connectivity and distance helpers still run. The isolated and
+packaged Wine fixtures compare direct support and its movement-scoring caller.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](actor-regional-support-pe32.md)
