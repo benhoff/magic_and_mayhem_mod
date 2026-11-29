@@ -79618,7 +79618,8 @@
         "RS.optional-pixel-routes.matrix-empty-fix-20261017",
         "NT17.native-writer-original-comparisons-20261023",
         "MINWALK.original-terrain-20261127",
-        "MINWALK.combined-original-terrain-20261127"
+        "MINWALK.combined-original-terrain-20261127",
+        "MAPHOST.original-fallback-20261128"
       ],
       "id": "RS.minimap-pixel-passes",
       "implementation": [
@@ -205816,6 +205817,66 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.minimap-arm64-terrain",
+      "title": "ARM64 minimap terrain request and ordered surface commit",
+      "subsystem": "rendering",
+      "kind": "native_policy",
+      "scope": "Opt-in resident ARM64 minimap terrain raster at the fixed No-CD 0x553a6f splice. Original caller planes, fog decisions, input, overlay order and Unlock are retained. Prepared background ownership is scoped to the versioned worker generation, refreshed at the 0x554e00 resource boundary. A bounded PE32-local fallback protects missing or rejected replies.",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/arm64-minimap-terrain.md",
+        "research/formats/minimap-terrain-v1.md"
+      ],
+      "implementation": [
+        "compat/legacy/minimap_terrain_worker.cpp",
+        "protocols/include/mnm/minimap_terrain_v1.h",
+        "renderer/minimap/minimap.cpp",
+        "runtime/canvas-writers/minimap_host.h",
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_entry.S",
+        "tools/minimap_host_launch.py",
+        "tools/build-minimap-writers.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tools/test-minimap-host.py",
+        "tools/test-minimap-fog-admission.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tools/minimap_host_profile.py"
+      ],
+      "validation_dependencies": [
+        "renderer/minimap/minimap.hpp",
+        "runtime/native-draw/cpu_word_stores.h",
+        "reconstruction/rendering/minimap_pixels.c",
+        "runtime/canvas-writers/minimap_route.c",
+        "tests/minimap-fog-splice-test.c",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "MAPHOST.worker-controls-20261128",
+        "MAPHOST.original-fallback-20261128",
+        "MAPHOST.saved-rotations-reload-20261128",
+        "MAPHOST.saved-timing-20261128"
+      ],
+      "remaining_gaps": [
+        "Live four-orientation and reload comparison covers one saved battle with 1,301 hidden cells. Live visibility transitions remain unobserved. Changing masks are verified by the isolated worker controls.",
+        "Arbitrary maps, provider failures and default rollout have no promoted acceptance.",
+        "The interleaved saved-battle timing shows higher PE32 engine CPU and wall time with the host round trip. Timing reflects one polling route and host load.",
+        "The existing RS.minimap-terrain-raster and RS.minimap-pixel-passes retain their original inventory links. The locally unavailable No-CD inventory limits new formal mappings."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205827,14 +205888,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8b48e91ff9d9d1f294cb93e14ce770de25e3deb2d99ddff4ed8b11efe7973410.json",
-    "sha256": "8b48e91ff9d9d1f294cb93e14ce770de25e3deb2d99ddff4ed8b11efe7973410"
+    "path": "research/runtime/coverage/evidence-dependencies-e0cdc67826b11b7f9665d7ddeb545ed77fa3753922404554e3ae3308784945e2.json",
+    "sha256": "e0cdc67826b11b7f9665d7ddeb545ed77fa3753922404554e3ae3308784945e2"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-576883488befdcd03acccb6ffb8eaa782f78eaa122e570d443619dc8b85a097a.json",
-    "sha256": "576883488befdcd03acccb6ffb8eaa782f78eaa122e570d443619dc8b85a097a"
+    "path": "research/runtime/coverage/source-index-b9ae7ac3580510c4c7c84f0bd766808c33510abae19b80f3dfbb225e429cb5f3.json",
+    "sha256": "b9ae7ac3580510c4c7c84f0bd766808c33510abae19b80f3dfbb225e429cb5f3"
   },
   "dispatch_tables": [
     {
@@ -489353,6 +489414,139 @@
       ],
       "sha256": "3f88219f549128ce7f99bf01c0a991139093e77fd12d84bbed4cdcf2c134bd99",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPHOST.worker-controls-20261128",
+      "record": "research/runtime/arm64-minimap-worker-current-20261128.json",
+      "kind": "native_integration",
+      "scope": "The release and ASan/UBSan worker each match 102 source-driven terrain replies, including 2,908,224 ordered words, and reject 12 invalid inputs.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release/matched",
+          "equals": 102
+        },
+        {
+          "pointer": "/release/words",
+          "equals": 2908224
+        },
+        {
+          "pointer": "/sanitized/refusals",
+          "equals": 12
+        }
+      ],
+      "sha256": "714440a6c87d21428348106f56af1c5976d5c6b534010caec19420217a5b1587",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPHOST.original-fallback-20261128",
+      "record": "research/runtime/arm64-minimap-pe32-controls-20261128.json",
+      "kind": "isolated_original",
+      "scope": "The i386 compatibility route matches 63 original terrain cases and one refusal under supplied Win32 and owned-plane adapters. The original manifest is intact.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        }
+      ],
+      "sha256": "d64680a723f79ba007c7e6c35f43cf910ab06ef8a904a942311b0ec1c5b0c6fe",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "MAPHOST.saved-rotations-reload-20261128",
+      "record": "research/runtime/arm64-minimap-live-compare-20261128.json",
+      "kind": "live_observation",
+      "scope": "651 applied ARM64 terrain replies match the PE32 planner across four rotations and a saved-map reload. The separate signal-specific World analysis refused the polling route. No original-binary direct comparison or timing advantage claimed by this evidence.",
+      "assertions": [
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/minimap_host/host_updates",
+          "equals": 651
+        },
+        {
+          "pointer": "/minimap_host/compared_words",
+          "equals": 6510000
+        },
+        {
+          "pointer": "/minimap_host/orientations",
+          "equals": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "pointer": "/minimap_host/hidden_word_counts",
+          "equals": [
+            1301
+          ]
+        },
+        {
+          "pointer": "/world_queue_probe_error",
+          "equals": "Require the signalled resident route"
+        }
+      ],
+      "sha256": "af95edfe970781bd81836b7938c456886264262c68979119561664484ebbd10f",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "MAPHOST.saved-timing-20261128",
+      "record": "research/runtime/arm64-minimap-live-timing-retry-20261128.json",
+      "kind": "live_observation",
+      "scope": "Balanced interleaved PE32 batch and ARM64 host terrain on one 12-actor saved battle. Each arm has 141 complete tick joins and reports snapshot, caller CPU and tick cadence; host arm additionally reports round trip, ARM64 raster and checked commit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/minimap_host/pe32/updates",
+          "equals": 141
+        },
+        {
+          "pointer": "/minimap_host/arm64/updates",
+          "equals": 141
+        }
+      ],
+      "sha256": "a7faaf4110ec943f5951d085d2282e445eb41d708cbd63f40965d0e1f82e14c7",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -520372,6 +520566,54 @@
       ],
       "evidence": [
         "AITV.wine-valuation"
+      ]
+    },
+    {
+      "id": "minimap.arm64-terrain-wire",
+      "behaviors": [
+        "NP.minimap-arm64-terrain"
+      ],
+      "level": "headless",
+      "scope": "Run the actual native worker and shared sequence slot against the PE32 terrain planning model for changing fog, four orientations, two packed formats, same-size and larger background reload, and malformed input refusals.",
+      "tests": [
+        "tools/test-minimap-host.py"
+      ],
+      "evidence": [
+        "MAPHOST.worker-controls-20261128"
+      ]
+    },
+    {
+      "id": "minimap.arm64-terrain-saved-reload",
+      "behaviors": [
+        "NP.minimap-arm64-terrain"
+      ],
+      "level": "live_observation",
+      "scope": "Run one 12-actor original saved battle in compare mode. Match host and PE32 ordered terrain writes, rotate through all four orientations and reload the saved map via normal menu input. The hidden-word count remains fixed and World reply-mode attribution is separate.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tools/minimap_host_profile.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "MAPHOST.saved-rotations-reload-20261128"
+      ]
+    },
+    {
+      "id": "minimap.arm64-terrain-saved-timing",
+      "behaviors": [
+        "NP.minimap-arm64-terrain"
+      ],
+      "level": "live_observation",
+      "scope": "Trace paired advancing engine ticks around the retained minimap boundary while alternating PE32 and host terrain for one saved-battle route.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/world-queue-controller.py",
+        "tools/minimap_host_profile.py",
+        "tests/fixtures/world-reply-wake-route.json"
+      ],
+      "evidence": [
+        "MAPHOST.saved-timing-20261128"
       ]
     }
   ],

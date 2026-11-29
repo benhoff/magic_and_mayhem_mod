@@ -1,0 +1,81 @@
+"""Decode bounded host minimap terrain timings and join them to engine ticks."""
+from collections import defaultdict
+from statistics import fmean
+import struct
+
+from minimap_store_profile import selected
+from navigation_baseline import clock, cpu
+from navigation_performance import distribution
+
+FILE = 'minimap-host-profile.bin'
+HEADER = struct.Struct('<8s4IQ')
+ROW = struct.Struct('<8I4Q')
+
+
+def summarize(raw, mode, navigation=None):
+    if len(raw) < HEADER.size:
+        raise ValueError('Missing host minimap profile')
+    magic, fields, count, dropped, policy, frequency = HEADER.unpack_from(raw)
+    if (magic != b'MNMMHM01' or fields != 16 or not 0 < count <= 8192 or dropped
+            or not frequency or policy != {'compare':1, 'timing':2}[mode]
+            or len(raw) != HEADER.size + ROW.size * count):
+        raise ValueError('Incomplete host minimap profile')
+    rows = list(ROW.iter_unpack(raw[HEADER.size:]))
+    if any(view > 3 or not 0 <= hidden <= cells <= 65536 or not cells or upload > 524288
+           or outcome != (3 if mode == 'timing' and not selected(tick) else 1)
+           for tick, view, _, hidden, cells, upload, outcome, *_ in rows):
+        raise ValueError('Host minimap profile contains a refusal, mismatch or wrong timing arm')
+
+    host = [row for row in rows if row[6] == 1]
+    result = dict(updates=len(rows), host_updates=len(host),
+                  orientations=sorted({row[1] for row in host}),
+                  hidden_word_counts=sorted({row[3] for row in host}),
+                  background_uploads=[dict(tick=row[0], background=row[2], words=row[5])
+                                      for row in host if row[5]],
+                  compared_words=sum(row[4] for row in host) if mode == 'compare' else 0)
+    if mode == 'compare':
+        return result
+    if navigation['version'] != 6:
+        raise ValueError('Require World call timings v6')
+    marks = [i for i, row in enumerate(navigation['rows']) if row[1] == 5]
+    if len(marks) != 2:
+        raise ValueError('Require one timing window')
+    nav = navigation['rows'][marks[0]:marks[1]+1]
+    nav_frequency = navigation['frequency']
+    by_tick = defaultdict(list)
+    for row in rows:
+        by_tick[row[0]].append(row)
+    updates = [i for i, row in enumerate(nav) if row[1] == 3]
+    arms = {0: [], 1: []}
+    for lo, hi in zip(updates, updates[1:]):
+        first, following = nav[lo], nav[hi]
+        tick = following[2]
+        boundaries = [row for row in nav[lo+1:hi] if row[1] in (21, 25)]
+        if ((tick-first[2]) % 2**32 != 1 or (following[20]-first[20]) % 2**32 != 1
+                or [row[1] for row in boundaries] != [21, 25]
+                or any((row[2], row[20]) != (tick, first[20]) for row in boundaries)
+                or len(by_tick[tick]) != 1):
+            raise ValueError('Missing one minimap update for an advancing engine tick')
+        start, finish = boundaries
+        row = by_tick[tick][0]
+        arms[selected(tick)].append((row, (cpu(finish)-cpu(start)) / 10000,
+                                     (clock(finish)-clock(start)) * 1000 / nav_frequency,
+                                     (clock(following)-clock(first)) * 1000 / nav_frequency))
+
+    for arm, name in ((0, 'pe32'), (1, 'arm64')):
+        samples = arms[arm]
+        if len(samples) < 50:
+            raise ValueError('Too few complete timing samples in an arm')
+        measurements = dict(updates=len(samples), minimap_cpu_ms=fmean(s[1] for s in samples),
+                            minimap_wall_ms=distribution([s[2] for s in samples]),
+                            engine_tick_ms=distribution([s[3] for s in samples]),
+                            updates_over_50_ms=sum(s[3] > 50 for s in samples),
+                            snapshot_ms=distribution([s[0][8] * 1000 / frequency for s in samples]))
+        if arm:
+            measurements.update(
+                publish_prepare_ms=distribution([s[0][9] * 1000 / frequency for s in samples]),
+                round_trip_ms=distribution([s[0][10] * 1000 / frequency for s in samples]),
+                raster_ms=distribution([s[0][7] / 1_000_000 for s in samples]),
+                commit_ms=distribution([s[0][11] * 1000 / frequency for s in samples]))
+        result[name] = measurements
+    return result

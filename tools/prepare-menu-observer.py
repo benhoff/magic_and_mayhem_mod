@@ -217,6 +217,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
         metadata.update(stage_music(root,music_source,persistent=persistent))
     from directplay_dx6_launch import stage as stage_directplay
     metadata['directplay_dx6']=stage_directplay(root)
+    from minimap_host_launch import stage as stage_minimap_host
+    metadata.update(stage_minimap_host(root,data,metadata,os.environ))
     from menu_save_store import stage as stage_saves
     save_store=Path(os.environ.get('MNM_MENU_SAVE_STORE',str(REPO/'working/user-saves/native-menu')))
     if os.environ.get('MNM_MENU_SAVE_STORE') and (save_store.is_symlink() or not save_store.resolve().is_relative_to(REPO/'working')):
