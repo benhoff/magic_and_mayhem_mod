@@ -141,9 +141,24 @@ offset and sorts the rows in the scene queue. Camera recomposition keeps the
 supplied display frame. The lifecycle and gameplay selection owners supply new
 inputs when their state changes.
 
-The pilot runs through the diagnostic entry point. Live publication of the
-companion context, original mixed-queue parity and original visibility and
-picking comparisons remain open.
+The live adapter uses the same displayed-frame and pose inputs at the original
+body insertion call. The host stages the view-zero fine-position projection
+table and a catalog of installed Redcap frames. The adapter uses the current
+actor pose and ANI offsets, checks them against the original call arguments and
+compares the live frame bytes by size and normalized checksum. The table
+contains no actor slots or retained per-actor predictions. Eligible stationary
+width-one Redcaps use the resulting compatibility row at the original
+insertion point. The original sorter, visibility pass, picking and draw history
+consume that row. Unsupported poses, kinds, resources and missing caches use
+the original appender.
+
+For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
+`MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
+companion `redcap-bodies.bin` carries original insertion ordinals and the
+appender used for each captured body. Compare it to the mixed queue and installed SPR with
+`tools/verify-redcap-body-shadow.py`. The live cache is an appender path
+within the existing World renderer. The diagnostic SceneSession entry point
+also supports callers that supply actor allocation generations.
 
 ### World terrain
 

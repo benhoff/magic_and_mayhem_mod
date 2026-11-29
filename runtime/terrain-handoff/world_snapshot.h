@@ -21,6 +21,7 @@ static u32 world_count, world_attempts, world_tick, world_map_generation;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
+#include "redcap_body_shadow.h"
 static u8 reference_header[MNM_WT_HEADER];
 
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
@@ -34,6 +35,7 @@ static void world_drop(void) {
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!admit()) return;
+    redcap_count=redcap_loss=0;
     native_rows=0;
     world_drop();
     if (!active || edit_depth) return;
@@ -292,7 +294,7 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         if (!frame->refused) {
             if (!WriteFile(world_trace,frame->packet,size,&written,0) || written!=size)
                 world_count=MNM_WT_MAX_FRAMES;
-            else ++world_count;
+            else redcap_write(frame->packet,++world_count);
         }
     }
     world_drop();

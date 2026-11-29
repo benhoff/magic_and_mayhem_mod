@@ -36518,3 +36518,31 @@ placements. Pausing only the HUD worker forces one timeout and one
 compatibility redraw. Both runs quit normally. The Control Limit host path
 also committed once per run.
 [Live tooltip and original span checks](hud-tooltip-panel-live-20261129.json)
+
+
+### Native Player Auto for ordinary Redcap bodies (2026-11-29)
+
+`NP.live-redcap-body-cache` adds a guarded replacement for the ordinary Redcap
+body queue insertion at No-CD call `0x4fa61d`. The launcher precomputes a
+view-0 projection table and a catalogue of installed SPR frame identities.
+The adapter reads the current actor pose and original displayed frame at the
+call, checks the candidate against the original placement arguments, and
+publishes the body at its original position in the mixed queue. Auto uses the
+original append on a cache miss or outside the admitted body domain.
+`MNM_REDCAP_BODY=0 ./run-native.sh` selects the original append for every draw.
+
+An enabled Forest run verified four Redcap body rows and all 5,802 mixed rows
+across four Worlds. Eight original World returns matched the host CPU raster
+reference. A forced cache miss sent all four sampled Redcap body draws through
+the original appender and verified all 6,050 mixed rows. The resident Auto
+trial also crossed a terrain reset and an original save and reload. Earlier controlled
+SceneSession tests cover overlapping bodies and equal depth. The live Forest
+captures contained no equal-depth Redcap rows. The proof covers the stationary
+width-one ordinary body in view 0. The original simulation owns actor lifetime,
+animation advancement, picking, visibility and mixed ordering.
+[Forest Auto, enabled and fallback evidence](live-redcap-body-auto-forest-20261129.json).
+
+The combined tree with committed terrain reuse and native tooltip composition
+repeated the three Redcap journeys. The enabled and forced-miss runs checked
+11,696 mixed rows in total. The native terrain planner controls also passed.
+[Combined Forest evidence](live-redcap-body-combined-e409920457b8-20261129.json).

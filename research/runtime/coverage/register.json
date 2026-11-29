@@ -207527,6 +207527,69 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-redcap-body-cache",
+      "title": "Default ordinary Redcap body insertion in Native Player",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD original body call at 0x4fa61d in view 0 uses a host-built installed Redcap SPR frame catalogue and fine-position projection table to append the live width-one grounded actor body. The current actor pool identity, original frame, original call metadata and current queue preconditions are checked at insertion. Cache Auto is selected by the Native Player launcher and the existing appender handles misses.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/sprite-queue-order.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/redcap_body_cache_v1.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/world_continuous_main.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "protocols/include/mnm/world_continuous_v7.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/shadow/win32_min.h",
+        "tools/build-scene-observer.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "run-native.sh"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.redcap-body-auto-policy-forest-20261129",
+        "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129"
+      ],
+      "remaining_gaps": [
+        "Existing No-CD address accounting for the guarded consumer is RS.world-cell-queue-publication at 0x4ffd30 and RS.world-queue-sort at 0x4fff60. The policy introduces no recovered entrypoint. The checked body call in the existing traversal is documented at 0x4fa61d.",
+        "Actor allocation lifecycle, movement, animation advancement, picking and mixed ordering remain original-owned. The live wire transfers immutable asset/projection data and the optional diagnostic sidecar has World-local identity only. The SceneSession diagnostic actor-input route has a separate generation-bound contract.",
+        "Validation covers the Forest quick battle, parked ordinary Redcap bodies, view 0, paired mixed-queue comparison, the native World return and cache fallback controls. Other maps, actor families, views, movement-specific poses and Win32 hosts are outside this proof.",
+        "The launcher policy has scoped implementation and live-integration proof. The separate recovered-appender comparison and replacement milestones stay tied to their recovered address contracts."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207538,14 +207601,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4fb417efdeb7d20a45faf066d99524b4e8024fb9e48dd73eab168746bf9de7df.json",
-    "sha256": "4fb417efdeb7d20a45faf066d99524b4e8024fb9e48dd73eab168746bf9de7df"
+    "path": "research/runtime/coverage/evidence-dependencies-cf531fc0b131fed060441b1b674ee94b9ef2dcf41701411c8db4ef8dbe6b4953.json",
+    "sha256": "cf531fc0b131fed060441b1b674ee94b9ef2dcf41701411c8db4ef8dbe6b4953"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9c0c8c401193fa484f2038095cbd5de30a9ec7c4fdafd3139528540c27b13d24.json",
-    "sha256": "9c0c8c401193fa484f2038095cbd5de30a9ec7c4fdafd3139528540c27b13d24"
+    "path": "research/runtime/coverage/source-index-f861b629ec4b75dae0d53492fc71b0c1f5c0826237a0ae0e6faebec8a651cfec.json",
+    "sha256": "f861b629ec4b75dae0d53492fc71b0c1f5c0826237a0ae0e6faebec8a651cfec"
   },
   "dispatch_tables": [
     {
@@ -495047,6 +495110,100 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.redcap-body-auto-policy-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Private pinned No-CD Celtic Forest enabled, forced-cache-miss and resident Auto runs. Verify installed Redcap SPR frames and pose, actual per-row append route, complete mixed queues, matching normalized original and native body material, and eight native CPU-reference World returns. The resident Auto journal crosses an original terrain reset and save/load.",
+      "record": "research/runtime/live-redcap-body-auto-forest-20261129.json",
+      "sha256": "6b0b4511a280fe2abcb902a1071f9f1a7bd25cfc6ba61e7f53fb7c1b2c46de04",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/original_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/on/totals/native_bodies",
+          "equals": 4
+        },
+        {
+          "pointer": "/checks/miss/totals/native_bodies",
+          "equals": 0
+        },
+        {
+          "pointer": "/native_world_report/original_returns",
+          "equals": "8"
+        },
+        {
+          "pointer": "/native_world_report/cpu_reference_queues",
+          "equals": "8"
+        },
+        {
+          "pointer": "/trials/ring/counters/redcap_native",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Private pinned No-CD Celtic Forest enabled, forced-cache-miss and resident Auto runs. Verify installed Redcap SPR frames and pose, actual per-row append route, complete mixed queues, matching normalized original and native body material, and eight native CPU-reference World returns. The resident Auto journal crosses an original terrain reset and save/load.",
+      "record": "research/runtime/live-redcap-body-combined-e409920457b8-20261129.json",
+      "sha256": "a11031e05ef3ccc4aa735f598f2c8dc3ed70558d1b4fd093c4f9652235840cfe",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/original_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/on/totals/native_bodies",
+          "equals": 4
+        },
+        {
+          "pointer": "/checks/miss/totals/native_bodies",
+          "equals": 0
+        },
+        {
+          "pointer": "/native_world_report/original_returns",
+          "equals": "8"
+        },
+        {
+          "pointer": "/native_world_report/cpu_reference_queues",
+          "equals": "8"
+        },
+        {
+          "pointer": "/trials/ring/counters/redcap_native",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -526752,6 +526909,22 @@
       ],
       "evidence": [
         "NR.hud-tooltip-panel.live-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-redcap-body-forest",
+      "scope": "Pinned No-CD Forest quick battle with ordinary Redcap bodies. Compare the live body rows, complete mixed sort and native World returns and exercise cache refusal and normal resident ring operation. Check the Native Player default and explicit mode controls.",
+      "level": "live_equivalence",
+      "behaviors": [
+        "NP.live-redcap-body-cache"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.redcap-body-auto-policy-forest-20261129",
+        "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129"
       ]
     }
   ],

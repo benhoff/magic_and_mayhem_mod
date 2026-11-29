@@ -218,7 +218,7 @@ def native_world(out, env, renderer):
                     viewer.wait(timeout=5)
 
 
-def journey(main, out, metadata, env, world=False, renderer=None):
+def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=False):
     channel = out/'channel.bin'
     block = bytearray(589824)
     block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
@@ -228,6 +228,12 @@ def journey(main, out, metadata, env, world=False, renderer=None):
     env.update(MNM_MENU_OBSERVE=windows(out/'menu.bin'), MNM_MENU_CHANNEL=windows(channel),
                MNM_TERRAIN_EDIT_FIXTURE_RESULT=windows(out/'edit-witness.bin'))
     handoff.authorize(out,metadata,env)
+    if redcap_miss:
+        # Private negative control after the stage and launcher digest checks.
+        # The appender must decline a host projection that differs from the caller.
+        with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('r+b') as cache:
+            cache.seek(40)
+            cache.write(struct.pack('<2h', 32767, 32767)*1024)
     game = out/'game'
     runner = out/'run-owned-game'
     runner.write_text('#!/bin/bash\nset -e\ncd -- '+shlex.quote(str(game))+'\nexec wine explorer '
@@ -338,6 +344,9 @@ def main():
     parser.add_argument('--world-renderer',type=Path)
     parser.add_argument('--native-sources',action='store_true')
     parser.add_argument('--native-direct',action='store_true')
+    parser.add_argument('--redcap-shadow',action='store_true')
+    parser.add_argument('--redcap-body',choices=('0','1','auto'),default='0')
+    parser.add_argument('--redcap-miss',action='store_true')
     args = parser.parse_args()
     if args.world_renderer and not (args.world or args.bypass):
         parser.error('--world-renderer requires --world or --bypass')
@@ -345,6 +354,10 @@ def main():
         parser.error('--native-sources requires --bypass and --world-renderer')
     if args.native_direct and not args.native_sources:
         parser.error('--native-direct requires --native-sources')
+    if args.redcap_shadow and not (args.world or args.bypass):
+        parser.error('--redcap-shadow requires --world or --bypass')
+    if args.redcap_miss and not (args.redcap_shadow and args.redcap_body!='0'):
+        parser.error('--redcap-miss requires the cache and the paired Redcap capture')
     renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -371,12 +384,25 @@ def main():
         env[handoff.SOURCES]='1'
     if args.native_direct:
         env[handoff.DIRECT]='1'
+    if args.redcap_shadow:
+        env[handoff.REDCAP_SHADOW]='1'
+    env[handoff.REDCAP_BODY]=args.redcap_body
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
         metadata = stage(main_root,out,template.resolve(),env,renderer)
-        journey(main_root,out,metadata,env,args.world or args.bypass,renderer)
+        journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss)
+        if args.redcap_body!='0':
+            with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('rb') as cache:
+                ready, native, fallback = struct.unpack_from('<3I', cache.read(40), 24)
+            assert ready==1
+            if args.redcap_miss:
+                assert not native and fallback>0
+            else:
+                assert native>0
+            print(json.dumps(dict(redcap_cache_ready=ready,redcap_native=native,
+                                  redcap_fallback=fallback)),flush=True)
         if args.bypass:
             plan=out/'terrain-handoff'/handoff.PLAN_NAME
             with plan.open('rb') as source:
