@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v3.h"
+#include "../../protocols/include/mnm/hud_composition_v4.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
@@ -13,6 +13,7 @@ API void WIN Sleep(u32);
 extern void control_limit_bitmap_entry(void),control_limit_layout_entry(void),control_limit_glyph_entry(void);
 extern void control_limit_unlock_return(void),control_limit_copy_entry(void),control_limit_copy_result(void);
 extern void hud_tooltip_panel_entry(void);
+extern void hud_tooltip_compare_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
 
 enum { FONT_OBJECT=0x656680, FONT_BYTES=0xe3c, FONT_LINES=0xe38, COVERAGE=0x6f5dac };
@@ -20,6 +21,8 @@ static u32 (WIN *commit)(const void*,const void*,const void*,const void*,const u
 static u32* channel;
 static u32 owner,wrapper,source,canvas,ready,copy_destination,active,native_tile;
 static u32 font_blob,font_extent,plan_count,plan_refused,coverage[64],cold;
+static u32 plan_width,plan_height,plan_capacity,tooltip_reference;
+static u8* plan_records;
 u32 control_limit_plan_thread,control_limit_glyph_scope;
 static u8 font_trial[FONT_BYTES] __attribute__((aligned(4)));
 static u8 requests[MNM_CONTROL_LIMIT_REQUEST_BYTES] __attribute__((aligned(4)));
@@ -30,18 +33,20 @@ static void bytes_copy(void* dst,const void* src,u32 size){
 static u32 memory(u32 address){u32 value;bytes_copy(&value,(const void*)address,4);return value;}
 static void increment(u32 field){++channel[field];}
 static void count(u32 field){++((u32*)((u8*)channel+MNM_CONTROL_LIMIT_COUNTERS_AT))[field];}
-static int readable(u32 address,u32 length){
+static int accessible(u32 address,u32 length,int writing){
  if(!address || !length || address>~0u-length)return 0;
  u32 end=address+length;
  while(address<end){
   u32 info[7];
   if(VirtualQuery((void*)address,info,sizeof info)!=sizeof info || info[4]!=0x1000 ||
-     (info[5]&0x101) || !(info[5]&0xee) || info[0]>address ||
+     (info[5]&0x101) || !(info[5]&0xee) || (writing && !(info[5]&0xcc)) || info[0]>address ||
      info[3]>~0u-info[0] || info[0]+info[3]<=address)return 0;
   address=info[0]+info[3];
  }
  return 1;
 }
+static int readable(u32 address,u32 length){return accessible(address,length,0);}
+static u32* text_meta(void){return (u32*)((u8*)channel+MNM_HUD_TEXT_META_AT);}
 
 /* The original layout calls this exact leaf once per printable glyph. During
  * planning its integer layout works on a private font receiver. The return
@@ -51,26 +56,27 @@ int control_limit_plan_glyph(const u32* saved){
  u32 thread=GetCurrentThreadId();
  if(thread!=__atomic_load_n(&control_limit_plan_thread,__ATOMIC_ACQUIRE)){
   if(thread==owner && active && !native_tile)count(MNM_CL_GLYPH_CALLS);
+  if(thread==owner && tooltip_reference)++text_meta()[MNM_HUD_TEXT_REFERENCE_GLYPHS];
   SetLastError(error);
   return 0;
  }
  const u32 frame=saved[6];
- if(plan_refused || plan_count>=MNM_CONTROL_LIMIT_GLYPHS || frame<font_blob ||
+ if(plan_refused || plan_count>=plan_capacity || frame<font_blob ||
     frame-font_blob>font_extent-40 || !readable(frame,40))goto refuse;
  const u32 bytes=memory(frame);
  if(bytes<40 || bytes>MNM_CONTROL_LIMIT_FRAME_BYTES || bytes>font_extent-(frame-font_blob) ||
     !readable(frame,bytes) || saved[11] || saved[12] || saved[13])goto refuse;
- u8* at=requests+plan_count*MNM_CONTROL_LIMIT_RECORD_BYTES;
+ u8* at=plan_records+plan_count*MNM_CONTROL_LIMIT_RECORD_BYTES;
  u32* fields=(u32*)at;
  for(u32 i=0;i<24;++i)fields[i]=0;
- fields[8]=saved[5];fields[9]=saved[10];fields[12]=48;fields[13]=22;fields[19]=bytes;
+ fields[8]=saved[5];fields[9]=saved[10];fields[12]=plan_width;fields[13]=plan_height;fields[19]=bytes;
  bytes_copy(at+96,(void*)frame,bytes);
  const u32 masks[]={0,0xf800,0x07e0,31};
  bytes_copy(at+96+28,masks,4);
  bytes_copy(at+96+bytes,masks,16);
  bytes_copy(at+96+bytes+16,coverage,sizeof coverage);
  ++plan_count;
- count(MNM_CL_PLANNED_GLYPHS);
+ if(plan_records==requests)count(MNM_CL_PLANNED_GLYPHS);
  SetLastError(error);
  return 1;
 refuse:
@@ -84,19 +90,46 @@ static char* decimal(char* text,u32 value){
  *text++=(char)('0'+value%10);return text;
 }
 
-static int plan(const u32* saved,const u8* fx,u32 current,u32 limit){
+static int prepare_plan(u32 font,const u8* fx,u8* records,u32 capacity,u32 width,u32 height){
  const u32 sentinel=memory(0x6f5eac);
  /* Admit masked round-to-nearest on an empty x87 stack. Only the isolated
   * original table initializer runs here. The outer shim restores its FX. */
  if((fx[0]&63)!=63 || (fx[1]&12) || (fx[2]&0x80) || fx[4] ||
-    (sentinel && sentinel!=0x3f800000) || memory(0x6e1f88) || current>99 || limit>99)return 0;
- font_blob=memory(FONT_OBJECT);
+    (sentinel && sentinel!=0x3f800000) || memory(0x6e1f88) ||
+    !accessible(font,FONT_BYTES,1))return 0;
+ font_blob=memory(font);
  if(!readable(font_blob,40))return 0;
  font_extent=memory(font_blob+4);
  if(font_extent<40 || font_extent>1048576 || !readable(font_blob,font_extent))return 0;
  cold=!sentinel;
  if(cold)mnm_glyph_fp_begin(coverage,1);
  else bytes_copy(coverage,(void*)COVERAGE,sizeof coverage);
+ bytes_copy(font_trial,(void*)font,sizeof font_trial);
+ plan_count=plan_refused=0;
+ plan_width=width;plan_height=height;plan_records=records;plan_capacity=capacity;
+ return 1;
+}
+
+static void dry_layout(char* text,const u32* bounds,u32 flags){
+ __atomic_store_n(&control_limit_plan_thread,owner,__ATOMIC_RELEASE);
+ __atomic_store_n(&control_limit_glyph_scope,1,__ATOMIC_RELEASE);
+ typedef void (__attribute__((thiscall)) *Layout)(void*,char*,const u32*,u32,u32,u32,u32,u32);
+ ((Layout)0x4a5ce0)(font_trial,text,bounds,0,0,0,flags,0);
+ __atomic_store_n(&control_limit_plan_thread,0,__ATOMIC_RELEASE);
+ __atomic_store_n(&control_limit_glyph_scope,active,__ATOMIC_RELEASE);
+}
+
+static void restore_layout(u32 font,u32 lines,u8* fx){
+ bytes_copy((void*)(font+0x18),font_trial+0x18,0x208);
+ bytes_copy((void*)(font+0x238),font_trial+0x238,lines*12);
+ bytes_copy((void*)(font+FONT_LINES),font_trial+FONT_LINES,4);
+ mnm_glyph_fp_begin((u32*)COVERAGE,cold);
+ __asm__ volatile("fxsave (%0)"::"r"(fx):"memory");
+}
+
+static int plan(const u32* saved,const u8* fx,u32 current,u32 limit){
+ if(current>99 || limit>99 ||
+    !prepare_plan(FONT_OBJECT,fx,requests,MNM_CONTROL_LIMIT_GLYPHS,48,22))return 0;
 
  /* The bitmap call's return address and one argument precede the redraw's
   * local frame. Use its eventual sprintf slot so retained line pointers
@@ -105,13 +138,8 @@ static int plan(const u32* saved,const u8* fx,u32 current,u32 limit){
  char* text=locals+0x20;
  char* cursor=decimal(text,current);*cursor++='/';*decimal(cursor,limit)=0;
  const u32 bounds[4]={0,0,48,22};
- bytes_copy(font_trial,(void*)FONT_OBJECT,sizeof font_trial);
- plan_count=0;plan_refused=0;
- __atomic_store_n(&control_limit_plan_thread,owner,__ATOMIC_RELEASE);
  count(MNM_CL_DRY_LAYOUTS);
- typedef void (__attribute__((thiscall)) *Layout)(void*,char*,const u32*,u32,u32,u32,u32,u32);
- ((Layout)0x4a5ce0)(font_trial,text,bounds,0,0,0,((u8)locals[0x0c]&~3u)|12u,0);
- __atomic_store_n(&control_limit_plan_thread,0,__ATOMIC_RELEASE);
+ dry_layout(text,bounds,((u8)locals[0x0c]&~3u)|12u);
  return !plan_refused && plan_count && memory((u32)font_trial+FONT_LINES)==1;
 }
 
@@ -185,11 +213,7 @@ int control_limit_layout(const u32* saved,u8* fx){
  if(native_tile){
   /* The dry layout ran on the original eventual label address. Preserve the
    * contour/cursor and line entries while keeping font resource fields live. */
-  bytes_copy((void*)(FONT_OBJECT+0x18),font_trial+0x18,0x208);
-  bytes_copy((void*)(FONT_OBJECT+0x238),font_trial+0x238,12);
-  bytes_copy((void*)(FONT_OBJECT+FONT_LINES),font_trial+FONT_LINES,4);
-  mnm_glyph_fp_begin((u32*)COVERAGE,cold);
-  __asm__ volatile("fxsave (%0)"::"r"(fx):"memory");
+  restore_layout(FONT_OBJECT,1,fx);
  }
  SetLastError(error);
  return native_tile;
@@ -243,7 +267,7 @@ static int patch(u32 address,void (*target)(void),u8 op,u32 length){
 }
 
 int control_limit_install(void){
- char path[260],profile[2];
+ char path[260],profile[8];
  const u32 size=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_CHANNEL",path,sizeof path);
  if(!size)return 1;
  const int automatic=GetEnvironmentVariableA("MNM_CONTROL_LIMIT_AUTOMATIC",profile,2)==1 && profile[0]=='1';
@@ -269,14 +293,14 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_COMPOSE_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V4_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_COMPOSE_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V4_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_COMPOSE_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_COMPOSE_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_COMPOSE_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V4_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V4_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V4_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
@@ -287,7 +311,18 @@ int control_limit_install(void){
  static const u8 continuation[]={0x8b,0x4c,0x24,0x14,0x6a,0};
  for(u32 i=0;i<sizeof expected;++i)
   if(((const u8*)0x4dbbd6)[i]!=expected[i] || ((const u8*)0x4dc06c)[i]!=continuation[i])return 1;
+ static const u8 text_layout[]={0xe8,0x59,0x9c,0xfc,0xff,0x8b,0x87,0x28,0x01,0,0};
+ const u32 text_option=GetEnvironmentVariableA("MNM_HUD_TOOLTIP_TEXT_HOST",profile,sizeof profile);
+ const char compare[]="compare";
+ tooltip_text_mode=(text_option==1 && profile[0]=='0')?0:1;
+ if(text_option==sizeof compare-1){
+  u32 i=0;while(i<sizeof compare && profile[i]==compare[i])++i;
+  if(i==sizeof compare)tooltip_text_mode=2;
+ }
+ for(u32 i=0;i<sizeof text_layout;++i)
+  if(((const u8*)0x4dc082)[i]!=text_layout[i])tooltip_text_mode=0;
  if(commit_tooltip && (GetEnvironmentVariableA("MNM_HUD_TOOLTIP_HOST",profile,2)!=1 || profile[0]!='0') &&
-    !patch(0x4dbbd6,hud_tooltip_panel_entry,0xe9,sizeof expected))return 0;
+    (!patch(0x4dbbd6,hud_tooltip_panel_entry,0xe9,sizeof expected) ||
+     (tooltip_text_mode==2 && !patch(0x4dc087,hud_tooltip_compare_entry,0xe9,6))))return 0;
  return 1;
 }

@@ -207590,6 +207590,79 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.hud-tooltip-glyphs",
+      "title": "Gameplay tooltip glyph pixels in the native HUD composition",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_tooltip.h",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/hud_tooltip_panel.cpp",
+        "compat/legacy/hud_tooltip_panel.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "assets/sprite_loader.cpp",
+        "runtime/native-draw/control_limit.h",
+        "runtime/scene/world_word_state.h",
+        "runtime/scene/glyph_live.c",
+        "runtime/scene/glyph_route.c",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/control_limit_v2.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/prepare-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/run-qt-shell.sh",
+        "tools/run-game.sh",
+        "tools/original-manifest.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-tooltip-glyphs.live-20261129"
+      ],
+      "remaining_gaps": [
+        "Original text measurement, wrapping, surface lifetime and tooltip placement remain guest-owned.",
+        "Other styles, RGB555 and unsupported glyph or font admissions use compatibility drawing.",
+        "RS.font-line-layout and RS.glyph-backend cover the underlying original behavior separately.",
+        "Portrait decorations need a post-Unlock destination handoff. Spell-panel callbacks need separate writer and timing mapping."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207601,14 +207674,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cf531fc0b131fed060441b1b674ee94b9ef2dcf41701411c8db4ef8dbe6b4953.json",
-    "sha256": "cf531fc0b131fed060441b1b674ee94b9ef2dcf41701411c8db4ef8dbe6b4953"
+    "path": "research/runtime/coverage/evidence-dependencies-70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155.json",
+    "sha256": "70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f861b629ec4b75dae0d53492fc71b0c1f5c0826237a0ae0e6faebec8a651cfec.json",
-    "sha256": "f861b629ec4b75dae0d53492fc71b0c1f5c0826237a0ae0e6faebec8a651cfec"
+    "path": "research/runtime/coverage/source-index-14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55.json",
+    "sha256": "14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55"
   },
   "dispatch_tables": [
     {
@@ -495204,6 +495277,49 @@
           "equals": 4
         }
       ]
+    },
+    {
+      "id": "NR.hud-tooltip-glyphs.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/hud-tooltip-glyphs-live-20261129.json",
+      "sha256": "7c595bf17a059040babe63219aeb3d4a8792e5ffadd6cf3b3aa339797911b3f4",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_live_panel",
+          "equals": true
+        },
+        {
+          "pointer": "/matching_layout_state",
+          "equals": true
+        },
+        {
+          "pointer": "/default_committed",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/all_quit",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -526925,6 +527041,24 @@
       "evidence": [
         "WORLD-ACTOR.redcap-body-auto-policy-forest-20261129",
         "WORLD-ACTOR.redcap-body-combined-e409920457b8-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-tooltip-glyphs.quick-battle",
+      "behaviors": [
+        "NR.hud-tooltip-glyphs"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
+      "evidence": [
+        "NR.hud-tooltip-glyphs.live-20261129"
       ]
     }
   ],

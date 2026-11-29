@@ -1,8 +1,10 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
+#include "../../protocols/include/mnm/hud_composition_v4.h"
 
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -30,6 +32,46 @@ CanvasProducer operation(unsigned kind) {
     op.fields[5] = width;
     op.fields[6] = height;
     return op;
+}
+
+mnm::render::Image composeTooltip(const std::uint8_t *shared, unsigned w, unsigned h, bool text) {
+    const auto *atlas = shared + MNM_HUD_TOOLTIP_ATLAS_AT;
+    auto panel = mnm::legacy::composeHudTooltipPanel({atlas, atlas + MNM_HUD_TOOLTIP_ATLAS_BYTES}, w, h);
+    if (!text)
+        return panel;
+    const auto count = word(shared + MNM_HUD_TEXT_META_AT + MNM_HUD_TEXT_COUNT * 4);
+    if (!count || count > MNM_HUD_TEXT_GLYPHS)
+        throw std::invalid_argument("Invalid tooltip glyph count");
+
+    mnm::render::CanvasSequence canvas;
+    canvas.create(1, int(w), int(h));
+    canvas.update(1, 0, 0, panel);
+    mnm::legacy::CanvasFrameCache frames;
+    const auto *at = shared + MNM_HUD_TEXT_GLYPHS_AT;
+    for (unsigned i = 0; i < count; ++i, at += MNM_CONTROL_LIMIT_RECORD_BYTES) {
+        const auto size = word(at + 19 * 4);
+        if (size < 40 || size > MNM_CONTROL_LIMIT_FRAME_BYTES || word(at+96) != size ||
+            word(at+96+28) || word(at+40) || word(at+44) || word(at+48) != w || word(at+52) != h)
+            throw std::invalid_argument("Invalid tooltip glyph frame or clip");
+        const auto x = std::int64_t(word(at+32)) - (word(at+32)>0x7fffffffu ? 0x100000000LL : 0);
+        const auto y = std::int64_t(word(at+36)) - (word(at+36)>0x7fffffffu ? 0x100000000LL : 0);
+        if (x < -4096 || x > 4096 || y < -4096 || y > 4096)
+            throw std::invalid_argument("Invalid tooltip glyph position");
+        const auto *table = at + 96 + size;
+        if (word(table) || word(table+4)!=0xf800 || word(table+8)!=0x07e0 || word(table+12)!=31)
+            throw std::invalid_argument("Invalid tooltip glyph format");
+        std::array<float,64> coverage;
+        for (unsigned j = 0; j < coverage.size(); ++j) {
+            const auto bits = word(table + 16 + j * 4);
+            std::memcpy(&coverage[j], &bits, sizeof bits);
+        }
+        CanvasProducer glyph{};
+        glyph.fields[19] = size;
+        glyph.payload.assign(at+96, at+96+size);
+        canvas.glyph(1, *frames.frame(glyph, true), int(x), int(y),
+                     {0, 0, int(w), int(h)}, {0, 0, 0}, coverage);
+    }
+    return canvas.read(1);
 }
 
 mnm::render::Image compose(const std::uint8_t *request, unsigned count,
@@ -84,20 +126,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_COMPOSE_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V4_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_COMPOSE_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V4_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_COMPOSE_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_COMPOSE_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_COMPOSE_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V4_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V4_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V4_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -108,18 +150,18 @@ int main(int argc, char **argv) {
         }
         try {
             const auto *meta = data + MNM_HUD_META_AT;
-            switch (word(meta + MNM_HUD_COMMAND * 4)) {
+            const auto command = word(meta + MNM_HUD_COMMAND * 4);
+            switch (command) {
             case MNM_HUD_CONTROL_LIMIT:
                 reply(data + MNM_CONTROL_LIMIT_REPLY_AT,
                       compose(data + MNM_CONTROL_LIMIT_HEADER_BYTES, header[MNM_CL_COUNT], bitmap));
                 break;
-            case MNM_HUD_TOOLTIP: {
-                const auto *atlas = data + MNM_HUD_TOOLTIP_ATLAS_AT;
-                reply(data + MNM_HUD_TOOLTIP_REPLY_AT, mnm::legacy::composeHudTooltipPanel(
-                    {atlas, atlas + MNM_HUD_TOOLTIP_ATLAS_BYTES}, word(meta + MNM_HUD_WIDTH * 4),
-                    word(meta + MNM_HUD_HEIGHT * 4)));
+            case MNM_HUD_TOOLTIP:
+            case MNM_HUD_TOOLTIP_TEXT:
+                reply(data + MNM_HUD_TOOLTIP_REPLY_AT, composeTooltip(data,
+                    word(meta + MNM_HUD_WIDTH * 4), word(meta + MNM_HUD_HEIGHT * 4),
+                    command == MNM_HUD_TOOLTIP_TEXT));
                 break;
-            }
             default:
                 throw std::invalid_argument("Unknown HUD composition command");
             }

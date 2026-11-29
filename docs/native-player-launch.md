@@ -332,7 +332,9 @@ runs the compatibility redraw. Set `MNM_CONTROL_LIMIT_HOST=0` to disable the
 worker or `MNM_CONTROL_LIMIT_HOST=1` to require its startup for diagnostics.
 [Control Limit composition](../research/runtime/native-ui-surface-composition.md)
 
-The same worker composes the backdrop and border for supported gameplay
-tooltips. Tooltip text, placement and publication follow the game's existing
-path. Set `MNM_HUD_TOOLTIP_HOST=0` to use compatibility drawing for the panel.
+The same worker composes the backdrop, border and glyph pixels for supported
+gameplay tooltips. The game supplies text layout and placement, then publishes
+the finished tooltip through its drawing facade. Set
+`MNM_HUD_TOOLTIP_TEXT_HOST=0` to keep the host panel with compatibility text,
+or `MNM_HUD_TOOLTIP_HOST=0` to use compatibility drawing for the whole tooltip.
 The shared worker setting `MNM_CONTROL_LIMIT_HOST=0` disables both host paths.

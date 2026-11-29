@@ -197,7 +197,7 @@ The combined candidate repeated both live paths and the original pixel
 comparison after incorporating the terrain source change.
 [Combined live validation](control-limit-redraw-combined-20261129.json)
 
-## Gameplay tooltip panel
+## Gameplay tooltip backdrop and border
 
 The HUD worker also composes the gameplay tooltip backdrop and frame. The
 No-CD constructor at `0x4dba60` measures the original text and binds the
@@ -222,9 +222,34 @@ workspace words per case. The live worker uses the same boundary and leaves
 the tooltip's text and placement under original control.
 [Live validation and original comparison](hud-tooltip-panel-live-20261129.json)
 
+## Gameplay tooltip text
+
+For a supported gameplay tooltip, the adapter runs the original font layout
+at `0x4a5ce0` on a private font object. It uses the current tooltip string and
+the original layout rectangle and flags. The original glyph call site supplies
+the encoded frame, position and coverage to a bounded glyph list. The host
+paints that list after the backdrop and border in the same request.
+
+The successful path restores the font cursor, contour and line records, then
+continues at the original Unlock sequence at `0x4dc087`. An unsupported layout
+can keep the host panel and original text. A refused or late worker reply
+uses the whole compatibility redraw. `MNM_HUD_TOOLTIP_TEXT_HOST=0` keeps the
+host panel with compatibility text. In the diagnostic `compare` mode, the
+host reply is compared with the untouched compatibility pixels before Unlock.
+The comparison also verifies the font-layout state.
+
+The immediate tooltip copy at `0x4db970` already uses the native drawing
+facade through `0x58c4a0`. The game selects the source and destination
+rectangles. It also owns the deferred branch at `0x4db95d` and its queue
+lifetime.
+[Live glyph comparison and fallback](hud-tooltip-glyphs-live-20261129.json)
+
+## Other HUD surfaces
+
 The portrait decoration path at `0x4d3c90` writes its sprites after the original
 Unlock. That path needs an explicit owned destination handoff. The spell
 panel path at `0x4d69e0` drives the original timers and image callbacks before
-its copy. It needs the panel's ordered writer and state mapping. The minimap
+its copy. Moving the paint calls requires mapping their order and inputs
+within the original timer and callback sequence. The minimap
 already has its own host compositor, with compatibility on refused updates.
 [Minimap composition](native-minimap-composition.md)

@@ -36546,3 +36546,17 @@ The combined tree with committed terrain reuse and native tooltip composition
 repeated the three Redcap journeys. The enabled and forced-miss runs checked
 11,696 mixed rows in total. The native terrain planner controls also passed.
 [Combined Forest evidence](live-redcap-body-combined-e409920457b8-20261129.json).
+
+### Gameplay tooltip glyph cutover (2026-11-29)
+
+`NR.hud-tooltip-glyphs` composes the panel and glyphs in one host request.
+The No-CD map 2 portrait hover compared all 8,003 words with live PE32
+compatibility pixels and matched the font contour, cursor and line state.
+The comparison exercised 40 compatibility glyph calls. The default launch
+bypassed those calls and committed the identical tile before Unlock.
+Pausing only the worker caused one complete compatibility redraw. All
+three native-only Quick Battles quit normally, with Control Limit still
+using its host tile. The immediate tooltip copy routes through the existing
+native drawing facade. Portrait decoration and spell-panel paint retain
+their original caller boundaries.
+[Live comparison, default and timeout](hud-tooltip-glyphs-live-20261129.json)
