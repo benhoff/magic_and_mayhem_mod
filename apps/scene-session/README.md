@@ -143,12 +143,13 @@ inputs when their state changes.
 
 The live adapter uses the same displayed-frame and pose inputs at the original
 body insertion call. The host stages one view-zero fine-position projection
-table and separate frame catalogs for the installed Redcap and Zombie sprites.
+table and separate frame catalogs for the installed Redcap, Skeleton, and
+Zombie sprites.
 The adapter uses the current
 actor pose and ANI offsets, checks them against the original call arguments and
 compares the live frame bytes by size and normalized checksum. The table
 contains no actor slots or retained per-actor predictions. Eligible stationary
-width-one Redcaps and Zombies use the resulting compatibility row at the original
+width-one Redcaps, Skeletons, and Zombies use the compatibility row at the original
 insertion point. The original sorter, visibility pass, picking and draw history
 consume that row. Unsupported poses and kinds use the original appender. A
 missing or changed sprite disables only the affected family.
@@ -157,9 +158,16 @@ For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion
 ordinal, and appender used for each captured body. Compare it to the mixed
-queue and installed sprites with `tools/verify-redcap-body-shadow.py`. Pass
-`--zombie-sprite` for a capture containing Zombies. The live cache is an appender path
-within the existing World renderer. The diagnostic SceneSession entry point
+queue and installed sprites using the launcher roster.
+
+```sh
+python3 tools/verify-redcap-body-shadow.py world.bin redcap-bodies.bin --game GAME_ROOT
+```
+
+`BODY_SPRITES` in `tools/live_terrain_handoff.py` supplies the sprite paths for
+staging, the capture mask, and verification. Capture can observe the roster
+with `MNM_REDCAP_BODY=0` to exercise the original appender. The live cache
+plugs into the existing World renderer. The diagnostic SceneSession entry point
 also supports callers that supply actor allocation generations.
 
 ### World terrain

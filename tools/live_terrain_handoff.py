@@ -28,7 +28,12 @@ REDCAP_BODY = 'MNM_REDCAP_BODY'
 REDCAP_CACHE_WIRE = 'MNM_REDCAP_BODY_CACHE'
 REDCAP_CACHE_NAME = 'redcap-cache.bin'
 BODY_FAMILY_WIRE = 'MNM_REDCAP_BODY_FAMILIES'
-BODY_SPRITES = {10: Path('Creatures/RedCap.spr'), 14: Path('Creatures/zombie.spr')}
+BODY_SHADOW_FAMILY_WIRE = 'MNM_REDCAP_BODY_SHADOW_FAMILIES'
+BODY_SPRITES = {
+    10: Path('Creatures/RedCap.spr'),
+    11: Path('Creatures/skeleton.spr'),
+    14: Path('Creatures/zombie.spr'),
+}
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_MAP = 'MNM_NATIVE_TERRAIN_PLAN_MAP'
@@ -395,6 +400,7 @@ def authorize(root, metadata, environment):
     environment.pop(REDCAP_WIRE, None)
     environment.pop(REDCAP_CACHE_WIRE, None)
     environment.pop(BODY_FAMILY_WIRE, None)
+    environment.pop(BODY_SHADOW_FAMILY_WIRE, None)
     environment.pop(PLAN_WIRE, None)
     environment.pop(PLAN_MAP_WIRE, None)
     environment.pop(PLAN_AUTO_WIRE, None)
@@ -430,6 +436,7 @@ def authorize(root, metadata, environment):
             environment[WORLD_WIRE] = window+WORLD_NAME
         if environment.get(REDCAP_SHADOW) == '1':
             environment[REDCAP_WIRE] = window+REDCAP_NAME
+            environment[BODY_SHADOW_FAMILY_WIRE] = f'{sum(1 << family for family in BODY_SPRITES):08x}'
     policy = metadata['live_terrain_handoff']
     if 'planner' not in policy:
         return

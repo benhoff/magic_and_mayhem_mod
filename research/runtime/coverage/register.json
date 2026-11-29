@@ -207924,6 +207924,65 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-family-roster",
+      "title": "Shared ordinary body roster and Skeleton Auto admission",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD view-zero stationary width-one Redcap (10), Skeleton (11) and Zombie (14) bodies use independent guarded frame slices. The launcher uses one type-to-sprite roster for staging, capture with a separate observation mask, and installed-resource verification. A family with a frame mismatch uses the original appender while the other families keep their admitted path.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/shadow/win32_min.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "run-native.sh"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.skeleton-body-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Existing packed-row publication and mixed-sort address contracts stay in RS.world-cell-queue-publication and RS.world-queue-sort. The original sim owns actor lifetime and animation advancement.",
+        "Scope covers ordinary body rows in Forest view zero. Moving poses, rotated views, wider bodies, attachments and effects have separate contracts."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207935,14 +207994,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-864e8801500a7f1d5e196178947138d7d60fa02cfb27c0eaa02a0986d3180ba5.json",
-    "sha256": "864e8801500a7f1d5e196178947138d7d60fa02cfb27c0eaa02a0986d3180ba5"
+    "path": "research/runtime/coverage/evidence-dependencies-6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3.json",
+    "sha256": "6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0c3c2cac16bf8af6665d713ea11e2711917ab293a3dae664cf59c317ae5101bc.json",
-    "sha256": "0c3c2cac16bf8af6665d713ea11e2711917ab293a3dae664cf59c317ae5101bc"
+    "path": "research/runtime/coverage/source-index-e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14.json",
+    "sha256": "e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14"
   },
   "dispatch_tables": [
     {
@@ -495918,6 +495977,53 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.skeleton-body-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/skeleton-body-forest-result-20261129.json",
+      "sha256": "7525e9e7bf2d958f11b4150c4af8b85503df90424a879ef0432e5ab71c17a8bc",
+      "scope": "Original appender shadow, full Auto, Skeleton-only miss, and resident Auto Forest save/reload for the shared Redcap, Skeleton and Zombie roster.",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/original/families/11/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/auto/families/11/native",
+          "equals": 3
+        },
+        {
+          "pointer": "/counts/skeleton-miss/families/11/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/skeleton-miss/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/skeleton-miss/families/14/native",
+          "equals": 7
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -527757,6 +527863,22 @@
       "evidence": [
         "WORLD-ACTOR.ordinary-body-families-forest-20261129",
         "WORLD-ACTOR.ordinary-body-families-combined-6576d591c5a6-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-roster-forest",
+      "scope": "One private Forest fixture containing Redcap, Skeleton and Zombie bodies. Check all-original shadow, all-family Auto, isolated Skeleton frame disagreement, original pre/postmixed queue order and resident Auto save and reload.",
+      "level": "live_equivalence",
+      "behaviors": [
+        "NP.live-ordinary-body-family-roster"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.skeleton-body-forest-20261129"
       ]
     }
   ],

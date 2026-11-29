@@ -3,6 +3,7 @@
 #include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
 
 static HANDLE redcap_trace;
+static u32 body_shadow_families;
 static u8* redcap_cache;
 typedef struct {const u8* frames; u32 count;} BodyFamily;
 static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
@@ -26,7 +27,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     const u32 family=word((void*)(actor+0xa8));
     if (family>=MNM_OBC_MAX_FAMILIES) return 0;
     const int shadow=redcap_trace && frame->capture && frame->traversing &&
-        !redcap_loss && (family==10 || family==14) && (u32)queue==frame->receiver+WORLD_QUEUE;
+        !redcap_loss && (body_shadow_families&(1u<<family)) && (u32)queue==frame->receiver+WORLD_QUEUE;
     if ((!shadow && !body_families[family].frames) || !owner || GetCurrentThreadId()!=owner ||
         (u32)queue<WORLD_QUEUE || args[8]!=0 || !readable(actor,0xe4b) ||
         !word((void*)(actor+4)) || !word((void*)(actor+0xe4)) ||
@@ -205,9 +206,9 @@ static int redcap_install(void) {
     return redcap_installed=1;
 }
 
-static u32 body_family_mask(void) {
+static u32 body_family_mask(const char* variable) {
     char text[9];
-    if (GetEnvironmentVariableA("MNM_REDCAP_BODY_FAMILIES",text,sizeof text)!=8) return 0;
+    if (GetEnvironmentVariableA(variable,text,sizeof text)!=8) return 0;
     u32 mask=0;
     for (u32 i=0;i<8;++i) {
         const char c=text[i];
@@ -247,7 +248,7 @@ static int read_body_families(const u8* bytes,u32 size,u32 mask) {
 }
 
 static void redcap_open_cache(const char* path) {
-    const u32 mask=body_family_mask();
+    const u32 mask=body_family_mask("MNM_REDCAP_BODY_FAMILIES");
     if (!mask) return;
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;

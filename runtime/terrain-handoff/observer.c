@@ -503,7 +503,8 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     if (world_plan && source_size && source_size<sizeof(path)) world_open_sources(path);
     const u32 redcap_size=GetEnvironmentVariableA("MNM_REDCAP_BODY_SHADOW_JOURNAL",path,sizeof(path));
     if (redcap_size) {
-        if (redcap_size>=sizeof(path)) return 0;
+        body_shadow_families=body_family_mask("MNM_REDCAP_BODY_SHADOW_FAMILIES");
+        if (redcap_size>=sizeof(path) || !body_shadow_families) return 0;
         redcap_trace=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if (redcap_trace==(HANDLE)-1) {redcap_trace=0; return 0;}
         if (!redcap_install()) {CloseHandle(redcap_trace); redcap_trace=0; return 0;}

@@ -140,10 +140,16 @@ def overlap_pixels(first, second):
                for other_left, other_right in second[y])
 
 
-def compare(world_path, shadow_path, sprite, zombie_sprite=None):
-    art = {10: sprite_frames(sprite, encoded_frames=zombie_sprite is not None)}
-    if zombie_sprite is not None:
-        art[14] = sprite_frames(zombie_sprite, encoded_frames=True)
+def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=None):
+    if game is not None:
+        from live_terrain_handoff import BODY_SPRITES
+        paths = {family: game/name for family, name in BODY_SPRITES.items()}
+    else:
+        paths = {10: sprite}
+        if zombie_sprite is not None:
+            paths[14] = zombie_sprite
+    art = {}
+    inspect_overlap = len(paths) > 1
     world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024)
     with shadow_path.open("rb") as stream:
         magic = stream.read(8)
@@ -182,7 +188,10 @@ def compare(world_path, shadow_path, sprite, zombie_sprite=None):
         families, body_details, tied_families = {}, [], {}
         for row in struct.iter_unpack(f"<{stride//4}I", bodies):
             family = row[28] if shadow_version == 2 else 10
-            family_art = art.get(family, ())
+            require(family in paths, f"No sprite for captured body family {family}")
+            if family not in art:
+                art[family] = sprite_frames(paths[family], encoded_frames=inspect_overlap)
+            family_art = art[family]
             tally = families.setdefault(family, dict(bodies=0, native=0))
             index, slot = row[:2]
             require(last < index < count and slot < 256 and row[26] in (0, 1), "Invalid Redcap row")
@@ -210,7 +219,7 @@ def compare(world_path, shadow_path, sprite, zombie_sprite=None):
         if shadow_version == 2:
             summary.update(families=families, body_rows=body_details,
                            mixed_family_depths=sum(len(types) > 1 for types in tied_families.values()))
-            if zombie_sprite is not None:
+            if inspect_overlap:
                 masks = [(body, opaque_spans(art[body["family"]][body["frame"]],
                                              *map(signed, body["row"][1:3])))
                          for body in body_details]
@@ -233,11 +242,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("world", type=Path)
     parser.add_argument("shadow", type=Path)
-    parser.add_argument("sprite", type=Path)
+    parser.add_argument("sprite", type=Path, nargs="?")
     parser.add_argument("--zombie-sprite", type=Path)
+    parser.add_argument("--game", type=Path, help="Installed game root for all configured body sprites")
     args = parser.parse_args()
+    if args.game is None and args.sprite is None:
+        parser.error("Provide --game or the legacy Redcap sprite path")
+    if args.game is not None and (args.sprite is not None or args.zombie_sprite is not None):
+        parser.error("--game supplies all sprites and takes no separate sprite paths")
     try:
-        print(json.dumps(dict(success=True, worlds=compare(args.world, args.shadow, args.sprite, args.zombie_sprite))))
+        worlds = compare(args.world, args.shadow, args.sprite, args.zombie_sprite, game=args.game)
+        print(json.dumps(dict(success=True, worlds=worlds)))
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{error}\n")
 

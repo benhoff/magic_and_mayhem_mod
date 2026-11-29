@@ -37,13 +37,14 @@ def stage_body_fixture(game):
     assert tuple(map(handoff.sha, paths)) == expected
     events = []
     markers = []
-    for suffix, point in enumerate(((8, 6, 4), (7, 8, 4), (8, 7, 4)), start=1):
+    placements = ((14, (8, 6, 4)), (11, (7, 8, 4)), (14, (8, 7, 4)))
+    for suffix, (family, point) in enumerate(placements, start=1):
         name = f'CF50 Body Fixture {suffix}'
         markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))
         events.append(f"[EVENT_{53+suffix}]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n"
                       f"DeployedCharacter = BodyFixture{suffix}\r\nDeploymentType = LOCATION\r\n"
                       f"DeployedArmy = Wandering\r\nTemporary = True\r\n"
-                      f"DeploymentLocation = {name}\r\nCreatureType = 14\r\nInitialHealth = 30\r\n")
+                      f"DeploymentLocation = {name}\r\nCreatureType = {family}\r\nInitialHealth = 30\r\n")
     prefix = bytearray(areas.read_bytes())
     old_count, = struct.unpack_from('<I', prefix, 12)
     count = old_count+len(markers)
@@ -452,8 +453,7 @@ def main():
             directory = out/'terrain-handoff'
             game = out/'game'
             model = handoff.module('verify-redcap-body-shadow.py')
-            worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,
-                                   game/handoff.BODY_SPRITES[10],game/handoff.BODY_SPRITES[14])
+            worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,game=game)
             assert len(worlds)==4
             assert any(pair['equal_depth'] and pair['pixels']>0
                        for world in worlds for pair in world['mixed_family_overlaps'])

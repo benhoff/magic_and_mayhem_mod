@@ -36677,3 +36677,24 @@ installed sprite masks at the captured placements.
 The combined tree with the planner deadline repeated the paired Forest
 fixture, resident Auto save/reload, and native terrain planner controls.
 [Combined evidence](ordinary-body-families-combined-6576d591c5a6-result-20261129.json).
+
+### Shared ordinary body roster and Skeleton Auto (2026-11-29)
+
+`NP.live-ordinary-body-family-roster` uses one launcher roster for installed
+sprite catalogs, diagnostic capture, and verification. Skeleton (type 11)
+joins Redcap (10) and Zombie (14) in Auto for stationary width-one bodies in
+view 0. The diagnostic mask independently admits the roster with the cache
+disabled. `verify-redcap-body-shadow.py --game` resolves the same paths for all
+captured actors. Existing trace filenames, wire versions, and explicit
+sprite arguments remain supported.
+
+The private Forest fixture checked 17,826 mixed queue rows across the
+all-original, Auto, and Skeleton-only-miss runs. Three Skeleton rows used
+the new appender in Auto and all three fell back when only its catalog
+slice disagreed. Four Redcap and seven Zombie rows still used the cache on
+that run. Installed frame identities and matching portable body rows agreed
+with the original appender. The fixture exercised equal-depth ordering and
+opaque overlap at captured placements. Resident Auto completed the terrain
+reset and original save/reload. The comparison covers body queues and sprite
+masks in this fixture.
+[Mixed roster Forest evidence](skeleton-body-forest-result-20261129.json).

@@ -5,6 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 import live_terrain_handoff as handoff
@@ -24,22 +25,23 @@ class OrdinaryBodyCatalog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             game = output/'game'
-            redcap, zombie = (game/handoff.BODY_SPRITES[family] for family in (10, 14))
+            redcap, skeleton, zombie = (game/handoff.BODY_SPRITES[family] for family in (10, 11, 14))
             sprite(redcap, 2)
-            sprite(zombie, 3)
+            sprite(skeleton, 3)
+            sprite(zombie, 4)
             proof = handoff.prepare_redcap_cache(output, game)
             cache = (output/handoff.REDCAP_CACHE_NAME).read_bytes()
             self.assertEqual(struct.unpack_from('<8s8I', cache),
-                             (b'MNMOBC02', len(cache), 2, 0x40209ca7, 2, 0, 0, 0, 0))
+                             (b'MNMOBC02', len(cache), 2, 0x40209ca7, 3, 0, 0, 0, 0))
             offset = 40+32*32*4
-            self.assertEqual(struct.unpack_from('<6I', cache, offset), (10, 0, 2, 14, 2, 3))
-            self.assertEqual(len(cache), offset+24+5*8)
+            self.assertEqual(struct.unpack_from('<9I', cache, offset), (10, 0, 2, 11, 2, 3, 14, 5, 4))
+            self.assertEqual(len(cache), offset+36+9*8)
+            self.assertEqual(handoff.admitted_body_families(game, proof), (1<<10)|(1<<11)|(1<<14))
+            skeleton.unlink()
             self.assertEqual(handoff.admitted_body_families(game, proof), (1<<10)|(1<<14))
-            zombie.unlink()
-            self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
-            sprite(zombie, 3)
+            sprite(skeleton, 3)
             sprite(redcap, 1)
-            self.assertEqual(handoff.admitted_body_families(game, proof), 1<<14)
+            self.assertEqual(handoff.admitted_body_families(game, proof), (1<<11)|(1<<14))
 
     def test_uninstalled_family_keeps_the_other_slice(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -52,6 +54,24 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<3I', cache, offset), (10, 0, 1))
             self.assertEqual(len(cache), offset+12+8)
             self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
+
+    def test_shadow_uses_configured_families_with_body_cache_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {handoff.MODE: '1', handoff.WORLD_CAPTURE: '1', handoff.REDCAP_SHADOW: '1',
+                   handoff.REDCAP_BODY: '0', handoff.BODY_FAMILY_WIRE: 'ffffffff',
+                   handoff.BODY_SHADOW_FAMILY_WIRE: 'ffffffff'}
+            with patch.object(handoff, 'validate', return_value=root):
+                handoff.authorize(root, {'live_terrain_handoff': {}}, env)
+            self.assertEqual(env[handoff.BODY_SHADOW_FAMILY_WIRE], '00004c00')
+            self.assertNotIn(handoff.BODY_FAMILY_WIRE, env)
+            self.assertNotIn(handoff.REDCAP_CACHE_WIRE, env)
+
+            env[handoff.REDCAP_SHADOW] = '0'
+            with patch.object(handoff, 'validate', return_value=root):
+                handoff.authorize(root, {'live_terrain_handoff': {}}, env)
+            self.assertNotIn(handoff.BODY_SHADOW_FAMILY_WIRE, env)
+            self.assertNotIn(handoff.REDCAP_WIRE, env)
 
 
 if __name__ == '__main__':
