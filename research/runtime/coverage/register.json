@@ -206334,6 +206334,53 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-terrain-body-plan",
+      "title": "Native preparation for the ordinary indexed World terrain body",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Bounded portable native C++17 producer of pre-sort World kind 33 terrain body candidates from a caller-supplied World generation, matching committed live cache map generation/revision, camera/viewport and paired-layer published lighting state, and resident indexed SPR/TTD revision. Preserves traversal visit order, the counts of skipped child and linked terrain rows, signed shade quantization, frame-zero fallback and the expected absent-role flag writes. Refuses out-of-range logical light coordinates and incompatible input.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md"
+      ],
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "apps/world-scene/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_submission.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_queue.hpp",
+        "assets/resources/resource_manager.hpp"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.body-plan-native-20261129",
+        "WORLD-TERRAIN.body-plan-x86-64-objects-20261129"
+      ],
+      "remaining_gaps": [
+        "The retained original function links remain in RE.terrain_traversal, RE.terrain_submission, RS.world-cell-queue-publication and RE.world-ground-picking. Current execution covers independently encoded synthetic cache and frame fixtures.",
+        "The live cache does not commit full frame camera, light and all terrain edits together. Linked terrain, carried light addressing, mixed draw ordering, palette binding, picking, actual caller writes, queue replacement and measured live performance remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206345,14 +206392,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4ba1b6c368114c99830cc10164d26b0c2147c593837378e74c418e15dbcb1f93.json",
-    "sha256": "4ba1b6c368114c99830cc10164d26b0c2147c593837378e74c418e15dbcb1f93"
+    "path": "research/runtime/coverage/evidence-dependencies-7fea3fa739f41c43b2c3a95ee3d4357ee2fcf20b278f9aceb9f1f94988034a95.json",
+    "sha256": "7fea3fa739f41c43b2c3a95ee3d4357ee2fcf20b278f9aceb9f1f94988034a95"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a2b6b7cc87a3657876514856aa71d6ee5737918b97abaae29928e9331ebfe1e3.json",
-    "sha256": "a2b6b7cc87a3657876514856aa71d6ee5737918b97abaae29928e9331ebfe1e3"
+    "path": "research/runtime/coverage/source-index-dc63d67d88505af7b02ca6dcf19e36fb4a49b139af91c37988ad09ccf08c5f42.json",
+    "sha256": "dc63d67d88505af7b02ca6dcf19e36fb4a49b139af91c37988ad09ccf08c5f42"
   },
   "dispatch_tables": [
     {
@@ -491662,6 +491709,50 @@
           "equals": "Private probe interrupted by signal 15"
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.body-plan-native-20261129",
+      "kind": "native_integration",
+      "scope": "Synthetic committed map and frame fixtures for the native indexed kind 33 terrain body planner. Existing traversal controls also run. No original executable, installed asset, live capture or performance comparison.",
+      "record": "research/runtime/native-world-terrain-body-plan-20261129.json",
+      "sha256": "6fa06db69095dce10d616635fa841a263a4851795c7bcf820658209b803b2313",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/runs/release/result/orientations",
+          "equals": 4
+        },
+        {
+          "pointer": "/runs/sanitized/result/refusals",
+          "equals": 8
+        },
+        {
+          "pointer": "/runs/sanitized/result/revision_edit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.body-plan-x86-64-objects-20261129",
+      "kind": "static",
+      "scope": "Compile-only x86-64 object generation using this workstation\u2019s installed C++ headers. The planner, fixture and their supporting terrain units compile without architecture-specific source or intrinsics. Executable and runtime coverage comes from the independent native ARM64 fixture.",
+      "record": "research/runtime/native-world-terrain-plan-x86-64-20261129.json",
+      "sha256": "b62b2363131b6420548f0e0e9836e63d9dd77d1abbe62debaeab61ffafa1a7aa",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/object_count",
+          "equals": 7
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -522867,6 +522958,20 @@
       "evidence": [
         "AIHE.wizard-source-wine"
       ]
+    },
+    {
+      "id": "native-world.indexed-terrain-body-plan",
+      "scope": "Owned synthetic terrain cache records and frame context check four views, draw submission ordinals, light bias/quantization, bounded refusals and revision edits. The test does not supply an original live frame.",
+      "behaviors": [
+        "NP.live-terrain-body-plan"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.body-plan-native-20261129"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp"
+      ],
+      "level": "headless"
     }
   ],
   "schema": 1,
