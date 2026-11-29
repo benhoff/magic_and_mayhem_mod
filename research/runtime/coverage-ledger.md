@@ -36238,9 +36238,30 @@ and result matched the full-packet replay.
 
 The revised worker was staged in a second private Swamp campaign. The adapter
 installed and attempted capture, then took the original path after exceeding
-the existing deadline before publishing a request. Live terminal delivery
-following a naturally triggered edit is pending.
+the existing deadline before publishing a request.
 [Current campaign attempt](native-route-catalog-capture-deadline-20261129.json).
+
+A new private Swamp campaign used an authored mission trigger to cast the
+installed Apocalypse spell through the original engine. The battle committed
+11 terrain revisions. An ordinary player Move sent sequence 13 for revision 11
+with 1,268 catalog rows. The live window contained 57 cells changed since
+initialization and 11 occupied cells. The worker kept that window because
+26 structural cell records differed from the projection.
+The original caller confirmed the installed route and the budget debit. The
+same Redcap followed all seven waypoints from `(71,68,3)` to `(71,61,5)`.
+The measured capture, wait and final check totaled 1.87 ms against the existing
+5 ms deadline. An earlier request missed its deadline in the same run. The
+capture independently matched all 240,000 cells and 1,268 rows of the committed
+projection. Attack planning and broader Move eligibility remain open.
+[Live edited Swamp Move](native-route-catalog-live-edited-move-20261129.json),
+[capture inputs](native-route-catalog-live-edited-move-20261129-capture.bin),
+[private Swamp fixture overlay](native-route-catalog-live-edited-move-20261129-fixture.bin).
+
+The combined source repeated the installed seven-waypoint Move using revision
+11. Its live window contained 55 cells changed since initialization, 15 occupied
+cells and 18 structural differences from the committed projection. The measured
+handoff totaled 1.37 ms with zero deadline misses in that run.
+[Combined live proof](native-route-catalog-live-edited-move-combined-20261129.json).
 
 
 ### Portable published visibility (2026-11-29)
