@@ -206901,7 +206901,7 @@
       "subsystem": "pathfinding",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in automatic mode-1 ordinary Move at No-CD caller 0x5131b3 can replace the original catalog payload with an acknowledged terrain sequence and row count. The adapter compares live classification and support before capture and terminal delivery. The native worker verifies the same revision and catalog, and keeps the current cell window if its structural fields differ. Live occupancy stays with the request. Unavailable references retain the legacy full packet or use original search after a refusal. Evidence covers compact input from a private campaign and exact retained-input replay. Live terminal delivery after a natural edit remains open.",
+      "scope": "Opt-in automatic mode-1 ordinary Move at No-CD caller 0x5131b3 can replace the original catalog payload with an acknowledged terrain sequence and row count. The adapter compares live classification and support before capture and terminal delivery. The native worker verifies the same revision and catalog, and keeps the current cell window if its structural fields differ. Live occupancy stays with the request. Unavailable references retain the legacy full packet or use original search after a refusal. Evidence covers compact input from a private campaign and exact retained-input replay. One private Swamp campaign links an original scripted Apocalypse edit to an ordinary Move with a committed revision reference, terminal route installation and observed movement through its seven waypoints. Other terrain producers and Attack orders remain separate cases.",
       "original": [],
       "implementation": [
         "apps/live-movement-replay/ordinary_worker.cpp",
@@ -206918,7 +206918,8 @@
       "tests": [
         "tests/test-ordinary-route-automatic.py",
         "tests/test-terrain-handoff-ring.py",
-        "tests/test-live-terrain-handoff.py"
+        "tests/test-live-terrain-handoff.py",
+        "tools/verify-edited-move.py"
       ],
       "validation_dependencies": [
         "protocols/include/mnm/ordinary_route_v1.h",
@@ -206938,13 +206939,14 @@
         "research/runtime/coverage-ledger.md"
       ],
       "evidence": [
-        "TNV20261129.route-catalog-mixed-controls"
+        "TNV20261129.route-catalog-mixed-controls",
+        "TNV20261129.edited-move-installed"
       ],
       "status": {
         "understanding": "scoped",
         "implementation": "scoped",
         "comparison": "none",
-        "integration": "headless",
+        "integration": "live_observation",
         "replacement": "none"
       }
     },
@@ -207148,14 +207150,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9e5274e75509c2b84cbd4ddfa0eda3c61802b81a7fc174a0815d109273ba1c34.json",
-    "sha256": "9e5274e75509c2b84cbd4ddfa0eda3c61802b81a7fc174a0815d109273ba1c34"
+    "path": "research/runtime/coverage/evidence-dependencies-8bb3eedec18ee639dc77971ee3b24c07c274310515e8943fdc9e8999428f1218.json",
+    "sha256": "8bb3eedec18ee639dc77971ee3b24c07c274310515e8943fdc9e8999428f1218"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9f61e9920d2e482346e0f5a04627d46587a936f585000985f96b471d36bfe108.json",
-    "sha256": "9f61e9920d2e482346e0f5a04627d46587a936f585000985f96b471d36bfe108"
+    "path": "research/runtime/coverage/source-index-038aa558f6f88e282ff9f86ae2e550fbc52aa9a49cb5e15eb3663362e0e41b1e.json",
+    "sha256": "038aa558f6f88e282ff9f86ae2e550fbc52aa9a49cb5e15eb3663362e0e41b1e"
   },
   "dispatch_tables": [
     {
@@ -494149,6 +494151,61 @@
           "equals": 6276
         }
       ]
+    },
+    {
+      "id": "TNV20261129.edited-move-installed",
+      "kind": "live_observation",
+      "scope": "One automatic ordinary Move inside the original 24-layer Swamp campaign, using an authored Apocalypse mission trap and an authored Redcap starting position. The native route references revision 11, uses live occupancy and the live cell window, is installed by the original caller, and is followed through all waypoints. The separate native rendering fixture recorded cancellation after the Move because the harness closed the game window.",
+      "record": "research/runtime/native-route-catalog-live-edited-move-20261129.json",
+      "sha256": "e93d0cc5cb7bf95e95f6944bb9f8c011858ed12862b5fc49a13402946ba137c6",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_process_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/result/map_revision",
+          "equals": 11
+        },
+        {
+          "pointer": "/result/map_sequence",
+          "equals": 13
+        },
+        {
+          "pointer": "/result/referenced_catalog_rows",
+          "equals": 1268
+        },
+        {
+          "pointer": "/result/occupied_cells",
+          "equals": 11
+        },
+        {
+          "pointer": "/result/edited_window_cells",
+          "equals": 57
+        },
+        {
+          "pointer": "/result/installed",
+          "equals": 1
+        },
+        {
+          "pointer": "/result/arrival_sequence",
+          "equals": 3971
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525682,6 +525739,21 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.raster-source-promotion-forest-20261129"
+      ]
+    },
+    {
+      "id": "terrain.ordinary-move-edited-swamp",
+      "behaviors": [
+        "NP.live-navigation-catalog-reference"
+      ],
+      "level": "live_observation",
+      "scope": "Original Swamp campaign with a private mission-script Apocalypse trap. Verify that a player Move carries the committed edit sequence and current occupancy, the original caller installs the native reply, and the same Redcap follows every waypoint.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/verify-edited-move.py"
+      ],
+      "evidence": [
+        "TNV20261129.edited-move-installed"
       ]
     }
   ],
