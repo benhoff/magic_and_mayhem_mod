@@ -36698,3 +36698,53 @@ opaque overlap at captured placements. Resident Auto completed the terrain
 reset and original save/reload. The comparison covers body queues and sprite
 masks in this fixture.
 [Mixed roster Forest evidence](skeleton-body-forest-result-20261129.json).
+
+### Native terrain transfer and timing profile (2026-11-29)
+
+A matched, instrumented Auto and `MNM_NATIVE_TERRAIN_BYPASS=0` comparison
+started from the same Celtic Forest save, installed source and native renderer
+binary at `6576d591c`. Both used the same input sequence and isolated Xvfb
+with llvmpipe. Each completed a 28-second settled measurement window and
+closed normally. The Auto arm accepted 399 plans and used 545,034 direct
+terrain draws. The opt-out arm used the regular draw path. Both kept the
+passive terrain cache. The profile adds no production changes or validation
+status changes.
+
+| Steady-state measure | Bypass off | Auto |
+| --- | ---: | ---: |
+| Mean PE32 game-thread CPU before pacing per update | 21.15 ms | 13.46 ms |
+| Mean PE32 mixed World draw walk CPU per World | 6.23 ms | 3.33 ms |
+| Mean World pack and checksum wall time per World | 1.50 ms | 0.18 ms |
+| Mean World acknowledgement wall wait per World | 200.02 ms | 51.73 ms |
+| Mean PE32 planner preparation wall time per update | — | 0.82 ms |
+| Fused map scan and flag copy within planner preparation | — | 0.66 ms |
+| Mean publish-to-plan-return wall wait per update | — | 1.60 ms |
+| Complete update intervals over 50 ms | 122/122 (100%) | 394/399 (98.7%) |
+| P95 complete update interval | 469.37 ms | 85.19 ms |
+| World payload from PE32 per update | 3.153 MB | 0.246 MB |
+| Total World and terrain payload from PE32 per update | 3.153 MB | 0.937 MB |
+| World and terrain payload back to PE32 per update | 80 B | 63.84 kB |
+| World and terrain payload in both directions per measured second | 13.84 MB | 14.40 MB |
+
+Units for payloads are decimal. Auto reduced PE32 game-thread CPU per update
+by 36% and outgoing payload per update by 70%. It completed 399 updates in
+27.74 seconds of complete intervals. The opt-out arm completed 122 in
+27.80 seconds. The higher update rate raised combined payload per second
+by 4.1%. World acknowledgements were the largest measured wait in both arms.
+
+Over the 90 simulation ticks shared by both windows (100–189), Auto averaged
+13.00 ms of PE32 CPU and 0.937 MB sent per update. The opt-out arm averaged
+21.78 ms and 3.153 MB over those same ticks.
+
+The Auto planner added 691.44 kB of outgoing request and settings payload
+per update. A cached plan request carried 614,400 flag bytes for 153,600
+cells and 76,800 lighting bytes, plus its header and tile definition changes.
+Plan replies included PE32 body results and source IDs. Native placement rows
+stayed native. Neither arm published a passive map-ring update in its steady
+window, and the Auto asset catalog grew by zero bytes during that window. The
+scope is logical World and terrain shared-channel payloads. Startup uploads,
+other subsystem traffic and operating-system traffic are outside that scope.
+The frame timing represents one pair on a software-rendered desktop.
+
+[Measured pair](native-terrain-auto-off-profile-20261129.json).
+[Probe traces and reproduction inputs](native-terrain-auto-off-profile-inputs-20261129.bin).
