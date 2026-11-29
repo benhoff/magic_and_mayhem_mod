@@ -36028,3 +36028,25 @@ Qt default run completed Save, both reloads and normal Quit with exact equality
 across the 153,600 saved cells in each restore. The combined launcher controls
 passed 45 cases. The native ring and producer sources match the earlier
 worker-loss and x86-64 validation. [Combined validation](terrain-handoff-default-20261129-current-validation.json).
+
+
+
+### Native World terrain body planning (2026-11-29)
+
+`NP.live-terrain-body-plan` prepares ordinary indexed kind 33 terrain
+bodies from an owned World frame context, a matching committed terrain
+generation and revision, and the resident SPR/TTD pair. It preserves
+terrain submission ordinals across omitted child and linked rows and
+reports the absent-role cell flag writes without changing the cache.
+Signed published light and shade quantization travel into the draw
+candidate. A carried terrain column with unverified lighting refuses.
+
+Native Release and ASan/UBSan fixtures exercise four views, a committed
+edit, lighting, frame-zero fallback and eight refusal cases. The existing
+traversal controls also pass. The C++17 planner and fixture compile to
+x86-64 objects using the local headers. Runtime checks cover ARM64.
+[x86-64 compile controls](native-world-terrain-plan-x86-64-20261129.json).
+PE32 remains the live owner of submission,
+picking, draw history and caller-visible writes. Coherent live frame
+inputs, mixed-queue order and palette binding are still required to
+replace this draw family. [Native checks](native-world-terrain-body-plan-20261129.json).
