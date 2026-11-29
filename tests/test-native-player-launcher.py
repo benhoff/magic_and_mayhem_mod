@@ -54,6 +54,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_MENU_DIRECTPLAY_DX6'], '1')
             self.assertEqual(environment['MNM_TERRAIN_LIGHTING'], 'native')
             self.assertNotIn('MNM_MINIMAP_HOST', environment)
+            self.assertEqual(environment['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
             self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
@@ -92,8 +93,18 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'native')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertNotIn('MNM_MINIMAP_HOST', os.environ)
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', os.environ)
+
+    def test_terrain_handoff_overrides_are_preserved_on_supported_architectures(self):
+        for machine in ('x86_64', 'i686', 'aarch64'):
+            for value in ('0', '1', 'auto'):
+                with self.subTest(machine=machine, value=value), \
+                     self.launch(environment={'MNM_LIVE_TERRAIN_HANDOFF':value}) as (_, _, run), \
+                     patch.object(player.platform,'machine',return_value=machine):
+                    self.assertEqual(player.main([]),0)
+                    self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'],value)
 
     def test_arm_minimap_overrides_and_batch_diagnostics_are_preserved(self):
         cases = [

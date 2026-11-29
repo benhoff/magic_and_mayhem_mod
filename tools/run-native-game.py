@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
+from live_terrain_handoff import MODE as TERRAIN_HANDOFF_MODE, mode as terrain_handoff_mode
 from minimap_host_launch import selection as minimap_selection
 from native_only_contract import configure
 from native_prefix_template import clone
@@ -101,6 +102,7 @@ def main(argv=None, root=ROOT):
         'Graphics use our native renderer without original presentation fallback. '
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
         'ARM64 uses native minimap terrain; set MNM_MINIMAP_HOST=off to use the PE32 path. '
+        'The native player observes terrain in a host cache; set MNM_LIVE_TERRAIN_HANDOFF=0 to disable it. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
     parser.add_argument('--prefix', type=Path,
@@ -151,6 +153,8 @@ def main(argv=None, root=ROOT):
         if linux_arm and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
             environment.setdefault('MNM_MINIMAP_HOST', 'native')
         minimap = minimap_selection(environment)
+        environment.setdefault(TERRAIN_HANDOFF_MODE, 'auto')
+        terrain_handoff_mode(environment)
         if environment.get('MNM_MENU_DIRECTPLAY_DX6', '1') != '1':
             raise ValueError('Native player launch requires MNM_MENU_DIRECTPLAY_DX6=1')
         environment['MNM_MENU_DIRECTPLAY_DX6'] = '1'

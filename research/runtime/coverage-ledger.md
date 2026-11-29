@@ -35966,3 +35966,30 @@ compare complete packed state, ordered occupancy arguments, iterator state
 and LastError with the original entry bodies and supplied tile endpoints.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](owner-snapshot-pe32.md)
+
+### Default native terrain observation (2026-11-29)
+
+`NP.native-terrain-observation-default` selects the host terrain cache in
+the supported native player without a CPU architecture condition. The
+production channel uses four reusable slots. The original producer publishes
+complete records, waits on no reader and stops observation if it cannot
+reserve a slot or the host worker exits while gameplay continues. The player retains the explicit
+off and bounded diagnostic journal modes.
+
+A normal ARM64 Qt Forest campaign matched the native initial geometry and
+compared all 153,600 serialized cell records on each of two reloads, including
+the reload after a display rebuild and return to Main. It completed with the
+default, explicit opt-out and a killed terrain worker. A separate original
+controlled tile reset published eleven changed cells, with the edited cell
+preserved in the save. An x86-64 native worker under FEX reproduced the retained
+Qt replay byte for byte and applied 67 reusable-ring records, including
+64 edit revisions. Launcher controls cover x86-64, 32-bit x86 and ARM64.
+
+In the earlier controlled run, the 1,553 pre-edit differences were confined
+to cell flags. The 1,446 instances of XOR `0x8004` match a documented terrain
+submission write pattern. The remaining 107 were unattributed. The ordinary
+combat attempt stopped at the summon-count OCR check before casting, and
+wider map and natural terrain edits remain unverified. Warm-start and tick
+measurements use the private software renderer with one run per arm.
+Live rendering and navigation consumption remain separate work.
+[Default terrain validation](terrain-handoff-default-20261129-release-validation.json).

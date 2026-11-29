@@ -7,12 +7,19 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import struct
 import subprocess
+import threading
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 MODE = 'MNM_LIVE_TERRAIN_HANDOFF'
 WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
+RING = 'MNM_LIVE_TERRAIN_RING'
+RING_NAME = 'channel.bin'
+RING_HEADER = 64
+RING_STRIDE = (64 + 256 + (128 + 32)*4 + 4096*88 + 2*128*128*32*12 + 8 + 63) & ~63
+RING_BYTES = RING_HEADER + 4*RING_STRIDE
 DLL = 'MnmTerrainHandoff.dll'
 WORKER = 'mnm-live-terrain-handoff'
 
@@ -29,11 +36,11 @@ def module(name):
     return result
 
 
-def selected(environment):
+def mode(environment):
     value = environment.get(MODE, '0')
-    if value not in ('0', '1'):
-        raise ValueError(f'{MODE} must be 0 or 1')
-    return value == '1'
+    if value not in ('0', '1', 'auto'):
+        raise ValueError(f'{MODE} must be 0, 1 or auto')
+    return value
 
 
 def build(output):
@@ -54,7 +61,8 @@ def build(output):
         listing = subprocess.check_output([*flags, '-MM', unit], text=True).replace('\\\n', ' ')
         inputs.update(Path(path).resolve() for path in shlex.split(listing.split(':', 1)[1]))
     sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
-    imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12)
+    imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12,
+                   GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
                           ''.join(f'{name}@{size}\n' for name, size in imports.items()))
@@ -73,29 +81,45 @@ def build(output):
 
 
 def stage(root, original, patched, environment):
-    if not selected(environment):
+    selection = mode(environment)
+    if selection=='0':
         return patched, {}
     if hashlib.sha256(original).hexdigest() != BUILD:
+        if selection=='auto':
+            print('Terrain cache unavailable for this executable.', flush=True)
+            return patched, {}
         raise ValueError('Unsupported terrain handoff executable')
     game = root/'game'
     target = game/DLL
     if game.is_symlink() or target.exists() or target.is_symlink():
         raise ValueError('Unsafe or occupied terrain handoff DLL destination')
     output = root/'terrain-handoff'
-    hashes = build(output)
-    shutil.copy2(output/DLL, target)
-    patched = module('prepare-shadow-experiment.py').add_import(
-        patched, DLL, 'TerrainHandoffAnchor', b'.mnterre')
-    return patched, {'live_terrain_handoff': dict(version=1, **hashes)}
+    try:
+        hashes = build(output)
+        if selection=='auto':
+            with (output/RING_NAME).open('xb') as channel:
+                os.posix_fallocate(channel.fileno(),0,RING_BYTES)
+                channel.write(struct.pack('<8sII',b'MNMTR001',RING_BYTES,RING_STRIDE))
+        staged = module('prepare-shadow-experiment.py').add_import(
+            patched, DLL, 'TerrainHandoffAnchor', b'.mnterre')
+        shutil.copy2(output/DLL, target)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if selection!='auto':
+            raise
+        print(f'Terrain cache staging unavailable: {error}', flush=True)
+        return patched, {}
+    return staged, {'live_terrain_handoff': dict(version=2 if selection=='auto' else 1, **hashes)}
 
 
 def validate(root, metadata, environment):
     policy = metadata.get('live_terrain_handoff')
-    if selected(environment) != bool(policy):
+    selection = mode(environment)
+    version = policy.get('version') if policy else None
+    if version not in {'0':(None,), '1':(1,), 'auto':(None,2)}[selection]:
         raise ValueError('Terrain handoff selection differs from the staged session')
     if policy is None:
         return None
-    if policy.get('version') != 1 or not root.resolve().is_relative_to(ROOT/'working'):
+    if not root.resolve().is_relative_to(ROOT/'working'):
         raise ValueError('Unsupported terrain handoff session')
     directory = root/'terrain-handoff'
     if directory.is_symlink():
@@ -109,16 +133,73 @@ def validate(root, metadata, environment):
         if Path(path).is_absolute() or not source.is_relative_to(ROOT) or sha(source) != expected:
             raise ValueError('Staged terrain handoff source changed')
     journal = directory/'journal.bin'
-    if journal.exists() or journal.is_symlink():
+    if version==1 and (journal.exists() or journal.is_symlink()):
         raise ValueError('Stale or redirected terrain handoff journal')
+    if version==2:
+        channel=directory/RING_NAME
+        if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=RING_BYTES:
+            raise ValueError('Invalid staged terrain channel')
     return directory
 
 
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
+    environment.pop(RING, None)
     directory = validate(root, metadata, environment)
     if directory is not None:
-        environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
+        if mode(environment)=='auto':
+            environment[RING] = 'Z:'+str(directory.resolve()/RING_NAME).replace('/', chr(92))
+        else:
+            environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
+
+
+@contextlib.contextmanager
+def supervise_ring(directory, environment):
+    channel = directory/RING_NAME
+    arguments = [directory/WORKER, '--ring', channel]
+    if environment.get('MNM_LIVE_TERRAIN_CAPTURE')=='1':
+        capture = directory/'journal.bin'
+        if capture.exists() or capture.is_symlink():
+            raise ValueError('Stale or redirected terrain handoff capture')
+        arguments.append(capture)
+
+    def publish_loss():
+        fd = os.open(channel,os.O_WRONLY|os.O_NOFOLLOW)
+        try:
+            os.pwrite(fd,struct.pack('<I',2),28)
+        finally:
+            os.close(fd)
+
+    try:
+        with (directory/'native.log').open('x') as log:
+            process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL,
+                                       stdout=log, stderr=subprocess.STDOUT)
+    except OSError as error:
+        publish_loss()
+        print(f'Terrain cache worker could not start: {error}', flush=True)
+        yield
+        return
+
+    closing = threading.Event()
+
+    def monitor():
+        status = process.wait()
+        if status or not closing.is_set():
+            publish_loss()
+            print(f'Terrain cache unavailable. See {directory/"native.log"}', flush=True)
+
+    watcher = threading.Thread(target=monitor)
+    watcher.start()
+    try:
+        yield
+    finally:
+        closing.set()
+        if process.poll() is None:
+            process.terminate()
+        watcher.join(timeout=10)
+        if watcher.is_alive():
+            process.kill()
+            watcher.join()
 
 
 @contextlib.contextmanager
@@ -126,6 +207,10 @@ def supervise(root, metadata, environment):
     directory = validate(root, metadata, environment)
     if directory is None:
         yield
+        return
+    if mode(environment)=='auto':
+        with supervise_ring(directory, environment):
+            yield
         return
     with (directory/'native.log').open('x') as log:
         process = subprocess.Popen([directory/WORKER, directory/'journal.bin', '--follow'],

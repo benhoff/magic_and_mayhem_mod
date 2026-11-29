@@ -119,12 +119,16 @@ hardware performance retain their separate acceptance boundaries.
 The default and override policy passes 18 launcher controls; Wine, prefix
 initialization and owner execution are mocked in those controls.
 
-Run `MNM_LIVE_TERRAIN_HANDOFF=1 ./run-native.sh` to observe the active map in
-a native terrain cache. The session's `terrain-handoff/native.log` lists
-the original map label, generation, edit revision and cell counts. The original
-engine still prepares terrain and owns gameplay. The journal is bounded to
-32 records and 128 MiB. A single private Forest test covered the original
-geometry pass, one controlled tile reset and a saved battle reload. See
+The native player observes the active map in a host terrain cache by default
+on both x86 and ARM64.
+Set `MNM_LIVE_TERRAIN_HANDOFF=0 ./run-native.sh` to disable observation. The
+game can continue if the cache becomes unavailable. A fixed four-slot channel
+carries map generations and edit revisions for the duration of a session.
+The session's `terrain-handoff/native.log` lists the original map label,
+generation, edit revision and cell counts. The explicit diagnostic mode
+`MNM_LIVE_TERRAIN_HANDOFF=1` records a journal of up to 32 records and 128 MiB.
+The cache observes terrain for comparison while the game uses original terrain
+preparation. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
 The first launch initializes a dedicated prefix at

@@ -253,6 +253,7 @@ def main():
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path)
+    parser.add_argument('--ring',action='store_true')
     args = parser.parse_args()
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -261,7 +262,9 @@ def main():
     env = {name:value for name,value in os.environ.items() if not name.startswith('MNM_')}
     env.update(WINEPREFIX=str(out/'wineprefix'), WINEDEBUG='-all',
                WINEDLLOVERRIDES='mscoree,mshtml=;winemenubuilder.exe=d',
-               LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='1')
+               LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='auto' if args.ring else '1')
+    if args.ring:
+        env['MNM_LIVE_TERRAIN_CAPTURE']='1'
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:

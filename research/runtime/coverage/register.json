@@ -206328,6 +206328,85 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.native-terrain-observation-default",
+      "title": "Default fail-open native terrain observation",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The native player defaults on supported Linux x86 and ARM64 hosts to fail-open original terrain observation through a four-slot PE32-to-host shared channel. The original producer publishes only complete reusable slots and can stop observing on a lost consumer, invalid input or overrun. Explicit off and bounded diagnostic journal selection remain available. One ordinary Qt Forest journey covers fresh geometry, two exact saved-terrain reloads, display rebuilds and normal quit, with paired opt-out and worker-loss journeys. An actual x86-64 native worker replay under FEX checks wire portability. A separate original controlled reset checks edit revision publication. Natural destructive edits, live Qt on x86 and wider map and rendering/navigation consumption remain open.",
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/live-terrain-handoff.cpp",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py"
+      ],
+      "tests": [
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-live-terrain-handoff.py",
+        "tests/test-terrain-handoff-player.py",
+        "tests/live-terrain-save-check.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/qt-shell/live_menu_session.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "assets/asset_file.hpp",
+        "assets/map.hpp",
+        "assets/packed_container.cpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/save_loader.cpp",
+        "assets/terrain_catalog.hpp",
+        "protocols/include/mnm/gameplay_fps_v1.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "runtime/menu/gameplay_fps.h",
+        "runtime/shadow/win32_min.h",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/export-menu-support.py",
+        "tools/menu-game-runner.py",
+        "tools/menu-storage-input.py",
+        "tools/native_prefix_template.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh",
+        "tools/test-native-campaign.py"
+      ],
+      "validation_domain": "Private Linux ARM64 software Qt Forest campaign drives the normal native player and output-owner entrypoints. Exact Save/Load observations, explicit opt-out, injected native worker process loss, and a separate controlled original reset. Exact retained replay and reusable-slot controls also run on an x86-64 ELF under FEX. No original rendering/navigation authority promotion.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "TD20261129.ring-controls",
+        "TD20261129.qt-default-loss-optout"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206339,14 +206418,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9.json",
-    "sha256": "593a2f86a7ed83aea2229107ab7bab4914f7115fab3105471726f1b3bbdd90d9"
+    "path": "research/runtime/coverage/evidence-dependencies-5d10bbc5c33e5d7dbd58af4df1bd8f0270b09985d62d01c68a5a2b14b7dae843.json",
+    "sha256": "5d10bbc5c33e5d7dbd58af4df1bd8f0270b09985d62d01c68a5a2b14b7dae843"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c.json",
-    "sha256": "445447282455ce15779876bef435328f62b46df42626dfd57e8d9b46992dfd4c"
+    "path": "research/runtime/coverage/source-index-0faf957aab8dd68114409a02d1f435cd95ccbe11a4c67781d5a6c36deb4f1ad3.json",
+    "sha256": "0faf957aab8dd68114409a02d1f435cd95ccbe11a4c67781d5a6c36deb4f1ad3"
   },
   "dispatch_tables": [
     {
@@ -491384,6 +491463,96 @@
           "equals": 10
         }
       ]
+    },
+    {
+      "id": "TD20261129.ring-controls",
+      "kind": "native_integration",
+      "scope": "Verify 67 reusable-ring records including 64 edit revisions, unpublished-slot gating, two refusals, worker-loss reporting, bounded diagnostic capture, launch overrides on x86 and ARM64, and the x86-64 worker fixture under FEX.",
+      "record": "research/runtime/terrain-handoff-default-20261129-release-validation.json",
+      "sha256": "7dae22ab86d108003a9bee757ea99696a41dbbcab925017c181a9aadf85e353d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/control_claims",
+      "assertions": [
+        {
+          "pointer": "/controls/ring/records",
+          "equals": 67
+        },
+        {
+          "pointer": "/controls/ring/edit_revisions",
+          "equals": 64
+        },
+        {
+          "pointer": "/controls/ring/worker_loss_survives",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/ring/unexpected_clean_exit_survives",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/journal/refusals",
+          "equals": 9
+        },
+        {
+          "pointer": "/x86/matched_forest_replay",
+          "equals": true
+        },
+        {
+          "pointer": "/x86/ring_records",
+          "equals": 67
+        }
+      ]
+    },
+    {
+      "id": "TD20261129.qt-default-loss-optout",
+      "kind": "live_observation",
+      "scope": "Normal Linux ARM64 Qt Forest starting map, original Save and two distinct reloads, exact saved-terrain equality, existing opt-out, fail-open worker loss and original controlled reset on the ring.",
+      "record": "research/runtime/terrain-handoff-default-20261129-release-validation.json",
+      "sha256": "7dae22ab86d108003a9bee757ea99696a41dbbcab925017c181a9aadf85e353d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/default/flow/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/default/flow/reloaded_from_main",
+          "equals": true
+        },
+        {
+          "pointer": "/default/flow/display_rebuilds",
+          "equals": 2
+        },
+        {
+          "pointer": "/default/save_check/equal_cells",
+          "equals": 153600
+        },
+        {
+          "pointer": "/default/save_check/restores",
+          "equals": 2
+        },
+        {
+          "pointer": "/loss/flow/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/loss/header/3",
+          "equals": 2
+        },
+        {
+          "pointer": "/off/flow/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/controlled/save_check/equal_cells",
+          "equals": 153600
+        },
+        {
+          "pointer": "/controlled/rows/2/changed_cells",
+          "equals": 11
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -522571,6 +522740,39 @@
       "evidence": [
         "AIOS.wine-snapshot",
         "AIOS.wine-snapshot-combined-v2"
+      ]
+    },
+    {
+      "id": "terrain.default-ring-controls",
+      "behaviors": [
+        "NP.native-terrain-observation-default"
+      ],
+      "level": "headless",
+      "scope": "Verify 67 reusable-ring records including 64 edit revisions, unpublished-slot gating, two refusals, worker-loss reporting, bounded diagnostic capture, launch overrides on x86 and ARM64, and the x86-64 worker fixture under FEX.",
+      "tests": [
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-live-terrain-handoff.py"
+      ],
+      "evidence": [
+        "TD20261129.ring-controls"
+      ]
+    },
+    {
+      "id": "terrain.default-qt-forest",
+      "behaviors": [
+        "NP.native-terrain-observation-default"
+      ],
+      "level": "live_observation",
+      "scope": "Normal Linux ARM64 Qt Forest starting map, original Save and two distinct reloads, exact saved-terrain equality, existing opt-out, fail-open worker loss and original controlled reset on the ring.",
+      "tests": [
+        "tests/test-terrain-handoff-player.py",
+        "tests/live-terrain-save-check.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "TD20261129.qt-default-loss-optout"
       ]
     }
   ],
