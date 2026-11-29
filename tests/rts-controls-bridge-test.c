@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested;
+static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested, task_valuation_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -104,6 +104,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_SUMMON_CANDIDATE_ACTIVE")){
         if(!summon_candidate_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_TASK_VALUATION_ACTIVE")){
+        if(!task_valuation_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_WIZARD_SPELL_AVAILABILITY_ACTIVE")){
@@ -388,6 +392,31 @@ static void summon_candidate_hook_test(void) {
     CHECK(get((void*)(SUMMON_CANDIDATE_SITE+1))+SUMMON_CANDIDATE_SITE+5==(u32)&summon_candidate_entry);
     copy((void*)SUMMON_CANDIDATE_SITE,summon_candidate_bytes,sizeof(summon_candidate_bytes));
     summon_candidate_requested=0;
+}
+
+static void task_valuation_hook_test(void) {
+    activation_mode="1";
+    task_valuation_requested=0;
+    key_installed=0;anchors();
+    copy((void*)TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes));
+    CHECK(install()&&!task_valuation_enabled);
+    CHECK(same(TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes)));
+    task_valuation_requested=1;
+    key_installed=0;anchors();
+    *(u8*)TASK_VALUATION_SITE=0xcc;
+    CHECK(install()&&!task_valuation_enabled&&*(u8*)TASK_VALUATION_SITE==0xcc);
+
+    key_installed=0;anchors();
+    copy((void*)TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes));
+    flush_refused_site=TASK_VALUATION_SITE;
+    CHECK(!install()&&!flush_refused_site);
+    CHECK(same(TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes)));
+
+    anchors();CHECK(install()&&enabled&&task_valuation_enabled);
+    CHECK(*(u8*)TASK_VALUATION_SITE==0xe9&&*(u8*)(TASK_VALUATION_SITE+5)==0x90);
+    CHECK(get((void*)(TASK_VALUATION_SITE+1))+TASK_VALUATION_SITE+5==(u32)&task_valuation_entry);
+    copy((void*)TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes));
+    task_valuation_requested=0;
 }
 
 static void candidate_scoring_hook_test(void) {
@@ -763,6 +792,7 @@ int MNM_RTS_TEST_MAIN(void){
     general_evaluator_hook_test();
     wizard_availability_hook_test();
     summon_candidate_hook_test();
+    task_valuation_hook_test();
     wizard_features_hook_test();
     general_candidates_hook_test();
     wizard_execution_hook_test();

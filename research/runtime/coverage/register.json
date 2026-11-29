@@ -205759,6 +205759,63 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-task-valuation",
+      "title": "PE32 task reward and cost valuation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD 0x416d80 numeric valuation in the resident RTS bridge. Preserve the profile-0 capacity square and signed quantity reciprocals for wizard profiles, 28-pair wrapped profile aggregation and unsigned capacity division for ordinary profiles, and resource/extra arithmetic with stock x87 precision, rounding, conversion and status.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/task-valuation-pe32.md",
+        "research/runtime/creature-services.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/task_valuation.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-task-valuation-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "game/input/rts_controls.c",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/idle_yield.c"
+      ],
+      "evidence": [
+        "AITV.isolated-valuation",
+        "AITV.wine-valuation",
+        "AITV.adapter-guards"
+      ],
+      "remaining_gaps": [
+        "AI.contribution-account preserves the formal recovery mapping for 0x416d80. The pinned PE32 fixture adds fresh binary anchors without importing the unavailable archived inventory. Campaign callers and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205770,14 +205827,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f.json",
-    "sha256": "12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f"
+    "path": "research/runtime/coverage/evidence-dependencies-8b48e91ff9d9d1f294cb93e14ce770de25e3deb2d99ddff4ed8b11efe7973410.json",
+    "sha256": "8b48e91ff9d9d1f294cb93e14ce770de25e3deb2d99ddff4ed8b11efe7973410"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-36e5c95d6fe18c01bcdc67903e08b2346d7d5a2014464f7c3358958499da775f.json",
-    "sha256": "36e5c95d6fe18c01bcdc67903e08b2346d7d5a2014464f7c3358958499da775f"
+    "path": "research/runtime/coverage/source-index-576883488befdcd03acccb6ffb8eaa782f78eaa122e570d443619dc8b85a097a.json",
+    "sha256": "576883488befdcd03acccb6ffb8eaa782f78eaa122e570d443619dc8b85a097a"
   },
   "dispatch_tables": [
     {
@@ -489142,6 +489199,160 @@
       ],
       "sha256": "a2237e782c3960eaa9f10abec7061ce6cc2c55a574af3bf2d88b9c7335eee79c",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AITV.isolated-valuation",
+      "record": "research/runtime/task-valuation-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Complete stock 0x416d80 against the guarded PE32 valuation with packed catalogs, original nested helpers, status and register ABI checks, and supported masked x87 modes.",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cases",
+          "equals": 32259
+        },
+        {
+          "pointer": "/comparison/controls",
+          "equals": 12
+        },
+        {
+          "pointer": "/comparison/masked_indefinite",
+          "equals": 9408
+        },
+        {
+          "pointer": "/comparison/exception_status",
+          "equals": 11520
+        },
+        {
+          "pointer": "/comparison/creature",
+          "equals": 27648
+        },
+        {
+          "pointer": "/comparison/wizard",
+          "equals": 4608
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 3
+        },
+        {
+          "pointer": "/original_entry_anchors/0x416d80",
+          "equals": "8d04c983ec08"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x416d86",
+          "equals": "8d0481535733ff8d04808d"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x505bf0",
+          "equals": "8b0183f808744a83f8147445"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x505c50",
+          "equals": "8b442404568d14c08d14908d14928b"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x59bee0",
+          "equals": "558bec83c4f49bd97dfe9b"
+        },
+        {
+          "pointer": "/original_valuation_constants",
+          "equals": "0024744900c82f480000f041e90b21e7fdffef3f"
+        }
+      ],
+      "sha256": "538bbd0731b137b94c99585ca29d911fe011ee7ed46f42b101b9b2d36406b6b7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AITV.wine-valuation",
+      "record": "research/runtime/task-valuation-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged PE32 valuation detour under Wine with exact paired stock results and matching dispatch counts.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/cases",
+          "equals": 32259
+        },
+        {
+          "pointer": "/wine_release/result/controls",
+          "equals": 12
+        },
+        {
+          "pointer": "/wine_release/result/masked_indefinite",
+          "equals": 9408
+        },
+        {
+          "pointer": "/wine_release/result/exception_status",
+          "equals": 11520
+        },
+        {
+          "pointer": "/wine_release/result/creature",
+          "equals": 27648
+        },
+        {
+          "pointer": "/wine_release/result/wizard",
+          "equals": 4608
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 3
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "18a97a1ffa5251a2c099f44f5827a85688817acf9b44973408e10761d99e439e"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "31a5c9249983555fd08e36a3efeb7f53611c102cd82fc25b784ab1d44f42e5d4"
+        }
+      ],
+      "sha256": "538bbd0731b137b94c99585ca29d911fe011ee7ed46f42b101b9b2d36406b6b7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AITV.adapter-guards",
+      "record": "research/runtime/task-valuation-pe32-adapter-guard.json",
+      "kind": "static",
+      "scope": "Freestanding i386 bridge suite checks opt-in, original-byte guard, cache-flush rollback and installed jump for the valuation entry.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 790
+        }
+      ],
+      "sha256": "3f88219f549128ce7f99bf01c0a991139093e77fd12d84bbed4cdcf2c134bd99",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -520144,6 +520355,23 @@
       ],
       "evidence": [
         "AISM.wine-summon-candidate"
+      ]
+    },
+    {
+      "id": "ai.task-valuation-pe32-fixture",
+      "behaviors": [
+        "AI.live-task-valuation"
+      ],
+      "level": "headless",
+      "scope": "Compare complete stock 0x416d80 against the PE32 detour on packed catalogs with original accessors and truncation on the stock path. Check all 12 supported masked x87 modes, readonly profile bytes, ABI state, and original forwarding. Repeat with the packaged DLL under Wine.",
+      "tests": [
+        "tests/hostile-task-valuation-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AITV.wine-valuation"
       ]
     }
   ],

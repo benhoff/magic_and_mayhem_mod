@@ -35766,3 +35766,13 @@ and actor lifetime continuations. The paired original and packaged Wine
 comparisons cover successive callbacks with supplied endpoints. Campaign
 behavior and performance remain unverified.
 [Implementation and validation](summon-candidate-pe32.md)
+
+### PE32 task reward and cost valuation
+
+The guarded resident No-CD entry at `0x416d80` can compute valuations in PE32.
+It reads packed profile values directly and retains the wizard capacity square,
+ordinary profile aggregation, resource and extra terms, and x87 truncation.
+The paired original and packaged Wine fixture checks stock numeric results
+across supported masked x87 modes. Campaign behavior and performance remain
+unverified.
+[Implementation and validation](task-valuation-pe32.md)
