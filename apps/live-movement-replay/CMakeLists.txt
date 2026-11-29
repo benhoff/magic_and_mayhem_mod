@@ -17,7 +17,7 @@ if(BUILD_TESTING)
         "$<TARGET_FILE:mnm-live-movement-replay>")
 endif()
 
-add_executable(mnm-ordinary-route-worker ordinary_worker.cpp)
+add_executable(mnm-ordinary-route-worker ordinary_worker.cpp route_terrain_cache.cpp)
 target_link_libraries(mnm-ordinary-route-worker PRIVATE mnm_pathfinding)
 target_include_directories(mnm-ordinary-route-worker PRIVATE ../../protocols/include)
 target_compile_options(mnm-ordinary-route-worker PRIVATE -Wall -Wextra -Werror -pedantic)

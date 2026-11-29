@@ -46,7 +46,7 @@ def queue(worker,root):
     channel=root/'channel.bin'
     initialize(channel)
     old=fixture.cell()*32
-    new=fixture.cell(definition=0,flags=0x80,state=0)+old[12:]
+    new=fixture.cell(definition=0,flags=0x1180,state=0x80)+old[12:]
     records=[fixture.record(2,1,1,old)]
     for index in range(1,65):
         before,after=(old,new) if index%2 else (new,old)
@@ -55,7 +55,7 @@ def queue(worker,root):
     capture=root/'capture.bin'
     with channel.open('r+b') as source, mmap.mmap(source.fileno(),0) as shared, \
          (root/'native.log').open('w+b') as log, subprocess.Popen(
-             [worker,'--ring',channel,capture],stdout=log,stderr=subprocess.STDOUT) as process:
+             [worker,'--ring',channel,capture,'--navigation'],stdout=log,stderr=subprocess.STDOUT) as process:
         try:
             await_value(lambda:get(shared,28)==1)
             put(shared,24,1)
@@ -67,6 +67,17 @@ def queue(worker,root):
                     time.sleep(.03)
                     assert get(shared,20)==0,'Slot read before publication'
                 put(shared,16,i+1)
+                if i in (0,1,65,66):
+                    await_value(lambda:get(shared,20)==i+1)
+                    projection=root/'navigation.bin'
+                    if i==65:
+                        assert not projection.exists()
+                    else:
+                        data=projection.read_bytes()
+                        assert struct.unpack_from('<4s3I',data)==(
+                            b'TNV1',i+1,2 if i==66 else 1,1 if i==1 else 0)
+                        assert struct.unpack_from('<2I',data,32)==(
+                            0x11000000 if i==1 else 1,0x80 if i==1 else 0x4000)
             await_value(lambda:get(shared,20)==len(records))
             process.send_signal(signal.SIGTERM)
             assert process.wait(timeout=5)==0
@@ -127,7 +138,7 @@ def main():
         stopped_worker_fails_open(worker,directory/'worker-loss',signal.SIGKILL)
         stopped_worker_fails_open(worker,directory/'worker-clean-exit',signal.SIGTERM)
     print(json.dumps(dict(success=True,records=67,edit_revisions=64,one_unpublished_slot_ignored=True,
-                          capture_records=32,refusals=2,worker_loss_survives=True,
+                          capture_records=32,refusals=2,navigation_projection=True,worker_loss_survives=True,
                           unexpected_clean_exit_survives=True)))
 
 

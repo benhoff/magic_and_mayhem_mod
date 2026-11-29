@@ -169,7 +169,7 @@ def authorize(root, metadata, environment):
 
 
 @contextlib.contextmanager
-def supervise_ring(directory, environment):
+def supervise_ring(directory, environment, *, navigation=False):
     channel = directory/RING_NAME
     arguments = [directory/WORKER, '--ring', channel]
     if environment.get('MNM_LIVE_TERRAIN_CAPTURE')=='1':
@@ -177,6 +177,8 @@ def supervise_ring(directory, environment):
         if capture.exists() or capture.is_symlink():
             raise ValueError('Stale or redirected terrain handoff capture')
         arguments.append(capture)
+    if navigation:
+        arguments.append('--navigation')
 
     def publish_loss():
         fd = os.open(channel,os.O_WRONLY|os.O_NOFOLLOW)
@@ -224,7 +226,9 @@ def supervise(root, metadata, environment):
         yield
         return
     if mode(environment)=='auto':
-        with supervise_ring(directory, environment):
+        from ordinary_route_launch import AUTOMATIC_SLOT
+        navigation = metadata.get('ordinary_route', {}).get('slot') == AUTOMATIC_SLOT
+        with supervise_ring(directory, environment, navigation=navigation):
             yield
         return
     with (directory/'native.log').open('x') as log:
