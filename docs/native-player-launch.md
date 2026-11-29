@@ -290,3 +290,11 @@ amber broken-shield badge; returning creatures show a neutral return arrow. A
 single gentle entry pulse settles to a steady badge. Select the creature or hover
 its badge for the observed-state explanation. Labels do not infer fear causes.
 [Retreat feedback scope](../research/runtime/creature-status-feedback.md).
+
+### Control Limit publication pilot
+
+Run the resident player with `MNM_CONTROL_LIMIT_HOST=1 ./tools/run-native-game.py`
+to enable host composition for the immediate keyed Control Limit tile. The
+game can use its existing tile if the worker reply is late, refused or
+different. See the pilot scope and current results.
+[Control Limit composition](../research/runtime/native-ui-surface-composition.md)

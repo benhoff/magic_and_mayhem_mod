@@ -36281,3 +36281,27 @@ the unused timing area during worker handling. The PE32 bridge built and
 the native worker sources compiled for x86-64. No fresh live deadline
 qualification was performed.
 [Capture controls and samples](ordinary-fused-capture-controls-final-20261129.json).
+
+### Opt-in Control Limit publication (2026-11-29)
+
+`NR.control-limit-live-publication` adds a resident opt-in for one immediate
+keyed 48×22 tile. The portable host worker composes the bitmap, fill and text.
+The No-CD bridge checks the redraw's actual Unlock and the copy consumer's
+owned source, generation and destination before a full-word comparison and
+commit. The existing drawing path consumes the completed source. The
+compatibility redraw remains available for fallback. Deferred and opaque
+calls retain their original route.
+[Control Limit composition](native-ui-surface-composition.md)
+
+The worker matched all 1,056 retained original source words and refused three
+malformed requests. Two resident Quick Battles on No-CD map 2 recorded
+successful Unlock and keyed-copy returns. The normal run committed one host
+tile after full comparison. The paused-worker run recorded one timeout, one
+compatibility fallback and a successful copy. Both games quit normally. The
+compatibility raster and the existing destination renderer remain active.
+[Live qualification](control-limit-host-live-quick-battle-20261129.json)
+
+The standard native-only player also published the host tile and completed the
+owned copy on map 2 using independent World delivery and software OpenGL.
+Normal Quit retired the renderer.
+[Native-only player run](control-limit-host-native-player-20261129.json)

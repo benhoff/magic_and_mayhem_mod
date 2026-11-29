@@ -291,6 +291,8 @@ if metadata.get('resident_world'):
     # normal return hook. Capture-disabled takeover has no finite call budget.
 else:
     os.environ.pop('MNM_PUBLIC_RESIDENT_WORLD',None)
+from control_limit_launch import authorize as authorize_control_limit
+authorize_control_limit(root,metadata,os.environ)
 from native_audio_launch import directsound_disabled
 with (root/'native-audio-launch-policy.json').open('x') as policy:
     json.dump(dict(schema=1,native_audio_factory=metadata.get('native_audio_factory',False),

@@ -83,8 +83,7 @@ no pixels or ownership lease. Both live observations exercised the immediate
 keyed branch. The earlier timing label `copy_4de860_defer` names the immediate
 call, and the marker at the actual enqueue site recorded zero calls. The
 generic drain marker identifies a drain invocation without identifying a
-Control Limit slot. The public game continues to use the PE32 writers while
-the deferred consumer, alias lifetime and refusal behavior remain open.
+Control Limit slot. The deferred consumer and its alias lifetime remain outside the immediate cutover.
 [Deferred queue contract](cursor-ownership-deferred-lifetime-20261025.md) ·
 [Retained call-target review](control-limit-copy-route-review-20261129.json).
 
@@ -115,9 +114,40 @@ as comparison output. A separate retained Quick Battle API trace records
 with a 96-byte pitch.
 [Retained original API trace](drawing-api-expanded-quick-battle-20261011.json)
 
-The player still uses the PE32 Control Limit redraw and copy. Native
-publication in the player needs an authoritative destination generation at
-the actual consumer, with source Unlock, copy observation and refused
-handoff accounted for in the same live execution. The host API consumes a
-current owned CPU image. The resident GPU command path has its own
-publication and history authority.
+The headless API writes a caller-owned CPU image. The resident player uses
+its drawing facade and existing keyed copy transaction for destination
+publication.
+
+## Opt-in Control Limit publication
+
+`MNM_CONTROL_LIMIT_HOST=1` enables the pilot in the resident native player.
+The host worker composes the 48×22 RGB565 tile from the staged Control Limit
+bitmap, the key-colour fill, and the live glyph frames, positions, tint and
+coverage. The request carries copied bytes and the reply carries RGB565 words.
+The worker uses the portable canvas producer renderer.
+
+The adapter scopes the glyph sequence to redraw call `0x4de792` and records the
+actual HRESULT at `0x4de7a4`. Only the immediate keyed call at `0x4de89f` can
+publish the host tile. The drawing facade checks the exact source allocation and
+Lock serial, the closed lease, the owned 800×600 destination, RGB565 format, and
+key `0x001f`. The pilot compares every host word with the compatibility tile
+before publishing. The existing keyed copy then consumes the tile through the
+drawing facade. The compatibility composition provides the fallback.
+
+The supervised worker replay matched all 1,056 words of the retained original
+source checkpoint and refused three malformed requests. Two resident Quick
+Battles on No-CD map 2 then exercised the live path. The original Unlock and
+keyed copy both returned zero in each run. The normal run committed all 1,056
+host words after full comparison. In the second run, pausing only the host
+worker produced one timeout. The compatibility copy succeeded and both games
+quit normally. These runs used the resident Qt player with software OpenGL.
+The compatibility raster still runs to supply the exact comparison and fallback.
+[Live results](control-limit-host-live-quick-battle-20261129.json) ·
+[Test inputs and binaries](control-limit-host-live-quick-battle-inputs-20261129.bin) ·
+[Earlier launch attempts](control-limit-host-focused-launch-20261129.json)
+
+The standard native-only player also completed Quick Battle on map 2 with
+independent World delivery and native music disabled. It published one host
+tile, recorded successful Unlock and keyed-copy returns, and retired the
+renderer on normal Quit.
+[Native-only player run](control-limit-host-native-player-20261129.json)

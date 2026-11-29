@@ -1,3 +1,4 @@
+#include "control_limit.h"
 #include "../shadow/win32_min.h"
 #include "../../protocols/include/mnm/scene_snapshot_v1.h"
 #include "../../protocols/include/mnm/canvas_producers_v3.h"
@@ -134,7 +135,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved){
 #ifndef MNM_SCENE_SELFTEST
     continuous=world_stream_init();
     if(world_stream_history()&&(skip||interval!=1||!GetEnvironmentVariableA("MNM_SCENE_STARTUP_REPLAY",number,8))){world_stream_fail(110);return 1;}
-    if(!canvas_startup_install()||!canvas_producers_install()||!font_trace_install()||!boundary_trace_install())return 0;
+    if(!canvas_startup_install()||!canvas_producers_install()||!font_trace_install()||!boundary_trace_install()||!control_limit_install())return 0;
     install((u32)GetModuleHandleA(0));
 #endif
     return 1;

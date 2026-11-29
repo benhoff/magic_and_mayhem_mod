@@ -206993,6 +206993,69 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.control-limit-live-publication",
+      "title": "Opt-in native Control Limit tile publication at the immediate keyed consumer",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The pinned No-CD resident Control Limit 48x22 RGB565 surface stages encoded artwork, fill and live glyph inputs for portable C++ composition. The immediate keyed consumer can publish the host tile after a successful original Unlock, with the same owned source generation and an owned 800x600 copy target. All compatibility words must agree and an unready or refused reply leaves the original source available. The existing keyed copy keeps destination publication authority.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/control_limit_v1.h",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/factory.c",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit.h",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/glyph_live.c",
+        "runtime/scene/observer.c",
+        "tools/control_limit_launch.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/glyph_live.h"
+      ],
+      "tests": [
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "protocols/include/mnm/canvas_producers_v1.h",
+        "renderer/canvas_sequence.cpp",
+        "renderer/dib.cpp",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py"
+      ],
+      "documents": [
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md",
+        "docs/native-player-launch.md"
+      ],
+      "evidence": [
+        "NR.control-limit-live-publication.controls-20261129",
+        "NR.control-limit-live-publication.controls-final-20261129",
+        "NR.control-limit-live-publication.quick-battle-20261129",
+        "NR.control-limit-live-publication.native-player-20261129"
+      ],
+      "remaining_gaps": [
+        "The compatibility redraw still runs as the exact fallback and comparison oracle.",
+        "The pilot does not replace deferred or opaque copies, other HUD surfaces or the destination renderer.",
+        "Live proof covers software OpenGL and No-CD map 2. Other maps, graphics drivers, geometry and deferred storage lifetimes remain outside qualification."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207004,14 +207067,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2593b4b73dce84358ea977a6b90b40d778b03bb42977c61416f20a488bc25a74.json",
-    "sha256": "2593b4b73dce84358ea977a6b90b40d778b03bb42977c61416f20a488bc25a74"
+    "path": "research/runtime/coverage/evidence-dependencies-71d41376aa99abd3a4a60aeafb8237b274f759f6a266668b1682b00e5dc01888.json",
+    "sha256": "71d41376aa99abd3a4a60aeafb8237b274f759f6a266668b1682b00e5dc01888"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1845ffe9fecd285c5ee32426c46d3e093110fc5bb48c880f8b235016cc02e0c1.json",
-    "sha256": "1845ffe9fecd285c5ee32426c46d3e093110fc5bb48c880f8b235016cc02e0c1"
+    "path": "research/runtime/coverage/source-index-043a67396c1816e54de98bfa1b0d1e3f6421e229d4719b74e433090328d0b79f.json",
+    "sha256": "043a67396c1816e54de98bfa1b0d1e3f6421e229d4719b74e433090328d0b79f"
   },
   "dispatch_tables": [
     {
@@ -493717,6 +493780,162 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NR.control-limit-live-publication.controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/control-limit-host-controls-20261129.json",
+      "sha256": "97677692ece310e2c08e2681971c2f86738f3e2e8e29c815b32c85903c7c8090",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Supervised native worker replay of the original-active Control Limit source and comparison against the retained source checkpoint. Three malformed requests refuse without publishing reply bytes.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/rendered_words",
+          "equals": 1056
+        },
+        {
+          "pointer": "/malformed_requests_refused",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "id": "NR.control-limit-live-publication.controls-final-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/control-limit-host-controls-final-20261129.json",
+      "sha256": "d96bcb26f14e6f934d40ea6c6e4bf42a5f50a4bd67e4bd5cf4b5971be70bd4dc",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Supervised native worker replay of the original-active Control Limit source and comparison against the retained source checkpoint. Three malformed requests refuse without publishing reply bytes.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/rendered_words",
+          "equals": 1056
+        },
+        {
+          "pointer": "/malformed_requests_refused",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "id": "NR.control-limit-live-publication.quick-battle-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/control-limit-host-live-quick-battle-20261129.json",
+      "sha256": "f7f67f0885fa830764e7811c02b161f195e3db172a7a24ad70c30352b457491d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Two resident Qt Quick Battles on pinned No-CD map 2. The same-run Unlock and keyed owned copy returned zero. In normal delivery the native tile matched all 1056 compatibility words and committed. Pausing only the host worker caused a bounded timeout and successful compatibility delivery.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/host_matches_compatibility_words",
+          "equals": 1056
+        },
+        {
+          "pointer": "/runs/publish/counters/commits",
+          "equals": 1
+        },
+        {
+          "pointer": "/runs/publish/counters/unlocks",
+          "equals": 1
+        },
+        {
+          "pointer": "/runs/publish/counters/copies",
+          "equals": 1
+        },
+        {
+          "pointer": "/runs/fallback/counters/fallbacks",
+          "equals": 1
+        },
+        {
+          "pointer": "/runs/fallback/counters/timeouts",
+          "equals": 1
+        },
+        {
+          "pointer": "/runs/fallback/counters/copies",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "NR.control-limit-live-publication.native-player-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/control-limit-host-native-player-20261129.json",
+      "sha256": "c17f825f3ec24844e9cfbfecaddf89158889dff5a06de5594099d1f7e385e25a",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Standard native-only resident player with software OpenGL, independent World delivery, opt-in Control Limit host and native music disabled. Quick Battle map 2 publishes one identical host tile after original Unlock, completes the owned immediate keyed copy and quits normally.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_only",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/copy_hresult",
+          "equals": 0
+        },
+        {
+          "pointer": "/unlocks",
+          "equals": 1
+        },
+        {
+          "pointer": "/native_commits",
+          "equals": 1
+        },
+        {
+          "pointer": "/host_words_matched",
+          "equals": 1056
+        },
+        {
+          "pointer": "/compatibility_raster_active",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -525142,6 +525361,53 @@
       ],
       "evidence": [
         "ORDCAP20261129.fused-window-final"
+      ]
+    },
+    {
+      "id": "NR.control-limit-live-publication.headless",
+      "level": "headless",
+      "behaviors": [
+        "NR.control-limit-live-publication"
+      ],
+      "evidence": [
+        "NR.control-limit-live-publication.controls-20261129",
+        "NR.control-limit-live-publication.controls-final-20261129"
+      ],
+      "tests": [
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "Supervised native worker replay of the original-active Control Limit source and comparison against the retained source checkpoint. Three malformed requests refuse without publishing reply bytes."
+    },
+    {
+      "id": "NR.control-limit-live-publication.quick-battle",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.control-limit-live-publication"
+      ],
+      "tests": [
+        "tools/test-control-limit-worker.py",
+        "apps/qt-shell/live_quick_battle_app_test.cpp"
+      ],
+      "evidence": [
+        "NR.control-limit-live-publication.quick-battle-20261129"
+      ],
+      "scope": "Two resident Qt Quick Battles on pinned No-CD map 2. The same-run Unlock and keyed owned copy returned zero. In normal delivery the native tile matched all 1056 compatibility words and committed. Pausing only the host worker caused a bounded timeout and successful compatibility delivery."
+    },
+    {
+      "id": "NR.control-limit-live-publication.native-player",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.control-limit-live-publication"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/owned-menu-game-runner.py"
+      ],
+      "scope": "Standard native-only resident player with software OpenGL, independent World delivery, opt-in Control Limit host and native music disabled. Quick Battle map 2 publishes one identical host tile after original Unlock, completes the owned immediate keyed copy and quits normally.",
+      "evidence": [
+        "NR.control-limit-live-publication.native-player-20261129"
       ]
     }
   ],

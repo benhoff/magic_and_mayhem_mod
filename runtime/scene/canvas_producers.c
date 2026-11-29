@@ -578,12 +578,13 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
  u32 error=GetLastError();
  if(tag==10)font_trace_glyph(registers[6],registers[5],registers[10],registers[9],queue,sequence);
  if(tag==10 && glyph_live_active()){
+  const u32 original_caller=registers[9];
   if(enabled && !stopped && !batch_guard_open){
    /* The normal observer return hook still publishes this glyph request and
     * completion after native RET16, preserving the resident stream ordering. */
-   frame_enter(registers,tag);int handled=glyph_live_enter(registers,fx);SetLastError(error);return handled;
+   frame_enter(registers,tag);int handled=glyph_live_enter(registers,fx,original_caller);SetLastError(error);return handled;
   }
-  if(!batch_guard_open){int handled=glyph_live_enter(registers,fx);SetLastError(error);if(handled)return 1;}
+  if(!batch_guard_open){int handled=glyph_live_enter(registers,fx,original_caller);SetLastError(error);if(handled)return 1;}
  }
  if(tag>=53&&tag<=56&&!producer_trace_mode){SetLastError(error);return 0;}
  if(tag==52 && !producer_trace_mode && !(continuous_public_bind && batch_guard_open)){SetLastError(error);return 0;}

@@ -53,6 +53,7 @@ static u32 WIN nd_release(struct NdObject* self) {
 #include "../shadow/keyed_words.h"
 #include "surfaces.h"
 #include "history.h"
+#include "control_limit.h"
 #include "cpu_copy_boundary.h"
 #include "status.h"
 #include "producer_status.h"
