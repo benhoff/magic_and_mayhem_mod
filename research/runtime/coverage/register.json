@@ -205943,6 +205943,190 @@
         "apps/skirmish/mission_presentation.cpp",
         "apps/skirmish/campaign_cli.cpp"
       ]
+    },
+    {
+      "id": "NP.live-terrain-handoff",
+      "title": "Bounded original terrain publication to the native cache",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in bounded No-CD original terrain observation with pointer-free ordered generations, retirement and revision updates to an ARM64 shadow cache. The Forest geometry preimage is independently derived and compared for every cell. A controlled original tile reset, original save/load, and direct equality of saved and restored cells cover one private journey with the Restart adapter installed. Row and layer ordinals are validated before native admission. Runtime damage and clear hooks have only static review. Ordinary Qt launch execution, natural edits, unexplained preceding terrain drift, other maps, native saved-world reconstruction and renderer/navigation ownership remain open.",
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "tools/live-terrain-handoff.cpp",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-save-check.cpp",
+        "tests/test-live-terrain-handoff.py",
+        "tests/test-live-terrain-session.py"
+      ],
+      "validation_dependencies": [
+        "assets/asset_file.hpp",
+        "assets/map.hpp",
+        "assets/packed_container.cpp",
+        "assets/path_resolver.hpp",
+        "assets/persistence.hpp",
+        "assets/persistence_internal.hpp",
+        "assets/save_loader.cpp",
+        "assets/terrain_catalog.hpp",
+        "game/combat-approach/attacker_scope.h",
+        "protocols/include/mnm/combat_route_v1.h",
+        "protocols/include/mnm/combat_route_v2.h",
+        "protocols/include/mnm/creature_hover_v1.h",
+        "protocols/include/mnm/dialogue_card_v1.h",
+        "protocols/include/mnm/gameplay_fps_v1.h",
+        "protocols/include/mnm/idle_creatures_v1.h",
+        "protocols/include/mnm/input_v1.h",
+        "protocols/include/mnm/menu_v1.h",
+        "protocols/include/mnm/menu_v10.h",
+        "protocols/include/mnm/menu_v11.h",
+        "protocols/include/mnm/menu_v12.h",
+        "protocols/include/mnm/menu_v13.h",
+        "protocols/include/mnm/menu_v14.h",
+        "protocols/include/mnm/menu_v15.h",
+        "protocols/include/mnm/menu_v16.h",
+        "protocols/include/mnm/menu_v17.h",
+        "protocols/include/mnm/menu_v18.h",
+        "protocols/include/mnm/menu_v19.h",
+        "protocols/include/mnm/menu_v2.h",
+        "protocols/include/mnm/menu_v20.h",
+        "protocols/include/mnm/menu_v21.h",
+        "protocols/include/mnm/menu_v22.h",
+        "protocols/include/mnm/menu_v23.h",
+        "protocols/include/mnm/menu_v3.h",
+        "protocols/include/mnm/menu_v4.h",
+        "protocols/include/mnm/menu_v5.h",
+        "protocols/include/mnm/menu_v6.h",
+        "protocols/include/mnm/menu_v7.h",
+        "protocols/include/mnm/menu_v8.h",
+        "protocols/include/mnm/menu_v9.h",
+        "protocols/include/mnm/order_lines_v1.h",
+        "protocols/include/mnm/order_lines_v3.h",
+        "protocols/include/mnm/ordinary_route_v1.h",
+        "protocols/include/mnm/route_world_window.h",
+        "protocols/include/mnm/rts_identity_v1.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "runtime/combat-observe/capture.h",
+        "runtime/combat-observe/decision_entry.S",
+        "runtime/combat-observe/decisions.h",
+        "runtime/combat-observe/decisions_adapter.h",
+        "runtime/combat-observe/geometry.h",
+        "runtime/combat-observe/live_adapter.h",
+        "runtime/combat-observe/live_entry.S",
+        "runtime/combat-observe/live_identity.h",
+        "runtime/combat-observe/live_sites.h",
+        "runtime/combat-observe/menu_adapter.h",
+        "runtime/combat-observe/move_search.h",
+        "runtime/combat-observe/move_shadow.h",
+        "runtime/combat-observe/ordinary_deadline.h",
+        "runtime/combat-observe/ordinary_route.h",
+        "runtime/combat-observe/ordinary_route_entry.S",
+        "runtime/combat-observe/ordinary_snapshot_copy.h",
+        "runtime/combat-observe/route_adapter.h",
+        "runtime/combat-observe/route_application.h",
+        "runtime/combat-observe/search.h",
+        "runtime/combat-observe/search_adapter.h",
+        "runtime/combat-observe/search_entry.S",
+        "runtime/combat-observe/search_sites.h",
+        "runtime/combat-observe/search_world.h",
+        "runtime/drawing-api-census/exception_i386.h",
+        "runtime/menu/battle.h",
+        "runtime/menu/campaign_checkpoint_observe.h",
+        "runtime/menu/campaign_defeat.h",
+        "runtime/menu/campaign_follow_observe.h",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_history.h",
+        "runtime/menu/campaign_history_io.h",
+        "runtime/menu/campaign_history_policy.h",
+        "runtime/menu/campaign_input_admission_observe.h",
+        "runtime/menu/campaign_mini_observe.h",
+        "runtime/menu/campaign_observe.h",
+        "runtime/menu/campaign_order_observe.h",
+        "runtime/menu/campaign_quit_observe.h",
+        "runtime/menu/campaign_restart.h",
+        "runtime/menu/campaign_restart_fault.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/menu/campaign_travel.h",
+        "runtime/menu/campaign_ui_clock.h",
+        "runtime/menu/campaign_ui_entry.S",
+        "runtime/menu/campaign_ui_policy.h",
+        "runtime/menu/campaign_world_observe.h",
+        "runtime/menu/channel.h",
+        "runtime/menu/character.h",
+        "runtime/menu/creature_hover.h",
+        "runtime/menu/dialogue_card.h",
+        "runtime/menu/dialogue_skip.h",
+        "runtime/menu/dialogue_skip_policy.h",
+        "runtime/menu/drawing_action.h",
+        "runtime/menu/drawing_actor_latches.h",
+        "runtime/menu/drawing_frame_input.h",
+        "runtime/menu/drawing_hud_state.h",
+        "runtime/menu/drawing_region_input.h",
+        "runtime/menu/drawing_region_tracked_actor.h",
+        "runtime/menu/drawing_semantic_state.h",
+        "runtime/menu/gameplay_fps.h",
+        "runtime/menu/grimoire.h",
+        "runtime/menu/grimoire_campaign.h",
+        "runtime/menu/grimoire_observe.h",
+        "runtime/menu/hud_acceptance.h",
+        "runtime/menu/idle_creatures.h",
+        "runtime/menu/lobby.h",
+        "runtime/menu/map_resource_boundaries.h",
+        "runtime/menu/mini.h",
+        "runtime/menu/multiplayer.h",
+        "runtime/menu/native_panel_boundary.h",
+        "runtime/menu/observer.c",
+        "runtime/menu/order_lines.h",
+        "runtime/menu/palette_cache.h",
+        "runtime/menu/palette_cache_store.h",
+        "runtime/menu/preferences.h",
+        "runtime/menu/preferences_display.h",
+        "runtime/menu/realm.h",
+        "runtime/menu/realm_diagnostic.h",
+        "runtime/menu/region_diagnostic.h",
+        "runtime/menu/region_entry.h",
+        "runtime/menu/region_entry_observe.h",
+        "runtime/menu/results.h",
+        "runtime/menu/sessions.h",
+        "runtime/menu/spell_campaign.h",
+        "runtime/menu/spells.h",
+        "runtime/menu/startup_admission.h",
+        "runtime/menu/storage.h",
+        "runtime/scene/world_packet_equal.h",
+        "runtime/shadow/win32_min.h",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/build-shadow-bridge.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/export-menu-support.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh"
+      ],
+      "validation_domain": "Version-1 wire malformed input and fragmentation controls plus one private original Celtic Forest Quick Battle with one controlled reset on tick 2 and in-game original Save/Load with the V23 Restart adapter installed.",
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "TERRAINHANDOFF.cache-native-controls-20261128",
+        "TERRAINHANDOFF.cache-forest-reload-20261128"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -205954,14 +206138,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-69c90bc0e38972ddd50ba8f41e0c83a5422e1a4cbe8dde9ef7f5d7c1ebd0b6ec.json",
-    "sha256": "69c90bc0e38972ddd50ba8f41e0c83a5422e1a4cbe8dde9ef7f5d7c1ebd0b6ec"
+    "path": "research/runtime/coverage/evidence-dependencies-f1385dc6562b9cbaa84bb2804ff7aef453a9142b2ef477d0b5cdb643c9bda70b.json",
+    "sha256": "f1385dc6562b9cbaa84bb2804ff7aef453a9142b2ef477d0b5cdb643c9bda70b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-be1d82754f30ff4995506999c5d14cd6894e3538e909c39722beada97dd3502b.json",
-    "sha256": "be1d82754f30ff4995506999c5d14cd6894e3538e909c39722beada97dd3502b"
+    "path": "research/runtime/coverage/source-index-cd5af747db35b6018cfa00827f59181b8c5c97c7e0f24ee9e1272d83341874f1.json",
+    "sha256": "cd5af747db35b6018cfa00827f59181b8c5c97c7e0f24ee9e1272d83341874f1"
   },
   "dispatch_tables": [
     {
@@ -489792,6 +489976,88 @@
       "scope": "ARM64 installed Plains terrain edit projection and refusal, native campaign rendering/navigation and continuation, and eight prior/current native campaign profiles with byte-identical creation, mission start and 12-tick checkpoint outputs.",
       "sha256": "77bf281016602b63052a04b57a25024cb811938266c2b3e98bffd23178e6ad23",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "TERRAINHANDOFF.cache-native-controls-20261128",
+      "kind": "native_integration",
+      "scope": "Run the actual native reader through exact synthetic geometry, initialization, edit, release and restore with malformed envelopes and fragmented input.",
+      "record": "research/runtime/live-terrain-handoff-20261128-native-cache-validation.json",
+      "sha256": "1a170a68579145723845b93854745967d7ae5182821dc085609d1512c721a895",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/control_claims",
+      "assertions": [
+        {
+          "pointer": "/controls/success",
+          "equals": true
+        },
+        {
+          "pointer": "/controls/records",
+          "equals": 5
+        },
+        {
+          "pointer": "/controls/refusals",
+          "equals": 9
+        },
+        {
+          "pointer": "/controls/prior_drift_cells",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "TERRAINHANDOFF.cache-forest-reload-20261128",
+      "kind": "live_observation",
+      "scope": "Observe one private Forest Quick Battle, a controlled original tile reset, original menu Save and Load with the V23 Restart adapter installed, retired and restored generations and exact comparison with the original serialized terrain cells.",
+      "record": "research/runtime/live-terrain-handoff-20261128-native-cache-validation.json",
+      "sha256": "1a170a68579145723845b93854745967d7ae5182821dc085609d1512c721a895",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/journey/success",
+          "equals": true
+        },
+        {
+          "pointer": "/journey/ended_cleanly",
+          "equals": true
+        },
+        {
+          "pointer": "/journey/original_manifest_verified_before_after",
+          "equals": true
+        },
+        {
+          "pointer": "/journey/rows/0/cells",
+          "equals": 153600
+        },
+        {
+          "pointer": "/journey/rows/2/changed_cells",
+          "equals": 11
+        },
+        {
+          "pointer": "/journey/rows/3/kind",
+          "equals": 7
+        },
+        {
+          "pointer": "/journey/rows/4/generation",
+          "equals": 2
+        },
+        {
+          "pointer": "/save_comparison/success",
+          "equals": true
+        },
+        {
+          "pointer": "/save_comparison/equal_cells",
+          "equals": 153600
+        },
+        {
+          "pointer": "/save_comparison/edited_ordinal",
+          "equals": 25762
+        },
+        {
+          "pointer": "/journey/menu_v23_restart_enabled",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -520865,6 +521131,36 @@
         "tests/actor-profile-test.cpp",
         "tests/staged-mission-test.cpp",
         "tests/map-navigation-test.cpp"
+      ]
+    },
+    {
+      "id": "terrain.live-cache-controls",
+      "behaviors": [
+        "NP.live-terrain-handoff"
+      ],
+      "level": "headless",
+      "scope": "Run the actual native reader through exact synthetic geometry, initialization, edit, release and restore with malformed envelopes and fragmented input.",
+      "tests": [
+        "tests/test-live-terrain-handoff.py"
+      ],
+      "evidence": [
+        "TERRAINHANDOFF.cache-native-controls-20261128"
+      ]
+    },
+    {
+      "id": "terrain.forest-reset-save-reload",
+      "behaviors": [
+        "NP.live-terrain-handoff"
+      ],
+      "level": "live_observation",
+      "scope": "Observe one private Forest Quick Battle, a controlled original tile reset, original menu Save and Load with the V23 Restart adapter installed, retired and restored generations and exact comparison with the original serialized terrain cells.",
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-save-check.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "TERRAINHANDOFF.cache-forest-reload-20261128"
       ]
     }
   ],

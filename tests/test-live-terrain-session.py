@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Drive one guarded Forest terrain load, original reset, Save and Load."""
+import argparse
+import ctypes as c
+import json
+import mmap
+import os
+from pathlib import Path
+import shlex
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+import live_terrain_handoff as handoff
+from alternate_canvas_journeys import lane, saved_row
+
+
+def run(*args, **options):
+    return subprocess.run(args, check=True, timeout=120, **options)
+
+
+def windows(path):
+    return 'Z:'+str(path).replace('/', chr(92))
+
+
+def stage(main, out, template, env):
+    game, prefix = out/'game', out/'wineprefix'
+    run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
+    run('cp', '-a', '--reflink=always', template, prefix)
+    run('cp', '-a', '--reflink=always', main/'working/game-nocd', game)
+    menu = handoff.module('build-menu-observer.py').build(out/'menu-build')
+    original = (main/'original/Arcane_Nocd/Chaos.exe').read_bytes()
+    assembly = handoff.module('prepare-shadow-experiment.py')
+    patched = assembly.add_import(original, 'MnmMenu.dll', 'MenuAnchor', b'.mnmenu')
+    patched, metadata = handoff.stage(out, original, patched, env)
+    fixture = out/'edit-driver.obj'
+    run('clang', '--target=i686-pc-windows-msvc', '-O2', '-ffreestanding',
+        '-fno-builtin', '-fno-stack-protector', '-mno-sse', '-mno-mmx',
+        '-Wall', '-Wextra', '-Werror', '-c', ROOT/'tests/live-terrain-edit-driver.c', '-o', fixture)
+    driver = game/'TerrainEditDriver.dll'
+    run('lld-link', '/dll', '/machine:x86', '/entry:DllMain@12', '/nodefaultlib', '/safeseh:no',
+        '/timestamp:0', '/export:TerrainEditDriverAnchor', f'/out:{driver}', fixture,
+        out/'terrain-handoff/kernel32.lib')
+    patched = assembly.add_import(patched, driver.name, 'TerrainEditDriverAnchor', b'.mntest')
+    head = struct.unpack_from('<I', original, 60)[0]
+    table = head+24+struct.unpack_from('<H', original, head+20)[0]
+    for i in range(struct.unpack_from('<H', original, head+6)[0]):
+        size, offset = struct.unpack_from('<II', original, table+i*40+16)
+        assert original[offset:offset+size] == patched[offset:offset+size]
+    (game/'Chaos.exe').write_bytes(patched)
+    run('cp', '--', menu, game/'MnmMenu.dll')
+    handoff.module('capture-fade-writer-game.py').stage_preferences(game)
+    (game/'Save').mkdir(exist_ok=True)
+    metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
+                    menu_sha256=handoff.sha(game/'MnmMenu.dll'), fixture_sha256=handoff.sha(driver))
+    (out/'manifest.json').write_text(json.dumps(metadata, indent=2)+'\n')
+    return metadata
+
+
+class Menu:
+    def __init__(self, wire, game_process):
+        self.wire, self.game = wire, game_process
+        self.sequence, self.heartbeat, self.request = 2, 1, 0
+
+    def beat(self, action=0, generation=0, argument=0, name=None):
+        self.sequence += 2
+        self.heartbeat += 1
+        struct.pack_into('<I', self.wire, 16, self.sequence-1)
+        if action:
+            self.request += 1
+            struct.pack_into('<6I', self.wire, 20, 1, self.heartbeat, self.request, action, generation, argument)
+        else:
+            struct.pack_into('<I', self.wire, 24, self.heartbeat)
+        if name is not None:
+            self.wire[106496:106624] = name.encode('ascii').ljust(128, b'\0')
+        struct.pack_into('<I', self.wire, 16, self.sequence)
+
+    def wait(self, predicate, label, seconds=80):
+        stop = time.monotonic()+seconds
+        while time.monotonic()<stop:
+            self.beat()
+            value = predicate()
+            if value:
+                return value
+            if self.game.poll() is not None:
+                raise RuntimeError(f'Original process exited during {label}')
+            time.sleep(.025)
+        raise TimeoutError(f'Timed out during {label}')
+
+    def state(self):
+        raw = lane(self.wire, 132, 28)
+        return struct.unpack('<7I', raw) if raw else None
+
+    def screen(self, number):
+        row = self.state()
+        return row if row and row[1]==number and row[2] else None
+
+    def send(self, screen, action, argument=0, name=None):
+        row = self.wait(lambda:self.screen(screen), f'menu {screen}')
+        self.beat(action, row[0], argument, name)
+        reply = self.wait(lambda:(row if (row:=self.state()) and row[3]==self.request else None),
+                          f'action {action}')
+        if reply[4]!=1:
+            raise RuntimeError(f'Menu refused {(screen, action, argument, reply)}')
+        print('action', screen, action, argument, flush=True)
+
+    def hold(self, seconds):
+        stop = time.monotonic()+seconds
+        while time.monotonic()<stop:
+            self.beat()
+            time.sleep(.025)
+
+
+def open_mini(menu, display_name):
+    x, xt = c.CDLL('libX11.so.6'), c.CDLL('libXtst.so.6')
+    x.XOpenDisplay.argtypes=[c.c_char_p]; x.XOpenDisplay.restype=c.c_void_p
+    x.XFlush.argtypes=x.XCloseDisplay.argtypes=[c.c_void_p]
+    x.XDefaultRootWindow.argtypes=[c.c_void_p]; x.XDefaultRootWindow.restype=c.c_ulong
+    x.XQueryTree.argtypes=[c.c_void_p,c.c_ulong,c.POINTER(c.c_ulong),c.POINTER(c.c_ulong),
+                           c.POINTER(c.POINTER(c.c_ulong)),c.POINTER(c.c_uint)]
+    x.XFetchName.argtypes=[c.c_void_p,c.c_ulong,c.POINTER(c.c_void_p)]
+    x.XFree.argtypes=[c.c_void_p]
+    x.XSetInputFocus.argtypes=[c.c_void_p,c.c_ulong,c.c_int,c.c_ulong]
+    x.XKeysymToKeycode.argtypes=[c.c_void_p,c.c_ulong]; x.XKeysymToKeycode.restype=c.c_uint
+    xt.XTestFakeMotionEvent.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_int,c.c_ulong]
+    xt.XTestFakeButtonEvent.argtypes=xt.XTestFakeKeyEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong]
+    display = x.XOpenDisplay(display_name.encode())
+    if not display:
+        raise RuntimeError('Private display unavailable')
+
+    def focus():
+        pending = [x.XDefaultRootWindow(display)]
+        seen = set()
+        while pending:
+            window = pending.pop()
+            if window in seen:
+                continue
+            seen.add(window)
+            if len(seen)>512:
+                raise RuntimeError('Private window budget')
+            name = c.c_void_p()
+            label = ''
+            if x.XFetchName(display,window,c.byref(name)) and name.value:
+                label = c.string_at(name.value).decode(errors='replace')
+                x.XFree(name)
+            if any(text in label.lower() for text in ('magic','mayhem','chaos')):
+                x.XSetInputFocus(display,window,2,0)
+                x.XFlush(display)
+                return
+            root, parent, children, count = c.c_ulong(), c.c_ulong(), c.POINTER(c.c_ulong)(), c.c_uint()
+            if x.XQueryTree(display,window,c.byref(root),c.byref(parent),c.byref(children),c.byref(count)):
+                pending.extend(children[i] for i in range(count.value))
+                if children:
+                    x.XFree(children)
+        raise RuntimeError('Private original game window unavailable')
+
+    try:
+        for _ in range(8):
+            if menu.screen(17):
+                return
+            focus()
+            code = x.XKeysymToKeycode(display,0xff1b)
+            xt.XTestFakeKeyEvent(display,code,1,0); x.XFlush(display); menu.hold(.15)
+            xt.XTestFakeKeyEvent(display,code,0,0); x.XFlush(display); menu.hold(.25)
+            try:
+                menu.wait(lambda:menu.screen(17),'Mini',1)
+                return
+            except TimeoutError:
+                xt.XTestFakeMotionEvent(display,-1,400,160,0)
+                xt.XTestFakeButtonEvent(display,1,1,0); x.XFlush(display); menu.hold(.12)
+                xt.XTestFakeButtonEvent(display,1,0,0); x.XFlush(display); menu.hold(.3)
+    finally:
+        x.XCloseDisplay(display)
+    raise RuntimeError('Original Mini menu did not open')
+
+
+def journey(main, out, metadata, env):
+    channel = out/'channel.bin'
+    block = bytearray(589824)
+    block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
+    struct.pack_into('<I',block,524288,13)
+    struct.pack_into('<III',block,16,2,1,1)
+    channel.write_bytes(block)
+    env.update(MNM_MENU_OBSERVE=windows(out/'menu.bin'), MNM_MENU_CHANNEL=windows(channel),
+               MNM_TERRAIN_EDIT_FIXTURE_RESULT=windows(out/'edit-witness.bin'))
+    handoff.authorize(out,metadata,env)
+    game = out/'game'
+    runner = out/'run-owned-game'
+    runner.write_text('#!/bin/bash\nset -e\ncd -- '+shlex.quote(str(game))+'\nexec wine explorer '
+                      '"/desktop=TerrainHandoff,800x600" '+shlex.quote(windows(game/'Chaos.exe'))+'\n')
+    runner.chmod(0o700)
+
+    def rows():
+        path = out/'terrain-handoff/native.log'
+        return [json.loads(line) for line in path.read_text().splitlines()
+                if line.startswith('{') and line.endswith('}')]
+
+    def event(kind):
+        return next((row for row in rows() if row['kind']==kind),None)
+
+    with channel.open('r+b') as handle, mmap.mmap(handle.fileno(),0) as wire, \
+            (out/'launch.log').open('x') as log, handoff.supervise(out,metadata,env):
+        game_process = subprocess.Popen([main/'tools/run-game.sh','launch','--no-gamescope',
+            '--runner',runner,'--prefix',out/'wineprefix'], env=env, stdout=log,
+            stderr=subprocess.STDOUT,start_new_session=True)
+        try:
+            menu = Menu(wire,game_process)
+            menu.send(3,22)
+            menu.send(18,23,1)
+            menu.send(18,25)
+            original = menu.wait(lambda:event(2),'original Forest initialization')
+            edit = menu.wait(lambda:event(6),'original tile reset')
+            witness = menu.wait(lambda:(p if (p:=out/'edit-witness.bin').is_file() and
+                                       p.stat().st_size==16 else None),'edit fixture witness')
+            ordinal,before,after,tick = struct.unpack('<4I',witness.read_bytes())
+            assert event(1)['cells']==original['cells']==153600
+            assert before and not after and edit['tick']==tick and edit['changed_cells']>=1
+            print('original',original,'edit',edit,'ordinal',ordinal,flush=True)
+            menu.hold(3)
+            open_mini(menu,env['DISPLAY'])
+            menu.send(17,29)
+            name = 'TerrainV1'
+            menu.send(13,31,name=name)
+            save = menu.wait(lambda:next((p for p in (game/'Save').iterdir()
+                             if p.name.casefold()==(name+'.sav').casefold() and p.stat().st_size),None),'named save')
+            menu.hold(1)
+            saved_sha = handoff.sha(save)
+            open_mini(menu,env['DISPLAY'])
+            menu.send(17,28)
+            menu.wait(lambda:menu.screen(12),'load menu')
+            payload = menu.wait(lambda:lane(wire,110592,12960),'saved map list')
+            menu.send(12,31,saved_row(payload,name))
+            restored = menu.wait(lambda:event(3),'restored original map')
+            assert restored['map_label']==original['map_label'] and restored['cells']==original['cells']
+            assert restored['generation']>original['generation'] and handoff.sha(save)==saved_sha
+            menu.hold(.25)
+        finally:
+            subprocess.run(['wineserver','-k'],env=env,timeout=10,check=False)
+            if game_process.poll() is None:
+                os.killpg(game_process.pid,signal.SIGTERM)
+            game_process.wait(timeout=15)
+            run('wineserver','-w',env=env)
+    print(json.dumps(dict(success=True,rows=rows(),save=save.name,save_sha256=saved_sha,
+                          edit=dict(ordinal=ordinal,before=before,after=after,tick=tick))),flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--main-root',type=Path,required=True)
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--prefix-template',type=Path)
+    args = parser.parse_args()
+    main_root, out = args.main_root.resolve(), args.output.resolve()
+    if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
+        raise ValueError('Use owned working output and an authenticated private display')
+    out.mkdir(parents=True)
+    env = {name:value for name,value in os.environ.items() if not name.startswith('MNM_')}
+    env.update(WINEPREFIX=str(out/'wineprefix'), WINEDEBUG='-all',
+               WINEDLLOVERRIDES='mscoree,mshtml=;winemenubuilder.exe=d',
+               LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='1')
+    verify = main_root/'tools/original-manifest.sh'
+    run(verify,'verify')
+    try:
+        template = args.prefix_template or main_root/'working/wineprefix-x86_64'
+        metadata = stage(main_root,out,template.resolve(),env)
+        journey(main_root,out,metadata,env)
+    finally:
+        run(verify,'verify')
+
+
+if __name__=='__main__':
+    main()

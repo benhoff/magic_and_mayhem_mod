@@ -154,6 +154,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
         census_metadata=dict(wine_import_census=True,wine_import_census_file=str(root/'wine-import-census.bin'),wine_import_census_dll_sha256=hashlib.sha256(census_dll.read_bytes()).hexdigest())
     from terrain_light_session import stage as stage_lighting
     patched,lighting_metadata=stage_lighting(root,data,patched,os.environ)
+    from live_terrain_handoff import stage as stage_terrain_handoff
+    patched,terrain_handoff_metadata=stage_terrain_handoff(root,data,patched,os.environ)
     patched,rts_metadata=stage_rts(root,data,patched,rts_controls,os.environ.get('MNM_RTS_CONTROLS_CONFIG',REPO/'patches/rts-controls.json'),mode=os.environ.get('MNM_RTS_CONTROLS','1'))
     exporter=module('menu_export','tools/export-menu-support.py')
     from ordinary_route_launch import stage_budget_fixture
@@ -200,6 +202,7 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(stage_ordinary_route(root,metadata,os.environ))
     metadata.update(budget_metadata)
     metadata.update(lighting_metadata)
+    metadata.update(terrain_handoff_metadata)
     metadata.update(native_voices=native_voices,native_initial_silence=native_voices,native_audio_profiles=native_voices,native_audio_file_sizes=native_voices,audio_dll_sha256=hashlib.sha256(audio_dll.read_bytes()).hexdigest() if audio_dll else None,
                     native_wave_loading=native_voices,
                     native_audio_factory=native_voices,

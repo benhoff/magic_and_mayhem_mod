@@ -1,0 +1,352 @@
+#include "../shadow/win32_min.h"
+#include "../../protocols/include/mnm/terrain_handoff_v1.h"
+
+API u32 WIN GetCurrentThreadId(void);
+API int WIN VirtualFree(void*,u32,u32);
+
+#define MAP 0x6c5490u
+#define MAP_LABEL 0x6db7d2u
+#define CATALOG 0x65660cu
+#define ROWS 0x6cb942u
+#define LAYERS 0x6cb8c2u
+#define TICK 0x6c4830u
+#define CATALOG_STRIDE 356u
+
+typedef u32 (__attribute__((thiscall)) *Call0)(void*);
+typedef u32 (__attribute__((thiscall)) *Call1)(void*, u32);
+
+typedef struct Grid {
+    u32 width, height, layers, plane, bytes;
+    u32 cells, catalog;
+} Grid;
+
+static HANDLE journal;
+static Call1 restore_original;
+static u32 owner, sequence, generation, owned_cells, edit_depth, used, failed;
+static int active;
+
+static u32 word(const void* address) {
+    const u8* p = address;
+    return (u32)p[0] | (u32)p[1]<<8 | (u32)p[2]<<16 | (u32)p[3]<<24;
+}
+static u32 half(const u8* p) {
+    return (u32)p[0] | (u32)p[1]<<8;
+}
+static void put(u8* p, u32 value) {
+    for (u32 i=0; i<4; ++i) p[i]=(u8)(value>>(8*i));
+}
+static void copy(u8* to, const u8* from, u32 size) {
+    for (u32 i=0; i<size; ++i) to[i]=from[i];
+}
+static int same(const u8* a, const u8* b, u32 size) {
+    for (u32 i=0; i<size; ++i) if (a[i]!=b[i]) return 0;
+    return 1;
+}
+static int readable(u32 address, u32 size) {
+    if (!address || size>0xffffffffu-address) return 0;
+    const u32 end=address+size;
+    while (address<end) {
+        u32 region[7];
+        if (VirtualQuery((void*)address,region,sizeof(region))!=sizeof(region) ||
+            region[4]!=0x1000 || !region[5] || (region[5]&0x101) ||
+            region[0]>address || region[3]>0xffffffffu-region[0] ||
+            region[0]+region[3]<=address) return 0;
+        address=region[0]+region[3];
+    }
+    return 1;
+}
+static int grid(Grid* out) {
+    const u32 w=word((void*)(MAP+4)), h=word((void*)(MAP+8)), z=word((void*)(MAP+12));
+    if (!w || w>MNM_TH_MAX_XY || !h || h>MNM_TH_MAX_XY || !z || z>MNM_TH_MAX_Z)
+        return 0;
+    const u32 plane=w*h, count=plane*z;
+    if (word((void*)(MAP+16))!=plane || word((void*)(MAP+20))!=count)
+        return 0;
+    const u32 bytes=count*MNM_TH_CELL, cells=word((void*)(MAP+0x4c));
+    const u32 catalog=word((void*)CATALOG);
+    if (!catalog || !readable(cells,bytes)) return 0;
+    for (u32 i=0; i<h; ++i) if (word((void*)(ROWS+i*4))!=i*w) return 0;
+    for (u32 i=0; i<z; ++i) if (word((void*)(LAYERS+i*4))!=i*plane) return 0;
+    *out=(Grid){w,h,z,plane,bytes,cells,catalog};
+    return 1;
+}
+static int same_grid(const Grid* a, const Grid* b) {
+    return a->width==b->width && a->height==b->height && a->layers==b->layers &&
+           a->cells==b->cells && a->catalog==b->catalog;
+}
+static int admit(void) {
+    if (failed || sequence>=MNM_TH_MAX_FRAMES) return 0;
+    const u32 thread=GetCurrentThreadId();
+    if (!owner) owner=thread;
+    return owner==thread;
+}
+static u32 definitions(const u8* cells,u32 bytes) {
+    u32 count=1;
+    for (u32 i=0; i<bytes; i+=MNM_TH_CELL) {
+        const u32 id=half(cells+i);
+        if (id>=count) count=id+1;
+    }
+    return count;
+}
+static int terrain_changed(const u8* before,const u8* after,u32 bytes) {
+    for (u32 i=0; i<bytes; i+=MNM_TH_CELL) {
+        if (half(before+i)!=half(after+i) || half(before+i+8)!=half(after+i+8) ||
+            ((half(before+i+10)^half(after+i+10))&0xfffcu)) return 1;
+    }
+    return 0;
+}
+static int write_packet(u8* packet,u32 kind,u32 size) {
+    if (size>MNM_TH_MAX_BYTES-used) {failed=1; return 0;}
+    copy(packet,(const u8*)MNM_TH_MAGIC,8);
+    put(packet+8,MNM_TH_VERSION);
+    put(packet+MNM_TH_SIZE,size);
+    put(packet+MNM_TH_SEQUENCE,sequence+1);
+    put(packet+MNM_TH_GENERATION,generation);
+    put(packet+MNM_TH_KIND,kind);
+    put(packet+MNM_TH_TICK,word((void*)TICK));
+    put(packet+size-8,sequence+1);
+    put(packet+size-4,size);
+    u32 written=0;
+    int ok=WriteFile(journal,packet,size,&written,0) && written==size;
+    if (!ok) failed=1;
+    else {++sequence; used+=size;}
+    return ok;
+}
+static void release(void) {
+    if (active && admit()) {
+        u8 packet[MNM_TH_HEADER+MNM_TH_TRAILER];
+        volatile u8* bytes=packet;
+        for (u32 i=0; i<sizeof(packet); ++i) bytes[i]=0;
+        write_packet(packet,MNM_TH_RELEASED,sizeof(packet));
+        active=0;
+    }
+}
+static u32 __attribute__((fastcall)) release_hook(void* receiver,void* ignored) {
+    (void)ignored;
+    const u32 incoming=GetLastError();
+    if (receiver==(void*)MAP) release();
+    SetLastError(incoming);
+    return ((Call0)0x4ecbe0)(receiver);
+}
+static int publish(u32 kind,const Grid* g,const u8* before) {
+    const u8* after=(void*)g->cells;
+    u32 count=definitions(after,g->bytes);
+    if (before) {
+        const u32 earlier=definitions(before,g->bytes);
+        if (earlier>count) count=earlier;
+    }
+    if (count>MNM_TH_MAX_DEFINITIONS || !readable(g->catalog,count*CATALOG_STRIDE)) {
+        failed=1;
+        return 0;
+    }
+    const u32 before_bytes=before?g->bytes:0;
+    const u32 size=MNM_TH_HEADER+MNM_TH_LABEL+(g->height+g->layers)*4+
+        count*MNM_TH_CATALOG+before_bytes+g->bytes+MNM_TH_TRAILER;
+    if (size>MNM_TH_MAX_BYTES-used) {
+        failed=1;
+        return 0;
+    }
+    u8* packet=HeapAlloc(GetProcessHeap(),8,size);
+    if (!packet) {
+        failed=1;
+        return 0;
+    }
+    const u8* label=(void*)MAP_LABEL;
+    u32 length=0;
+    while (length<MNM_TH_LABEL && label[length]) ++length;
+    put(packet+MNM_TH_WIDTH,g->width);
+    put(packet+MNM_TH_HEIGHT,g->height);
+    put(packet+MNM_TH_LAYERS,g->layers);
+    put(packet+MNM_TH_DEFINITIONS,count);
+    put(packet+MNM_TH_LABEL_LENGTH,length);
+    put(packet+MNM_TH_BEFORE_BYTES,before_bytes);
+    u8* cursor=packet+MNM_TH_HEADER;
+    copy(cursor,label,length); cursor+=MNM_TH_LABEL;
+    copy(cursor,(void*)ROWS,g->height*4); cursor+=g->height*4;
+    copy(cursor,(void*)LAYERS,g->layers*4); cursor+=g->layers*4;
+    for (u32 i=0; i<count; ++i,cursor+=MNM_TH_CATALOG) {
+        const u8* row=(void*)(g->catalog+i*CATALOG_STRIDE);
+        copy(cursor,row,32);
+        copy(cursor+32,row+0x84,16);
+        copy(cursor+48,row+0xd0,32);
+        copy(cursor+80,row+0x94,4);
+        cursor[84]=row[0xa8];
+        cursor[85]=row[0xb0];
+    }
+    if (before) {copy(cursor,before,before_bytes); cursor+=before_bytes;}
+    copy(cursor,after,g->bytes);
+    int ok=write_packet(packet,kind,size);
+    HeapFree(GetProcessHeap(),0,packet);
+    return ok;
+}
+static u8* capture(const Grid* g) {
+    u8* result=HeapAlloc(GetProcessHeap(),0,g->bytes);
+    if (result) copy(result,(void*)g->cells,g->bytes);
+    else failed=1;
+    return result;
+}
+static void publish_load(u32 kind) {
+    Grid g;
+    if (admit() && grid(&g)) {
+        if (kind==MNM_TH_RESTORED || !generation) ++generation;
+        active=publish(kind,&g,0);
+        owned_cells=g.cells;
+    }
+}
+static u32 __attribute__((fastcall)) derive_hook(void* receiver,void* ignored) {
+    (void)ignored;
+    u32 incoming=GetLastError();
+    Grid before,after;
+    u8* cells=0;
+    if (receiver==(void*)MAP && admit()) {
+        release();
+        ++generation;
+        if (grid(&before)) cells=capture(&before);
+    }
+    SetLastError(incoming);
+    u32 result=((Call0)0x4ecf20)(receiver);
+    u32 error=GetLastError();
+    if (cells) {
+        if (grid(&after) && same_grid(&before,&after)) publish(MNM_TH_DERIVE,&after,cells);
+        HeapFree(GetProcessHeap(),0,cells);
+    }
+    SetLastError(error);
+    return result;
+}
+static u32 __attribute__((fastcall)) initialized_hook(void* receiver,void* ignored,u32 parameter) {
+    (void)ignored;
+    u32 result=((Call1)0x4f06b0)(receiver,parameter);
+    u32 error=GetLastError();
+    if (receiver==(void*)MAP) publish_load(MNM_TH_INITIALIZED);
+    SetLastError(error);
+    return result;
+}
+static u32 __attribute__((fastcall)) restore_hook(void* receiver,void* ignored,u32 stream) {
+    (void)ignored;
+    u32 incoming=GetLastError();
+    int admitted=receiver==(void*)0x6cbb78 && admit();
+    if (admitted) release();
+    SetLastError(incoming);
+    u32 result=restore_original(receiver,stream);
+    u32 error=GetLastError();
+    if (admitted && result!=0xffffffffu) publish_load(MNM_TH_RESTORED);
+    SetLastError(error);
+    return result;
+}
+static u32 edit(u32 kind,void* receiver,u32 parameter) {
+    const u32 incoming=GetLastError();
+    Grid before,after;
+    const int outer=active && admit() && !edit_depth;
+    u8* cells=0;
+    if (outer) {
+        ++edit_depth;
+        if (grid(&before) && before.cells==owned_cells) cells=capture(&before);
+    }
+    SetLastError(incoming);
+    const u32 result=kind==MNM_TH_DAMAGE?((Call1)0x4eb040)(receiver,parameter):
+        kind==MNM_TH_CLEAR?((Call1)0x4eb490)(receiver,parameter):((Call0)0x4eb8a0)(receiver);
+    const u32 error=GetLastError();
+    if (outer) {
+        if (cells) {
+            if (grid(&after) && same_grid(&before,&after) &&
+                terrain_changed(cells,(void*)after.cells,after.bytes)) publish(kind,&after,cells);
+            HeapFree(GetProcessHeap(),0,cells);
+        }
+        --edit_depth;
+    }
+    SetLastError(error);
+    return result;
+}
+static u32 __attribute__((fastcall)) damage_hook(void* p,void* ignored,u32 a) {
+    (void)ignored; return edit(MNM_TH_DAMAGE,p,a);
+}
+static u32 __attribute__((fastcall)) clear_hook(void* p,void* ignored,u32 a) {
+    (void)ignored; return edit(MNM_TH_CLEAR,p,a);
+}
+static u32 __attribute__((fastcall)) reset_hook(void* p,void* ignored) {
+    (void)ignored; return edit(MNM_TH_RESET,p,0);
+}
+
+typedef struct Site { u32 address, original, hook, protection; } Site;
+static Site sites[]={
+    {0x46ae3e,0x4ecbe0,(u32)release_hook,0},
+    {0x4bfc57,0x4ecbe0,(u32)release_hook,0},
+    {0x4bfd1a,0x4ecbe0,(u32)release_hook,0},
+    {0x4ed91c,0x4ecbe0,(u32)release_hook,0},
+    {0x4ee9dc,0x4ecf20,(u32)derive_hook,0},
+    {0x4eea38,0x4f06b0,(u32)initialized_hook,0},
+    {0x48ed4f,0x4eb040,(u32)damage_hook,0},
+    {0x4921db,0x4eb040,(u32)damage_hook,0},
+    {0x497c08,0x4eb040,(u32)damage_hook,0},
+    {0x498018,0x4eb040,(u32)damage_hook,0},
+    {0x49812d,0x4eb040,(u32)damage_hook,0},
+    {0x4988a5,0x4eb040,(u32)damage_hook,0},
+    {0x4a05a1,0x4eb040,(u32)damage_hook,0},
+    {0x4eb0b5,0x4eb490,(u32)clear_hook,0},
+    {0x46f4c4,0x4eb8a0,(u32)reset_hook,0},
+    {0x4efbc9,0x4eb8a0,(u32)reset_hook,0},
+    {0x4efbf0,0x4eb8a0,(u32)reset_hook,0},
+};
+static int install(void) {
+    u8* reader=(void*)0x471af0;
+    const u8 prologue[]={0x81,0xec,0x34,0x01,0x00,0x00};
+    if (!readable((u32)reader,sizeof(prologue)) || !same(reader,prologue,sizeof(prologue))) return 0;
+    const u32 count=sizeof(sites)/sizeof(sites[0]);
+    for (u32 i=0; i<count; ++i) {
+        const Site* s=sites+i;
+        const u8* current=(void*)s->address;
+        u8 expected[5]={0xe8,0,0,0,0};
+        put(expected+1,s->original-s->address-5);
+        if (!same(current,expected,5)) return 0;
+    }
+    u32 prepared=0;
+    while (prepared<count && VirtualProtect((void*)sites[prepared].address,5,0x40,
+                                             &sites[prepared].protection)) ++prepared;
+    // Keep the caller's guarded CALL available to the campaign Restart adapter.
+    // Both regular Load and an exact Restart may execute the original reader.
+    u32 reader_protection, unused;
+    int reader_writable=prepared==count && VirtualProtect(reader,sizeof(prologue),0x40,&reader_protection);
+    u8* continuation=reader_writable?VirtualAlloc(0,sizeof(prologue)+5,0x3000,4):0;
+    if (continuation) {
+        copy(continuation,prologue,sizeof(prologue));
+        continuation[sizeof(prologue)]=0xe9;
+        put(continuation+sizeof(prologue)+1,(u32)reader-(u32)continuation-5);
+        if (!VirtualProtect(continuation,sizeof(prologue)+5,0x20,&unused) ||
+            !FlushInstructionCache(GetCurrentProcess(),continuation,sizeof(prologue)+5)) {
+            VirtualFree(continuation,0,0x8000);
+            continuation=0;
+        }
+    }
+    if (continuation) {
+        restore_original=(Call1)continuation;
+        reader[0]=0xe9;
+        put(reader+1,(u32)restore_hook-(u32)reader-5);
+        reader[5]=0x90;
+        FlushInstructionCache(GetCurrentProcess(),reader,sizeof(prologue));
+        for (u32 i=0; i<count; ++i) {
+            Site* s=sites+i;
+            put((void*)(s->address+1),s->hook-s->address-5);
+            FlushInstructionCache(GetCurrentProcess(),(void*)s->address,5);
+        }
+    }
+    if (reader_writable) VirtualProtect(reader,sizeof(prologue),reader_protection,&unused);
+    for (u32 i=prepared; i>0; --i) {
+        const Site* s=sites+i-1;
+        VirtualProtect((void*)s->address,5,s->protection,&unused);
+    }
+    return continuation!=0;
+}
+__declspec(dllexport) void TerrainHandoffAnchor(void) {}
+int WIN DllMain(void* instance,u32 reason,void* reserved) {
+    (void)instance; (void)reserved;
+    if (reason==0 && journal) CloseHandle(journal);
+    if (reason!=1) return 1;
+    char path[1024];
+    const u32 size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_JOURNAL",path,sizeof(path));
+    if (!size) return 1;
+    if (size>=sizeof(path) || GetModuleHandleA(0)!=(void*)0x400000) return 0;
+    journal=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if (journal==(HANDLE)-1) {journal=0; return 0;}
+    if (!install()) {CloseHandle(journal); journal=0; return 0;}
+    return 1;
+}
