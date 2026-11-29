@@ -38,6 +38,7 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
     const auto plane = std::size_t(map.width)*map.height;
     if (map.cells.size()!=plane*map.layers ||
         (!frame.liveFlags.empty() && frame.liveFlags.size()!=map.cells.size()) ||
+        (!frame.liveFlags.empty() && !frame.liveFlagOverrides.empty()) ||
         frame.player > 3 || frame.shadeQuantum <= 0)
         throw std::invalid_argument("Unsupported live terrain lighting or admission state");
 
@@ -45,6 +46,10 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         map.width, map.height, map.layers, frame.publishedLight);
     const auto cellFlags = [&](std::size_t index) {
         if (!frame.liveFlags.empty()) return frame.liveFlags[index];
+        const auto& overrides = frame.liveFlagOverrides;
+        const auto found = std::lower_bound(overrides.begin(), overrides.end(), index,
+            [](const auto& change, auto cell) { return change.cell<cell; });
+        if (found!=overrides.end() && found->cell==index) return found->flags;
         const auto& cell = map.cells[index];
         return std::array<std::uint16_t, 2>{cell.flags8, cell.flags10};
     };

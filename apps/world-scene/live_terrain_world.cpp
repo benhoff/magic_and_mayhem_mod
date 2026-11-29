@@ -137,15 +137,21 @@ LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes& record) {
 
 LiveTerrainFrame decodeLiveTerrainWorldReference(const Byte* data, std::size_t size,
         const LiveTerrain& map, Word sequence, const Byte* sharedLight) {
-    require(size>=MNM_WT_HEADER && size<=MNM_WT_MAX_RECORD &&
-            std::memcmp(data,sharedLight?MNM_WPR_LIGHT_MAGIC:MNM_WPR_MAGIC,8)==0 && word(data+8)==MNM_WT_VERSION &&
+    require(size>=MNM_WT_HEADER && size<=MNM_WT_MAX_RECORD,
+            "World terrain revision request extent");
+    const bool sparse = std::memcmp(data,MNM_WPR_SPARSE_MAGIC,8)==0;
+    require((sparse ? word(data+8)==MNM_WPR_SPARSE_VERSION :
+                std::memcmp(data,sharedLight?MNM_WPR_LIGHT_MAGIC:MNM_WPR_MAGIC,8)==0 &&
+                word(data+8)==MNM_WT_VERSION) &&
             word(data+MNM_WT_SIZE)==size && word(data+MNM_WT_BUILD_ID)==MNM_WT_BUILD &&
-            !word(data+MNM_WT_MAP_BYTES) &&
-            !word(data+MNM_WT_QUEUE_COUNT) && !word(data+MNM_WT_BODY_COUNT),
+            !word(data+MNM_WT_MAP_BYTES) && !word(data+MNM_WT_BODY_COUNT),
             "World terrain revision request header");
     const auto world = word(data+MNM_WT_WORLD);
     const auto count = word(data+MNM_WT_FLAG_COUNT), lightBytes = word(data+MNM_WT_LIGHT_BYTES);
     const auto overrides = word(data+MNM_WPR_OVERRIDES);
+    const auto flagOverrides = word(data+MNM_WPR_SPARSE_FLAG_COUNT);
+    const auto denseBytes = std::uint64_t(count)*MNM_WPR_FLAG_BYTES;
+    const auto flagBytes = sparse ? std::uint64_t(flagOverrides)*MNM_WPR_SPARSE_FLAG_BYTES : denseBytes;
     const auto& grid = map.geometry;
     const auto fieldBytes = grid.width*grid.height*((grid.layers+1)/2);
     const auto lightPayload = sharedLight?MNM_WPR_LIGHT_REFERENCE_BYTES:lightBytes;
@@ -153,16 +159,31 @@ LiveTerrainFrame decodeLiveTerrainWorldReference(const Byte* data, std::size_t s
             word(data+MNM_WPR_GENERATION)==map.generation && count==grid.cells.size() &&
             lightBytes==(sharedLight?0:fieldBytes) &&
             overrides<=MNM_WPR_MAX_OVERRIDES &&
-            MNM_WT_HEADER+std::uint64_t(lightPayload)+std::uint64_t(count)*MNM_WPR_FLAG_BYTES+
+            (sparse ? flagBytes<denseBytes : flagOverrides==0) &&
+            MNM_WT_HEADER+std::uint64_t(lightPayload)+flagBytes+
                 std::uint64_t(overrides)*MNM_WPR_OVERRIDE_BYTES==size &&
             !word(data+MNM_WT_CAMERA), "World terrain revision request identity or extent");
     const auto* light = sharedLight?sharedLight:data+MNM_WT_HEADER;
     auto frame = frameState(data,map,world,0,light,fieldBytes);
-    frame.liveFlags.resize(count);
     const auto* flags = data+MNM_WT_HEADER+lightPayload;
-    for (auto& cell : frame.liveFlags) {
-        cell = {static_cast<std::uint16_t>(half(flags)),static_cast<std::uint16_t>(half(flags+2))};
-        flags += MNM_WPR_FLAG_BYTES;
+    if (sparse) {
+        frame.liveFlagOverrides.reserve(flagOverrides);
+        for (Word i=0; i<flagOverrides; ++i,flags+=MNM_WPR_SPARSE_FLAG_BYTES) {
+            const auto cell = word(flags);
+            require(cell<count && (!i || frame.liveFlagOverrides.back().cell<cell),
+                    "World terrain flag override ordinal");
+            const auto a = static_cast<std::uint16_t>(half(flags+4));
+            const auto b = static_cast<std::uint16_t>(half(flags+6));
+            const auto& cached = grid.cells[cell];
+            require(a!=cached.flags8 || b!=cached.flags10, "World terrain unchanged flag override");
+            frame.liveFlagOverrides.push_back({cell,{a,b}});
+        }
+    } else {
+        frame.liveFlags.resize(count);
+        for (auto& cell : frame.liveFlags) {
+            cell = {static_cast<std::uint16_t>(half(flags)),static_cast<std::uint16_t>(half(flags+2))};
+            flags += MNM_WPR_FLAG_BYTES;
+        }
     }
     for (Word i=0;i<overrides;++i,flags+=MNM_WPR_OVERRIDE_BYTES) {
         const auto cell=word(flags), definition=word(flags+4);

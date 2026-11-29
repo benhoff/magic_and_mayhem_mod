@@ -18,6 +18,8 @@
 #define MNM_WP_TIMED_OUT 44u
 #define MNM_WP_REFUSED 48u
 #define MNM_WP_READY 52u
+#define MNM_WP_READY_BIT 1u
+#define MNM_WP_READY_SPARSE_FLAGS 2u
 #define MNM_WP_ROW 40u /* cell, frame, key, anchors, palette/shade, depth inputs */
 #define MNM_WP_IDLE 0u
 #define MNM_WP_REQUEST 1u

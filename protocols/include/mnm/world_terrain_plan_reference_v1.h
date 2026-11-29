@@ -28,3 +28,12 @@
 #define MNM_WPR_LIGHT_MAGIC "MNMWTR02"
 #define MNM_WPR_LIGHT_SERIAL MNM_WT_HEADER
 #define MNM_WPR_LIGHT_REFERENCE_BYTES 4u
+
+/* V3 replaces the dense flag array with sorted unique records containing a
+ * cell ordinal and its two live flag words. Unlisted cells inherit the exact
+ * acknowledged map revision. A zero light length carries the four-byte
+ * publication serial. The definition list still follows the flags. */
+#define MNM_WPR_SPARSE_MAGIC "MNMWTR03"
+#define MNM_WPR_SPARSE_VERSION 2u
+#define MNM_WPR_SPARSE_FLAG_COUNT MNM_WT_QUEUE_COUNT
+#define MNM_WPR_SPARSE_FLAG_BYTES 8u

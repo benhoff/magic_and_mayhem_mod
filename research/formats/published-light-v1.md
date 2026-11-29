@@ -22,6 +22,8 @@ carry integers and bytes.
   four-byte serial. The World request supplies the map generation and its
   enclosing plan supplies the tick. The original inline reference and
   diagnostic journal formats remain valid.
+- `MNMWTR03` carries sparse terrain flags. A zero light byte count selects
+  the same four-byte serial, and a nonzero count selects the inline field.
 - `MNMMAP05` carries the serial, generation, tick and map layer count.
   A shared terrain request packs RGB565 colours and a four-bit paired-plane
   selector per row-major cell. Creature records name the paired plane for their

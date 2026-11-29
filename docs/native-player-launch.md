@@ -184,10 +184,12 @@ late replies, cold assets and out-of-scope draws use the regular World path.
 Automatic planning waits at most 25 ms and reserves four milliseconds of
 the original 50 ms period for the remaining World work. Automatic mode
 keeps terrain journal capture off.
-The planner uses the committed terrain map from the read-only ring. Each
-request includes the current light and tile flags, plus any tile definition
-changes the ring has yet to capture. Automatic planning keeps the regular
-World path until it has a usable map reference. Set
+The planner uses the committed terrain map from the read-only ring. A worker
+that supports sparse flags receives both live flag words for cells where either
+word differs from that map. The request uses the full flag array when that is
+smaller or equal in size. Both forms carry the light reference or inline light,
+plus tile definition changes the ring has yet to capture. Automatic planning
+keeps the regular World path until it has a usable map reference. Set
 `MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate
 between full and cached requests in eight-update blocks for a local timing
 comparison. [Plan timing tool](../tools/world-terrain-plan-profile.py).

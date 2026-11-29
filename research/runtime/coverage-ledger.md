@@ -36840,3 +36840,62 @@ calls and four portrait redraws that bypassed four keyed copies. The
 HUD source inputs and binaries matched the earlier comparisons and the
 game reached normal Quit.
 [Current combined default](combat-hud-lighting-default-20261129.json)
+
+### Sparse World terrain flags (2026-11-29)
+
+`NP.live-terrain-plan-map-reference` supports a second cached request format.
+PE32 compares both live flag words with the exact acknowledged terrain record
+while collecting existing definition changes. Each sparse record carries the
+cell ordinal and both flag words. The producer sends the dense format when its
+flag array takes equal or fewer bytes or when the worker advertises only dense
+support. The worker checks the sorted ordinals and applies changes to the
+current frame lookup. Original traversal still commits all flag writes.
+
+Release and ASan/UBSan controls checked body order, modeled flag writes, an
+empty override list, the dense break-even and malformed sparse records. The
+PE32 DLL and native worker built. The current encoder and worker returned
+identical replies for all 11,786 plan rows across eight retained Celtic Forest
+Worlds using full, dense and sparse requests. With the first pre-traversal
+snapshot of each capture as its acknowledged baseline, the dense requests
+used 691,376–691,400 bytes and the sparse requests used 76,976–89,032 bytes,
+including inline light. The replay measures request size and establishes
+plan equivalence for these inputs. Sustained live flag density and timing
+remain open.
+[Replay and controls](world-terrain-flag-overrides-20261129.json).
+
+The public resident Quick Battle verified 103 World returns and used 147,405
+direct terrain draws through an original tile reset and normal Quit. Its last
+cached request was 142,112 bytes for 240,000 cells, including inline light.
+The dense form would require at least 1,080,176 bytes for that grid. The planner
+recorded one deadline miss and zero refusals. These counts describe one run
+and the final request size.
+[Resident Quick Battle](world-terrain-flag-overrides-live-20261129.json).
+
+The combined six-family body roster rebuilt the exact observer and planner
+binaries used in that run. The eight retained comparisons and 54 launcher
+and body-catalog checks passed again. Its fresh live attempt reached the
+10 GiB storage floor during startup before the producer connected. The first
+staging attempt lacked the shared game installation manifest, which was
+supplied for the successful run.
+[Combined controls](world-terrain-flag-overrides-combined-20261129.json) ·
+[Combined storage stop](world-terrain-flag-overrides-combined-storage-stop-20261129.json) ·
+[First staging attempt](world-terrain-flag-overrides-first-live-20261129.json).
+
+The shared-light combined worker supports sparse flags with either the inline
+field or the four-byte publication serial. The new sparse request uses
+`MNMWTR03` and leaves the two earlier request tags available. Current release,
+ASan/UBSan, PE32 build and 54 launcher and body-catalog checks passed. All
+11,786 retained Forest plan rows agreed across the full snapshot and both
+flag and lighting layouts. The worker refused eight stale light serials.
+With shared light, the dense requests carried 614,580–614,604 bytes and the
+sparse requests carried 180–12,236 bytes over the same eight inputs. The
+earlier Quick Battle above used the standalone inline-light format.
+[Shared-light replay and controls](world-terrain-flag-overrides-shared-20261129.json).
+
+A fresh combined resident Quick Battle verified 105 World
+returns and 116,422 direct terrain draws through the fixture's
+tile reset and normal Quit. Both World and minimap used the published field.
+The final sparse cached request carried 21,004 bytes, including the four-byte
+light serial. The dense shared-light form requires at least 960,180
+bytes on that grid. The run measured the final cached request extent.
+[Shared-light resident proof](world-terrain-flag-overrides-shared-live-20261129.json).
