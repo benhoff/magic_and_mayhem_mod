@@ -68,6 +68,7 @@ def main():
     parser.add_argument('--canvas-startup',action='store_true',help='Trace selected creation/lock/bind/clear/copy paths from process startup through first World queue')
     parser.add_argument('--canvas-driver-observe',action='store_true',help='Original-active startup clear HRESULT and pixels under an added real read-only driver lease; disable legacy pointer snapshots')
     parser.add_argument('--producer-storage-transitions',action='store_true',help='Original-active producer recorder with same-run logical wrapper and Lock-return epochs')
+    parser.add_argument('--producer-copy-order',action='store_true',help='Record copy leaf entry and return alongside original-active storage transitions')
     parser.add_argument('--startup-queues',type=int,choices=range(1,257),help='Retain every raw queue in this startup prefix (automatic with canvas/refusal diagnostics)')
     parser.add_argument('--kind8-objects',action='store_true',help='Finite read-only kind8 object/vtable diagnostics')
     parser.add_argument('--sample-kind8',action='store_true',help='Finite full-queue samples only when kind8 occurs; retain the startup journal')
@@ -94,6 +95,7 @@ def main():
             args.world_live or args.drawing_publication or args.samples!=1):
         parser.error('Driver clear observation requires original-active --canvas-startup --samples 1 without other pixel/lifetime/publication modes')
     if args.producer_storage_transitions and (not args.canvas_producers or args.producer_live or args.world_producer_bypass or args.world_raster_queue or args.world_raster_prefix or args.drawing_publication):parser.error('Storage transition observation requires original-active producer capture without a live viewer or replacement')
+    if args.producer_copy_order and not args.producer_storage_transitions:parser.error('Copy order observation requires --producer-storage-transitions')
     if args.drawing_publication and (not args.canvas_producers or args.producer_live or args.world_producer_bypass or args.world_raster_queue or args.world_raster_prefix):parser.error('--drawing-publication requires original-active producer capture without live bypass/viewer')
     if args.drawing_physical_peer and not args.drawing_publication:parser.error('--drawing-physical-peer requires --drawing-publication')
     if args.native_draw and not args.continuous_resident:parser.error('--native-draw requires V4 continuous GPU ownership')
@@ -251,6 +253,7 @@ def main():
         env.update(MNM_SCENE_SKIP=str(args.skip_queues),MNM_SCENE_INTERVAL=str(args.interval))
         if args.producer_storage_transitions:
             env.update(MNM_DRAW02_PRODUCER_BIND='1',MNM_DRAW_STORAGE_TRANSITIONS='1')
+        if args.producer_copy_order:env['MNM_DRAW_COPY_ORDER']='1'
         if args.continuous_queues is not None and not args.continuous_verify:env['MNM_CONTINUOUS_PRECISE_CLOCK']='1'
         if args.world_raster_queue:env['MNM_WORLD_RASTER_QUEUE']=str(args.world_raster_queue)
         if args.world_raster_prefix:env['MNM_WORLD_RASTER_PREFIX']=str(args.world_raster_prefix)

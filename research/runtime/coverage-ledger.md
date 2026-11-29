@@ -36059,3 +36059,15 @@ seven refused transactions. The AArch64 preview also reproduces the exact
 inputs. Its final copy is checked against an independent keyed-copy reference
 on an authored background. The live PE32 handoff and replacement are pending.
 [Composition contract and verification](native-ui-surface-composition.md)
+
+### Control Limit live observation — 2026-11-29
+
+`NR.ui-surface-composition.quick-battle-observation` observes the immediate
+keyed Control Limit copy after World queue 1 on map 2. Native replay matches
+1,056 words at the source checkpoint and 1,056 in the live destination copy.
+The trace binds the tile's observed Lock return, four glyph calls and copy
+entry/return. It supplies the candidate point after redraw and Unlock for
+the immediate path. Actual Unlock success, destination ownership, refusal
+and lifetime until deferred retirement require further execution proof. The
+host comparison occurs after capture and the PE32 writers remain active.
+[Live evidence and its limits](native-ui-surface-composition.md#live-control-limit-copy)
