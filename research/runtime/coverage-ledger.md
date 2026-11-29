@@ -36202,3 +36202,13 @@ covers the ARM64 host with a private No-CD Forest session and software OpenGL.
 The pilot is limited to view 0 and the guarded indexed body path. Broader map
 and camera coverage, a measured speedup and default activation remain open.
 [Native controls](world-terrain-bypass-portable-controls-20261129.json).
+
+### Control Limit copy into owned host storage (2026-11-29)
+
+`NR.ui-surface-owned-destination` composes the source privately and copies it
+into an existing owned RGB565 frame after checking identity and bounds.
+The retained original request matches all 1,056 destination words at the
+live position and preserves the other 478,944 authored frame words.
+A separate retained original API trace confirms one successful tile Unlock.
+The player still needs same-run destination authority and live publication.
+[Host copy boundary and controls](native-ui-surface-composition.md#copy-into-an-owned-host-destination)

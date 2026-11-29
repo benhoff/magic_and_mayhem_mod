@@ -13,4 +13,13 @@ struct UiSurfaceComposition {
 UiSurfaceComposition composeUiSurface(
     const std::vector<std::uint8_t> &packet,
     std::function<std::vector<std::uint8_t>(const std::string &)> source);
+
+// Compose into the caller's current, exclusively owned RGB565 CPU image.
+// The packet declares the destination's identity and extent and contains no
+// destination fills. Only the validated copy footprint is written. Admission
+// and source construction finish before the destination is changed.
+void composeUiSurfaceInto(
+    const std::vector<std::uint8_t> &packet,
+    std::function<std::vector<std::uint8_t>(const std::string &)> source,
+    std::uint32_t destinationId, render::Image &destination);
 }

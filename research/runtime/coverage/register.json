@@ -206565,7 +206565,8 @@
       "evidence": [
         "NR.ui-surface-composition.portable-controls-20261129",
         "NR.ui-surface-composition.quick-battle-20261129",
-        "UI.control-limit.copy-route-review-20261129"
+        "UI.control-limit.copy-route-review-20261129",
+        "NR.ui-surface-owned-destination.controls-20261129"
       ],
       "id": "NR.ui-surface-composition",
       "implementation": [
@@ -206827,6 +206828,59 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.ui-surface-owned-destination",
+      "title": "Copy a composed RGB565 UI surface into current host-owned storage",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Ordered closed V1 source-only UI composition followed by one complete in-bounds keyed or opaque RGB565 copy into a caller-owned tightly packed CPU image. Validate destination identity and footprint before writing. The retained Control Limit input checks the live copy extent and offset on authored native destination history.",
+      "original": [],
+      "documents": [
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "compat/legacy/ui_surface_composition.cpp",
+        "compat/legacy/ui_surface_composition.hpp",
+        "compat/legacy/ui_surface_main.cpp"
+      ],
+      "tests": [
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-ui-surface-owned-destination.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "protocols/include/mnm/canvas_producers_v1.h",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "renderer/blit.hpp",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp",
+        "tools/drawing_copy_records.py",
+        "tools/inspect-canvas-producers.py",
+        "research/runtime/native-ui-surface-live-quick-battle-20261129.json",
+        "research/runtime/native-ui-surface-live-quick-battle-inputs-20261129.bin",
+        "research/runtime/drawing-api-expanded-quick-battle-20261011.json"
+      ],
+      "evidence": [
+        "NR.ui-surface-owned-destination.controls-20261129"
+      ],
+      "remaining_gaps": [
+        "The title still uses the PE32 route. The separate retained Unlock and copy captures do not establish a same-run live destination generation, current resident history, or fallback behavior on refusal.",
+        "The host API is synchronous and writes an already owned CPU image. No deferred copy lifetime or GPU publication is claimed."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206838,14 +206892,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275.json",
-    "sha256": "6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275"
+    "path": "research/runtime/coverage/evidence-dependencies-634994b66585674138cd6f447ec96002153c87f37b7e9da8717c168f4d95f197.json",
+    "sha256": "634994b66585674138cd6f447ec96002153c87f37b7e9da8717c168f4d95f197"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9.json",
-    "sha256": "fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9"
+    "path": "research/runtime/coverage/source-index-3ce59c7504f321d1514c2bbfa5e6572f979cc43b32e0a1e040ad8cb03fea57b2.json",
+    "sha256": "3ce59c7504f321d1514c2bbfa5e6572f979cc43b32e0a1e040ad8cb03fea57b2"
   },
   "dispatch_tables": [
     {
@@ -493326,6 +493380,65 @@
           "equals": 8
         }
       ]
+    },
+    {
+      "id": "NR.ui-surface-owned-destination.controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/native-ui-surface-owned-destination-controls-20261129.json",
+      "sha256": "61ad9832c0969be21153465f18c5ff46e199232285e0a7c8af0d5e121262686f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Portable native release and sanitizer publication checks, closed-preview regressions and an original-position Control Limit replay onto an authored 800x600 CPU surface. The original API witness is from a separate retained run.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/release/unit_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/sanitized/unit_passed",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/release/owned/copied_words",
+          "equals": 1056
+        },
+        {
+          "pointer": "/trials/sanitized/owned/copied_words",
+          "equals": 1056
+        },
+        {
+          "pointer": "/trials/release/owned/preserved_words",
+          "equals": 478944
+        },
+        {
+          "pointer": "/trials/sanitized/owned/preserved_words",
+          "equals": 478944
+        },
+        {
+          "pointer": "/trials/release/owned/unlock/hresult",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/release/owned/unlock_and_copy_same_run",
+          "equals": false
+        },
+        {
+          "pointer": "/live_publication",
+          "equals": false
+        },
+        {
+          "pointer": "/original_pixels_used_as_native_inputs",
+          "equals": false
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -524587,7 +524700,8 @@
         "NR.ui-surface-composition"
       ],
       "evidence": [
-        "NR.ui-surface-composition.portable-controls-20261129"
+        "NR.ui-surface-composition.portable-controls-20261129",
+        "NR.ui-surface-owned-destination.controls-20261129"
       ],
       "id": "NR.ui-surface-composition.headless",
       "level": "headless",
@@ -524705,6 +524819,21 @@
       "evidence": [
         "WORLD-TERRAIN.body-bypass-forest-20261129"
       ]
+    },
+    {
+      "id": "NR.ui-surface-owned-destination.headless",
+      "level": "headless",
+      "behaviors": [
+        "NR.ui-surface-owned-destination"
+      ],
+      "evidence": [
+        "NR.ui-surface-owned-destination.controls-20261129"
+      ],
+      "tests": [
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-ui-surface-owned-destination.py"
+      ],
+      "scope": "Portable native release and sanitizer composition checks, keyed and opaque copies and refusal atomicity, retained 48x22 Control Limit pixels at the original 800x600 destination offset with authored bytes outside the copy and separate retained Unlock result."
     }
   ],
   "schema": 1,

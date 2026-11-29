@@ -87,3 +87,37 @@ Control Limit slot. The public game continues to use the PE32 writers while
 the deferred consumer, alias lifetime and refusal behavior remain open.
 [Deferred queue contract](cursor-ownership-deferred-lifetime-20261025.md) ·
 [Retained call-target review](control-limit-copy-route-review-20261129.json).
+
+## Copy into an owned host destination
+
+`composeUiSurfaceInto` accepts the closed UI sequence, encoded asset
+resolver, and the current caller-owned RGB565 destination. The destination
+CREATE record describes the existing image. The packet supplies the ordered
+source writers and one final copy. Source definition, destination identity,
+extent and complete in-bounds copy geometry are validated before publication.
+The copy preserves all keyed words in the destination and all pixels outside
+the rectangle. Callers keep exclusive ownership of the current image for the
+synchronous operation.
+
+The standalone preview accepts
+`mnm-compose-ui-surface INPUT.bin ASSET_DIRECTORY NEW_OUTPUT_DIRECTORY --onto FRAME.565 ID WIDTH HEIGHT`.
+This mode produces `ui-output.565` in the new output directory from the
+caller-supplied tight little-endian RGB565 image. Destination fill records
+and copies requiring clipping are outside this call's admission.
+
+The retained Control Limit request publishes all 1,056 original words at
+(714, 442) in an authored 800×600 host plane. A whole-plane comparison verifies
+all other 478,944 words remain equal to the authored base. Synthetic checks
+cover keyed and opaque behavior and publication refusals. Only the source
+asset and producer commands feed the compositor. The original pixels serve
+as comparison output. A separate retained Quick Battle API trace records
+`Unlock` returning zero at `0x4de79e` for a closed 48×22 RGB565 CPU lease
+with a 96-byte pitch.
+[Retained original API trace](drawing-api-expanded-quick-battle-20261011.json)
+
+The player still uses the PE32 Control Limit redraw and copy. Native
+publication in the player needs an authoritative destination generation at
+the actual consumer, with source Unlock, copy observation and refused
+handoff accounted for in the same live execution. The host API consumes a
+current owned CPU image. The resident GPU command path has its own
+publication and history authority.

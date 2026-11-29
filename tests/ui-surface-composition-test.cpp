@@ -126,6 +126,43 @@ void exercise() {
          "Final copy did not read the finished surface");
   expect(output[0] == 0x1234 && output[35] == 0x1234, "Keyed copy overwrote the background");
 
+  auto onto = operations;
+  onto.erase(onto.begin() + 3);
+  const auto target = mnm::render::Image{6, 6, std::vector<std::uint32_t>(36, 0x1234)};
+  auto owned = target;
+  mnm::legacy::composeUiSurfaceInto(packet(onto), noExternalArtwork, 2, owned);
+  expect(owned.pixels == output, "Existing host destination disagrees with the closed reference");
+  owned = target;
+  onto.back().fields[14] = UINT32_MAX;
+  mnm::legacy::composeUiSurfaceInto(packet(onto), noExternalArtwork, 2, owned);
+  expect(owned.pixels[0] == 0x1234 && owned.pixels[35] == 0x001f,
+         "Opaque copy did not publish the source key as a regular word");
+  onto.back().fields[14] = 0x001f;
+
+  const auto refusesOwned = [&](const auto &input, unsigned id, const auto &image) {
+    auto destination = image;
+    bool rejected = false;
+    try {
+      mnm::legacy::composeUiSurfaceInto(packet(input), noExternalArtwork, id, destination);
+    } catch (const std::runtime_error &) {
+      rejected = true;
+    } catch (const std::invalid_argument &) {
+      rejected = true;
+    }
+    expect(rejected && destination.pixels == image.pixels,
+           "Refused UI publication changed the destination or was accepted");
+  };
+  refusesOwned(operations, 2, target);
+  refusesOwned(onto, 3, target);
+  auto incomplete = target;
+  incomplete.pixels.pop_back();
+  refusesOwned(onto, 2, incomplete);
+  onto.back().fields[8] = 2;
+  refusesOwned(onto, 2, target);
+  onto.back().fields[8] = 1;
+  onto[onto.size() - 2].payload.pop_back();
+  refusesOwned(onto, 2, target);
+
   auto changed = operations;
   std::swap(changed[4], changed[5]);
   const auto reordered = mnm::legacy::composeUiSurface(packet(changed), noExternalArtwork);
@@ -151,7 +188,7 @@ void exercise() {
   changed = operations;
   changed[6].payload.pop_back();
   refuses(changed);
-  std::cout << "Ordered UI surface: DIB, bevel, glyph, keyed copy, and 7 refusals\n";
+  std::cout << "Ordered UI surface and owned keyed/opaque copies with 12 refusals\n";
 }
 }
 
