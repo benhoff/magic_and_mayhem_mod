@@ -35901,3 +35901,13 @@ The bounded checks cover the native scene path. The live legacy World still
 supplies its own scene queue. Original comparison fingerprints retain their
 historical source hashes. Live snapshot admission and whole-scene equivalence
 remain open. [Native checks](native-scene-projection-controls-20261128.json).
+
+### PE32 per-actor regional support
+
+The resident No-CD callback at `0x529e40` can calculate individual support
+in PE32. The port handles directed alliance and commander admission, packed
+movement descriptors, and the original x87 distance weighting and truncation.
+The engine connectivity and distance helpers still run. The isolated and
+packaged Wine fixtures compare direct support and its movement-scoring caller.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](actor-regional-support-pe32.md)

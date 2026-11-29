@@ -206011,6 +206011,69 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.live-actor-regional-support",
+      "title": "PE32 per-actor regional support",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Pinned No-CD per-actor support at 0x529e40 for friendly publication and movement scoring. Preserve directed alliance admission, commander and region checks, broad and narrow packed movement descriptors, original connectivity side effects, wrapped unsigned strength, x87 weighting and signed halving.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/actor-regional-support-pe32.md",
+        "research/runtime/regional-danger-production.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/actor_regional_support.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/menu-game-runner.py",
+        "tools/rts_controls_launch.py"
+      ],
+      "tests": [
+        "tests/hostile-actor-regional-support-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py",
+        "tests/rts-controls-bridge-test.c",
+        "tests/test-campaign-ai-launch.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/owner_task_selection.h",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_candidate_hook.h",
+        "runtime/rts-controls/hostile_preparation.h",
+        "runtime/rts-controls/hostile_target_probes.h",
+        "runtime/rts-controls/source_queue.h",
+        "runtime/rts-controls/spell_readiness.h",
+        "runtime/rts-controls/hostile_memory_grouping.h",
+        "runtime/rts-controls/task_target_refresh.h",
+        "runtime/rts-controls/regional_threat_support.h",
+        "runtime/rts-controls/regional_classification.h",
+        "tests/rts-controls-freestanding32.h",
+        "tests/original-pe32-image.h",
+        "tools/original_x86.py",
+        "game/input/rts_controls.c",
+        "game/navigation/crowd_navigation.c",
+        "game/navigation/idle_yield.c"
+      ],
+      "evidence": [
+        "AIAS.isolated-support",
+        "AIAS.wine-support",
+        "AIAS.adapter-guards",
+        "AIAS.isolated-support-combined-v2",
+        "AIAS.wine-support-combined-v2"
+      ],
+      "remaining_gaps": [
+        "The historical mapping is recorded under AI.regional-danger-production. This fixture adds exact entry and caller anchors. The archived inventory is unavailable locally for a new formal inventory link. Campaign behavior and performance remain unverified."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206022,14 +206085,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-af90a8a170bb3abcd68542902bd1dc913f943617a15abdc2ca7d76ef55b11a7c.json",
-    "sha256": "af90a8a170bb3abcd68542902bd1dc913f943617a15abdc2ca7d76ef55b11a7c"
+    "path": "research/runtime/coverage/evidence-dependencies-2f517765339c3a392044b08d3ae6dd2cf4d93dacc4b79c54a7d3faa72defee35.json",
+    "sha256": "2f517765339c3a392044b08d3ae6dd2cf4d93dacc4b79c54a7d3faa72defee35"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-63c4154de520f79f047bb244562fd12c382c164050c49c14621174b4f633c077.json",
-    "sha256": "63c4154de520f79f047bb244562fd12c382c164050c49c14621174b4f633c077"
+    "path": "research/runtime/coverage/source-index-c39532e4651453571faf48fe17153c25a5012ebdd6b93b4497c4b1d136a3cf48.json",
+    "sha256": "c39532e4651453571faf48fe17153c25a5012ebdd6b93b4497c4b1d136a3cf48"
   },
   "dispatch_tables": [
     {
@@ -490023,6 +490086,384 @@
       "scope": "Native four-orientation terrain and immutable scene camera projection, wrapped rectangular grid seams, anchor agreement, and fractional camera scrolling with frozen animation and lighting. Native CPU and llvmpipe controls. No fresh original comparison, hardware or live replacement.",
       "sha256": "304ada8e7fb682db35a36760b2105a307d589507f98d9d6f2e916c7c8e6a0789",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIAS.isolated-support",
+      "record": "research/runtime/actor-regional-support-pe32-validation.json",
+      "kind": "isolated_original",
+      "scope": "Pinned stock per-actor support and movement-scoring caller with original region connectivity, distance and truncation, and supplied allocator.",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/direct",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/movement_scoring",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/nonzero",
+          "equals": 672
+        },
+        {
+          "pointer": "/comparison/disconnected",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/descriptor_flags",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 2784
+        },
+        {
+          "pointer": "/comparison/ineligible",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/broad",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/narrow",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/connected",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/original_entry_anchors/0x529e40",
+          "equals": "83ec5853558be956"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41dbbb",
+          "equals": "e880c21000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x52a11a",
+          "equals": "e821fdffff"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x542810",
+          "equals": "83ec388b442448"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40a6b0",
+          "equals": "56518b4c240c8bc489"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x59bee0",
+          "equals": "558bec83c4f49bd97dfe9b"
+        },
+        {
+          "pointer": "/original_support_constants",
+          "equals": "000000000088c340000000000000a240"
+        }
+      ],
+      "sha256": "9d87db58b402913b800e17b92b29b3d627172991e092be461879b2f0e1a286d8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIAS.wine-support",
+      "record": "research/runtime/actor-regional-support-pe32-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged PE32 per-actor regional support reproduces paired direct and movement-scoring cases under Wine.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/direct",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/movement_scoring",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/nonzero",
+          "equals": 672
+        },
+        {
+          "pointer": "/wine_release/result/disconnected",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/descriptor_flags",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/applied",
+          "equals": 2784
+        },
+        {
+          "pointer": "/wine_release/result/ineligible",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/broad",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/narrow",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/connected",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "43cac67e9235191c727ad012d97bd530336e482fb3622f336e360e11247a560d"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "840e19a7c27c9d61211211df7bf939e7fe4d1174e078928eb0b736ca6ce979df"
+        }
+      ],
+      "sha256": "9d87db58b402913b800e17b92b29b3d627172991e092be461879b2f0e1a286d8",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIAS.adapter-guards",
+      "record": "research/runtime/actor-regional-support-pe32-adapter-guard.json",
+      "kind": "static",
+      "scope": "Freestanding i386 bridge suite verifies opt-in, original-byte guard, cache-flush rollback and installed jump for per-actor support.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/checks",
+          "equals": 842
+        }
+      ],
+      "sha256": "c6f1079832ea2dcda40f7845dcbb3eafe01b2f21b2a3698920c1ba68e4d86a39",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIAS.isolated-support-combined-v2",
+      "record": "research/runtime/actor-regional-support-pe32-combined-v2-validation.json",
+      "kind": "isolated_original",
+      "scope": "Pinned stock per-actor support and movement-scoring caller with original region connectivity, distance and truncation, and supplied allocator. Fresh execution on the merged launcher tree.",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/direct",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/movement_scoring",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/nonzero",
+          "equals": 672
+        },
+        {
+          "pointer": "/comparison/disconnected",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/expected_forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/descriptor_flags",
+          "equals": 192
+        },
+        {
+          "pointer": "/comparison/applied",
+          "equals": 2784
+        },
+        {
+          "pointer": "/comparison/ineligible",
+          "equals": 768
+        },
+        {
+          "pointer": "/comparison/broad",
+          "equals": 384
+        },
+        {
+          "pointer": "/comparison/narrow",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/connected",
+          "equals": 1632
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/original_entry_anchors/0x529e40",
+          "equals": "83ec5853558be956"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x41dbbb",
+          "equals": "e880c21000"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x52a11a",
+          "equals": "e821fdffff"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x542810",
+          "equals": "83ec388b442448"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x40a6b0",
+          "equals": "56518b4c240c8bc489"
+        },
+        {
+          "pointer": "/original_entry_anchors/0x59bee0",
+          "equals": "558bec83c4f49bd97dfe9b"
+        },
+        {
+          "pointer": "/original_support_constants",
+          "equals": "000000000088c340000000000000a240"
+        }
+      ],
+      "sha256": "39d89e17eefc8d549207c44141016356f23d1982c2491e1cb6693ea0317afeb7",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIAS.wine-support-combined-v2",
+      "record": "research/runtime/actor-regional-support-pe32-combined-v2-validation.json",
+      "kind": "native_integration",
+      "scope": "Packaged PE32 per-actor regional support reproduces paired direct and movement-scoring cases under Wine. Fresh execution on the merged launcher tree.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/wine_release/result/direct",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/movement_scoring",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/nonzero",
+          "equals": 672
+        },
+        {
+          "pointer": "/wine_release/result/disconnected",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/expected_forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/descriptor_flags",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/result/applied",
+          "equals": 2784
+        },
+        {
+          "pointer": "/wine_release/result/ineligible",
+          "equals": 768
+        },
+        {
+          "pointer": "/wine_release/result/broad",
+          "equals": 384
+        },
+        {
+          "pointer": "/wine_release/result/narrow",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/connected",
+          "equals": 1632
+        },
+        {
+          "pointer": "/wine_release/result/forwarded",
+          "equals": 192
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "43cac67e9235191c727ad012d97bd530336e482fb3622f336e360e11247a560d"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "840e19a7c27c9d61211211df7bf939e7fe4d1174e078928eb0b736ca6ce979df"
+        }
+      ],
+      "sha256": "39d89e17eefc8d549207c44141016356f23d1982c2491e1cb6693ea0317afeb7",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -521144,6 +521585,24 @@
       ],
       "evidence": [
         "MAPHOST.saved-timing-20261128"
+      ]
+    },
+    {
+      "id": "ai.actor-regional-support-pe32-fixture",
+      "behaviors": [
+        "AI.live-actor-regional-support"
+      ],
+      "level": "headless",
+      "scope": "Compare direct original and PE32 support, and the stock 0x52a0f0 movement-scoring caller, through the packaged DLL under Wine. Retain real commander lookup, center connectivity and distance. Compare descriptors, vector scratch, return words and extended results, x87 state and guarded forwarding with owned packed fixtures and supplied allocator.",
+      "tests": [
+        "tests/hostile-actor-regional-support-pe32-test.c",
+        "tests/original-pe32-image.h",
+        "tools/test-hostile-candidate-pe32.py",
+        "tools/build-rts-controls.py"
+      ],
+      "evidence": [
+        "AIAS.wine-support",
+        "AIAS.wine-support-combined-v2"
       ]
     }
   ],
