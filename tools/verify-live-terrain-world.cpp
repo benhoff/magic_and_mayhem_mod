@@ -2,7 +2,9 @@
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
+#include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_sources_v2.h"
+#include "mnm/terrain_handoff_ring.h"
 
 #include <algorithm>
 #include <chrono>
@@ -55,14 +57,15 @@ void stop(int) { stopWorker = 1; }
 
 class PlanChannel {
 public:
-    explicit PlanChannel(const char* name, std::uint32_t length=MNM_WP_BYTES) :length(length) {
-        const int fd = open(name, O_RDWR|O_NOFOLLOW|O_CLOEXEC);
+    explicit PlanChannel(const char* name, std::uint32_t length=MNM_WP_BYTES,
+                         bool writable=true) :length(length) {
+        const int fd = open(name, (writable?O_RDWR:O_RDONLY)|O_NOFOLLOW|O_CLOEXEC);
         if (fd<0)
             throw std::runtime_error("Cannot open World terrain plan channel");
         struct stat info{};
         void* map = MAP_FAILED;
         if (fstat(fd, &info)==0 && S_ISREG(info.st_mode) && info.st_size==length)
-            map = mmap(nullptr, length, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
+            map = mmap(nullptr, length, PROT_READ|(writable?PROT_WRITE:0), MAP_SHARED, fd, 0);
         close(fd);
         if (map==MAP_FAILED)
             throw std::runtime_error("Invalid World terrain plan mapping");
@@ -84,7 +87,64 @@ private:
     std::uint32_t length;
 };
 
-void serve(const char* path, const char* root, const char* sources) {
+class CommittedMap {
+public:
+    explicit CommittedMap(const char* path) :ring_(path,MNM_THR_BYTES,false) {
+        if (std::memcmp(ring_.bytes,MNM_THR_MAGIC,8)!=0 || word(ring_.bytes+8)!=MNM_THR_BYTES ||
+            word(ring_.bytes+12)!=MNM_THR_STRIDE)
+            throw std::runtime_error("Invalid World committed-map ring");
+    }
+
+    bool current(std::uint32_t sequence) const {
+        return sequence && sequence==mnm_thr_committed(ring_.bytes);
+    }
+
+    const scene::LiveTerrain& bind(std::uint32_t sequence, std::uint32_t generation) {
+        if (!current(sequence)) throw std::invalid_argument("World terrain revision is stale");
+        if (sequence==sequence_ && map_ && generation==map_->generation) return *map_;
+
+        const auto* record=ring_.bytes+MNM_THR_HEADER+((sequence-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
+        const auto width=word(record+MNM_TH_WIDTH), height=word(record+MNM_TH_HEIGHT);
+        const auto layers=word(record+MNM_TH_LAYERS), count=word(record+MNM_TH_DEFINITIONS);
+        const auto* catalog=mnm_thr_catalog(ring_.bytes,sequence,width,height,layers,count);
+        if (!catalog || !width || width>MNM_TH_MAX_XY || !height || height>MNM_TH_MAX_XY ||
+            !layers || layers>MNM_TH_MAX_Z || !generation || generation!=word(record+MNM_TH_GENERATION))
+            throw std::invalid_argument("World terrain revision has no committed map");
+        const auto size=word(record+MNM_TH_SIZE), kind=word(record+MNM_TH_KIND);
+        const auto before=word(record+MNM_TH_BEFORE_BYTES), cells=width*height*layers*MNM_TH_CELL;
+        const auto prefix=std::size_t(catalog-record)+count*MNM_TH_CATALOG;
+        if (before!=(mnm_th_has_before(kind)?cells:0) || size!=prefix+before+cells+MNM_TH_TRAILER)
+            throw std::invalid_argument("World committed-map extent");
+
+        // The ring's owner already validated the ordered edit. Reuse the same
+        // map decoder with only that record's committed after-image, once per
+        // revision, without replaying the edit or its preimage in the planner.
+        assets::Bytes snapshot(record,record+prefix);
+        snapshot.insert(snapshot.end(),record+prefix+before,record+size);
+        if (!current(sequence)) throw std::invalid_argument("World terrain revision changed during bind");
+        const auto put=[&](std::size_t at, std::uint32_t value) {
+            for (unsigned i=0;i<4;++i) snapshot[at+i]=static_cast<std::uint8_t>(value>>(8*i));
+        };
+        put(MNM_TH_SIZE,snapshot.size());
+        put(MNM_TH_SEQUENCE,1);
+        put(MNM_TH_KIND,MNM_TH_INITIALIZED);
+        put(MNM_TH_BEFORE_BYTES,0);
+        put(snapshot.size()-8,1);
+        put(snapshot.size()-4,snapshot.size());
+        scene::LiveTerrainCache decoder;
+        decoder.apply(snapshot);
+        map_=decoder.current();
+        sequence_=sequence;
+        return *map_;
+    }
+
+private:
+    PlanChannel ring_;
+    std::shared_ptr<const scene::LiveTerrain> map_;
+    std::uint32_t sequence_=0;
+};
+
+void serve(const char* path, const char* root, const char* sources, const char* ring, bool compare) {
     std::signal(SIGTERM, stop);
     std::signal(SIGINT, stop);
     PlanChannel channel(path);
@@ -92,6 +152,8 @@ void serve(const char* path, const char* root, const char* sources) {
         word(channel.bytes+8)!=MNM_WP_BYTES || word(channel.bytes+MNM_WP_TURN))
         throw std::runtime_error("Invalid World terrain plan channel header");
     std::unique_ptr<PlanChannel> catalog;
+    std::unique_ptr<CommittedMap> committed;
+    if (ring) committed=std::make_unique<CommittedMap>(ring);
     if (sources) {
         catalog = std::make_unique<PlanChannel>(sources,MNM_TS_BYTES);
         if (std::memcmp(catalog->bytes,MNM_TS_MAGIC,8) ||
@@ -106,6 +168,9 @@ void serve(const char* path, const char* root, const char* sources) {
     std::vector<scene::LiveTerrainBodyRow> pendingSources;
     std::size_t nextSource = 0;
     std::uint32_t last = 0;
+    // Store measurement rows off the engine thread and flush on shutdown.
+    std::vector<std::array<std::uint32_t, 8>> samples;
+    if (compare) samples.reserve(4096);
     while (!stopWorker) {
         auto state = __atomic_load_n(channel.atomic(MNM_WP_STATE), __ATOMIC_ACQUIRE);
         if (state==MNM_WP_RETIRED)
@@ -121,27 +186,42 @@ void serve(const char* path, const char* root, const char* sources) {
         nextSource = 0;
         const auto turn = word(channel.bytes+MNM_WP_TURN);
         const auto size = word(channel.bytes+MNM_WP_REQUEST_BYTES);
+        const auto tick = word(channel.bytes+MNM_WPR_TICK);
+        const auto arm = word(channel.bytes+MNM_WPR_ARM);
         auto* payload = channel.bytes+MNM_WP_HEADER;
         std::uint32_t count = 0;
+        const bool reference=std::memcmp(payload,MNM_WPR_MAGIC,8)==0;
         if (turn!=last+1 || size<MNM_WT_HEADER || size>MNM_WP_BYTES-MNM_WP_HEADER ||
             word(payload+MNM_WT_SIZE)!=size ||
-            std::uint64_t(word(payload+MNM_WT_MAP_BYTES))+word(payload+MNM_WT_LIGHT_BYTES)+MNM_WT_HEADER!=size)
+            (reference?arm!=MNM_WPR_CACHED:
+                std::uint64_t(word(payload+MNM_WT_MAP_BYTES))+word(payload+MNM_WT_LIGHT_BYTES)+MNM_WT_HEADER!=size))
             throw std::runtime_error("Invalid World terrain planning request extent or sequence");
         last = turn;
+        const auto sequence=reference?word(payload+MNM_WT_MAP_REVISION):0;
+        const auto generation=reference?word(payload+MNM_WPR_GENERATION):0;
+        const auto overrides=reference?word(payload+MNM_WPR_OVERRIDES):0;
         try {
-            const auto input = scene::decodeLiveTerrainWorldInput(assets::Bytes(payload,payload+size));
-            if (id.name!=input.map.mapLabel) {
+            std::optional<scene::LiveTerrainWorldInput> input;
+            if (!reference) input=scene::decodeLiveTerrainWorldInput(assets::Bytes(payload,payload+size));
+            if (reference && !committed) throw std::invalid_argument("World terrain ring is unavailable");
+            const auto& map = reference?committed->bind(sequence,generation):input->map;
+            if (id.name!=map.mapLabel) {
                 assets::Bytes encoded;
-                auto loaded = loadTerrain(root, input.map.mapLabel,catalog?&encoded:nullptr);
+                auto loaded = loadTerrain(root, map.mapLabel,catalog?&encoded:nullptr);
                 rasterSources.reset();
-                id.name = input.map.mapLabel;
+                id.name = map.mapLabel;
                 resource = std::move(loaded);
                 if (catalog) rasterSources = std::make_unique<scene::TerrainRasterSources>(
                     catalog->bytes,std::move(encoded),std::get<assets::Sprite>(resource.image));
             }
             const bool transfer = rasterSources && word(catalog->bytes+MNM_TS_REQUEST)==turn;
             if (transfer) rasterSources->settings(catalog->bytes+MNM_TS_SETTINGS);
-            auto plan = scene::planLiveTerrainWorld(input, id, resource);
+            auto plan = reference?scene::planLiveTerrainWorld(map,
+                scene::decodeLiveTerrainWorldReference(payload,size,map,sequence),
+                word(payload+MNM_WT_FRAME_COUNT),id,resource):
+                scene::planLiveTerrainWorld(*input,id,resource);
+            if (reference && !committed->current(sequence))
+                throw std::invalid_argument("World terrain revision changed during planning");
             if (plan.bodies.size()>MNM_WT_MAX_QUEUE)
                 throw std::invalid_argument("World terrain plan has too many bodies");
             count = static_cast<std::uint32_t>(plan.bodies.size());
@@ -176,8 +256,15 @@ void serve(const char* path, const char* root, const char* sources) {
             __atomic_add_fetch(channel.atomic(MNM_WP_BUILT), 1, __ATOMIC_RELAXED);
         __atomic_compare_exchange_n(channel.atomic(MNM_WP_STATE), &state, MNM_WP_REPLY,
                                     false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+        if (compare && samples.size()<samples.capacity())
+            samples.push_back({turn,tick,arm,size,count,sequence,generation,overrides});
     }
     __atomic_store_n(channel.atomic(MNM_WP_READY), 0, __ATOMIC_RELEASE);
+    for (const auto& sample : samples) {
+        std::cout<<"plan";
+        for (auto value : sample) std::cout<<' '<<value;
+        std::cout<<'\n';
+    }
 }
 
 void verify(const char* path, const assets::ResourceId& id, const assets::VisualResource& resource) {
@@ -220,8 +307,19 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
-    if ((argc==4 || argc==5) && std::string_view(argv[1])=="--serve") {
-        serve(argv[2], argv[3], argc==5?argv[4]:nullptr);
+    if (argc>=4 && std::string_view(argv[1])=="--serve") {
+        const char* ring=nullptr;
+        const char* sources=nullptr;
+        bool compare=false;
+        for (int i=4;i<argc;++i) {
+            const std::string_view option=argv[i];
+            if (option=="--map-ring" && !ring && i+1<argc) ring=argv[++i];
+            else if (option=="--compare" && !compare) compare=true;
+            else if (i==4 && !option.empty() && option.front()!='-') sources=argv[i];
+            else throw std::invalid_argument("Unsupported World terrain planner option");
+        }
+        if (compare && !ring) throw std::invalid_argument("A terrain comparison requires the committed map ring");
+        serve(argv[2], argv[3], sources, ring, compare);
         return 0;
     }
     if (argc!=4)

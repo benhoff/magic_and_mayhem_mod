@@ -13,7 +13,11 @@ struct LiveTerrainWorldInput {
 // Reads the common committed pre-traversal prefix. The diagnostic verifier
 // additionally checks the completed queue and trailer.
 LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes&);
+LiveTerrainFrame decodeLiveTerrainWorldReference(const std::uint8_t*, std::size_t,
+    const LiveTerrain&, std::uint32_t sequence);
 LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput&,
+    const assets::ResourceId&, const assets::VisualResource&);
+LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrain&, LiveTerrainFrame, std::uint32_t frameCount,
     const assets::ResourceId&, const assets::VisualResource&);
 
 enum class TerrainWorldOwner {

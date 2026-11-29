@@ -20,6 +20,8 @@ WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
+PLAN_MAP = 'MNM_NATIVE_TERRAIN_PLAN_MAP'
+PLAN_MAP_WIRE = 'MNM_TERRAIN_PLAN_REFERENCE'
 PLAN_NAME = 'plan.bin'
 PLAN_BYTES = 64 + 10*1024*1024
 SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
@@ -57,12 +59,22 @@ def mode(environment):
     if capture not in ('0', '1') or (capture == '1' and value != '1'):
         raise ValueError(f'{WORLD_CAPTURE} requires explicit {MODE}=1')
     bypass = environment.get(BYPASS, '0')
-    if bypass not in ('0', '1') or (bypass == '1' and value != '1'):
-        raise ValueError(f'{BYPASS} requires explicit {MODE}=1')
+    if bypass not in ('0', '1') or (bypass == '1' and value == '0'):
+        raise ValueError(f'{BYPASS} requires an active terrain handoff')
+    reference = planner_map(environment)
+    if (reference not in ('0', 'cache', 'compare') or
+            (reference != '0' and (bypass != '1' or value != 'auto')) or
+            (reference == '0' and bypass == '1' and value == 'auto')):
+        raise ValueError(f'{PLAN_MAP} requires the terrain planner and its auto handoff ring')
     sources = environment.get(SOURCES, '0')
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
     return value
+
+
+def planner_map(environment):
+    default = 'cache' if environment.get(MODE) == 'auto' and environment.get(BYPASS) == '1' else '0'
+    return environment.get(PLAN_MAP, default)
 
 
 def build(output, bypass=False):
@@ -158,10 +170,12 @@ def stage(root, original, patched, environment):
             patched, DLL, 'TerrainHandoffAnchor', b'.mnterre')
         shutil.copy2(output/DLL, target)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        if selection!='auto':
+        if selection!='auto' or bypass:
             raise
         print(f'Terrain cache staging unavailable: {error}', flush=True)
         return patched, {}
+    if bypass and selection=='auto':
+        hashes['plan_map'] = planner_map(environment)
     return staged, {'live_terrain_handoff': dict(version=2 if selection=='auto' else 1,
         world_capture=environment.get(WORLD_CAPTURE)=='1', **hashes)}
 
@@ -173,11 +187,15 @@ def validate(root, metadata, environment):
     if version not in {'0':(None,), '1':(1,), 'auto':(None,2)}[selection]:
         raise ValueError('Terrain handoff selection differs from the staged session')
     if policy is None:
+        if environment.get(BYPASS)=='1':
+            raise ValueError('Requested terrain planner did not stage')
         return None
     capture = environment.get(WORLD_CAPTURE)=='1'
     bypass = environment.get(BYPASS)=='1'
     if bypass != ('planner' in policy):
         raise ValueError('Terrain bypass selection differs from the staged session')
+    if planner_map(environment) != policy.get('plan_map','0'):
+        raise ValueError('Terrain planner map selection differs from the staged session')
     if (environment.get(SOURCES)=='1') != policy.get('native_sources', False):
         raise ValueError('Terrain source cache selection differs from the staged session')
     if capture != policy.get('world_capture', False):
@@ -221,6 +239,7 @@ def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
     environment.pop(PLAN_WIRE, None)
+    environment.pop(PLAN_MAP_WIRE, None)
     environment.pop(SOURCE_WIRE, None)
     environment.pop(RING, None)
     directory = validate(root, metadata, environment)
@@ -231,10 +250,13 @@ def authorize(root, metadata, environment):
             environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
             if environment.get(WORLD_CAPTURE)=='1':
                 environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
-            if environment.get(BYPASS)=='1':
-                environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
-            if environment.get(SOURCES)=='1':
-                environment[SOURCE_WIRE] = 'Z:'+str(directory.resolve()/SOURCE_NAME).replace('/', chr(92))
+        if environment.get(BYPASS)=='1':
+            environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
+            reference = planner_map(environment)
+            if reference != '0':
+                environment[PLAN_MAP_WIRE] = '2' if reference == 'compare' else '1'
+        if environment.get(SOURCES)=='1':
+            environment[SOURCE_WIRE] = 'Z:'+str(directory.resolve()/SOURCE_NAME).replace('/', chr(92))
 
 
 @contextlib.contextmanager
@@ -297,6 +319,11 @@ def supervise_plan(root, directory, environment):
         arguments = [directory/PLANNER,'--serve',directory/PLAN_NAME,root/'game']
         if environment.get(SOURCES)=='1':
             arguments.append(directory/SOURCE_NAME)
+        reference = planner_map(environment)
+        if reference != '0':
+            arguments.extend(('--map-ring',directory/RING_NAME))
+        if reference == 'compare':
+            arguments.append('--compare')
         process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         try:
             yield
@@ -319,7 +346,7 @@ def supervise(root, metadata, environment):
     if mode(environment)=='auto':
         from ordinary_route_launch import AUTOMATIC_SLOT
         navigation = metadata.get('ordinary_route', {}).get('slot') == AUTOMATIC_SLOT
-        with supervise_ring(directory, environment, navigation=navigation):
+        with supervise_ring(directory, environment, navigation=navigation), supervise_plan(root,directory,environment):
             yield
         return
     with supervise_plan(root, directory, environment), (directory/'native.log').open('x') as log:

@@ -36455,3 +36455,16 @@ pixels with distinct competing colours. The combined output matched the visible
 front body at all 317. Original live publication of the companion context,
 mixed-queue parity, visibility and picking remain open.
 [Native checks](scene-redcap-body-controls-20261129.json).
+
+### 2026-11-29 — World planner map reference
+
+`NP.live-terrain-plan-map-reference` binds the native World body plan to an
+acknowledged terrain generation and ring sequence. PE32 sends paired-layer
+light, live flags and a bounded list of cell definition changes. The native
+planner decodes the committed map once per sequence. The original appender
+checks the body fields before adding them to its queue.
+
+The first comparison identified a full-request fallback when live tile
+definitions differed from the acknowledged map. The bounded definition delta
+addresses that case. Fresh stage-window acceptance remains pending.
+[Initial guarded fallback](world-plan-map-reference-rejected-20261129.json).

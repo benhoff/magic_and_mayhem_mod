@@ -206844,6 +206844,65 @@
       }
     },
     {
+      "id": "NP.live-terrain-plan-map-reference",
+      "title": "Reuse an acknowledged terrain map in the native World body planner",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in pinned No-CD view 0 World body plans. The compact request binds the acknowledged terrain generation and ring sequence, retains current light and both live tile flag words, and carries bounded tile definition changes. The original appender retains admission and checked insertion. Full requests remain available for an unavailable reference.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tools/world-terrain-plan-profile.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/shadow/win32_min.h",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/original-manifest.sh",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [],
+      "remaining_gaps": [
+        "Recovered terrain and checked insertion addresses are tracked in RE.terrain_traversal and RS.world-cell-queue-publication.",
+        "Fresh live tests over sustained busy scenes and other camera orientations remain open. Timing depends on pacing and test load."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NR.ui-surface-owned-destination",
       "title": "Copy a composed RGB565 UI surface into current host-owned storage",
       "subsystem": "native_rendering",
@@ -207334,8 +207393,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c81cdccbc5fde9dc87558dbfe4b6c79cc44b9a880d7e54baedec5eee3849d112.json",
-    "sha256": "c81cdccbc5fde9dc87558dbfe4b6c79cc44b9a880d7e54baedec5eee3849d112"
+    "path": "research/runtime/coverage/source-index-8492e82a6dd243c4147cda19eb0b184d19f3431725357338c6dd59c96ba2bf13.json",
+    "sha256": "8492e82a6dd243c4147cda19eb0b184d19f3431725357338c6dd59c96ba2bf13"
   },
   "dispatch_tables": [
     {

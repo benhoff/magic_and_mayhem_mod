@@ -172,6 +172,16 @@ The native planner fills the selected body entries and the guarded native
 World renderer reuses admitted raster sources within each batch. The experiment
 is opt-in. [Terrain bypass and ownership](../apps/scene-session/README.md#world-terrain).
 
+Use `MNM_LIVE_TERRAIN_HANDOFF=auto` with the same bypass switch to reuse the
+committed terrain map in the native World planner. Each update sends the
+current light and tile flags, plus any changes to tile definitions that the
+committed map has yet to capture. If the planner cannot use the reference,
+the adapter can send the complete map or leave terrain construction to the
+original World caller. For a local timing comparison, set
+`MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate full and cached requests in
+eight-update blocks. `tools/world-terrain-plan-profile.py` pairs them with the
+original engine's call-stage trace and counts complete updates over 50 ms.
+
 Add `MNM_NATIVE_TERRAIN_SOURCES=1` to let the native World renderer import
 verified terrain raster sources from a session catalog and reuse them across
 Worlds. The catalog includes host validation of the compressed sprite runs.

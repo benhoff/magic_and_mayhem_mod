@@ -37,16 +37,21 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         throw std::invalid_argument("Unsupported committed terrain grid dimensions");
     const auto plane = std::size_t(map.width)*map.height;
     if (map.cells.size()!=plane*map.layers ||
+        (!frame.liveFlags.empty() && frame.liveFlags.size()!=map.cells.size()) ||
         frame.player > 3 || frame.shadeQuantum <= 0)
         throw std::invalid_argument("Unsupported live terrain lighting or admission state");
 
     const reconstruction::PublishedTerrainField visibility(
         map.width, map.height, map.layers, frame.publishedLight);
+    const auto cellFlags = [&](std::size_t index) {
+        if (!frame.liveFlags.empty()) return frame.liveFlags[index];
+        const auto& cell = map.cells[index];
+        return std::array<std::uint16_t, 2>{cell.flags8, cell.flags10};
+    };
     const auto& camera = frame.camera;
     const auto visits = reconstruction::traverseTerrain(map.width, map.height, map.layers,
         camera, frame.viewport, [&](auto x, auto y, auto z) {
-            const auto& cell = map.cells[z*plane + y*map.width + x];
-            return std::array<std::uint16_t, 2>{cell.flags8, cell.flags10};
+            return cellFlags(z*plane + y*map.width + x);
         });
     reconstruction::TerrainAdmission admission{camera.view, camera.cutLevel, frame.player,
         camera.mode, frame.lightBias, frame.forceVisible};
@@ -60,16 +65,22 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         if (visit.column >= map.width || visit.row >= map.height)
             throw std::invalid_argument("Live terrain lighting at a traversal carry is unavailable");
 
-        const auto& cell = map.cells[visit.cell];
-        if (cell.definition>=definitions.size())
+        auto index = std::uint32_t(map.cells[visit.cell].definition);
+        const auto& changes = frame.liveDefinitions;
+        if (!changes.empty()) {
+            const auto found = std::lower_bound(changes.begin(),changes.end(),visit.cell,
+                [](const auto& change, auto cell) { return change.cell<cell; });
+            if (found!=changes.end() && found->cell==visit.cell) index=found->definition;
+        }
+        if (index>=definitions.size())
             throw std::invalid_argument("Live terrain definition absent from the committed catalog");
-        auto& definition = definitions[cell.definition];
+        auto& definition = definitions[index];
         if (!definition) {
-            const auto live = reconstruction::decodeTerrainDefinition(terrain.catalog.records[cell.definition]);
-            if (cell.definition >= resource.terrainCatalog->records.size())
+            const auto live = reconstruction::decodeTerrainDefinition(terrain.catalog.records[index]);
+            if (index >= resource.terrainCatalog->records.size())
                 throw std::invalid_argument("Live terrain definition absent from the resident catalog");
             const auto resident = reconstruction::decodeTerrainDefinition(
-                resource.terrainCatalog->records[cell.definition]);
+                resource.terrainCatalog->records[index]);
             const auto view = camera.view;
             if (live.body[view] != resident.body[view] || live.first[view] != resident.first[view] ||
                 live.second[view] != resident.second[view])
@@ -78,10 +89,11 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         }
 
         const auto changed = changedFlags.find(visit.cell);
-        const auto flags8 = changed == changedFlags.end() ? cell.flags8 : changed->second;
+        const auto flags = cellFlags(visit.cell);
+        const auto flags8 = changed == changedFlags.end() ? flags[0] : changed->second;
         reconstruction::TerrainTile tile{static_cast<std::int32_t>(visit.row),
             static_cast<std::int32_t>(visit.column), static_cast<std::int32_t>(visit.layer),
-            visit.anchorX, visit.anchorY, visit.priority, flags8, cell.flags10,
+            visit.anchorX, visit.anchorY, visit.priority, flags8, flags[1],
             visibility.at(visit.column, visit.row, visit.layer)};
         std::uint16_t palette = 0;
         if (frame.layerLightRamp) {

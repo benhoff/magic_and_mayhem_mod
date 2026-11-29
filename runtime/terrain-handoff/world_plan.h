@@ -1,5 +1,6 @@
 /* Included by the pinned legacy World adapter. Queue pointers remain local. */
 #include "../../protocols/include/mnm/world_terrain_plan_v1.h"
+#include "../../protocols/include/mnm/world_terrain_plan_reference_v1.h"
 #include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 _Static_assert(MNM_TS_ROWS+MNM_WT_MAX_QUEUE*4==MNM_TS_DATA,"Terrain source plan row extent");
 
@@ -10,6 +11,7 @@ API void WIN Sleep(u32);
 static u8* world_plan;
 static u8* world_sources;
 static u32 world_plan_turn;
+static u32 world_plan_map_mode;
 static u32 native_queue, native_base, native_rows;
 static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
 static u32 native_sources[MNM_WT_MAX_QUEUE];
@@ -21,15 +23,69 @@ static u32 plan_read(u32 at) { return __atomic_load_n(plan_atomic(at),__ATOMIC_A
 static void plan_add(u32 at) { __atomic_add_fetch(plan_atomic(at),1,__ATOMIC_RELAXED); }
 static void plan_store(u32 at,u32 value) { __atomic_store_n(plan_atomic(at),value,__ATOMIC_RELEASE); }
 
-static void world_plan_request(WorldSnapshot* frame) {
+/* Compare view-0 art and collect bounded live cell drift. Flags can change
+ * independently of the edit stream and are always copied from the frame. */
+static u32 world_reference(const Grid* grid, u32 light_bytes, u32* overrides) {
+    const u32 committed=mnm_thr_committed(ring);
+    if (!committed || committed!=sequence) return 0;
+    const u8* record=ring+MNM_THR_HEADER+((committed-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
+    const u32 count=word(record+MNM_TH_DEFINITIONS), size=word(record+MNM_TH_SIZE);
+    const u32 kind=word(record+MNM_TH_KIND), label_bytes=word(record+MNM_TH_LABEL_LENGTH);
+    const u32 before=word(record+MNM_TH_BEFORE_BYTES);
+    const u8* catalog=mnm_thr_catalog(ring,committed,grid->width,grid->height,grid->layers,count);
+    if (!catalog || word(record+MNM_TH_GENERATION)!=generation ||
+        (before!=(mnm_th_has_before(kind)?grid->bytes:0)) ||
+        size!=grid_packet_size(grid,count,before!=0) ||
+        label_bytes>MNM_TH_LABEL ||
+        !same(record+MNM_TH_HEADER,(void*)MAP_LABEL,label_bytes) ||
+        (label_bytes<MNM_TH_LABEL && *(const u8*)(MAP_LABEL+label_bytes)) ||
+        !readable(grid->catalog,count*CATALOG_STRIDE)) return 0;
+    const u32 cells=grid->bytes/MNM_TH_CELL;
+    if (MNM_WT_HEADER+light_bytes+cells*MNM_WPR_FLAG_BYTES+
+        MNM_WPR_MAX_OVERRIDES*MNM_WPR_OVERRIDE_BYTES>MNM_WP_BYTES-MNM_WP_HEADER) return 0;
+    for (u32 i=0;i<count;++i) {
+        const u8* live=(const u8*)(grid->catalog+i*CATALOG_STRIDE);
+        const u8* cached=catalog+i*MNM_TH_CATALOG;
+        if (word(live+0x84)!=word(cached+32) || word(live+0xd0)!=word(cached+48) ||
+            word(live+0xe0)!=word(cached+64)) return 0;
+    }
+    const u8* cached_cells=catalog+count*MNM_TH_CATALOG+before;
+    const u8* live_cells=(const u8*)grid->cells;
+    u8* flags=world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_bytes;
+    u8* delta=flags+cells*MNM_WPR_FLAG_BYTES;
+    u32 changed=0;
+    for (u32 i=0;i<cells;++i,live_cells+=MNM_TH_CELL,cached_cells+=MNM_TH_CELL,flags+=MNM_WPR_FLAG_BYTES) {
+        const u32 definition=half(live_cells);
+        if (definition!=half(cached_cells)) {
+            if (definition>=count || changed==MNM_WPR_MAX_OVERRIDES) return 0;
+            put(delta,i);
+            put(delta+4,definition);
+            delta+=MNM_WPR_OVERRIDE_BYTES;
+            ++changed;
+        }
+        copy(flags,live_cells+8,MNM_WPR_FLAG_BYTES);
+    }
+    *overrides=changed;
+    return committed;
+}
+
+static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 tick,u32 arm) {
     if (!world_plan || !plan_read(MNM_WP_READY) || plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
     if (world_plan_turn==0xffffffffu) {plan_store(MNM_WP_STATE,MNM_WP_RETIRED); return;}
-    const u32 bytes=MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
+    const u32 prefix=MNM_WT_HEADER+frame->map_bytes;
+    const u32 bytes=prefix+frame->light_bytes+
+                    (reference?frame->grid.bytes/MNM_TH_CELL*MNM_WPR_FLAG_BYTES+
+                        word(frame->packet+MNM_WPR_OVERRIDES)*MNM_WPR_OVERRIDE_BYTES:0);
     u8* request=world_plan+MNM_WP_HEADER;
-    copy(request,frame->packet,bytes);
+    if (reference) {
+        copy(request,frame->packet,MNM_WT_HEADER);
+        copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
+    } else copy(request,frame->packet,bytes);
     put(request+MNM_WT_SIZE,bytes);
     put(world_plan+MNM_WP_TURN,++world_plan_turn);
     put(world_plan+MNM_WP_REQUEST_BYTES,bytes);
+    put(world_plan+MNM_WPR_TICK,tick);
+    put(world_plan+MNM_WPR_ARM,arm);
     if (world_sources && __atomic_load_n((u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)) {
         u8* settings=world_sources+MNM_TS_SETTINGS;
         put(settings,word((void*)0x6de6e5));
@@ -50,7 +106,8 @@ static void world_plan_request(WorldSnapshot* frame) {
     }
     if (plan_read(MNM_WP_STATE)!=MNM_WP_REPLY) return;
     const u32 count=word(world_plan+MNM_WP_COUNT);
-    if (word(world_plan+MNM_WP_COMMIT)!=world_plan_turn || count>MNM_WT_MAX_QUEUE) {
+    if (word(world_plan+MNM_WP_COMMIT)!=world_plan_turn || count>MNM_WT_MAX_QUEUE ||
+        (reference && mnm_thr_committed(ring)!=reference)) {
         plan_add(MNM_WP_REFUSED);
         plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
         return;

@@ -21,11 +21,13 @@ static u32 world_count, world_attempts, world_tick, world_map_generation;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
+static u8 reference_header[MNM_WT_HEADER];
 
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
-    if (world_snapshot.packet) HeapFree(GetProcessHeap(),0,world_snapshot.packet);
+    if (world_snapshot.packet && world_snapshot.packet!=reference_header)
+        HeapFree(GetProcessHeap(),0,world_snapshot.packet);
     if (world_plan && plan_read(MNM_WP_STATE)==MNM_WP_REPLY) plan_store(MNM_WP_STATE,MNM_WP_IDLE);
     zero((u8*)&world_snapshot,sizeof world_snapshot);
 }
@@ -49,43 +51,55 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         world_tick=tick;
         ++world_attempts;
     }
-    const u32 count=grid_definition_count(&g,0);
     const u32 light_bytes=g.plane*((g.layers+1)/2), light=word((void*)WORLD_PUBLISHED_LIGHT);
     const u32 bag=word((void*)(receiver+0x2d));
-    if (!count || !readable(light,light_bytes) || !readable(bag,16)) return;
+    if (!readable(light,light_bytes) || !readable(bag,16)) return;
     const u32 bag_header=word((void*)bag), table=word((void*)(bag+8)), images=word((void*)(bag+12));
     if (!readable(bag_header,16)) return;
     const u32 frame_count=word((void*)(bag_header+12));
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
-    const u32 map_bytes=grid_packet_size(&g,count,0), flag_bytes=(g.bytes/MNM_TH_CELL)*2;
-    const u32 bound=MNM_WT_HEADER+map_bytes+light_bytes+(capture?(flag_bytes+
-        MNM_WT_MAX_QUEUE*(2*MNM_WT_QUEUE_ROW+MNM_WT_BODY_ROW)+MNM_WT_TRAILER):0);
-    if (bound>MNM_WT_MAX_RECORD) return;
-    u8* packet=HeapAlloc(GetProcessHeap(),8,bound);
-    if (!packet) return;
-
-    u8* map=packet+MNM_WT_HEADER;
-    grid_payload(map,&g,count,0);
-    copy(map,(const u8*)MNM_TH_MAGIC,8);
-    put(map+8,MNM_TH_VERSION);
-    put(map+MNM_TH_SIZE,map_bytes);
-    put(map+MNM_TH_SEQUENCE,1);
-    put(map+MNM_TH_GENERATION,generation);
-    put(map+MNM_TH_KIND,MNM_TH_INITIALIZED);
-    put(map+MNM_TH_TICK,tick);
-    put(map+map_bytes-8,1);
-    put(map+map_bytes-4,map_bytes);
-    copy(map+map_bytes,(const u8*)light,light_bytes);
-
-    copy(packet,(const u8*)MNM_WT_MAGIC,8);
+    const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
+        (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
+    u32 overrides=0;
+    const u32 reference=wants_reference?world_reference(&g,light_bytes,&overrides):0;
+    const u32 arm=reference?MNM_WPR_CACHED:wants_reference?MNM_WPR_FULL_FALLBACK:MNM_WPR_FULL;
+    u8* packet;
+    u32 map_bytes=0;
+    if (reference) {
+        packet=reference_header;
+        zero(packet,MNM_WT_HEADER);
+        put(packet+MNM_WPR_GENERATION,generation);
+        put(packet+MNM_WPR_OVERRIDES,overrides);
+    } else {
+        const u32 count=grid_definition_count(&g,0), flag_bytes=(g.bytes/MNM_TH_CELL)*2;
+        if (!count) return;
+        map_bytes=grid_packet_size(&g,count,0);
+        const u32 bound=MNM_WT_HEADER+map_bytes+light_bytes+(capture?(flag_bytes+
+            MNM_WT_MAX_QUEUE*(2*MNM_WT_QUEUE_ROW+MNM_WT_BODY_ROW)+MNM_WT_TRAILER):0);
+        if (bound>MNM_WT_MAX_RECORD) return;
+        packet=HeapAlloc(GetProcessHeap(),8,bound);
+        if (!packet) return;
+        u8* map=packet+MNM_WT_HEADER;
+        grid_payload(map,&g,count,0);
+        copy(map,(const u8*)MNM_TH_MAGIC,8);
+        put(map+8,MNM_TH_VERSION);
+        put(map+MNM_TH_SIZE,map_bytes);
+        put(map+MNM_TH_SEQUENCE,1);
+        put(map+MNM_TH_GENERATION,generation);
+        put(map+MNM_TH_KIND,MNM_TH_INITIALIZED);
+        put(map+MNM_TH_TICK,tick);
+        put(map+map_bytes-8,1);
+        put(map+map_bytes-4,map_bytes);
+        copy(map+map_bytes,(const u8*)light,light_bytes);
+    }
+    copy(packet,(const u8*)(reference?MNM_WPR_MAGIC:MNM_WT_MAGIC),8);
     put(packet+8,MNM_WT_VERSION);
     put(packet+MNM_WT_WORLD,capture?world_count+1:world_plan_turn+1);
     put(packet+MNM_WT_BUILD_ID,MNM_WT_BUILD);
     put(packet+MNM_WT_MAP_BYTES,map_bytes);
     put(packet+MNM_WT_LIGHT_BYTES,light_bytes);
     put(packet+MNM_WT_FLAG_COUNT,g.bytes/MNM_TH_CELL);
-    // Each captured preimage is a committed map revision for this comparison.
-    put(packet+MNM_WT_MAP_REVISION,capture?world_count+1:world_plan_turn+1);
+    put(packet+MNM_WT_MAP_REVISION,reference?reference:capture?world_count+1:world_plan_turn+1);
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
     for (u32 i=0; i<sizeof(camera_offsets); ++i)
@@ -99,7 +113,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
-    if (plan) world_plan_request(&world_snapshot);
+    if (plan) world_plan_request(&world_snapshot,reference,light,tick,arm);
 }
 
 static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {

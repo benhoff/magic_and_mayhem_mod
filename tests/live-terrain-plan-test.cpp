@@ -1,6 +1,7 @@
 #include "live_terrain_world.hpp"
 #include "../reconstruction/rendering/published_visibility.hpp"
 #include "mnm/terrain_handoff_v1.h"
+#include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
 
 #include <algorithm>
@@ -168,6 +169,65 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
           placed.owners.drawHistory==Owner::originalWorldVisibilityAndDraw &&
           placed.picking.submissionSlot==5 && placed.picking.depth==45,
           "World comparison took ownership of legacy outputs");
+
+    const auto full = scene::decodeLiveTerrainWorldInput(capture);
+    auto cached = full.map;
+    for (auto& cell : cached.geometry.cells) {
+        cell.flags8 ^= 0x8004;
+        cell.flags10 ^= 8;
+    }
+    const auto changedCell=placed.bodies.front().body.cell;
+    cached.geometry.cells[changedCell].definition=0;
+    const auto deltaAt=MNM_WT_HEADER + width*height + original.size()*MNM_WPR_FLAG_BYTES;
+    assets::Bytes compact(deltaAt+MNM_WPR_OVERRIDE_BYTES);
+    std::copy_n(capture.begin(),MNM_WT_HEADER,compact.begin());
+    std::copy_n(MNM_WPR_MAGIC,8,compact.begin());
+    const auto compactField = [&](std::size_t offset, std::uint32_t value) {
+        put(compact.data()+offset,value,4);
+    };
+    compactField(MNM_WT_SIZE,compact.size());
+    compactField(MNM_WT_MAP_BYTES,0);
+    compactField(MNM_WT_QUEUE_COUNT,0);
+    compactField(MNM_WT_BODY_COUNT,0);
+    compactField(MNM_WPR_GENERATION,1);
+    compactField(MNM_WPR_OVERRIDES,1);
+    compactField(deltaAt,changedCell);
+    compactField(deltaAt+4,original[changedCell].definition);
+    std::copy_n(capture.begin()+lightAt,width*height,compact.begin()+MNM_WT_HEADER);
+    auto* liveFlags = compact.data()+MNM_WT_HEADER+width*height;
+    for (const auto& cell : original) {
+        put(liveFlags,cell.flags8,2);
+        put(liveFlags+2,cell.flags10,2);
+        liveFlags += MNM_WPR_FLAG_BYTES;
+    }
+    const auto frame = scene::decodeLiveTerrainWorldReference(compact.data(),compact.size(),cached,19);
+    const auto referenced = scene::planLiveTerrainWorld(cached,frame,full.frameCount,id,resource);
+    check(referenced.bodies.size()==placed.bodies.size() &&
+          referenced.flags8.size()==placed.flagWrites.size(), "Live flags did not replace cached flags");
+    for (std::size_t i=0;i<referenced.bodies.size();++i) {
+        const auto& a=referenced.bodies[i];
+        const auto& b=placed.bodies[i].body;
+        check(std::tie(a.cell,a.palette,a.draw.frame,a.draw.key,a.draw.anchorX,a.draw.anchorY,a.draw.shade)==
+              std::tie(b.cell,b.palette,b.draw.frame,b.draw.key,b.draw.anchorX,b.draw.anchorY,b.draw.shade),
+              "Referenced and full World body plans differ");
+    }
+    for (std::size_t i=0;i<referenced.flags8.size();++i) {
+        const auto& a=referenced.flags8[i];
+        const auto& b=placed.flagWrites[i];
+        check(std::tie(a.cell,a.before,a.after)==std::tie(b.cell,b.before,b.after),
+              "Referenced and full World flag writes differ");
+    }
+    for (const auto at : std::array<std::size_t,6>{MNM_WPR_GENERATION, MNM_WT_MAP_REVISION,
+            MNM_WT_LIGHT_BYTES, MNM_WT_FLAG_COUNT, MNM_WPR_OVERRIDES, deltaAt+5}) {
+        auto invalid=compact;
+        invalid[at] ^= 1;
+        try {
+            scene::decodeLiveTerrainWorldReference(invalid.data(),invalid.size(),cached,19);
+        } catch (const std::invalid_argument&) {
+            continue;
+        }
+        throw std::runtime_error("Invalid revision, light or live flags admitted");
+    }
 
     const std::array<std::size_t,9> mutations{MNM_WT_WORLD, MNM_WT_MAP_REVISION,
         MNM_WT_LIGHT_BYTES, lightAt+4, flagsAt+1, sortedAt+4, tagsAt, tagsAt+8,
