@@ -173,3 +173,20 @@ In one saved battle, sampled producer callbacks accounted for an estimated
 bypass targets per-draw preparation and packaging. The measurements
 cover the sampled callback bodies collectively, so the gain from migrating
 this family remains to be measured. [World traversal attribution](../../research/runtime/world-queue-attribution.md#world-traversal-callback-share).
+
+
+#### Native terrain raster sources
+
+The optional source catalog builds the closed indexed sprite and palette
+payload on the native host. It uses the installed SPR and the original
+palette settings captured with the terrain plan. Source preparation runs
+between plan replies. IDs are session-local and remain valid across Worlds.
+The native World consumer verifies and owns each source on its first import.
+
+The guarded PE32 callback compares the live frame and selected palette to
+the native bytes before it emits the ID. The existing adapter still updates
+the caller workspace and return state. A style whose preparation is pending,
+an asset mismatch, or a consumer without the catalog uses the existing
+source path. Standalone wire captures retain their self-contained sources.
+
+See the [matched Forest results](../../research/runtime/coverage-ledger.md#native-world-terrain-source-catalog-2026-11-29).

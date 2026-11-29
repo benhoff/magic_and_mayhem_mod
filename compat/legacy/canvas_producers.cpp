@@ -1,5 +1,6 @@
 #include "../../protocols/include/mnm/world_effect_raster_v1.h"
 #include "canvas_producers.hpp"
+#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
 #include "../../assets/jpeg.hpp"
 #include "../../assets/pcx.hpp"
 #include "../../renderer/dib.hpp"
@@ -111,7 +112,8 @@ std::shared_ptr<const assets::SpriteFrame> CanvasFrameCache::frame(const CanvasP
 template<bool ownedWorld>
 static void appendCanvasProducersImpl(CanvasProducerStream &result,
                                       const std::vector<std::uint8_t> &b,
-                                      bool complete, unsigned recordHint) {
+                                      bool complete, unsigned recordHint,
+                                      const TerrainSourceResolver& terrainSource) {
   if (b.size()<64)throw std::invalid_argument("Invalid producer envelope");
   const bool sessionInput=!std::memcmp(b.data(),"MNMPRO05",8);
   const bool wholeUpdate=!std::memcmp(b.data(),MNM_PRODUCER_V4_MAGIC,8);
@@ -188,21 +190,41 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
           source->fields[17]!=r[17] || source->fields[19]!=r[19] || source->fields[20]!=r[20])
         throw std::invalid_argument("Invalid producer owned-source reference");
       if constexpr (ownedWorld) c.sourceSequence = r[4];
-      c.ownedPayload=source->ownedPayload;r[4]=0;r[18]=c.bytes().size();r[0]=96+r[18];
+      c.ownedPayload=source->ownedPayload;
+      if (source->nativeTerrainSource) ++result.nativeTerrainDraws;
+      r[4]=0;r[18]=c.bytes().size();r[0]=96+r[18];
     }
     if (r[2]==MNM_PRODUCER_PAYLOAD_SOURCE) {
+      if (r[16]==MNM_TS_REFERENCE) {
+        if (!terrainSource || result.version!=3 || !entered || returned || r[18] ||
+            r[14]!=MNM_PRODUCER_RASTER || r[17]!=1 || r[19]<40 || r[19]>MNM_TS_FRAME_MAX ||
+            r[20]!=MNM_TS_PALETTE || r[3] || r[4] || r[5] || r[6] || r[7] ||
+            r[10] || r[11] || r[12] || r[13] || r[15] || r[21] || r[22])
+          throw std::invalid_argument("Invalid native terrain source definition");
+        c.ownedPayload=terrainSource(r[8],r[9],r[19]);
+        if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20])
+          throw std::invalid_argument("Unresolved native terrain source definition");
+        r[8]=r[9]=r[16]=0;
+        r[18]=c.bytes().size(); r[0]=96+r[18];
+        c.nativeTerrainSource=true;
+        ++result.nativeTerrainDefinitions;
+      } else if (r[14]==MNM_PRODUCER_RASTER) {
+        result.inlineRasterSourceBytes+=r[18];
+      }
       if (!extendedWorld || (r[14]!=8 && r[14]!=9) || r[19]<40 || r[19]>1048576 ||
           r[18]!=r[19]+r[20] || word(c.bytes(),0)!=r[19] || word(c.bytes(),28) ||
           (r[14]==8 ? r[20]!=272 : r[17]>1 || !mnm_world_effect_source(r[17],word(c.bytes(),8),r[20])) ||
           sourceCount>=((sessionInput||wholeUpdate)?MNM_PRODUCER_V4_SOURCES:MNM_PRODUCER_V3_SOURCES) ||
           c.bytes().size()>MNM_PRODUCER_V3_SOURCE_BYTES-result.ownedPayloadBytes)
         throw std::invalid_argument("Invalid producer owned-source definition");
-      c.ownedPayload=std::make_shared<const std::vector<std::uint8_t>>(std::move(c.payload));
+      if (!c.ownedPayload)
+        c.ownedPayload=std::make_shared<const std::vector<std::uint8_t>>(std::move(c.payload));
       result.ownedPayloadBytes += c.bytes().size();
       ++sourceCount;
       if constexpr (!ownedWorld)
         result.ownedPayloads.emplace(r[1],c);
     } else if (r[2] == 8 || r[2] == 9) {
+      if (r[2]==MNM_PRODUCER_RASTER && !c.ownedPayload) result.inlineRasterSourceBytes+=r[18];
       if (r[19] < 40 || r[19] > 1048576 || r[18] != r[19] + r[20] ||
           word(c.bytes(), 0) != r[19] || word(c.bytes(), 28))
         throw std::invalid_argument("Unclosed producer frame");
@@ -272,15 +294,19 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     throw std::invalid_argument("Incomplete producer queue prefix");
 }
 void appendCanvasProducers(CanvasProducerStream &result, const std::vector<std::uint8_t> &bytes, bool complete) {
-  appendCanvasProducersImpl<false>(result, bytes, complete, 0);
+  appendCanvasProducersImpl<false>(result, bytes, complete, 0, {});
 }
-CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &bytes, unsigned recordHint) {
+CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &bytes, unsigned recordHint,
+                                              const TerrainSourceResolver& terrainSource) {
   CanvasProducerStream result{0,{}};
-  appendCanvasProducersImpl<true>(result, bytes, false, recordHint);
+  appendCanvasProducersImpl<true>(result, bytes, false, recordHint, terrainSource);
   return result;
 }
-CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &b,bool complete){
- CanvasProducerStream result{0,{}};appendCanvasProducers(result,b,complete);return result;
+CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &b, bool complete,
+                                           const TerrainSourceResolver& terrainSource) {
+ CanvasProducerStream result{0,{}};
+ appendCanvasProducersImpl<false>(result,b,complete,0,terrainSource);
+ return result;
 }
 void CanvasProducerReplay::apply(const CanvasProducer &c) {
   const auto &r = c.fields;

@@ -1,0 +1,103 @@
+#include "terrain_raster_sources.hpp"
+#include "mnm/world_continuous_checksum.h"
+#include "mnm/world_terrain_sources_v1.h"
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+namespace mnm::scene {
+namespace {
+std::uint32_t word(const std::uint8_t* p) {
+    return p[0] | std::uint32_t(p[1])<<8 | std::uint32_t(p[2])<<16 |
+           std::uint32_t(p[3])<<24;
+}
+void put(std::uint8_t* p, std::uint32_t value) {
+    for (unsigned i=0;i<4;++i) p[i]=static_cast<std::uint8_t>(value>>(8*i));
+}
+double real(const std::uint8_t* p) {
+    const auto bits=std::uint64_t(word(p)) | std::uint64_t(word(p+4))<<32;
+    double value;
+    std::memcpy(&value,&bits,sizeof value);
+    return value;
+}
+std::uint32_t* atomic(std::uint8_t* p) {
+    return reinterpret_cast<std::uint32_t*>(p);
+}
+}
+TerrainRasterSources::TerrainRasterSources(std::uint8_t* shared, assets::Bytes encoded,
+                                           const assets::Sprite& sprite)
+    :encoded_(std::move(encoded)),sprite_(sprite),shared_(shared) {}
+
+void TerrainRasterSources::settings(const std::uint8_t* bytes) {
+    if (std::equal(settings_.begin(),settings_.end(),bytes)) return;
+    std::copy_n(bytes,settings_.size(),settings_.begin());
+    palettes_.clear();
+    handles_.clear();
+}
+
+std::uint32_t TerrainRasterSources::known(const LiveTerrainBodyRow& body) const {
+    const auto style=((body.palette+2u)<<16)|std::uint16_t(body.draw.shade);
+    const auto entry=handles_.find({body.draw.frame,style});
+    return entry==handles_.end() || entry->second==~0u?0:entry->second;
+}
+
+void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body) {
+    const auto frame=body.draw.frame;
+    const auto ordinal=body.palette+2u;
+    const auto shade=body.draw.shade;
+    if (ordinal>3 || shade==-127 || frame>=sprite_.frames.size()) return;
+    const auto& art=sprite_.frames[frame];
+    if (!art.paletteIndex || *art.paletteIndex>=sprite_.palettes.size() ||
+        art.encodedSize<40 || art.encodedSize>MNM_TS_FRAME_MAX ||
+        std::uint64_t(art.sourceOffset)+art.encodedSize>encoded_.size()) return;
+    const auto style=(ordinal<<16)|std::uint16_t(shade);
+    auto& handle=handles_[{frame,style}];
+    if (handle) return;
+    handle=~0u;
+    const auto used=__atomic_load_n(atomic(shared_+MNM_TS_USED),__ATOMIC_RELAXED);
+    const auto end=used+MNM_TS_ENTRY+((art.encodedSize+MNM_TS_PALETTE+3u)&~3u);
+    const auto definitions=word(shared_+MNM_TS_DEFINITIONS);
+    if (used<MNM_TS_DATA || end>MNM_TS_BYTES || definitions>=MNM_TS_MAX_DEFINITIONS) return;
+    const auto count=word(settings_.data());
+    const auto* config=settings_.data()+8+(ordinal-2)*24;
+    if (count<2 || count>256 || (count&1)) return;
+    const auto key=std::make_pair(*art.paletteIndex,ordinal);
+    auto found=palettes_.find(key);
+    if (found==palettes_.end()) {
+        reconstruction::PaletteRgb rgb;
+        const auto& palette=sprite_.palettes[key.first];
+        for (unsigned i=0;i<rgb.size();++i)
+            rgb[i]={palette[i].red,palette[i].green,palette[i].blue};
+        const reconstruction::PaletteShadingConfig spec{count,int(word(config)),
+            int(word(config+4)),real(config+8),real(config+16)};
+        try {
+            auto result=reconstruction::buildPaletteEffect(rgb,ordinal+6,spec,{},word(settings_.data()+4)!=0);
+            found=palettes_.emplace(key,std::move(result.palette)).first;
+        } catch (const std::invalid_argument&) {
+            return;
+        }
+    }
+    const reconstruction::PaletteWords* table;
+    try {
+        table=&found->second.tables[found->second.tableIndex(shade)];
+    } catch (const std::out_of_range&) {
+        return;
+    }
+    auto* entry=shared_+used;
+    auto* payload=entry+MNM_TS_ENTRY;
+    std::copy_n(encoded_.data()+art.sourceOffset,art.encodedSize,payload);
+    put(payload+28,0);
+    for (unsigned i=0;i<table->size();++i) {
+        const auto colour=(*table)[i];
+        payload[art.encodedSize+2*i]=static_cast<std::uint8_t>(colour);
+        payload[art.encodedSize+2*i+1]=static_cast<std::uint8_t>(colour>>8);
+    }
+    put(entry,art.encodedSize);
+    put(entry+4,mnm_cont_crc32c(payload,art.encodedSize+MNM_TS_PALETTE));
+    put(entry+8,frame);
+    put(entry+12,style);
+    put(shared_+MNM_TS_DEFINITIONS,definitions+1);
+    __atomic_store_n(atomic(shared_+MNM_TS_USED),end,__ATOMIC_RELEASE);
+    handle=used;
+}
+}

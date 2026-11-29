@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
         if (channel.poll(block)) {
           const auto acquired = ms(started);
           peakBlock = std::max(peakBlock, block.source.size());
-          auto stream = decodeCanvasProducers(block.source, false);
+          auto stream = channel.decode(block);
           auto handoff =
               prepareRollingHandoff(stream, 0, block.request, 1, 0,
                                     WorldBatchSourcePolicy::ownedV5, false);
@@ -254,7 +254,11 @@ int main(int argc, char **argv) {
                           {"request_to_reply_ms", ms(started)},
                           {"native_work_ms", session->nativeWorkMs()},
                           {"diagnostic_ms", session->checkpointAssertionMs()},
-                          {"rasters", int(handoff.batch.header[14])}};
+                          {"rasters", int(handoff.batch.header[14])},
+                          {"source_bytes",double(block.source.size())},
+                          {"inline_raster_source_bytes",double(stream.inlineRasterSourceBytes)},
+                          {"native_terrain_definitions",double(stream.nativeTerrainDefinitions)},
+                          {"native_terrain_draws",double(stream.nativeTerrainDraws)}};
           const auto &detail = session->profile();
           row["gpu_adopt_ms"] = detail.adoptMs;
           row["gpu_prepare_ms"] = detail.prepareMs;
@@ -337,6 +341,8 @@ int main(int argc, char **argv) {
         {"peak_packet_bytes", double(peakPacket)},
         {"channel_bytes", double(MNM_CONT_BYTES)},
         {"diagnostic_files", 0},
+        {"native_terrain_cache_entries",double(channel.terrainCacheEntries())},
+        {"native_terrain_cache_hits",double(channel.terrainCacheHits())},
         {"remaining_surfaces", double(remaining)},
         {"image_uploads", double(viewport.imageUploads())},
         {"samples", samples},

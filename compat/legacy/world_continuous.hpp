@@ -1,6 +1,7 @@
 #pragma once
 #include "../../protocols/include/mnm/world_continuous_v7.h"
 #include <QFile>
+#include "canvas_producers.hpp"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -15,7 +16,7 @@ public:
   };
   static void create(const QString &, std::uint64_t nonce,
                      std::uint64_t target, bool resident = false, bool snapshot = false, bool prefixes = false);
-  explicit WorldContinuousChannel(const QString &, bool replyWake = false);
+  explicit WorldContinuousChannel(const QString &, bool replyWake = false, bool terrainSources = true);
   ~WorldContinuousChannel();
   WorldContinuousChannel(const WorldContinuousChannel &) = delete;
   bool resident() const { return resident_; }
@@ -29,6 +30,9 @@ public:
   std::uint64_t nonce() const;
   void cancel();
   bool poll(Block &);
+  CanvasProducerStream decode(const Block&, bool optimized = false, unsigned recordHint = 0);
+  std::size_t terrainCacheEntries() const { return terrainEntries_.size(); }
+  std::size_t terrainCacheHits() const { return terrainCacheHits_; }
   void reply(std::uint64_t, const std::vector<std::uint8_t> &);
   bool returned(std::uint64_t, std::vector<std::uint8_t> &);
   bool returnRecords(std::uint64_t, const std::vector<std::uint8_t> &,
@@ -37,7 +41,17 @@ public:
   std::array<std::uint32_t, 10> ticks(std::uint64_t) const;
 
 private:
-  QFile file_, replyWake_;
+  QFile file_, replyWake_, terrainCatalog_;
+  std::uint8_t* terrainMap_ = nullptr;
+  struct TerrainEntry {
+    std::uint32_t crc, size;
+    std::shared_ptr<const std::vector<std::uint8_t>> payload;
+  };
+  std::map<std::uint32_t,TerrainEntry> terrainEntries_;
+  std::size_t terrainCacheHits_=0;
+  void openTerrainCatalog(const QString&);
+  std::shared_ptr<const std::vector<std::uint8_t>> terrainSource(
+      std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize);
   void openReplyWake(const QString &);
   void notifyReply() noexcept;
   std::uint8_t *replyWakeMode_ = nullptr;

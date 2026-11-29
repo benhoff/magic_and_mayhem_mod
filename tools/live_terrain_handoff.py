@@ -22,6 +22,11 @@ BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_NAME = 'plan.bin'
 PLAN_BYTES = 64 + 10*1024*1024
+SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
+SOURCE_WIRE = 'MNM_NATIVE_TERRAIN_SOURCE_CHANNEL'
+SOURCE_NAME = 'sources.bin'
+SOURCE_DATA = 128 + 12000*4
+SOURCE_BYTES = SOURCE_DATA + 32*1024*1024
 PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
@@ -54,6 +59,9 @@ def mode(environment):
     bypass = environment.get(BYPASS, '0')
     if bypass not in ('0', '1') or (bypass == '1' and value != '1'):
         raise ValueError(f'{BYPASS} requires explicit {MODE}=1')
+    sources = environment.get(SOURCES, '0')
+    if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
+        raise ValueError(f'{SOURCES} requires {BYPASS}=1')
     return value
 
 
@@ -74,6 +82,8 @@ def build(output, bypass=False):
     if bypass:
         planner = [ROOT/path for path in (
             'tools/verify-live-terrain-world.cpp', 'apps/world-scene/live_terrain_world.cpp',
+            'apps/world-scene/terrain_raster_sources.cpp', 'reconstruction/rendering/palette_shading.cpp',
+            'reconstruction/rendering/palette_effects.cpp', 'reconstruction/rendering/terrain_selection.cpp',
             'apps/world-scene/live_terrain_plan.cpp', *[str(p.relative_to(ROOT)) for p in native[1:]],
             'reconstruction/rendering/terrain_submission.cpp', 'reconstruction/rendering/terrain_traversal.cpp',
             'reconstruction/rendering/sprite_queue.cpp', 'assets/asset_file.cpp', 'assets/path_resolver.cpp',
@@ -135,6 +145,11 @@ def stage(root, original, patched, environment):
             with (output/PLAN_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,PLAN_BYTES)
                 channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
+        if environment.get(SOURCES)=='1':
+            with (output/SOURCE_NAME).open('xb') as channel:
+                channel.truncate(SOURCE_BYTES)
+                channel.write(struct.pack('<8sIII',b'MNMWTS01',SOURCE_BYTES,0,SOURCE_DATA))
+            hashes['native_sources'] = True
         if selection=='auto':
             with (output/RING_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,RING_BYTES)
@@ -163,6 +178,8 @@ def validate(root, metadata, environment):
     bypass = environment.get(BYPASS)=='1'
     if bypass != ('planner' in policy):
         raise ValueError('Terrain bypass selection differs from the staged session')
+    if (environment.get(SOURCES)=='1') != policy.get('native_sources', False):
+        raise ValueError('Terrain source cache selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -177,6 +194,10 @@ def validate(root, metadata, environment):
         channel=directory/PLAN_NAME
         if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=PLAN_BYTES:
             raise ValueError('Invalid staged terrain plan channel')
+    if policy.get('native_sources'):
+        catalog=directory/SOURCE_NAME
+        if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size!=SOURCE_BYTES:
+            raise ValueError('Invalid staged terrain source catalog')
     for path, expected in binaries:
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
             raise ValueError('Staged terrain handoff binary changed')
@@ -200,6 +221,7 @@ def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
     environment.pop(PLAN_WIRE, None)
+    environment.pop(SOURCE_WIRE, None)
     environment.pop(RING, None)
     directory = validate(root, metadata, environment)
     if directory is not None:
@@ -211,6 +233,8 @@ def authorize(root, metadata, environment):
                 environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
             if environment.get(BYPASS)=='1':
                 environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
+            if environment.get(SOURCES)=='1':
+                environment[SOURCE_WIRE] = 'Z:'+str(directory.resolve()/SOURCE_NAME).replace('/', chr(92))
 
 
 @contextlib.contextmanager
@@ -270,8 +294,10 @@ def supervise_plan(root, directory, environment):
         yield
         return
     with (directory/'planner.log').open('x') as log:
-        process = subprocess.Popen([directory/PLANNER,'--serve',directory/PLAN_NAME,root/'game'],
-                                   stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+        arguments = [directory/PLANNER,'--serve',directory/PLAN_NAME,root/'game']
+        if environment.get(SOURCES)=='1':
+            arguments.append(directory/SOURCE_NAME)
+        process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         try:
             yield
         finally:

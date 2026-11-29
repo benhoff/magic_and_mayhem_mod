@@ -29,9 +29,9 @@ def windows(path):
 
 
 def stage(main, out, template, env, renderer=None):
-    game, prefix = out/'game', out/'wineprefix'
+    game, prefix = out/'game', Path(env['WINEPREFIX'])
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
-    run('cp', '-a', '--reflink=always', template, prefix)
+    run('cp', '-a', '--reflink=always' if prefix.parent == out else '--reflink=auto', template, prefix)
     run('cp', '-a', '--reflink=always', main/'working/game-nocd', game)
     menu = handoff.module('build-menu-observer.py').build(out/'menu-build')
     original = (main/'original/Arcane_Nocd/Chaos.exe').read_bytes()
@@ -204,6 +204,7 @@ def native_world(out, env, renderer):
                     raise RuntimeError('Native World consumer did not open')
                 time.sleep(.025)
             env.update(MNM_SCENE_DIR=windows(capture),MNM_CANVAS_PRODUCERS='1',
+                       MNM_TERRAIN_SOURCE_PROFILE=windows(out/'terrain-producer-times.bin'),
                        MNM_SCENE_SAMPLES='32',MNM_WORLD_RASTER_PREFIX='32',MNM_WORLD_RASTER_BATCH='1',
                        MNM_WORLD_CONTINUOUS=windows(out/'world-continuous.bin'))
             yield viewer
@@ -244,9 +245,12 @@ def journey(main, out, metadata, env, world=False, renderer=None):
     with channel.open('r+b') as handle, mmap.mmap(handle.fileno(),0) as wire, \
             (out/'launch.log').open('x') as log, handoff.supervise(out,metadata,env), \
             native_world(out,env,renderer) as viewer:
-        game_process = subprocess.Popen([main/'tools/run-game.sh','launch','--no-gamescope',
-            '--runner',runner,'--prefix',out/'wineprefix'], env=env, stdout=log,
-            stderr=subprocess.STDOUT,start_new_session=True)
+        command = [main/'tools/run-game.sh','launch','--no-gamescope',
+                   '--runner',runner,'--prefix',env['WINEPREFIX']]
+        if Path(env['WINEPREFIX']).parent != out:
+            command.append('--yes')
+        game_process = subprocess.Popen(command, env=env, stdout=log,
+                                        stderr=subprocess.STDOUT,start_new_session=True)
         try:
             menu = Menu(wire,game_process)
             menu.send(3,22)
@@ -326,21 +330,32 @@ def main():
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path)
+    parser.add_argument('--prefix-directory',type=Path,help='Fresh private scratch prefix below /dev/shm')
     observation = parser.add_mutually_exclusive_group()
     observation.add_argument('--ring',action='store_true')
     observation.add_argument('--world',action='store_true')
     observation.add_argument('--bypass',action='store_true')
     parser.add_argument('--world-renderer',type=Path)
+    parser.add_argument('--native-sources',action='store_true')
     args = parser.parse_args()
     if args.world_renderer and not (args.world or args.bypass):
         parser.error('--world-renderer requires --world or --bypass')
+    if args.native_sources and not (args.bypass and args.world_renderer):
+        parser.error('--native-sources requires --bypass and --world-renderer')
     renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
         raise ValueError('Use owned working output and an authenticated private display')
+    prefix = out/'wineprefix'
+    if args.prefix_directory:
+        scratch = args.prefix_directory.absolute()
+        parent = scratch.parent.resolve(strict=True)
+        if not parent.is_relative_to(Path('/dev/shm')) or scratch.exists() or scratch.is_symlink():
+            raise ValueError('Scratch prefix must be a fresh child below /dev/shm')
+        prefix = parent/scratch.name
     out.mkdir(parents=True)
     env = {name:value for name,value in os.environ.items() if not name.startswith('MNM_')}
-    env.update(WINEPREFIX=str(out/'wineprefix'), WINEDEBUG='-all',
+    env.update(WINEPREFIX=str(prefix), WINEDEBUG='-all',
                WINEDLLOVERRIDES='mscoree,mshtml=;winemenubuilder.exe=d',
                LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='auto' if args.ring else '1')
     if args.ring:
@@ -349,6 +364,8 @@ def main():
         env[handoff.WORLD_CAPTURE]='1'
     if args.bypass:
         env[handoff.BYPASS]='1'
+    if args.native_sources:
+        env[handoff.SOURCES]='1'
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
@@ -364,6 +381,13 @@ def main():
                 raise ValueError(f'Insufficient native terrain generation {built=} {appended=} {timeouts=}')
             print(json.dumps(dict(built=built,appended=appended,references=references,
                                   timeouts=timeouts,refused=refused)),flush=True)
+        if args.native_sources:
+            result=json.loads((out/'native-world/live-report.json').read_text())
+            totals={name:sum(row[name] for row in result['samples']) for name in
+                    ('native_terrain_definitions','native_terrain_draws','inline_raster_source_bytes')}
+            if not totals['native_terrain_definitions'] or not totals['native_terrain_draws']:
+                raise ValueError(f'No native terrain sources consumed {totals}')
+            print(json.dumps(totals),flush=True)
     finally:
         run(verify,'verify')
 

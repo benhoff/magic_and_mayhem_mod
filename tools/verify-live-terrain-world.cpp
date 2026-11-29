@@ -1,6 +1,8 @@
 #include "live_terrain_world.hpp"
+#include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
+#include "mnm/world_terrain_sources_v1.h"
 
 #include <algorithm>
 #include <chrono>
@@ -22,7 +24,7 @@ std::uint32_t word(const std::uint8_t* p) {
            std::uint32_t(p[3])<<24;
 }
 
-assets::VisualResource loadTerrain(const char* path, const std::string& name) {
+assets::VisualResource loadTerrain(const char* path, const std::string& name, assets::Bytes* encoded=nullptr) {
     using File = std::unique_ptr<assets::AssetFile>;
     auto root = assets::AssetStore::create(path);
     auto* store = std::get_if<assets::AssetStore>(&root);
@@ -32,7 +34,10 @@ assets::VisualResource loadTerrain(const char* path, const std::string& name) {
     auto definitions = store->open(name+"/Terrain.ttd");
     if (!std::holds_alternative<File>(art) || !std::holds_alternative<File>(definitions))
         throw std::runtime_error("Cannot open terrain SPR/TTD pair");
-    auto sprite = assets::loadSprite(*std::get<File>(art));
+    auto bytes = assets::readWhole(*std::get<File>(art), 32*1024*1024);
+    auto* source = std::get_if<assets::Bytes>(&bytes);
+    if (!source) throw std::runtime_error("Cannot read terrain SPR");
+    auto sprite = assets::decodeSprite(*source);
     auto catalog = assets::loadTerrainCatalog(*std::get<File>(definitions));
     if (!std::holds_alternative<assets::Sprite>(sprite) ||
         !std::holds_alternative<assets::TerrainCatalog>(catalog))
@@ -41,6 +46,7 @@ assets::VisualResource loadTerrain(const char* path, const std::string& name) {
     resource.revision = 1;
     resource.image = std::move(std::get<assets::Sprite>(sprite));
     resource.terrainCatalog = std::move(std::get<assets::TerrainCatalog>(catalog));
+    if (encoded) *encoded = std::move(*source);
     return resource;
 }
 
@@ -49,20 +55,20 @@ void stop(int) { stopWorker = 1; }
 
 class PlanChannel {
 public:
-    explicit PlanChannel(const char* name) {
+    explicit PlanChannel(const char* name, std::uint32_t length=MNM_WP_BYTES) :length(length) {
         const int fd = open(name, O_RDWR|O_NOFOLLOW|O_CLOEXEC);
         if (fd<0)
             throw std::runtime_error("Cannot open World terrain plan channel");
         struct stat info{};
         void* map = MAP_FAILED;
-        if (fstat(fd, &info)==0 && S_ISREG(info.st_mode) && info.st_size==MNM_WP_BYTES)
-            map = mmap(nullptr, MNM_WP_BYTES, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
+        if (fstat(fd, &info)==0 && S_ISREG(info.st_mode) && info.st_size==length)
+            map = mmap(nullptr, length, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
         close(fd);
         if (map==MAP_FAILED)
             throw std::runtime_error("Invalid World terrain plan mapping");
         bytes = static_cast<std::uint8_t*>(map);
     }
-    ~PlanChannel() { munmap(bytes, MNM_WP_BYTES); }
+    ~PlanChannel() { munmap(bytes, length); }
     PlanChannel(const PlanChannel&) = delete;
     PlanChannel& operator=(const PlanChannel&) = delete;
 
@@ -74,27 +80,45 @@ public:
             bytes[offset+i] = static_cast<std::uint8_t>(value>>(8*i));
     }
     std::uint8_t* bytes;
+private:
+    std::uint32_t length;
 };
 
-void serve(const char* path, const char* root) {
+void serve(const char* path, const char* root, const char* sources) {
     std::signal(SIGTERM, stop);
     std::signal(SIGINT, stop);
     PlanChannel channel(path);
     if (std::memcmp(channel.bytes, MNM_WP_MAGIC, 8)!=0 ||
         word(channel.bytes+8)!=MNM_WP_BYTES || word(channel.bytes+MNM_WP_TURN))
         throw std::runtime_error("Invalid World terrain plan channel header");
+    std::unique_ptr<PlanChannel> catalog;
+    if (sources) {
+        catalog = std::make_unique<PlanChannel>(sources,MNM_TS_BYTES);
+        if (std::memcmp(catalog->bytes,MNM_TS_MAGIC,8) ||
+            word(catalog->bytes+8)!=MNM_TS_BYTES ||
+            word(catalog->bytes+MNM_TS_USED)!=MNM_TS_DATA)
+            throw std::runtime_error("Invalid World terrain source catalog header");
+    }
     __atomic_store_n(channel.atomic(MNM_WP_READY), 1, __ATOMIC_RELEASE);
     assets::ResourceId id{assets::ResourceKind::terrain, {}};
     assets::VisualResource resource;
+    std::unique_ptr<scene::TerrainRasterSources> rasterSources;
+    std::vector<scene::LiveTerrainBodyRow> pendingSources;
+    std::size_t nextSource = 0;
     std::uint32_t last = 0;
     while (!stopWorker) {
         auto state = __atomic_load_n(channel.atomic(MNM_WP_STATE), __ATOMIC_ACQUIRE);
         if (state==MNM_WP_RETIRED)
             break;
         if (state!=MNM_WP_REQUEST) {
-            std::this_thread::sleep_for(std::chrono::microseconds(500));
+            if (nextSource<pendingSources.size())
+                rasterSources->prepare(pendingSources[nextSource++]);
+            else
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
             continue;
         }
+        pendingSources.clear();
+        nextSource = 0;
         const auto turn = word(channel.bytes+MNM_WP_TURN);
         const auto size = word(channel.bytes+MNM_WP_REQUEST_BYTES);
         auto* payload = channel.bytes+MNM_WP_HEADER;
@@ -107,11 +131,17 @@ void serve(const char* path, const char* root) {
         try {
             const auto input = scene::decodeLiveTerrainWorldInput(assets::Bytes(payload,payload+size));
             if (id.name!=input.map.mapLabel) {
-                auto loaded = loadTerrain(root, input.map.mapLabel);
+                assets::Bytes encoded;
+                auto loaded = loadTerrain(root, input.map.mapLabel,catalog?&encoded:nullptr);
+                rasterSources.reset();
                 id.name = input.map.mapLabel;
                 resource = std::move(loaded);
+                if (catalog) rasterSources = std::make_unique<scene::TerrainRasterSources>(
+                    catalog->bytes,std::move(encoded),std::get<assets::Sprite>(resource.image));
             }
-            const auto plan = scene::planLiveTerrainWorld(input, id, resource);
+            const bool transfer = rasterSources && word(catalog->bytes+MNM_TS_REQUEST)==turn;
+            if (transfer) rasterSources->settings(catalog->bytes+MNM_TS_SETTINGS);
+            auto plan = scene::planLiveTerrainWorld(input, id, resource);
             if (plan.bodies.size()>MNM_WT_MAX_QUEUE)
                 throw std::invalid_argument("World terrain plan has too many bodies");
             count = static_cast<std::uint32_t>(plan.bodies.size());
@@ -129,6 +159,11 @@ void serve(const char* path, const char* root) {
                 channel.put(at+28, draw.depth.y);
                 channel.put(at+32, draw.depth.height);
                 channel.put(at+36, draw.depth.priority);
+                if (transfer) catalog->put(MNM_TS_ROWS+i*4,rasterSources->known(body));
+            }
+            if (transfer) {
+                catalog->put(MNM_TS_REPLY,turn);
+                pendingSources=std::move(plan.bodies);
             }
         } catch (const std::invalid_argument&) {
             // Validly framed but outside the native planner's domain.
@@ -185,12 +220,12 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
-    if (argc==4 && std::string_view(argv[1])=="--serve") {
-        serve(argv[2], argv[3]);
+    if ((argc==4 || argc==5) && std::string_view(argv[1])=="--serve") {
+        serve(argv[2], argv[3], argc==5?argv[4]:nullptr);
         return 0;
     }
     if (argc!=4)
-        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY or --serve CHANNEL ASSET_ROOT");
+        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY or --serve CHANNEL ASSET_ROOT [SOURCE_CATALOG]");
     const mnm::assets::ResourceId id{mnm::assets::ResourceKind::terrain, argv[3]};
     verify(argv[1], id, loadTerrain(argv[2], id.name));
     return 0;
