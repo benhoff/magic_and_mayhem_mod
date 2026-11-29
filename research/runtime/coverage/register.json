@@ -205818,6 +205818,68 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "apps/skirmish/README.md",
+        "research/runtime/native-map-navigation.md",
+        "research/runtime/terrain-map-initialization.md"
+      ],
+      "evidence": [
+        "NP.terrain-preparation.native-20261128"
+      ],
+      "id": "NP.terrain-preparation",
+      "implementation": [
+        "apps/world-scene/terrain_preparation.cpp",
+        "apps/world-scene/terrain_preparation.hpp",
+        "apps/skirmish/CMakeLists.txt",
+        "apps/world-scene/CMakeLists.txt",
+        "apps/skirmish/map_campaign.cpp",
+        "apps/skirmish/map_campaign.hpp",
+        "apps/skirmish/terrain_battle.cpp",
+        "apps/skirmish/terrain_battle.hpp",
+        "apps/skirmish/creature_runtime.cpp",
+        "apps/skirmish/creature_runtime.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original map load and committed edit publication remain under the Wine-backed player. Native edit publication is tested at the preparation API; the playable campaign has no in-play edit caller."
+      ],
+      "scope": "Native installed Plains MAP/TTD preparation for the authored 8x8 and installed creature 12x12 campaigns. A session-owned immutable revision binds geometry, catalog and frozen navigation; committed pre-crop cell edits rebuild both projections transactionally. The campaign uses the installed revision. Original map loading, generated layouts, live editor integration and Wine replacement remain open.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "preview",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_world",
+      "tests": [
+        "tests/terrain-battle-test.cpp",
+        "tests/terrain-creature-test.cpp",
+        "tests/terrain-campaign-test.cpp",
+        "tests/map-campaign-test.cpp",
+        "tests/map-presentation-test.cpp",
+        "tests/actor-profile-test.cpp",
+        "tests/staged-mission-test.cpp",
+        "tests/map-navigation-test.cpp"
+      ],
+      "title": "Native installed terrain preparation and revision ownership",
+      "validation_dependencies": [
+        "assets/map.cpp",
+        "assets/map.hpp",
+        "assets/terrain_catalog.cpp",
+        "assets/terrain_catalog.hpp",
+        "assets/packed_container.cpp",
+        "apps/world-scene/map_navigation.cpp",
+        "apps/world-scene/map_navigation.hpp",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_map.hpp",
+        "apps/skirmish/mission_presentation.cpp",
+        "apps/skirmish/campaign_cli.cpp"
+      ]
     }
   ],
   "builds": [
@@ -205829,14 +205891,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-995ef3039d21eda87bad5bdde9e1dd1dc441e9306f75a8f0b1450d4c0a1a12e7.json",
-    "sha256": "995ef3039d21eda87bad5bdde9e1dd1dc441e9306f75a8f0b1450d4c0a1a12e7"
+    "path": "research/runtime/coverage/evidence-dependencies-b775e37e600e7f32b10e70570d615eb1acf9b87c315e29978e9728a0397cc545.json",
+    "sha256": "b775e37e600e7f32b10e70570d615eb1acf9b87c315e29978e9728a0397cc545"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b.json",
-    "sha256": "c28166fec87c0a4cbe7318848132f28354f448337e89b243c2526f12fa63f67b"
+    "path": "research/runtime/coverage/source-index-2b8489dd6ea3a116b3891abdf7c0dd12c8c0b7e34e331734176013dea6cc6411.json",
+    "sha256": "2b8489dd6ea3a116b3891abdf7c0dd12c8c0b7e34e331734176013dea6cc6411"
   },
   "dispatch_tables": [
     {
@@ -489382,6 +489444,21 @@
       "scope": "Current production source builds the PE32 observer and passes the sanitizer caller-state comparison, colliding frame reuse and eviction, and exact prefix mutation controls.",
       "sha256": "af203bc820f2461c42527c78ab9058e0102c03d2fa3239d9fa5f42b6d73163e4",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NP.terrain-preparation.native-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/native-map-preparation-20261128.json",
+      "scope": "ARM64 installed Plains terrain edit projection and refusal, native campaign rendering/navigation and continuation, and eight prior/current native campaign profiles with byte-identical creation, mission start and 12-tick checkpoint outputs.",
+      "sha256": "77bf281016602b63052a04b57a25024cb811938266c2b3e98bffd23178e6ad23",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -520401,6 +520478,27 @@
       ],
       "evidence": [
         "AITV.wine-valuation"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.terrain-preparation"
+      ],
+      "evidence": [
+        "NP.terrain-preparation.native-20261128"
+      ],
+      "id": "NP.terrain-preparation.installed-plains",
+      "level": "preview",
+      "scope": "Installed Plains active snapshot preparation, edit commit and refusal, native presentation and standing cells, installed mixed navigation and campaign restore. Compare initial and started saves with the previous native CLI across authored profiles.",
+      "tests": [
+        "tests/terrain-battle-test.cpp",
+        "tests/terrain-creature-test.cpp",
+        "tests/terrain-campaign-test.cpp",
+        "tests/map-campaign-test.cpp",
+        "tests/map-presentation-test.cpp",
+        "tests/actor-profile-test.cpp",
+        "tests/staged-mission-test.cpp",
+        "tests/map-navigation-test.cpp"
       ]
     }
   ],

@@ -1,5 +1,5 @@
 #include "terrain_battle.hpp"
-#include "../world-scene/map_navigation.hpp"
+#include "../world-scene/terrain_preparation.hpp"
 #include "creature_profile.hpp"
 #include "frozen_navigation.hpp"
 #include "route_world.hpp"
@@ -50,7 +50,7 @@ QString digest(const g::Bytes &b) {
              QCryptographicHash::Sha256)
       .toHex();
 }
-g::Bytes read(assets::AssetStore &s, const std::string &path) {
+g::Bytes read(const assets::AssetStore &s, const std::string &path) {
   auto f = s.open(path);
   need(std::holds_alternative<std::unique_ptr<assets::AssetFile>>(f),
        "terrain asset unavailable");
@@ -400,23 +400,39 @@ TerrainBattle finish(const Stored &s) {
   return result;
 }
 } // namespace
+scene::TerrainSource plainsTerrainSource(bool installedCreatures) {
+  return {"Realms/Celtic/Plains/CPsec01.map", "Realms/Celtic/Plains/Terrain.ttd",
+          installedCreatures ? scene::MapCrop{4, 4, 12, 12} : scene::MapCrop{0, 0, 8, 8}};
+}
 TerrainBattle installedTerrainBattle(const std::filesystem::path &root,
                                      bool mixedActors) {
   auto store = assets::AssetStore::create(root);
   need(std::holds_alternative<assets::AssetStore>(store),
        "terrain installation unavailable");
   auto &a = std::get<assets::AssetStore>(store);
-  auto map = read(a, "Realms/Celtic/Plains/CPsec01.map"),
-       ttd = read(a, "Realms/Celtic/Plains/Terrain.ttd"),
-       cfg = read(a, "CFG/Encrypted/creature.cfg"),
-       ani = read(a, "Creatures/crocodile.ani");
-  auto m = assets::decodeMap(map);
-  auto t = assets::decodeTerrainCatalog(ttd);
+  const auto source = plainsTerrainSource(true);
+  const auto map = read(a, source.mapPath);
+  const auto ttd = read(a, source.catalogPath);
+  const scene::TerrainPreparation preparation(source, map, ttd);
+  return prepareTerrainBattle(a, *preparation.current(),
+                              digest(map).toStdString(), digest(ttd).toStdString(), mixedActors);
+}
+TerrainBattle prepareTerrainBattle(const assets::AssetStore &a,
+                                   const scene::PreparedTerrain &terrain,
+                                   const std::string &mapHash, const std::string &catalogHash,
+                                   bool mixedActors) {
+  const auto expected = plainsTerrainSource(true);
+  const auto &source = terrain.source;
+  need(source.mapPath == expected.mapPath && source.catalogPath == expected.catalogPath &&
+           source.crop.x == expected.crop.x && source.crop.y == expected.crop.y &&
+           source.crop.width == expected.crop.width && source.crop.height == expected.crop.height,
+       "terrain battle requires the installed Plains crop");
+  const auto &projected = terrain.projection;
+  auto cfg = read(a, "CFG/Encrypted/creature.cfg");
+  auto ani = read(a, "Creatures/crocodile.ani");
   auto packed = assets::decodePackedContainer(cfg);
   auto animation = assets::decodeAnimation(ani);
-  need(std::holds_alternative<assets::MapAsset>(m) &&
-           std::holds_alternative<assets::TerrainCatalog>(t) &&
-           std::holds_alternative<assets::PackedContainer>(packed) &&
+  need(std::holds_alternative<assets::PackedContainer>(packed) &&
            std::holds_alternative<assets::Animation>(animation),
        "terrain installed format");
   auto config =
@@ -427,10 +443,9 @@ TerrainBattle installedTerrainBattle(const std::filesystem::path &root,
   need(c.width == 2 && !c.canFly && c.height >= 1 && c.height <= 5 &&
            c.acceleration <= 1000000,
        "terrain ordinary Crocodile profile");
-  auto projected = scene::projectMapNavigation(
-      std::get<assets::MapAsset>(m), std::get<assets::TerrainCatalog>(t),
-      {4, 4, 12, 12});
-  auto &b = projected.frozen;
+  need(projected.geometry.width == 12 && projected.geometry.height == 12,
+       "terrain battle crop dimensions");
+  auto b = projected.frozen;
   unsigned cursor = 92;
   for (unsigned i = 0; i < 4; ++i)
     cursor += word(b, 64 + i * 4);
@@ -445,7 +460,8 @@ TerrainBattle installedTerrainBattle(const std::filesystem::path &root,
   for (unsigned i = 0; i < 48; ++i)
     put(b, type + 0xd8 + i * 4, samples[i]);
   put(b, generator + 0x589, reconstruction::groundMovementMaximum(samples));
-  Stored out{b, digest(map), digest(ttd), digest(cfg), digest(ani), 0, {}, {}};
+  Stored out{b, QString::fromStdString(mapHash), QString::fromStdString(catalogHash),
+             digest(cfg), digest(ani), 0, {}, {}};
   if (mixedActors) {
     const auto wizard = reconstruction::normalizeCreatureMovementConfig(
         assets::creatureMovementConfig(std::get<assets::Config>(config), 0));

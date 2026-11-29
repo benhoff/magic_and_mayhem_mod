@@ -35791,3 +35791,19 @@ reduces observed cache misses from 19.0% to 5.4% and untimed walk CPU by
 verified returns and imports. Campaign-wide cadence and normal Quit remain
 outside this result.
 [Scope, measurements and controls](world-queue-attribution.md#terrain-request-and-validation-split-after-direct-append-2026-11-28).
+
+## Native installed-map preparation for the Plains campaign (2026-11-28)
+
+`NP.terrain-preparation` decodes the active installed MAP/TTD and projects
+geometry and frozen navigation together. The ordinary 8×8 campaign and installed
+12×12 creature profiles use the same preparation path. Creature profile binding
+keeps the projected cells and TTD unchanged, and the campaign shares the
+admitted navigation object with the combat driver. The edit API rejects batches
+with a foreign or superseded snapshot and publishes both outputs after a
+successful rebuild from source coordinates.
+
+The native campaign loads the installed revision. An in-play editor, generated
+map lifecycle, original map/entity admission, and a committed-terrain handoff
+from the Wine-backed player remain open. Existing original geometry evidence
+is historical input to the recovered projection. This batch compares native
+campaign continuation and installed resources. [Native validation](native-map-preparation-20261128.json).
