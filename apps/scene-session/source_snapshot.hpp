@@ -23,6 +23,7 @@ struct SceneAnimationSource {
   std::optional<std::uint32_t> fixedFrame;
   bool fallbackWhenEmpty = false;
   std::uint32_t fallbackSequence = 0;
+  std::optional<reconstruction::AnimationOffset> fixedFrameOffset;
 };
 struct SceneLayerSource {
   unsigned channel = 0;

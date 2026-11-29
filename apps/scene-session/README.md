@@ -106,6 +106,45 @@ and draw-history updates have an explicit owner.
 The projection controls exercise the native snapshot renderer. See the
 [coverage ledger](../../research/runtime/coverage-ledger.md) for live status.
 
+### Redcap bodies
+
+The body-frame entry point draws ordinary width-one Redcaps (type 10) through
+SceneSession. Bind one owner-independent type-10 profile with its body on
+channel 0 to a creature resource in the manifest. For the normal-memory
+installation, use `Creatures/RedCap.spr` with `Creatures/redcap.ani`. The
+manifest supplies the map and body style. Set camera `column`, `row`,
+`layer` and `autoFocus: false` for a fixed origin. The frame supplies the
+camera view.
+
+```sh
+python3 tools/export-redcap-body-frame.py scene-actors-0001.bin context.json > body-frame.json
+native-scene-session --actor-bodies ASSET_ROOT MANIFEST.json body-frame.json OUTPUT.png
+```
+
+The exporter joins the closed [actor observation v2](../../research/formats/scene-actor-observation-v2.md)
+to source-owned context from the same session and completed World generation.
+Context has `session` and `generation` as nonzero 16-digit hexadecimal
+strings, the simulation `tick` as a 32-bit unsigned integer, and an `actors`
+array in producer submission order. Each entry supplies `slot`, nonzero
+`allocation` generation and signed fine position `fine: [x,y,z]`. Fine X/Y
+use 32 units per cell before the scene adds the body centre. Fine Z uses 16
+units per layer. The source owner decides which admitted bodies to publish.
+The v2 pool epoch, millisecond timer and sorted draw matches cannot supply
+this context.
+
+The resulting version-1 JSON carries those source identities, the captured
+`view`, and entries containing `slot`, `allocation`, `owner`, `health`,
+`cell`, `fine`, effective SPR `frame` and signed ANI `offset: [x,y]`. A producer
+that already has those values can send the body frame directly. SceneSession
+resolves SPR frames from the host profile, projects the pose, applies the ANI
+offset and sorts the rows in the scene queue. Camera recomposition keeps the
+supplied display frame. The lifecycle and gameplay selection owners supply new
+inputs when their state changes.
+
+The pilot runs through the diagnostic entry point. Live publication of the
+companion context, original mixed-queue parity and original visibility and
+picking comparisons remain open.
+
 ### World terrain
 
 Start with ordinary indexed terrain bodies (World kind 33). The portable
