@@ -1374,7 +1374,8 @@
       "evidence": [
         "TPREFIX.state-20261127",
         "TPREFIX.paired-20261127",
-        "TPREFIX.replay-20261127"
+        "TPREFIX.replay-20261127",
+        "TERRAIN2W.controls-20261128"
       ],
       "id": "HOST.world-terrain-validation-reuse",
       "implementation": [
@@ -1387,9 +1388,10 @@
       "original": [],
       "remaining_gaps": [
         "One ordinary saved battle and first-World replay on No-CD ARM64 FEX. Broader campaign maps, hardware and deadline tails remain open.",
-        "The reuse cache covers caller-state validation. Publishing and native ingestion remain separate costs."
+        "The reuse cache covers caller-state validation. Publishing and native ingestion remain separate costs.",
+        "The new 18-creature split and balanced comparison cover the measured terrain spans, cache misses and queue walk on one ARM64/FEX route. Full campaign timing and normal Quit remain open."
       ],
-      "scope": "The admitted continuous indexed No-CD terrain callback at 0x59603e reuses a full family 3 validation only after equal current frame header, row table and run-control bytes. A 256-entry private cache holds up to 1024 prefix bytes and the last opaque run through each of up to 64 rows. Compute placement, clip, flags and the caller workspace for each draw, retaining live pixel and palette bytes, the exact wire, and full validation on a miss or unsupported extent. The paired control measures relative saved-route work.",
+      "scope": "The admitted continuous indexed No-CD terrain callback at 0x59603e reuses a full family 3 validation only after equal current frame header, row table and run-control bytes. A private cache of 256 two-entry address buckets holds up to 1024 prefix bytes and the last opaque run through each of up to 64 rows per entry. Addresses select the entry and never substitute for exact prefix comparison. Compute placement, clip, flags and the caller workspace for each draw, retaining live pixel and palette bytes, the exact wire, and full validation on a miss or unsupported extent. The paired control measures relative saved-route work.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -205770,14 +205772,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f.json",
-    "sha256": "12485851c8386889475c5be902a9cf2b96fb8644fb480971f0b49a80ad74260f"
+    "path": "research/runtime/coverage/evidence-dependencies-3bdb09815c7a933c429d8829bf7dbc5e05cd37313b7bc416b88ea7b92ac15619.json",
+    "sha256": "3bdb09815c7a933c429d8829bf7dbc5e05cd37313b7bc416b88ea7b92ac15619"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-36e5c95d6fe18c01bcdc67903e08b2346d7d5a2014464f7c3358958499da775f.json",
-    "sha256": "36e5c95d6fe18c01bcdc67903e08b2346d7d5a2014464f7c3358958499da775f"
+    "path": "research/runtime/coverage/source-index-0f3b2c8dbacbf1fc1c6cb49dac593f689ae9480723f54715cbe38ff399273f4d.json",
+    "sha256": "0f3b2c8dbacbf1fc1c6cb49dac593f689ae9480723f54715cbe38ff399273f4d"
   },
   "dispatch_tables": [
     {
@@ -216485,6 +216487,33 @@
     }
   ],
   "evidence": [
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": 28000,
+          "pointer": "/synthetic"
+        },
+        {
+          "equals": 4516,
+          "pointer": "/captured"
+        },
+        {
+          "equals": true,
+          "pointer": "/collision_and_mutation"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "TERRAIN2W.controls-20261128",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-request-preparation-20261128-controls.json",
+      "scope": "Current production source builds the PE32 observer and passes the sanitizer caller-state comparison, colliding frame reuse and eviction, and exact prefix mutation controls.",
+      "sha256": "af203bc820f2461c42527c78ab9058e0102c03d2fa3239d9fa5f42b6d73163e4",
+      "sources_pointer": "/sources"
+    },
     {
       "assertions": [
         {

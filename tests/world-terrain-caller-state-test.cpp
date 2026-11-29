@@ -57,7 +57,8 @@ const MnmWorldTerrainReuse reuse={
 };
 
 bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsigned right,
-             unsigned bottom,unsigned random_state,bool valid_fx=true) {
+             unsigned bottom,unsigned random_state,bool valid_fx=true,
+             MnmWorldTerrainValidation* entry=&terrain_validation) {
     uint32_t scratch[16], saved[13];
     for (unsigned i=0; i<16; ++i) scratch[i]=random_state+i*309713u;
     for (unsigned i=0; i<13; ++i) saved[i]=random_state-i*310103u;
@@ -71,7 +72,9 @@ bool compare(const std::vector<uint8_t>& frame,int x,int y,int left,int top,unsi
     const bool refusal=mnm_world_generic_prepare(&in,scratch,fx,&previous)!=0;
     require(refusal==(mnm_world_generic_prepare_mode(&in,scratch,fx,&fused,1,nullptr)!=0),"terrain admission");
     require(equal(previous,fused),"terrain caller state");
-    require(refusal==(mnm_world_generic_prepare_cached(&in,scratch,fx,&cached,1,nullptr,&reuse)!=0),
+    MnmWorldTerrainReuse current_reuse=reuse;
+    current_reuse.entry=entry;
+    require(refusal==(mnm_world_generic_prepare_cached(&in,scratch,fx,&cached,1,nullptr,&current_reuse)!=0),
             "cached terrain admission");
     require(equal(previous,cached),"cached terrain caller state");
     if (refusal) {
@@ -151,6 +154,32 @@ unsigned synthetic() {
     return accepted+refused+4000;
 }
 
+void collision_reuse() {
+    MnmWorldTerrainValidationSet set{};
+    auto first=make_frame({{1,3,2},{6},{0,4,2},{6}},6);
+    auto second=make_frame({{0,2,4},{6},{1,2,3},{6}},6);
+    auto third=make_frame({{2,2,2},{6},{0,3,3},{6}},6);
+    constexpr uint32_t first_address=0x100000,second_address=0x200000,third_address=0x300000;
+    auto draw=[&](const std::vector<uint8_t>& frame,uint32_t address){
+        auto* entry=mnm_world_terrain_validation_entry(&set,address);
+        return compare(frame,-1,1,0,0,10,9,address,true,entry);
+    };
+    const unsigned before=copied_prefixes;
+    require(draw(first,first_address)&&draw(second,second_address),"admit colliding frames");
+    require(copied_prefixes==before+2,"seed both entries");
+    require(draw(first,first_address)&&draw(second,second_address),"reuse both colliding frames");
+    require(copied_prefixes==before+2,"warm collision revalidated");
+    require(draw(third,third_address)&&draw(second,second_address),"keep the recently used entry");
+    require(copied_prefixes==before+3,"wrong collision eviction");
+    auto corrupted=second;
+    corrupted[mnm_raster_word(corrupted.data()+40)]=100;
+    require(!draw(corrupted,second_address),"matching address reused changed invalid prefix");
+    require(draw(second,second_address),"restore changed prefix");
+    require(copied_prefixes==before+4,"restore exactly one validated entry");
+    require(draw(first,first_address),"revalidate the evicted frame");
+    require(copied_prefixes==before+5,"evicted frame unexpectedly remained resident");
+}
+
 unsigned captured(const char* filename) {
     std::ifstream input(filename,std::ios::binary);
     require(input.good(),"capture open");
@@ -180,6 +209,7 @@ unsigned captured(const char* filename) {
 
 int main(int argc,char** argv) {
     prefix_reuse();
+    collision_reuse();
     std::puts("Terrain prefix reuse and refusal checks passed");
     const unsigned cases=synthetic();
     std::printf("%u synthetic terrain state cases\n",cases);

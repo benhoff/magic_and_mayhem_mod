@@ -35,6 +35,26 @@ typedef struct {
     uint8_t prefix[MNM_TERRAIN_PREFIX_BYTES];
     MnmWorldTerrainRun rows[MNM_TERRAIN_PREFIX_ROWS];
 } MnmWorldTerrainValidation;
+
+/* The address only selects the entry. Reuse still compares the current
+ * complete prefix, including when the original storage has changed. */
+typedef struct {
+    uint32_t address[2];
+    unsigned recent;
+    MnmWorldTerrainValidation ways[2];
+} MnmWorldTerrainValidationSet;
+
+static inline MnmWorldTerrainValidation*
+mnm_world_terrain_validation_entry(MnmWorldTerrainValidationSet* set,uint32_t address){
+    unsigned way=set->recent;
+    if(set->address[way]!=address){
+        way^=1;
+        set->address[way]=address;
+    }
+    set->recent=way;
+    return &set->ways[way];
+}
+
 typedef struct {
     MnmWorldTerrainValidation* entry;
     int (*equal)(const uint8_t*, const uint8_t*, uint32_t);
