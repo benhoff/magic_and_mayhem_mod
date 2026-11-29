@@ -119,7 +119,7 @@ static int terrain_writer(const struct MnmPixelPlane* p,const struct MnmPixelPla
  const int local=pilot && map_timing && !store_arm(word(0x6c4830));
  if(pilot && !local && minimap_host_write(p,history,t))return 1;
  if(map_composition && t->cells==(const u8*)map_channel+MNM_MAP_CELLS)
-  return write_local_visibility(p,history,t,count);
+  return map_light.serial?0:write_local_visibility(p,history,t,count);
  if(compare_stores){
   const u32 tick=word(0x6c4830),arm=store_arm(tick);
   const int batch=arm?try_terrain_batch(p,history,t,count):-1;
@@ -166,19 +166,40 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   t->cells=copy;
   const int fog=word(0x5e1404)!=0;const i32 hidden=(i32)word(0x5e18f0);
   const u32 pixels=(u32)p->pixels, pixel_bytes=p->stride*p->height*2;
-  struct MinimapRegion fog_region={0};
-  for(u32 i=0;i<w*h;++i){
-   copy[i*3]=*(const u8*)(cells+i*16+12);
-   copy[i*3+1]=*(const u8*)(cells+i*16+13);
-   copy[i*3+2]=0;
-   if(fog){
-    const u32 state=word(cells+i*16+8);
-    if(state-pixels<pixel_bytes || !minimap_fog_readable(state,&fog_region))goto done;
-    const u8 sample=*(const u8*)state;
-    copy[i*3+2]=raw_visibility?sample:(i32)(signed char)sample==hidden;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
-    if(!raw_visibility)hidden_cells+=copy[i*3+2];
+  map_light=(MnmPublishedLightSource){0};
+  if(raw_visibility && fog && minimap_acquire_light(w,h)){
+   const u32 origin=(u32)map_light.original, count=w*h;
+   const u32 field_bytes=count*((map_light.layers+1)/2);
+   if(origin<pixels+pixel_bytes && pixels<origin+field_bytes)map_light.serial=0;
+   for(u32 i=0;map_light.serial && i<count;++i){
+    const u32 entry=cells+i*16, offset=word(entry+8)-origin;
+    if(offset>=field_bytes || offset%count!=i){map_light.serial=0;break;}
+    copy[2*i]=*(const u8*)(entry+12);
+    copy[2*i+1]=*(const u8*)(entry+13);
+    const u8 plane=(u8)(offset/count);
+    u8* packed=copy+2*count+i/2;
+    if(i&1)*packed|=plane<<4;
+    else *packed=plane;
+   }
+  }
+  if(!map_light.serial)
 #endif
+  {
+   struct MinimapRegion fog_region={0};
+   for(u32 i=0;i<w*h;++i){
+    copy[i*3]=*(const u8*)(cells+i*16+12);
+    copy[i*3+1]=*(const u8*)(cells+i*16+13);
+    copy[i*3+2]=0;
+    if(fog){
+     const u32 state=word(cells+i*16+8);
+     if(state-pixels<pixel_bytes || !minimap_fog_readable(state,&fog_region))goto done;
+     const u8 sample=*(const u8*)state;
+     copy[i*3+2]=raw_visibility?sample:(i32)(signed char)sample==hidden;
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+     if(!raw_visibility)hidden_cells+=copy[i*3+2];
+#endif
+    }
    }
   }
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
@@ -187,7 +208,7 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   map_request_object=0;
   map_admission=0;
   if(pilot && map_composition && (!map_composition_timing || store_arm(word(0x6c4830)))){
-   map_admission=map_snapshot_overlays(map_channel+MNM_MAP_COMPOSITION_OFFSET/4,p,t,object,fog);
+   map_admission=map_snapshot_overlays(map_channel+MNM_MAP_COMPOSITION_OFFSET/4,p,t,object,fog,map_light.serial?&map_light:0);
    if(map_admission>0)map_request_object=object;
   }
   if(pilot){map_hidden=hidden_cells;map_copy_end=map_clock();}

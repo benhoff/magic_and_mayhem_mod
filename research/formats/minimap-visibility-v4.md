@@ -31,5 +31,5 @@ dimensions stay the same.
 The native World terrain planner reads the signed field through the same
 portable published-field contract. World shading and minimap concealment
 each use the original policy for that view. The legacy engine still publishes
-the source light field and controls when it refreshes. Verification of a
-single live publication shared across both views remains open.
+the source light field and controls when it refreshes. Cached World planning and native composition can also use the
+[shared publication](published-light-v1.md) through the V5 request.

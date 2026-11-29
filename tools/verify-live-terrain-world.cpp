@@ -5,6 +5,7 @@
 #include "mnm/terrain_handoff_ring.h"
 #include "mnm/world_terrain_draws_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
+#include "mnm/published_light_reader.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -145,7 +146,8 @@ private:
     std::uint32_t sequence_=0;
 };
 
-void serve(const char* path, const char* root, const char* sources, const char* ring, bool compare) {
+void serve(const char* path, const char* root, const char* sources, const char* ring, bool compare,
+           const char* light) {
     std::signal(SIGTERM, stop);
     std::signal(SIGINT, stop);
     PlanChannel channel(path);
@@ -155,6 +157,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
     std::unique_ptr<PlanChannel> catalog;
     std::unique_ptr<CommittedMap> committed;
     if (ring) committed=std::make_unique<CommittedMap>(ring);
+    std::unique_ptr<mnm::protocol::PublishedLightReader> published;
+    if (light) published=std::make_unique<mnm::protocol::PublishedLightReader>(light);
     std::uint8_t* draws=nullptr;
     if (sources) {
         const auto extent=std::filesystem::file_size(sources);
@@ -200,7 +204,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
         const auto arm = word(channel.bytes+MNM_WPR_ARM);
         auto* payload = channel.bytes+MNM_WP_HEADER;
         std::uint32_t count = 0;
-        const bool reference=std::memcmp(payload,MNM_WPR_MAGIC,8)==0;
+        const bool sharedLight=std::memcmp(payload,MNM_WPR_LIGHT_MAGIC,8)==0;
+        const bool reference=sharedLight || std::memcmp(payload,MNM_WPR_MAGIC,8)==0;
         if (turn!=last+1 || size<MNM_WT_HEADER || size>MNM_WP_BYTES-MNM_WP_HEADER ||
             word(payload+MNM_WT_SIZE)!=size ||
             (reference?arm!=MNM_WPR_CACHED:
@@ -215,6 +220,15 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             if (!reference) input=scene::decodeLiveTerrainWorldInput(assets::Bytes(payload,payload+size));
             if (reference && !committed) throw std::invalid_argument("World terrain ring is unavailable");
             const auto& map = reference?committed->bind(sequence,generation):input->map;
+            std::uint32_t lightSerial = 0;
+            const std::uint8_t* lightSamples = nullptr;
+            if (sharedLight) {
+                if (!published || size < MNM_WT_HEADER + MNM_WPR_LIGHT_REFERENCE_BYTES)
+                    throw std::invalid_argument("Published light reference is unavailable");
+                lightSerial = word(payload+MNM_WPR_LIGHT_SERIAL);
+                lightSamples = published->bind(lightSerial,generation,tick,
+                    map.geometry.width,map.geometry.height,map.geometry.layers);
+            }
             if (id.name!=map.mapLabel) {
                 assets::Bytes encoded;
                 auto loaded = loadTerrain(root, map.mapLabel,catalog?&encoded:nullptr);
@@ -227,9 +241,11 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             const bool transfer = rasterSources && word(catalog->bytes+MNM_TS_REQUEST)==turn;
             if (transfer) rasterSources->settings(catalog->bytes+MNM_TS_SETTINGS);
             auto plan = reference?scene::planLiveTerrainWorld(map,
-                scene::decodeLiveTerrainWorldReference(payload,size,map,sequence),
+                scene::decodeLiveTerrainWorldReference(payload,size,map,sequence,lightSamples),
                 word(payload+MNM_WT_FRAME_COUNT),id,resource):
                 scene::planLiveTerrainWorld(*input,id,resource);
+            if (sharedLight && !published->current(lightSerial))
+                throw std::invalid_argument("Published light changed during planning");
             if (reference && !committed->current(sequence))
                 throw std::invalid_argument("World terrain revision changed during planning");
             if (plan.bodies.size()>MNM_WT_MAX_QUEUE)
@@ -333,16 +349,19 @@ int main(int argc, char** argv) try {
     if (argc>=4 && std::string_view(argv[1])=="--serve") {
         const char* ring=nullptr;
         const char* sources=nullptr;
+        const char* light=nullptr;
         bool compare=false;
         for (int i=4;i<argc;++i) {
             const std::string_view option=argv[i];
             if (option=="--map-ring" && !ring && i+1<argc) ring=argv[++i];
+            else if (option=="--published-light" && !light && i+1<argc) light=argv[++i];
             else if (option=="--compare" && !compare) compare=true;
             else if (i==4 && !option.empty() && option.front()!='-') sources=argv[i];
             else throw std::invalid_argument("Unsupported World terrain planner option");
         }
         if (compare && !ring) throw std::invalid_argument("A terrain comparison requires the committed map ring");
-        serve(argv[2], argv[3], sources, ring, compare);
+        if (light && !ring) throw std::invalid_argument("Published light requires the committed map ring");
+        serve(argv[2], argv[3], sources, ring, compare, light);
         return 0;
     }
     if (argc!=4)

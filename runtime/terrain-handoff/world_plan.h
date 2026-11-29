@@ -41,7 +41,7 @@ static void plan_store(u32 at,u32 value) { __atomic_store_n(plan_atomic(at),valu
 
 /* Compare view-0 art and collect bounded live cell drift. Flags can change
  * independently of the edit stream and are always copied from the frame. */
-static u32 world_reference(const Grid* grid, u32 light_bytes, u32* overrides) {
+static u32 world_reference(const Grid* grid, u32 light_payload, u32* overrides) {
     const u32 committed=mnm_thr_committed(ring);
     if (!committed || committed!=sequence) return 0;
     const u8* record=ring+MNM_THR_HEADER+((committed-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
@@ -57,7 +57,7 @@ static u32 world_reference(const Grid* grid, u32 light_bytes, u32* overrides) {
         (label_bytes<MNM_TH_LABEL && *(const u8*)(MAP_LABEL+label_bytes)) ||
         !readable(grid->catalog,count*CATALOG_STRIDE)) return 0;
     const u32 cells=grid->bytes/MNM_TH_CELL;
-    if (MNM_WT_HEADER+light_bytes+cells*MNM_WPR_FLAG_BYTES+
+    if (MNM_WT_HEADER+light_payload+cells*MNM_WPR_FLAG_BYTES+
         MNM_WPR_MAX_OVERRIDES*MNM_WPR_OVERRIDE_BYTES>MNM_WP_BYTES-MNM_WP_HEADER) return 0;
     for (u32 i=0;i<count;++i) {
         const u8* live=(const u8*)(grid->catalog+i*CATALOG_STRIDE);
@@ -67,7 +67,7 @@ static u32 world_reference(const Grid* grid, u32 light_bytes, u32* overrides) {
     }
     const u8* cached_cells=catalog+count*MNM_TH_CATALOG+before;
     const u8* live_cells=(const u8*)grid->cells;
-    u8* flags=world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_bytes;
+    u8* flags=world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_payload;
     u8* delta=flags+cells*MNM_WPR_FLAG_BYTES;
     u32 changed=0;
     for (u32 i=0;i<cells;++i,live_cells+=MNM_TH_CELL,cached_cells+=MNM_TH_CELL,flags+=MNM_WPR_FLAG_BYTES) {
@@ -94,13 +94,15 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
     const u32 limit=world_automatic?world_plan_time_left(start):world_plan_turn==0?500:80;
     if (!limit) return;
     const u32 prefix=MNM_WT_HEADER+frame->map_bytes;
-    const u32 bytes=prefix+frame->light_bytes+
+    const u32 light_payload=frame->light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:frame->light_bytes;
+    const u32 bytes=prefix+light_payload+
                     (reference?frame->grid.bytes/MNM_TH_CELL*MNM_WPR_FLAG_BYTES+
                         word(frame->packet+MNM_WPR_OVERRIDES)*MNM_WPR_OVERRIDE_BYTES:0);
     u8* request=world_plan+MNM_WP_HEADER;
     if (reference) {
         copy(request,frame->packet,MNM_WT_HEADER);
-        copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
+        if (frame->light_serial) put(request+MNM_WPR_LIGHT_SERIAL,frame->light_serial);
+        else copy(request+MNM_WT_HEADER,(const u8*)light,frame->light_bytes);
     } else copy(request,frame->packet,bytes);
     put(request+MNM_WT_SIZE,bytes);
     if (world_automatic && (u32)(now()-start)>=limit) return;
@@ -195,6 +197,8 @@ static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x
     put((void*)0x6e8db0,word((void*)0x6e8db0)+1);
     put((u8*)queue+4,target+MNM_WT_QUEUE_ROW);
     put((u8*)queue+8,slot+1);
+    if (!number && frame->light_serial)
+        MnmPublishedLightUsedV1(MNM_PL_WORLD,frame->light_serial,frame->light_bytes-MNM_WPR_LIGHT_REFERENCE_BYTES);
     frame->native_count=number+1;
     *result=slot;
     plan_add(MNM_WP_APPENDED);

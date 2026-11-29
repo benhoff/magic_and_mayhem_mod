@@ -41,6 +41,7 @@ PLAN_MAP_WIRE = 'MNM_TERRAIN_PLAN_REFERENCE'
 PLAN_AUTO_WIRE = 'MNM_TERRAIN_PLAN_AUTOMATIC'
 PLAN_NAME = 'plan.bin'
 PLAN_READY = 'MNM_NATIVE_TERRAIN_PLAN_READY'
+LIGHT_WIRE = 'MNM_PUBLISHED_LIGHT_CHANNEL'
 PLAN_BYTES = 64 + 10*1024*1024
 SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
 DIRECT = 'MNM_NATIVE_TERRAIN_DIRECT'
@@ -405,6 +406,7 @@ def authorize(root, metadata, environment):
     environment.pop(PLAN_MAP_WIRE, None)
     environment.pop(PLAN_AUTO_WIRE, None)
     environment.pop(SOURCE_WIRE, None)
+    environment.pop(LIGHT_WIRE, None)
     environment.pop(RING, None)
     ready = environment.pop(PLAN_READY, None)
     directory = validate(root, metadata, environment)
@@ -454,6 +456,9 @@ def authorize(root, metadata, environment):
         plan_fallback('authorization failed', error)
         return
     environment[PLAN_WIRE] = window+PLAN_NAME
+    if metadata.get('minimap_host_terrain', {}).get('shared_light'):
+        from minimap_host_launch import LIGHT_NAME
+        environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', '\\')
     reference = policy.get('plan_map')
     if reference:
         environment[PLAN_MAP_WIRE] = '2' if reference == 'compare' else '1'
@@ -525,7 +530,7 @@ def stop_planner(process):
 
 
 @contextlib.contextmanager
-def supervise_plan(root, directory, policy, environment):
+def supervise_plan(root, directory, policy, environment, *, shared_light=False):
     environment.pop(PLAN_READY, None)
     with contextlib.ExitStack() as stack:
         if 'planner' in policy:
@@ -538,6 +543,9 @@ def supervise_plan(root, directory, policy, environment):
                 reference = policy.get('plan_map')
                 if reference:
                     arguments.extend(('--map-ring', directory/RING_NAME))
+                if shared_light:
+                    from minimap_host_launch import LIGHT_NAME
+                    arguments.extend(('--published-light', root/LIGHT_NAME))
                 if reference == 'compare':
                     arguments.append('--compare')
                 process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
@@ -568,8 +576,9 @@ def supervise(root, metadata, environment):
     if mode(environment)=='auto':
         from ordinary_route_launch import AUTOMATIC_SLOT
         navigation = metadata.get('ordinary_route', {}).get('slot') == AUTOMATIC_SLOT
+        shared_light = metadata.get('minimap_host_terrain', {}).get('shared_light', False)
         with (supervise_ring(directory, environment, navigation=navigation),
-              supervise_plan(root, directory, policy, environment)):
+              supervise_plan(root, directory, policy, environment, shared_light=shared_light)):
             yield
         return
     with supervise_plan(root, directory, policy, environment), (directory/'native.log').open('x') as log:

@@ -72,14 +72,17 @@ With normal batch stores, the public player selects native minimap composition
 on little-endian Linux. One update sends terrain, the outer diamond border,
 camera corners, cell and creature markers, and active pings to the host worker.
 The existing surface Unlock publishes its reply to the native UI. The host
-resolves fog from the game's published light samples. The game advances the
-ping phase and handles click-to-world.
+resolves fog from the game's published light. When the cached World planner
+and native minimap composition run together, they can reference one
+paired-layer field for the current map generation and World tick. The game
+advances the ping phase and handles click-to-world.
 Unverified layouts and refused requests retain the PE32 overlay writers.
 A timeout stops worker submissions for the rest of the session.
 
 Set `MNM_MINIMAP_HOST=native` for the terrain-only worker or
 `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
 [Composition channel and scope](../research/formats/minimap-visibility-v4.md)
+[Shared published light](../research/formats/published-light-v1.md)
 
 In Linux ARM64 independent mode, extra presentations reuse the completed native
 World image on the GPU, then compose the UI. Replaying only the prepared draw

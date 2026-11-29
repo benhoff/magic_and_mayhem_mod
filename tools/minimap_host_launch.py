@@ -11,11 +11,17 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'minimap-terrain.bin'
 WORKER = 'minimap-terrain-worker'
+LIGHT_NAME = 'published-light.bin'
+LIGHT_SIZE = 64 + 128**2 * 16
+LIGHT_HEADER = struct.pack('<8sI52x', b'MNMLIT01', LIGHT_SIZE)
 SOURCES = ('compat/legacy/minimap_terrain_worker.cpp', 'renderer/minimap/minimap.cpp',
            'renderer/minimap/minimap.hpp', 'renderer/minimap/overlays.cpp',
            'renderer/minimap/overlays.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
            'protocols/include/mnm/minimap_composition_v3.h',
            'protocols/include/mnm/minimap_visibility_v4.h',
+           'protocols/include/mnm/published_light_v1.h',
+           'protocols/include/mnm/published_light_reader.hpp',
+           'protocols/include/mnm/terrain_handoff_v1.h',
            'reconstruction/rendering/published_visibility.hpp',
            'reconstruction/rendering/minimap_ping.h',
            'tools/minimap_host_launch.py')
@@ -25,7 +31,9 @@ COMPOSITION_BORDER = COMPOSITION_CREATURES + 3 * 1024
 COMPOSITION_SIZE = SIZE + 4 * (COMPOSITION_BORDER + 4 + 2 * 64 + 1)
 
 
-def channel_format(mode):
+def channel_format(mode, shared_light=False):
+    if shared_light:
+        return b'MNMMAP05', 5, COMPOSITION_SIZE + 16
     if mode in ('compose', 'compose-timing', 'compose-compare'):
         return b'MNMMAP04', 4, COMPOSITION_SIZE
     return b'MNMMAP01', 1, SIZE
@@ -44,6 +52,10 @@ def selection(environment):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def shared_light_enabled(metadata, mode):
+    return mode == 'compose' and metadata.get('live_terrain_handoff', {}).get('plan_map') == 'cache'
 
 
 def stage(root, original, metadata, environment):
@@ -79,7 +91,10 @@ def stage(root, original, metadata, environment):
                     '-o', worker], check=True)
     if any(digest(ROOT/name) != sha for name, sha in sources.items()):
         raise ValueError('Host minimap source changed during build')
-    return dict(minimap_host_terrain=dict(mode=mode, worker_sha256=digest(worker), sources=sources))
+    policy = dict(mode=mode, worker_sha256=digest(worker), sources=sources)
+    if shared_light_enabled(metadata, mode):
+        policy['shared_light'] = True
+    return dict(minimap_host_terrain=policy)
 
 
 def validate(root, metadata, environment):
@@ -92,6 +107,8 @@ def validate(root, metadata, environment):
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
             or environment.get('MNM_MINIMAP_BATCH_STORES', '1') != '1'):
         raise ValueError('Host minimap selection differs from staging')
+    if policy.get('shared_light', False) != shared_light_enabled(metadata, mode):
+        raise ValueError('Published minimap light selection differs from staging')
     worker = root/WORKER
     if worker.is_symlink() or not worker.is_file() or digest(worker) != policy['worker_sha256']:
         raise ValueError('Host minimap worker changed after staging')
@@ -107,7 +124,8 @@ def authorize(root, metadata, environment):
     mode = validate(root, metadata, environment)
     if mode is None:
         return
-    magic, version, size = channel_format(mode)
+    shared_light = shared_light_enabled(metadata, mode)
+    magic, version, size = channel_format(mode, shared_light)
     path = root/NAME
     if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
         raise ValueError('Missing supervised minimap terrain channel')
@@ -115,6 +133,13 @@ def authorize(root, metadata, environment):
         header = source.read(128)
     if header != struct.pack('<8s3I108x', magic, version, size, 1):
         raise ValueError('Minimap terrain worker is unready or channel is stale')
+    if shared_light:
+        light = root/LIGHT_NAME
+        if light.is_symlink() or not light.is_file() or light.stat().st_size != LIGHT_SIZE:
+            raise ValueError('Missing supervised published light')
+        with light.open('rb') as source:
+            if source.read(len(LIGHT_HEADER)) != LIGHT_HEADER:
+                raise ValueError('Published light is stale')
     profile = root/'game/minimap-host-profile.bin'
     if os.path.lexists(profile):
         raise ValueError('Stale minimap terrain profile')
@@ -135,14 +160,23 @@ def supervise(root, metadata, environment):
     if mode is None:
         yield
         return
-    magic, version, size = channel_format(mode)
+    shared_light = shared_light_enabled(metadata, mode)
+    magic, version, size = channel_format(mode, shared_light)
     path = root/NAME
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(struct.pack('<8s3I', magic, version, size, 0))
         stream.truncate(size)
+    arguments = [root/WORKER, path]
+    if shared_light:
+        light = root/LIGHT_NAME
+        fd = os.open(light, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(LIGHT_HEADER)
+            stream.truncate(LIGHT_SIZE)
+        arguments.append(light)
     with (root/'minimap-terrain-worker.log').open('xb') as log:
-        worker = subprocess.Popen([root/WORKER, path], stdin=subprocess.DEVNULL,
+        worker = subprocess.Popen(arguments, stdin=subprocess.DEVNULL,
                                   stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 3

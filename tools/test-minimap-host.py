@@ -14,7 +14,7 @@ import time
 
 from coverage_evidence import write_report
 from minimap_host_launch import (COMPOSITION_BORDER, COMPOSITION_CREATURES, COMPOSITION_SIZE,
-                                 ROOT, SIZE, SOURCES, WORKER, supervise)
+                                 ROOT, SIZE, SOURCES, WORKER, LIGHT_NAME, LIGHT_SIZE, supervise)
 
 MODEL = ('reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/pixel_kernel.c')
 DEPENDENCIES = (*SOURCES, *MODEL, 'reconstruction/rendering/minimap_pixels.h',
@@ -49,10 +49,10 @@ class Camera(c.Structure):
                 ('border', c.c_uint32), ('colour', c.c_uint16)]
 
 
-def compare_composition(channel, model):
+def compare_composition(channel, model, light=None):
     serial = 0
     words = 0
-    refusals = 0
+    refusals = shared_matches = 0
     stride, height = 160, 96
     grid_width, grid_height = 32, 28
     old = (c.c_uint16 * (stride * height))()
@@ -67,8 +67,8 @@ def compare_composition(channel, model):
                                                  c.c_uint16, c.c_uint32, c.POINTER(c.c_uint32), callback_type]
     model.mnm_minimap_creature_with_store.argtypes = [c.POINTER(Plane), c.c_int32, c.c_int32, c.c_uint16, callback_type]
 
-    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, fog=True, concealed=-127, bad=None, bad_fog=False):
-        nonlocal serial, words, refusals
+    def request(terrain_view, outline_view, fmt, generation, upload, mask, *, border=0, pings=False, many=False, fog=True, concealed=-127, bad=None, bad_fog=False, bad_ref=None):
+        nonlocal serial, words, refusals, shared_matches
         width, height = grid_width, grid_height
         w, h, cx, cy, rw, rh = width, height, width - 2, 3, width, height
         root_x, root_y = 75, 25
@@ -88,7 +88,35 @@ def compare_composition(channel, model):
             colour = (i * 233 + serial) % 65536
             struct.pack_into('<HB', cells, i * 3, colour, sample & 255)
             struct.pack_into('<HB', resolved, i * 3, colour, fog and sample == concealed)
-        channel[128:128 + len(cells)] = cells
+        shared = light is not None and fog
+        if light is not None:
+            struct.pack_into('<4I', channel, COMPOSITION_SIZE, 0, 0, 0, 0)
+        if shared:
+            # Interleave two terrain planes and keep a third for the independently
+            # selected creature heights. Three paired planes cover five map layers.
+            count = w * h
+            packed = bytearray(count * 5 // 2)
+            samples = bytearray([0x80]) * (3 * count)
+            for i in range(count):
+                plane = i & 1
+                packed[2*i:2*i+2] = cells[3*i:3*i+2]
+                packed[2*count+i//2] |= plane << ((i & 1) * 4)
+                samples[plane*count+i] = cells[3*i+2]
+            for x, y, sample in creatures:
+                samples[2*count+y*w+x] = sample & 255
+            light_tick = serial + 3
+            publication = 2 * (serial + 1)
+            struct.pack_into('<6I', light, 12, publication, generation, light_tick, w, h, 5)
+            light[64:64+len(samples)] = samples
+            reference = [publication, generation, light_tick, 5]
+            if bad_ref == 'plane':
+                packed[2*count] |= 15
+            elif bad_ref is not None:
+                reference[bad_ref] ^= 2 if bad_ref==0 else 1
+            struct.pack_into('<4I', channel, COMPOSITION_SIZE, *reference)
+            channel[128:128+len(packed)] = packed
+        else:
+            channel[128:128 + len(cells)] = cells
         if upload:
             for i in range(len(old)):
                 old[i] = (i * 17 + generation * 413) % 65536
@@ -104,7 +132,7 @@ def compare_composition(channel, model):
         for i, (x, y, sample) in enumerate(creatures):
             row_bound = not (fog and sample == concealed)
             struct.pack_into('<3I', channel, SIZE + 4 * (COMPOSITION_CREATURES + i * 3),
-                             x, y, (sample & 255) | (row_bound << 8))
+                             x, y, (2 if shared else sample & 255) | (row_bound << 8))
         struct.pack_into('<4I', channel, SIZE + 4 * COMPOSITION_BORDER,
                          border, 2 if pings else 0, int(pings), 24 if pings else 0)
         if pings:
@@ -120,7 +148,7 @@ def compare_composition(channel, model):
             time.sleep(.0001)
         result = struct.unpack_from('<I', channel, 28)[0]
         written, raster_ns = struct.unpack_from('<2I', channel, 88)
-        if bad is not None or bad_fog:
+        if bad is not None or bad_fog or bad_ref is not None:
             assert (result, written, raster_ns) == (2, 0, 0)
             refusals += 1
             return
@@ -160,6 +188,7 @@ def compare_composition(channel, model):
         actual = list(struct.iter_unpack('<2I', channel[REPLY:REPLY + written * 8]))
         assert actual == [(offset, final[offset]) for offset, _ in stores]
         words += written
+        shared_matches += shared
 
     for generation in range(1, 3):
         request(0, 0, 0, generation, True, 2)
@@ -181,7 +210,12 @@ def compare_composition(channel, model):
                 (COMPOSITION_BORDER + 1, 65), (COMPOSITION_BORDER + 2, 16),
                 (COMPOSITION_BORDER + 4, 0x80000000)):
         request(0, 0, 0, 2, False, 1, pings=True, bad=bad)
-    return dict(matched=serial-refusals, words=words, refusals=refusals)
+    if light is not None:
+        for bad_ref in (0, 1, 2, 3, 'plane'):
+            request(0, 0, 0, 3, False, 5, bad_ref=bad_ref)
+        request(0, 0, 0, 3, True, 5)
+    return dict(matched=serial-refusals, words=words, refusals=refusals,
+                shared_matches=shared_matches)
 
 
 def time_composition(channel):
@@ -343,8 +377,18 @@ def main():
                         report['composition_'+mode] = compare_composition(channel, library)
                         if mode == 'release':
                             report['synthetic_worker_timing'] = time_composition(channel)
-            if (composed/'minimap-terrain-worker.log').stat().st_size:
-                raise RuntimeError('Composition worker diagnostic or sanitizer error')
+            shared = out/('published-light-'+mode)
+            shared.mkdir()
+            os.link(worker, shared/WORKER)
+            policy['live_terrain_handoff'] = {'plan_map': 'cache'}
+            policy['minimap_host_terrain']['shared_light'] = True
+            with supervise(shared, policy, {'MNM_MINIMAP_HOST': 'compose'}):
+                with (shared/'minimap-terrain.bin').open('r+b') as slot, (shared/LIGHT_NAME).open('r+b') as field:
+                    with mmap.mmap(slot.fileno(), COMPOSITION_SIZE + 16) as channel, mmap.mmap(field.fileno(), LIGHT_SIZE) as light:
+                        report['shared_light_'+mode] = compare_composition(channel, library, light)
+            for directory in (composed, shared):
+                if (directory/'minimap-terrain-worker.log').stat().st_size:
+                    raise RuntimeError('Composition worker diagnostic or sanitizer error')
         report['success'] = all(sha(ROOT/name) == expected for name, expected in sources.items())
     except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         report['error'] = repr(error)
@@ -356,7 +400,7 @@ def main():
     write_report(ROOT, record, (json.dumps(report, indent=2) + '\n').encode())
     print(json.dumps({key: report[key] for key in
                       ('success', 'release', 'sanitized', 'composition_release', 'composition_sanitized',
-                       'synthetic_worker_timing', 'error')
+                       'shared_light_release', 'shared_light_sanitized', 'synthetic_worker_timing', 'error')
                       if key in report}))
     return 0 if report['success'] else 1
 

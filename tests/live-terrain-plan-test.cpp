@@ -202,6 +202,19 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
         liveFlags += MNM_WPR_FLAG_BYTES;
     }
     const auto frame = scene::decodeLiveTerrainWorldReference(compact.data(),compact.size(),cached,19);
+    auto shared=compact;
+    shared.erase(shared.begin()+MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES,
+                 shared.begin()+MNM_WT_HEADER+width*height);
+    std::copy_n(MNM_WPR_LIGHT_MAGIC,8,shared.begin());
+    put(shared.data()+MNM_WT_SIZE,shared.size(),4);
+    put(shared.data()+MNM_WT_LIGHT_BYTES,0,4);
+    put(shared.data()+MNM_WPR_LIGHT_SERIAL,2,4);
+    const auto published = scene::decodeLiveTerrainWorldReference(shared.data(),shared.size(),cached,19,
+                                                                 capture.data()+lightAt);
+    check(published.publishedLight==frame.publishedLight && published.liveFlags.size()==frame.liveFlags.size() &&
+          published.liveDefinitions.size()==1 && published.liveDefinitions[0].cell==changedCell &&
+          published.liveDefinitions[0].definition==original[changedCell].definition,
+          "Published World light request changed the decoded inputs");
     const auto referenced = scene::planLiveTerrainWorld(cached,frame,full.frameCount,id,resource);
     check(referenced.bodies.size()==placed.bodies.size() &&
           referenced.flags8.size()==placed.flagWrites.size(), "Live flags did not replace cached flags");

@@ -207794,6 +207794,72 @@
       }
     },
     {
+      "id": "NP.shared-published-light",
+      "title": "Shared World and minimap published light",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD live cached-map World and minimap composition may use a single full paired-layer light publication per map generation and original World tick. Same-tick reuse checks the live bytes. Both native consumers bind the publication identity and decline stale input. World diagnostics and V4 inline minimap requests retain their existing wire layouts. Original lighting remains authoritative.",
+      "original": [],
+      "documents": [
+        "research/formats/published-light-v1.md",
+        "research/runtime/terrain-light-fields.md",
+        "research/runtime/native-minimap-composition.md",
+        "research/runtime/coverage-ledger.md",
+        "docs/native-player-launch.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/published_light_v1.h",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "protocols/include/mnm/minimap_visibility_v4.h",
+        "runtime/terrain-handoff/published_light.h",
+        "runtime/terrain-handoff/published_light_source.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/canvas-writers/minimap_bridge.c",
+        "runtime/canvas-writers/minimap_composition.h",
+        "runtime/canvas-writers/minimap_host.h",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "tools/verify-live-terrain-world.cpp",
+        "compat/legacy/minimap_terrain_worker.cpp",
+        "tools/live_terrain_handoff.py",
+        "tools/minimap_host_launch.py"
+      ],
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-plan-test.cpp",
+        "tools/test-minimap-host.py"
+      ],
+      "validation_dependencies": [
+        "tests/live-terrain-edit-driver.c",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
+        "tools/build-minimap-writers.py",
+        "tools/original-manifest.sh",
+        "reconstruction/rendering/published_visibility.hpp",
+        "protocols/include/mnm/terrain_handoff_v1.h"
+      ],
+      "evidence": [
+        "WORLD-LIGHT.shared-resident-20261129"
+      ],
+      "remaining_gaps": [
+        "Exact World pre-traversal, signed light and minimap pixel ABI links remain under RE.terrain_lighting, NP.live-terrain-plan-map-reference and RS.minimap-pixel-passes. Original light writers still require complete accounting before any dirty-region publication.",
+        "Live coverage is limited to the No-CD resident Quick Battle on Linux. Broader maps, normal menu exit on this probe, lighting transitions and update CPU and wall deadline effects remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NP.native-terrain-direct-default",
       "title": "Automatic direct terrain for the resident native player",
       "subsystem": "native_rendering",
@@ -207994,14 +208060,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3.json",
-    "sha256": "6155b8fd246bb03e93f3772d953488c4b07602324d718aae183bafc3e049c7c3"
+    "path": "research/runtime/coverage/evidence-dependencies-f6e899e752053c1f1ff0b2392a2b90ecb2f10c15d33eef44a778bd95525e3991.json",
+    "sha256": "f6e899e752053c1f1ff0b2392a2b90ecb2f10c15d33eef44a778bd95525e3991"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14.json",
-    "sha256": "e42ca0dddbfcff60081545ae78bd08161d978233d0d010e76b27f3b341855f14"
+    "path": "research/runtime/coverage/source-index-d7e46c21b11d2576af66284c22c2e0cc87319d5f7f0041c94dfa5cffa7da1d5d.json",
+    "sha256": "d7e46c21b11d2576af66284c22c2e0cc87319d5f7f0041c94dfa5cffa7da1d5d"
   },
   "dispatch_tables": [
     {
@@ -494523,6 +494589,53 @@
       ]
     },
     {
+      "id": "WORLD-LIGHT.shared-resident-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/world-minimap-shared-light-resident-20261129.json",
+      "sha256": "0102396ae0b3fddcfa52df0e0b4d1e6a667bc6a05f0b087e41352fed2cd05936",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Live gameplay and checked analysis from a default No-CD resident Quick Battle on Linux. Original reset, current native World draws, and fog-enabled minimap commit from the same light serial are observed. Scripted Results and normal Quit remained unverified.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/publication/shared_uses",
+          "equals": 715
+        },
+        {
+          "pointer": "/publication/full_field_bytes",
+          "equals": 120000
+        },
+        {
+          "pointer": "/publication/world_request_bytes_saved",
+          "equals": 85917136
+        },
+        {
+          "pointer": "/publication/minimap_request_bytes_saved",
+          "equals": 3633336
+        },
+        {
+          "pointer": "/verified_world_returns",
+          "equals": 729
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "WORLD-TERRAIN.default-deadline-live-20261129",
       "kind": "live_observation",
       "record": "research/runtime/terrain-planner-default-deadline-live-20261129.json",
@@ -527813,6 +527926,20 @@
       "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
       "evidence": [
         "NR.hud-portrait-decorations.live-20261129"
+      ]
+    },
+    {
+      "id": "native-world.shared-published-light-resident",
+      "behaviors": [
+        "NP.shared-published-light"
+      ],
+      "level": "live_observation",
+      "scope": "Default No-CD resident Quick Battle with a checked original terrain reset and sustained verified World returns. Require at least one publication consumed by both the native World and fog-enabled minimap for the same generation and tick and compare accepted request byte counts. The experiment records the separate menu-exit outcome.",
+      "tests": [
+        "tests/test-native-terrain-default.py"
+      ],
+      "evidence": [
+        "WORLD-LIGHT.shared-resident-20261129"
       ]
     },
     {

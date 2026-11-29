@@ -360,6 +360,7 @@ static u32 __attribute__((fastcall)) reset_hook(void* p,void* ignored) {
 }
 
 typedef struct Site { u32 address, original, hook, protection; } Site;
+#include "published_light.h"
 #include "world_snapshot.h"
 
 static Site sites[]={
@@ -456,6 +457,7 @@ static int open_ring(const char* path) {
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
     if (reason==0) world_close_plan();
+    if (reason==0 && published_light) UnmapViewOfFile(published_light);
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
     if (reason==0 && redcap_trace) CloseHandle(redcap_trace);
     if (reason==0 && world_trace) CloseHandle(world_trace);
@@ -487,8 +489,11 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
         if (source_size && source_size<sizeof(path)) world_open_sources(path);
         const int automatic=GetEnvironmentVariableA("MNM_TERRAIN_PLAN_AUTOMATIC",mode,sizeof(mode))==1 && mode[0]=='1';
-        if ((!automatic || world_draws) && world_install(0)) world_automatic=automatic;
-        else world_close_plan();
+        if ((!automatic || world_draws) && world_install(0)) {
+            world_automatic=automatic;
+            const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
+            if (light_size && light_size<sizeof(path)) open_published_light(path);
+        } else world_close_plan();
         return 1;
     }
     const u32 size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_JOURNAL",path,sizeof(path));
