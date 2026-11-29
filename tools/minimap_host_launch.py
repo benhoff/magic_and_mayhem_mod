@@ -15,17 +15,19 @@ SOURCES = ('compat/legacy/minimap_terrain_worker.cpp', 'renderer/minimap/minimap
            'renderer/minimap/minimap.hpp', 'renderer/minimap/overlays.cpp',
            'renderer/minimap/overlays.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
            'protocols/include/mnm/minimap_composition_v3.h',
+           'protocols/include/mnm/minimap_visibility_v4.h',
+           'reconstruction/rendering/published_visibility.hpp',
            'reconstruction/rendering/minimap_ping.h',
            'tools/minimap_host_launch.py')
 SIZE = 128 + 3 * 256**2 + 2 * 2048 * 256 + 8 * 256**2
 COMPOSITION_CREATURES = 16 + 9 + 4 * 255
 COMPOSITION_BORDER = COMPOSITION_CREATURES + 3 * 1024
-COMPOSITION_SIZE = SIZE + 4 * (COMPOSITION_BORDER + 4 + 2 * 64)
+COMPOSITION_SIZE = SIZE + 4 * (COMPOSITION_BORDER + 4 + 2 * 64 + 1)
 
 
 def channel_format(mode):
     if mode in ('compose', 'compose-timing', 'compose-compare'):
-        return b'MNMMAP03', 3, COMPOSITION_SIZE
+        return b'MNMMAP04', 4, COMPOSITION_SIZE
     return b'MNMMAP01', 1, SIZE
 
 

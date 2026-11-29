@@ -89,6 +89,28 @@ static int try_terrain_batch(const struct MnmPixelPlane* p,const struct MnmPixel
  SetLastError(error);
  return result;
 }
+#ifndef MNM_MINIMAP_WRITER_SELFTEST
+/* The slot can still be read by a timed-out worker. Resolve a separate
+ * fallback copy before invoking the existing local writers. */
+static int write_local_visibility(const struct MnmPixelPlane* p,const struct MnmPixelPlane* history,
+ const struct MnmMinimapTerrain* input,u32 count){
+ const u32 error=GetLastError();
+ u8* cells=HeapAlloc(GetProcessHeap(),0,count*3);
+ if(!cells){SetLastError(error);return 0;}
+ for(u32 i=0;i<count*3;i+=3){
+  cells[i]=input->cells[i];
+  cells[i+1]=input->cells[i+1];
+  cells[i+2]=map_fog_enabled && (i32)(signed char)input->cells[i+2]==map_fog_concealed;
+ }
+ const struct MnmMinimapTerrain local={input->width,input->height,input->center_x,input->center_y,
+  input->orientation,input->root_x,input->root_y,cells};
+ const int batch=try_terrain_batch(p,history,&local,count);
+ const int result=batch<0?mnm_minimap_terrain_with_store(p,history,&local,mnm_map_store):batch;
+ HeapFree(GetProcessHeap(),0,cells);
+ SetLastError(error);
+ return result;
+}
+#endif
 static int terrain_writer(const struct MnmPixelPlane* p,const struct MnmPixelPlane* history,
  const struct MnmMinimapTerrain* t){
  const u32 count=t->width*t->height;
@@ -96,6 +118,8 @@ static int terrain_writer(const struct MnmPixelPlane* p,const struct MnmPixelPla
  const int pilot=map_channel && !map_disabled;
  const int local=pilot && map_timing && !store_arm(word(0x6c4830));
  if(pilot && !local && minimap_host_write(p,history,t))return 1;
+ if(map_composition && t->cells==(const u8*)map_channel+MNM_MAP_CELLS)
+  return write_local_visibility(p,history,t,count);
  if(compare_stores){
   const u32 tick=word(0x6c4830),arm=store_arm(tick);
   const int batch=arm?try_terrain_batch(p,history,t,count):-1;
@@ -127,10 +151,12 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
   if(cells<(u32)p->pixels+p->stride*p->height*2&&(u32)p->pixels<cells+w*h*16)goto done;
   *t=(struct MnmMinimapTerrain){w,h,word(object+0x61a1),word(object+0x61a5),word(object+0xc5),(i32)(offset%p->stride),(i32)(offset/p->stride),0};
   u8* copy=0;
+  int raw_visibility=0;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
   const int pilot=map_channel && !map_disabled;
   u32 hidden_cells=0;
   if(pilot){
+   raw_visibility=map_composition;
    map_copy_start=map_clock();
    if(!map_timing || store_arm(word(0x6c4830)))copy=(u8*)map_channel+MNM_MAP_CELLS;
   }
@@ -148,17 +174,20 @@ static int resolve(u32* r,unsigned kind,struct MnmPixelPlane* p,struct MnmPixelP
    if(fog){
     const u32 state=word(cells+i*16+8);
     if(state-pixels<pixel_bytes || !minimap_fog_readable(state,&fog_region))goto done;
-    copy[i*3+2]=(i32)*(const signed char*)state==hidden;
+    const u8 sample=*(const u8*)state;
+    copy[i*3+2]=raw_visibility?sample:(i32)(signed char)sample==hidden;
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
-    hidden_cells+=copy[i*3+2];
+    if(!raw_visibility)hidden_cells+=copy[i*3+2];
 #endif
    }
   }
 #ifndef MNM_MINIMAP_WRITER_SELFTEST
+  map_fog_enabled=fog;
+  map_fog_concealed=hidden;
   map_request_object=0;
   map_admission=0;
   if(pilot && map_composition && (!map_composition_timing || store_arm(word(0x6c4830)))){
-   map_admission=map_snapshot_overlays(map_channel+MNM_MAP_COMPOSITION_OFFSET/4,p,t,object);
+   map_admission=map_snapshot_overlays(map_channel+MNM_MAP_COMPOSITION_OFFSET/4,p,t,object,fog);
    if(map_admission>0)map_request_object=object;
   }
   if(pilot){map_hidden=hidden_cells;map_copy_end=map_clock();}

@@ -1,5 +1,5 @@
 /* Included by the fixed-build terrain bridge after the owned-plane helpers. */
-#include "../../protocols/include/mnm/minimap_composition_v3.h"
+#include "../../protocols/include/mnm/minimap_visibility_v4.h"
 #include "minimap_composition.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -22,6 +22,8 @@ static u32* map_channel;
 static int map_compare, map_compose_compare, map_timing, map_disabled, map_composition, map_composition_timing;
 static u32 map_sequence, map_background_id, map_seen_epoch, map_seen_base, map_seen_stride, map_seen_height;
 static u32 map_hidden;
+static int map_fog_enabled;
+static i32 map_fog_concealed;
 static unsigned long long map_frequency, map_copy_start, map_copy_end;
 typedef i32 (WIN *MapStoreWireWords)(void*,const u32*,u32);
 static MapStoreWireWords map_store_wire;
@@ -59,11 +61,11 @@ static u32 map_compare_difference(u32 status,u32 index,u32 offset,u32 expected,u
    * until the outer caller passes this boundary. */
   HANDLE file=CreateFileA("minimap-host-difference.bin",0x40000000,0,0,1,0x80,0);
   if(file!=(HANDLE)-1){
-   const u32 header[]={0x4d4d4e4d,0x3130444du,MNM_MAP_COMPOSITION_BYTES,map_compare_written,
+   const u32 header[]={0x4d4d4e4d,0x3130444du,MNM_MAP_VISIBILITY_BYTES,map_compare_written,
       status,index,offset,expected,actual};
    u32 done;
    if(WriteFile(file,header,sizeof(header),&done,0) && done==sizeof(header) &&
-      WriteFile(file,map_channel,MNM_MAP_COMPOSITION_BYTES,&done,0) && done==MNM_MAP_COMPOSITION_BYTES)
+      WriteFile(file,map_channel,MNM_MAP_VISIBILITY_BYTES,&done,0) && done==MNM_MAP_VISIBILITY_BYTES)
     WriteFile(file,map_compare_writes,map_compare_written*sizeof(*map_compare_writes),&done,0);
    CloseHandle(file);
   }
@@ -138,15 +140,15 @@ static int minimap_host_open(void){
  HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return 0;
  const u32 bytes=GetFileSize(file,0);
- map_composition=bytes==MNM_MAP_COMPOSITION_BYTES;
+ map_composition=bytes==MNM_MAP_VISIBILITY_BYTES;
  HANDLE mapping=(bytes==MNM_MAP_WIRE_BYTES || map_composition)?CreateFileMappingA(file,0,4,0,bytes,0):0;
  CloseHandle(file);
  if(!mapping)return 0;
  map_channel=MapViewOfFile(mapping,2,0,0,bytes);
  CloseHandle(mapping);
  if(!map_channel || map_channel[0]!=0x4d4d4e4du ||
-    map_channel[1]!=(map_composition?0x33305041u:0x31305041u) ||
-    map_channel[MNM_MAP_VERSION]!=(map_composition?MNM_MAP_COMPOSITION_VERSION:MNM_MAP_WIRE_VERSION) ||
+    map_channel[1]!=(map_composition?0x34305041u:0x31305041u) ||
+    map_channel[MNM_MAP_VERSION]!=(map_composition?MNM_MAP_VISIBILITY_VERSION:MNM_MAP_WIRE_VERSION) ||
     map_channel[MNM_MAP_SIZE]!=bytes || (map_composition && (map_compare || map_timing)) ||
     (!map_composition && (map_compose_compare || map_composition_timing)) ||
     __atomic_load_n(map_channel+MNM_MAP_READY,__ATOMIC_ACQUIRE)!=1 ||
@@ -190,6 +192,8 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  if(!map_copy_end || map_disabled || map_sequence==0xffffffffu)return 0;
  const u32 error=GetLastError(),count=t->width*t->height;
  u32* channel=map_channel;
+ const u32 creatures=map_request_object?
+  (channel+MNM_MAP_COMPOSITION_OFFSET/4)[MNM_MAP_MARKER_COUNTS]>>16:0;
  const u32 epoch=__atomic_load_n(&mnm_map_background_epoch,__ATOMIC_RELAXED);
  const u32 base=(u32)history->pixels;
  const int new_history=!map_background_id || epoch!=map_seen_epoch || base!=map_seen_base ||
@@ -206,7 +210,7 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  /* A background is a prepared source plane, built by the original minimap
   * resource loader on 0x554e00. The output of this splice never seeds it. */
  static u32 uploaded;
- if(map_hidden && uploaded!=map_background_id){
+ if((map_composition?map_fog_enabled:map_hidden!=0) && uploaded!=map_background_id){
   if(history_words>MNM_MAP_MAX_HISTORY_WORDS || history->height>256 ||
      !span(base,history_words*2,0))goto done;
   u16* out=(u16*)((u8*)channel+MNM_MAP_HISTORY);
@@ -223,7 +227,11 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  channel[MNM_MAP_BACKGROUND_STRIDE]=history->stride;
  channel[MNM_MAP_BACKGROUND_HEIGHT]=history->height;
  channel[MNM_MAP_BACKGROUND_WORDS]=upload;
- if(map_composition)channel[MNM_MAP_COMPOSITION]=map_request_object!=0;
+ if(map_composition){
+  channel[MNM_MAP_COMPOSITION]=map_request_object!=0;
+  channel[MNM_MAP_FOG_ENABLED]=map_fog_enabled;
+  channel[MNM_MAP_CONCEALED_SAMPLE]=(u32)map_fog_concealed;
+ }
  const u32 deadline=GetTickCount();
  published=map_clock();
  const u32 sequence=++map_sequence;
@@ -234,7 +242,14 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  }
  received=map_clock();
  replies=map_request_object?map_request_writes:count;
- if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK || channel[MNM_MAP_REPLY_COUNT]!=replies)goto done;
+ if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK)goto done;
+ if(map_composition){
+  const u32 visible=channel[MNM_MAP_VISIBLE_CREATURES], hidden=channel[MNM_MAP_HIDDEN_CELLS];
+  if(visible>creatures || hidden>count || (!map_fog_enabled && hidden))goto done;
+  replies+=13*visible;
+  map_hidden=hidden;
+ }
+ if(replies>MNM_MAP_MAX_CELLS || channel[MNM_MAP_REPLY_COUNT]!=replies)goto done;
  raster_ns=channel[MNM_MAP_RASTER_NS];
  const u32* reply=channel+MNM_MAP_REPLY/4;
  if(!map_store_wire)for(u32 i=0;i<replies;++i){
@@ -257,8 +272,7 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
    map_compare_row=map_row_count<MAP_HOST_ROWS?map_rows[map_row_count]:0;
    /* In this diagnostic, record a signature for the whole prepared mask.
     * Counts alone cannot tell when visibility moves between cells. */
-   raster_ns=2166136261u;
-   for(u32 i=0;i<count;++i)raster_ns=(raster_ns^t->cells[i*3+2])*16777619u;
+   raster_ns=channel[MNM_MAP_VISIBILITY_HASH];
    result=5;
   }else if(map_admission<0)result=(u32)(16-map_admission);
   goto done;

@@ -206345,14 +206345,15 @@
       "title": "Native minimap terrain and overlay composition",
       "subsystem": "rendering",
       "kind": "native_policy",
-      "scope": "V3 native composition selected by default on little-endian Linux with batch stores. The No-CD dispatcher at 0x555c3c binds the terrain splice at 0x553a6f to the owned locked UI surface. The worker batches terrain, outer border, camera corners, up to 255 cell markers, creature markers and active pings. Original visibility, click conversion, list state, ping phase and Unlock at 0x555ded remain suppliers. The ping call at 0x555ce4 bypasses the pixel body only after checked commit. The comparison boundary at 0x555d14 precedes later UI draws. Refused input or a missing reply retains local rendering.",
+      "scope": "V4 native composition selected by default on little-endian Linux with batch stores. The No-CD dispatcher at 0x555c3c binds the terrain splice at 0x553a6f to the owned locked UI surface. PE32 captures raw published light samples and supplies fog mode, signed concealment, checked row bindings, click conversion, list state, ping phase and Unlock at 0x555ded. Portable C++ derives the resolved terrain and creature visibility before batching terrain, borders, camera corners, up to 255 cell markers, creatures and active pings. The ping call at 0x555ce4 bypasses the pixel body only after checked commit. The comparison boundary at 0x555d14 precedes later UI draws. Refused input or a missing reply keeps the local fallback.",
       "confidence": "provisional",
       "original": [],
       "documents": [
         "research/runtime/native-minimap-composition.md",
         "research/formats/minimap-composition-v2.md",
         "docs/native-player-launch.md",
-        "research/formats/minimap-composition-v3.md"
+        "research/formats/minimap-composition-v3.md",
+        "research/formats/minimap-visibility-v4.md"
       ],
       "implementation": [
         "compat/legacy/minimap_terrain_worker.cpp",
@@ -206367,7 +206368,9 @@
         "tools/minimap_host_launch.py",
         "tools/run-native-game.py",
         "protocols/include/mnm/minimap_composition_v3.h",
-        "reconstruction/rendering/minimap_ping.h"
+        "reconstruction/rendering/minimap_ping.h",
+        "protocols/include/mnm/minimap_visibility_v4.h",
+        "reconstruction/rendering/published_visibility.hpp"
       ],
       "tests": [
         "tools/test-minimap-host.py",
@@ -206409,13 +206412,16 @@
         "MAPCOMP.default-all-linux-worker-20261129",
         "MAPCOMP.default-all-linux-worker-retry-20261129",
         "MAPCOMP.v3-worker-20261129",
-        "MAPCOMP.v3-ping-original-20261129"
+        "MAPCOMP.v3-ping-original-20261129",
+        "MAPCOMP.v4-worker-20261129",
+        "MAPCOMP.v4-original-20261129"
       ],
       "remaining_gaps": [
         "The ARM64 replay covers one saved battle, all four orientations, two observed visibility masks, minimap recentering and a same-size reload. Whole-surface scanout, long sessions and broader maps remain outside this scope.",
         "V3 controls cover borders, 255-marker lists and all 16 ping phases. Original ping leaf pixels match in FEX. Natural live admission, worker refusal in an active ping frame, and the undispatched fourth outline entry remain open.",
         "Launcher controls exercise x86-64 and other little-endian Linux identifiers. Host hardware timing and live default acceptance beyond ARM64 remain open.",
-        "RS.minimap-camera-dispatch, RS.minimap-pixel-passes and NP.minimap-update-closeout retain the original address and UI phase accounting."
+        "RS.minimap-camera-dispatch, RS.minimap-pixel-passes and NP.minimap-update-closeout retain the original address and UI phase accounting.",
+        "V4 native and isolated original controls are current. Existing V2/V3 live observations are historical. Broader renderer agreement, post-visibility World draw behavior and ownership of gameplay light publication remain open."
       ],
       "status": {
         "understanding": "partial",
@@ -206512,15 +206518,17 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Bounded portable native C++17 producer of pre-sort World kind 33 terrain body candidates from a caller-supplied World generation, matching committed live cache map generation/revision, camera/viewport and paired-layer published lighting state, and resident indexed SPR/TTD revision. Preserves traversal visit order, the counts of skipped child and linked terrain rows, signed shade quantization, frame-zero fallback and the expected absent-role flag writes. Refuses out-of-range logical light coordinates and incompatible input.",
+      "scope": "Bounded portable native C++17 producer of pre-sort World kind 33 terrain body candidates from a caller-supplied World generation, matching committed live cache map generation/revision, camera/viewport and paired-layer published lighting state, and resident indexed SPR/TTD revision. Preserves traversal visit order, the counts of skipped child and linked terrain rows, signed shade quantization, frame-zero fallback and the expected absent-role flag writes. Refuses out-of-range logical light coordinates and incompatible input. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides.",
       "original": [],
       "documents": [
-        "apps/scene-session/README.md"
+        "apps/scene-session/README.md",
+        "research/formats/minimap-visibility-v4.md"
       ],
       "implementation": [
         "apps/world-scene/live_terrain_plan.cpp",
         "apps/world-scene/live_terrain_plan.hpp",
-        "apps/world-scene/CMakeLists.txt"
+        "apps/world-scene/CMakeLists.txt",
+        "reconstruction/rendering/published_visibility.hpp"
       ],
       "tests": [
         "tests/live-terrain-plan-test.cpp"
@@ -206541,11 +206549,13 @@
         "WORLD-TERRAIN.body-plan-native-20261129",
         "WORLD-TERRAIN.body-plan-x86-64-objects-20261129",
         "WORLD-TERRAIN.body-plan-native-handoff-base-20261129",
-        "WORLD-TERRAIN.body-plan-x86-64-objects-handoff-base-20261129"
+        "WORLD-TERRAIN.body-plan-x86-64-objects-handoff-base-20261129",
+        "VISIBILITY.world-field-controls-20261129"
       ],
       "remaining_gaps": [
         "The retained original function links remain in RE.terrain_traversal, RE.terrain_submission, RS.world-cell-queue-publication and RE.world-ground-picking. Current execution covers independently encoded synthetic cache and frame fixtures.",
-        "The live cache does not commit full frame camera, light and all terrain edits together. Linked terrain, carried light addressing, mixed draw ordering, palette binding, picking, actual caller writes, queue replacement and measured live performance remain open."
+        "The live cache does not commit full frame camera, light and all terrain edits together. Linked terrain, carried light addressing, mixed draw ordering, palette binding, picking, actual caller writes, queue replacement and measured live performance remain open.",
+        "Current C++ passes four retained pre-visibility World comparisons. A cross-view live publication boundary and current live bypass proof remain open."
       ],
       "status": {
         "understanding": "partial",
@@ -206665,11 +206675,13 @@
         "tools/run-game.sh",
         "tools/build-menu-observer.py",
         "tools/build-shadow-bridge.py",
-        "tools/prepare-shadow-experiment.py"
+        "tools/prepare-shadow-experiment.py",
+        "reconstruction/rendering/published_visibility.hpp"
       ],
       "evidence": [
         "WORLD-TERRAIN.world-placement-controls-20261129",
-        "WORLD-TERRAIN.world-placement-forest-20261129"
+        "WORLD-TERRAIN.world-placement-forest-20261129",
+        "VISIBILITY.world-field-controls-20261129"
       ],
       "remaining_gaps": [
         "One opt-in private Forest run checks the bounded ordinary indexed body and complete mixed sort before visibility. Other live maps and camera rotations, linked terrain behavior, post-visibility pixel equivalence and performance remain pending.",
@@ -206809,7 +206821,8 @@
         "tools/build-scene-observer.py",
         "tools/build-menu-observer.py",
         "tools/original-manifest.sh",
-        "tools/run-game.sh"
+        "tools/run-game.sh",
+        "reconstruction/rendering/published_visibility.hpp"
       ],
       "evidence": [
         "WORLD-TERRAIN.body-bypass-controls-20261129",
@@ -206838,14 +206851,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275.json",
-    "sha256": "6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275"
+    "path": "research/runtime/coverage/evidence-dependencies-c4a499dd9041122be050695929d72f89b7ce55618136c30cfa23ada3725f67bf.json",
+    "sha256": "c4a499dd9041122be050695929d72f89b7ce55618136c30cfa23ada3725f67bf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9.json",
-    "sha256": "fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9"
+    "path": "research/runtime/coverage/source-index-1cae401f69138cd58d42ababb7751ef3f6d7ce5693a5f54513e00e52c591d0b1.json",
+    "sha256": "1cae401f69138cd58d42ababb7751ef3f6d7ce5693a5f54513e00e52c591d0b1"
   },
   "dispatch_tables": [
     {
@@ -493324,6 +493337,110 @@
         {
           "pointer": "/counts/original_returns",
           "equals": 8
+        }
+      ]
+    },
+    {
+      "id": "MAPCOMP.v4-worker-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/minimap-v4-visibility-worker-20261129.json",
+      "sha256": "287cd7116bee50e0f4e63baa3a7120560e1b144962c878630caa9b830b79b78a",
+      "scope": "ARM64 Release and ASan/UBSan channel controls with raw signed visibility, fog toggles, same-size generations, creature admission, ordered V4 pixels and V1 compatibility.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/composition_release/matched",
+          "equals": 106
+        },
+        {
+          "pointer": "/composition_release/words",
+          "equals": 161293
+        },
+        {
+          "pointer": "/composition_release/refusals",
+          "equals": 12
+        },
+        {
+          "pointer": "/composition_sanitized/matched",
+          "equals": 106
+        },
+        {
+          "pointer": "/composition_sanitized/words",
+          "equals": 161293
+        },
+        {
+          "pointer": "/composition_sanitized/refusals",
+          "equals": 12
+        },
+        {
+          "pointer": "/release/matched",
+          "equals": 102
+        }
+      ]
+    },
+    {
+      "id": "MAPCOMP.v4-original-20261129",
+      "kind": "isolated_original",
+      "record": "research/runtime/minimap-v4-visibility-original-20261129.json",
+      "sha256": "8affd4c9de35e15f1c0c84f2b9b84c92509c93b22727a1a79bc6b7042ed24cf0",
+      "scope": "Freestanding i386 FEX comparison of the existing local terrain fallback and committed No-CD ping leaf. This fixture compiles the local terrain splice without the shared channel.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/terrain_cases",
+          "equals": 63
+        },
+        {
+          "pointer": "/forwarded_cases",
+          "equals": 1
+        },
+        {
+          "pointer": "/ping_cases",
+          "equals": 7168
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "VISIBILITY.world-field-controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/visibility-world-field-controls-20261129.json",
+      "sha256": "15c9229c2d4654276d78d556eaf9857fd6aa000e2dbf4fba404e6bd40193c5be",
+      "scope": "Portable paired-layer and signed byte fixture plus renewed pre-visibility body and mixed sort verification against four retained original World frames.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/native_world_tests",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
         }
       ]
     }

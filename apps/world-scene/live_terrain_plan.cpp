@@ -1,5 +1,6 @@
 #include "live_terrain_plan.hpp"
 #include "mnm/terrain_handoff_v1.h"
+#include "../../reconstruction/rendering/published_visibility.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -36,10 +37,11 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         throw std::invalid_argument("Unsupported committed terrain grid dimensions");
     const auto plane = std::size_t(map.width)*map.height;
     if (map.cells.size()!=plane*map.layers ||
-        frame.publishedLight.size() != plane*((map.layers+1)/2) ||
         frame.player > 3 || frame.shadeQuantum <= 0)
         throw std::invalid_argument("Unsupported live terrain lighting or admission state");
 
+    const reconstruction::PublishedTerrainField visibility(
+        map.width, map.height, map.layers, frame.publishedLight);
     const auto& camera = frame.camera;
     const auto visits = reconstruction::traverseTerrain(map.width, map.height, map.layers,
         camera, frame.viewport, [&](auto x, auto y, auto z) {
@@ -77,11 +79,10 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
 
         const auto changed = changedFlags.find(visit.cell);
         const auto flags8 = changed == changedFlags.end() ? cell.flags8 : changed->second;
-        const auto lightIndex = (visit.layer/2)*plane + visit.row*map.width + visit.column;
         reconstruction::TerrainTile tile{static_cast<std::int32_t>(visit.row),
             static_cast<std::int32_t>(visit.column), static_cast<std::int32_t>(visit.layer),
             visit.anchorX, visit.anchorY, visit.priority, flags8, cell.flags10,
-            frame.publishedLight[lightIndex]};
+            visibility.at(visit.column, visit.row, visit.layer)};
         std::uint16_t palette = 0;
         if (frame.layerLightRamp) {
             palette = visit.layer < camera.specialLayer;

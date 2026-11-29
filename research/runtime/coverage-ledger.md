@@ -36202,3 +36202,21 @@ covers the ARM64 host with a private No-CD Forest session and software OpenGL.
 The pilot is limited to view 0 and the guarded indexed body path. Broader map
 and camera coverage, a measured speedup and default activation remain open.
 [Native controls](world-terrain-bypass-portable-controls-20261129.json).
+
+
+### Portable published visibility (2026-11-29)
+
+The default native minimap worker derives both terrain and creature visibility
+from raw published light and the current fog controls over the V4 channel.
+The native World terrain planner reads its own committed paired-layer light
+field through the same portable code. The minimap applies the full signed
+concealment comparison. World terrain retains its own shade quantization and
+visibility overrides. PE32 remains the authoritative publisher of gameplay
+light and supplies minimap row bindings, input conversion and Unlock.
+
+Release and ASan/UBSan controls matched 106 V4 compositions and 161,293
+ordered writes per build, with 12 malformed requests refused. Original
+i386 fallback and ping comparisons passed. World checks matched four retained
+original pre-visibility frames. Current live minimap equivalence and a common
+live publication boundary between the two views remain pending.
+[Visibility scope and evidence](native-minimap-composition.md#v4-portable-visibility).
