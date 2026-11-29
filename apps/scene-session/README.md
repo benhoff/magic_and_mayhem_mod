@@ -105,3 +105,25 @@ and draw-history updates have an explicit owner.
 
 The projection controls exercise the native snapshot renderer. See the
 [coverage ledger](../../research/runtime/coverage-ledger.md) for live status.
+
+### World terrain
+
+Start with ordinary indexed terrain bodies (World kind 33). The portable
+C++17 planner builds their draw list from a committed map revision, camera
+and published lighting state, and a resident SPR/TTD pair. The bounded
+`planLiveTerrainBodies` path emits each body in terrain submission order, with
+its original terrain-row ordinal and expected cell flag writes. Its ordinals
+count skipped child and linked terrain rows so a later mixed-queue splice can
+check their positions before sorting.
+
+Live admission needs the committed map and frame inputs to match at the World
+boundary, including any terrain edits and linked updates. The live splice must
+preserve placement among the other draws and establish explicit owners for
+picking, draw history and caller-visible writes. The current planner runs in
+headless checks. PE32 still owns live terrain submissions and picking.
+
+In one saved battle, sampled producer callbacks accounted for an estimated
+94–99% of elapsed World queue walk time across the measured cohorts. The
+proposed bypass targets per-draw preparation and packaging. The measurements
+cover the sampled callback bodies collectively, so the gain from migrating
+this family remains to be measured. [World traversal attribution](../../research/runtime/world-queue-attribution.md#world-traversal-callback-share).

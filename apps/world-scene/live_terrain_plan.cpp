@@ -1,0 +1,83 @@
+#include "live_terrain_plan.hpp"
+
+#include <limits>
+#include <stdexcept>
+#include <unordered_map>
+
+namespace mnm::scene {
+LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
+        const LiveTerrainFrame& frame, const assets::ResourceId& terrainId,
+        const assets::VisualResource& resource) {
+    const auto terrain = cache.current();
+    if (!terrain || !frame.worldGeneration || frame.generation != terrain->generation ||
+        frame.revision != terrain->revision)
+        throw std::invalid_argument("Live terrain frame does not match the committed map revision");
+    const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
+    if (terrainId.kind != assets::ResourceKind::terrain || terrainId.name.empty() ||
+        !resource.revision || frame.assetRevision != resource.revision || !resource.terrainCatalog ||
+        !sprite || sprite->storage != assets::SpriteStorage::indexed8 || sprite->frames.empty() ||
+        sprite->frames.size()-1 > std::numeric_limits<std::uint32_t>::max())
+        throw std::invalid_argument("Live terrain frame requires its resident indexed SPR/TTD pair");
+
+    const auto& map = terrain->geometry;
+    const auto plane = std::size_t(map.width)*map.height;
+    if (frame.publishedLight.size() != plane*((map.layers+1)/2) ||
+        frame.player > 3 || frame.shadeQuantum <= 0)
+        throw std::invalid_argument("Unsupported live terrain lighting or admission state");
+
+    const auto& camera = frame.camera;
+    const auto visits = reconstruction::traverseTerrain(map.width, map.height, map.layers,
+        camera, frame.viewport, [&](auto x, auto y, auto z) {
+            const auto& cell = map.cells[z*plane + y*map.width + x];
+            return std::array<std::uint16_t, 2>{cell.flags8, cell.flags10};
+        });
+    const reconstruction::TerrainAdmission admission{camera.view, camera.cutLevel, frame.player,
+        camera.mode, frame.lightBias, frame.forceVisible};
+    const auto highestFrame = static_cast<std::uint32_t>(sprite->frames.size()-1);
+    LiveTerrainBodyPlan plan{terrain->generation, terrain->revision, terrainId,
+                            frame.worldGeneration, resource.revision, 0, {}, {}};
+    std::vector<std::optional<reconstruction::TerrainDefinition>> definitions(terrain->catalog.records.size());
+    std::unordered_map<std::uint32_t, std::uint16_t> changedFlags;
+    for (std::uint32_t i = 0; i < visits.size(); ++i) {
+        const auto& visit = visits[i];
+        if (visit.column >= map.width || visit.row >= map.height)
+            throw std::invalid_argument("Live terrain lighting at a traversal carry is unavailable");
+
+        const auto& cell = map.cells[visit.cell];
+        auto& definition = definitions[cell.definition];
+        if (!definition) {
+            const auto live = reconstruction::decodeTerrainDefinition(terrain->catalog.records[cell.definition]);
+            if (cell.definition >= resource.terrainCatalog->records.size())
+                throw std::invalid_argument("Live terrain definition absent from the resident catalog");
+            const auto resident = reconstruction::decodeTerrainDefinition(
+                resource.terrainCatalog->records[cell.definition]);
+            const auto view = camera.view;
+            if (live.body[view] != resident.body[view] || live.first[view] != resident.first[view] ||
+                live.second[view] != resident.second[view])
+                throw std::invalid_argument("Live terrain frames differ from the resident catalog");
+            definition = live;
+        }
+
+        const auto changed = changedFlags.find(visit.cell);
+        const auto flags8 = changed == changedFlags.end() ? cell.flags8 : changed->second;
+        const auto lightIndex = (visit.layer/2)*plane + visit.row*map.width + visit.column;
+        reconstruction::TerrainTile tile{static_cast<std::int32_t>(visit.row),
+            static_cast<std::int32_t>(visit.column), static_cast<std::int32_t>(visit.layer),
+            visit.anchorX, visit.anchorY, visit.priority, flags8, cell.flags10,
+            frame.publishedLight[lightIndex]};
+        auto draws = reconstruction::submitTerrain(*definition, tile, admission, highestFrame);
+        if (!draws.empty() && draws.front().kind == 33) {
+            auto& body = draws.front();
+            if (body.shade != -127)
+                body.shade = (body.shade/frame.shadeQuantum)*frame.shadeQuantum;
+            plan.bodies.push_back({visit.cell, i, plan.terrainRows, body});
+        }
+        plan.terrainRows += static_cast<std::uint32_t>(draws.size());
+        if (tile.flags8 != flags8) {
+            changedFlags[visit.cell] = tile.flags8;
+            plan.flags8.push_back({visit.cell, flags8, tile.flags8});
+        }
+    }
+    return plan;
+}
+}
