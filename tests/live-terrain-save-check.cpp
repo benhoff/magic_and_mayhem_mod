@@ -29,12 +29,11 @@ std::uint32_t word(const Bytes& bytes, std::size_t offset) {
 
 int main(int argc, char** argv) try {
     using namespace mnm::assets;
-    require(argc == 4, "Usage: live-terrain-save-check SAVE JOURNAL EDIT-WITNESS");
+    require(argc == 3 || argc == 4, "Usage: live-terrain-save-check SAVE JOURNAL [EDIT-WITNESS]");
     const auto packed = std::get<PackedContainer>(decodePackedContainer(read(argv[1]), {}, ContainerTransform::noCdSave));
     const auto save = std::get<SavedGame>(decodeSavedGame(packed.decoded));
     const auto journal = read(argv[2]);
-    const auto witness = read(argv[3]);
-    require(save.worldMarker == 0x17 && witness.size() == 16, "Expected battle save and original edit witness");
+    require(save.worldMarker == 0x17, "Expected battle save");
     const auto& world = save.worldTail;
     // Saved-world serializer: label and four globals, registry count and records,
     // counter, then the map descriptor and its exact 12-byte cell records.
@@ -45,12 +44,18 @@ int main(int argc, char** argv) try {
     const auto cells = descriptor+76;
     require(cells <= world.size() && count <= (world.size()-cells)/MNM_TH_CELL,
             "Saved world terrain extent");
-    const auto ordinal = word(witness, 0);
-    require(ordinal < count && word(witness, 4) != 0 && word(witness, 8) == 0,
-            "Invalid original reset witness");
-    const auto edited = cells+std::size_t(ordinal)*MNM_TH_CELL;
-    require(world[edited] == 0 && world[edited+1] == 0, "Committed edit missing from save");
+    std::uint32_t ordinal = 0;
+    if (argc == 4) {
+        const auto witness = read(argv[3]);
+        require(witness.size() == 16, "Invalid original reset witness extent");
+        ordinal = word(witness, 0);
+        require(ordinal < count && word(witness, 4) != 0 && word(witness, 8) == 0,
+                "Invalid original reset witness");
+        const auto edited = cells+std::size_t(ordinal)*MNM_TH_CELL;
+        require(world[edited] == 0 && world[edited+1] == 0, "Committed edit missing from save");
+    }
 
+    unsigned restores = 0;
     for (std::size_t record = 0; record < journal.size();) {
         require(journal.size()-record >= MNM_TH_HEADER+MNM_TH_TRAILER, "Truncated journal header");
         const auto bytes = word(journal, record+MNM_TH_SIZE);
@@ -73,13 +78,16 @@ int main(int argc, char** argv) try {
                     "Restored map label differs from save");
             require(std::equal(world.begin()+cells, world.begin()+cells+std::size_t(count)*MNM_TH_CELL,
                                journal.begin()+record+cellOffset), "Restored terrain differs from save");
-            std::cout << "{\"success\":true,\"equal_cells\":" << count
-                      << ",\"edited_ordinal\":" << ordinal << "}\n";
-            return 0;
+            ++restores;
         }
         record += bytes;
     }
-    throw std::runtime_error("No restored terrain snapshot");
+    require(restores != 0, "No restored terrain snapshot");
+    std::cout << "{\"success\":true,\"equal_cells\":" << count;
+    if (argc == 4) std::cout << ",\"edited_ordinal\":" << ordinal;
+    else std::cout << ",\"restores\":" << restores;
+    std::cout << "}\n";
+    return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

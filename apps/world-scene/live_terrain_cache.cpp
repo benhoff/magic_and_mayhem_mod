@@ -73,7 +73,7 @@ TerrainHandoffResult LiveTerrainCache::apply(const assets::Bytes& record) {
             "Live terrain header");
     const auto sequence=word(data+MNM_TH_SEQUENCE), generation=word(data+MNM_TH_GENERATION);
     const auto kind=word(data+MNM_TH_KIND), labelLength=word(data+MNM_TH_LABEL_LENGTH);
-    require(sequence==sequence_+1 && sequence<=MNM_TH_MAX_FRAMES && generation &&
+    require(sequence && sequence==sequence_+1 && generation &&
             kind>=MNM_TH_DERIVE && kind<=MNM_TH_RELEASED && labelLength<=MNM_TH_LABEL,
             "Live terrain sequence, generation or kind");
     const auto* trailer=data+record.size()-MNM_TH_TRAILER;

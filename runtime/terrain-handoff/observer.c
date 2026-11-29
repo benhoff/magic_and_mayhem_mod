@@ -1,8 +1,12 @@
 #include "../shadow/win32_min.h"
-#include "../../protocols/include/mnm/terrain_handoff_v1.h"
+#include "../../protocols/include/mnm/terrain_handoff_ring.h"
 
 API u32 WIN GetCurrentThreadId(void);
 API int WIN VirtualFree(void*,u32,u32);
+API u32 WIN GetFileSize(HANDLE,u32*);
+API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
+API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
+API int WIN UnmapViewOfFile(void*);
 
 #define MAP 0x6c5490u
 #define MAP_LABEL 0x6db7d2u
@@ -21,6 +25,7 @@ typedef struct Grid {
 } Grid;
 
 static HANDLE journal;
+static u8* ring;
 static Call1 restore_original;
 static u32 owner, sequence, generation, owned_cells, edit_depth, used, failed;
 static int active;
@@ -37,6 +42,21 @@ static void put(u8* p, u32 value) {
 }
 static void copy(u8* to, const u8* from, u32 size) {
     for (u32 i=0; i<size; ++i) to[i]=from[i];
+}
+static void zero(u8* to,u32 size) {
+    volatile u8* bytes=to;
+    for (u32 i=0; i<size; ++i) bytes[i]=0;
+}
+static u32 ring_load(u32 offset) {
+    return __atomic_load_n((u32*)(ring+offset),__ATOMIC_ACQUIRE);
+}
+static void ring_store(u32 offset,u32 value) {
+    __atomic_store_n((u32*)(ring+offset),value,__ATOMIC_RELEASE);
+}
+static void unavailable(u32 reason) {
+    if (failed) return;
+    failed=1;
+    if (ring) ring_store(MNM_THR_PRODUCER,reason);
 }
 static int same(const u8* a, const u8* b, u32 size) {
     for (u32 i=0; i<size; ++i) if (a[i]!=b[i]) return 0;
@@ -75,7 +95,11 @@ static int same_grid(const Grid* a, const Grid* b) {
            a->cells==b->cells && a->catalog==b->catalog;
 }
 static int admit(void) {
-    if (failed || sequence>=MNM_TH_MAX_FRAMES) return 0;
+    if (failed || sequence==0xffffffffu || (!ring && sequence>=MNM_TH_MAX_FRAMES)) return 0;
+    if (ring && ring_load(MNM_THR_CONSUMER)==MNM_THR_UNAVAILABLE) {
+        unavailable(MNM_THR_UNAVAILABLE);
+        return 0;
+    }
     const u32 thread=GetCurrentThreadId();
     if (!owner) owner=thread;
     return owner==thread;
@@ -95,8 +119,21 @@ static int terrain_changed(const u8* before,const u8* after,u32 bytes) {
     }
     return 0;
 }
+static u8* next_slot(u32 size) {
+    const u32 consumed=ring_load(MNM_THR_READ);
+    if (size>MNM_THR_STRIDE || consumed>sequence ||
+        ring_load(MNM_THR_CONSUMER)==MNM_THR_UNAVAILABLE) {
+        unavailable(MNM_THR_UNAVAILABLE);
+        return 0;
+    }
+    if (sequence-consumed>=MNM_THR_SLOTS) {
+        unavailable(MNM_THR_OVERRUN);
+        return 0;
+    }
+    return ring+MNM_THR_HEADER+(sequence%MNM_THR_SLOTS)*MNM_THR_STRIDE;
+}
 static int write_packet(u8* packet,u32 kind,u32 size) {
-    if (size>MNM_TH_MAX_BYTES-used) {failed=1; return 0;}
+    if (!ring && size>MNM_TH_MAX_BYTES-used) {unavailable(MNM_THR_UNAVAILABLE); return 0;}
     copy(packet,(const u8*)MNM_TH_MAGIC,8);
     put(packet+8,MNM_TH_VERSION);
     put(packet+MNM_TH_SIZE,size);
@@ -106,17 +143,23 @@ static int write_packet(u8* packet,u32 kind,u32 size) {
     put(packet+MNM_TH_TICK,word((void*)TICK));
     put(packet+size-8,sequence+1);
     put(packet+size-4,size);
+    if (ring) {
+        u8* slot=next_slot(size);
+        if (!slot) return 0;
+        if (slot!=packet) copy(slot,packet,size);
+        ring_store(MNM_THR_WRITTEN,++sequence);
+        return 1;
+    }
     u32 written=0;
     int ok=WriteFile(journal,packet,size,&written,0) && written==size;
-    if (!ok) failed=1;
+    if (!ok) unavailable(MNM_THR_UNAVAILABLE);
     else {++sequence; used+=size;}
     return ok;
 }
 static void release(void) {
     if (active && admit()) {
         u8 packet[MNM_TH_HEADER+MNM_TH_TRAILER];
-        volatile u8* bytes=packet;
-        for (u32 i=0; i<sizeof(packet); ++i) bytes[i]=0;
+        zero(packet,sizeof(packet));
         write_packet(packet,MNM_TH_RELEASED,sizeof(packet));
         active=0;
     }
@@ -136,21 +179,18 @@ static int publish(u32 kind,const Grid* g,const u8* before) {
         if (earlier>count) count=earlier;
     }
     if (count>MNM_TH_MAX_DEFINITIONS || !readable(g->catalog,count*CATALOG_STRIDE)) {
-        failed=1;
+        unavailable(MNM_THR_UNAVAILABLE);
         return 0;
     }
     const u32 before_bytes=before?g->bytes:0;
     const u32 size=MNM_TH_HEADER+MNM_TH_LABEL+(g->height+g->layers)*4+
         count*MNM_TH_CATALOG+before_bytes+g->bytes+MNM_TH_TRAILER;
-    if (size>MNM_TH_MAX_BYTES-used) {
-        failed=1;
-        return 0;
-    }
-    u8* packet=HeapAlloc(GetProcessHeap(),8,size);
+    u8* packet=ring?next_slot(size):HeapAlloc(GetProcessHeap(),8,size);
     if (!packet) {
-        failed=1;
+        unavailable(MNM_THR_UNAVAILABLE);
         return 0;
     }
+    zero(packet,MNM_TH_HEADER+MNM_TH_LABEL);
     const u8* label=(void*)MAP_LABEL;
     u32 length=0;
     while (length<MNM_TH_LABEL && label[length]) ++length;
@@ -172,26 +212,28 @@ static int publish(u32 kind,const Grid* g,const u8* before) {
         copy(cursor+80,row+0x94,4);
         cursor[84]=row[0xa8];
         cursor[85]=row[0xb0];
+        cursor[86]=cursor[87]=0;
     }
     if (before) {copy(cursor,before,before_bytes); cursor+=before_bytes;}
     copy(cursor,after,g->bytes);
     int ok=write_packet(packet,kind,size);
-    HeapFree(GetProcessHeap(),0,packet);
+    if (!ring) HeapFree(GetProcessHeap(),0,packet);
     return ok;
 }
 static u8* capture(const Grid* g) {
     u8* result=HeapAlloc(GetProcessHeap(),0,g->bytes);
     if (result) copy(result,(void*)g->cells,g->bytes);
-    else failed=1;
+    else unavailable(MNM_THR_UNAVAILABLE);
     return result;
 }
 static void publish_load(u32 kind) {
     Grid g;
-    if (admit() && grid(&g)) {
+    if (!admit()) return;
+    if (grid(&g)) {
         if (kind==MNM_TH_RESTORED || !generation) ++generation;
         active=publish(kind,&g,0);
         owned_cells=g.cells;
-    }
+    } else if (ring) unavailable(MNM_THR_UNAVAILABLE);
 }
 static u32 __attribute__((fastcall)) derive_hook(void* receiver,void* ignored) {
     (void)ignored;
@@ -337,11 +379,39 @@ static int install(void) {
     return continuation!=0;
 }
 __declspec(dllexport) void TerrainHandoffAnchor(void) {}
+static int open_ring(const char* path) {
+    HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
+    if (file==(HANDLE)-1) return 0;
+    HANDLE mapping=GetFileSize(file,0)==MNM_THR_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+    CloseHandle(file);
+    if (!mapping) return 0;
+    ring=MapViewOfFile(mapping,2,0,0,MNM_THR_BYTES);
+    CloseHandle(mapping);
+    if (!ring) return 0;
+    if (!same(ring,(const u8*)MNM_THR_MAGIC,8) || word(ring+8)!=MNM_THR_BYTES ||
+        word(ring+12)!=MNM_THR_STRIDE || ring_load(MNM_THR_WRITTEN) ||
+        ring_load(MNM_THR_READ) || ring_load(MNM_THR_PRODUCER)) {
+        UnmapViewOfFile(ring);
+        ring=0;
+        return 0;
+    }
+    return 1;
+}
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
     if (reason==0 && journal) CloseHandle(journal);
+    if (reason==0 && ring) UnmapViewOfFile(ring);
     if (reason!=1) return 1;
     char path[1024];
+    const u32 ring_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_RING",path,sizeof(path));
+    if (ring_size) {
+        if (ring_size<sizeof(path) && open_ring(path)) {
+            if (GetModuleHandleA(0)==(void*)0x400000 && install())
+                ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
+            else unavailable(MNM_THR_UNAVAILABLE);
+        }
+        return 1;
+    }
     const u32 size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_JOURNAL",path,sizeof(path));
     if (!size) return 1;
     if (size>=sizeof(path) || GetModuleHandleA(0)!=(void*)0x400000) return 0;
