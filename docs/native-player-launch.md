@@ -170,37 +170,33 @@ capture time into the fused cell copy and terrain ID scan, catalog handling,
 checksum, and other packet work. Times include any game-thread scheduling
 delay. The complete handoff still has a 5 ms deadline.
 
-To enable the bounded ordinary indexed terrain bypass for view 0, launch with
-the explicit handoff mode:
+Direct native terrain is automatic for the resident player on little-endian
+Linux. The normal launch keeps the read-only terrain cache and starts the
+World planner alongside it. New maps and committed revisions warm the host cache
+while the original World path continues. Eligible view-0 kind 33 rows use compact placements once
+a current plan and matching sources are ready. Planner startup failure,
+a planning deadline, cold assets and out-of-scope draws use the regular World
+path. Automatic mode keeps terrain journal capture off.
+The planner uses the committed terrain map from the read-only ring. Each
+request includes the current light and tile flags, plus any tile definition
+changes the ring has yet to capture. An unusable map reference allows a
+complete map request. Set `MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate
+between full and cached requests in eight-update blocks for a local timing
+comparison. [Plan timing tool](../tools/world-terrain-plan-profile.py).
+
+Use `MNM_NATIVE_TERRAIN_DIRECT=0 ./run-native.sh` to keep terrain observation
+with regular World drawing. Use `MNM_NATIVE_TERRAIN_DIRECT=1 ./run-native.sh`
+to require the planner at startup for an explicit test. The broader
+`MNM_LIVE_TERRAIN_HANDOFF=0` opt-out also disables terrain observation.
+[Direct native terrain rows](../apps/scene-session/README.md#direct-native-terrain-rows).
+
+Run the following command to capture the bounded terrain journal and use
+the direct bypass during a diagnostic session.
 
 ```sh
-MNM_LIVE_TERRAIN_HANDOFF=1 MNM_NATIVE_TERRAIN_BYPASS=1 ./run-native.sh
+MNM_LIVE_TERRAIN_HANDOFF=1 MNM_NATIVE_TERRAIN_BYPASS=1 \
+MNM_NATIVE_TERRAIN_SOURCES=1 MNM_NATIVE_TERRAIN_DIRECT=1 ./run-native.sh
 ```
-
-The native planner fills the selected body entries and the guarded native
-World renderer reuses admitted raster sources within each batch. The experiment
-is opt-in. [Terrain bypass and ownership](../apps/scene-session/README.md#world-terrain).
-
-Use `MNM_LIVE_TERRAIN_HANDOFF=auto` with the same bypass switch to reuse the
-committed terrain map in the native World planner. Each update sends the
-current light and tile flags, plus any changes to tile definitions that the
-committed map has yet to capture. If the planner cannot use the reference,
-the adapter can send the complete map or leave terrain construction to the
-original World caller. For a local timing comparison, set
-`MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate full and cached requests in
-eight-update blocks. `tools/world-terrain-plan-profile.py` pairs them with the
-original engine's call-stage trace and counts complete updates over 50 ms.
-
-Add `MNM_NATIVE_TERRAIN_SOURCES=1` to let the native World renderer import
-verified terrain raster sources from a session catalog and reuse them across
-Worlds. The catalog includes host validation of the compressed sprite runs.
-A source awaiting preparation still uses the existing packaging path.
-[Native terrain source scope](../apps/scene-session/README.md#native-terrain-raster-sources).
-
-Add `MNM_NATIVE_TERRAIN_DIRECT=1` with the source catalog to let the renderer
-consume the native terrain plan directly. The original queue walk records a
-compact placement for each admitted visible body.
-[Direct native terrain rows](../apps/scene-session/README.md#direct-native-terrain-rows).
 
 The first launch initializes a dedicated prefix at
 `working/native-player/wineprefix`, using the existing hash-checked supplied

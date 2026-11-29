@@ -365,6 +365,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_alternate_canvas",QJsonObject{{"enabled",alternate.enabled},{"publications",QString::number(alternate.publications)},{"frames",QString::number(alternate.frames)},{"copy_backs",QString::number(alternate.copies)},{"prepared_replays",QString::number(alternate.replays)},{"padding",int(alternate.xPadding)},{"padding_y",int(alternate.yPadding)},{"policy","Native GPU visible World with exclusive generation lease and optional centered padded backing; native history copied at entry and completed World copied back before UI. Original pointer slots are untouched."}}},
         {"first_world_canvas",int(world_?world_->firstWorldCanvas():0)},{"world_canvas",int(world_?world_->worldCanvas():0)},{"world_canvas_changes",QString::number(world_?world_->worldCanvasChanges():0)},
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
+        {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"source_chunks_enabled",channel_.prefixes()},{"source_chunks",QString::number(sourceChunks_)},
         {"source_chunk_max_interval_records",QString::number(maxSourceIntervalRecords_)},
         {"source_chunk_records",QString::number(sourceRecords_)},{"source_chunk_bytes",QString::number(sourceBytes_)},{"source_chunk_max_records",QString::number(maxSourceRecords_)},

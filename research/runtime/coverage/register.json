@@ -207663,6 +207663,72 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.native-terrain-direct-default",
+      "title": "Automatic direct terrain for the resident native player",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Default native launcher on little-endian Linux with a resident World and the checked No-CD build. Automatic mode starts the native planner with the passive terrain cache, warms a new map outside the World wait, and uses guarded direct native rows once the current plan and renderer sources are ready. The explicit direct opt-out keeps passive observation. Missing or failed planner startup keeps regular terrain drawing for the session. The explicit diagnostic journal route remains available.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/run-native-game.py",
+        "tools/prepare-menu-observer.py",
+        "tools/live_terrain_handoff.py",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "validation_dependencies": [
+        "run-native.sh",
+        "tools/run-qt-shell.sh",
+        "tools/run-menu-observer.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/menu-game-runner.py",
+        "tools/run-game.sh",
+        "tools/directplay_dx6_launch.py",
+        "tools/original-manifest.sh",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/scene/world_raster_batch.c",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "tools/verify-live-terrain-world.cpp",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-default-resident-20261129",
+        "WORLD-TERRAIN.direct-default-combined-resident-20261129"
+      ],
+      "remaining_gaps": [
+        "Fresh execution covers the Linux Quick Battle and exact No-CD view 0 scope. Other platforms, maps, sustained pacing, and total bridge traffic remain open.",
+        "The earlier private direct terrain evidence pins older launcher, observer and native decoder bytes. Its mixed queue and CPU raster comparisons remain historical. See NP.live-terrain-direct-draws for unchanged ownership and scope.",
+        "Eligible direct rows still depend on exact assets, original compatibility queue placement and original picking, draw history and flag writes."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -207674,14 +207740,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155.json",
-    "sha256": "70a971c96da11d01df16b5af45d1a6c863221173e2dc67632edf18044b42a155"
+    "path": "research/runtime/coverage/evidence-dependencies-221564a9fded9b95f9603efeae49b8262e99031288dab91bfcb336bbf464c4aa.json",
+    "sha256": "221564a9fded9b95f9603efeae49b8262e99031288dab91bfcb336bbf464c4aa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55.json",
-    "sha256": "14917c68e138fed77dbd6b180176d0d3c3df7e7583fb7dddda4372579428ce55"
+    "path": "research/runtime/coverage/source-index-d68e2eeb65ecb4aefd5a5ce4f672f65bda7463477998660aac6ac4a1c9608c27.json",
+    "sha256": "d68e2eeb65ecb4aefd5a5ce4f672f65bda7463477998660aac6ac4a1c9608c27"
   },
   "dispatch_tables": [
     {
@@ -495320,6 +495386,144 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.direct-default-resident-20261129",
+      "kind": "live_observation",
+      "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
+      "record": "research/runtime/terrain-direct-default-resident-20261129.json",
+      "sha256": "22d3132877ef2a043d47b7a445a477b09abce35a94cd17fb39d3b9048ade1843",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/automatic/direct_draws",
+          "equals": 78242
+        },
+        {
+          "pointer": "/trials/off/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/unavailable/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/automatic/verified_worlds",
+          "equals": 66
+        },
+        {
+          "pointer": "/trials/automatic/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/off/verified_worlds",
+          "equals": 129
+        },
+        {
+          "pointer": "/trials/off/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/unavailable/verified_worlds",
+          "equals": 161
+        },
+        {
+          "pointer": "/trials/unavailable/native_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.direct-default-combined-resident-20261129",
+      "kind": "live_observation",
+      "scope": "Three native-only No-CD resident Quick Battles on the combined direct-default and committed-map-planner source test automatic native drawing, explicit off, and planner startup failure. All three verify resident World returns and the original terrain reset through normal Quit. All three admit the Redcap cache. The automatic case consumes direct rows and records a cached map request after the edit. A fresh automatic run on the final HUD-glyph tree verifies the same terrain boundary. The tested terrain sources remain identical across those runs.",
+      "record": "research/runtime/terrain-direct-default-combined-resident-20261129.json",
+      "sha256": "fdd20e3eec5359704986791709ae70c6e69a54fb634d2bcd4aef9dc99388f12b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/automatic/map_plan/arm",
+          "equals": "cached"
+        },
+        {
+          "pointer": "/combined_automatic/direct_draws",
+          "equals": 163733
+        },
+        {
+          "pointer": "/combined_automatic/verified_worlds",
+          "equals": 181
+        },
+        {
+          "pointer": "/trials/automatic/map_plan/request_bytes",
+          "equals": 1080208
+        },
+        {
+          "pointer": "/trials/automatic/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/automatic/redcap_ready",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/automatic/direct_draws",
+          "equals": 202919
+        },
+        {
+          "pointer": "/trials/automatic/verified_worlds",
+          "equals": 175
+        },
+        {
+          "pointer": "/trials/off/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/off/redcap_ready",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/off/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/off/verified_worlds",
+          "equals": 172
+        },
+        {
+          "pointer": "/trials/unavailable/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/unavailable/redcap_ready",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/unavailable/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/trials/unavailable/verified_worlds",
+          "equals": 179
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -527059,6 +527263,38 @@
       "scope": "Pinned No-CD resident RGB565 gameplay tooltip. Capture bounded black glyph requests from original layout on a private font copy. Paint glyphs over the complete host panel in the same portable C++ request and restore the font-layout state before original Unlock. Observed on the portrait hover in Quick Battle map 2. A same-lease comparison checks all output words, matching glyph counts and layout state. A paused worker leaves compatibility drawing available.",
       "evidence": [
         "NR.hud-tooltip-glyphs.live-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-direct-default-resident",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Three native-only resident Quick Battles using the normal launcher without automatic-mode overrides, with direct terrain disabled, and with a staged planner unable to execute. Each journey returns a verified World after the original cell reset, publishes the edit in the cache and retires the resident session on normal Quit. Only the automatic trial consumes direct host rows.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-default-resident-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-direct-default-combined-resident",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Three native-only No-CD resident Quick Battles on the combined direct-default and committed-map-planner source test automatic native drawing, explicit off, and planner startup failure. All three verify resident World returns and the original terrain reset through normal Quit. All three admit the Redcap cache. The automatic case consumes direct rows and records a cached map request after the edit. A fresh automatic run on the final HUD-glyph tree verifies the same terrain boundary. The tested terrain sources remain identical across those runs.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.direct-default-combined-resident-20261129"
       ]
     }
   ],

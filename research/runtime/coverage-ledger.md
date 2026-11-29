@@ -36560,3 +36560,39 @@ using its host tile. The immediate tooltip copy routes through the existing
 native drawing facade. Portrait decoration and spell-panel paint retain
 their original caller boundaries.
 [Live comparison, default and timeout](hud-tooltip-glyphs-live-20261129.json)
+
+
+
+### Automatic direct terrain in the resident player (2026-11-29)
+
+`NP.native-terrain-direct-default` starts the direct planner with the read-only
+cache for the standard resident native launch on little-endian Linux. The first
+World on a new map uses the regular path while the planner warms its assets.
+Later Worlds admit current rows with matching sources. The direct opt-out and
+a missing planner keep the regular terrain route with the passive cache.
+The original World retains picking, flags, history, and mixed queue placement.
+
+Plan requests still carry the per-World map preimage. Total bridge traffic and sustained pacing remain unmeasured.
+
+The automatic Quick Battle consumed 78,242 direct rows across 66 verified Worlds. The opt-out and unavailable-planner trials verified 129 and 161 Worlds, respectively, with zero direct rows. All three runs published the original terrain edit in the cache and retired normally. The earlier private mixed-queue and CPU reference comparisons remain historical.
+[Resident launch evidence](terrain-direct-default-resident-20261129.json).
+
+### Automatic direct terrain with committed map reuse (2026-11-29)
+
+The combined resident launcher uses the acknowledged terrain map in automatic
+mode. It sends current light, flags, and bounded tile definition changes in
+plan requests. A full snapshot remains available when the map reference is
+unusable. Eligible rows retain their compact mixed-queue placements.
+
+The automatic Quick Battle consumed 202,919 direct rows and
+verified 175 World returns. The last observed request
+used the committed map at tick 178 and sent
+1,080,208 bytes. The opt-out and unavailable-planner
+trials used the regular draw path and verified 172 and
+179 World returns. All three runs published the
+terrain reset, admitted the Redcap cache, and retired normally. A fresh
+automatic run after the HUD glyph integration consumed 163,733
+direct rows across 181 World returns and used a
+1,080,192-byte cached request after the edit.
+The recorded terrain source hashes match across both candidate trees.
+[Combined resident evidence](terrain-direct-default-combined-resident-20261129.json).
