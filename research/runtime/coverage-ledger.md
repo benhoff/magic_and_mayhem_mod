@@ -35883,3 +35883,21 @@ live mask has 1,301 hidden cells. An interleaved 141-tick-per-arm run measures
 3.90 ms to 4.54 ms and mean engine tick wall time rises from 120.98 ms to
 124.11 ms. The ordinary launch selects the PE32 batch writer.
 [Implementation and evidence](arm64-minimap-terrain.md)
+
+
+
+
+### Shared native terrain and entity camera projection (2026-11-28)
+
+`TerrainViewProjection` supplies the common wrapped view origin and first
+cell for `RE.terrain_traversal` and projects committed entity poses for
+`NR.runtime-scene-composition` and `NR.scene-frame-camera`. The native session
+keeps its creature centre and animation attachment offsets. Camera-only
+redraws use the accepted snapshot and retain the animation and light clocks.
+The native checks exercise four orientations, rectangular map seams, terrain
+and actor anchor alignment, and software OpenGL/CPU pixel agreement.
+
+The bounded checks cover the native scene path. The live legacy World still
+supplies its own scene queue. Original comparison fingerprints retain their
+historical source hashes. Live snapshot admission and whole-scene equivalence
+remain open. [Native checks](native-scene-projection-controls-20261128.json).
