@@ -44,9 +44,14 @@ def stage_body_fixture(game):
         (1, (6, 7, 4)),
         (3, (9, 5, 4)),
         (5, (9, 7, 4)),
+        (16, (9, 8, 4)),
+        (20, (10, 6, 4)),
+        (21, (11, 7, 4)),
+        (22, (10, 8, 4)),
+        (23, (9, 9, 4)),
     )
     for suffix, (family, point) in enumerate(placements, start=1):
-        name = f'CF50 Body Fixture {suffix}'
+        name = f'CF50 Body {suffix:02d}'
         markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))
         events.append(f"[EVENT_{53+suffix}]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n"
                       f"DeployedCharacter = BodyFixture{suffix}\r\nDeploymentType = LOCATION\r\n"

@@ -36,6 +36,11 @@ BODY_SPRITES = {
     10: Path('Creatures/RedCap.spr'),
     11: Path('Creatures/skeleton.spr'),
     14: Path('Creatures/zombie.spr'),
+    16: Path('Creatures/basilisk.spr'),
+    20: Path('Creatures/Law.spr'),
+    21: Path('Creatures/Troll.spr'),
+    22: Path('Creatures/eye.spr'),
+    23: Path('Creatures/Chaos.spr'),
 }
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'

@@ -36840,3 +36840,26 @@ calls and four portrait redraws that bypassed four keyed copies. The
 HUD source inputs and binaries matched the earlier comparisons and the
 game reached normal Quit.
 [Current combined default](combat-hud-lighting-default-20261129.json)
+
+### Basilisk, Champions, Troll, and Spying Eye ordinary body Auto (2026-11-29)
+
+`NP.live-ordinary-body-grounded-batch` expands the Native Player ordinary body roster
+from six to eleven types. Basilisk (16), Champion of Law (20), Troll (21),
+Spying Eye (22), and Champion of Chaos (23) each used their installed SPR
+frame slice. Together they accounted for 20 Auto body draws in the Forest
+fixture. This scope covers stationary width-one bodies in view zero. The
+original call still supplies actor identity, pose, and animation frame.
+
+The original-appender, Auto, and five independent cache-miss runs checked
+42,692 mixed queue rows. Each new type had an exact portable row match
+against its original-appender capture. Corrupting just one type's frame
+checksums restored the original appender for that type while the other ten
+continued to use Auto. The equal-depth Redcap and Zombie overlap was present
+in each run. Resident Auto completed the terrain reset and original save
+and reload.
+
+Wraith (13) stays on the original rendering path. Neither of the two Wraith
+placements produced an eligible row at the guarded ordinary body call, even
+when the Wraith used a cell that produced a Champion of Law row in the accepted
+fixture. Its display path still needs separate observation.
+[Forest evidence and captured inputs](grounded-body-batch-forest-result-20261129.json).
