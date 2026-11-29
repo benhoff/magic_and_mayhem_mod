@@ -49,12 +49,11 @@ static int batch_start(struct Surface* s){
  batch_guard_open=1;producer_source_region_begin(batch_owner);batch_reject=0;return 1;
 }
 static int batch_identity(struct Surface* s){return s&&s==batch_surface&&s->pixels==batch_pixel_base&&s->width==batch_width&&s->height==batch_height&&s->stride==batch_stride;}
-static int batch_accept(u32* r,struct Surface* s,u32 entry){
+static int batch_accept_digest(u32* r,struct Surface* s,u32 entry,u32 payload_crc){
  if(!batch_guard_open||!batch_identity(s)||batch_count>=MNM_WORLD_BATCH_MAX||r[21]>1||r[3]!=s->id)return 0;
  u32* row=batch_rows[batch_count++];
  row[0]=r[1];row[1]=entry;row[2]=r[21];
  if(continuous_map){
-   const u32 payload_crc=get((u8*)r+r[0]);
    if(batch_descriptor_crc)row[3]=mnm_world_descriptor_crc32c(r,payload_crc);
    else{
      u32 hash=bypass_hash((u8*)r,96);
@@ -64,6 +63,9 @@ static int batch_accept(u32* r,struct Surface* s,u32 entry){
  }else row[3]=bypass_hash((u8*)r,r[0]);
  ++bypass_completed;
  return 1;
+}
+static int batch_accept(u32* r,struct Surface* s,u32 entry){
+ return batch_accept_digest(r,s,entry,continuous_map?get((u8*)r+r[0]):0);
 }
 static void batch_header(u32* h,struct Surface* s){
  zero(h,64);copy(h,MNM_WORLD_BATCH_REQUEST,8);h[2]=continuous_map?(batch_descriptor_crc?MNM_WORLD_BATCH_DESCRIPTOR_CRC_V6:5):3;h[3]=64;h[4]=batch_transfers+1;h[5]=queue;h[6]=sequence;h[7]=s->id;h[8]=s->width;h[9]=s->height;h[10]=s->width;h[11]=batch_count*16;h[12]=bypass_hash((u8*)batch_rows,h[11]);h[13]=1;h[14]=batch_count;h[15]=bypass_completed;

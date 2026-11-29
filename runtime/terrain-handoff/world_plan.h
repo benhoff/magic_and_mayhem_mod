@@ -1,0 +1,166 @@
+/* Included by the pinned legacy World adapter. Queue pointers remain local. */
+#include "../../protocols/include/mnm/world_terrain_plan_v1.h"
+
+API u32 WIN GetTickCount(void);
+API void WIN Sleep(u32);
+
+#define WORLD_SIGNATURE_SLOTS 32768u
+static u8* world_plan;
+static u32 world_plan_turn;
+static u32 native_queue, native_base, native_rows;
+static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
+static u32 native_signatures[MNM_WT_MAX_QUEUE][7];
+static u32 native_index[WORLD_SIGNATURE_SLOTS];
+
+static u32* plan_atomic(u32 at) { return (u32*)(world_plan+at); }
+static u32 plan_read(u32 at) { return __atomic_load_n(plan_atomic(at),__ATOMIC_ACQUIRE); }
+static void plan_add(u32 at) { __atomic_add_fetch(plan_atomic(at),1,__ATOMIC_RELAXED); }
+static void plan_store(u32 at,u32 value) { __atomic_store_n(plan_atomic(at),value,__ATOMIC_RELEASE); }
+
+static void world_plan_request(WorldSnapshot* frame) {
+    if (!world_plan || !plan_read(MNM_WP_READY) || plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
+    if (world_plan_turn==0xffffffffu) {plan_store(MNM_WP_STATE,MNM_WP_RETIRED); return;}
+    const u32 bytes=MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
+    u8* request=world_plan+MNM_WP_HEADER;
+    copy(request,frame->packet,bytes);
+    put(request+MNM_WT_SIZE,bytes);
+    put(world_plan+MNM_WP_TURN,++world_plan_turn);
+    put(world_plan+MNM_WP_REQUEST_BYTES,bytes);
+    plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
+    const u32 start=GetTickCount(), limit=world_plan_turn==1?500:80;
+    while (plan_read(MNM_WP_STATE)==MNM_WP_REQUEST) {
+        if ((u32)(GetTickCount()-start)>=limit || !plan_read(MNM_WP_READY)) {
+            plan_add(MNM_WP_TIMED_OUT);
+            plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
+            return;
+        }
+        Sleep(1);
+    }
+    if (plan_read(MNM_WP_STATE)!=MNM_WP_REPLY) return;
+    const u32 count=word(world_plan+MNM_WP_COUNT);
+    if (word(world_plan+MNM_WP_COMMIT)!=world_plan_turn || count>MNM_WT_MAX_QUEUE) {
+        plan_add(MNM_WP_REFUSED);
+        plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
+        return;
+    }
+    frame->plan_count=count;
+    if (!count) plan_add(MNM_WP_REFUSED);
+}
+
+static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x,u32 y,u32 z,
+                               u32 sx,u32 sy,u32 priority,u32 shade,u32 palette,u32 first,
+                               u32 cell,u32 prior,u32* result) {
+    if (!frame->plan_count) return 0;
+    const u32 number=frame->native_count, offset=cell-frame->grid.cells;
+    const u8* row=world_plan+MNM_WP_HEADER+number*MNM_WP_ROW;
+    if (number>=frame->plan_count || offset>=frame->grid.bytes || offset%MNM_TH_CELL ||
+        word(row)!=offset/MNM_TH_CELL || word(row+24)!=x || word(row+28)!=y ||
+        word(row+32)!=z || word(row+36)!=priority || word(row+12)!=sx || word(row+16)!=sy)
+        goto refuse;
+    const u32 art=word(row+4);
+    const u32 packed=word(row+20);
+    const int quantum=(int)word(frame->packet+MNM_WT_LIGHTING+4);
+    const int raw=(short)shade;
+    if (art>=frame->frame_count || word((void*)(frame->sprite_table+art*4))+frame->sprite_base!=sprite ||
+        (packed>>16)!=(palette&0xffff) || quantum<=0 ||
+        (short)packed!=(raw==-127?raw:raw/quantum*quantum))
+        goto refuse;
+    const u32 slot=word((u8*)queue+8);
+    const u32 target=word((u8*)queue+4);
+    if (slot>=word((u8*)queue+12) || slot>=MNM_WT_MAX_QUEUE ||
+        target!=word(queue)+slot*MNM_WT_QUEUE_ROW)
+        goto refuse;
+    u32* signature=native_signatures[number];
+    signature[0]=word(row+8); signature[1]=sprite;
+    signature[2]=word(row+12); signature[3]=word(row+16);
+    signature[4]=packed; signature[5]=cell; signature[6]=33;
+    /* Only the original caller's compatibility row is written here.
+     * Its entire body payload (depth, anchors, shade, palette, frame)
+     * comes from the native plan. The previous physical tail stays put. */
+    for (u32 i=0;i<7;++i) put((u8*)target+i*4,signature[i]);
+    put((u8*)target+28,(first&0xffff)|(prior<<16));
+    put((void*)0x6e8db0,word((void*)0x6e8db0)+1);
+    put((u8*)queue+4,target+MNM_WT_QUEUE_ROW);
+    put((u8*)queue+8,slot+1);
+    frame->native_count=number+1;
+    *result=slot;
+    plan_add(MNM_WP_APPENDED);
+    return 1;
+
+refuse:
+    frame->plan_count=0;
+    plan_add(MNM_WP_REFUSED);
+    return 0;
+}
+
+static u32 world_signature(const void* row) {
+    u32 hash=2166136261u;
+    for (u32 i=0;i<7;++i) hash=(hash^word((const u8*)row+i*4))*16777619u;
+    return hash&(WORLD_SIGNATURE_SLOTS-1);
+}
+
+static void world_native_sorted(u32 queue,u32 base,u32 count,u32 bodies) {
+    if (!bodies) return;
+    zero((u8*)native_index,sizeof native_index);
+    zero((u8*)native_matches,bodies*sizeof(u32));
+    zero((u8*)native_sorted,count*sizeof(u32));
+    for (u32 i=0;i<bodies;++i) {
+        const u32* body=native_signatures[i];
+        u32 slot=world_signature(body);
+        while (native_index[slot]) {
+            if (same((const u8*)body,(const u8*)native_signatures[native_index[slot]-1],28)) break;
+            slot=(slot+1)&(WORLD_SIGNATURE_SLOTS-1);
+        }
+        if (native_index[slot]) native_matches[native_index[slot]-1]=2;
+        else native_index[slot]=i+1;
+    }
+    for (u32 i=0;i<count;++i) {
+        const u8* row=(const u8*)base+i*MNM_WT_QUEUE_ROW;
+        if (word(row+24)!=33) continue;
+        u32 slot=world_signature(row);
+        while (native_index[slot]) {
+            const u32 id=native_index[slot];
+            if (same(row,(const u8*)native_signatures[id-1],28)) {
+                native_sorted[i]=id;
+                ++native_matches[id-1];
+                break;
+            }
+            slot=(slot+1)&(WORLD_SIGNATURE_SLOTS-1);
+        }
+    }
+    native_queue=queue;
+    native_base=base;
+    native_rows=count;
+}
+
+/* ESI at the checked direct-world raster continuation identifies the actual
+ * legacy row. Identical child/body rows are deliberately left on the normal
+ * route. Scene passes its already-checked World owner. */
+__declspec(dllexport) int MnmTerrainNativeRow(u32 thread,u32 queue,u32 row,u32 sprite,u32 reused) {
+    const u32 delta=row-native_base;
+    if (!world_plan || thread!=owner || queue!=native_queue || !native_rows ||
+        delta%MNM_WT_QUEUE_ROW || delta/MNM_WT_QUEUE_ROW>=native_rows) return 0;
+    const u32 id=native_sorted[delta/MNM_WT_QUEUE_ROW];
+    if (!id || native_matches[id-1]!=1 || word((void*)(row+24))!=33 ||
+        word((void*)(row+4))!=sprite) return 0;
+    if (reused) plan_add(MNM_WP_REFERENCED);
+    return 1;
+}
+
+static int world_open_plan(const char* path) {
+    HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
+    if (file==(HANDLE)-1) return 0;
+    HANDLE mapping=GetFileSize(file,0)==MNM_WP_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+    CloseHandle(file);
+    if (!mapping) return 0;
+    u8* channel=MapViewOfFile(mapping,2,0,0,MNM_WP_BYTES);
+    CloseHandle(mapping);
+    if (!channel) return 0;
+    if (!same(channel,(const u8*)MNM_WP_MAGIC,8) || word(channel+8)!=MNM_WP_BYTES ||
+        word(channel+MNM_WP_STATE) || word(channel+MNM_WP_TURN)) {
+        UnmapViewOfFile(channel);
+        return 0;
+    }
+    world_plan=channel;
+    return 1;
+}

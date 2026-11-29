@@ -110,15 +110,48 @@ void verifyFlagWrites(const LiveTerrain& map, const std::vector<LiveTerrainFlagC
 }
 }
 
+LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes& record) {
+    require(record.size()>=MNM_WT_HEADER && record.size()<=MNM_WT_MAX_RECORD,
+            "World terrain input extent");
+    const auto* header = record.data();
+    require(std::memcmp(header,MNM_WT_MAGIC,8)==0 && word(header+8)==MNM_WT_VERSION &&
+            word(header+MNM_WT_BUILD_ID)==MNM_WT_BUILD &&
+            word(header+MNM_WT_RESERVED)==0 && word(header+MNM_WT_RESERVED0)==0,
+            "World terrain snapshot header");
+    const auto world = word(header+MNM_WT_WORLD), revision = word(header+MNM_WT_MAP_REVISION);
+    const auto mapBytes = word(header+MNM_WT_MAP_BYTES), lightBytes = word(header+MNM_WT_LIGHT_BYTES);
+    require(world && revision && mapBytes>=MNM_TH_HEADER+MNM_TH_TRAILER && lightBytes &&
+            std::uint64_t(MNM_WT_HEADER)+mapBytes+lightBytes<=record.size(),
+            "World terrain pre-traversal extent");
+    const auto* mapData = header+MNM_WT_HEADER;
+    require(word(mapData+MNM_TH_KIND)==MNM_TH_INITIALIZED, "World terrain pre-traversal map");
+    LiveTerrainCache cache;
+    const auto commit = cache.apply(assets::Bytes(mapData,mapData+mapBytes));
+    LiveTerrain map = *cache.current();
+    map.revision = revision;
+    require(map.geometry.cells.size()==word(header+MNM_WT_FLAG_COUNT), "World terrain flags extent");
+    auto frame = frameState(header, map, world, 0, mapData+mapBytes, lightBytes);
+    return {std::move(map), std::move(frame), commit.tick, word(header+MNM_WT_FRAME_COUNT)};
+}
+
+LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput& input,
+        const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
+    require(!input.map.mapLabel.empty() && terrainPath(input.map.mapLabel)==terrainPath(terrainId.name),
+            "World terrain snapshot and cached asset name differ");
+    const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
+    require(sprite && sprite->frames.size()==input.frameCount, "World terrain cached bag extent");
+    auto frame = input.frame;
+    frame.assetRevision = resource.revision;
+    return planLiveTerrainBodies(input.map, frame, terrainId, resource);
+}
+
 VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
         const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
     require(record.size()>=MNM_WT_HEADER+MNM_WT_TRAILER && record.size()<=MNM_WT_MAX_RECORD,
             "World terrain snapshot extent");
     const auto* header = record.data();
-    require(std::memcmp(header,MNM_WT_MAGIC,8)==0 && word(header+8)==MNM_WT_VERSION &&
-            word(header+MNM_WT_SIZE)==record.size() && word(header+MNM_WT_BUILD_ID)==MNM_WT_BUILD &&
-            word(header+MNM_WT_RESERVED)==0 && word(header+MNM_WT_RESERVED0)==0,
-            "World terrain snapshot header");
+    require(word(header+MNM_WT_SIZE)==record.size(), "World terrain snapshot record size");
+    const auto input = decodeLiveTerrainWorldInput(record);
     const auto world = word(header+MNM_WT_WORLD), revision = word(header+MNM_WT_MAP_REVISION);
     const auto mapBytes = word(header+MNM_WT_MAP_BYTES), lightBytes = word(header+MNM_WT_LIGHT_BYTES);
     const auto flagCount = word(header+MNM_WT_FLAG_COUNT);
@@ -131,21 +164,9 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
     const auto* trailer = header+record.size()-MNM_WT_TRAILER;
     require(word(trailer)==world && word(trailer+4)==record.size(), "World terrain snapshot commit");
 
-    const auto* mapData = header+MNM_WT_HEADER;
-    require(word(mapData+MNM_TH_KIND)==MNM_TH_INITIALIZED, "World terrain pre-traversal map");
-    LiveTerrainCache cache;
-    const auto commit = cache.apply(assets::Bytes(mapData,mapData+mapBytes));
-    LiveTerrain map = *cache.current();
-    map.revision = revision;
-    require(!map.mapLabel.empty() && terrainPath(map.mapLabel)==terrainPath(terrainId.name),
-            "World terrain snapshot and cached asset name differ");
-    require(map.geometry.cells.size()==flagCount, "World terrain flags extent");
-    const auto* sprite = std::get_if<assets::Sprite>(&resource.image);
-    require(sprite && sprite->frames.size()==word(header+MNM_WT_FRAME_COUNT),
-            "World terrain cached bag extent");
-    const auto* light = mapData+mapBytes;
-    const auto frame = frameState(header, map, world, resource.revision, light, lightBytes);
-    auto plan = planLiveTerrainBodies(map, frame, terrainId, resource);
+    const auto& map = input.map;
+    const auto* light = header+MNM_WT_HEADER+mapBytes;
+    auto plan = planLiveTerrainWorld(input, terrainId, resource);
     require(plan.bodies.size()==bodyCount, "Original terrain body count differs");
     verifyFlagWrites(map, plan.flags8, light+lightBytes);
 
@@ -157,7 +178,7 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
                                 word(pick+12), signedWord(pick+16)};
     require(picking.column==-1 || (picking.column>=0 && picking.row>=0 && picking.layer>=0 &&
             picking.submissionSlot<queueCount), "World terrain original picking state");
-    VerifiedTerrainWorld result{world, map.generation, map.revision, commit.tick, queueCount,
+    VerifiedTerrainWorld result{world, map.generation, map.revision, input.tick, queueCount,
                                 {}, picking, {}, std::move(plan.flags8)};
     std::vector<QueueRow> rows;
     std::vector<reconstruction::SpriteQueueEntry> order;

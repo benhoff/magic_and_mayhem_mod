@@ -181,8 +181,8 @@ void canvas_palette_close(void){pal_close();fdc_close();}
 static u32 source_packet_count,source_packet_bytes;
 static u32 continuous_source_heads[1024];
 static int continuous_palette_index,continuous_palette_index_compare;
-static void emit_unlocked(u32* r,const void* payload,u32 n,u32 world_thread){
- if(!extended_stream()||(r[2]!=8&&r[2]!=9)||!n){emit_raw(r,payload,n);return;}
+static const struct SourcePacket* emit_unlocked(u32* r,const void* payload,u32 n,u32 world_thread){
+ if(!extended_stream()||(r[2]!=8&&r[2]!=9)||!n){emit_raw(r,payload,n);return 0;}
  const u8* data=payload;u32 hash=2166136261u;u32 original_frame=continuous_map?get((u8*)r+96+n):0;
  if(!continuous_map)for(u32 i=0;i<n;++i)hash=(hash^data[i])*16777619u;
  struct SourcePacket* source=0;
@@ -199,18 +199,18 @@ static void emit_unlocked(u32* r,const void* payload,u32 n,u32 world_thread){
   else{u32 j=0;while(j<n&&s->data[j]==data[j])++j;if(j==n){source=s;break;}}}
  if(continuous_map){if(source)hash=source->hash;else hash=mnm_cont_crc32c(data,n);put((u8*)r+96+n,hash);}
  if(source && world_thread && r[2]==MNM_PRODUCER_RASTER &&
-    continuous_append_raster_reference(r,source->sequence,n,world_thread))return;
+    continuous_append_raster_reference(r,source->sequence,n,world_thread))return source;
  if(!source&&source_packet_count<((session_producers||whole_update_capture)?MNM_PRODUCER_V4_SOURCES:MNM_PRODUCER_V3_SOURCES)&&n<=MNM_PRODUCER_V3_SOURCE_BYTES-source_packet_bytes){
   u8* owned=continuous_map?0:HeapAlloc(producer_heap(),0,n);
   if(continuous_map||owned){
    u32 definition[24]={0};definition[2]=MNM_PRODUCER_PAYLOAD_SOURCE;definition[14]=r[2];definition[17]=r[17];definition[19]=r[19];definition[20]=r[20];
    if(continuous_map){
     emit_raw(definition,data,n);
-    if(stopped)return;
+    if(stopped)return 0;
     // Append-only payload bytes are owned by this WRITING slot until the
     // checked original return/release. No allocation or pointer crosses wire.
     owned=continuous_payload(n);
-    if(!owned){canvas_producers_close();return;}
+    if(!owned){canvas_producers_close();return 0;}
    }else{copy(owned,data,n);emit_raw(definition,owned,n);}
    source=source_packets+source_packet_count++;
    *source=(struct SourcePacket){definition[1],r[2],r[17],n,hash,original_frame,0,palette_key,owned};
@@ -221,21 +221,23 @@ static void emit_unlocked(u32* r,const void* payload,u32 n,u32 world_thread){
    }
   }
  }
- if(!source){emit_raw(r,payload,n);return;} /* Cache exhaustion keeps raw input. */
+ if(!source){emit_raw(r,payload,n);return 0;} /* Cache exhaustion keeps raw input. */
  u32 wire[24];copy(wire,r,96);wire[4]=source->sequence;emit_raw(wire,0,0);
  /* Keep the producer's full canonical packet for exact batch descriptor hashes. */
  r[0]=96+n;r[1]=wire[1];r[18]=n;
+ return source;
 }
 static u32 continuous_emit_lock;
 static int continuous_drain_prefix(void);
-static void emit_record(u32* r,const void* payload,u32 n,u32 world_thread){
+static const struct SourcePacket* emit_record(u32* r,const void* payload,u32 n,u32 world_thread){
  u32 font_frame=fdc_file&&continuous_map&&r[2]==8&&n?get((u8*)r+96+n):0;
- if(!continuous_map){emit_unlocked(r,payload,n,0);return;}
+ if(!continuous_map)return emit_unlocked(r,payload,n,0);
  while(__sync_lock_test_and_set(&continuous_emit_lock,1)){}
- if(!continuous_drain_prefix()){canvas_producers_close();__sync_lock_release(&continuous_emit_lock);return;}
- emit_unlocked(r,payload,n,world_thread);
+ if(!continuous_drain_prefix()){canvas_producers_close();__sync_lock_release(&continuous_emit_lock);return 0;}
+ const struct SourcePacket* source=emit_unlocked(r,payload,n,world_thread);
  fdc_glyph(r,payload,n,font_frame);
  __sync_lock_release(&continuous_emit_lock);
+ return source;
 }
 static void emit(u32* r,const void* payload,u32 n){emit_record(r,payload,n,0);}
 static void fail(u32 why,u32 detail){continuous_failure(100+why,detail);++failures;u32 r[24]={0};r[2]=MNM_PRODUCER_FAILURE;r[14]=why;r[15]=detail;emit(r,0,0);}
@@ -571,6 +573,7 @@ static void producer_source_region_end(void){
 #include "drawing_update_points.h"
 #include "whole_update_capture.h"
 #include "owned_initial_history.h"
+#include "world_terrain_reference.h"
 static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProbeSample* terrain){
  u32 error=GetLastError();
  if(tag==10)font_trace_glyph(registers[6],registers[5],registers[10],registers[9],queue,sequence);
@@ -628,6 +631,12 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    }
    if(continuous_map)while(__sync_lock_test_and_set(&continuous_raster_lock,1))Sleep(0);
    struct Frame f={0};f.scratch=continuous_map!=0;u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
+   const u32 terrain_thread=world_thread?world_thread:
+      terrain_native_row&&tag==16&&batch_guard_open?GetCurrentThreadId():0;
+   struct TerrainStyle* terrain_style=terrain_reference_style(&f,registers,terrain_thread);
+   if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread)){
+    __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
+   }
    terrain_probe_mark(terrain,TERRAIN_REQUEST);
    u8* data=request(&f,terrain);if(!data){fail(40,tag);ExitProcess(95);}
    terrain_probe_mark(terrain,TERRAIN_REQUEST_END);
@@ -679,7 +688,9 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    if(!batch_enabled&&!bypass_notify(r,hooks[tag].address)){raster_release(data);fail(42,tag);ExitProcess(95);}
    const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
    terrain_probe_mark(terrain,TERRAIN_EMIT);
-   emit_record(r,data+96,r[18],foreign_world_thread?0:world_thread);
+   const struct SourcePacket* source_definition=emit_record(r,data+96,r[18],foreign_world_thread?0:world_thread);
+   if(terrain_style)
+    *terrain_style=(struct TerrainStyle){source_definition,f.args[0],f.args[3],f.args[4]};
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}
    ++s->dirty;
    if(word_state_ready)mnm_world_word_commit(&word_state,(u32*)0x5f1e50,registers,fx);
@@ -738,7 +749,7 @@ int producer_enter_observe(u32* registers,u32 tag,u8* fx){
  if(timed){const u32 outgoing=GetLastError();queue_probe_adapter_end(&start);SetLastError(outgoing);}
  return handled;
 }
-void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);continuous_mark_entry();raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
+void canvas_producers_queue(u32* registers){u32 error=GetLastError();PRODUCER_TRACE_SCOPE;if(enabled&&!stopped){if(session_producers&&queue>=limit){fail(98,queue);canvas_producers_close();ExitProcess(95);}if(queue_probe_mode)queue_probe_entry(registers,continuous_generation_low,continuous_generation_high);continuous_mark_entry();terrain_references_begin(registers[6]);raster_world_open=1;++queue;drawing_update_point(1,registers[6],registers[9]);struct Surface* s=bound();boundary_trace_world(s?s->pixels:0,s?s->width:0,s?s->height:0,s?s->stride:0,queue);checkpoint(s,2);u32 r[24]={0};r[2]=MNM_PRODUCER_QUEUE_ENTRY;extent(r,s);r[14]=queue;emit(r,0,0);if(!journal_flush()){canvas_producers_close();ExitProcess(95);}sao_capture(registers[6]);continuous_order_lines_frame();frame_enter(registers,100);}SetLastError(error);}
 /* Activate only after all entry observers have finished their snapshots and
  * freed temporary process-heap buffers, immediately before original traversal. */
 void canvas_producers_protect(void){u32 error=GetLastError();if(enabled&&!stopped&&batch_enabled&&raster_active()&&!batch_start(bound())){fail(46,batch_reject);ExitProcess(95);}queue_probe_walk();SetLastError(error);}

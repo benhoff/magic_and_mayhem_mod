@@ -142,6 +142,17 @@ request's terrain if the cache is behind, unavailable or disagrees. Original
 occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
+To enable the bounded ordinary indexed terrain bypass for view 0, launch with
+the explicit handoff mode:
+
+```sh
+MNM_LIVE_TERRAIN_HANDOFF=1 MNM_NATIVE_TERRAIN_BYPASS=1 ./run-native.sh
+```
+
+The native planner fills the selected body entries and the guarded native
+World renderer reuses admitted raster sources within each batch. The experiment
+is opt-in. [Terrain bypass and ownership](../apps/scene-session/README.md#world-terrain).
+
 The first launch initializes a dedicated prefix at
 `working/native-player/wineprefix`, using the existing hash-checked supplied
 DirectPlay installer. Later launches reuse it. Checkout-local settings can select

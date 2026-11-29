@@ -206673,7 +206673,7 @@
       ],
       "remaining_gaps": [
         "One opt-in private Forest run checks the bounded ordinary indexed body and complete mixed sort before visibility. Other live maps and camera rotations, linked terrain behavior, post-visibility pixel equivalence and performance remain pending.",
-        "The observer supplies original body slots while PE32 still assembles and packages those draws. Bypassing generation and packaging requires a producer and consumer splice that preserves picking, draw history and original caller writes at their existing owners."
+        "This comparison records original body slots and ends before visibility. The separately admitted live producer and consumer splice is tracked in NP.live-terrain-body-bypass."
       ],
       "status": {
         "understanding": "scoped",
@@ -206749,6 +206749,84 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-terrain-body-bypass",
+      "title": "Live native generation and raster source reuse for ordinary indexed World terrain bodies",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in pinned No-CD view 0 kind 33 terrain bodies use a portable native C++17 plan from a committed pre-traversal map revision, camera, viewport, published light and cached indexed SPR/TTD. The PE32 adapter inserts matching planned body values at the two original calls and advances the legacy queue and submission counter. Original traversal and caller own picking and flag writes. Original mixed sort, visibility and draw consumer own draw history. Checked warm indexed terrain raster calls use the admitted batch source reference and existing PE32 caller-state model. Missing, late, ambiguous and outside-domain assignments leave the existing route available.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_terrain_reference.h"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "apps/qt-shell/world_continuous_main.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "assets/asset_file.cpp",
+        "assets/path_resolver.cpp",
+        "assets/sprite_loader.cpp",
+        "assets/terrain_catalog.cpp",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_continuous_v7.h",
+        "reconstruction/rendering/terrain_map.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/generic_producer_caller.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/shadow/win32_min.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-scene-observer.py",
+        "tools/build-menu-observer.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.body-bypass-controls-20261129",
+        "WORLD-TERRAIN.body-bypass-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Recovered address contracts remain in RE.terrain_traversal, RS.world-cell-queue-publication, RE.world-ground-picking, RS.world-queue-sort and RS.world-raster-batch-return.",
+        "The bounded private Forest run covers one view and the guarded indexed raster path. Other live maps, rotated views, linked and child rows, timing claims, and default activation remain open.",
+        "Original queue mixed sort and raster reference are checked independently. Hardware OpenGL, a live planner-loss journey and full original-pixel A/B comparison remain pending."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206760,14 +206838,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-49e911547983603bd41a59ed853a9bfd71aafdcccf89cfc332feef985d989798.json",
-    "sha256": "49e911547983603bd41a59ed853a9bfd71aafdcccf89cfc332feef985d989798"
+    "path": "research/runtime/coverage/evidence-dependencies-6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275.json",
+    "sha256": "6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8d2493a1dcef1877b5ac1838d1fd3b4c4e89851fe4eb13027513ddc107bb30aa.json",
-    "sha256": "8d2493a1dcef1877b5ac1838d1fd3b4c4e89851fe4eb13027513ddc107bb30aa"
+    "path": "research/runtime/coverage/source-index-fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9.json",
+    "sha256": "fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9"
   },
   "dispatch_tables": [
     {
@@ -493158,6 +493236,96 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.body-bypass-controls-20261129",
+      "kind": "native_integration",
+      "scope": "Portable release and ASan/UBSan planner controls, x86-64 object compilation, recorded-prefix native service reply/refusal/recovery/retirement, existing ring and launcher regressions.",
+      "record": "research/runtime/world-terrain-bypass-portable-controls-20261129.json",
+      "sha256": "f22cf22161686f226a8c60ec3bfbf43dddeec2830cc1aac420c7e893faebb4e9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/control_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release",
+          "equals": true
+        },
+        {
+          "pointer": "/asan_ubsan",
+          "equals": true
+        },
+        {
+          "pointer": "/x86_64_objects",
+          "equals": 3
+        },
+        {
+          "pointer": "/launcher_cases",
+          "equals": 46
+        },
+        {
+          "pointer": "/wire/recovered",
+          "equals": true
+        },
+        {
+          "pointer": "/wire/retired",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.body-bypass-forest-20261129",
+      "kind": "live_observation",
+      "scope": "Private No-CD Celtic Forest on ARM64 with software OpenGL. Exercise guarded appender bypass, mixed pre/post-sort verification, an original terrain reset, warm raster reference bypass and eight native/CPU World batches with original checked return.",
+      "record": "research/runtime/world-terrain-bypass-forest-live-20261129.json",
+      "sha256": "0994da97c3de93d5b87e53995d90cfdad243ee758c87a4840417b3aaac6ac76b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/body_insertions",
+          "equals": 11938
+        },
+        {
+          "pointer": "/counts/warm_raster_references",
+          "equals": 893
+        },
+        {
+          "pointer": "/counts/timeouts",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/refusals",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/checked_terrain_bodies",
+          "equals": 5970
+        },
+        {
+          "pointer": "/counts/checked_mixed_rows",
+          "equals": 5992
+        },
+        {
+          "pointer": "/counts/cpu_reference_queues",
+          "equals": 8
+        },
+        {
+          "pointer": "/counts/original_returns",
+          "equals": 8
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -524504,6 +524672,38 @@
         "TNV20261129.apocalypse-burst",
         "TNV20261129.combined-apocalypse",
         "TNV20261129.world-base-apocalypse"
+      ]
+    },
+    {
+      "id": "native-world.terrain-body-bypass-controls",
+      "level": "headless",
+      "behaviors": [
+        "NP.live-terrain-body-bypass"
+      ],
+      "scope": "Portable release and ASan/UBSan planner controls, x86-64 object compilation, recorded-prefix native service reply/refusal/recovery/retirement, existing ring and launcher regressions.",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-handoff.py",
+        "tests/test-terrain-handoff-ring.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.body-bypass-controls-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-body-bypass-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-terrain-body-bypass"
+      ],
+      "scope": "Private No-CD Celtic Forest on ARM64 with software OpenGL. Exercise guarded appender bypass, mixed pre/post-sort verification, an original terrain reset, warm raster reference bypass and eight native/CPU World batches with original checked return.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.body-bypass-forest-20261129"
       ]
     }
   ],

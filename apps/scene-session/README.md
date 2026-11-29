@@ -98,8 +98,8 @@ under its explicitly selected working directory.
 
 ## Live migration acceptance
 
-For each migrated draw type, ARM64 builds and consumes the draw list from a
-committed scene snapshot and cached assets. The live renderer bypasses PE32
+For each migrated draw type, the native host builds and consumes the draw
+list from a committed scene snapshot and cached assets. The live renderer bypasses PE32
 draw-list generation and per-draw packaging for those draws. Required picking
 and draw-history updates have an explicit owner.
 
@@ -113,8 +113,8 @@ C++17 planner builds their draw list from a committed map revision, camera
 and published lighting state, and a resident SPR/TTD pair. The bounded
 `planLiveTerrainBodies` path emits each body in terrain submission order, with
 its original terrain-row ordinal and expected cell flag writes. Its ordinals
-count skipped child and linked terrain rows so a later mixed-queue splice can
-check their positions before sorting.
+count skipped child and linked terrain rows and preserve insertion order before
+the mixed queue is sorted.
 
 The opt-in World comparison captures the map preimage, camera, viewport and
 published light on the original World owner immediately before traversal.
@@ -132,8 +132,7 @@ through the original equal-depth permutation.
 The verifier checks absent-layer flag changes and reads the original ground
 picking result. A controlled Forest run matched 5,812 ordinary terrain bodies
 across four mixed queues, before and after an original tile reset. The proof
-ends at the pre-visibility sorted queue. Live submission and per-draw packaging
-bypass are still pending. [Forest evidence](../../research/runtime/world-terrain-frame-forest-verified-20261129.json).
+ends at the pre-visibility sorted queue. [Forest evidence](../../research/runtime/world-terrain-frame-forest-verified-20261129.json).
 
 Set `MNM_LIVE_TERRAIN_HANDOFF=1 MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` for a
 diagnostic launch. The observer records up to four complete Worlds in the
@@ -145,8 +144,32 @@ installation root and the map's terrain directory to the
 mnm-verify-live-terrain-world terrain-handoff/world.bin /path/to/game Realms/Celtic/Forest
 ```
 
+The opt-in live route sends the pre-traversal revision and frame inputs to
+the native planner. For a matching body in view 0, the adapter consumes the
+native row at the original insertion point and skips the original body
+appender. The original sorter orders all rows together. At the guarded
+indexed raster call, a verified repeated style emits a compact reference to
+its existing source in the current World. The native renderer consumes that
+reference in queue order. Cold styles, ambiguous sorted rows, and unmatched
+bodies use their existing paths. A planner timeout retires the exchange and
+leaves the original appender available.
+
+| Output | Owner during the live bypass |
+| --- | --- |
+| Selected terrain body values | Native C++17 planner |
+| Compatibility slots and submission counter | PE32 adapter at the two guarded body insertion calls |
+| Picking and cell flag writes | Original traversal and caller |
+| Mixed sort, visibility and draw history | Original World sorter, visibility pass and draw consumer |
+| Raster caller workspace and return state | PE32 adapter's existing generic state model |
+| Warm raster source and pixel rendering | Native World consumer |
+
+A private Forest battle with an original tile reset exercised 11,938 native
+body insertions and 893 compact raster references. Four mixed queues passed
+pre-visibility verification and eight native World batches matched the CPU
+raster reference. [Live bypass evidence](../../research/runtime/world-terrain-bypass-forest-live-20261129.json).
+
 In one saved battle, sampled producer callbacks accounted for an estimated
 94–99% of elapsed World queue walk time across the measured cohorts. The
-proposed bypass targets per-draw preparation and packaging. The measurements
+bypass targets per-draw preparation and packaging. The measurements
 cover the sampled callback bodies collectively, so the gain from migrating
 this family remains to be measured. [World traversal attribution](../../research/runtime/world-queue-attribution.md#world-traversal-callback-share).

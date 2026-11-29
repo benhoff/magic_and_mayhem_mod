@@ -1,7 +1,16 @@
 #include "live_terrain_world.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
+#include "mnm/world_terrain_plan_v1.h"
 
 #include <algorithm>
+#include <chrono>
+#include <csignal>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -33,6 +42,107 @@ assets::VisualResource loadTerrain(const char* path, const std::string& name) {
     resource.image = std::move(std::get<assets::Sprite>(sprite));
     resource.terrainCatalog = std::move(std::get<assets::TerrainCatalog>(catalog));
     return resource;
+}
+
+volatile std::sig_atomic_t stopWorker = 0;
+void stop(int) { stopWorker = 1; }
+
+class PlanChannel {
+public:
+    explicit PlanChannel(const char* name) {
+        const int fd = open(name, O_RDWR|O_NOFOLLOW|O_CLOEXEC);
+        if (fd<0)
+            throw std::runtime_error("Cannot open World terrain plan channel");
+        struct stat info{};
+        void* map = MAP_FAILED;
+        if (fstat(fd, &info)==0 && S_ISREG(info.st_mode) && info.st_size==MNM_WP_BYTES)
+            map = mmap(nullptr, MNM_WP_BYTES, PROT_READ|PROT_WRITE, MAP_SHARED, fd, 0);
+        close(fd);
+        if (map==MAP_FAILED)
+            throw std::runtime_error("Invalid World terrain plan mapping");
+        bytes = static_cast<std::uint8_t*>(map);
+    }
+    ~PlanChannel() { munmap(bytes, MNM_WP_BYTES); }
+    PlanChannel(const PlanChannel&) = delete;
+    PlanChannel& operator=(const PlanChannel&) = delete;
+
+    std::uint32_t* atomic(unsigned offset) const {
+        return reinterpret_cast<std::uint32_t*>(bytes+offset);
+    }
+    void put(unsigned offset, std::uint32_t value) {
+        for (unsigned i=0; i<4; ++i)
+            bytes[offset+i] = static_cast<std::uint8_t>(value>>(8*i));
+    }
+    std::uint8_t* bytes;
+};
+
+void serve(const char* path, const char* root) {
+    std::signal(SIGTERM, stop);
+    std::signal(SIGINT, stop);
+    PlanChannel channel(path);
+    if (std::memcmp(channel.bytes, MNM_WP_MAGIC, 8)!=0 ||
+        word(channel.bytes+8)!=MNM_WP_BYTES || word(channel.bytes+MNM_WP_TURN))
+        throw std::runtime_error("Invalid World terrain plan channel header");
+    __atomic_store_n(channel.atomic(MNM_WP_READY), 1, __ATOMIC_RELEASE);
+    assets::ResourceId id{assets::ResourceKind::terrain, {}};
+    assets::VisualResource resource;
+    std::uint32_t last = 0;
+    while (!stopWorker) {
+        auto state = __atomic_load_n(channel.atomic(MNM_WP_STATE), __ATOMIC_ACQUIRE);
+        if (state==MNM_WP_RETIRED)
+            break;
+        if (state!=MNM_WP_REQUEST) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+            continue;
+        }
+        const auto turn = word(channel.bytes+MNM_WP_TURN);
+        const auto size = word(channel.bytes+MNM_WP_REQUEST_BYTES);
+        auto* payload = channel.bytes+MNM_WP_HEADER;
+        std::uint32_t count = 0;
+        if (turn!=last+1 || size<MNM_WT_HEADER || size>MNM_WP_BYTES-MNM_WP_HEADER ||
+            word(payload+MNM_WT_SIZE)!=size ||
+            std::uint64_t(word(payload+MNM_WT_MAP_BYTES))+word(payload+MNM_WT_LIGHT_BYTES)+MNM_WT_HEADER!=size)
+            throw std::runtime_error("Invalid World terrain planning request extent or sequence");
+        last = turn;
+        try {
+            const auto input = scene::decodeLiveTerrainWorldInput(assets::Bytes(payload,payload+size));
+            if (id.name!=input.map.mapLabel) {
+                auto loaded = loadTerrain(root, input.map.mapLabel);
+                id.name = input.map.mapLabel;
+                resource = std::move(loaded);
+            }
+            const auto plan = scene::planLiveTerrainWorld(input, id, resource);
+            if (plan.bodies.size()>MNM_WT_MAX_QUEUE)
+                throw std::invalid_argument("World terrain plan has too many bodies");
+            count = static_cast<std::uint32_t>(plan.bodies.size());
+            for (std::uint32_t i=0; i<count; ++i) {
+                const auto& body = plan.bodies[i];
+                const auto& draw = body.draw;
+                const auto at = MNM_WP_HEADER+i*MNM_WP_ROW;
+                channel.put(at, body.cell);
+                channel.put(at+4, draw.frame);
+                channel.put(at+8, draw.key);
+                channel.put(at+12, draw.anchorX);
+                channel.put(at+16, draw.anchorY);
+                channel.put(at+20, (std::uint32_t(body.palette)<<16) | std::uint16_t(draw.shade));
+                channel.put(at+24, draw.depth.x);
+                channel.put(at+28, draw.depth.y);
+                channel.put(at+32, draw.depth.height);
+                channel.put(at+36, draw.depth.priority);
+            }
+        } catch (const std::invalid_argument&) {
+            // Validly framed but outside the native planner's domain.
+        } catch (const std::runtime_error&) {
+            // Missing or incompatible local assets leave the original route available.
+        }
+        channel.put(MNM_WP_COUNT, count);
+        channel.put(MNM_WP_COMMIT, turn);
+        if (count)
+            __atomic_add_fetch(channel.atomic(MNM_WP_BUILT), 1, __ATOMIC_RELAXED);
+        __atomic_compare_exchange_n(channel.atomic(MNM_WP_STATE), &state, MNM_WP_REPLY,
+                                    false, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+    }
+    __atomic_store_n(channel.atomic(MNM_WP_READY), 0, __ATOMIC_RELEASE);
 }
 
 void verify(const char* path, const assets::ResourceId& id, const assets::VisualResource& resource) {
@@ -75,8 +185,12 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
+    if (argc==4 && std::string_view(argv[1])=="--serve") {
+        serve(argv[2], argv[3]);
+        return 0;
+    }
     if (argc!=4)
-        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY");
+        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY or --serve CHANNEL ASSET_ROOT");
     const mnm::assets::ResourceId id{mnm::assets::ResourceKind::terrain, argv[3]};
     verify(argv[1], id, loadTerrain(argv[2], id.name));
     return 0;

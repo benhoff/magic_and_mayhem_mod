@@ -36174,3 +36174,31 @@ fixture compares all 7,168 ping surfaces with the unmodified No-CD leaf and
 renews 63 terrain/splice cases and one forwarded refusal. Live border and ping
 admission and wider supported-player equivalence remain pending.
 [Scope and controls](native-minimap-composition.md#v3-border-ping-and-marker-coverage).
+
+
+### Live World terrain body bypass (2026-11-29)
+
+`NP.live-terrain-body-bypass` sends the committed pre-traversal map, camera,
+viewport and published light to a portable native C++17 worker with a resident
+SPR/TTD pair. At the two guarded kind 33 body calls, the PE32 adapter writes
+a matching native row and advances the original queue cursor and submission
+counter. Original traversal owns picking and flag writes. Original mixed sort,
+visibility and draw consumption own draw history. At the guarded indexed raster
+continuation, the existing caller-state model still commits the workspace and
+register result. A verified warm body emits only its compact source reference.
+The native World batch consumes it at the original sorted position.
+
+The opt-in Celtic Forest run inserted 11,938 native bodies from eight plans and
+emitted 893 warm raster references with zero timeouts or refusals. Four
+snapshot comparisons checked 5,970 ordinary bodies within 5,992 mixed rows,
+including signed depth, tie order, the original tile reset and 1,493 absent-role
+flag writes. Eight native World batches matched the CPU raster reference and
+completed original returns. Original manifests matched before and after.
+[Live Forest bypass](world-terrain-bypass-forest-live-20261129.json).
+
+Release and sanitizer checks cover the portable planner. The x86-64 compiler
+check includes the native service, parser and fixture. Live execution here
+covers the ARM64 host with a private No-CD Forest session and software OpenGL.
+The pilot is limited to view 0 and the guarded indexed body path. Broader map
+and camera coverage, a measured speedup and default activation remain open.
+[Native controls](world-terrain-bypass-portable-controls-20261129.json).

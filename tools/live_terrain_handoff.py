@@ -18,6 +18,11 @@ WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
 WORLD_CAPTURE = 'MNM_LIVE_TERRAIN_WORLD_CAPTURE'
 WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
+BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
+PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
+PLAN_NAME = 'plan.bin'
+PLAN_BYTES = 64 + 10*1024*1024
+PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
 RING_HEADER = 64
@@ -46,10 +51,13 @@ def mode(environment):
     capture = environment.get(WORLD_CAPTURE, '0')
     if capture not in ('0', '1') or (capture == '1' and value != '1'):
         raise ValueError(f'{WORLD_CAPTURE} requires explicit {MODE}=1')
+    bypass = environment.get(BYPASS, '0')
+    if bypass not in ('0', '1') or (bypass == '1' and value != '1'):
+        raise ValueError(f'{BYPASS} requires explicit {MODE}=1')
     return value
 
 
-def build(output):
+def build(output, bypass=False):
     output.mkdir(exist_ok=False)
     observer = ROOT/'runtime/terrain-handoff/observer.c'
     native = [ROOT/path for path in (
@@ -61,14 +69,29 @@ def build(output):
     native_flags = ['clang++', '-std=c++17', '-O2', '-pthread', '-Wall', '-Wextra', '-Werror']
     for directory in ('apps/world-scene', 'assets', 'reconstruction/rendering', 'protocols/include'):
         native_flags += ['-I', str(ROOT/directory)]
+    planner = []
+    qt = []
+    if bypass:
+        planner = [ROOT/path for path in (
+            'tools/verify-live-terrain-world.cpp', 'apps/world-scene/live_terrain_world.cpp',
+            'apps/world-scene/live_terrain_plan.cpp', *[str(p.relative_to(ROOT)) for p in native[1:]],
+            'reconstruction/rendering/terrain_submission.cpp', 'reconstruction/rendering/terrain_traversal.cpp',
+            'reconstruction/rendering/sprite_queue.cpp', 'assets/asset_file.cpp', 'assets/path_resolver.cpp',
+            'assets/sprite_loader.cpp', 'assets/terrain_catalog.cpp')]
+        flags = shlex.split(subprocess.check_output(['pkg-config','--cflags','Qt6Core'],text=True))
+        for flag in flags:
+            qt.extend(('-isystem',flag[2:]) if flag.startswith('-I') else (flag,))
     inputs = {Path(__file__).resolve(), ROOT/'tools/build-shadow-bridge.py',
               ROOT/'tools/prepare-shadow-experiment.py', ROOT/'tools/export-menu-support.py'}
-    for unit, flags in [(observer, pe_flags), *((unit, native_flags) for unit in native)]:
+    units = [(observer, pe_flags), *((unit, native_flags) for unit in native)]
+    units.extend((unit, native_flags+qt) for unit in planner)
+    for unit, flags in units:
         listing = subprocess.check_output([*flags, '-MM', unit], text=True).replace('\\\n', ' ')
         inputs.update(Path(path).resolve() for path in shlex.split(listing.split(':', 1)[1]))
     sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
     imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12,
-                   GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4)
+                   GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4,
+                   GetTickCount=0, Sleep=4)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
                           ''.join(f'{name}@{size}\n' for name, size in imports.items()))
@@ -81,9 +104,14 @@ def build(output):
                     '/nodefaultlib', '/safeseh:no', '/timestamp:0', '/export:TerrainHandoffAnchor',
                     f'/out:{output/DLL}', obj, library], check=True)
     subprocess.run([*native_flags, *native, '-o', output/WORKER], check=True)
+    hashes = dict(sources=sources, dll=sha(output/DLL), worker=sha(output/WORKER))
+    if bypass:
+        libraries = shlex.split(subprocess.check_output(['pkg-config','--libs','Qt6Core'],text=True))
+        subprocess.run([*native_flags, *qt, *planner, *libraries, '-o', output/PLANNER],check=True)
+        hashes['planner'] = sha(output/PLANNER)
     if any(sha(ROOT/path) != digest for path, digest in sources.items()):
         raise ValueError('Terrain handoff build sources changed during compilation')
-    return dict(sources=sources, dll=sha(output/DLL), worker=sha(output/WORKER))
+    return hashes
 
 
 def stage(root, original, patched, environment):
@@ -101,7 +129,12 @@ def stage(root, original, patched, environment):
         raise ValueError('Unsafe or occupied terrain handoff DLL destination')
     output = root/'terrain-handoff'
     try:
-        hashes = build(output)
+        bypass = environment.get(BYPASS)=='1'
+        hashes = build(output, bypass=True) if bypass else build(output)
+        if bypass:
+            with (output/PLAN_NAME).open('xb') as channel:
+                os.posix_fallocate(channel.fileno(),0,PLAN_BYTES)
+                channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
         if selection=='auto':
             with (output/RING_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,RING_BYTES)
@@ -127,6 +160,9 @@ def validate(root, metadata, environment):
     if policy is None:
         return None
     capture = environment.get(WORLD_CAPTURE)=='1'
+    bypass = environment.get(BYPASS)=='1'
+    if bypass != ('planner' in policy):
+        raise ValueError('Terrain bypass selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -135,7 +171,13 @@ def validate(root, metadata, environment):
     if directory.is_symlink():
         raise ValueError('Redirected terrain handoff directory')
     dll, worker = root/'game'/DLL, directory/WORKER
-    for path, expected in ((dll, policy['dll']), (worker, policy['worker'])):
+    binaries = [(dll, policy['dll']), (worker, policy['worker'])]
+    if bypass:
+        binaries.append((directory/PLANNER, policy['planner']))
+        channel=directory/PLAN_NAME
+        if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=PLAN_BYTES:
+            raise ValueError('Invalid staged terrain plan channel')
+    for path, expected in binaries:
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
             raise ValueError('Staged terrain handoff binary changed')
     for path, expected in policy['sources'].items():
@@ -157,6 +199,7 @@ def validate(root, metadata, environment):
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
+    environment.pop(PLAN_WIRE, None)
     environment.pop(RING, None)
     directory = validate(root, metadata, environment)
     if directory is not None:
@@ -166,6 +209,8 @@ def authorize(root, metadata, environment):
             environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
             if environment.get(WORLD_CAPTURE)=='1':
                 environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
+            if environment.get(BYPASS)=='1':
+                environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
 
 
 @contextlib.contextmanager
@@ -220,6 +265,26 @@ def supervise_ring(directory, environment, *, navigation=False):
 
 
 @contextlib.contextmanager
+def supervise_plan(root, directory, environment):
+    if environment.get(BYPASS)!='1':
+        yield
+        return
+    with (directory/'planner.log').open('x') as log:
+        process = subprocess.Popen([directory/PLANNER,'--serve',directory/PLAN_NAME,root/'game'],
+                                   stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
+        try:
+            yield
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+
+@contextlib.contextmanager
 def supervise(root, metadata, environment):
     directory = validate(root, metadata, environment)
     if directory is None:
@@ -231,7 +296,7 @@ def supervise(root, metadata, environment):
         with supervise_ring(directory, environment, navigation=navigation):
             yield
         return
-    with (directory/'native.log').open('x') as log:
+    with supervise_plan(root, directory, environment), (directory/'native.log').open('x') as log:
         process = subprocess.Popen([directory/WORKER, directory/'journal.bin', '--follow'],
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -252,4 +317,6 @@ def supervise(root, metadata, environment):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build', required=True, type=Path)
-    print(build(parser.parse_args().build.resolve()))
+    parser.add_argument('--bypass',action='store_true')
+    arguments=parser.parse_args()
+    print(build(arguments.build.resolve(),arguments.bypass))

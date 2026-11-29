@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Drive one guarded Forest terrain load, original reset, Save and Load."""
 import argparse
+import contextlib
 import ctypes as c
 import json
 import mmap
@@ -27,7 +28,7 @@ def windows(path):
     return 'Z:'+str(path).replace('/', chr(92))
 
 
-def stage(main, out, template, env):
+def stage(main, out, template, env, renderer=None):
     game, prefix = out/'game', out/'wineprefix'
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
     run('cp', '-a', '--reflink=always', template, prefix)
@@ -46,6 +47,11 @@ def stage(main, out, template, env):
         '/timestamp:0', '/export:TerrainEditDriverAnchor', f'/out:{driver}', fixture,
         out/'terrain-handoff/kernel32.lib')
     patched = assembly.add_import(patched, driver.name, 'TerrainEditDriverAnchor', b'.mntest')
+    scene = None
+    if renderer:
+        scene = handoff.module('build-scene-observer.py').build()
+        patched = assembly.add_import(patched, 'MnmScene.dll', 'SceneAnchor', b'.mnscene')
+        run('cp','--',scene,game/'MnmScene.dll')
     head = struct.unpack_from('<I', original, 60)[0]
     table = head+24+struct.unpack_from('<H', original, head+20)[0]
     for i in range(struct.unpack_from('<H', original, head+6)[0]):
@@ -57,6 +63,8 @@ def stage(main, out, template, env):
     (game/'Save').mkdir(exist_ok=True)
     metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
                     menu_sha256=handoff.sha(game/'MnmMenu.dll'), fixture_sha256=handoff.sha(driver))
+    if scene:
+        metadata['scene_sha256']=handoff.sha(scene)
     (out/'manifest.json').write_text(json.dumps(metadata, indent=2)+'\n')
     return metadata
 
@@ -178,7 +186,38 @@ def open_mini(menu, display_name):
     raise RuntimeError('Original Mini menu did not open')
 
 
-def journey(main, out, metadata, env, world=False):
+@contextlib.contextmanager
+def native_world(out, env, renderer):
+    if not renderer:
+        yield None
+        return
+    capture=out/'capture'
+    report=out/'native-world'
+    capture.mkdir()
+    with (out/'world-renderer.log').open('xb') as log:
+        viewer=subprocess.Popen([str(renderer),str(capture/'canvas-producers.bin'),str(out/'game'),
+                                 str(report),'8','--verify'],env=env,stdout=log,stderr=subprocess.STDOUT)
+        try:
+            until=time.monotonic()+25
+            while not (report/'ready').is_file():
+                if viewer.poll() is not None or time.monotonic()>until:
+                    raise RuntimeError('Native World consumer did not open')
+                time.sleep(.025)
+            env.update(MNM_SCENE_DIR=windows(capture),MNM_CANVAS_PRODUCERS='1',
+                       MNM_SCENE_SAMPLES='32',MNM_WORLD_RASTER_PREFIX='32',MNM_WORLD_RASTER_BATCH='1',
+                       MNM_WORLD_CONTINUOUS=windows(out/'world-continuous.bin'))
+            yield viewer
+        finally:
+            if viewer.poll() is None:
+                viewer.terminate()
+                try:
+                    viewer.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    viewer.kill()
+                    viewer.wait(timeout=5)
+
+
+def journey(main, out, metadata, env, world=False, renderer=None):
     channel = out/'channel.bin'
     block = bytearray(589824)
     block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
@@ -203,7 +242,8 @@ def journey(main, out, metadata, env, world=False):
         return next((row for row in rows() if row['kind']==kind),None)
 
     with channel.open('r+b') as handle, mmap.mmap(handle.fileno(),0) as wire, \
-            (out/'launch.log').open('x') as log, handoff.supervise(out,metadata,env):
+            (out/'launch.log').open('x') as log, handoff.supervise(out,metadata,env), \
+            native_world(out,env,renderer) as viewer:
         game_process = subprocess.Popen([main/'tools/run-game.sh','launch','--no-gamescope',
             '--runner',runner,'--prefix',out/'wineprefix'], env=env, stdout=log,
             stderr=subprocess.STDOUT,start_new_session=True)
@@ -239,6 +279,17 @@ def journey(main, out, metadata, env, world=False):
                         return stream.tell()==extent
 
                 menu.wait(frames_ready,'bounded World snapshots',seconds=20)
+                if viewer:
+                    # Completion is the checked native consumption and PE32 return,
+                    # so preserve both before terminating the private original process.
+                    until=time.monotonic()+25
+                    while viewer.poll() is None and time.monotonic()<until:
+                        menu.beat()
+                        time.sleep(.025)
+                    if viewer.poll()!=0:
+                        raise RuntimeError('Native World consumer did not complete')
+                    result=json.loads((out/'native-world/live-report.json').read_text())
+                    assert result['success'] and result['original_returns']=='8',result
                 print(json.dumps(dict(success=True, world_frames=4, edit_ordinal=ordinal,
                                       edit_tick=tick, before=before, after=after)),flush=True)
                 return
@@ -278,7 +329,12 @@ def main():
     observation = parser.add_mutually_exclusive_group()
     observation.add_argument('--ring',action='store_true')
     observation.add_argument('--world',action='store_true')
+    observation.add_argument('--bypass',action='store_true')
+    parser.add_argument('--world-renderer',type=Path)
     args = parser.parse_args()
+    if args.world_renderer and not (args.world or args.bypass):
+        parser.error('--world-renderer requires --world or --bypass')
+    renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
         raise ValueError('Use owned working output and an authenticated private display')
@@ -289,14 +345,25 @@ def main():
                LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='auto' if args.ring else '1')
     if args.ring:
         env['MNM_LIVE_TERRAIN_CAPTURE']='1'
-    if args.world:
+    if args.world or args.bypass:
         env[handoff.WORLD_CAPTURE]='1'
+    if args.bypass:
+        env[handoff.BYPASS]='1'
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
-        metadata = stage(main_root,out,template.resolve(),env)
-        journey(main_root,out,metadata,env,args.world)
+        metadata = stage(main_root,out,template.resolve(),env,renderer)
+        journey(main_root,out,metadata,env,args.world or args.bypass,renderer)
+        if args.bypass:
+            plan=out/'terrain-handoff'/handoff.PLAN_NAME
+            with plan.open('rb') as source:
+                header=source.read(64)
+            built, appended, references, timeouts, refused=struct.unpack_from('<5I',header,32)
+            if built<3 or appended<1000 or timeouts or (renderer and not references):
+                raise ValueError(f'Insufficient native terrain generation {built=} {appended=} {timeouts=}')
+            print(json.dumps(dict(built=built,appended=appended,references=references,
+                                  timeouts=timeouts,refused=refused)),flush=True)
     finally:
         run(verify,'verify')
 

@@ -13,31 +13,42 @@ typedef struct WorldSnapshot {
     u8* packet;
     u32 receiver, map_bytes, light_bytes, row_count, body_count;
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
+    u32 capture, plan_count, native_count;
 } WorldSnapshot;
 
 static HANDLE world_trace;
 static u32 world_count, world_attempts, world_tick, world_map_generation;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
+#include "world_plan.h"
+
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
     if (world_snapshot.packet) HeapFree(GetProcessHeap(),0,world_snapshot.packet);
+    if (world_plan && plan_read(MNM_WP_STATE)==MNM_WP_REPLY) plan_store(MNM_WP_STATE,MNM_WP_IDLE);
     zero((u8*)&world_snapshot,sizeof world_snapshot);
 }
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
-    if (world_count>=MNM_WT_MAX_FRAMES || world_attempts>=MNM_WT_MAX_FRAMES*4 ||
-        !active || edit_depth || !admit()) return;
+    if (!admit()) return;
+    native_rows=0;
     world_drop();
+    if (!active || edit_depth) return;
+    const u32 tick=word((void*)TICK);
+    const int capture=world_trace && world_count<MNM_WT_MAX_FRAMES &&
+        world_attempts<MNM_WT_MAX_FRAMES*4 && (world_map_generation!=generation || world_tick!=tick);
+    const int plan=world_plan && view==0 && plan_read(MNM_WP_READY) &&
+                   plan_read(MNM_WP_STATE)==MNM_WP_IDLE;
+    if (!capture && !plan) return;
     Grid g;
     if (!grid(&g) || g.cells!=owned_cells || word((void*)(receiver+0x21))!=MAP ||
         word((void*)(receiver+0x31))!=view || !readable(viewport,16)) return;
-    const u32 tick=word((void*)TICK);
-    if (world_map_generation==generation && world_tick==tick) return;
-    world_map_generation=generation;
-    world_tick=tick;
-    ++world_attempts;
+    if (capture) {
+        world_map_generation=generation;
+        world_tick=tick;
+        ++world_attempts;
+    }
     const u32 count=grid_definition_count(&g,0);
     const u32 light_bytes=g.plane*((g.layers+1)/2), light=word((void*)WORLD_PUBLISHED_LIGHT);
     const u32 bag=word((void*)(receiver+0x2d));
@@ -47,8 +58,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const u32 frame_count=word((void*)(bag_header+12));
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
     const u32 map_bytes=grid_packet_size(&g,count,0), flag_bytes=(g.bytes/MNM_TH_CELL)*2;
-    const u32 bound=MNM_WT_HEADER+map_bytes+light_bytes+flag_bytes+
-        MNM_WT_MAX_QUEUE*(2*MNM_WT_QUEUE_ROW+MNM_WT_BODY_ROW)+MNM_WT_TRAILER;
+    const u32 bound=MNM_WT_HEADER+map_bytes+light_bytes+(capture?(flag_bytes+
+        MNM_WT_MAX_QUEUE*(2*MNM_WT_QUEUE_ROW+MNM_WT_BODY_ROW)+MNM_WT_TRAILER):0);
     if (bound>MNM_WT_MAX_RECORD) return;
     u8* packet=HeapAlloc(GetProcessHeap(),8,bound);
     if (!packet) return;
@@ -68,13 +79,13 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
 
     copy(packet,(const u8*)MNM_WT_MAGIC,8);
     put(packet+8,MNM_WT_VERSION);
-    put(packet+MNM_WT_WORLD,world_count+1);
+    put(packet+MNM_WT_WORLD,capture?world_count+1:world_plan_turn+1);
     put(packet+MNM_WT_BUILD_ID,MNM_WT_BUILD);
     put(packet+MNM_WT_MAP_BYTES,map_bytes);
     put(packet+MNM_WT_LIGHT_BYTES,light_bytes);
     put(packet+MNM_WT_FLAG_COUNT,g.bytes/MNM_TH_CELL);
     // Each captured preimage is a committed map revision for this comparison.
-    put(packet+MNM_WT_MAP_REVISION,world_count+1);
+    put(packet+MNM_WT_MAP_REVISION,capture?world_count+1:world_plan_turn+1);
     static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
                                      0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
     for (u32 i=0; i<sizeof(camera_offsets); ++i)
@@ -85,7 +96,10 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     put(packet+MNM_WT_LIGHTING+8,word((void*)0x5e41b0)!=0);
     copy(packet+MNM_WT_VIEWPORT,(const u8*)viewport,16);
     put(packet+MNM_WT_FRAME_COUNT,frame_count);
-    world_snapshot=(WorldSnapshot){g,packet,receiver,map_bytes,light_bytes,0,0,frame_count,table,images,1,0};
+    world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
+        .light_bytes=light_bytes,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
+        .traversing=1,.capture=capture};
+    if (plan) world_plan_request(&world_snapshot);
 }
 
 static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
@@ -97,12 +111,15 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     WorldSnapshot* frame=&world_snapshot;
     if (frame->packet && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
         frame->traversing=0;
-        Grid g;
-        if (grid(&g) && same_grid(&g,&frame->grid)) {
-            u8* flags=frame->packet+MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
-            for (u32 i=0; i<g.bytes/MNM_TH_CELL; ++i)
-                copy(flags+i*2,(const u8*)(g.cells+i*MNM_TH_CELL+8),2);
-        } else frame->refused=1;
+        if (frame->plan_count && frame->native_count!=frame->plan_count) plan_add(MNM_WP_REFUSED);
+        if (frame->capture) {
+            Grid g;
+            if (grid(&g) && same_grid(&g,&frame->grid)) {
+                u8* flags=frame->packet+MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
+                for (u32 i=0; i<g.bytes/MNM_TH_CELL; ++i)
+                    copy(flags+i*2,(const u8*)(g.cells+i*MNM_TH_CELL+8),2);
+            } else frame->refused=1;
+        }
     }
     SetLastError(outgoing);
     return result;
@@ -124,12 +141,19 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
         u32 sx,u32 sy,u32 priority,u32 shade,u32 palette,u32 kind,u32 first,u32 cell,u32 prior,u32 special) {
     const u32 incoming=GetLastError();
     WorldSnapshot* frame=&world_snapshot;
-    const int observe=frame->packet && frame->traversing && !frame->refused && kind==33 &&
-                      (u32)queue==frame->receiver+WORLD_QUEUE && GetCurrentThreadId()==owner;
+    const int admitted=frame->packet && frame->traversing && kind==33 &&
+                       (u32)queue==frame->receiver+WORLD_QUEUE && GetCurrentThreadId()==owner;
+    const int observe=admitted && frame->capture && !frame->refused;
     const u32 slot=observe?word((u8*)queue+8):0;
-    SetLastError(incoming);
-    const u32 result=((Append)0x4ffd30)(queue,sprite,x,y,z,sx,sy,priority,shade,palette,kind,
-                                      first,cell,prior,special);
+    u32 result;
+    if (admitted && world_native_append(frame,queue,sprite,x,y,z,sx,sy,priority,shade,palette,
+                                       first,cell,prior,&result)) {
+        SetLastError(incoming);
+    } else {
+        SetLastError(incoming);
+        result=((Append)0x4ffd30)(queue,sprite,x,y,z,sx,sy,priority,shade,palette,kind,
+                                 first,cell,prior,special);
+    }
     if (!observe) return result;
     const u32 outgoing=GetLastError();
     const u32 offset=cell-frame->grid.cells;
@@ -202,6 +226,17 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         SetLastError(incoming);
         return ((Call0)0x4fff60)(queue);
     }
+    if (!frame->capture) {
+        SetLastError(incoming);
+        const u32 result=((Call0)0x4fff60)(queue);
+        const u32 error=GetLastError();
+        u32 base,count;
+        if (frame->native_count && world_queue((u32)queue,&base,&count))
+            world_native_sorted((u32)queue,base,count,frame->native_count);
+        world_drop();
+        SetLastError(error);
+        return result;
+    }
     Grid g;
     u32 base,count;
     u8* flags=frame->packet+MNM_WT_HEADER+frame->map_bytes+frame->light_bytes;
@@ -223,8 +258,10 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
     const u32 result=((Call0)0x4fff60)(queue);
     const u32 outgoing=GetLastError();
     u32 sorted_base,sorted_count;
-    if (observe && world_queue((u32)queue,&sorted_base,&sorted_count) &&
-        sorted_base==base && sorted_count==count) {
+    const int sorted_ok=world_queue((u32)queue,&sorted_base,&sorted_count);
+    if (frame->native_count && sorted_ok)
+        world_native_sorted((u32)queue,sorted_base,sorted_count,frame->native_count);
+    if (observe && sorted_ok && sorted_base==base && sorted_count==count) {
         u8* sorted=before+count*MNM_WT_QUEUE_ROW;
         u8* tags=sorted+count*MNM_WT_QUEUE_ROW;
         world_rows(sorted,(const u8*)sorted_base,count);
@@ -265,8 +302,11 @@ static int world_install(const char* path) {
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
             word((void*)(call->address+1))!=call->original-call->address-5) return 0;
     }
-    HANDLE file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
-    if (file==(HANDLE)-1) return 0;
+    HANDLE file=0;
+    if (path) {
+        file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+        if (file==(HANDLE)-1) return 0;
+    }
     u32 prepared=0;
     while (prepared<count && VirtualProtect((void*)calls[prepared].address,5,0x40,
                                              &calls[prepared].protection)) ++prepared;
@@ -280,7 +320,7 @@ static int world_install(const char* path) {
     u32 unused;
     for (u32 i=prepared; i>0; --i)
         VirtualProtect((void*)calls[i-1].address,5,calls[i-1].protection,&unused);
-    if (prepared!=count) {CloseHandle(file); return 0;}
+    if (prepared!=count) {if (file) CloseHandle(file); return 0;}
     world_trace=file;
     return 1;
 }

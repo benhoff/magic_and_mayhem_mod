@@ -4,6 +4,18 @@
 
 namespace mnm::scene {
 
+struct LiveTerrainWorldInput {
+    LiveTerrain map;
+    LiveTerrainFrame frame;
+    std::uint32_t tick, frameCount;
+};
+
+// Reads the common committed pre-traversal prefix. The diagnostic verifier
+// additionally checks the completed queue and trailer.
+LiveTerrainWorldInput decodeLiveTerrainWorldInput(const assets::Bytes&);
+LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput&,
+    const assets::ResourceId&, const assets::VisualResource&);
+
 enum class TerrainWorldOwner {
     nativePlanner,
     originalWorldTraversal,
