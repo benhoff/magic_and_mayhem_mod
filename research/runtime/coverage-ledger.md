@@ -35911,3 +35911,14 @@ The engine connectivity and distance helpers still run. The isolated and
 packaged Wine fixtures compare direct support and its movement-scoring caller.
 Campaign behavior and performance remain unverified.
 [Implementation and validation](actor-regional-support-pe32.md)
+
+### PE32 owner snapshot refresh and swap
+
+`AI.live-owner-snapshot` ports the No-CD `0x428e40` refresh and `0x428f80`
+swap. Refresh copies the packed actor projection for all 125 slots. Swap
+exchanges it and uses the original active iterator and tile occupancy helpers
+before and after the exchange. The isolated i386 and packaged Wine fixtures
+compare complete packed state, ordered occupancy arguments, iterator state
+and LastError with the original entry bodies and supplied tile endpoints.
+Campaign behavior and performance remain unverified.
+[Implementation and validation](owner-snapshot-pe32.md)

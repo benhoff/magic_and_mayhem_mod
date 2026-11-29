@@ -47,7 +47,8 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_general_queue_candidates, authorize_wizard_task_execution,
                                  authorize_regional_threat_support, authorize_candidate_scoring,
                                  authorize_summon_candidate, authorize_task_valuation,
-                                 authorize_group_task_execution, authorize_actor_regional_support)
+                                 authorize_group_task_execution, authorize_actor_regional_support,
+                                 authorize_owner_snapshot)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
 authorize_enemy_task_selection(root,metadata,os.environ)
@@ -79,6 +80,7 @@ authorize_summon_candidate(root,metadata,os.environ)
 authorize_task_valuation(root,metadata,os.environ)
 authorize_group_task_execution(root,metadata,os.environ)
 authorize_actor_regional_support(root,metadata,os.environ)
+authorize_owner_snapshot(root,metadata,os.environ)
 authorize_wizard_probed_candidates(root,metadata,os.environ)
 authorize_wizard_candidate_features(root,metadata,os.environ)
 authorize_hostile_preparation(root,metadata,os.environ)

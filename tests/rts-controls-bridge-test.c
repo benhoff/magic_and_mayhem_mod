@@ -11,7 +11,7 @@
 #include "../runtime/rts-controls/bridge.c"
 static unsigned perf_requested,perf_clock,perf_control_requested,perf_stage_requested,perf_early_requested,perf_evaluator_requested,perf_energy_requested;
 static unsigned owner_task_requested, formation_requested, proposals_requested, general_evaluator_requested, wizard_availability_requested, flush_refused_site;
-static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested, task_valuation_requested, group_execution_requested, actor_support_requested;
+static unsigned wizard_features_requested, general_candidates_requested, wizard_execution_requested, regional_threat_requested, candidate_scoring_requested, summon_candidate_requested, task_valuation_requested, group_execution_requested, actor_support_requested, owner_snapshot_requested;
 static u8 perf_trace_bytes[64+65536*96+32];
 static unsigned perf_trace_size,perf_trace_closed;
 static u32 perf_memory[65536][24];
@@ -108,6 +108,10 @@ u32 WIN GetEnvironmentVariableA(const char* name,char* value,u32 size){
     }
     if(!strcmp(name,"MNM_TASK_VALUATION_ACTIVE")){
         if(!task_valuation_requested)return 0;
+        CHECK(size>=2);value[0]='1';value[1]=0;return 1;
+    }
+    if(!strcmp(name,"MNM_OWNER_SNAPSHOT_ACTIVE")){
+        if(!owner_snapshot_requested)return 0;
         CHECK(size>=2);value[0]='1';value[1]=0;return 1;
     }
     if(!strcmp(name,"MNM_ACTOR_REGIONAL_SUPPORT_ACTIVE")){
@@ -425,6 +429,39 @@ static void task_valuation_hook_test(void) {
     CHECK(get((void*)(TASK_VALUATION_SITE+1))+TASK_VALUATION_SITE+5==(u32)&task_valuation_entry);
     copy((void*)TASK_VALUATION_SITE,task_valuation_bytes,sizeof(task_valuation_bytes));
     task_valuation_requested=0;
+}
+
+static void owner_snapshot_hook_test(void) {
+    const u32 sites[] = {OWNER_SNAPSHOT_REFRESH_SITE, OWNER_SNAPSHOT_SWAP_SITE};
+    const u8* bytes[] = {owner_snapshot_refresh_bytes, owner_snapshot_swap_bytes};
+    const u32 sizes[] = {sizeof(owner_snapshot_refresh_bytes), sizeof(owner_snapshot_swap_bytes)};
+    const u32 targets[] = {(u32)&owner_snapshot_refresh_entry, (u32)&owner_snapshot_swap_entry};
+    activation_mode="1";
+    owner_snapshot_requested=0;
+    for (u32 i=0;i<2;++i) copy((void*)sites[i],bytes[i],sizes[i]);
+    key_installed=0;anchors();
+    CHECK(install()&&!owner_snapshot_enabled);
+    for (u32 i=0;i<2;++i) CHECK(same(sites[i],bytes[i],sizes[i]));
+    owner_snapshot_requested=1;
+    for (u32 i=0;i<2;++i) {
+        key_installed=0;anchors();
+        *(u8*)sites[i]=0xcc;
+        CHECK(install()&&!owner_snapshot_enabled&&*(u8*)sites[i]==0xcc);
+        CHECK(same(sites[1-i],bytes[1-i],sizes[1-i]));
+        copy((void*)sites[i],bytes[i],sizes[i]);
+        key_installed=0;anchors();
+        flush_refused_site=sites[i];
+        CHECK(!install()&&!flush_refused_site);
+        for (u32 j=0;j<2;++j) CHECK(same(sites[j],bytes[j],sizes[j]));
+    }
+    anchors();CHECK(install()&&enabled&&owner_snapshot_enabled);
+    CHECK(*(u8*)(sites[0]+5)==0x90);
+    for (u32 i=0;i<2;++i) {
+        CHECK(*(u8*)sites[i]==0xe9);
+        CHECK(get((void*)(sites[i]+1))+sites[i]+5==targets[i]);
+        copy((void*)sites[i],bytes[i],sizes[i]);
+    }
+    owner_snapshot_requested=0;
 }
 
 static void actor_support_hook_test(void) {
@@ -856,6 +893,7 @@ int MNM_RTS_TEST_MAIN(void){
     task_valuation_hook_test();
     group_execution_hook_test();
     actor_support_hook_test();
+    owner_snapshot_hook_test();
     wizard_features_hook_test();
     general_candidates_hook_test();
     wizard_execution_hook_test();
