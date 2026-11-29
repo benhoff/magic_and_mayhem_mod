@@ -206827,6 +206827,85 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-terrain-raster-sources",
+      "title": "Live native catalog of indexed World terrain raster sources",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in pinned No-CD kind 33 direct indexed continuation 0x5003c9 with ordinary source modes 8/9. A native worker builds immutable session-local source entries from the resolved installed SPR bytes and the original mode-zero or mode-one palette settings captured at the plan boundary. Work between planner replies associates verified sources with the native body assignment. Original PE32 compares exact live frame and palette bytes at admission, then publishes a catalog reference and commits existing caller state. The nonce-paired native consumer imports checksum-checked shared bytes once per source identity and uses the same World acknowledgement. Unprepared, mismatched and unnegotiated sources fall back to the ordinary packaging route. Original mixed sort, visibility, picking, flags and history retain their owners.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "apps/world-scene/terrain_raster_sources.hpp",
+        "apps/world-scene/CMakeLists.txt",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/live_terrain_handoff.py",
+        "protocols/include/mnm/world_terrain_sources_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/scene/canvas_producers.c",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/world_continuous_main.cpp"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "assets/asset_file.cpp",
+        "assets/sprite_loader.cpp",
+        "assets/sprite_loader.hpp",
+        "assets/terrain_catalog.cpp",
+        "reconstruction/rendering/palette_shading.cpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_effects.cpp",
+        "reconstruction/rendering/terrain_selection.cpp",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "reconstruction/rendering/generic_producer_caller.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_queue_probe.h",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world-rolling/CMakeLists.txt",
+        "tools/build-scene-observer.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "tools/working-retention.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.raster-source-controls-20261129",
+        "WORLD-TERRAIN.raster-source-forest-pair-20261129"
+      ],
+      "remaining_gaps": [
+        "Recovered call addresses and source effects remain linked in RS.world-cell-queue-publication, RS.world-raster-batch-return, NP.live-terrain-body-bypass and the original terrain palette-count and shade-mode research.",
+        "The bounded private software Forest comparison covers view 0. The initial styles can use ordinary packaging until prepared, and PE32 still verifies bytes at the callback. Other maps and raster modes, public live resident journeys and prolonged performance scope remain open.",
+        "Queue thread CPU uses Wine GetThreadTimes and is coarse in this run. The paired short intervals do not establish sustained frame-tail behavior or exact callback-only CPU gain."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -206838,14 +206917,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275.json",
-    "sha256": "6c0076ed006eedcbb9b70bc0fa5b147a47bbec582065e0ae4c9d23627e226275"
+    "path": "research/runtime/coverage/evidence-dependencies-431905907e002f944e3b3a446b6292693204a41b7efeff4635723a634344f646.json",
+    "sha256": "431905907e002f944e3b3a446b6292693204a41b7efeff4635723a634344f646"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9.json",
-    "sha256": "fc36ddf38ca14d51df50cc811d29f1844475838e7429b8aaf1d63db08c5fa3c9"
+    "path": "research/runtime/coverage/source-index-9525e0df0ec36e5a0485e7404001defa11996c460005f64adf0871b3184961b1.json",
+    "sha256": "9525e0df0ec36e5a0485e7404001defa11996c460005f64adf0871b3184961b1"
   },
   "dispatch_tables": [
     {
@@ -493326,6 +493405,68 @@
           "equals": 8
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.raster-source-controls-20261129",
+      "kind": "native_integration",
+      "scope": "Exercise a committed sidecar and live decoder with the regular and optimized World paths, owning reused payloads across blocks and refusing unnegotiated, unpublished, mismatched and unaligned source references. Check previous World channel and snapshot paths and compile the portable source preparer and planner for x86-64.",
+      "record": "research/runtime/terrain-source-portable-controls-20261129.json",
+      "sha256": "f31162866c83b5d84cf9eb529c5a13098103963b126bc791449b1950b29c56d3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/control_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/x86_objects",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.raster-source-forest-pair-20261129",
+      "kind": "live_observation",
+      "scope": "Matched private No-CD Celtic Forest scenario on ARM64 with software OpenGL and fresh RAM-backed Wine prefixes. Both runs execute the original tile reset, four original mixed-queue checks and eight checked native World returns against the CPU reference. Compare native reference reuse, inline bytes, queue-owner CPU and wall intervals and sampled frame intervals.",
+      "record": "research/runtime/terrain-source-forest-pair-verified-20261129.json",
+      "sha256": "9a777cac25127a96fd20ae3601acf0474c9688f4f431897605766dd3a00c36c7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/baseline/checked_worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/native/checked_worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/native/counts/native_terrain_draws",
+          "equals": 7089
+        },
+        {
+          "pointer": "/native/catalog_hits",
+          "equals": 5216
+        },
+        {
+          "pointer": "/baseline/counts/inline_raster_source_bytes",
+          "equals": 20063304
+        },
+        {
+          "pointer": "/native/counts/inline_raster_source_bytes",
+          "equals": 6325792
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -524704,6 +524845,37 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.body-bypass-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-raster-source-controls",
+      "level": "headless",
+      "behaviors": [
+        "NP.live-terrain-raster-sources"
+      ],
+      "scope": "Exercise a committed sidecar and live decoder with the regular and optimized World paths, owning reused payloads across blocks and refusing unnegotiated, unpublished, mismatched and unaligned source references. Check previous World channel and snapshot paths and compile the portable source preparer and planner for x86-64.",
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-snapshot-queue-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.raster-source-controls-20261129"
+      ]
+    },
+    {
+      "id": "native-world.terrain-raster-source-forest-pair",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-terrain-raster-sources"
+      ],
+      "scope": "Matched private No-CD Celtic Forest scenario on ARM64 with software OpenGL and fresh RAM-backed Wine prefixes. Both runs execute the original tile reset, four original mixed-queue checks and eight checked native World returns against the CPU reference. Compare native reference reuse, inline bytes, queue-owner CPU and wall intervals and sampled frame intervals.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.raster-source-forest-pair-20261129"
       ]
     }
   ],

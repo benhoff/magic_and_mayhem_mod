@@ -13,6 +13,7 @@ struct CanvasProducer {
   std::shared_ptr<const std::vector<std::uint8_t>> ownedPayload = {};
   // Packet-local definition checked by the owned World decoder.
   unsigned sourceSequence = 0;
+  bool nativeTerrainSource = false;
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {
@@ -21,12 +22,17 @@ struct CanvasProducerStream {
   unsigned version = 0;
   std::map<unsigned, CanvasProducer> ownedPayloads = {};
   std::size_t ownedPayloadBytes = 0;
+  std::size_t nativeTerrainDraws = 0, nativeTerrainDefinitions = 0, inlineRasterSourceBytes = 0;
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);
-CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true);
+using TerrainSourceResolver = std::function<std::shared_ptr<const std::vector<std::uint8_t>>(
+    std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize)>;
+CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,
+                                           const TerrainSourceResolver& = {});
 // Single V3 envelope with packet-local source definitions. The result is
 // consumed as one handoff and does not build an incremental source map.
-CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint);
+CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint,
+                                              const TerrainSourceResolver& = {});
 struct CanvasFrameCacheLimits {
   std::size_t frames = 4096, bytes = 64 * 1024 * 1024;
 };

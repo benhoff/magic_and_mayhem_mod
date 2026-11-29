@@ -14,7 +14,7 @@ target_include_directories(mnm-live-terrain-plan PUBLIC "${CMAKE_CURRENT_SOURCE_
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../protocols/include")
 target_link_libraries(mnm-live-terrain-plan PUBLIC mnm-sprite-queue mnm-terrain-catalog)
 target_compile_options(mnm-live-terrain-plan PRIVATE -Wall -Wextra -Werror -pedantic)
-add_executable(mnm-verify-live-terrain-world ../../tools/verify-live-terrain-world.cpp)
+add_executable(mnm-verify-live-terrain-world ../../tools/verify-live-terrain-world.cpp terrain_raster_sources.cpp)
 target_include_directories(mnm-verify-live-terrain-world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../protocols/include")
 target_link_libraries(mnm-verify-live-terrain-world PRIVATE mnm-live-terrain-plan mnm-sprite-loader)
 target_compile_options(mnm-verify-live-terrain-world PRIVATE -Wall -Wextra -Werror -pedantic)

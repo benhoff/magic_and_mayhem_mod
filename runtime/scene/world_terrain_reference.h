@@ -1,23 +1,66 @@
+#include "../../protocols/include/mnm/world_terrain_sources_v1.h"
 /* A warm compatible body uses the source definition already committed to
  * this WRITING World. Only a descriptor is emitted. */
 #define TERRAIN_STYLE_SLOTS 1024u
 static struct TerrainStyle {
     const struct SourcePacket* source;
-    u32 frame, shade, palette;
+    u32 frame, shade, palette, native_handle, native_sequence;
 } terrain_styles[TERRAIN_STYLE_SLOTS];
 static int (*terrain_native_row)(u32,u32,u32,u32,u32);
+static const u8* (*terrain_native_source)(u32,u32,u32,u32,u32,u32,u32,u32*);
 static u32 terrain_queue;
 static int terrain_binding_checked;
+
+/* Matched bounded diagnostic of the PE32 queue owner's CPU and wall time.
+ * The native batch wait happens after the second timestamp. */
+static HANDLE terrain_profile_file;
+static struct QueueProbeClock terrain_profile_start;
+static unsigned long long terrain_profile_frequency;
+static int terrain_profile_active;
+
+static void terrain_profile_open(void) {
+    char path[1024];
+    const u32 n=GetEnvironmentVariableA("MNM_TERRAIN_SOURCE_PROFILE",path,sizeof path);
+    if (!n || n>=sizeof path || !QueryPerformanceFrequency(&terrain_profile_frequency)) return;
+    HANDLE file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
+    if (file!=(HANDLE)-1) terrain_profile_file=file;
+}
+
+static void terrain_profile_close(void) {
+    if (terrain_profile_file) CloseHandle(terrain_profile_file);
+    terrain_profile_file=0;
+}
+
+static void terrain_profile_begin(void) {
+    terrain_profile_active=terrain_profile_file && batch_guard_open && !continuous_generation_high &&
+        continuous_generation_low<=32 &&
+        queue_probe_clock(&terrain_profile_start);
+}
+
+static void terrain_profile_end(void) {
+    if (!terrain_profile_active || GetCurrentThreadId()!=batch_owner) return;
+    terrain_profile_active=0;
+    struct QueueProbeClock end;
+    if (!queue_probe_clock(&end)) return;
+    const unsigned long long row[]={continuous_generation_low,terrain_profile_frequency,end.wall-terrain_profile_start.wall,
+        end.kernel-terrain_profile_start.kernel,end.user-terrain_profile_start.user};
+    if (!write(terrain_profile_file,row,sizeof row)) terrain_profile_close();
+}
 
 static void terrain_references_begin(u32 receiver) {
     if (!continuous_map || !batch_enabled) return;
     if (!terrain_binding_checked) {
         terrain_binding_checked=1;
+        terrain_profile_open();
         char path[2];
         if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof path)>sizeof path) {
             void* observer=GetModuleHandleA("MnmTerrainHandoff.dll");
-            if (observer)
+            if (observer) {
                 terrain_native_row=(int(*)(u32,u32,u32,u32,u32))GetProcAddress(observer,"MnmTerrainNativeRow");
+                if (GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof path)>sizeof path)
+                    terrain_native_source=(const u8*(*)(u32,u32,u32,u32,u32,u32,u32,u32*))
+                        GetProcAddress(observer,"MnmTerrainNativeSource");
+            }
         }
     }
     if (!terrain_native_row) return;
@@ -33,13 +76,13 @@ static struct TerrainStyle* terrain_reference_style(const struct Frame* f,const 
     return terrain_styles+(hash&(TERRAIN_STYLE_SLOTS-1));
 }
 
-static int terrain_source_matches(const struct Frame* f,const struct SourcePacket* source,u32 size) {
+static int terrain_source_matches(const struct Frame* f,const u8* canonical,u32 size) {
     const u32 frame=f->args[0];
     u32 begin,end;
     if (!mnm_readable_window(frame,40,&begin,&end) || get((const void*)frame)!=size ||
         !mnm_readable_in_window(frame,size,begin,end) ||
-        !continuous_equal(source->data,(const u8*)frame,28) ||
-        !continuous_equal(source->data+32,(const u8*)frame+32,size-32))
+        !continuous_equal(canonical,(const u8*)frame,28) ||
+        !continuous_equal(canonical+32,(const u8*)frame+32,size-32))
         return 0;
 
     const u32 ordinal=f->args[4];
@@ -58,47 +101,96 @@ static int terrain_source_matches(const struct Frame* f,const struct SourcePacke
     if (table<0 || table>254) return 0;
     const u32 offset=12+(u32)table*1024;
     if (offset>~0u-node || !mnm_readable_in_window(node+offset,1024,begin,end)) return 0;
-    const u8* packed=source->data+size;
+    const u8* packed=canonical+size;
     const u8* colours=(const u8*)(node+offset);
     for (u32 i=0;i<256;++i)
         if (packed[i*2]!=colours[i*4] || packed[i*2+1]!=colours[i*4+1]) return 0;
     return 1;
 }
 
-static int terrain_reference_emit(const struct TerrainStyle* style,const struct Frame* f,
+static u32 terrain_definition(struct TerrainStyle* style,u32 handle,u32 crc,u32 size) {
+    if (style->native_handle==handle) return style->native_sequence;
+    const u32 payload=size+MNM_TS_PALETTE;
+    u8* slot=continuous_slot();
+    if (continuous_load(slot,0)!=MNM_CONT_WRITING || bytes!=continuous_written || stopped ||
+        sequence>producer_record_budget()-2 || bytes>producer_byte_budget()-192 ||
+        bytes>MNM_CONT_SOURCE_BYTES-192 || source_packet_count>=MNM_PRODUCER_V3_SOURCES ||
+        payload>MNM_PRODUCER_V3_SOURCE_BYTES-source_packet_bytes) return 0;
+    u32 definition[24]={0};
+    definition[0]=96;
+    definition[1]=sequence+1;
+    definition[2]=MNM_PRODUCER_PAYLOAD_SOURCE;
+    definition[8]=handle;
+    definition[9]=crc;
+    definition[14]=MNM_PRODUCER_RASTER;
+    definition[16]=MNM_TS_REFERENCE;
+    definition[17]=1;
+    definition[19]=size;
+    definition[20]=MNM_TS_PALETTE;
+    if (!continuous_write(definition,96)) return 0;
+    bytes+=96;
+    ++sequence;
+    source_packets[source_packet_count++]=(struct SourcePacket){0};
+    source_packet_bytes+=payload;
+    style->native_handle=handle;
+    return style->native_sequence=sequence;
+}
+
+static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame* f,
                                   u32* regs,u8* fx,u32 thread) {
+    u32 handle=0;
+    const u32 style_key=(f->args[4]<<16)|(f->args[3]&0xffff);
+    const u8* entry=terrain_native_source?
+        terrain_native_source(thread,terrain_queue,regs[1],f->args[0],
+                              continuous_nonce_low,continuous_nonce_high,style_key,&handle):0;
+    const u8* canonical=0;
+    u32 size=0,crc=0;
+    if (entry) {
+        size=get(entry);
+        crc=get(entry+4);
+        canonical=entry+MNM_TS_ENTRY;
+        if (!terrain_source_matches(f,canonical,size)) {
+            canonical=0;
+            handle=0;
+        }
+    }
     const struct SourcePacket* source=style->source;
-    if (!source || style->frame!=f->args[0] || style->shade!=f->args[3] ||
-        style->palette!=f->args[4] || source->size<552) return 0;
-    const u32 size=source->size-512;
+    if (!canonical) {
+        if (!source || style->frame!=f->args[0] || style->shade!=f->args[3] ||
+            style->palette!=f->args[4] || source->size<552) return 0;
+        size=source->size-MNM_TS_PALETTE;
+        crc=source->hash;
+        canonical=source->data;
+        if (!terrain_source_matches(f,canonical,size)) return 0;
+    }
     struct Surface* s=bound();
-    if (!batch_identity(s) || batch_count>=MNM_WORLD_BATCH_MAX ||
-        !terrain_source_matches(f,source,size)) return 0;
+    if (!batch_identity(s) || batch_count>=MNM_WORLD_BATCH_MAX) return 0;
 
     u32 r[24]={0};
     r[2]=MNM_PRODUCER_RASTER;
     extent(r,s);
     clip(r);
     r[8]=f->args[1]; r[9]=f->args[2]; r[15]=2; r[16]=f->args[3];
-    r[17]=1; r[19]=size; r[20]=512; r[22]=f->caller;
+    r[17]=1; r[19]=size; r[20]=MNM_TS_PALETTE; r[22]=f->caller;
     MnmWorldGenericState state;
-    const MnmWorldGenericInput in={source->data,size,f->args[0],s->pixels,r[12],r[13],
+    const MnmWorldGenericInput in={canonical,size,f->args[0],s->pixels,r[12],r[13],
         s->stride,3,1,(i32)r[10],(i32)r[11],(i32)r[8],(i32)r[9]};
     const int fused=__atomic_load_n(&continuous_terrain_fused,__ATOMIC_ACQUIRE);
     const u32 address=in.frame_address;
     const u32 slot=((address>>4)^(address>>12))&(TERRAIN_VALIDATION_SLOTS-1);
-    MnmWorldTerrainValidation* entry=0;
+    MnmWorldTerrainValidation* validation=0;
     if (fused && __atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE))
-        entry=mnm_world_terrain_validation_entry(terrain_validations+slot,address);
-    const MnmWorldTerrainReuse reuse={entry,continuous_equal,copy};
-    if (mnm_world_generic_prepare_cached(&in,(const u32*)0x5f1e50,fx,&state,fused,0,entry?&reuse:0))
+        validation=mnm_world_terrain_validation_entry(terrain_validations+slot,address);
+    const MnmWorldTerrainReuse reuse={validation,continuous_equal,copy};
+    if (mnm_world_generic_prepare_cached(&in,(const u32*)0x5f1e50,fx,&state,fused,0,validation?&reuse:0))
         return 0;
     r[21]=state.eax;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
-    const int emitted=continuous_append_raster_reference(r,source->sequence,source->size,thread);
+    const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
+    const int emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);
     __sync_lock_release(&continuous_emit_lock);
     if (!emitted) return 0;
-    if (!batch_accept_digest(r,s,hooks[16].address,source->hash)) {fail(42,16);ExitProcess(95);}
+    if (!batch_accept_digest(r,s,hooks[16].address,crc)) {fail(42,16);ExitProcess(95);}
     ++s->dirty;
     mnm_world_generic_commit(&state,(u32*)0x5f1e50,regs,fx);
     terrain_native_row(thread,terrain_queue,regs[1],f->args[0],1);

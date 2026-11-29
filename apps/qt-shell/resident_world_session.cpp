@@ -39,7 +39,7 @@ CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
 }
 }
 ResidentWorldSession::ResidentWorldSession(GlViewport& viewport,const QString& path,const QString& game,bool independent):ResidentWorldSession(viewportRenderTarget(viewport),path,game,independent){}
-ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent)),game_(game),independent_(independent){
+ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent),capturePath(path).isEmpty()),game_(game),independent_(independent){
     stageProfile_=qEnvironmentVariableIsSet("MNM_RESIDENT_STAGE_PROFILE");profileClock_.start();
     const auto capture=capturePath(path);
     if(!capture.isEmpty()){
@@ -166,7 +166,7 @@ void ResidentWorldSession::poll(bool acceptedNormalQuit){
                 captureIo=double(timing.nsecsElapsed())/1000000.;timing.restart();
             }
             mark("capture-enqueue");
-            auto stream=decodeCanvasProducers(block.source,false);mark("decode");
+            auto stream=channel_.decode(block);mark("decode");
             const auto decode=double(timing.nsecsElapsed())/1000000.;decodeMs_+=decode;timing.restart();
             auto handoff=prepareRollingHandoff(stream,0,block.request,1,0,WorldBatchSourcePolicy::ownedV5,false);
             mark("handoff");

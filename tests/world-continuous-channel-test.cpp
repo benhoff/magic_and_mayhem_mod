@@ -1,5 +1,7 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
+#include "../protocols/include/mnm/world_terrain_sources_v1.h"
+#include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../protocols/include/mnm/world_descriptor_capability_v1.h"
 #include <QDir>
@@ -33,6 +35,85 @@ template <class F> void refuses(F f) {
   }
   assert(rejected);
 }
+void terrainCatalog(const QTemporaryDir& dir) {
+  const auto root=dir.filePath("terrain-catalog");
+  assert(QDir().mkpath(root+"/terrain-handoff"));
+  QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
+  assert(catalog.open(QIODevice::ReadWrite|QIODevice::NewOnly));
+  assert(catalog.resize(MNM_TS_BYTES));
+  auto* map=catalog.map(0,MNM_TS_BYTES);
+  assert(map);
+  std::memcpy(map,MNM_TS_MAGIC,8);
+  put(map,2,MNM_TS_BYTES);
+  put(map,MNM_TS_USED/4,MNM_TS_DATA);
+
+  const auto path=root+"/world";
+  constexpr std::uint64_t nonce=0x7654321012345678;
+  WorldContinuousChannel::create(path,nonce,0);
+  WorldContinuousChannel native(path);
+  assert(load(map+MNM_TS_READY)==1);
+  assert(load(map+MNM_TS_NONCE)==std::uint32_t(nonce) &&
+         load(map+MNM_TS_NONCE+4)==std::uint32_t(nonce>>32));
+  constexpr unsigned frame=40,payloadSize=frame+MNM_TS_PALETTE;
+  auto* entry=map+MNM_TS_DATA;
+  auto* payload=entry+MNM_TS_ENTRY;
+  put(payload,0,frame);
+  payload[frame]=42;
+  const auto crc=fnv(payload,payloadSize);
+  put(entry,0,frame);
+  put(entry,1,crc);
+
+  WorldContinuousChannel::Block block{1,std::vector<std::uint8_t>(64+3*96),{}};
+  auto* header=block.source.data();
+  std::memcpy(header,MNM_PRODUCER_V3_MAGIC,8);
+  put(header,2,3);
+  put(header,3,64);
+  put(header,4,0x40209ca7);
+  put(header,5,MNM_PRODUCER_V3_MAX_RECORDS);
+  put(header,6,MNM_PRODUCER_V3_QUEUES);
+  auto* begin=header+64;
+  auto* definition=begin+96;
+  auto* raster=definition+96;
+  for (unsigned i=0;i<3;++i) {
+    put(begin+i*96,0,96);
+    put(begin+i*96,1,i+1);
+  }
+  put(begin,2,MNM_PRODUCER_QUEUE_ENTRY);
+  put(begin,14,1);
+  put(definition,2,MNM_PRODUCER_PAYLOAD_SOURCE);
+  put(definition,8,MNM_TS_DATA);
+  put(definition,9,crc);
+  put(definition,14,MNM_PRODUCER_RASTER);
+  put(definition,16,MNM_TS_REFERENCE);
+  put(definition,17,1);
+  put(definition,19,frame);
+  put(definition,20,MNM_TS_PALETTE);
+  put(raster,2,MNM_PRODUCER_RASTER);
+  put(raster,4,2);
+  put(raster,15,2);
+  put(raster,17,1);
+  put(raster,19,frame);
+  put(raster,20,MNM_TS_PALETTE);
+
+  refuses([&]{native.decode(block);});
+  state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize);
+  refuses([&]{decodeCanvasProducers(block.source,false);});
+  put(definition,9,crc^1);
+  refuses([&]{native.decode(block);});
+  put(definition,9,crc);
+  const auto first=native.decode(block);
+  const auto second=native.decode(block,true,3);
+  assert(first.nativeTerrainDraws==1 && first.nativeTerrainDefinitions==1 &&
+         first.inlineRasterSourceBytes==0 && second.nativeTerrainDraws==1);
+  assert(first.operations.back().bytes()[frame]==42 &&
+         first.operations.back().ownedPayload==second.operations.back().ownedPayload &&
+         second.operations.back().sourceSequence==2);
+  assert(native.terrainCacheEntries()==1 && native.terrainCacheHits()==1);
+  put(definition,8,MNM_TS_DATA+1);
+  refuses([&]{native.decode(block);});
+  assert(catalog.unmap(map));
+}
+
 void descriptorCapability(const QTemporaryDir &dir) {
   constexpr unsigned nonceLow = 0x12345678, nonceHigh = 0x9abcdef0;
   constexpr auto nonce = (std::uint64_t(nonceHigh) << 32) | nonceLow;
@@ -151,6 +232,7 @@ int main() {
   QTemporaryDir dir;
   assert(dir.isValid());
   descriptorCapability(dir);
+  terrainCatalog(dir);
   const auto path = dir.filePath("channel");
   refuses([&] { WorldContinuousChannel::create(path, 0, 0); });
   WorldContinuousChannel::create(path, 101, 64);

@@ -121,8 +121,7 @@ void WorldSnapshotQueue::capture(){
     if(version!=expected)throw std::invalid_argument("World descriptor CRC comparison assignment");
    }
    auto start=Clock::now();
-   auto stream=optimized?decodeOwnedWorldSources(block.source,mnm_ack_word(block.request.data(),6))
-                        :decodeCanvasProducers(block.source,false);
+   auto stream=channel_.decode(block,optimized,mnm_ack_word(block.request.data(),6));
    snapshot.decodeMs=ms(start);
    start=Clock::now();
    snapshot.handoff=optimized?prepareOwnedRollingHandoff(std::move(stream),block.request,indexSourceChecksums)
