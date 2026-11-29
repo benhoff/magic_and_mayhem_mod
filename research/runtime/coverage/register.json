@@ -197669,6 +197669,7 @@
         "CROWD.busy-battle-temple-18-20261127",
         "CROWD.busy-battle-temple-retry-20261127",
         "CROWD.detail-post-queue-profile-20261127",
+        "UI.control-limit.copy-route-review-20261129",
         "CROWD.main-surface-unlock-20261127",
         "NR.packed-cpu-lease-unlock-20261127",
         "NR.packed-cpu-lease-unlock-combined-20261127",
@@ -206556,7 +206557,8 @@
       ],
       "evidence": [
         "NR.ui-surface-composition.portable-controls-20261129",
-        "NR.ui-surface-composition.quick-battle-20261129"
+        "NR.ui-surface-composition.quick-battle-20261129",
+        "UI.control-limit.copy-route-review-20261129"
       ],
       "id": "NR.ui-surface-composition",
       "implementation": [
@@ -206609,14 +206611,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-16129eacfb440a2fc1d230461007e0b637660191d62781a1819ea6e72f32ee89.json",
-    "sha256": "16129eacfb440a2fc1d230461007e0b637660191d62781a1819ea6e72f32ee89"
+    "path": "research/runtime/coverage/evidence-dependencies-7be90d3fc9889dc7cfad67c82332ab3f8ccf947481fe632f05390f53b47e9b9a.json",
+    "sha256": "7be90d3fc9889dc7cfad67c82332ab3f8ccf947481fe632f05390f53b47e9b9a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-025ce7e6fc3ea56b8bc6150991e1e64778fb2a51ef5d585c6e1c5acc4715d3ef.json",
-    "sha256": "025ce7e6fc3ea56b8bc6150991e1e64778fb2a51ef5d585c6e1c5acc4715d3ef"
+    "path": "research/runtime/coverage/source-index-985f5c41410c84967754dc2e706d9c76a9487518d38d42d6a6e34d55c824d75e.json",
+    "sha256": "985f5c41410c84967754dc2e706d9c76a9487518d38d42d6a6e34d55c824d75e"
   },
   "dispatch_tables": [
     {
@@ -492655,6 +492657,40 @@
       "record": "research/runtime/native-ui-surface-live-quick-battle-20261129.json",
       "scope": "First two World queues of original-active No-CD Quick Battle on map 2. One Control Limit immediate keyed copy, matched native tile and target footprint, with observed logical canvas and Lock-return epoch. Physical ownership and replacement remain open.",
       "sha256": "18c5ae0ab35dcfda31f810d1a203dbdf50d68f76d5bd36e2e0cbba828e53fdcc",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_reexecuted"
+        },
+        {
+          "equals": 211,
+          "pointer": "/results/4de860/immediate_keyed/raw_markers"
+        },
+        {
+          "equals": 208,
+          "pointer": "/results/4de860/immediate_keyed/analyzed_calls"
+        },
+        {
+          "equals": 0,
+          "pointer": "/results/4de860/deferred_enqueue/raw_markers"
+        },
+        {
+          "equals": false,
+          "pointer": "/deferred_tile_lifetime_proved"
+        }
+      ],
+      "id": "UI.control-limit.copy-route-review-20261129",
+      "kind": "static",
+      "record": "research/runtime/control-limit-copy-route-review-20261129.json",
+      "scope": "Re-read pinned PE32 call instructions, the retained event map and raw timing trace for three original copy wrappers. Control Limit reaches immediate keyed copy with zero deferred enqueue markers. Generic drain timing supplies no tile identity.",
+      "sha256": "ffbc3cd57b22a2f78827eb61cbef67128177a10e0813adbf670d65b9a7698e97",
       "sources_pointer": "/sources"
     }
   ],

@@ -79,9 +79,11 @@ For deferred copies, `0x4de892` supplies kind 1 and priority 1 to
 `0x58d660` the destination status check gates dispatch. The actual keyed copy
 returns to `0x58d6f5`, then the drain retires the slot. The destination and
 source generation must stay valid through this drain. Enqueue alone supplies
-no pixels or ownership lease. A separate live battle observed the deferred
-branch in its timing window. The fresh Quick Battle did not exercise it.
-The public game continues to use the PE32 writers while the deferred consumer,
-alias lifetime and refusal behavior remain open.
+no pixels or ownership lease. Both live observations exercised the immediate
+keyed branch. The earlier timing label `copy_4de860_defer` names the immediate
+call, and the marker at the actual enqueue site recorded zero calls. The
+generic drain marker identifies a drain invocation without identifying a
+Control Limit slot. The public game continues to use the PE32 writers while
+the deferred consumer, alias lifetime and refusal behavior remain open.
 [Deferred queue contract](cursor-ownership-deferred-lifetime-20261025.md) ·
-[Live post-queue profile](navigation-performance.md#detailed-post-queue-costs-in-the-18-creature-battle).
+[Retained call-target review](control-limit-copy-route-review-20261129.json).

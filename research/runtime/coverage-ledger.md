@@ -36071,3 +36071,13 @@ the immediate path. Actual Unlock success, destination ownership, refusal
 and lifetime until deferred retirement require further execution proof. The
 host comparison occurs after capture and the PE32 writers remain active.
 [Live evidence and its limits](native-ui-surface-composition.md#live-control-limit-copy)
+
+### Control Limit timing route correction — 2026-11-29
+
+The retained No-CD timing map labels calls to the immediate keyed copy at
+`0x58c140` as `defer`. The call instructions and raw trace verify 211
+immediate keyed markers and zero enqueue markers at `0x4de892` in the full
+trace. The accepted timing subset contains 208 immediate keyed calls. Generic
+drain samples do not identify the tile's slot. The review preserves the
+original timing report and leaves deferred pixel and lifetime validation open.
+[Retained call-target review](control-limit-copy-route-review-20261129.json)

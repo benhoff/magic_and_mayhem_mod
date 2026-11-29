@@ -530,11 +530,14 @@ inner work unresolved.
 
 The whole group averaged 4.09 ms CPU. The two largest calls account for
 about 86% of that measured mean. The `0x463d70`, `0x4d9770`, and
-`0x4de860` surface wrappers selected the deferred-copy branches, measuring
-0.10, 0.14, and 0.05 ms CPU inside their enclosing calls. Immediate-copy and
-registration branches were unobserved for those wrappers. The conditional
+`0x4de860` surface wrappers selected the immediate keyed copy at `0x58c140`,
+measuring 0.10, 0.14, and 0.05 ms CPU inside their enclosing calls. The
+retained profile labels those markers `defer`. Its `register` markers identify
+the actual enqueue at `0x58d5b0` and had zero calls. The immediate opaque
+branches also had zero calls. The conditional
 `0x4dca40` and `0x4de1c0` calls were also unobserved. The resolved identity
 and inner work of the expensive virtual call are still open.
+[Retained call-target review](control-limit-copy-route-review-20261129.json).
 
 #### Minimap and remaining caller work
 
