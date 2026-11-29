@@ -86,6 +86,25 @@ class Scoped(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "census drift"):
             capture(self.root, "HEAD", True)
 
+    def test_staged_snapshot_reads_git_blobs_without_copying_source_tree(self):
+        self.f.write("assets/model.cpp", "staged source\n")
+        self.update()
+        self.git("add", "assets", "research")
+        staged_hash = self.f.sha("assets/model.cpp")
+        self.f.write("assets/model.cpp", "different working source\n")
+        with patch.object(Path, "write_bytes", side_effect=AssertionError("snapshot copied a file")):
+            _, after, report, _, _ = capture(self.root, "HEAD", staged=True)
+        self.assertEqual(after["sources"]["assets/model.cpp"]["sha256"], staged_hash)
+        self.assertTrue(report["findings"]["stale_evidence"])
+
+    def test_working_view_refuses_a_changed_input_on_reread(self):
+        view = View(self.root)
+        self.addCleanup(view.close)
+        view.raw("assets/model.cpp")
+        self.f.write("assets/model.cpp", "modified after the first read\n")
+        with self.assertRaisesRegex(ValueError, "Input changed during coverage snapshot"):
+            view.raw("assets/model.cpp")
+
     def test_index_cannot_hide_historical_dependency(self):
         view = View(self.root)
         try:

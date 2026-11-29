@@ -87,19 +87,21 @@ class FunctionRangeIndex:
 
 
 def audit(root, register, *, recorded_sources=None, reader=None, retired_evidence=None,
-          unavailable_evidence=None, unavailable_inventories=None):
+          unavailable_evidence=None, unavailable_inventories=None, file_lookup=None):
     if reader is not None:
         if reader.root != Path(root).resolve():
             raise ValueError('Audit reader belongs to another snapshot')
         return _audit(root, register, reader, recorded_sources=recorded_sources, retired_evidence=retired_evidence,
-                      unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories)
+                      unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories,
+                      file_lookup=file_lookup)
     with Reader(root, memoize=True) as reader:
         return _audit(root, register, reader, recorded_sources=recorded_sources, retired_evidence=retired_evidence,
-                      unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories)
+                      unavailable_evidence=unavailable_evidence, unavailable_inventories=unavailable_inventories,
+                      file_lookup=file_lookup)
 
 
 def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=None,
-           unavailable_evidence=None, unavailable_inventories=None):
+           unavailable_evidence=None, unavailable_inventories=None, file_lookup=None):
     root = Path(root).resolve()
     errors, warnings = [], []
     findings = {'unclassified_functions': [], 'unassigned_executable_ranges': [],
@@ -146,9 +148,12 @@ def _audit(root, register, reader, *, recorded_sources=None, retired_evidence=No
             return files[path]
         if Path(path).is_absolute():
             raise ValueError(f'Expected repository-relative file: {path}')
-        result = (root/path).resolve()
-        if not result.is_relative_to(root) or not result.is_file():
-            raise ValueError(f'Missing or escaping repository file: {path}')
+        if file_lookup is None:
+            result = (root/path).resolve()
+            if not result.is_relative_to(root) or not result.is_file():
+                raise ValueError(f'Missing or escaping repository file: {path}')
+        else:
+            result = file_lookup(path)
         files[path] = result
         return result
 

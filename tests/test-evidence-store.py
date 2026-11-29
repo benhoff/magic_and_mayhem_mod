@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT/'tools'))
 from coverage_evidence import (CONFIG, COMMIT_MAP, CHUNK, Store, artifact, clean,
     decode_bytes, digest_file, fetch_archive, freeze, hydrate, identity,
     install_filter, mapped_commit, pack_git, pointer, safe_path, verify_push,
-    Reader, read_bytes, read_text, read_json, evidence_digest, write_report)
+    Reader, UnavailableEvidence, read_bytes, read_text, read_json, evidence_digest, write_report)
 from evidence_sweep import inventory, prepare as prepare_sweep, apply as apply_sweep
 
 
@@ -94,6 +94,17 @@ class EvidenceTests(unittest.TestCase):
         with local_evidence(self.root):
             self.assertEqual(read_bytes(path,root=temporary),data)
         self.assertFalse(self.store.has(sha))
+
+    def test_auxiliary_alias_does_not_repeat_a_failed_database_lookup(self):
+        alias = self.root/'alias.sqlite3'
+        alias.hardlink_to(self.store.path)
+        with patch.dict(os.environ, {'MM_EVIDENCE_EXTRA_DB': json.dumps([str(alias)])}), Reader(self.root) as reader:
+            store = reader.resolver.stores[0]
+            with patch.object(store, 'has', wraps=store.has) as has:
+                with self.assertRaises(UnavailableEvidence):
+                    reader.resolver.find('0' * 64, 1)
+                has.assert_called_once_with('0' * 64, 1)
+            self.assertEqual(len(reader.resolver.stores), 1)
 
     def test_shared_pending_path_refuses_original_and_relative_paths(self):
         from coverage_evidence import pending_path

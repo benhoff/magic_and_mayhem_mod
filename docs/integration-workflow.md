@@ -14,10 +14,11 @@ completion.
 | Intentional evidence expiry | Integration plus 14 days, consumer/pin review, accepted retirement declaration, explicit lost capability; no replacement or restore of relinquished bytes. |
 | Storage migration promising recovery | Source-specific survivor/replacement verification and actual restores before removal. |
 
-`python3 tools/check-re-coverage.py --base HEAD --staged` reads actual index
-blobs. It extracts source inputs and the affected evidence closure rather than
-creating full historical checkouts. Shared evidence, scenarios and dispatch links
-expand scope. Discovery/policy changes conservatively widen semantic review.
+`python3 tools/check-re-coverage.py --base HEAD --staged` reads source and
+evidence references directly from Git base and index blobs. Evidence payloads
+are verified through SQLite using the corresponding archive manifest. Shared
+evidence, scenarios and dispatch links expand scope. Discovery and policy changes
+conservatively widen semantic review.
 The output names the checked behavior/evidence IDs and states that this is not a
 full-corpus audit. No gate pass is cached.
 
