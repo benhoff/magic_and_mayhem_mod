@@ -630,3 +630,57 @@ by camera orientation. Both are inclusive spans, and engine CPU is quantized.
 Run `tools/test-crowd-navigation-live.py --arm original --profile-stages
 --world-queue-probe 1 --animation-setup-profile` with the retained saved battle,
 the World queue controller and its `world-reply-wake-route.json` fixture.
+
+## Terrain request and validation split after direct append (2026-11-28)
+
+The paired saved-route probe separates the frame readability check, the sprite
+copy, palette lookup and palette packing from exact run-prefix validation.
+The first 18-creature replay measured 650 complete intervals. The table uses
+medians of sampled per-World estimates, calibrated with the median empty
+bracket at each rate. The two rates sample one in 32 and one in 64 callbacks.
+Mean empty brackets were sensitive to host delay in this session, particularly
+at 1/64. The medians describe this replay and the individual rows need not
+sum to the median total.
+
+| Terrain request or caller-state interval | 1/32 | 1/64 |
+|---|---:|---:|
+| Entire request | 4.18 ms | 3.00 ms |
+| Frame readability and extent | 0.34 ms | 0.26 ms |
+| Sprite copy | 0.70 ms | 0.62 ms |
+| Palette lookup | 0.74 ms | 0.67 ms |
+| Palette pack | 0.31 ms | 0.21 ms |
+| Frame run validation | 1.56 ms | 1.44 ms |
+| Validation on cache misses | 0.96 ms | 0.96 ms |
+
+The existing 256 buckets each keep the last two selected frame addresses.
+An address selects an entry and the complete current prefix still has to match
+before validation is reused. On a mismatch, the current runs are validated
+before the entry is updated. Coordinates, clipping and workspace are computed
+for every draw. Sprite pixel and palette data are copied from current bytes.
+The additional cache storage is 356 KiB.
+
+In a second replay, 665 advancing intervals alternated the single-entry and
+two-entry versions in balanced blocks. Both used the same diagnostics and wire.
+The miss rate fell from 2,469/13,016 (19.0%) to 708/13,218 (5.4%) across the
+sampled validation calls.
+
+| Paired replay metric | One entry | Two entries |
+|---|---:|---:|
+| Median frame-validation estimate, 1/32 | 1.45 ms | 0.97 ms |
+| Median frame-validation estimate, 1/64 | 1.84 ms | 0.87 ms |
+| Mean engine CPU in the walk, untimed Worlds | 12.29 ms | 11.26 ms |
+
+The average within-block walk CPU saving was 1.02 ms. ACK variation accounts
+for part of the full-cycle elapsed difference in this run. The replay verifies
+748 original returns and imports up to the diagnostic close. It measures one
+saved battle and supplies no campaign-wide cadence or normal Quit result.
+
+The production observer captured 3,196 queue rows and 3,810 draws. The native
+walker reproduced their order, recorded lower-call AX and clipping. The host
+verified and imported 25 Worlds. Address collisions, eviction, and changed
+bytes at the same address passed the sanitizer caller-state controls.
+
+[Request split and clock sensitivity](terrain-request-preparation-20261128-split-typical-analysis.json) ·
+[Paired timing and exact diagnostic patch](terrain-request-preparation-20261128-paired-analysis.json) ·
+[Production controls](terrain-request-preparation-20261128-controls.json) ·
+[Combined production replay](terrain-request-preparation-20261128-combined-validation.json).

@@ -508,7 +508,7 @@ static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
 #include "world_word_state.h"
 #include "world_generic_state.h"
 enum { TERRAIN_VALIDATION_SLOTS=256 };
-static MnmWorldTerrainValidation terrain_validations[TERRAIN_VALIDATION_SLOTS];
+static MnmWorldTerrainValidationSet terrain_validations[TERRAIN_VALIDATION_SLOTS];
 #include "world_effect_prepare.h"
 #include "world_rectangle_state.h"
 static int effect_row_state(u8* record,u32 tag){
@@ -665,9 +665,12 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
     const int fused=f.scratch&&tag==16&&__atomic_load_n(&continuous_terrain_fused,__ATOMIC_ACQUIRE);
     const u32 address=input.frame_address;
     const u32 slot=((address>>4)^(address>>12))&(TERRAIN_VALIDATION_SLOTS-1);
-    const MnmWorldTerrainReuse reuse={terrain_validations+slot,continuous_equal,copy};
+    MnmWorldTerrainValidation* entry=0;
+    if(fused&&__atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE))
+     entry=mnm_world_terrain_validation_entry(terrain_validations+slot,address);
+    const MnmWorldTerrainReuse reuse={entry,continuous_equal,copy};
     if(mnm_world_generic_prepare_cached(&input,(const u32*)0x5f1e50,fx,&generic_state,fused,
-       terrain?&probe:0,fused&&__atomic_load_n(&continuous_terrain_validation_reuse,__ATOMIC_ACQUIRE)?&reuse:0)){
+       terrain?&probe:0,entry?&reuse:0)){
      raster_release(data);fail(17,tag);ExitProcess(95);
     }
     r[21]=generic_state.eax;

@@ -35776,3 +35776,18 @@ The paired original and packaged Wine fixture checks stock numeric results
 across supported masked x87 modes. Campaign behavior and performance remain
 unverified.
 [Implementation and validation](task-valuation-pe32.md)
+
+
+
+### Two-entry terrain validation buckets (2026-11-28)
+
+`HOST.world-terrain-validation-reuse` retains two exact run prefixes per
+address bucket for the No-CD indexed terrain callback at `0x59603e`.
+Address selection preserves the exact current-byte admission and fallback,
+including modified bytes at the same address. The collision and eviction
+controls use the existing caller-state oracle. The 18-creature paired replay
+reduces observed cache misses from 19.0% to 5.4% and untimed walk CPU by
+1.02 ms per update in the balanced blocks. The diagnostic close follows 748
+verified returns and imports. Campaign-wide cadence and normal Quit remain
+outside this result.
+[Scope, measurements and controls](world-queue-attribution.md#terrain-request-and-validation-split-after-direct-append-2026-11-28).
