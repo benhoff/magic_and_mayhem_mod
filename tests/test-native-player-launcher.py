@@ -135,6 +135,7 @@ class PlayerLaunch(unittest.TestCase):
         cases = [
             ({}, (True, True, True)),
             ({'MNM_NATIVE_TERRAIN_DIRECT': '0'}, (False, False, False)),
+            ({'MNM_NATIVE_TERRAIN_BYPASS': '0'}, (False, False, False)),
             ({'MNM_NATIVE_TERRAIN_DIRECT': '1'}, (True, True, True)),
             ({'MNM_NATIVE_TERRAIN_PLAN_MAP': 'compare'}, (True, True, True)),
             ({'MNM_NATIVE_TERRAIN_BYPASS': '1'}, (True, False, False)),

@@ -206905,6 +206905,61 @@
       }
     },
     {
+      "id": "NP.native-terrain-planner-launch-deadline",
+      "title": "Automatic cached World planning with a bounded original frame wait",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out.",
+      "original": [],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/pacer-deadline-wait.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
+      ],
+      "validation_dependencies": [
+        "runtime/terrain-handoff/observer.c",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_plan_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "tools/verify-live-terrain-world.cpp",
+        "tools/prepare-menu-observer.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation_baseline.py",
+        "tools/navigation_performance.py",
+        "tools/original-manifest.sh",
+        "tests/live-terrain-edit-driver.c",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "remaining_gaps": [
+        "Sustained busy battle and additional hardware timing remain open. The scheduling guard reserves nominal time and leaves original pacing in control."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "WORLD-TERRAIN.default-deadline-live-20261129",
+        "WORLD-TERRAIN.default-deadline-final-loss-20261129"
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination",
       "title": "Copy a composed RGB565 UI surface into current host-owned storage",
       "subsystem": "native_rendering",
@@ -207715,7 +207770,9 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.direct-default-resident-20261129",
-        "WORLD-TERRAIN.direct-default-combined-resident-20261129"
+        "WORLD-TERRAIN.direct-default-combined-resident-20261129",
+        "WORLD-TERRAIN.default-deadline-live-20261129",
+        "WORLD-TERRAIN.default-deadline-final-loss-20261129"
       ],
       "remaining_gaps": [
         "Fresh execution covers the Linux Quick Battle and exact No-CD view 0 scope. Other platforms, maps, sustained pacing, and total bridge traffic remain open.",
@@ -207740,14 +207797,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-221564a9fded9b95f9603efeae49b8262e99031288dab91bfcb336bbf464c4aa.json",
-    "sha256": "221564a9fded9b95f9603efeae49b8262e99031288dab91bfcb336bbf464c4aa"
+    "path": "research/runtime/coverage/evidence-dependencies-0ff786eb00926f02c10250c6fabc6f278f3feaf49a695f7bf9ee8bbb8f88771d.json",
+    "sha256": "0ff786eb00926f02c10250c6fabc6f278f3feaf49a695f7bf9ee8bbb8f88771d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d68e2eeb65ecb4aefd5a5ce4f672f65bda7463477998660aac6ac4a1c9608c27.json",
-    "sha256": "d68e2eeb65ecb4aefd5a5ce4f672f65bda7463477998660aac6ac4a1c9608c27"
+    "path": "research/runtime/coverage/source-index-6b81b182041ebdc9dba976d7c4f07444eea7711ee22ce627dcb0bc1c6d4114e3.json",
+    "sha256": "6b81b182041ebdc9dba976d7c4f07444eea7711ee22ce627dcb0bc1c6d4114e3"
   },
   "dispatch_tables": [
     {
@@ -494269,6 +494326,68 @@
       ]
     },
     {
+      "id": "WORLD-TERRAIN.default-deadline-live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-planner-default-deadline-live-20261129.json",
+      "sha256": "1fb0821398bc5275837635c485b2fe94e1e311c3d37229ba921c0ee789ea283e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Single local paired Celtic Forest public terrain policy timing and original Quick Battle reset with live planner loss and startup failure. The timing includes staging through Main menu and 28 seconds of original accepted updates.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/outcomes/lost/minimum_verified_returns_after_loss",
+          "equals": 8
+        },
+        {
+          "pointer": "/outcomes/unavailable/direct_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcomes/automatic/whole_session_plans/appended",
+          "equals": 1211504
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.default-deadline-final-loss-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh exact combined resident Quick Battle. Original terrain reset, cached native rows while the planner runs, then original World returns and a normal Quit after the owned planner is terminated. Focused launcher and pacing controls also passed.",
+      "record": "research/runtime/terrain-planner-default-deadline-final-loss-20261129.json",
+      "sha256": "2a9c08ed5cbeedbf8b3bf618a9e821cf96d67463f71048b8251cfeeb151d774c",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/result/planner_loss/subsequent_verified_returns",
+          "equals": 31
+        }
+      ]
+    },
+    {
       "id": "NR.ui-surface-owned-destination.controls-20261129",
       "kind": "native_integration",
       "record": "research/runtime/native-ui-surface-owned-destination-controls-20261129.json",
@@ -526917,6 +527036,39 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.plan-map-reference-combined-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-world.automatic-map-plan-deadline",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-planner-launch-deadline",
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Private No-CD resident Quick Battle with original terrain reset and live planner termination after checked World returns. A separate paired local Celtic Forest stage run compares automatic cache use with explicit bypass off through launch, accepted-update CPU before pacing and complete update wall intervals.",
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.default-deadline-live-20261129"
+      ]
+    },
+    {
+      "id": "native-world.automatic-map-plan-deadline-worker-loss",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-planner-launch-deadline",
+        "NP.native-terrain-direct-default"
+      ],
+      "scope": "Exact combined resident No-CD Quick Battle with guarded original terrain reset. After verified native direct terrain deliveries, terminate the owned planner and require at least eight further verified original World returns and normal Quit. Verify the explicit off switch and deadline arithmetic with focused controls.",
+      "tests": [
+        "tests/test-native-terrain-default.py",
+        "tests/test-native-player-launcher.py",
+        "tests/live-terrain-plan-test.cpp"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.default-deadline-final-loss-20261129"
       ]
     },
     {

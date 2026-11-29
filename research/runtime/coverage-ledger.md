@@ -36596,3 +36596,32 @@ direct rows across 181 World returns and used a
 1,080,192-byte cached request after the edit.
 The recorded terrain source hashes match across both candidate trees.
 [Combined resident evidence](terrain-direct-default-combined-resident-20261129.json).
+
+### 2026-11-29 — Automatic cached terrain plan deadline
+
+`NP.native-terrain-planner-launch-deadline` uses the same clock and previous
+timestamp as the checked original 50 ms pacing path. The automatic wait is
+capped at 25 ms and leaves four nominal milliseconds of the period for
+remaining original work. Unavailable references and late replies use the
+regular World path. A late reply can be discarded on the next World. The
+explicit `MNM_NATIVE_TERRAIN_BYPASS=0` setting keeps passive map observation.
+
+The launch path completed the original terrain reset and 185 verified World
+returns when the active planner was stopped. The test verified at least eight
+returns after worker loss. Blocking planner startup produced 167 verified
+returns through the regular path. Both journeys quit normally.
+
+A single Celtic Forest comparison measured the bypass-off and automatic paths
+over 28 seconds each. Mean original CPU before pacing fell from 20.04 to
+13.14 ms per update. The share of complete updates over 50 ms was 333 of 488
+(68.2%) with bypass off and 288 of 522 (55.2%) with automatic planning. The
+99th-percentile interval was 102.55 and 97.88 ms, respectively. Launch to the
+Main menu, including private preparation and staging, took 58.6 and 114.7 s
+respectively. Sustained busy scenes and startup variability remain open.
+[Live validation and timing](terrain-planner-default-deadline-live-20261129.json).
+
+The exact combined tree repeated planner loss after 65
+verified World returns. It completed 31
+further verified returns and quit normally. The original terrain reset and
+automatic compact map requests were present in the same run.
+[Combined worker-loss evidence](terrain-planner-default-deadline-final-loss-20261129.json).

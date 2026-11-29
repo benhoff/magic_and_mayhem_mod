@@ -50,6 +50,10 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         (!world_automatic || (world_sources && __atomic_load_n(
             (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)));
     if (!capture && !plan) return;
+    if (world_automatic) {
+        const WorldPlanClock now=world_plan_clock();
+        if (!now || !world_plan_time_left(now())) return;
+    }
     Grid g;
     if (!grid(&g) || g.cells!=owned_cells || word((void*)(receiver+0x21))!=MAP ||
         word((void*)(receiver+0x31))!=view || !readable(viewport,16)) return;
@@ -69,6 +73,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
     u32 overrides=0;
     const u32 reference=wants_reference?world_reference(&g,light_bytes,&overrides):0;
+    if (world_automatic && !reference) return;
     const u32 arm=reference?MNM_WPR_CACHED:wants_reference?MNM_WPR_FULL_FALLBACK:MNM_WPR_FULL;
     u8* packet;
     u32 map_bytes=0;

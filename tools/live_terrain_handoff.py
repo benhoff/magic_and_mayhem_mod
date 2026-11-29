@@ -95,7 +95,9 @@ def plan_options(environment, resident_world):
     selection = mode(environment)
     direct = environment.get(DIRECT, '0')
     requested_bypass = environment.get(BYPASS) == '1'
-    if selection == 'auto' and not requested_bypass and direct != '0':
+    if direct == '1' and environment.get(BYPASS) == '0':
+        raise ValueError(f'{DIRECT}=1 conflicts with {BYPASS}=0')
+    if selection == 'auto' and BYPASS not in environment and direct != '0':
         supported = resident_world and sys.platform == 'linux' and sys.byteorder == 'little'
         if direct == '1' and not supported:
             raise ValueError('Direct terrain requires a resident native World on little-endian Linux')

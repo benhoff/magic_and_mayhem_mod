@@ -175,17 +175,21 @@ Linux. The normal launch keeps the read-only terrain cache and starts the
 World planner alongside it. New maps and committed revisions warm the host cache
 while the original World path continues. Eligible view-0 kind 33 rows use compact placements once
 a current plan and matching sources are ready. Planner startup failure,
-a planning deadline, cold assets and out-of-scope draws use the regular World
-path. Automatic mode keeps terrain journal capture off.
+late replies, cold assets and out-of-scope draws use the regular World path.
+Automatic planning waits at most 25 ms and reserves four milliseconds of
+the original 50 ms period for the remaining World work. Automatic mode
+keeps terrain journal capture off.
 The planner uses the committed terrain map from the read-only ring. Each
 request includes the current light and tile flags, plus any tile definition
-changes the ring has yet to capture. An unusable map reference allows a
-complete map request. Set `MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate
+changes the ring has yet to capture. Automatic planning keeps the regular
+World path until it has a usable map reference. Set
+`MNM_NATIVE_TERRAIN_PLAN_MAP=compare` to alternate
 between full and cached requests in eight-update blocks for a local timing
 comparison. [Plan timing tool](../tools/world-terrain-plan-profile.py).
 
-Use `MNM_NATIVE_TERRAIN_DIRECT=0 ./run-native.sh` to keep terrain observation
-with regular World drawing. Use `MNM_NATIVE_TERRAIN_DIRECT=1 ./run-native.sh`
+Use `MNM_NATIVE_TERRAIN_BYPASS=0 ./run-native.sh` to keep terrain observation
+with regular World drawing. `MNM_NATIVE_TERRAIN_DIRECT=0` also disables the
+automatic direct terrain path. Use `MNM_NATIVE_TERRAIN_DIRECT=1 ./run-native.sh`
 to require the planner at startup for an explicit test. The broader
 `MNM_LIVE_TERRAIN_HANDOFF=0` opt-out also disables terrain observation.
 [Direct native terrain rows](../apps/scene-session/README.md#direct-native-terrain-rows).

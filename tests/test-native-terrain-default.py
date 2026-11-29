@@ -9,6 +9,7 @@ import signal
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
@@ -84,12 +85,54 @@ def python_shim(argv):
     os.execv(real, [real, *argv])
 
 
+def stop_active_planner(output, child):
+    deadline = time.monotonic() + 230
+    log = output/'launch.log'
+    while child.poll() is None and time.monotonic() < deadline:
+        lines = log.read_text().splitlines()
+        roots = [Path(line.removeprefix('Evidence directory: '))
+                 for line in lines if line.startswith('Evidence directory: ')]
+        if roots:
+            root, = roots
+            experiment(root)
+            report = root/'resident-world-report.json'
+            if report.is_file():
+                try:
+                    world = load(report)
+                except (FileNotFoundError, json.JSONDecodeError):
+                    continue
+                if int(world['verified_returns']) >= 8 and int(world['native_terrain_direct_draws']):
+                    directory = root/'terrain-handoff'
+                    expected = (os.fsencode(directory/terrain.PLANNER), b'--serve',
+                                os.fsencode(directory/terrain.PLAN_NAME), os.fsencode(root/'game'))
+                    for entry in Path('/proc').iterdir():
+                        if not entry.name.isdecimal():
+                            continue
+                        try:
+                            command = (entry/'cmdline').read_bytes().split(b'\0')
+                            if tuple(command[:4]) != expected:
+                                continue
+                            fd = os.pidfd_open(int(entry.name))
+                            try:
+                                if tuple((entry/'cmdline').read_bytes().split(b'\0')[:4]) != expected:
+                                    continue
+                                signal.pidfd_send_signal(fd, signal.SIGKILL)
+                                return {'verified_returns':int(world['verified_returns']),
+                                        'direct_draws':int(world['native_terrain_direct_draws'])}
+                            finally:
+                                os.close(fd)
+                        except (FileNotFoundError, PermissionError, ProcessLookupError):
+                            continue
+        time.sleep(.025)
+    raise AssertionError('Did not observe a ready planner with verified native draws')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--arm',choices=('automatic','off','unavailable'),required=True)
+    parser.add_argument('--arm',choices=('automatic','off','unavailable','lost'),required=True)
     args = parser.parse_args()
     out=args.output.resolve()
     assert out.is_relative_to(ROOT/'working') and not out.exists()
@@ -113,9 +156,10 @@ def main():
                MNM_MENU_SAVE_STORE=str(out/'saves'),
                MNM_PERFORMANCE_DATABASE=str(out/'performance.sqlite3'))
     if args.arm == 'off':
-        env[terrain.DIRECT]='0'
+        env[terrain.BYPASS]='0'
     before=ROOT/'tools/original-manifest.sh'
     subprocess.run([before,'verify'],check=True)
+    loss = None
     try:
         command=[sys.executable,'-B',ROOT/'tools/run-native-game.py',
                  '--prefix',out/'wineprefix','--prefix-template',args.prefix_template,
@@ -125,6 +169,8 @@ def main():
             child=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,
                                    start_new_session=True)
             try:
+                if args.arm == 'lost':
+                    loss = stop_active_planner(out, child)
                 assert child.wait(timeout=260)==0, 'Native player refused. See launch.log.'
             finally:
                 if child.poll() is None:
@@ -159,7 +205,7 @@ def main():
     assert any(row['kind']==6 and row['revision']>0 and row['tick']>=tick for row in cache)
     draws=int(native['native_terrain_direct_draws'])
     assert ('planner' in manifest['live_terrain_handoff']) == (args.arm!='off')
-    assert bool(draws) == (args.arm=='automatic'),native
+    assert bool(draws) == (args.arm in ('automatic','lost')),native
     map_plan={}
     if args.arm=='automatic':
         assert manifest['live_terrain_handoff']['plan_map']=='cache'
@@ -169,12 +215,17 @@ def main():
         plan_tick, plan_arm=struct.unpack_from('<II',header,56)
         assert plan_arm==1 and size>0 and plan_tick>=tick
         map_plan=dict(arm='cached',request_bytes=size,tick=plan_tick)
+    if loss:
+        arrivals = int(native['verified_returns'])
+        assert arrivals >= loss['verified_returns']+8
+        assert draws >= loss['direct_draws']
+        loss['subsequent_verified_returns'] = arrivals-loss['verified_returns']
     if args.arm=='unavailable':
         assert 'Direct terrain startup failed:' in log
     print(json.dumps(dict(success=True,arm=args.arm,experiment=str(root),direct_draws=draws,
                           verified_worlds=int(native['verified_returns']),
                           reset=dict(cell=cell,before=old,after=new,tick=tick),
-                          map_plan=map_plan,redcap_ready=bool(redcap_ready))),flush=True)
+                          map_plan=map_plan,redcap_ready=bool(redcap_ready),planner_loss=loss)),flush=True)
 
 
 if __name__=='__main__':
