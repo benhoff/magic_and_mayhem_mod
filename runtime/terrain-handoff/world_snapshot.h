@@ -31,7 +31,10 @@ static void world_drop(void) {
 }
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
-    if (!admit()) return;
+    if (!admit()) {
+        if (GetCurrentThreadId()==owner) native_rows=0;
+        return;
+    }
     native_rows=0;
     world_drop();
     if (!active || edit_depth) return;
@@ -39,7 +42,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const int capture=world_trace && world_count<MNM_WT_MAX_FRAMES &&
         world_attempts<MNM_WT_MAX_FRAMES*4 && (world_map_generation!=generation || world_tick!=tick);
     const int plan=world_plan && view==0 && plan_read(MNM_WP_READY) &&
-                   plan_read(MNM_WP_STATE)==MNM_WP_IDLE;
+        plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
+        (!world_automatic || (world_sources && __atomic_load_n(
+            (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)));
     if (!capture && !plan) return;
     Grid g;
     if (!grid(&g) || g.cells!=owned_cells || word((void*)(receiver+0x21))!=MAP ||

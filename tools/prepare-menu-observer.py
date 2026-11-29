@@ -155,7 +155,7 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     from terrain_light_session import stage as stage_lighting
     patched,lighting_metadata=stage_lighting(root,data,patched,os.environ)
     from live_terrain_handoff import stage as stage_terrain_handoff
-    patched,terrain_handoff_metadata=stage_terrain_handoff(root,data,patched,os.environ)
+    patched,terrain_handoff_metadata=stage_terrain_handoff(root,data,patched,os.environ,resident_world=resident_world)
     patched,rts_metadata=stage_rts(root,data,patched,rts_controls,os.environ.get('MNM_RTS_CONTROLS_CONFIG',REPO/'patches/rts-controls.json'),mode=os.environ.get('MNM_RTS_CONTROLS','1'))
     exporter=module('menu_export','tools/export-menu-support.py')
     from ordinary_route_launch import stage_budget_fixture

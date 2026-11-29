@@ -203,8 +203,11 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
   TerrainDrawResolver draw;
   if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
   if (terrainDraws_) draw=[this](const auto& context,auto id,auto sequence){return terrainDraw(context,id,sequence);};
-  return optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw)
-                  :decodeCanvasProducers(block.source,false,resolver,draw);
+  auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw)
+                       :decodeCanvasProducers(block.source,false,resolver,draw);
+  if (result.nativeTerrainDirectDraws)
+    directTerrainDraws_.fetch_add(result.nativeTerrainDirectDraws,std::memory_order_relaxed);
+  return result;
 }
 WorldContinuousChannel::~WorldContinuousChannel() {
   if (terrainMap_) terrainCatalog_.unmap(terrainMap_);

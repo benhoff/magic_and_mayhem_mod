@@ -10,7 +10,8 @@ API void WIN Sleep(u32);
 static u8* world_plan;
 static u8* world_sources;
 static u8* world_draws;
-static u32 world_plan_turn;
+static u32 world_plan_turn, world_plan_generation;
+static int world_automatic;
 static u32 native_queue, native_base, native_rows;
 static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
 static u32 native_sources[MNM_WT_MAX_QUEUE];
@@ -40,7 +41,14 @@ static void world_plan_request(WorldSnapshot* frame) {
         put(world_sources+MNM_TS_REQUEST,world_plan_turn);
     }
     plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
-    const u32 start=GetTickCount(), limit=world_plan_turn==1?500:80;
+    if (world_automatic && world_plan_generation!=generation) {
+        /* Warm the native asset cache off the critical path. Traversal and
+         * sorting keep their original route until a new World requests a
+         * fresh, fully synchronized plan. */
+        world_plan_generation=generation;
+        return;
+    }
+    const u32 start=GetTickCount(), limit=world_automatic?25:world_plan_turn==1?500:80;
     while (plan_read(MNM_WP_STATE)==MNM_WP_REQUEST) {
         if ((u32)(GetTickCount()-start)>=limit || !plan_read(MNM_WP_READY)) {
             plan_add(MNM_WP_TIMED_OUT);
@@ -245,4 +253,17 @@ static int world_open_plan(const char* path) {
     }
     world_plan=channel;
     return 1;
+}
+
+static void world_close_plan(void) {
+    if (world_plan) {
+        plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
+        UnmapViewOfFile(world_plan);
+        world_plan=0;
+    }
+    if (world_sources) {
+        UnmapViewOfFile(world_sources);
+        world_sources=0;
+        world_draws=0;
+    }
 }

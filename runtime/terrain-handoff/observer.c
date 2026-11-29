@@ -455,11 +455,7 @@ static int open_ring(const char* path) {
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
-    if (reason==0 && world_plan) {
-        plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
-        UnmapViewOfFile(world_plan);
-    }
-    if (reason==0 && world_sources) UnmapViewOfFile(world_sources);
+    if (reason==0) world_close_plan();
     if (reason==0 && world_trace) CloseHandle(world_trace);
     if (reason==0 && journal) CloseHandle(journal);
     if (reason==0 && pending_cells) HeapFree(GetProcessHeap(),0,pending_cells);
@@ -469,9 +465,16 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     const u32 ring_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_RING",path,sizeof(path));
     if (ring_size) {
         if (ring_size<sizeof(path) && open_ring(path)) {
-            if (GetModuleHandleA(0)==(void*)0x400000 && install())
+            if (GetModuleHandleA(0)==(void*)0x400000 && install()) {
                 ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
-            else unavailable(MNM_THR_UNAVAILABLE);
+                const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
+                if (plan_size && plan_size<sizeof(path) && world_open_plan(path)) {
+                    const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
+                    if (source_size && source_size<sizeof(path)) world_open_sources(path);
+                    if (world_draws && world_install(0)) world_automatic=1;
+                    else world_close_plan();
+                }
+            } else unavailable(MNM_THR_UNAVAILABLE);
         }
         return 1;
     }

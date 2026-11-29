@@ -9,7 +9,10 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
+import tempfile
 import threading
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
@@ -21,6 +24,7 @@ WORLD_NAME = 'world.bin'
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_NAME = 'plan.bin'
+PLAN_READY = 'MNM_NATIVE_TERRAIN_PLAN_READY'
 PLAN_BYTES = 64 + 10*1024*1024
 SOURCES = 'MNM_NATIVE_TERRAIN_SOURCES'
 DIRECT = 'MNM_NATIVE_TERRAIN_DIRECT'
@@ -65,9 +69,30 @@ def mode(environment):
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
     direct = environment.get(DIRECT, '0')
-    if direct not in ('0', '1') or (direct == '1' and sources != '1'):
-        raise ValueError(f'{DIRECT} requires {SOURCES}=1')
+    if direct not in ('0', '1', 'auto'):
+        raise ValueError(f'{DIRECT} must be 0, 1 or auto')
+    if direct == '1' and value != 'auto' and sources != '1':
+        raise ValueError(f'{DIRECT}=1 requires {MODE}=auto or {SOURCES}=1')
     return value
+
+
+def plan_options(environment, resident_world):
+    selection = mode(environment)
+    direct = environment.get(DIRECT, '0')
+    if selection == 'auto' and direct != '0':
+        supported = resident_world and sys.platform == 'linux' and sys.byteorder == 'little'
+        if direct == '1' and not supported:
+            raise ValueError('Direct terrain requires a resident native World on little-endian Linux')
+        return (supported, supported, supported)
+    return (environment.get(BYPASS) == '1', environment.get(SOURCES) == '1', direct == '1')
+
+
+def optional_plan(environment):
+    return mode(environment) == 'auto' and environment.get(DIRECT) != '1'
+
+
+def plan_fallback(phase, error):
+    print(f'Direct terrain {phase}: {error}. Using the regular World path.', file=sys.stderr, flush=True)
 
 
 def build(output, bypass=False):
@@ -129,12 +154,13 @@ def build(output, bypass=False):
     return hashes
 
 
-def stage(root, original, patched, environment):
+def stage(root, original, patched, environment, *, resident_world=False):
     selection = mode(environment)
+    bypass, sources, direct = plan_options(environment, resident_world)
     if selection=='0':
         return patched, {}
     if hashlib.sha256(original).hexdigest() != BUILD:
-        if selection=='auto':
+        if selection=='auto' and optional_plan(environment):
             print('Terrain cache unavailable for this executable.', flush=True)
             return patched, {}
         raise ValueError('Unsupported terrain handoff executable')
@@ -144,15 +170,27 @@ def stage(root, original, patched, environment):
         raise ValueError('Unsafe or occupied terrain handoff DLL destination')
     output = root/'terrain-handoff'
     try:
-        bypass = environment.get(BYPASS)=='1'
-        hashes = build(output, bypass=True) if bypass else build(output)
+        if bypass and optional_plan(environment):
+            if output.exists() or output.is_symlink():
+                raise ValueError('Occupied terrain handoff staging path')
+            with tempfile.TemporaryDirectory(prefix='.terrain-plan-', dir=root) as scratch:
+                staged_build = Path(scratch)/'build'
+                try:
+                    hashes = build(staged_build, bypass=True)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    plan_fallback('staging failed', error)
+                    bypass = sources = direct = False
+                    hashes = build(output)
+                else:
+                    staged_build.rename(output)
+        else:
+            hashes = build(output, bypass=True) if bypass else build(output)
         if bypass:
             with (output/PLAN_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,PLAN_BYTES)
                 channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
-        if environment.get(SOURCES)=='1':
+        if sources:
             with (output/SOURCE_NAME).open('xb') as channel:
-                direct = environment.get(DIRECT)=='1'
                 extent = DIRECT_BYTES if direct else SOURCE_BYTES
                 channel.truncate(extent)
                 channel.write(struct.pack('<8sIII',b'MNMWTS02',extent,0,SOURCE_DATA))
@@ -170,7 +208,7 @@ def stage(root, original, patched, environment):
             patched, DLL, 'TerrainHandoffAnchor', b'.mnterre')
         shutil.copy2(output/DLL, target)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        if selection!='auto':
+        if selection!='auto' or (bypass and not optional_plan(environment)):
             raise
         print(f'Terrain cache staging unavailable: {error}', flush=True)
         return patched, {}
@@ -184,16 +222,15 @@ def validate(root, metadata, environment):
     version = policy.get('version') if policy else None
     if version not in {'0':(None,), '1':(1,), 'auto':(None,2)}[selection]:
         raise ValueError('Terrain handoff selection differs from the staged session')
+    expected = plan_options(environment, metadata.get('resident_world') is True)
     if policy is None:
+        if expected[0] and not optional_plan(environment):
+            raise ValueError('Required terrain planner was not staged')
         return None
     capture = environment.get(WORLD_CAPTURE)=='1'
-    bypass = environment.get(BYPASS)=='1'
-    if bypass != ('planner' in policy):
-        raise ValueError('Terrain bypass selection differs from the staged session')
-    if (environment.get(SOURCES)=='1') != policy.get('native_sources', False):
-        raise ValueError('Terrain source cache selection differs from the staged session')
-    if (environment.get(DIRECT)=='1') != policy.get('native_direct', False):
-        raise ValueError('Native terrain drawing selection differs from the staged session')
+    actual = ('planner' in policy, policy.get('native_sources', False), policy.get('native_direct', False))
+    if actual != expected and not (optional_plan(environment) and actual == (False, False, False)):
+        raise ValueError('Terrain plan selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -203,16 +240,6 @@ def validate(root, metadata, environment):
         raise ValueError('Redirected terrain handoff directory')
     dll, worker = root/'game'/DLL, directory/WORKER
     binaries = [(dll, policy['dll']), (worker, policy['worker'])]
-    if bypass:
-        binaries.append((directory/PLANNER, policy['planner']))
-        channel=directory/PLAN_NAME
-        if channel.is_symlink() or not channel.is_file() or channel.stat().st_size!=PLAN_BYTES:
-            raise ValueError('Invalid staged terrain plan channel')
-    if policy.get('native_sources'):
-        catalog=directory/SOURCE_NAME
-        extent = DIRECT_BYTES if policy.get('native_direct') else SOURCE_BYTES
-        if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size!=extent:
-            raise ValueError('Invalid staged terrain source catalog')
     for path, expected in binaries:
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
             raise ValueError('Staged terrain handoff binary changed')
@@ -232,24 +259,63 @@ def validate(root, metadata, environment):
     return directory
 
 
+def validate_plan(directory, policy):
+    planner = directory/PLANNER
+    if planner.is_symlink() or not planner.is_file() or sha(planner) != policy['planner']:
+        raise ValueError('Staged terrain planner changed')
+    channel = directory/PLAN_NAME
+    if channel.is_symlink() or not channel.is_file() or channel.stat().st_size != PLAN_BYTES:
+        raise ValueError('Invalid staged terrain plan channel')
+    if policy.get('native_sources'):
+        catalog = directory/SOURCE_NAME
+        extent = DIRECT_BYTES if policy.get('native_direct') else SOURCE_BYTES
+        if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size != extent:
+            raise ValueError('Invalid staged terrain source catalog')
+
+
+def plan_ready(directory):
+    with (directory/PLAN_NAME).open('rb', buffering=0) as channel:
+        header = channel.read(56)
+    return len(header) == 56 and header[:12] == struct.pack('<8sI', b'MNMWTP01', PLAN_BYTES) and header[52:56] == b'\1\0\0\0'
+
+
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
     environment.pop(PLAN_WIRE, None)
     environment.pop(SOURCE_WIRE, None)
     environment.pop(RING, None)
+    ready = environment.pop(PLAN_READY, None)
     directory = validate(root, metadata, environment)
-    if directory is not None:
-        if mode(environment)=='auto':
-            environment[RING] = 'Z:'+str(directory.resolve()/RING_NAME).replace('/', chr(92))
-        else:
-            environment[WIRE] = 'Z:'+str(directory.resolve()/'journal.bin').replace('/', chr(92))
-            if environment.get(WORLD_CAPTURE)=='1':
-                environment[WORLD_WIRE] = 'Z:'+str(directory.resolve()/WORLD_NAME).replace('/', chr(92))
-            if environment.get(BYPASS)=='1':
-                environment[PLAN_WIRE] = 'Z:'+str(directory.resolve()/PLAN_NAME).replace('/', chr(92))
-            if environment.get(SOURCES)=='1':
-                environment[SOURCE_WIRE] = 'Z:'+str(directory.resolve()/SOURCE_NAME).replace('/', chr(92))
+    if directory is None:
+        return
+    automatic = mode(environment) == 'auto'
+    window = 'Z:'+str(directory.resolve()).replace('/', chr(92))+chr(92)
+    if automatic:
+        environment[RING] = window+RING_NAME
+    else:
+        environment[WIRE] = window+'journal.bin'
+        if environment.get(WORLD_CAPTURE) == '1':
+            environment[WORLD_WIRE] = window+WORLD_NAME
+    policy = metadata['live_terrain_handoff']
+    if 'planner' not in policy:
+        return
+    if automatic and ready != '1':
+        if optional_plan(environment):
+            return
+        raise ValueError('Required terrain planner was not supervised')
+    try:
+        validate_plan(directory, policy)
+        if automatic and not plan_ready(directory):
+            raise ValueError('Terrain planner is no longer ready')
+    except (OSError, ValueError) as error:
+        if not optional_plan(environment):
+            raise
+        plan_fallback('authorization failed', error)
+        return
+    environment[PLAN_WIRE] = window+PLAN_NAME
+    if policy.get('native_sources'):
+        environment[SOURCE_WIRE] = window+SOURCE_NAME
 
 
 @contextlib.contextmanager
@@ -303,26 +369,43 @@ def supervise_ring(directory, environment, *, navigation=False):
             watcher.join()
 
 
+def stop_planner(process):
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
 @contextlib.contextmanager
-def supervise_plan(root, directory, environment):
-    if environment.get(BYPASS)!='1':
-        yield
-        return
-    with (directory/'planner.log').open('x') as log:
-        arguments = [directory/PLANNER,'--serve',directory/PLAN_NAME,root/'game']
-        if environment.get(SOURCES)=='1':
-            arguments.append(directory/SOURCE_NAME)
-        process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
-        try:
-            yield
-        finally:
-            if process.poll() is None:
-                process.terminate()
+def supervise_plan(root, directory, policy, environment):
+    environment.pop(PLAN_READY, None)
+    with contextlib.ExitStack() as stack:
+        if 'planner' in policy:
             try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+                validate_plan(directory, policy)
+                log = stack.enter_context((directory/'planner.log').open('x'))
+                arguments = [directory/PLANNER, '--serve', directory/PLAN_NAME, root/'game']
+                if policy.get('native_sources'):
+                    arguments.append(directory/SOURCE_NAME)
+                process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+                stack.callback(stop_planner, process)
+                if mode(environment) == 'auto':
+                    deadline = time.monotonic()+3
+                    while process.poll() is None and not plan_ready(directory) and time.monotonic()<deadline:
+                        time.sleep(.005)
+                    if process.poll() is not None or not plan_ready(directory):
+                        raise RuntimeError('Terrain planner failed to start')
+                    environment[PLAN_READY] = '1'
+                    stack.callback(environment.pop, PLAN_READY, None)
+            except (OSError, ValueError, RuntimeError) as error:
+                if not optional_plan(environment):
+                    raise
+                stack.close()
+                plan_fallback('startup failed', error)
+        yield
 
 
 @contextlib.contextmanager
@@ -331,13 +414,15 @@ def supervise(root, metadata, environment):
     if directory is None:
         yield
         return
+    policy = metadata['live_terrain_handoff']
     if mode(environment)=='auto':
         from ordinary_route_launch import AUTOMATIC_SLOT
         navigation = metadata.get('ordinary_route', {}).get('slot') == AUTOMATIC_SLOT
-        with supervise_ring(directory, environment, navigation=navigation):
+        with (supervise_ring(directory, environment, navigation=navigation),
+              supervise_plan(root, directory, policy, environment)):
             yield
         return
-    with supervise_plan(root, directory, environment), (directory/'native.log').open('x') as log:
+    with supervise_plan(root, directory, policy, environment), (directory/'native.log').open('x') as log:
         process = subprocess.Popen([directory/WORKER, directory/'journal.bin', '--follow'],
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         try:

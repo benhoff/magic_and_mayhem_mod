@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from directplay_dx6_launch import admit_prefix, check_prefix, install_prefix, prefix_identity, stage
-from live_terrain_handoff import MODE as TERRAIN_HANDOFF_MODE, mode as terrain_handoff_mode
+from live_terrain_handoff import DIRECT as DIRECT_TERRAIN, MODE as TERRAIN_HANDOFF_MODE, plan_options
 from control_limit_launch import SELECTION as CONTROL_LIMIT_HOST, selection as control_limit_selection
 from minimap_host_launch import selection as minimap_selection, supported_host as minimap_supported_host
 from native_only_contract import configure
@@ -104,7 +104,8 @@ def main(argv=None, root=ROOT):
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
         'Native minimap composition is the default on little-endian Linux with normal batch stores. '
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
-        'The native player observes terrain in a host cache; set MNM_LIVE_TERRAIN_HANDOFF=0 to disable it. '
+        'Direct native terrain is automatic; set MNM_NATIVE_TERRAIN_DIRECT=0 to opt out. '
+        'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))
     parser.add_argument('--prefix', type=Path,
@@ -158,7 +159,8 @@ def main(argv=None, root=ROOT):
             environment.setdefault('MNM_MINIMAP_HOST', 'compose')
         minimap = minimap_selection(environment)
         environment.setdefault(TERRAIN_HANDOFF_MODE, 'auto')
-        terrain_handoff_mode(environment)
+        environment.setdefault(DIRECT_TERRAIN, 'auto')
+        plan_options(environment, resident_world=True)
         if environment.get('MNM_MENU_DIRECTPLAY_DX6', '1') != '1':
             raise ValueError('Native player launch requires MNM_MENU_DIRECTPLAY_DX6=1')
         environment['MNM_MENU_DIRECTPLAY_DX6'] = '1'

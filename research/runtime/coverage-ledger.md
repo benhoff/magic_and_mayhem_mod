@@ -36482,3 +36482,17 @@ The combined run with the Control Limit redraw path checked the same four
 mixed queues and eight CPU-reference returns. Its 6,962 direct draws used
 111,728 bytes of placements and contexts and avoided 556,624 descriptor bytes.
 [Combined Forest evidence](terrain-direct-draw-combined-forest-20261129.json).
+
+### Automatic direct terrain in the resident player (2026-11-29)
+
+`NP.native-terrain-direct-default` starts the direct planner with the read-only
+cache for the standard resident native launch on little-endian Linux. The first
+World on a new map uses the regular path while the planner warms its assets.
+Later Worlds admit current rows with matching sources. The direct opt-out and
+a missing planner keep the regular terrain route with the passive cache.
+The original World retains picking, flags, history, and mixed queue placement.
+
+Plan requests still carry the per-World map preimage. Total bridge traffic and sustained pacing remain unmeasured.
+
+The automatic Quick Battle consumed 78,242 direct rows across 66 verified Worlds. The opt-out and unavailable-planner trials verified 129 and 161 Worlds, respectively, with zero direct rows. All three runs published the original terrain edit in the cache and retired normally. The earlier private mixed-queue and CPU reference comparisons remain historical.
+[Resident launch evidence](terrain-direct-default-resident-20261129.json).
