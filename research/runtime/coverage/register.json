@@ -206541,6 +206541,57 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/native-canvas-producers.md",
+        "research/runtime/panel-domain.md"
+      ],
+      "evidence": [
+        "NR.ui-surface-composition.portable-controls-20261129"
+      ],
+      "id": "NR.ui-surface-composition",
+      "implementation": [
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/ui_surface_main.cpp",
+        "compat/legacy/ui_surface_composition.cpp",
+        "compat/legacy/ui_surface_composition.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original game still runs PE32 pixel writers. Live closure and bypass need a proven caller, owned destination and return/failure equivalence.",
+        "RGB555 and preexisting game-owned history are outside this bounded transaction."
+      ],
+      "scope": "One ordered RGB565 UI canvas transaction with encoded artwork, font glyphs, panel operations, fills, and one final opaque or single-keyed copy. Closed V1 producer operations with owned source resolution and fully defined output images. The retained Control Limit fixture checks the tile hash and an authored final-copy destination. Native C++ headless preview with no architecture-specific execution policy.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-ui-surface-composition.py"
+      ],
+      "title": "Ordered native RGB565 UI surface and final copy",
+      "validation_dependencies": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "protocols/include/mnm/canvas_producers_v1.h",
+        "renderer/canvas_sequence.cpp",
+        "renderer/canvas_sequence.hpp",
+        "tests/fixtures/drawing-scene/scene.json",
+        "tests/fixtures/drawing-scene/startup-input.gz",
+        "tests/fixtures/drawing-scene/asset-010.gz",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "assets/asset_file.cpp",
+        "assets/asset_file.hpp"
+      ]
     }
   ],
   "builds": [
@@ -206552,14 +206603,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2d1840c24db3dfbafdeda0ac70ed3cd08690204d2c9163c31a540a39001ebe66.json",
-    "sha256": "2d1840c24db3dfbafdeda0ac70ed3cd08690204d2c9163c31a540a39001ebe66"
+    "path": "research/runtime/coverage/evidence-dependencies-3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11.json",
+    "sha256": "3a31b51884e3fe49416bd92c8e7ce00a22bf11ce0c5ee1200a59ff58cb1a9e11"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3e859b95af4b72443ec5b3dfd30cd8696b9f67a360211c7788a2578e53fb99b2.json",
-    "sha256": "3e859b95af4b72443ec5b3dfd30cd8696b9f67a360211c7788a2578e53fb99b2"
+    "path": "research/runtime/coverage/source-index-be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649.json",
+    "sha256": "be4da46df5a1639f005370b22728bc1445e0b5e075146abcc3f319a5da9e7649"
   },
   "dispatch_tables": [
     {
@@ -492444,6 +492495,41 @@
       ],
       "sha256": "a66bb8752dca48bbda19c30fe78429633a2e6d6420340fdce95d560e6039d74f",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/sources_stable"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_pixels_used_as_native_inputs"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": 1056,
+          "pointer": "/trials/release/retained/tile_words"
+        },
+        {
+          "equals": 1056,
+          "pointer": "/trials/sanitized/retained/tile_words"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "NR.ui-surface-composition.portable-controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/native-ui-surface-composition-portable-controls-20261129.json",
+      "scope": "Headless ordered RGB565 native UI composition, seven refusals, and retained Control Limit input comparison. Public live PE32 bypass pending.",
+      "sha256": "fdc6b800e49b098801da138a98fa65240c2ca034f31d18ecc0861bc92a50e471",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -523699,6 +523785,21 @@
         "tests/live-terrain-plan-test.cpp"
       ],
       "level": "headless"
+    },
+    {
+      "behaviors": [
+        "NR.ui-surface-composition"
+      ],
+      "evidence": [
+        "NR.ui-surface-composition.portable-controls-20261129"
+      ],
+      "id": "NR.ui-surface-composition.headless",
+      "level": "headless",
+      "scope": "Native preview on AArch64, independent authored ordering and refusal controls and one retained No-CD Control Limit RGB565 tile with an authored final-copy background.",
+      "tests": [
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-ui-surface-composition.py"
+      ]
     }
   ],
   "schema": 1,

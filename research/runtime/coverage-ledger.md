@@ -36047,3 +36047,14 @@ PE32 remains the live owner of submission,
 picking, draw history and caller-visible writes. Coherent live frame
 inputs, mixed-queue order and palette binding are still required to
 replace this draw family. [Native checks](native-world-terrain-body-plan-20261129.json).
+
+## Native UI surface composition — 2026-11-29
+
+`NR.ui-surface-composition` composes a closed RGB565 surface and its final copy
+in one native host transaction. Release and sanitizer checks exercise artwork
+followed by destination-dependent bevel and glyph operations, keyed copy and
+seven refused transactions. The AArch64 preview also reproduces the exact
+1,056-word original Control Limit tile from retained encoded artwork and glyph
+inputs. Its final copy is checked against an independent keyed-copy reference
+on an authored background. The live PE32 handoff and replacement are pending.
+[Composition contract and verification](native-ui-surface-composition.md)
