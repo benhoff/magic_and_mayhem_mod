@@ -1,6 +1,7 @@
 #include "mnm/ordinary_route_v1.h"
 #include "mnm/route_world_window.h"
 #include "mnm/world_continuous_checksum.h"
+#include "route_terrain_cache.hpp"
 #include "route_world.hpp"
 
 #include <array>
@@ -37,6 +38,7 @@ struct Pending {
     std::array<Word, 5> identity{};
     Word ticket = 0;
     Word tick = 0;
+    bool terrain_matched = false;
 };
 
 std::shared_ptr<r::RouteWorldSnapshot> owned_snapshot(Pending& pending, const std::byte* data,
@@ -51,7 +53,7 @@ std::shared_ptr<r::RouteWorldSnapshot> owned_snapshot(Pending& pending, const st
     throw std::logic_error("ordinary route decoder lacks exclusive scratch storage");
 }
 
-void plan(Word* channel, Word request, Pending& pending) {
+void plan(Word* channel, Word request, Pending& pending, mnm::movement::RouteTerrainCache& terrain) {
     const auto previous = std::exchange(pending.ticket, 0);
     const bool automatic = channel[OR_VERSION] == MNM_OR_AUTOMATIC_VERSION;
     const bool resumed = channel[OR_VERSION] >= MNM_OR_RESUMED_VERSION;
@@ -89,6 +91,7 @@ void plan(Word* channel, Word request, Pending& pending) {
             if (world->rows[y] != y * 100) return;
         for (int z = 0; z < layers; ++z)
             if (world->layers[z] != z * 10000) return;
+        pending.terrain_matched = terrain.use(*world);
     }
 
     constexpr Word context = 1;
@@ -140,7 +143,8 @@ void plan(Word* channel, Word request, Pending& pending) {
 }
 
 int main(int argc, char** argv) try {
-    if (argc != 3) throw std::invalid_argument("usage: mnm-ordinary-route-worker CHANNEL OWNER_PID");
+    if (argc<3 || argc>5 || (argc==5 && std::string(argv[4])!="--terrain-log"))
+        throw std::invalid_argument("usage: mnm-ordinary-route-worker CHANNEL OWNER_PID [TERRAIN_CHANNEL [--terrain-log]]");
     const auto owner = std::stol(argv[2]);
     if (owner <= 1 || prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() != owner)
         throw std::invalid_argument("original session owner is absent");
@@ -162,6 +166,7 @@ int main(int argc, char** argv) try {
     for (int i = OR_READY; i < MNM_OR_WORDS; ++i)
         if (words[i]) throw std::invalid_argument("ordinary route channel was already used");
     Pending pending;
+    mnm::movement::RouteTerrainCache terrain(automatic && argc>=4 ? argv[3] : nullptr);
     if (automatic) {
         // Fault the read side of the shared payload before publishing readiness.
         const auto* payload = static_cast<const volatile std::byte*>(data) + MNM_OR_WORLD_OFFSET;
@@ -185,12 +190,13 @@ int main(int argc, char** argv) try {
         }
         if (request != last + 1) break;
         words[OR_RESULT] = OR_DECLINED;
+        pending.terrain_matched = false;
         words[OR_REMAINING] = words[OR_PRIORITY] = words[OR_ROUTE_HASH] = 0;
         if (version >= MNM_OR_RESUMED_VERSION)
             words[OR_BEST_CELL] = words[OR_HEURISTIC] = 0;
         const auto started = automatic ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         try {
-            plan(words, request, pending);
+            plan(words, request, pending, terrain);
         } catch (const std::exception&) {
             words[OR_RESULT] = OR_DECLINED;
         }
@@ -202,6 +208,12 @@ int main(int argc, char** argv) try {
                 ? std::numeric_limits<Word>::max() : static_cast<Word>(total);
         }
         __atomic_store_n(words + OR_REPLY, request, __ATOMIC_RELEASE);
+        if (automatic && argc==5 && request<=64) {
+            std::cout<<"Navigation terrain request "<<request<<" cache "<<pending.terrain_matched
+                     <<" generation "<<(pending.terrain_matched ? terrain.generation() : 0)
+                     <<" revision "<<(pending.terrain_matched ? terrain.revision() : 0)
+                     <<" result "<<words[OR_RESULT]<<std::endl;
+        }
         last = request;
     }
     munmap(data, MNM_OR_SIZE);

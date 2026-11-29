@@ -36028,6 +36028,45 @@ passed 45 cases. The native ring and producer sources match the earlier
 worker-loss and x86-64 validation. [Combined validation](terrain-handoff-default-20261129-current-validation.json).
 
 
+### Native terrain for ordinary Move and a natural edit burst (2026-11-29)
+
+`NP.live-navigation-terrain-cache` feeds the automatic ordinary Move worker an
+immutable projection of the committed map. The worker uses the cached
+definitions, links, structural flags and two terrain catalog fields only when
+they agree with the current wrapped original request. Dynamic occupants stay
+with the request. Pending edits, unavailable projections and disagreement
+select the existing packet input. The stock-budget route fixture returns
+identical route bytes on both inputs, including a resumed search.
+
+The ordinary Quick Battle player summoned a Redcap and cast Apocalypse in the
+24-layer Forest. The earlier run published one changed cell before the four
+slots filled and the cache stopped. A guarded production observer at the
+World effects return near `0x46b915` combines the edits from a pass and defers
+publication while all slots are in use. The repeat battle committed 20 edit
+revisions and retired its active map on normal Quit. An independent reader
+matched the published navigation projection against all 240,000 cells and
+1,747 catalog entries. The spell trace records two accepted Apocalypse
+casts. Individual changed cells are not assigned to one effect instance.
+
+This Quick Battle maps the automatic route channel without installing the
+original Move hook. Current route input selection has exact retained packet
+coverage and x86-64 compile checks. Live navigation delivery from the edited
+map and World terrain draw ownership remain open.
+[Controls and original capture](native-navigation-terrain-20261129.json).
+
+
+The combined terrain control run checks the updated launcher in 46 cases and
+rebuilds byte-identical observer, terrain-reader and route-worker binaries. Its
+23-record replay exactly matches the original battle log, including revision 20
+and release. A separate restored Greek Plains campaign installed the Move hook
+but the attempted Crocodile order produced no eligible worker request.
+[Combined checks](native-navigation-terrain-combined-20261129.json).
+
+A fresh combined-launcher Quick Battle repeated original Apocalypse input,
+committed 13 terrain revisions, and matched all 240,000 cells and
+1,747 catalog entries in the independently decoded navigation projection.
+The original game released the map and quit normally.
+[Current live evidence](native-navigation-terrain-current-live-20261129.json).
 
 ### Native World terrain body planning (2026-11-29)
 
@@ -36111,3 +36150,11 @@ menu request timed out. [Initial attempts](world-terrain-frame-initial-attempts-
 The existing address accounting for traversal, terrain append, picking and
 sort stays in `RE.terrain_traversal`, `RS.world-cell-queue-publication`,
 `RE.world-ground-picking` and `RS.world-queue-sort`.
+
+The run combining navigation batching and the World placement diagnostic
+repeated original Apocalypse input,
+committed 22 terrain revisions, and matched all 240,000 cells and
+1,747 catalog entries in the independently decoded navigation projection.
+The original game released the map and quit normally. The retained renderer diagnostic
+again matched 5,812 terrain bodies before visibility.
+[Shared observer live evidence](native-navigation-terrain-world-base-live-20261129.json).

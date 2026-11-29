@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 from unittest.mock import patch
 
 from importlib.util import module_from_spec, spec_from_file_location
@@ -18,6 +19,7 @@ SPEC.loader.exec_module(fixture)
 
 from coverage_evidence import read_bytes, read_json
 import ordinary_route_launch as launch
+from live_terrain_handoff import RING_BYTES, RING_STRIDE
 
 
 def crc32c(data):
@@ -112,6 +114,87 @@ def worker_cases(worker, slices, *, refused=None):
                 launch.stop(child)
 
 
+def terrain_cases(worker, full_slices, windowed_slices):
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        path = root/'terrain-channel.bin'
+        projection = root/'navigation.bin'
+        with path.open('wb') as target:
+            target.write(struct.pack('<8s6I', b'MNMTR001', RING_BYTES, RING_STRIDE, 0, 0, 1, 1))
+            target.truncate(RING_BYTES)
+
+        def publish(sequence, revision, world, *, changed=False):
+            rows, layers, cells, catalog = struct.unpack_from('<4I', world, 64)
+            start = 92 + rows + layers
+            data = bytearray(struct.pack('<4s7I', b'TNV1', sequence, 9, revision, 100, 100, 25, catalog//356))
+            for definition, _, _, _, links, flags in struct.iter_unpack('<6H', world[start:start+cells]):
+                data.extend(struct.pack('<2I', definition | ((links & 0x3f00)<<16), flags & 0xfffc))
+            if changed:
+                # Alter a navigation-relevant class while keeping the shape and identity valid.
+                data.extend(struct.pack('<2I', struct.unpack_from('<I',world,start+cells+0x94)[0] ^ 1, 0))
+            for at in range(start+cells+(356 if changed else 0), start+cells+catalog, 356):
+                data.extend(struct.pack('<2I', struct.unpack_from('<I',world,at+0x94)[0], world[at+0xb0]&8))
+            temporary = projection.with_suffix('.new')
+            temporary.write_bytes(data)
+            temporary.replace(projection)
+
+        with tempfile.NamedTemporaryFile(dir=root) as stream, path.open('r+b') as ring:
+            stream.write(launch.header(launch.AUTOMATIC_SLOT, 0, 3))
+            stream.truncate(launch.SIZE)
+            stream.flush()
+            with mmap.mmap(stream.fileno(), launch.SIZE) as channel, (root/'worker.log').open('w+') as log:
+                child = subprocess.Popen([worker, stream.name, str(os.getpid()), path, '--terrain-log'], stdout=log)
+                try:
+                    fixture.wait(channel,4,1,child)
+
+                    def request(ticket, index, previous):
+                        old, route, world, checksum = windowed_slices[index]
+                        channel[652:652+len(world)] = world
+                        struct.pack_into('<8I',channel,28,len(world),2,*old[9:12],ticket,old[13],checksum)
+                        struct.pack_into('<2I',channel,76,int(not previous),previous)
+                        struct.pack_into('<I',channel,92,5)
+                        struct.pack_into('<I',channel,20,ticket)
+                        fixture.wait(channel,6,ticket,child)
+                        reply=launch.HEADER.unpack_from(channel)
+                        assert reply[15:19]==old[15:19] and reply[21:23]==old[21:23]
+                        assert channel[128:652]==route
+
+                    publish(1,0,full_slices[0][2]); os.pwrite(ring.fileno(),struct.pack('<2I',1,1),16)
+                    request(1,0,0)
+                    publish(2,1,full_slices[1][2]); os.pwrite(ring.fileno(),struct.pack('<2I',2,2),16)
+                    request(2,1,1)
+                    os.pwrite(ring.fileno(),struct.pack('<I',3),16)
+                    request(3,0,0)  # A producer commit awaiting consumption.
+                    publish(3,2,full_slices[1][2],changed=True)
+                    os.pwrite(ring.fileno(),struct.pack('<I',3),20)
+                    request(4,1,3)  # Cached classification disagrees.
+                    os.pwrite(ring.fileno(),struct.pack('<I',2),28)
+                    request(5,0,0)  # Worker loss restores the packet path.
+                    os.pwrite(ring.fileno(),struct.pack('<I',1),28)
+                    publish(4,3,full_slices[0][2])
+                    os.pwrite(ring.fileno(),struct.pack('<2I',4,4),16)
+                    os.pwrite(ring.fileno(),struct.pack('<I',1),32)
+                    request(6,0,0)  # An edit is in progress before publication.
+                    deadline=time.monotonic()+3
+                    while True:
+                        log.seek(0)
+                        lines=log.read().splitlines()
+                        if len(lines)>=6:
+                            break
+                        assert time.monotonic()<deadline, 'Missing navigation source receipts'
+                        time.sleep(.002)
+                    assert lines==[
+                        'Navigation terrain request 1 cache 1 generation 9 revision 0 result 2',
+                        'Navigation terrain request 2 cache 1 generation 9 revision 1 result 1',
+                        'Navigation terrain request 3 cache 0 generation 0 revision 0 result 2',
+                        'Navigation terrain request 4 cache 0 generation 0 revision 0 result 1',
+                        'Navigation terrain request 5 cache 0 generation 0 revision 0 result 2',
+                        'Navigation terrain request 6 cache 0 generation 0 revision 0 result 2',
+                    ]
+                finally:
+                    launch.stop(child)
+
+
 def policy_cases():
     meta = dict(origin='menu_action_bridge', resident_world=True, rts_controls=True,
                 source_sha256='40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168',
@@ -178,6 +261,7 @@ if __name__ == '__main__':
     worker_cases(binary, slices)
     worker_cases(binary, compact(slices))
     worker_cases(binary, compact(slices, 24), refused=compact(slices, 23))
+    terrain_cases(binary, slices, compact(slices))
     policy_cases()
     public_shell_cases()
     print('Automatic ordinary route worker and launch controls passed')
