@@ -37774,3 +37774,71 @@ import-credit gate accounts for 443.56 ms of
 join and phase sums. This is a scoped observation of the instrumented
 software-rendered run.
 [Timing and scope](navigation-performance.md#world-delivery-timing-and-native-import-backpressure-2026-11-30).
+
+
+
+
+
+### Wraith route motion and sight expiry in four views (2026-11-30)
+
+`NP.live-world-wraith-motion` extends the ordinary body appender to moving and
+stationary Wraiths in all four views. The original World selects visibility and
+supplies the body kind, displayed frame, clipping, shade and draw priority.
+
+Paired Forest runs exercised the original Move service and a Spying Eye sight
+grant. In each view the owned Wraith submitted a moving body while invisible.
+The same enemy Wraith submitted a body during the original sight grant and
+ceased submitting after it expired. Auto appended 70 Wraith bodies, including
+24 with route motion. The paired original runs supplied 45 exact portable
+Wraith row matches across the four views. Each run also passed the mixed World
+sort comparison. The initial view-two snapshot probe missed sight expiry after
+rotation. Moving it to the common World entry recovered the missing observation.
+[Wraith route and visibility comparison](world-wraith-motion-live-20261130.json).
+
+### Rectangular seam and lateral forced landing (2026-11-30)
+
+`NP.live-world-rectangular-seam` compares an X-edge crossing on an original
+100 × 80 × 24 Forest map in view one. The private recipe raises the stock
+section occurrence limits to fill the larger map and uses the original
+camera setter to keep the edge in view. The original Redcap Move takes the
+same slot from `(0, 68, 4)` to `(99, 68, 4)`. Each appender produced 16
+tracked rows at the two endpoints, including a moving body whose route
+points across the seam. The comparison passes the original queue priority
+and complete mixed sort. The first expanded recipe stalled before World
+initialization. The next run loaded the map and exposed the clipped camera
+position. Both observations are retained with the passing pair.
+[Rectangular seam comparison](world-rectangular-seam-live-20261130.json).
+
+`NP.live-world-sideways-landing` compares the same Brownie slot after
+original Levitate expiry and descending action 24. The fixture briefly
+sets the original placement exclusion flag on the candidate column while
+the original search runs. Both searches changed `(4, 68, 5)` to
+`(5, 68, 4)`. The original descent callback applied the result and six
+body rows per appender were observed at the new tile. Earlier attempts
+using a cleared column and an actor obstacle still returned the original
+column. The retained controls distinguish that outcome from lateral movement.
+[Lateral forced landing comparison](world-sideways-landing-live-20261130.json).
+
+### Action 20 and rotated attachment history (2026-11-30)
+
+`NP.live-world-rotated-combat-attachments` compares selectors in views one,
+two and three. The controlled Forest fixture supplies an adjacent cached foe
+to the original engagement service and runs the original trail initializer.
+The original engine selected action 20 and reduced the foe's health while
+that action was current. All three attachment slots were observed in each
+paired view. The Auto arms used the native selectors 744 times, including
+39 action 20 placements and 213 mode-one attachment draws. Each
+selector result matched its original routine on the same live state, and
+all six runs passed the mixed World sort comparison.
+[Rotated combat and attachment comparison](world-rotated-combat-attachments-live-20261130.json).
+
+The combined tree adds the Excalibur sprite reference at a separate child
+append site. Fresh Auto runs repeated the four Wraith views, the three
+rotated combat and attachment views, the rectangular X crossing and the
+lateral forced landing. View two also repeated the original-appender
+controls for Wraith and the special selectors. The paired feature runs
+retain their original compiler inputs.
+[Combined Wraith](world-wraith-motion-combined-20261130.json) ·
+[Combined combat and attachments](world-rotated-combat-attachments-combined-20261130.json) ·
+[Combined rectangular seam](world-rectangular-seam-combined-20261130.json) ·
+[Combined lateral landing](world-sideways-landing-combined-20261130.json).

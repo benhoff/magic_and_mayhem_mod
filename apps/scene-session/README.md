@@ -158,12 +158,12 @@ facing-dependent depth offset. The original sorter, visibility pass, picking and
 draw history consume the row. Unsupported poses and kinds use the original
 appender. A missing or changed sprite disables the affected family.
 
-The Wraith uses this path for eligible stationary bodies in view zero. The
-original World decides which Wraiths to submit for the current player. A
-player-owned Wraith can have a body draw while its invisibility flag is set.
-An enemy Wraith enters the queue when the game grants the player sight of it.
-The adapter preserves the frame, draw kind, shade, and clipping supplied at
-that insertion point.
+The Wraith uses this path for eligible stationary and moving bodies in all
+four camera views. The original World decides which Wraiths to submit. An
+owned Wraith can still draw while invisible. An invisible enemy Wraith draws
+while the original player sight grant is active and disappears from the queue
+when that grant expires. Auto preserves the original frame, draw kind, shade
+and clipping.
 
 Griffins, Phoenixes, Vampires, Bats, and Dragons use this path for ordinary
 bodies in all four views, including takeoff, landing, altitude changes, and idle
@@ -205,7 +205,8 @@ companion `redcap-bodies.bin` carries the creature type, original insertion
 ordinal, and appender used for each captured body. Version 3 adds footprint
 width and facing. Version 4 adds the level-flight marker, route point, and clip
 layer. Version 5 records route motion, airborne state, behavior, action, vertical
-motion, and animation view. The verifier reads all five versions. Compare the capture to
+motion, and animation view. Version 6 extends route observations to ground
+bodies. The verifier reads all six versions and compares each capture against
 the mixed queue and installed sprites using the launcher roster.
 
 ```sh

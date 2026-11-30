@@ -209727,6 +209727,283 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-world-wraith-motion",
+      "title": "Wraith motion and visibility in four camera views",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD Wraith type 13 ordinary body projection includes eligible stationary and route-motion draws in all four views. Paired private Forest runs require an originally invisible owned Wraith moving, and original sight admission then expiry for the same invisible enemy slot. The original caller supplies the body kind, frame, clipping and original visibility decision.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-motion-live-20261130",
+        "WORLD-ACTOR.wraith-motion-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "The original World producer (0x4f8960, ordinary call 0x4fa61d), owner sight refresh (0x508ca0), expiry (0x52b540) and queue publication (0x4ffd30) remain authoritative.",
+        "The four-view captures observed ordinary draw kinds 3 and 4. Picking, animation advancement and Wraith gameplay continue to use original actor state."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.live-world-rotated-combat-attachments",
+      "title": "Live action 20 placement and rotated mode-one attachments",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD native target-relative depth for action 20 and all three mode-one attachment history slots in views one through three. A controlled adjacent cached opponent enters the original action selector and the original combat clock records a hit. Each visual selection is checked against the original routine on the same live state.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "runtime/terrain-handoff/world_combat_depth.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-world-special-review.c",
+        "tests/test-live-terrain-session.py",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.rotated-combat-attachments-live-20261130",
+        "WORLD-ACTOR.rotated-combat-attachments-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "Existing mappings are the original cached engagement service (0x516d60), combat depth call (0x4fa102), mode-one attachment call (0x4fa87e) and World sort (0x4ffd30 publication).",
+        "The fixture supplies an adjacent cached opponent and triggers the original trail initializer. General AI choice and other attachment modes remain outside the fixture."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.live-world-rectangular-seam",
+      "title": "Ordinary body at a rectangular X seam",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Compare the No-CD ordinary Redcap body in view one on an original wrapped X route on a rectangular map. Preserve original route selection, the current fine position, and the source and destination cell priorities at the two sides of the seam.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "runtime/terrain-handoff/world_combat_depth.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-world-special-review.c",
+        "tests/test-live-terrain-session.py",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.rectangular-seam-live-20261130",
+        "WORLD-ACTOR.rectangular-seam-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "The fixture uses original camera centering (0x4f7a00) and Move (0x50fae0). World cell production (0x4f8960) and body append (0x4fa61d) supply the original route and depth oracle.",
+        "Other rectangular geometries, map orientations and routes outside this crossing are outside the fixture."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.live-world-sideways-landing",
+      "title": "Body submission after lateral forced landing",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Compare the No-CD Brownie body after the original Levitate expiry and descending action select an adjusted landing that changes X or Y. Follow the same living slot onto the cell selected by the original placement search.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "runtime/terrain-handoff/world_combat_depth.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-world-special-review.c",
+        "tests/test-live-terrain-session.py",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.sideways-landing-live-20261130",
+        "WORLD-ACTOR.sideways-landing-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "Uses the original Levitate expiry (0x520e70) and placement call (0x522077 to 0x4f5230) with the original body appender call (0x4fa61d).",
+        "The fixture temporarily applies the original passability exclusion flag 0x4000 to the candidate column during the placement search. General Levitate, landing failure and game balance are outside the fixture."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209738,14 +210015,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9fd75cab5a8ee831a5f1a6183b214a35177ded88c436c65339b85e3ae876ecdb.json",
-    "sha256": "9fd75cab5a8ee831a5f1a6183b214a35177ded88c436c65339b85e3ae876ecdb"
+    "path": "research/runtime/coverage/evidence-dependencies-c8f137e1a24e18379098247562550ce89d3eef657518def852d361099d6cd367.json",
+    "sha256": "c8f137e1a24e18379098247562550ce89d3eef657518def852d361099d6cd367"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b6f10b555b3655f9da39294c552d4a147235b1bcff67f9398b3f8b5fe28a556d.json",
-    "sha256": "b6f10b555b3655f9da39294c552d4a147235b1bcff67f9398b3f8b5fe28a556d"
+    "path": "research/runtime/coverage/source-index-4e4f228d11c27cfbb45258a565478e6ef30dc8da244182767d627bbef1c75892.json",
+    "sha256": "4e4f228d11c27cfbb45258a565478e6ef30dc8da244182767d627bbef1c75892"
   },
   "dispatch_tables": [
     {
@@ -500851,6 +501128,578 @@
           "equals": 80
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.wraith-motion-live-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Paired original and Auto Forest World captures in views zero through three. The owned Wraith takes an original Move order and an original Spying Eye opens and leaves sight range of the invisible enemy.",
+      "record": "research/runtime/world-wraith-motion-live-20261130.json",
+      "sha256": "1f5e928bc574e8fa54f21874e38d87aac93bbf11fbd8c059e58806fc01f644de",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/samples/0/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/0/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/0/auto/native_wraiths",
+          "equals": 15
+        },
+        {
+          "pointer": "/samples/1/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/1/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/1/auto/native_wraiths",
+          "equals": 23
+        },
+        {
+          "pointer": "/samples/2/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/2/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/2/auto/native_wraiths",
+          "equals": 16
+        },
+        {
+          "pointer": "/samples/3/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/3/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/3/auto/native_wraiths",
+          "equals": 16
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.sideways-landing-live-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Paired original and Auto Forest captures with a controlled obstacle at the Brownie landing column. The original forced landing callback updates its placement and the World produces its body.",
+      "record": "research/runtime/world-sideways-landing-live-20261130.json",
+      "sha256": "f9e9d9e4ab3527d12e068995d18041fc33d39f269a824a5afd1f2b30c12674aa",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/samples/0/auto/landing_original",
+          "equals": [
+            4,
+            68,
+            5
+          ]
+        },
+        {
+          "pointer": "/samples/0/auto/landing_result",
+          "equals": [
+            5,
+            68,
+            4
+          ]
+        },
+        {
+          "pointer": "/samples/0/auto/landed",
+          "equals": 6
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.rectangular-seam-live-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Paired original and Auto rotated rectangular World captures across the X seam, following one original Redcap allocation from source to destination.",
+      "record": "research/runtime/world-rectangular-seam-live-20261130.json",
+      "sha256": "cf660d4b6986514a667943d3f98b5cbf88d36ff239d878c902563345fd8299af",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/samples/1/auto/dimensions",
+          "equals": [
+            100,
+            80,
+            24
+          ]
+        },
+        {
+          "pointer": "/samples/1/auto/edge_cells",
+          "equals": [
+            0,
+            68,
+            4,
+            99,
+            68,
+            4
+          ]
+        },
+        {
+          "pointer": "/samples/1/auto/seam_rows",
+          "equals": 16
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.rotated-combat-attachments-live-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Paired original and Auto Forest runs in views one through three. The original cached engagement service chooses action 20 and applies damage, and the original trail service produces mode-one history.",
+      "record": "research/runtime/world-rotated-combat-attachments-live-20261130.json",
+      "sha256": "9d57eae44e74c62598bd24690fd52f9c0fbfb3a3e16556a0a9be24b85670cc00",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/selector_equivalence",
+      "bypass_pointer": "/selectors_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/samples/1/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/1/auto/attachment_selectors",
+          "equals": {
+            "0": 24,
+            "1": 24,
+            "2": 24
+          }
+        },
+        {
+          "pointer": "/samples/1/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 107
+            }
+          ]
+        },
+        {
+          "pointer": "/samples/2/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/2/auto/attachment_selectors",
+          "equals": {
+            "0": 23,
+            "1": 23,
+            "2": 23
+          }
+        },
+        {
+          "pointer": "/samples/2/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 93
+            }
+          ]
+        },
+        {
+          "pointer": "/samples/3/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/3/auto/attachment_selectors",
+          "equals": {
+            "0": 24,
+            "1": 24,
+            "2": 24
+          }
+        },
+        {
+          "pointer": "/samples/3/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 87
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.wraith-motion-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Fresh exact combined-tree Auto capture in views 0, 1, 2, 3. View two also repeated the original-appender control. The paired feature captures remain separately recorded.",
+      "record": "research/runtime/world-wraith-motion-combined-20261130.json",
+      "sha256": "b029ed1b6e7bbf77051a1200116f148b6ae1e2e94a18f2b5af2a606811ac854f",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm_views",
+          "equals": [
+            2
+          ]
+        },
+        {
+          "pointer": "/samples/0/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/0/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/0/auto/native_wraiths",
+          "equals": 16
+        },
+        {
+          "pointer": "/samples/1/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/1/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/1/auto/native_wraiths",
+          "equals": 26
+        },
+        {
+          "pointer": "/samples/2/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/2/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/2/auto/native_wraiths",
+          "equals": 15
+        },
+        {
+          "pointer": "/samples/3/auto/enemy_lost_sight",
+          "equals": 1
+        },
+        {
+          "pointer": "/samples/3/auto/route_motion_bodies",
+          "equals": 6
+        },
+        {
+          "pointer": "/samples/3/auto/native_wraiths",
+          "equals": 16
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.rotated-combat-attachments-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Fresh exact combined-tree Auto capture in views 1, 2, 3. View two also repeated the original-appender control. The paired feature captures remain separately recorded.",
+      "record": "research/runtime/world-rotated-combat-attachments-combined-20261130.json",
+      "sha256": "deaf39a70d57f15eeff9e8f671222485e928879fb2c861aa04b38164c8dad36e",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/selector_equivalence",
+      "bypass_pointer": "/selectors_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm_views",
+          "equals": [
+            2
+          ]
+        },
+        {
+          "pointer": "/samples/1/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/1/auto/attachment_selectors",
+          "equals": {
+            "0": 24,
+            "1": 24,
+            "2": 24
+          }
+        },
+        {
+          "pointer": "/samples/1/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 109
+            }
+          ]
+        },
+        {
+          "pointer": "/samples/2/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/2/auto/attachment_selectors",
+          "equals": {
+            "0": 23,
+            "1": 23,
+            "2": 23
+          }
+        },
+        {
+          "pointer": "/samples/2/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 92
+            }
+          ]
+        },
+        {
+          "pointer": "/samples/3/auto/action20_selectors",
+          "equals": 13
+        },
+        {
+          "pointer": "/samples/3/auto/attachment_selectors",
+          "equals": {
+            "0": 24,
+            "1": 24,
+            "2": 24
+          }
+        },
+        {
+          "pointer": "/samples/3/auto/damage",
+          "equals": [
+            {
+              "tick": 21,
+              "target": 6,
+              "before": 137,
+              "after": 130
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.rectangular-seam-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Fresh exact combined-tree Auto capture in views 1. The paired feature captures remain separately recorded.",
+      "record": "research/runtime/world-rectangular-seam-combined-20261130.json",
+      "sha256": "843e8e4faed147a6cfd590380bfd93b37465fca00d38000af87e8cfc02d48524",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm_views",
+          "equals": []
+        },
+        {
+          "pointer": "/samples/1/auto/dimensions",
+          "equals": [
+            100,
+            80,
+            24
+          ]
+        },
+        {
+          "pointer": "/samples/1/auto/edge_cells",
+          "equals": [
+            0,
+            68,
+            4,
+            99,
+            68,
+            4
+          ]
+        },
+        {
+          "pointer": "/samples/1/auto/seam_rows",
+          "equals": 16
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.sideways-landing-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Fresh exact combined-tree Auto capture in views 0. The paired feature captures remain separately recorded.",
+      "record": "research/runtime/world-sideways-landing-combined-20261130.json",
+      "sha256": "3dcc1cd10166ddd933dab5d716213d1ddf9db2976d60ddf394ee02d5bf70f6f5",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_arm",
+          "equals": true
+        },
+        {
+          "pointer": "/original_arm_views",
+          "equals": []
+        },
+        {
+          "pointer": "/samples/0/auto/landing_original",
+          "equals": [
+            4,
+            68,
+            5
+          ]
+        },
+        {
+          "pointer": "/samples/0/auto/landing_result",
+          "equals": [
+            5,
+            68,
+            4
+          ]
+        },
+        {
+          "pointer": "/samples/0/auto/landed",
+          "equals": 6
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -533479,6 +534328,66 @@
       "scope": "Celtic Forest on ARM64/FEX and llvmpipe. One settled PE32/native generation join with calibrated clocks and the independent two-credit native World queue.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "native-player.live-world-wraith-motion",
+      "level": "live_equivalence",
+      "scope": "Paired original and Auto Forest World captures in views zero through three. The owned Wraith takes an original Move order and an original Spying Eye opens and leaves sight range of the invisible enemy.",
+      "behaviors": [
+        "NP.live-world-wraith-motion"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-motion-live-20261130",
+        "WORLD-ACTOR.wraith-motion-combined-20261130"
+      ]
+    },
+    {
+      "id": "native-player.live-world-rotated-combat-attachments",
+      "level": "live_equivalence",
+      "scope": "Paired original and Auto Forest runs in views one through three. The original cached engagement service chooses action 20 and applies damage, and the original trail service produces mode-one history.",
+      "behaviors": [
+        "NP.live-world-rotated-combat-attachments"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.rotated-combat-attachments-live-20261130",
+        "WORLD-ACTOR.rotated-combat-attachments-combined-20261130"
+      ]
+    },
+    {
+      "id": "native-player.live-world-rectangular-seam",
+      "level": "live_equivalence",
+      "scope": "Paired original and Auto rotated rectangular World captures across the X seam, following one original Redcap allocation from source to destination.",
+      "behaviors": [
+        "NP.live-world-rectangular-seam"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.rectangular-seam-live-20261130",
+        "WORLD-ACTOR.rectangular-seam-combined-20261130"
+      ]
+    },
+    {
+      "id": "native-player.live-world-sideways-landing",
+      "level": "live_equivalence",
+      "scope": "Paired original and Auto Forest captures with a controlled obstacle at the Brownie landing column. The original forced landing callback updates its placement and the World produces its body.",
+      "behaviors": [
+        "NP.live-world-sideways-landing"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.sideways-landing-live-20261130",
+        "WORLD-ACTOR.sideways-landing-combined-20261130"
       ]
     }
   ],

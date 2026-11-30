@@ -1,4 +1,4 @@
-/* Prototype for the guarded No-CD World visual selectors. */
+/* Private original-game review of guarded World visual selectors and placement. */
 #include "../runtime/shadow/win32_min.h"
 API void* WIN GetProcAddress(HANDLE,const char*);
 
@@ -17,7 +17,10 @@ static HANDLE trace;
 typedef u32 (*VisualCount)(u32);
 static VisualCount visual_count;
 static u32 trace_count, target_depth, target_attachment, target_effect;
+enum Exercise { BASELINE, COMBAT, RECTANGULAR_SEAM, SIDEWAYS_LANDING };
+static enum Exercise exercise;
 static int forced, seam, trail;
+static u32 combat_target, combat_health;
 
 static u32 word(u32 address) {
     const u8* bytes=(const u8*)address;
@@ -106,50 +109,116 @@ static void __attribute__((thiscall)) effect_hook(u32 entry,Visual* out) {
     SetLastError(error);
 }
 
+static u32 landing_column(u32 map,u32 x,u32 y,u8** flags) {
+    const u32 width=word(map+4),height=word(map+8),layers=word(map+12),base=word(map+0x4c);
+    if (!base || width>128 || height>128 || layers>32 || x>=width || y>=height) return 0;
+    for (u32 z=0;z<layers;++z) {
+        const u32 flag=base+((z*height+y)*width+x)*12+11;
+        if (!span(flag,1)) return 0;
+        flags[z]=(u8*)flag;
+    }
+    return layers;
+}
+
 static u32 __attribute__((thiscall)) placement_hook(u32 map,u32 slot,u32 descriptor,u32* x,u32* y,u32* z) {
     const u32 before[]={*x,*y,*z};
+    const u32 incoming=GetLastError();
+    u8* flags[32];
+    u8 saved[32];
+    const u32 layers=exercise==SIDEWAYS_LANDING && map==0x6c5490?landing_column(map,*x,*y,flags):0;
+    /* The original passability predicate at 0x4f3472 rejects flag 0x4000.
+       Apply it to the candidate column only while the original search runs. */
+    for (u32 layer=0;layer<layers;++layer) {
+        saved[layer]=*flags[layer];
+        *flags[layer]|=0x40;
+    }
+    SetLastError(incoming);
     const u32 result=((Placement)0x4f5230)(map,slot,descriptor,x,y,z);
     const u32 error=GetLastError(), after[]={*x,*y,*z};
+    for (u32 layer=0;layer<layers;++layer) *flags[layer]=saved[layer];
+    if (layers) {
+        const u32 blocked[]={layers,0,0};
+        matches(8,slot,1,before,blocked);
+    }
     matches(4,slot,result!=0,before,after);
     SetLastError(error);
     return result;
 }
 
+static void review_cached_combat(u32 hero,u32 foe,u32 tick) {
+    if (!hero || !foe || tick<9) return;
+    const u32 health=word(foe+0xe4);
+    if (combat_target) {
+        if (foe==combat_target && health<combat_health) {
+            const u32 a[]={combat_health,word(hero),word(foe)};
+            const u32 b[]={word(hero+0x5fc),health,word(foe)};
+            matches(9,word(foe),1,a,b);
+            combat_health=health;
+        }
+        return;
+    }
+    if (!health || word(foe+0x618) || word(hero+0x668)) return;
+    // Supply an adjacent cached opponent. The original service decides whether
+    // to engage, chooses the action and advances combat on its normal clock.
+    const u32 destination=hero+0x96b;
+    const u32 saved[]={word(destination),word(destination+4),word(destination+8)};
+    for (u32 i=0;i<3;++i) store(destination+4*i,word(foe+8+4*i));
+    store(hero+0x6a4,word(foe)+1);
+    const u32 outcome=((TickStage)0x516d60)(hero);
+    for (u32 i=0;i<3;++i) store(destination+4*i,saved[i]);
+    if (outcome && word(hero+0x5fc)==20 && word(hero+0x6a8)==word(foe)) {
+        combat_target=foe;
+        combat_health=health;
+        const u32 a[]={word(hero),word(foe),health}, b[]={outcome,20,word(hero+0x6a8)};
+        matches(10,word(hero),1,a,b);
+    }
+}
+
 static u32 __attribute__((thiscall)) tick_stage(u32 game) {
     const u32 result=((TickStage)0x564b40)(game), error=GetLastError();
     const u32 count=word(0x6def5c),pool=word(0x6def58),tick=word(0x6c4830);
+    u32 hero=0,foe=0,guard=0,brownie=0;
+    if (exercise==RECTANGULAR_SEAM && tick==1) {
+        const u32 dimensions[]={word(0x6c5494),word(0x6c5498),word(0x6c549c)};
+        matches(11,0,1,dimensions,dimensions);
+    }
     if (tick>=7 && tick<160 && count<=256 && pool) {
         for (u32 i=0;i<count;++i) {
             const u32 actor=pool+i*0xe4bu;
             if (!actor_record(actor) || !word(actor+0xe4)) continue;
-            if (!seam && word(actor+0xa8)==10 && word(actor+8)==0 && word(actor+12)==68) {
+            const u32 family=word(actor+0xa8),x=word(actor+8),y=word(actor+12),z=word(actor+16);
+            if (family==5 && word(actor+0x174)==0) hero=actor;
+            if (family==10 && word(actor+0x174)==1) foe=actor;
+            if (family==10 && x==5 && y==70 && z==4) guard=actor;
+            if (family==1 && word(actor+0x108) && !word(actor+0x618) && z>4) brownie=actor;
+            if (!seam && (exercise==BASELINE || exercise==RECTANGULAR_SEAM) &&
+                family==10 && x==0 && y==68 && word(actor+0x174)==0) {
                 seam=1;
-                ((Move)0x50fae0)(actor,79,68,4);
-                const u32 a[]={0,68,4},b[]={79,68,4};
+                const u32 last=word(0x6c5494)-1;
+                if (exercise==RECTANGULAR_SEAM && word(0x689930+0x25)==0x6c5490)
+                    ((Move)0x4f7a00)(0x689930,2,y,4);
+                ((Move)0x50fae0)(actor,last,y,4);
+                const u32 a[]={0,y,4},b[]={last,y,4};
                 matches(5,i,1,a,b);
             }
-            if (!trail && word(actor+0xa8)==5) {
-                trail=1;
-                ((Trail)0x51fb10)(actor,1);
+        }
+        if (hero && ((!trail && exercise==BASELINE) || exercise==COMBAT)) {
+            trail=1;
+            ((Trail)0x51fb10)(hero,1);
+        }
+        if (exercise==COMBAT) review_cached_combat(hero,foe,tick);
+        if (!forced && brownie && (exercise==BASELINE || exercise==SIDEWAYS_LANDING)) {
+            forced=1;
+            if (guard) {
+                const u32 home[]={5,70,4};
+                ((Move)0x509630)(guard,word(brownie+8),word(brownie+12),4);
+                const u32 blocked[]={word(guard+8),word(guard+12),word(guard+16)};
+                matches(7,word(guard),1,home,blocked);
             }
-            if (!forced && word(actor+0xa8)==1 && word(actor+0x108) &&
-                !word(actor+0x618) && word(actor+16)>4) {
-                forced=1;
-                for (u32 peer=0;peer<count;++peer) {
-                    const u32 guard=pool+peer*0xe4bu;
-                    if (!actor_record(guard) || word(guard+0xa8)!=10 || !word(guard+0xe4) ||
-                        word(guard+8)!=5 || word(guard+12)!=70 || word(guard+16)!=4) continue;
-                    const u32 home[]={5,70,4};
-                    ((Move)0x509630)(guard,word(actor+8),word(actor+12),4);
-                    const u32 blocked[]={word(guard+8),word(guard+12),word(guard+16)};
-                    matches(7,peer,1,home,blocked);
-                    break;
-                }
-                ((Expire)0x520e70)(actor);
-                const u32 a[]={word(actor+8),word(actor+12),word(actor+16)};
-                const u32 b[]={word(actor+0x108),word(actor+0x5ec),word(actor+0x5fc)};
-                matches(6,i,1,a,b);
-            }
+            ((Expire)0x520e70)(brownie);
+            const u32 a[]={word(brownie+8),word(brownie+12),word(brownie+16)};
+            const u32 b[]={word(brownie+0x108),word(brownie+0x5ec),word(brownie+0x5fc)};
+            matches(6,word(brownie),1,a,b);
         }
     }
     SetLastError(error);
@@ -186,6 +255,11 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         trace=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if (trace==(HANDLE)-1) return 0;
     }
+    char exercise_name[24];
+    const u32 exercise_length=GetEnvironmentVariableA("MNM_SPECIAL_VISUAL_EXERCISE",exercise_name,sizeof exercise_name);
+    if (exercise_length==6 && exercise_name[0]=='c') exercise=COMBAT;
+    if (exercise_length==16 && exercise_name[0]=='r') exercise=RECTANGULAR_SEAM;
+    if (exercise_length==16 && exercise_name[0]=='s') exercise=SIDEWAYS_LANDING;
     const u32 effect_site=0x4f90fbu, alternate_effect_site=0x4f93b2u,
         combat_site=0x4fa102u, attachment_site=0x4fa87eu;
     if (!span(effect_site,5) || !span(alternate_effect_site,5) ||

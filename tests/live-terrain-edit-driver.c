@@ -26,7 +26,7 @@ static void put(void* p,u32 value) {
     for (u32 i=0;i<4;++i) bytes[i]=(u8)(value>>(8*i));
 }
 
-/* Private fixture testimony. Original visibility and actor state are read-only. */
+/* The sight trace reads the original visibility words. Fixture orders use the game services. */
 static HANDLE wraith_trace;
 static u32 wraith_records, wraith_last_tick=0xffffffffu;
 __attribute__((used)) static u32 wraith_body_target;
@@ -97,6 +97,39 @@ static void install_wraith_probe(void) {
         wraith_body_target=0;
     }
 }
+typedef void (__attribute__((thiscall)) *MoveActor)(void*,u32,u32,u32);
+static int wraith_motion;
+static u32 wraith_steps;
+
+static void update_wraith_fixture(void) {
+    const u32 tick=word((void*)0x6c4830),pool=word((void*)0x6def58),count=word((void*)0x6def5c);
+    if (!pool || pool>0xffffffffu-256u*0xe4bu || !tick || tick>18 || count>256) return;
+    for (u32 slot=0;slot<count;++slot) {
+        const u32 address=pool+slot*0xe4bu;
+        if (!wraith_readable(address,0xe4b)) continue;
+        u8* actor=(void*)address;
+        if (!word(actor+4) || !word(actor+0xe4) || word(actor+0x174)!=0) continue;
+        if (word(actor+0xa8)==22) {
+            if (!(wraith_steps&1u)) {
+                ((MoveActor)0x509630)(actor,34,69,4);
+                wraith_steps|=1u;
+            }
+            if (tick>=9 && !(wraith_steps&2u)) {
+                ((MoveActor)0x509630)(actor,9,9+60,4);
+                wraith_steps|=2u;
+            }
+            if (tick>=16 && !(wraith_steps&4u)) {
+                ((MoveActor)0x509630)(actor,34,69,4);
+                wraith_steps|=4u;
+            }
+        } else if (word(actor+0xa8)==13 && tick>=7 && !(wraith_steps&8u) &&
+                   word(actor+8)==9 && word(actor+12)==66) {
+            ((MoveActor)0x50fae0)(actor,8,66,4);
+            wraith_steps|=8u;
+        }
+    }
+}
+
 static void wraith_snapshot(void) {
     const u32 tick=word((void*)0x6c4830), pool=word((void*)0x6def58), count=word((void*)0x6def5c);
     if (tick==wraith_last_tick || !pool || pool>0xffffffffu-256u*0xe4bu) return;
@@ -183,9 +216,6 @@ static u32 __attribute__((fastcall)) view(void* receiver,void* unused,void* view
     u8* crocodile=0;
     u32 facing=0;
     const u32 tick=word((void*)0x6c4830);
-    const u32 entry_error=GetLastError();
-    if (wraith_trace) wraith_snapshot();
-    SetLastError(entry_error);
     if (body_fixture && tick>=1 && tick<=7) {
         const u32 error=GetLastError();
         crocodile=stage_body_poses(poses);
@@ -229,13 +259,17 @@ static void install_view_fixture(void) {
 
 static u32 __attribute__((fastcall)) world(void* receiver,void* unused) {
     (void)unused;
-    if ((body_fixture || wraith_trace) && !original_view) {
+    if (body_fixture && !original_view) {
         const u32 error=GetLastError();
         install_view_fixture();
         SetLastError(error);
     }
     const u32 entry_error=GetLastError();
     if (wraith_trace && !wraith_body_target) install_wraith_probe();
+    if (wraith_trace && receiver==(void*)0x6cbb78) {
+        if (wraith_motion) update_wraith_fixture();
+        wraith_snapshot();
+    }
     SetLastError(entry_error);
     const u32 result=((Call)0x4724c0)(receiver);
     const u32 error=GetLastError();
@@ -263,6 +297,10 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         wraith_trace=CreateFileA(probe_path,0x40000000,1,0,1,0x80,0);
         if (wraith_trace==(HANDLE)-1) return 0;
     }
+    char motion_mode[2];
+    wraith_motion=wraith_trace &&
+        GetEnvironmentVariableA("MNM_WRAITH_FIXTURE_MOTION",motion_mode,sizeof motion_mode)==1 &&
+        motion_mode[0]=='1';
     char body_mode[2];
     body_fixture=GetEnvironmentVariableA("MNM_TERRAIN_BODY_FIXTURE_POSE",body_mode,sizeof body_mode)==1
         && body_mode[0]=='1';

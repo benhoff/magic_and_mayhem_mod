@@ -1,4 +1,4 @@
-"""Private Forest pilot for special draw selectors and boundary callbacks."""
+"""Compare scoped World selectors and original placement in private Forest fixtures."""
 import argparse
 import importlib.util
 import json
@@ -57,12 +57,29 @@ def deploy(game):
         file.write(('\r\n'+'\r\n'.join(events)).encode('ascii'))
     return {str(p.relative_to(game)):base.handoff.sha(p) for p in (script,areas)}
 
+
+def rectangular_forest(game):
+    path=game/'Realms/Celtic/Celtic.cfg'
+    data=path.read_bytes()
+    assert base.handoff.sha(path)=='da0b0d18f5ad349d67d298e18e0982b22286c1ff2311b058d274c8730a367a0e'
+    prefix, region, suffix=data.partition(b'[REGION1]')
+    section, next_region, rest=suffix.partition(b'[REGION2]')
+    assert region and next_region and section.count(b'MapSize = (4,4)')==1
+    # Nine fixed slots and eight stock random occurrences cannot fill 20 sections.
+    stock_pool=b'Random = (10_2,11_2,12_2,14_2)'
+    assert section.count(stock_pool)==1
+    section=section.replace(b'MapSize = (4,4)',b'MapSize = (5,4)')
+    section=section.replace(stock_pool,b'Random = (10_3,11_3,12_3,14_3)')
+    path.write_bytes(prefix+region+section+next_region+rest)
+    return base.handoff.sha(path)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--main-root',type=Path,required=True)
     parser.add_argument('--prefix-template',type=Path,required=True)
     parser.add_argument('--redcap-body',choices=('0','auto'),default='auto')
     parser.add_argument('--view',type=int,choices=range(4),default=0)
+    parser.add_argument('--exercise',choices=('baseline','combat','rectangular-seam','sideways-landing'),default='baseline')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--prefix-directory',type=Path,required=True)
     parser.add_argument('--first-tick',type=int,default=25)
@@ -82,7 +99,8 @@ def main():
         MNM_LIVE_TERRAIN_WORLD_FIRST_TICK=str(args.first_tick),
         MNM_TERRAIN_FLIGHT_FIXTURE_VIEW=str(args.view),
         MNM_SPECIAL_VISUAL_REVIEW_NATIVE='1' if args.redcap_body=='auto' else '0',
-        MNM_SPECIAL_VISUAL_TRACE=base.windows(out/'special-visuals.bin'))
+        MNM_SPECIAL_VISUAL_TRACE=base.windows(out/'special-visuals.bin'),
+        MNM_SPECIAL_VISUAL_EXERCISE=args.exercise)
     env[build.WORLD_CAPTURE]=env[build.REDCAP_SHADOW]='1'
     env[build.REDCAP_BODY]=args.redcap_body
     verify=main/'tools/original-manifest.sh'
@@ -91,6 +109,9 @@ def main():
         metadata=base.stage(main,out,args.prefix_template.resolve(strict=True),env)
         game=out/'game'
         metadata['special_fixture']=deploy(game)
+        if args.exercise=='rectangular-seam':
+            metadata['special_fixture']['Realms/Celtic/Celtic.cfg']=rectangular_forest(game)
+            metadata['fixture_cells']=100*80*24
         dll=game/'WorldSpecialReview.dll'
         obj=out/'world-special-review.obj'
         source=ROOT/'tests/live-world-special-review.c'
@@ -122,21 +143,58 @@ def main():
         else:
             assert not any(row[4] for row in geometry)
             native=geometry
-        roles={role: sorted({row[3] for row in native if row[0]==role}) for role in (1,2,3)}
-        assert 10 in roles[1] and roles[2]==[0,1,2] and roles[3], roles
-        landing = [row for row in rows if row[0]==4 and row[4]]
-        assert len(landing)==1 and any(row[0]==6 and row[10:12]==(16,24) for row in rows), landing
-        assert landing[0][6:9]!=landing[0][9:12], landing
+        roles={role: sorted({row[3] for row in native if row[0]==role and row[2]==args.view})
+               for role in (1,2,3)}
+        if args.exercise=='baseline':
+            assert 10 in roles[1] and roles[2]==[0,1,2] and roles[3],roles
+        if args.exercise=='combat':
+            assert 20 in roles[1] and roles[2]==[0,1,2],roles
+            assert any(row[0]==10 and row[4] and row[10]==20 for row in rows), 'No original action 20 admission'
+            assert any(row[0]==9 and row[9]==20 and row[10]<row[6] for row in rows), 'No damage during action 20'
+        landing=[row for row in rows if row[0]==4 and row[4]]
+        if args.exercise in ('baseline','sideways-landing'):
+            assert len(landing)==1 and any(row[0]==6 and row[10:12]==(16,24) for row in rows),landing
+            assert landing[0][6:9]!=landing[0][9:12],landing
+        if args.exercise=='sideways-landing':
+            assert any(row[0]==8 and row[3]==landing[0][3] and row[6:9]==landing[0][6:9]
+                       and row[9]==24 for row in rows), 'No blocked column at the original candidate'
+            assert landing[0][6:8]!=landing[0][9:11],landing
         comparator=build.module('verify-redcap-body-shadow.py')
-        worlds=comparator.compare(out/'terrain-handoff'/build.WORLD_NAME,
-                                  out/'terrain-handoff'/build.REDCAP_NAME,game=game)
+        world_path=out/'terrain-handoff'/build.WORLD_NAME
+        shadow_path=out/'terrain-handoff'/build.REDCAP_NAME
+        worlds=comparator.compare(world_path,shadow_path,game=game)
         assert {world['view'] for world in worlds}=={args.view}
-        seam=[row for world in worlds for row in world['body_rows']
-              if row['family']==10 and row['cell'][1]==68 and
-              (row['cell'][0]==79 or (row['cell'][0]==0 and row['route_cell'][0]==79))]
-        assert {row['cell'][0] for row in seam}=={0,79} and all(row['route']==expected for row in seam)
-        print(json.dumps(dict(success=True, roles=roles, selector_matches=len(geometry), native_selectors=sum(row[4] for row in geometry),
-            seam_rows=len(seam), landing_original=landing[0][6:9], landing_result=landing[0][9:12],
+        seam_orders=[row for row in rows if row[0]==5]
+        seam_draws=landed=0
+        if seam_orders or landing:
+            seam_cells=set()
+            seam_route=False
+            for _, prefix, body in comparator.records(shadow_path,b'MNMOBS06',40,8,40+256*164+8,16):
+                tick=struct.unpack_from('<I',prefix,24)[0]
+                for row in struct.iter_unpack('<41I',body):
+                    if seam_orders and row[1]==seam_orders[0][3] and row[28]==10:
+                        if row[2:5] in (seam_orders[0][6:9],seam_orders[0][9:12]):
+                            seam_cells.add(row[2])
+                            seam_route |= bool(row[31] and row[2:5]==seam_orders[0][6:9] and
+                                               row[32:35]==seam_orders[0][9:12])
+                            seam_draws+=1
+                            assert row[26]==expected
+                    if landing and row[1]==landing[0][3] and row[28]==1 and tick>=landing[0][1]:
+                        if row[2:5]==landing[0][9:12]:
+                            assert row[26]==expected
+                            landed+=1
+            if seam_orders:
+                assert seam_cells=={seam_orders[0][6],seam_orders[0][9]},seam_cells
+            if args.exercise=='sideways-landing':
+                assert landed, 'No body at the adjusted landing cell'
+        if args.exercise=='rectangular-seam':
+            assert any(row[0]==11 and row[6:9]==(100,80,24) for row in rows), 'Missing rectangular World'
+            assert seam_orders and seam_orders[0][6:12]==(0,68,4,99,68,4),seam_orders
+            assert seam_route, 'No route endpoint across the X seam'
+        print(json.dumps(dict(success=True,view=args.view,roles=roles,selector_matches=len(geometry),
+            native_selectors=sum(row[4] for row in geometry),seam_rows=seam_draws,
+            landing_original=landing[0][6:9] if landing else None,
+            landing_result=landing[0][9:12] if landing else None,landed=landed,
             mixed_rows=sum(world['mixed_rows'] for world in worlds))),flush=True)
     finally:
         base.run(verify,'verify')

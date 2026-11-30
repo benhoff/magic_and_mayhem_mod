@@ -250,7 +250,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             if shadow_version >= 6:
                 require(flight in (0,1) and (flight or not any(row[32:35])) and
                         (family in FLYERS or not any(row[36:40])) and
-                        (width == 2 or not row[40]) and (family != 13 or not (flight or view)),
+                        (width == 2 or not row[40]),
                         "Invalid V6 body metadata")
             require(family in paths, f"No sprite for captured body family {family}")
             if family not in art:

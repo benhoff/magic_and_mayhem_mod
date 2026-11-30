@@ -89,7 +89,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     if (width!=1 && width!=2) return 0;
     if (!readable(scene,0x91)) return 0;
     const u32 view=word((void*)(scene+0x31));
-    if (view>=4 || (family==13 && (view || route_motion))) return 0;
+    if (view>=4) return 0;
     const u32 facing=word((void*)(actor+0x608));
     const u32 clip_layer=word((void*)0x6c5c80);
     if (clip_layer>=32) return 0;

@@ -157,9 +157,11 @@ Trolls, and Champions of Chaos. The stationary Spying Eye uses the same four
 views. Griffin, Phoenix, Vampire, Bat, and
 Dragon use the same path for their ordinary body draws in all four camera views,
 including takeoff, landing, changes in altitude, and airborne idle poses.
-The Wraith joins for stationary view-zero bodies when the original World
-submits them for the current player. The original World insertion point uses the host's staged sprite catalog and
-projection table and checks the current pose and displayed frame.
+The Wraith also supports eligible stationary and moving bodies in all four
+views. Its submission follows the original player's sight, including when an
+invisible enemy appears or disappears. At the original World insertion point,
+the appender checks the pose and displayed frame against the host's staged
+sprite catalog and projection table.
 Auto also resolves scoped combat depth, attachment history and effect frames
 at their World call sites.
 Unsupported draws and cache misses use the original appender. Each creature

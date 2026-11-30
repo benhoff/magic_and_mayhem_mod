@@ -122,7 +122,7 @@ def stage_body_fixture(game, flight_fixture=False, flight_journey=None, ground_m
             for path, digest in zip(paths,expected)}
 
 
-def stage_wraith_fixture(game):
+def stage_wraith_fixture(game, moving=False):
     folder = game/'Realms/Celtic'
     script, areas = folder/'CelticScript1.CFG', folder/'Forest/CFsec50.evt'
     before = {path: handoff.sha(path) for path in (script, areas)}
@@ -146,6 +146,14 @@ def stage_wraith_fixture(game):
             f'DeployedArmy = {army}\r\nTemporary = True\r\n'
             f'DeploymentLocation = {name}\r\nCreatureType = 13\r\nInitialHealth = 75\r\n'
             f'Invisibility = {duration}\r\n')
+    if moving:
+        point = (7, 9, 4)
+        markers.append(struct.pack('<6i48s', *point, *point, b'CF50 Wraith Observer'))
+        events.append(
+            '[EVENT_58]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n'
+            'DeployedCharacter = WraithObserver\r\nDeploymentType = LOCATION\r\n'
+            'DeployedArmy = Cornelius\r\nTemporary = True\r\nGuard = True\r\n'
+            'DeploymentLocation = CF50 Wraith Observer\r\nCreatureType = 22\r\n')
     prefix = bytearray(areas.read_bytes())
     old_count, = struct.unpack_from('<I', prefix, 12)
     count = old_count+len(markers)
@@ -158,11 +166,11 @@ def stage_wraith_fixture(game):
             for path,digest in before.items()}
 
 
-def check_wraith_fixture(out, world_frames, auto, family_miss, projection_miss):
+def check_wraith_fixture(out, world_frames, auto, family_miss, projection_miss, *, moving=False, view=0):
     directory = out/'terrain-handoff'
     model = handoff.module('verify-redcap-body-shadow.py')
     frames = model.compare(directory/handoff.WORLD_NAME, directory/handoff.REDCAP_NAME, game=out/'game')
-    assert len(frames)==world_frames and {frame['view'] for frame in frames}=={0}
+    assert len(frames)==world_frames and {frame['view'] for frame in frames}=={view}
 
     trace=(out/'wraith-actors.bin').read_bytes()
     fields=('tick','slot','ordinal','owner','viewer','x','y','z','invisible','sight','health','fog')
@@ -198,11 +206,25 @@ def check_wraith_fixture(out, world_frames, auto, family_miss, projection_miss):
     revealed=[actor for actor,_ in wraiths if actor['owner']==1 and actor['sight'] and actor['invisible'] and
               any(tick<actor['tick'] and (slot,x,y,z)==(actor['slot'],actor['x'],actor['y'],actor['z'])
                   for tick,slot,x,y,z in hidden)]
-    assert own and revealed and {row[1] for row in hidden}==enemy_slots
+    lost=set()
+    if moving:
+        enemy_sight={(a['slot'],a['tick']) for a in submitted.values()
+                     if a['owner']==1 and a['invisible'] and a['sight']}
+        assert any(a['owner']==0 and a['invisible'] and row['route_motion'] for a,row in wraiths)
+        previously_hidden={(row['slot'],row['tick']) for row in actors
+                           if row['owner']==1 and row['health'] and row['invisible'] and not row['sight']
+                           and (row['tick'],row['slot']) not in visible_draws}
+        for tick,slot,x,y,z in hidden:
+            if any(s==slot and t<tick and any(first_slot==slot and first<t
+                   for first_slot,first in previously_hidden) for s,t in enemy_sight):
+                lost.add(slot)
+        assert own and lost, (len(own),len(enemy_sight),sorted(hidden))
+    else:
+        assert own and revealed and {row[1] for row in hidden}==enemy_slots
     if auto and not projection_miss:
         assert any(body['route'] for frame in frames for body in frame['body_rows'] if body['family']!=13)
     return dict(wraith_samples=len(wraiths), owner_while_invisible=len(own), enemy_revealed=len(revealed),
-                enemy_hidden_samples=len(hidden), native_wraiths=sum(body['route'] for _,body in wraiths),
+                enemy_hidden_samples=len(hidden), enemy_lost_sight=len(lost), native_wraiths=sum(body['route'] for _,body in wraiths),
                 mixed_queue_rows=sum(frame['mixed_rows'] for frame in frames),
                 original_kinds=sorted({body['row'][5] for _,body in wraiths}))
 
@@ -223,7 +245,7 @@ def refuse_body_family(path, family):
             stream.write(struct.pack('<2I', size, checksum ^ 0xffffffff))
 
 
-def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fixture=False, flight_journey=None, wraith_fixture=False, ground_motion=False):
+def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fixture=False, flight_journey=None, wraith_fixture=False, ground_motion=False, wraith_motion=False):
     game, prefix = out/'game', Path(env['WINEPREFIX'])
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
     run('cp', '-a', '--reflink=always' if prefix.parent == out else '--reflink=auto', template, prefix)
@@ -259,7 +281,7 @@ def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fi
     if body_fixture:
         metadata['ordinary_body_fixture'] = stage_body_fixture(game,flight_fixture,flight_journey,ground_motion)
     if wraith_fixture:
-        metadata['wraith_fixture'] = stage_wraith_fixture(game)
+        metadata['wraith_fixture'] = stage_wraith_fixture(game,wraith_motion)
     metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
                     menu_sha256=handoff.sha(game/'MnmMenu.dll'), fixture_sha256=handoff.sha(driver))
     if scene:
@@ -469,7 +491,7 @@ def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=Fa
             witness = menu.wait(lambda:(p if (p:=out/'edit-witness.bin').is_file() and
                                        p.stat().st_size==16 else None),'edit fixture witness')
             ordinal,before,after,tick = struct.unpack('<4I',witness.read_bytes())
-            assert event(1)['cells']==original['cells']==153600
+            assert event(1)['cells']==original['cells']==metadata.get('fixture_cells',153600)
             assert before and not after and edit['tick']==tick and edit['changed_cells']>=1
             print('original',original,'edit',edit,'ordinal',ordinal,flush=True)
             if world:
@@ -551,6 +573,7 @@ def main():
     parser.add_argument('--redcap-miss',action='store_true')
     parser.add_argument('--body-family-fixture',action='store_true')
     parser.add_argument('--wraith-fixture', action='store_true')
+    parser.add_argument('--wraith-motion', action='store_true')
     parser.add_argument('--flight-fixture',action='store_true')
     parser.add_argument('--ground-motion',action='store_true')
     parser.add_argument('--flight-journey', choices=('climb','descent'))
@@ -576,8 +599,10 @@ def main():
     if args.ground_motion and not (args.body_family_fixture and args.world and args.redcap_shadow and
                                    not (args.world_renderer or args.flight_fixture)):
         parser.error('--ground-motion requires the private World body fixture')
-    if (args.flight_view or args.flight_first_tick is not None) and not (args.flight_journey or args.ground_motion):
-        parser.error('View and first tick require --flight-journey or --ground-motion')
+    if args.wraith_motion and not args.wraith_fixture:
+        parser.error('--wraith-motion requires the Wraith fixture')
+    if (args.flight_view or args.flight_first_tick is not None) and not (args.flight_journey or args.ground_motion or args.wraith_motion):
+        parser.error('View and first tick require a movement fixture')
     if args.flight_journey and not (args.flight_fixture and args.world and not args.world_renderer):
         parser.error('--flight-journey requires the private World flight fixture')
     if args.wraith_fixture and not (args.world and args.redcap_shadow and
@@ -621,6 +646,10 @@ def main():
         env['MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE']='1'
         env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']='1'
         env['MNM_WRAITH_FIXTURE_TRACE']=windows(out/'wraith-actors.bin')
+        if args.wraith_motion:
+            env['MNM_WRAITH_FIXTURE_MOTION']='1'
+            env['MNM_TERRAIN_FLIGHT_FIXTURE_VIEW']=str(args.flight_view)
+            env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']=str(args.flight_first_tick or 20)
     if args.flight_journey or args.ground_motion:
         world_frames = 16
         env['MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE']='1'
@@ -633,7 +662,7 @@ def main():
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
-        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture,args.flight_journey,args.wraith_fixture,args.ground_motion)
+        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture,args.flight_journey,args.wraith_fixture,args.ground_motion,args.wraith_motion)
         journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,args.body_family_miss,world_frames)
         if args.body_family_fixture and args.redcap_shadow:
             directory = out/'terrain-handoff'
@@ -679,7 +708,8 @@ def main():
                     assert {5,31} <= {row['row'][5] for row in samples}, (family,samples)
         if args.wraith_fixture:
             comparison = check_wraith_fixture(out, world_frames, args.redcap_body!='0',
-                                              args.body_family_miss==13, args.redcap_miss)
+                                              args.body_family_miss==13, args.redcap_miss,
+                                              moving=args.wraith_motion, view=args.flight_view)
             print(json.dumps(comparison), flush=True)
         if args.redcap_body!='0':
             with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('rb') as cache:
