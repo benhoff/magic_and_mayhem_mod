@@ -37942,3 +37942,14 @@ worker with catch-up on the Apple M1 OpenGL driver. The Forest windows join
 engine and presentation spans for every arm. This observation is scoped to
 the instrumented fixture and private virtual output.
 [Hardware timing baseline](native-world-gpu-production.md#celtic-forest-hardware-opengl-baseline-2026-11-30).
+
+## 2026-11-30 — Forest deployment stalls before pacing
+
+The Apple M1 Forest stock and deployment-disabled probe pairs isolate the
+tick-500 scenario delay and the tick-501 budgeted AI delay. Both stock ticks
+fall back to regular terrain draws after the prefix overruns its budget.
+Both event-disabled controls remove the deployment-related stalls and keep
+direct terrain. The early-probe control includes separately measured World
+ACK variation. The observations preserve existing engine behavior and
+validation scopes.
+[Attribution, controls and replay](world-queue-attribution.md#celtic-forest-deployment-stalls-on-apple-m1-opengl-2026-11-30).

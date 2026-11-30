@@ -684,3 +684,60 @@ bytes at the same address passed the sanitizer caller-state controls.
 [Paired timing and exact diagnostic patch](terrain-request-preparation-20261128-paired-analysis.json) ·
 [Production controls](terrain-request-preparation-20261128-controls.json) ·
 [Combined production replay](terrain-request-preparation-20261128-combined-validation.json).
+
+## Celtic Forest deployment stalls on Apple M1 OpenGL (2026-11-30)
+
+The Forest fixture schedules Camulos's deployment in `EVENT_7` at tick 500.
+Two pairs used the same saved inputs, standard scheduler and Apple M1 OpenGL
+on a private KWin virtual output. Each pair disabled only `EVENT_7` in its
+private control script. The setup probes split animation entry through World
+queue entry. The early probes split the interval before animation, including
+both original calls to `0x415c40`.
+
+| Tick | Probe and event state | Full update ms | Before pacer ms | Before animation ms | Animation to queue ms | World ACK ms | World request kB | Direct terrain draws |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 500 | setup | 116.83 | 116.70 | 0.11 | 109.08 | 0.86 | 3200.8 | 0 |
+| 500 | setup-control | 50.02 | 10.34 | 0.09 | 4.34 | 1.02 | 104.9 | 1458 |
+| 500 | early | 117.75 | 117.67 | 0.35 | 109.31 | 1.55 | 3118.8 | 0 |
+| 500 | early-control | 98.23 | 97.62 | 4.56 | 16.71 | 43.08 | 104.2 | 1451 |
+| 501 | setup | 138.70 | 138.59 | 127.18 | 2.11 | 2.69 | 3200.8 | 0 |
+| 501 | setup-control | 49.97 | 9.65 | 0.09 | 3.36 | 1.37 | 105.0 | 1458 |
+| 501 | early | 138.48 | 138.39 | 128.91 | 1.82 | 0.91 | 3118.8 | 0 |
+| 501 | early-control | 67.27 | 67.02 | 1.99 | 17.69 | 32.69 | 104.2 | 1451 |
+
+The existing setup probe placed 107.02
+ms at tick 500 in the two consecutive effects/scenario calls. The timed V2
+lighting invocation took 1.28 ms. At tick
+501 the existing early probe measured the first budgeted AI call at
+38.83 ms and the second at 89.88 ms.
+That update used a total notional allocation of 30. Both original broad
+probes recorded an empty native terrain request at the two event-associated
+ticks and temporary loss of compact direct draws.
+
+A fifth replay used the combined timing overlay. At tick 500 the first
+effects call `0x564e90` took 106.14 ms and
+scenario dispatch `0x564b40` took 0.04 ms.
+The sixth replay timed action `0x566d80` at the selector-one dispatch site `0x564eff`. Its longest invocation was 106.88 ms.
+At tick 501 the first AI planning phase took 39.37 ms and the second took 88.36 ms.
+The primary task selector took 33.99 ms inclusively. Its original inference calls took 15.71 ms.
+Timed primary planner calls totalled general evaluator 1.19 ms, grouped evaluator 37.58 ms, planning snapshot 0.02 ms.
+Timed secondary planner calls totalled general evaluator 0.01 ms, grouped evaluator 88.23 ms, planning snapshot 0.02 ms.
+
+Both controls restored direct terrain and removed the measured effects and
+planner stalls. The early-probe control had distinct World ACK delays of
+43.08 and
+32.69 ms at the same ticks.
+Its full update times include those waits. Its AI pair took
+0.76
+ms at tick 501. With the setup probe the two control updates took about 50 ms.
+
+The setup launch's generic completion check assumed a fixed actor count and
+flagged the scripted window after capture. Replay accepted the actual changing
+population, checked original marker order and kept the diagnostic outcome.
+The renderer was verified on every run. The source and wire capture retains
+the applied probes, staged script variants and raw joined records. These
+results localize the two stalls on this fixture. Navigation tracing selects
+the original AI inference path. Normal eligible ARM64 launches can enable
+guarded SSE2 inference, so the recorded planner times apply to the measured
+diagnostic route. [AI launch selection](../../tools/rts_controls_launch.py).
+[Timing results](forest-early-stalls-20261130.json) · [Retained trace and replay](forest-early-stalls-20261130-inputs.bin).
