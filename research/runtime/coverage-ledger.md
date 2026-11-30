@@ -37931,3 +37931,14 @@ overlap and ordered imports. World ACK p95 fell
 from 20.57 to 17.06 ms. The replay reproduces both
 distributions. This observation is scoped to the tested fixture and driver.
 [World overlap comparison](native-world-gpu-production.md#celtic-forest-with-command-catch-up-and-separate-world-rendering-2026-11-30).
+
+## 2026-11-30 — Apple M1 OpenGL World delivery baseline
+
+`HOST.native-world-gpu-production` and `HOST.navigation-performance`
+record the standard scheduler, synchronous catch-up, and separate World
+worker with catch-up on the Apple M1 OpenGL driver. The Forest windows join
+556, 556 and
+556 ordered World imports. The replay reproduces
+engine and presentation spans for every arm. This observation is scoped to
+the instrumented fixture and private virtual output.
+[Hardware timing baseline](native-world-gpu-production.md#celtic-forest-hardware-opengl-baseline-2026-11-30).

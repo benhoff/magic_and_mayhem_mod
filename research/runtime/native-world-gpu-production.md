@@ -208,3 +208,46 @@ The result characterizes this fixture and driver. Hardware renderer effects
 and repeatability across additional workloads remain open.
 [Paired measurements](world-async-overlap-20261130.json) ·
 [Retained traces and replay](world-async-overlap-inputs-20261130.bin).
+
+## Celtic Forest hardware OpenGL baseline (2026-11-30)
+
+The private KWin Xwayland display and all three native players reported
+the Apple M1 hardware OpenGL renderer. These sequential runs used the same
+Celtic Forest save and the same instrumented host and PE32 DLL built from
+`2e3542afe`. The diagnostic fixture used a 1280×960 virtual output and the
+independent resident World path on ARM64/FEX.
+
+The standard scheduler ran with both experimental switches off. The second
+arm enabled `MNM_WORLD_COMMAND_CATCHUP=1`. The third kept catch-up enabled and
+added `MNM_ASYNC_WORLD_GPU=1`. The three settled windows joined
+556, 556 and
+556 engine updates to ordered native World imports.
+Presentation times use the last ten seconds of each joined window.
+
+Timing cells give mean / p95 in milliseconds.
+
+| Metric | Standard | Synchronous catch-up | Separate worker + catch-up |
+| --- | ---: | ---: | ---: |
+| Engine updates/s | 19.89 | 19.89 | 19.89 |
+| Full update | 50.28 / 50.03 | 50.28 / 50.04 | 50.28 / 50.03 |
+| PE32 pacer | 36.11 / 41.07 | 36.21 / 40.93 | 36.44 / 40.99 |
+| Elapsed outside the pacer | 14.16 / 19.24 | 14.07 / 19.06 | 13.84 / 18.49 |
+| World queue call | 2.90 / 3.53 | 3.03 / 3.77 | 2.90 / 3.46 |
+| World request to ACK | 1.09 / 1.71 | 1.11 / 1.77 | 1.13 / 1.69 |
+| World import to Qt swap | 70.62 / 86.35 | 77.00 / 80.11 | 72.57 / 87.91 |
+| Snapshot pickup to native render completion | 6.81 / 10.07 | 6.69 / 10.71 | 4.95 / 5.61 |
+
+PE32 sent a mean of 113.98 /
+115.69 / 113.19 kB per World in
+arm order. Each ownership ACK was 80 B. The separate worker overlapped
+0.06 ms
+of mean command polling with the snapshot production interval. In that arm,
+the interval includes queueing before work starts and immutable frame export
+after production. The replay retains engine-stage medians, the per-generation
+command join, Qt presentation spans and the four successive seven-second
+ACK distributions for each run.
+
+These results characterize the instrumented Forest scenario on Apple M1.
+Its virtual desktop and sequential runs define the timing scope.
+[Hardware timing report](world-hardware-baseline-20261130.json) ·
+[Retained traces and replay](world-hardware-baseline-inputs-20261130.bin).
