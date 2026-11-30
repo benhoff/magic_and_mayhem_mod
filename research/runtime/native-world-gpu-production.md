@@ -165,3 +165,46 @@ correlation with gameplay windows. Preserve targeted hitch windows and correlate
 UI readiness, source/completion gates, output leases and GUI/driver work next.
 Arbitrary driver/lease misuse, broad inputs, original equivalence, interpolation
 and scanout remain outside validated scope. This mode remains opt-in.
+
+## Celtic Forest with command catch-up and separate World rendering (2026-11-30)
+
+Both arms enabled `MNM_WORLD_COMMAND_CATCHUP=1`. They used the same pinned save,
+instrumented host and PE32 render DLL built from `7685e9b20`, and four-thread
+llvmpipe under ARM64/FEX
+and Xvfb. The first arm rendered World and consumed commands on the same
+thread. The second enabled `MNM_ASYNC_WORLD_GPU=1` and used the separate
+World GPU owner. The pending-image redraw option was off in both arms.
+
+The two settled windows joined 542 synchronous
+updates at 19.42/s and 553
+separate-owner updates at 19.81/s.
+Each measured World command imported in order. Both arms used two
+source slots and sent the 80-byte native ownership acknowledgement.
+Both windows used complete World requests.
+
+| Measured span | Statistic | Synchronous (ms) | Separate owner (ms) |
+| --- | --- | ---: | ---: |
+| World request to ACK | p95 | 20.57 | 17.06 |
+| Full engine update | p95 | 50.17 | 50.69 |
+| Import to observed Qt swap | p95 | 71.85 | 79.57 |
+| Wait for a World import slot | mean | 2.91 | 1.84 |
+| Snapshot pickup to render completion | mean | 20.62 | 29.65 |
+| Command polling overlapping snapshot production | mean | 0.00 | 20.16 |
+
+The Qt row samples the last ten seconds of each window. The retained GUI
+trace observed a swap for 199 of 201
+selected synchronous imports and 200 of
+200 separate-owner imports. The command-overlap
+row intersects render-owner command polling with the interval from snapshot
+pickup to completed native output. The asynchronous completion stamp comes
+from the production owner after its immutable frame export. This interval
+also includes any wait for the production owner to start the snapshot.
+
+The World ACK p95 fell from 20.57 to 17.06 ms
+in the observed pair. The successive seven-second World ACK p95 values
+were 38.03 / 28.60 / 2.50 / 1.96 ms for synchronous production and 2.40 / 2.57 / 2.78 / 27.60 ms for the
+separate owner. The runs executed sequentially with a software driver.
+The result characterizes this fixture and driver. Hardware renderer effects
+and repeatability across additional workloads remain open.
+[Paired measurements](world-async-overlap-20261130.json) ·
+[Retained traces and replay](world-async-overlap-inputs-20261130.bin).

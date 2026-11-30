@@ -37919,3 +37919,15 @@ The most bytes among uniquely identified effect assets came from
 Shared sprite bytes and attachment history using the same body raster
 callers cannot be assigned uniquely from that profile.
 [Wraith references and source-byte census](wraith-world-asset-reference-20261130.json).
+
+## 2026-11-30 — Separate World production with command catch-up
+
+`HOST.native-world-gpu-production` and `HOST.navigation-performance` record
+a sequential Celtic Forest llvmpipe comparison with command catch-up active
+in both modes. The synchronous and separate-owner arms joined
+542 and 553 complete
+World exchanges. The native production-owner and render-command clocks bind
+overlap and ordered imports. World ACK p95 fell
+from 20.57 to 17.06 ms. The replay reproduces both
+distributions. This observation is scoped to the tested fixture and driver.
+[World overlap comparison](native-world-gpu-production.md#celtic-forest-with-command-catch-up-and-separate-world-rendering-2026-11-30).

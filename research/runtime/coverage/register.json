@@ -69081,7 +69081,8 @@
         "HOST.native-world-gpu-production.final-public-20261013",
         "HOST.native-world-gpu-production.paired-public-analysis-20261013",
         "HOST.native-gui-delivery-diagnostics.merge-final-controls-20261014",
-        "HOST.native-gui-delivery-diagnostics.merge-final-public-20261014"
+        "HOST.native-gui-delivery-diagnostics.merge-final-public-20261014",
+        "HOST.world-async-overlap-20261130"
       ],
       "id": "HOST.native-world-gpu-production",
       "implementation": [
@@ -69101,7 +69102,7 @@
         "Fresh final128-World TITAN pixel/ownership/mode-specific retirement controls and full public run-435f6o9s pass:5250 balanced source/GPU counts, two-credit/two-slot bounds, zero ordinary readbacks, engine19.27881Hz. Corrected same-binary synchronous baseline retires5393 balanced Worlds but fails19FPS gate at17.78094. Native World47.31881\u219256.25228 across distinct live states is observational, not causal FPS percentage. Total World work remains13.74ms; presentation-owner poll0.007889ms removes that owner pause.",
         "Final candidate worst gameplaypaint17.27273FPS remains a rendering hitch; earlier historical52.89421 worst is not current. Sustained60FPS and exact hitch cause are unresolved. Early owner/GUI tail overwrite and absent absolute host origin limit precise correlation; preserve targeted hitch windows and inspect UI/source/completion/output-lease/GUI-driver gates next. Broader inputs, original equivalence, interpolation/scanout, arbitrary callback/driver stalls and lease-misusing callers remain pending/excluded."
       ],
-      "scope": "Opt-in dedicated native GPU producer preserves contiguous ownedV5 World production and original two-credit verified return order. Bounded two-job/two immutable-slot GPU handoff lets the presentation owner reuse the last completed native World while new production runs. GUI-created shared platform targets, immutable slot leases, explicit source/completion failures and ordered joined shutdown; callbacks and driver must terminate and clients return leases before join. Requires independent retained images, excludes stage capture profiling. Same-input captured native-word controls and full TITAN gameplay/performance are separate. No original draw/DirectDraw fallback, simulation clock/balance/interpolation, original equivalence, scanout or sustained60FPS claim.",
+      "scope": "Opt-in dedicated native GPU producer preserves contiguous ownedV5 World production and original two-credit verified return order. Bounded two-job/two immutable-slot GPU handoff lets the presentation owner reuse the last completed native World while new production runs. GUI-created shared platform targets, immutable slot leases, explicit source/completion failures and ordered joined shutdown; callbacks and driver must terminate and clients return leases before join. Requires independent retained images, excludes stage capture profiling. Same-input captured native-word controls and full TITAN gameplay/performance are separate. No original draw/DirectDraw fallback, simulation clock/balance/interpolation, original equivalence, scanout or sustained60FPS claim. One sequential Celtic Forest llvmpipe pair observes native command overlap and World ACK with command catch-up active in both arms.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -197627,7 +197628,8 @@
         "research/runtime/navigation-active-fixture.md",
         "research/runtime/navigation-baseline.md",
         "research/runtime/navigation-call-bodies.md",
-        "research/runtime/navigation-pacer-matrix.md"
+        "research/runtime/navigation-pacer-matrix.md",
+        "research/runtime/native-world-gpu-production.md"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -197758,7 +197760,8 @@
         "WMOVE.selection-loop-attribution-20261127",
         "CROWD.engine-loop-transfers-20261130",
         "CROWD.world-delivery-timing-20261130",
-        "HOST.world-command-catchup-20261130"
+        "HOST.world-command-catchup-20261130",
+        "HOST.world-async-overlap-20261130"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -197773,7 +197776,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals. One sequential Forest software-rendered trial times the World command path and the opt-in native FIFO catch-up policy. Broader cadence and renderer repeatability remain open.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals. One sequential Forest software-rendered trial times the World command path and the opt-in native FIFO catch-up policy. Broader cadence and renderer repeatability remain open. One sequential Celtic Forest llvmpipe pair observes native command overlap and World ACK with command catch-up active in both arms.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -210147,8 +210150,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-03c1627d54b9bd9172639c612b1f35302f69953057c0339400677dc39a96e5bd.json",
-    "sha256": "03c1627d54b9bd9172639c612b1f35302f69953057c0339400677dc39a96e5bd"
+    "path": "research/runtime/coverage/evidence-dependencies-18b1e43f8f7d27a2d3f0fed162c9c4e26cf55804ac57819872b9b3bdbf4d7f48.json",
+    "sha256": "18b1e43f8f7d27a2d3f0fed162c9c4e26cf55804ac57819872b9b3bdbf4d7f48"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -501957,6 +501960,44 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "HOST.world-async-overlap-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/world-async-overlap-20261130.json",
+      "sha256": "822bba4c394b3e98472d7c88b0f1fea96b816c9c20c80ab4b8ee72d4c6b45499",
+      "scope": "Sequential Celtic Forest software-rendered pair with catch-up active in both arms, true dedicated GPU-owner completion in the asynchronous arm and generation-joined PE32/native clocks.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/world_command_catchup_in_both",
+          "equals": true
+        },
+        {
+          "pointer": "/results/synchronous/engine/updates",
+          "equals": 542
+        },
+        {
+          "pointer": "/results/asynchronous/engine/updates",
+          "equals": 553
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -534711,6 +534752,21 @@
       ],
       "evidence": [
         "WORLD-ACTOR.wraith-world-asset-reference-forest-20261130"
+      ]
+    },
+    {
+      "id": "HOST.world-async-overlap-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-world-gpu-production",
+        "HOST.navigation-performance"
+      ],
+      "evidence": [
+        "HOST.world-async-overlap-20261130"
+      ],
+      "scope": "Sequential Celtic Forest software-rendered pair with catch-up active in both arms, true dedicated GPU-owner completion in the asynchronous arm and generation-joined PE32/native clocks.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],
