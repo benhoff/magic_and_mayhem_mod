@@ -1,5 +1,5 @@
 #pragma once
-#include "../protocols/include/mnm/terrain_light_session_v1.h"
+#include "terrain-light-session-delta.hpp"
 #include <chrono>
 #include <csignal>
 #include <thread>
@@ -23,9 +23,15 @@ static int serveSession(const char* filename,const char* corpus){
  resource.address=mmap(nullptr,MNM_LIGHT_SESSION_BYTES,PROT_READ|PROT_WRITE,MAP_SHARED,resource.fd,0);
  if(resource.address==MAP_FAILED)throw std::runtime_error("Session mapping");
  auto* p=static_cast<U*>(resource.address);auto* bytes=static_cast<unsigned char*>(resource.address);
- if(std::memcmp(bytes,MNM_LIGHT_SESSION_MAGIC,8)||p[MNM_LS_VERSION]!=1||p[MNM_LS_CAPACITY]!=MNM_LIGHT_V1_MAX_BYTES||p[MNM_LS_MODE]>1||p[MNM_LS_TRACE]>2||p[MNM_LS_ARM]||p[31]||(!p[9]&&!p[10]))throw std::runtime_error("Session header");
+ const bool delta = !std::memcmp(bytes, MNM_LIGHT_DELTA_MAGIC, 8) && p[MNM_LS_VERSION] == MNM_LIGHT_DELTA_VERSION;
+ if ((!delta && (std::memcmp(bytes, MNM_LIGHT_SESSION_MAGIC, 8) || p[MNM_LS_VERSION] != 1)) ||
+     p[MNM_LS_CAPACITY] != MNM_LIGHT_V1_MAX_BYTES || p[MNM_LS_MODE] > 1 || p[MNM_LS_TRACE] > 2 ||
+     p[MNM_LS_ARM] || p[31] || (!p[9] && !p[10]) ||
+     (delta && (p[MNM_LS_MODE] != 1 || p[MNM_LS_TRACE])))
+     throw std::runtime_error("Session header");
  for(U i=14;i<31;++i)if(p[i])throw std::runtime_error("Stale session statistics");
  const U low=p[9],high=p[10],mode=p[11],trace=p[12];U last=0;Bytes input,reply;std::size_t traceBytes=8;
+ LightDeltaSession deltaSession;
  if(p[MNM_LS_TRACE]){resource.trace=open(corpus,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(resource.trace<0)throw std::runtime_error("Session trace ownership");lightWrite(resource.trace,"MNMLSC01",8);}
  auto load=[&](){return __atomic_load_n(p+MNM_LS_PHASE,__ATOMIC_ACQUIRE);};
  auto publish=[&](U expected,U value){return __atomic_compare_exchange_n(p+MNM_LS_PHASE,&expected,value,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);};
@@ -41,13 +47,18 @@ static int serveSession(const char* filename,const char* corpus){
     input.assign(bytes+128,bytes+128+n);
     U words[8];std::memcpy(words,input.data(),32);
     if(words[5]!=seq||words[6]!=low||words[7]!=high||input.size()<116||std::memcmp(input.data()+112,&mode,4))throw std::runtime_error("Session request nonce/sequence");
-    reply=evaluateLighting(input);if(reply.size()>MNM_LIGHT_V1_MAX_BYTES)throw std::runtime_error("Session reply extent");
+    reply = delta ? deltaSession.step(input, last) : evaluateLighting(input);
+    if (delta && reply.empty()) {
+     publish(MNM_LS_REQUEST, MNM_LS_RESEED);
+     continue;
+    }
+    if(reply.size()>MNM_LIGHT_V1_MAX_BYTES)throw std::runtime_error("Session reply extent");
     std::memcpy(bytes+128+MNM_LIGHT_V1_MAX_BYTES,reply.data(),reply.size());p[MNM_LS_REPLY_LENGTH]=U(reply.size());last=seq;++p[MNM_LS_PROCESSED];
     auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();p[MNM_LS_MAX_COMPUTE]=std::max(p[MNM_LS_MAX_COMPUTE],U(std::min<std::int64_t>(elapsed,0xffffffffu)));
     // A timed-out guest closes permanently. Never publish over that latch.
     publish(MNM_LS_REQUEST,MNM_LS_REPLY);
    }catch(const std::exception&){++p[MNM_LS_REJECTED];p[MNM_LS_ERROR]=1;publish(MNM_LS_REQUEST,MNM_LS_DECLINED);}
-  }else if(phase==MNM_LS_RESULT){
+  }else if(!delta&&phase==MNM_LS_RESULT){
    U n=p[MNM_LS_RESULT_LENGTH];
    if(p[MNM_LS_SEQUENCE]!=last||n<48||n>MNM_LIGHT_V1_MAX_BYTES||reply.size()!=n+32){p[MNM_LS_ERROR]=2;publish(MNM_LS_RESULT,MNM_LS_DECLINED);continue;}
    auto* result=bytes+128+2*MNM_LIGHT_V1_MAX_BYTES;++p[MNM_LS_COMPARED];
@@ -57,7 +68,7 @@ static int serveSession(const char* filename,const char* corpus){
     U lens[3]={U(input.size()),U(reply.size()),n};lightWrite(resource.trace,lens,12);lightWrite(resource.trace,input.data(),input.size());lightWrite(resource.trace,reply.data(),reply.size());lightWrite(resource.trace,result,n);traceBytes+=size;++p[MNM_LS_RECORDS];
    }
    publish(MNM_LS_RESULT,MNM_LS_ACK);
-  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED){std::this_thread::sleep_for(std::chrono::microseconds(200));}
+  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED||(delta&&phase==MNM_LS_RESEED)){std::this_thread::sleep_for(std::chrono::microseconds(200));}
   else{p[MNM_LS_ERROR]=4;__atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);break;}
  }
  __atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);

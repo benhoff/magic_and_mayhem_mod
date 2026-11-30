@@ -177,3 +177,33 @@ worker bypass, with Wine/prefix/owner operations mocked. No new live-game
 acceptance or engine status promotion follows from changing the default.
 Combined-master map/save journeys, hour-long stability and hardware performance
 remain pending; earlier execution evidence keeps its original hashes.
+
+## Stateful delta session
+
+`MNM_TERRAIN_LIGHT_DELTA=1 ./run-native.sh` selects the V2 wire with native
+lighting and capture disabled. The dense protocol remains the default and
+serves original-active observation and diagnostic capture.
+
+The PE32 adapter seeds the worker with a full five-buffer snapshot. Later
+calls still capture the same live actor and object records, controls and cycle
+state. They send field changes in 256-byte blocks against the last committed
+result. Width, height, layers, lighting configuration, replacement buffer
+addresses and the known post-load updater call can trigger a new generation.
+Skipped captures also force a fresh seed on the next admitted step. PE32
+compares all five live buffers, including changes made by original code
+outside the replacement updater.
+
+The worker builds the same logical input, runs the existing lighting model
+and returns field changes relative to that call's input. Dense form is used
+whenever the bitmap and changed blocks would reach the dense byte count.
+The reply binds the request sequence, nonce, checksum and generation. Only
+a fully valid reply is applied to the game's buffers and cycle state.
+A stale baseline requests one dense retry under the same sequence and
+deadline. Timeout, invalid reply or worker loss retains the original fallback.
+PE32 keeps the complete current buffers for the original updater and other
+readers.
+
+The session outcome records submitted request and accepted reply bytes,
+their dense equivalents, and seed and resync counts. The counters cover the
+lighting step only. The separately published World and minimap field still
+comes from PE32. See the [V2 codec](../../protocols/include/mnm/terrain_light_delta_v2.h).

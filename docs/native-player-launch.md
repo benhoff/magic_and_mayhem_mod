@@ -125,6 +125,9 @@ MNM_TERRAIN_LIGHTING=original ./run-native.sh
 ```
 
 `MNM_TERRAIN_LIGHTING=observe` selects original-active lighting observation.
+Set `MNM_TERRAIN_LIGHT_DELTA=1` to opt into stateful native lighting with
+lighting capture disabled. It sends field changes against the last accepted
+step and preserves the original fallback. [Lighting session](../research/runtime/terrain-light-normal-session.md#stateful-delta-session).
 The player validates the lighting mode and capture selection before preparing a
 prefix. This default
 is a launch policy; combined-master live journeys, hour-long stability and

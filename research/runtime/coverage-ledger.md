@@ -37231,3 +37231,44 @@ Independent Release and ASan/UBSan worker checks matched
 2,880,000 words over six consecutive full-screen fades. RGB555, padded
 layouts and other fade callers keep their existing compatibility routes.
 [Fade comparison, default handoff and timeout](host-display-fade-live-20261129.json)
+
+
+
+
+
+### Stateful terrain lighting transport
+
+The opt-in V2 lighting channel seeds a generation with all five fields.
+The next call acknowledges the prior receipt and supplies the live scalar
+and ordered source inputs. Field blocks are sent only when they differ
+from the accepted baseline. Replies encode changes against the actual
+step input. PE32 applies a fully validated reply before acknowledging its
+sequence. It retains the original fields and timing. A stale base requests
+one dense seed at the same sequence. Original-active diagnostics use V1.
+
+Release and ASan/UBSan workers matched all five fields and cycle state
+through 40 synthetic steps against the dense channel, including external
+buffer writes, a same-size generation change and stale-base recovery.
+A malformed bitmap refused without a reply. The PE32 adapter cross-built,
+and 52 launcher checks passed.
+[Current controls](terrain-light-delta-controls-20261129.json).
+
+A private ARM64/FEX/Wine Quick Battle applied 141 V2 steps with one seed
+and zero fallback, refusal or resync. The game reached normal Quit after
+134 verified World returns while World and minimap shared the render field.
+The lighting session sent 10,200,960 request bytes and 262,182 reply bytes.
+The same steps in dense form would carry 94,159,800 request bytes and
+84,611,280 reply bytes. This count excludes the World and minimap channels.
+Current live reload and worker-loss comparisons, sustained pacing and
+native ownership of the working fields remain open.
+[Live transport counters and inputs](terrain-light-delta-quick-battle-20261129.json).
+
+The combined Faun roster tree rebuilt the lighting DLL and worker byte for
+byte against the live run. The 40 release and sanitizer comparisons and the
+launcher and body-catalog controls passed on the combined scope.
+[Combined controls](terrain-light-delta-combined-controls-20261129.json).
+
+The combined display-fade tree rebuilt both live lighting binaries byte for
+byte. All 40 worker comparisons, 52 launcher checks and six native fade
+controls passed on that tree.
+[Combined display and lighting controls](terrain-light-delta-display-controls-20261129.json).

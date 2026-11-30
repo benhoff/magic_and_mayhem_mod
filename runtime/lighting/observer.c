@@ -25,13 +25,15 @@ static u32 __attribute__((fastcall)) loadHook(void* receiver,void* unused,u32 st
  SetLastError(error);return result;
 }
 static void states(u8* dst,u32 map){const u32 a[11]={0x6e8d90,0x6e8d94,0x6e8d98,0x6e8d9c,0,0x6e8da0,0x6e8da4,0x6e8da8,0x6e8dac,0,0};for(u32 i=0;i<11;++i)put(dst+4*i,get((void*)(a[i]?a[i]:map+(i==4?0x642e:i==9?0x642a:0x6426))));}
-static u8* capture(u32 map,u32 caller,u32* length){
+static u8* captureInput(u32 map,u32 caller,u32* length,u32 fields[5],int full){
  if(map!=0x6c5490 || !readable(map,0x66c0))return 0;
  u32 w=get((void*)(map+4)),h=get((void*)(map+8)),layers=get((void*)(map+12)),count=get((void*)(map+0x7e0));
  u32 cc=get((void*)0x6def5c),cs=get((void*)0x6df180),oc=get((void*)0x68949c),os=get((void*)0x6898dc),cp=get((void*)0x6def58),op=get((void*)0x689498),owners=get((void*)0x5fbf28);
  if(!w||w>128||!h||h>128||!layers||layers>32||count!=w*h*((layers+1)/2)||cc>65536||cs>65536||oc>65536||os>oc||!readable(cp,cc*0xe4b)||!readable(op,oc*0x22e)||!readable(owners,8*0x154))return 0;
- for(u32 i=0;i<5;++i)if(!readable(get((void*)(map+0x7cc+i*4)),count))return 0;
- u32 n=300+cc*28+oc*32+count*5;if(n>MNM_LIGHT_V1_MAX_BYTES)return 0;u8* b=HeapAlloc(GetProcessHeap(),0,n);if(!b)return 0;zero(b,n);copy(b,MNM_LIGHT_V1_MAGIC,8);
+ for(u32 i=0;i<5;++i){fields[i]=get((void*)(map+0x7cc+i*4));if(!readable(fields[i],count))return 0;}
+ u32 prefix=300+cc*28+oc*32;
+ if(prefix+count*5>MNM_LIGHT_V1_MAX_BYTES)return 0;
+ u32 n=full?prefix+count*5:prefix;u8* b=HeapAlloc(GetProcessHeap(),0,n);if(!b)return 0;zero(b,n);copy(b,MNM_LIGHT_V1_MAGIC,8);
  put(b+8,1);put(b+12,128);put(b+16,n);put(b+20,sequence);put(b+24,nonce[0]);put(b+28,nonce[1]);put(b+32,w);put(b+36,h);put(b+40,layers);put(b+44,count);
  put(b+48,get((void*)0x5e18e8));put(b+52,get((void*)0x5e18ec));put(b+56,(u32)(i32)(signed char)*(u8*)(map+0x6380));put(b+60,get((void*)0x644520));put(b+64,get((void*)0x5e41a8));put(b+68,get((void*)(map+0x808))!=0);put(b+72,get((void*)(map+0x80c))!=0);
  put(b+76,cc);put(b+80,cs);put(b+84,oc);put(b+88,os);put(b+92,get((void*)(0x689930+0x39)));put(b+96,get((void*)(0x689930+0x3d)));put(b+100,get((void*)(0x689930+0x59)));put(b+104,get((void*)0x6c4830));put(b+108,caller);put(b+112,replace_mode);
@@ -41,7 +43,14 @@ static u8* capture(u32 map,u32 caller,u32* length){
  // 0049cf60 is a collection lookup taking the record's type as a stack
  // argument, not a record method. Read its confirmed table selection directly.
  for(u32 i=0;i<oc;++i,at+=32){u32 p=op+i*0x22e,active=get((void*)(p+4))!=0,index=0;if(active){u32 type=get((void*)(p+0x28));if(type>(0xffffffffu-0x6894a4)/12||!readable(0x6894a4+type*12,4)){HeapFree(GetProcessHeap(),0,b);return 0;}index=get((void*)(0x6894a4+type*12));}put(b+at,active);put(b+at+4,index);for(u32 j=0;j<3;++j)put(b+at+8+j*4,get((void*)(p+8+j*4)));put(b+at+20,get((void*)(p+0x1c2)));put(b+at+24,get((void*)(p+0x1c6)));}
- for(u32 i=0;i<5;++i){copy(b+at,(void*)get((void*)(map+0x7cc+i*4)),count);at+=count;}put(b+120,mnm_light_checksum(b,n));*length=n;return b;
+ if(full){
+  for(u32 i=0;i<5;++i){copy(b+at,(void*)fields[i],count);at+=count;}
+  put(b+120,mnm_light_checksum(b,n));
+ }
+ *length=n;return b;
+}
+static u8* capture(u32 map,u32 caller,u32* length){
+ u32 fields[5];return captureInput(map,caller,length,fields,1);
 }
 static void readResult(u8* b,u32 map,u32 count){put(b,get((void*)0x5e41a8));states(b+4,map);for(u32 i=0;i<5;++i)copy(b+48+i*count,(void*)get((void*)(map+0x7cc+i*4)),count);}
 static int applyReply(const u8* input,u32 map,u32 count){
