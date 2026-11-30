@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v10.h"
+#include "../../protocols/include/mnm/hud_composition_v11.h"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -26,7 +26,7 @@ extern void hud_card_labels_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
 
 enum { FONT_OBJECT=0x656680, FONT_BYTES=0xe3c, FONT_LINES=0xe38, COVERAGE=0x6f5dac };
-static u32 (WIN *commit)(const void*,const void*,const void*,const void*,const u16*);
+static u32 (WIN *commit)(const void*,const void*,const void*,const void*,const u16*,u32,u32);
 static u32* channel;
 static u32 owner,wrapper,source,canvas,ready,copy_destination,active,native_tile;
 static u32 font_blob,font_extent,plan_count,plan_refused,coverage[64],cold;
@@ -206,16 +206,18 @@ u32 control_limit_bitmap(const u32* saved,const u8* fx){
  wrapper=surface;source=memory(surface+8);
  increment(MNM_CL_REDRAWS);
  const u32 unlock=memory(surface+4),target=memory(0x6a49e8);
- if(!memory(0x6de6dd) || memory(0x6e1ee4) ||
-    memory(hud+0x30)!=714 || memory(hud+0x34)!=442 ||
-    !commit((void*)source,(void*)unlock,(void*)target,0,0))goto fallback;
+ const u32 compact=!memory(0x6de6d5),key=memory(0x6de6dd)?31:0;
+ /* The original copy consumes this same tile on all three routes. The
+  * deferred queue acquires its own source/destination pins at enqueue. */
+ if(memory(hud+0x30)!=(compact?554u:714u) || memory(hud+0x34)!=(compact?322u:442u) ||
+    !commit((void*)source,(void*)unlock,(void*)target,0,0,key,compact))goto fallback;
  if(!plan(saved,fx,memory(hud+8),memory(hud+12)))goto fallback;
  const u16* tile=request();
  if(!tile || memory(surface+8)!=source || memory(surface+4)!=unlock ||
     memory(0x6a49e8)!=target || memory(FONT_OBJECT)!=font_blob)goto fallback;
  u32 pixels=((u32 (__attribute__((thiscall)) *)(void*))0x58b660)((void*)surface);
  if(!pixels)goto fallback;
- if(!commit((void*)source,(void*)unlock,(void*)target,(void*)pixels,tile)){
+ if(!commit((void*)source,(void*)unlock,(void*)target,(void*)pixels,tile,key,compact)){
   void** table=*(void***)unlock;
   if(((i32 (WIN *)(void*,void*))table[32])((void*)unlock,(void*)pixels))ExitProcess(126);
   goto fallback;
@@ -259,8 +261,10 @@ void control_limit_unlocked(const u32* saved){
 void control_limit_copy(const u32* saved){
  const u32 error=GetLastError();
  const u32* args=saved+9;
+ const u32 compact=!memory(0x6de6d5);
  if(GetCurrentThreadId()==owner && saved[6]==wrapper && ready &&
-    args[1]==0x6a49e0 && args[2]==714 && args[3]==442 && memory(wrapper+8)==source){
+    args[1]==0x6a49e0 && args[2]==(compact?554u:714u) &&
+    args[3]==(compact?322u:442u) && memory(wrapper+8)==source){
   ready=0;increment(MNM_CL_IMMEDIATE);copy_destination=memory(args[1]+8);
  }
  SetLastError(error);
@@ -270,7 +274,7 @@ void control_limit_copied(const u32* saved){
  const u32 error=GetLastError();
  /* The drawing facade may supply retained wrapper copies with the same COM
   * aliases. Count the result on those actual operands. */
- if(copy_destination && GetCurrentThreadId()==owner && saved[2]==714 &&
+ if(copy_destination && GetCurrentThreadId()==owner && saved[2]==(memory(0x6de6d5)?714u:554u) &&
     memory(saved[0]+8)==source && memory(saved[4]+8)==copy_destination){
   copy_destination=0;
   channel[MNM_CL_COPY_RESULT]=saved[7];
@@ -404,25 +408,25 @@ int control_limit_install(void){
  for(u32 i=0;i<sizeof format;++i)if(((const char*)0x5e3294)[i]!=format[i])return automatic;
  HANDLE draw=GetModuleHandleA("MnmDraw.dll");
  if(!draw)return automatic;
- commit=(void*)GetProcAddress(draw,"NativeDrawControlLimitCommitV2");
+ commit=(void*)GetProcAddress(draw,"NativeDrawControlLimitCommitV3");
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_V10_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V11_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_V10_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V11_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_V10_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V10_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_V10_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V11_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V11_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V11_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
   if(sites[i].entry && !patch(sites[i].address,sites[i].entry,sites[i].op,sites[i].length))return 0;
  display_fade_mode=hud_mode("MNM_DISPLAY_FADE_HOST");
- display_fade_lease=(void*)GetProcAddress(draw,"NativeDrawDisplayFadeV1");
+ display_fade_lease=(void*)GetProcAddress(draw,"NativeDrawDisplayFadeV2");
  hud_copy_mode=hud_mode("MNM_HUD_COPY_HOST");
  if(!install_portrait(draw) || !install_combat_hud(draw) || !install_chat_console(draw))return 0;
  commit_tooltip=(void*)GetProcAddress(draw,"NativeDrawHudTooltipV3");

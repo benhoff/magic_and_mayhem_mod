@@ -98,9 +98,12 @@ static void __attribute__((thiscall)) nd_cursor_enqueue(void* source,u32 kind,vo
   if(NativeDrawUnpinV1(j->pins[1]) || NativeDrawUnpinV1(j->pins[0]))nd_cursor_fail(__LINE__,0);
   j->pins[0]=j->pins[1]=0;return;
  }
- const u32 role=(u32)dest==HUD_COPY_DISPLAY?hud_copy_class((u32)__builtin_return_address(0),1):0;
+ const u32 caller=(u32)__builtin_return_address(0);
+ const u32 role=(u32)dest==HUD_COPY_DISPLAY?hud_copy_class(caller,1):0;
  const u32 tooltip=role==1+MNM_HUD_COPY_TOOLTIP;
  j->hud_route=role && kind==(tooltip?2u:1u) && priority==(tooltip?2u:1u)?role+MNM_HUD_COPY_CLASSES:0;
+ if(kind==2 && priority==1 && !j->hud_route)
+  j->hud_route=hud_progress_copy_class(caller,(u32)source,(u32)dest,(u32)rectangle);
  j->active=q[0]=1;++*(u32*)0x6f98d4;++nd_cursor_counts[0];nd_cursor_emit(2,slot,j->sequence,kind);
  if(j->hud_route){
   const struct MnmHudCopyCall call={.route=j->hud_route};

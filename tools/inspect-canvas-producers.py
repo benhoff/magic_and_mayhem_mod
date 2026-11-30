@@ -17,10 +17,13 @@ def effect_raster(r, payload):
     if indexed>1:return False
     if op in (8,9,10):return indexed==1 and backend==op+5 and state==(524 if op==10 else 512)
     if not 1<=height<=2048:return False
+    if op in (13,14):
+        if height<=2:return False
+        return (op==13 and backend==16 and indexed==1 and state==520) or (op==14 and backend==7 and state==8)
     return (op==11 and backend==16 and indexed==1 and state==512+height*4) or (op==12 and backend==7 and state==height*4)
 
 def effect_source(indexed,height,state):
-    return indexed<=1 and (state in (0,64,512) or indexed==1 and state==524 or 1<=height<=2048 and (state==height*4 or indexed==1 and state==512+height*4))
+    return indexed<=1 and (state in (0,8,64,512) or indexed==1 and state in (520,524) or 1<=height<=2048 and (state==height*4 or indexed==1 and state==512+height*4))
 
 def native_copy_metadata(r,extended):
     if not r[23]:return True

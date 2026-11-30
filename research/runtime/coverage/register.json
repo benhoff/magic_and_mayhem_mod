@@ -208043,8 +208043,8 @@
         "NR.display-transition-fade.live-20261129"
       ],
       "remaining_gaps": [
-        "Only the pinned display-loop caller and the owned tightly packed 800x600 RGB565 surface are admitted.",
-        "Other fade callers, RGB555, padded surfaces and unavailable or changed leases use the compatibility route.",
+        "The 20261129 comparison covers the pinned caller and tightly packed 800x600 RGB565. NR.off-world-loading-and-ui-layouts records V11 admission and checks.",
+        "Other fade callers and unavailable or changed leases still use compatibility. V11 covers matching RGB555 and padded storage at the pinned caller.",
         "No steady-state CPU speedup or other graphics-transfer reduction is measured by this cutover."
       ],
       "status": {
@@ -209308,6 +209308,197 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.off-world-loading-and-ui-layouts",
+      "title": "Native loading progress and alternate UI draw layouts",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The No-CD 40209ca7 resident game reuses its native JPEG sources and sends the 598x36 progress merge and display copies to the portable host under the existing surface leases. V11 classifies the immediate and deferred sources by the pinned loading calls and gives each copy its own counters. Control Limit can commit its native tile before either immediate or queued copy. HUD final-copy admission includes matching 640x480 displays and RGB555 layouts. At the pinned screen fade caller, the native worker applies the original consecutive 32-bit word rule with the matching RGB565 or RGB555 mask. Map 2 observes original copy and fade comparisons, opaque Control Limit tile commits, default commits and normal Quit. Isolated controls exercise padded and RGB555 fades.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v11.h",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/cursor_copy_leases.h",
+        "runtime/native-draw/cursor_owner.h",
+        "runtime/native-draw/display_fade.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/display_fade.h",
+        "runtime/scene/hud_copy_call.h",
+        "runtime/scene/hud_copy_sites.h",
+        "runtime/scene/hud_final_copy.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-hud-combat-worker.py"
+      ],
+      "validation_dependencies": [
+        "assets/pcx.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/ui_surface_composition.cpp",
+        "compat/legacy/ui_surface_composition.hpp",
+        "protocols/include/mnm/canvas_producers_v1.h",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v10.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "protocols/include/mnm/hud_composition_v7.h",
+        "protocols/include/mnm/hud_composition_v8.h",
+        "protocols/include/mnm/hud_composition_v9.h",
+        "reconstruction/rendering/fade_kernel.c",
+        "reconstruction/rendering/fade_kernel.h",
+        "reconstruction/rendering/fade_span.hpp",
+        "reconstruction/rendering/word_backend_state.c",
+        "renderer/canvas_sequence.cpp",
+        "renderer/dib.cpp",
+        "runtime/canvas-writers/fade_entry.S",
+        "runtime/canvas-writers/fade_finish.S",
+        "runtime/canvas-writers/fade_route.c",
+        "runtime/canvas-writers/fade_route.h",
+        "runtime/canvas-writers/history.h",
+        "runtime/canvas-writers/pixel_bridge.c",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/cursor_pins.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/history.h",
+        "runtime/native-draw/hud_chat_console.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/row_words.h",
+        "runtime/render/bridge.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/control_limit.h",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/glyph_live.c",
+        "runtime/scene/glyph_live.h",
+        "runtime/scene/hud_chat_console.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/observer.c",
+        "runtime/scene/world_source_copy.h",
+        "runtime/scene/world_word_state.h",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/build-pixel-writers.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/original_x86.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh",
+        "tools/test-chat-console-surface.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "documents": [
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.off-world-loading-and-ui-layouts.20261130",
+        "NR.off-world-loading-and-ui-layouts.combined-20261130",
+        "NR.off-world-loading-and-ui-layouts.roster-20261130"
+      ],
+      "remaining_gaps": [
+        "The observed journeys never selected the deferred loading or Control Limit copy. Alternate layout coverage is limited to the measured variant results and isolated fade controls.",
+        "Aliased and stretched copies and fades outside the admitted caller, format and extent retain compatibility."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.clipped-world-effect-rows",
+      "title": "Native horizontally clipped effect rows",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The guarded resident World batch carries phase plus top and amplitude for horizontally clipped backend 16 and large-amplitude backend 7 at heights over two. Portable C++ expands the triangular offsets in the canonical World decoder, preserving clip geometry, palette, result and unsigned 32-bit wrap. Backend 16 at 0x580260 uses twice the amplitude as the period. Backend 7 at 0x5806f0 uses period 16 on this clipped path. Short and unclipped shapes keep the existing expanded row inputs.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/canvas_world.cpp",
+        "protocols/include/mnm/world_effect_raster_v1.h",
+        "runtime/scene/canvas_producers.c",
+        "tools/inspect-canvas-producers.py"
+      ],
+      "tests": [
+        "tests/canvas-world-test.cpp",
+        "tests/canvas-producers-test.c",
+        "tests/world-effect-hook-fixture.h",
+        "tools/test-canvas-producers.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/canvas-producers/CMakeLists.txt",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_frame.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "protocols/include/mnm/canvas_producers_v3.h",
+        "protocols/include/mnm/world_frame_v1.h",
+        "protocols/include/mnm/world_raster_batch_v3.h",
+        "reconstruction/rendering/effect_raster_return.hpp",
+        "reconstruction/rendering/kind8_sprite_class.h",
+        "runtime/scene/canvas_producers.S",
+        "runtime/scene/kind8_sprite_admission.h",
+        "runtime/scene/world_producer_bypass.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/shadow/win32_min.h",
+        "tests/canvas-startup-call.S",
+        "tests/kind8-sprite-hook-fixture.h",
+        "tests/kind8-sprite-primary-call.S",
+        "tests/resource-fixtures.hpp",
+        "tests/sprite-binary-reference.cpp",
+        "tests/world-effect-entry-call.S",
+        "tests/world-effect-producer-test.cpp",
+        "tests/world-effect-table-reference.cpp",
+        "tests/world-producer-bypass-call.S",
+        "tests/world-raster-callers-test.cpp",
+        "tools/build-scene-observer.py",
+        "tools/capture-scene-game.py",
+        "tools/coverage_claims.py",
+        "tools/inspect-world-raster-callers.py",
+        "tools/kind8_sprite_fixture.py",
+        "tools/test-world-effect-producers.py",
+        "tools/test-world-effect-tables.py",
+        "tools/test-world-raster-callers.py"
+      ],
+      "documents": [
+        "research/runtime/native-world-effect-producers.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NP.clipped-world-effect-rows.20261130",
+        "NP.clipped-world-effect-rows.roster-20261130"
+      ],
+      "remaining_gaps": [
+        "The focused fixtures exercise the transport and row calculation. Active gameplay occurrences of these two variants are still unobserved.",
+        "Actor pose, target-relative combat and attachment producers, and remaining effect preparation stay with the original game."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "headless",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209319,14 +209510,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a01301ee67d1312d252a1985df76edc606ec81677a39242240eed26a41a58fad.json",
-    "sha256": "a01301ee67d1312d252a1985df76edc606ec81677a39242240eed26a41a58fad"
+    "path": "research/runtime/coverage/evidence-dependencies-82c484b033bebf9d5d2bb7f3e6bfebd01f33a245a28476fe7c66be16d7b832ae.json",
+    "sha256": "82c484b033bebf9d5d2bb7f3e6bfebd01f33a245a28476fe7c66be16d7b832ae"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1a08bd909fddec36b36c7d282a9b8a94ef72ca26029421c12898baa7acd972a6.json",
-    "sha256": "1a08bd909fddec36b36c7d282a9b8a94ef72ca26029421c12898baa7acd972a6"
+    "path": "research/runtime/coverage/source-index-f8286ba60cfa0fda301a9be16a83a6e3889299f43aa1183a4a4cbb3a77c638da.json",
+    "sha256": "f8286ba60cfa0fda301a9be16a83a6e3889299f43aa1183a4a4cbb3a77c638da"
   },
   "dispatch_tables": [
     {
@@ -220034,6 +220225,36 @@
     }
   ],
   "evidence": [
+    {
+      "id": "NP.clipped-world-effect-rows.roster-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/clipped-world-effect-rows-roster-20261130.json",
+      "sha256": "840a9d9472c5e3424deab41f3163adf0b937b07e6c85b3da4c56909af663a5a0",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Run the protected producer fixture and both native World tests on the merged sprite-reference sources. Compare compact and expanded rows for backend 16 and large-amplitude backend 7, including unsigned wrap, and preserve malformed input refusal. Active gameplay occurrences of these effects remain open.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.off-world-loading-and-ui-layouts.roster-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/off-world-loading-roster-20261130.json",
+      "sha256": "fc508e3257f6e5ec5ba37e23c0bf7975f807ac850485d4f0ffcb6d9b3b3c9be7",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Fresh stock Map 2 gameplay on the combined sprite-reference tree compares the loading-strip merge and final display copies with the original, compares every observed display fade and checks default native commits with a successful Control Limit tile. Both runs reach Results and normal Quit. The incoming optional World/minimap light publication check is disabled in these runs. The earlier opaque and 640x480 observations retain their exact source hashes.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
     {
       "id": "TNV20261129.world-base-apocalypse",
       "kind": "live_observation",
@@ -499634,6 +499855,51 @@
           "equals": 2
         }
       ]
+    },
+    {
+      "id": "NR.off-world-loading-and-ui-layouts.combined-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/off-world-loading-combined-20261130.json",
+      "sha256": "84499bfc2971d63441a10f63a08f39659c8676ab65c1ce85d9edd9e3da19ed6d",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Fresh combined-tree stock Map 2 gameplay compares the loading-strip merge and final display copies with the original, compares every observed display fade and checks default native commits with a successful Control Limit tile. Both runs reach Results and normal Quit. The incoming optional World/minimap light publication check is disabled in these runs. The earlier opaque and 640x480 observations retain their exact source hashes.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.off-world-loading-and-ui-layouts.20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/off-world-loading-layouts-20261130.json",
+      "sha256": "072f4c033d4775ac6ffa091bb5e1fd132cee3624e1655dac4f85dc7f07a4d49f",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The No-CD 40209ca7 resident game reuses its native JPEG sources and sends the 598x36 progress merge and display copies to the portable host under the existing surface leases. V11 classifies the immediate and deferred sources by the pinned loading calls and gives each copy its own counters. Control Limit can commit its native tile before either immediate or queued copy. HUD final-copy admission includes matching 640x480 displays and RGB555 layouts. At the pinned screen fade caller, the native worker applies the original consecutive 32-bit word rule with the matching RGB565 or RGB555 mask. Map 2 observes original copy and fade comparisons, opaque Control Limit tile commits, default commits and normal Quit. Isolated controls exercise padded and RGB555 fades.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.clipped-world-effect-rows.20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/clipped-world-effect-rows-20261130.json",
+      "sha256": "7706075f461cf226a3b4041535ecf22b789bf2dda9c68c045e65c4dbbd814431",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The guarded resident World batch carries phase plus top and amplitude for horizontally clipped backend 16 and large-amplitude backend 7 at heights over two. Portable C++ expands the triangular offsets in the canonical World decoder, preserving clip geometry, palette, result and unsigned 32-bit wrap. Backend 16 at 0x580260 uses twice the amplitude as the period. Backend 7 at 0x5806f0 uses period 16 on this clipped path. Short and unclipped shapes keep the existing expanded row inputs.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -532051,6 +532317,43 @@
         "tests/world-continuous-channel-test.cpp",
         "tests/test-ordinary-body-catalog.py",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "NR.off-world-loading-and-ui-layouts.quick-battle",
+      "behaviors": [
+        "NR.off-world-loading-and-ui-layouts"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-hud-combat-worker.py"
+      ],
+      "scope": "The No-CD 40209ca7 resident game reuses its native JPEG sources and sends the 598x36 progress merge and display copies to the portable host under the existing surface leases. V11 classifies the immediate and deferred sources by the pinned loading calls and gives each copy its own counters. Control Limit can commit its native tile before either immediate or queued copy. HUD final-copy admission includes matching 640x480 displays and RGB555 layouts. At the pinned screen fade caller, the native worker applies the original consecutive 32-bit word rule with the matching RGB565 or RGB555 mask. Map 2 observes original copy and fade comparisons, opaque Control Limit tile commits, default commits and normal Quit. Isolated controls exercise padded and RGB555 fades.",
+      "evidence": [
+        "NR.off-world-loading-and-ui-layouts.20261130",
+        "NR.off-world-loading-and-ui-layouts.combined-20261130",
+        "NR.off-world-loading-and-ui-layouts.roster-20261130"
+      ]
+    },
+    {
+      "id": "NP.clipped-world-effect-rows.controls",
+      "behaviors": [
+        "NP.clipped-world-effect-rows"
+      ],
+      "level": "headless",
+      "tests": [
+        "tests/canvas-world-test.cpp",
+        "tests/canvas-producers-test.c",
+        "tests/world-effect-hook-fixture.h",
+        "tools/test-canvas-producers.py"
+      ],
+      "scope": "The guarded resident World batch carries phase plus top and amplitude for horizontally clipped backend 16 and large-amplitude backend 7 at heights over two. Portable C++ expands the triangular offsets in the canonical World decoder, preserving clip geometry, palette, result and unsigned 32-bit wrap. Backend 16 at 0x580260 uses twice the amplitude as the period. Backend 7 at 0x5806f0 uses period 16 on this clipped path. Short and unclipped shapes keep the existing expanded row inputs.",
+      "evidence": [
+        "NP.clipped-world-effect-rows.20261130",
+        "NP.clipped-world-effect-rows.roster-20261130"
       ]
     }
   ],

@@ -37594,3 +37594,31 @@ GPU acknowledgement controls passed. The retained combined observation
 covers the grounded fixture. Wraith visibility, four-view flight
 transport, normal Quit and causal wire-volume comparisons remain outside
 this run. See [combined Forest evidence](creature-world-assets-merge-forest-20261130.json).
+
+
+
+
+
+### Loading-strip copies, alternate HUD layouts and clipped World effect rows
+
+The 598×36 loading strip now uses the native source decoder and host surface
+copy worker in the original paint order. A stock Map 2 Quick Battle compared
+48 advancing rectangles and 48 display copies, matching 1,542,168 words.
+The default run committed 96 host copies without a copy fallback. Both
+runs reached Results and Quit. V11 adds loading-route counters and allows the
+display transition worker to apply the original physical DWORD span to
+RGB555 and padded surfaces. Control Limit uses its native paint before opaque
+or queued copies and the final HUD copy gate accepts matching 640×480 layouts.
+An opaque journey verified one native Control Limit paint, 185 final copies
+and 35 fades. The 640×480 journey verified one native Control Limit paint and
+1,066 HUD copies. All compared words matched.
+See [the UI boundary and its checks](native-ui-surface-composition.md#loading-strip-and-alternate-ui-layouts).
+
+The resident World batch now sends compact phase and amplitude inputs for the
+horizontally clipped backend 16 and large-amplitude backend 7 effects. Portable
+host controls exercised both forms, wraparound and rejection of unsupported
+inputs. The PE32 producer fixture matched its compact inputs to the expanded
+row offsets. A positive in-game witness for those forms is pending. Actor pose and
+target-relative combat preparation, attachments and the remaining effect
+producer routes retain their earlier coverage. See
+[the World effect boundary](native-world-effect-producers.md#horizontally-clipped-row-preparation).
