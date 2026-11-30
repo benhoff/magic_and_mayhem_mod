@@ -13,6 +13,14 @@
 #define MNM_TS_DEFINITIONS 28u
 #define MNM_TS_NONCE 32u /* paired World channel nonce, low and high */
 #define MNM_TS_PREPARED_DRAWS 40u /* guest count of accepted draws using prepared runs */
+/* Optional World-entry refresh recipe in the formerly reserved header words.
+ * Producers write the three binary64 coefficients before publishing REQUEST.
+ * The planner uses this only for the second (blue) DWORD palette. */
+#define MNM_TS_BLUE_TAG 44u
+#define MNM_TS_BLUE_MAGIC 0x31425254u
+#define MNM_TS_BLUE_RED_GREEN 48u
+#define MNM_TS_BLUE_BLUE 120u
+#define MNM_TS_BLUE_STYLE 0x80000000u
 #define MNM_TS_SETTINGS 64u /* shade count, RGB555 flag, two 24-byte settings */
 #define MNM_TS_SETTINGS_BYTES 56u
 #define MNM_TS_ROWS 128u

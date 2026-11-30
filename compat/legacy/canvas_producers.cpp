@@ -155,7 +155,8 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
   for (std::size_t at = 64; at < b.size();) {
     if(ended)throw std::invalid_argument("Producer data after update closure");
     const auto kind=terrainDraw ? word(b,at+8) : 0;
-    if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT) {
+    if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
+        kind==MNM_TD_BLUE_PLACEMENT) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
         throw std::invalid_argument("Unnegotiated or misplaced native terrain draw");
@@ -185,7 +186,9 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
           throw std::invalid_argument("Invalid or repeated native terrain plan ordinal");
         placed->set(id-1);
         const bool clipped=kind==MNM_TD_CLIPPED_PLACEMENT;
-        auto draw=terrainDraw(direct,id,word(b,at+4),clipped);
+        const auto placement=clipped?TerrainPlacement::clipped:
+            kind==MNM_TD_BLUE_PLACEMENT?TerrainPlacement::blueRefresh:TerrainPlacement::ordinary;
+        auto draw=terrainDraw(direct,id,word(b,at+4),placement);
         if (clipped) {
           const auto& black=result.operations.back();
           const auto& before=black.fields;
@@ -198,6 +201,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         result.operations.push_back(std::move(draw));
         ++result.nativeTerrainDraws;
         ++result.nativeTerrainDirectDraws;
+        if (placement==TerrainPlacement::blueRefresh) ++result.nativeTerrainBlueRefreshDraws;
         result.nativeTerrainDirectBytes+=MNM_TD_PLACEMENT_BYTES;
         at+=MNM_TD_PLACEMENT_BYTES;
       }

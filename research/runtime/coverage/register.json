@@ -209660,6 +209660,70 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-kind33-blue-refresh",
+      "title": "Direct shaded terrain with the refreshed blue palette",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "View-zero No-CD kind-33 shaded continuation 0x5003c9 with live palette ordinal 3. The native catalog builds the World-entry blue-tint variant from the committed terrain plan, the indexed SPR and the matching plan-request palette settings. The primary constructor source and the secondary refreshed source have separate identities. The PE32 owner checks the live frame and palette bytes and the existing caller state, emits a compact ordered plan ordinal, and keeps sorting, terrain edits, ground picking, cell flags, draw history and caller-visible writes. An unsupported recipe, missing source or byte mismatch uses the existing fallback.",
+      "original": [],
+      "documents": [
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "apps/world-scene/terrain_raster_sources.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "tools/verify-live-terrain-world.cpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-gpu-ack-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-owned.py",
+        "tools/original-manifest.sh",
+        "reconstruction/rendering/screen_palette_providers.hpp",
+        "reconstruction/rendering/palette_power.hpp",
+        "reconstruction/rendering/palette_effects.cpp",
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "assets/sprite_loader.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_world.cpp"
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "WORLD-TERRAIN.kind33-native-blue-refresh-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Uses the pinned No-CD blue refresh at 0x589280 and World consumer at 0x5002a0. Original links are retained in NP.palette-production-observation and RS.world-raster-batch-return.",
+        "Bounded Celtic Forest save on the admitted view-zero plan. Wider terrain, display and map configurations retain their normal byte guards.",
+        "Clipped palette variants and catalog-miss draws remain a separate optimization.",
+        "The throughput windows measure primary World source payloads. Separate channels, full-image comparison, and normal Quit are outside this result."
+      ]
     }
   ],
   "builds": [
@@ -209671,14 +209735,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633.json",
-    "sha256": "c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633"
+    "path": "research/runtime/coverage/evidence-dependencies-f8dcf771d49102a3173965a73e8aad75bef9a5e04587eda0de0ecf412b6807f1.json",
+    "sha256": "f8dcf771d49102a3173965a73e8aad75bef9a5e04587eda0de0ecf412b6807f1"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8.json",
-    "sha256": "ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8"
+    "path": "research/runtime/coverage/source-index-5baabe443e7cc65e51e6fb0ee1afc93b280e63c0ec1ef96c4a0eec1742fdf9d6.json",
+    "sha256": "5baabe443e7cc65e51e6fb0ee1afc93b280e63c0ec1ef96c4a0eec1742fdf9d6"
   },
   "dispatch_tables": [
     {
@@ -500681,6 +500745,29 @@
           ]
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.kind33-native-blue-refresh-forest-20261130",
+      "kind": "live_observation",
+      "scope": "Stock candidate on the retained Celtic Forest save with delta lighting and compact direct terrain. Verify refreshed placements and completed authenticated World returns; compare the separate profiled wire runs.",
+      "record": "research/runtime/kind33-native-blue-refresh-forest-20261130.json",
+      "sha256": "a462d19f64162591efb81c9965a089f2dd104b1744f0f55106fc1817a7e8e9ac",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/lighting_protocol",
+          "equals": 2
+        },
+        {
+          "pointer": "/blue_refresh_draws",
+          "equals": 1728
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -533264,6 +533351,23 @@
       "evidence": [
         "WORLD-ACTOR.special-visuals-combined-20261130",
         "WORLD-ACTOR.special-visuals-dialogue-combined-20261130"
+      ]
+    },
+    {
+      "id": "native-world.terrain-blue-refresh-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.live-kind33-blue-refresh"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.kind33-native-blue-refresh-forest-20261130"
+      ],
+      "scope": "Stock candidate on the retained Celtic Forest save with delta lighting and compact direct terrain. Verify refreshed placements and completed authenticated World returns; compare the separate profiled wire runs.",
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-gpu-ack-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

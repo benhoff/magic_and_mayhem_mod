@@ -246,7 +246,7 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             const bool transfer = rasterSources && word(catalog->bytes+MNM_TS_REQUEST)==turn;
             if (planReferences && !transfer)
                 throw std::invalid_argument("Native terrain plan reference settings are unavailable");
-            if (transfer) rasterSources->settings(catalog->bytes+MNM_TS_SETTINGS);
+            if (transfer) rasterSources->settings();
             auto plan = reference?scene::planLiveTerrainWorld(map,
                 scene::decodeLiveTerrainWorldReference(payload,size,map,sequence,lightSamples),
                 word(payload+MNM_WT_FRAME_COUNT),id,resource):
@@ -290,7 +290,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
                             catalog->put(placement+MNM_TD_PLAN_KEY,draw.key);
                             catalog->put(placement+MNM_TD_PLAN_STYLE,style);
                             catalog->put(placement+MNM_TD_PLAN_CLIPPED,
-                                draw.shade==-127?rasterSources->known(body,true):0);
+                                draw.shade==-127?rasterSources->known(body,true):
+                                body.palette==1?rasterSources->known(body,false,true):0);
                         }
                     }
                 }

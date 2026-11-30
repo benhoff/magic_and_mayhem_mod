@@ -108,6 +108,9 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         put(settings+4,word((void*)0x6e1f88)!=0);
         copy(settings+8,(const u8*)0x5f18d0,24);
         copy(settings+32,(const u8*)0x5f18f8,24);
+        copy(world_sources+MNM_TS_BLUE_RED_GREEN,(const u8*)0x5e15d8,16);
+        copy(world_sources+MNM_TS_BLUE_BLUE,(const u8*)0x5e15e8,8);
+        put(world_sources+MNM_TS_BLUE_TAG,MNM_TS_BLUE_MAGIC);
         put(world_sources+MNM_TS_REQUEST,world_plan_turn);
     }
     plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
@@ -293,6 +296,10 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
         word(world_sources+MNM_TS_NONCE+4)!=nonce_high) return 0;
     const u32 id=world_native_row(thread,queue,row,sprite);
     if (!id) return 0;
+    const int refreshed=style!=MNM_TD_BLACK_STYLE && (style&MNM_TS_BLUE_STYLE);
+    if (refreshed && (world_draw_stride!=MNM_TD_PLAN_ROW_BYTES ||
+                     ((style&~MNM_TS_BLUE_STYLE)>>16)!=3 ||
+                     (style&0xffff)==MNM_TD_BLACK_SHADE)) return 0;
     const int clipped=world_draw_stride==MNM_TD_PLAN_ROW_BYTES && (style>>16)<2;
     const u8* native=0;
     if (world_draws && __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
@@ -300,8 +307,13 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
         if (count<=MNM_TD_MAX_ROWS && id<=count)
             native=world_draws+MNM_TD_ROWS+(id-1)*world_draw_stride;
     }
-    if (clipped && !native) return 0;
-    const u32 at=clipped?word(native+MNM_TD_PLAN_CLIPPED):native_sources[id-1];
+    if (clipped || refreshed) {
+        if (!native) return 0;
+        const u32 row_style=word(native+MNM_TD_PLAN_STYLE);
+        if (clipped ? (row_style&0xffff)!=MNM_TD_BLACK_SHADE
+                    : row_style!=((1u<<16)|(style&0xffff))) return 0;
+    }
+    const u32 at=clipped || refreshed?word(native+MNM_TD_PLAN_CLIPPED):native_sources[id-1];
     const u32 used=__atomic_load_n((u32*)(world_sources+MNM_TS_USED),__ATOMIC_ACQUIRE);
     if (at<MNM_TS_DATA || (at&3) || used>MNM_TS_BYTES || at>used || used-at<MNM_TS_ENTRY) return 0;
     const u8* entry=world_sources+at;
@@ -312,7 +324,7 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
     if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
         rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
-    if (placement && native && (clipped || word(native)==at)) {
+    if (placement && native && (clipped || refreshed || word(native)==at)) {
         placement[0]=world_plan_turn;
         placement[1]=id;
         placement[2]=word(native+4);
