@@ -1,5 +1,6 @@
 #include "../compat/legacy/canvas_producers.hpp"
 #include "../renderer/canvas_sequence.hpp"
+#include "../protocols/include/mnm/canvas_producers_v2.h"
 #include <iostream>
 #include <algorithm>
 #include <stdexcept>
@@ -117,6 +118,52 @@ void ownedPacketReferences() {
   refuses([&]{legacy::appendCanvasProducers(bounded,{wire.begin(),wire.begin()+start});});
   bounded.ownedPayloadBytes=0;for(unsigned i=0;i<2048;++i)bounded.ownedPayloads.emplace(i,create);
   refuses([&]{legacy::appendCanvasProducers(bounded,{wire.begin(),wire.begin()+start});});
+}
+void rectangularMinimapBorder() {
+  using namespace mnm;
+  constexpr unsigned width = 256, height = 128, originX = 112, originY = 6;
+  constexpr unsigned record = MNM_PRODUCER_HEADER;
+  constexpr unsigned meta = record + MNM_PRODUCER_RECORD;
+  std::vector<std::uint8_t> wire(meta + MNM_MINIMAP_META_WORDS * 4);
+  auto put = [&](unsigned at, std::uint32_t value) {
+    for (unsigned i = 0; i < 4; ++i) wire.at(at + i) = std::uint8_t(value >> (i * 8));
+  };
+  std::copy_n(MNM_PRODUCER_V2_MAGIC, 8, wire.begin());
+  put(8, 2); put(12, MNM_PRODUCER_HEADER); put(16, MNM_PRODUCER_BUILD);
+  put(20, MNM_PRODUCER_V2_MAX_RECORDS); put(24, 1);
+  put(record, wire.size() - record); put(record + 4, 1);
+  put(record + 8, MNM_PRODUCER_OWNED_MINIMAP); put(record + 12, 7);
+  put(record + 20, width); put(record + 24, height); put(record + 28, width);
+  put(record + 72, MNM_MINIMAP_META_WORDS * 4);
+  put(record + 76, originX); put(record + 80, originY);
+  const int inputs[]{2, 80, 100, 40, 50, 80, 100, originX, originY, 0, 0, 0, 0,
+                     0, 0, 0, 0, 0, 800, 600, -1, -1, 1, -1, 1, 1, -1, 1};
+  for (unsigned i = 0; i < sizeof(inputs) / sizeof(inputs[0]); ++i)
+    put(meta + i * 4, inputs[i]);
+
+  auto pixel = [&](unsigned border) {
+    put(meta + MNM_MINIMAP_CAMERA_BORDER_WORD * 4, border);
+    const auto stream = legacy::decodeCanvasProducers(wire, false);
+    legacy::CanvasProducerReplay replay([](const auto &) -> std::vector<std::uint8_t> {
+      throw std::runtime_error("Unexpected asset");
+    });
+    legacy::CanvasProducer create{};
+    create.fields[2] = MNM_PRODUCER_CREATE;
+    create.fields[3] = 7;
+    create.fields[5] = width;
+    create.fields[6] = height;
+    replay.apply(create);
+    auto fill = create;
+    fill.fields[2] = MNM_PRODUCER_FILL;
+    fill.fields[12] = width;
+    fill.fields[13] = height;
+    fill.fields[14] = 0x1234;
+    replay.apply(fill);
+    replay.apply(stream.operations.at(0));
+    return replay.read(7).pixels.at((originY - 1) * width + originX);
+  };
+  expect(pixel(0) == 0x1234 && pixel(1) == 0xc4c0);
+  refuses([&] { pixel(2); });
 }
 void rasterInvalidation() {
   using namespace mnm;
@@ -275,7 +322,7 @@ int main(int argc,char** argv) {
     using namespace mnm;
     nativeStretchCopies();
     decodedFrameCache();
-    ownedPacketReferences(); rasterSampling(); rasterInvalidation();
+    ownedPacketReferences(); rectangularMinimapBorder(); rasterSampling(); rasterInvalidation();
     render::CanvasSequence canvases;
     canvases.create(1, 4, 2);
     refuses([&] { canvases.read(1); });

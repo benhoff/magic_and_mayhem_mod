@@ -297,7 +297,9 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
           word(c.bytes(), 40) > 1 || word(c.bytes(), 44) > 1 || word(c.bytes(), 48) > 1 ||
           word(c.bytes(), 68) > 1024 || c.bytes().size() != 148 + word(c.bytes(), 68) * 12 ||
           (word(c.bytes(), 0) != 1 && word(c.bytes(), 68)) ||
-          (word(c.bytes(), 0) == 2 ? r[17] > 3 : r[17] != 0))
+          (word(c.bytes(), 0) == 2 ?
+               (r[17] > 3 || word(c.bytes(), MNM_MINIMAP_CAMERA_BORDER_WORD * 4) > 1) :
+               r[17] != 0))
         throw std::invalid_argument("Invalid owned minimap overlay packet");
     } else if (r[2] == 23) {
       if (r[14] > 16384 || r[18] != r[14] * 12) throw std::invalid_argument("Invalid point requests");
@@ -518,7 +520,8 @@ void CanvasProducerReplay::apply(const CanvasProducer &c) {
         return result.drawn;
       }
       v.orientation = r[17]; // Selected outline entry is independent of stored terrain/marker orientation.
-      render::MinimapCameraOutline outline{signedWord(m(18)), signedWord(m(19)), {}, true};
+      render::MinimapCameraOutline outline{signedWord(m(18)), signedWord(m(19)), {},
+                                          m(MNM_MINIMAP_CAMERA_BORDER_WORD) == 0};
       for (unsigned i = 0; i < 4; ++i) outline.corners[i] = {signedWord(m(20+i*2)), signedWord(m(21+i*2))};
       const auto result = render::drawMinimapCameraOutline(p, v, outline);
       if (result.originX != signedWord(r[19]) || result.originY != signedWord(r[20]))

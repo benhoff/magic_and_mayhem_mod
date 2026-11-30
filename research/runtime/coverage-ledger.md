@@ -37126,14 +37126,47 @@ The fixed worker and local fallback now check the original linear word
 address against the full owned physical allocation. The first
 rectangular redraw matched 8,408 ordered writes with the border and both
 pings active, and the default path committed its first redraw. The World
-renderer stopped both rectangular journeys after that redraw. Naturally
-occurring pings and a complete rectangular journey remain open.
+renderer stopped both rectangular journeys after that redraw. The full
+journey and game-created pings were unverified at this stage.
 
 The pinned original-code fixture matched 67 terrain cases, including four
 rectangular cases, and 7,168 ping surfaces. It checked 3,033 interior
 counts across all 16 phases. Release and ASan/UBSan each matched 108
 inline-light and 109 shared-light compositions.
 [Live minimap outcomes and controls](minimap-live-layers-20261129.json).
+
+### Complete rectangular minimap and gameplay-created pings (2026-11-30)
+
+`NR.minimap-composition-tail-handoff` and the owned World camera replay
+now share the original outer-border decision. The initial 80×100 run
+matched 8,426 ordered minimap writes and stopped at World producer
+failure 37, camera tag 46. The camera producer now records the border
+flag, and its portable replay paints the border before the corners.
+A zero flag preserves earlier operation 24 recordings. The Release and
+ASan/UBSan replay controls cover zero, one and invalid flags.
+
+Both repaired 80×100 Quick Battle runs completed two World visits,
+Results and normal Quit. Comparison matched 1,455,776 ordered writes
+over 173 redraws. Default V5 committed all 141 redraws with no fallback.
+
+A separate private first Celtic campaign fixture scheduled the original
+portal event at tick 20 at an existing map location. The original engine
+generated the active ping. Phases 1–15 appeared in both modes. The 63
+comparison redraws matched 407,364 ordered writes and included 44
+active-ping redraws. All 58 default redraws committed, including 39 with
+the active ping. Both reached normal Quit. The live runs cover
+orientation zero on AArch64 Linux. An additional unmodified save loaded
+and supplied two active pings in nine orientation-three requests. The
+Realm return timed out before the original comparison profile was
+written. The retained observation establishes the live input only.
+[Live report and exact inputs](minimap-rectangular-game-pings-20261130.json).
+
+The combined Native Player with V2 terrain lighting repeated the default
+journeys. It committed all 147 rectangular redraws and all 61 Celtic
+redraws. The portal produced 42 active-ping requests with phases 1–15.
+Both finished with zero lighting or minimap fallbacks and normal Quit.
+The first campaign attempt retired its menu adapter before entering
+World. [Combined default validation](minimap-terrain-light-v2-combined-default-20261130.json).
 
 ### Native World source byte attribution (2026-11-29)
 

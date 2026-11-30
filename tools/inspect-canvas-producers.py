@@ -68,7 +68,11 @@ def decode(raw, complete=True):
         elif r[2]==24:
             if len(payload)<148:raise ValueError('Truncated owned minimap metadata')
             m=struct.unpack_from('<37I',payload)
-            if m[0]>2 or m[9]>3 or max(m[10:13])>1 or m[17]>1024 or len(payload)!=148+m[17]*12 or (m[0]!=1 and m[17]) or (r[17]>3 if m[0]==2 else r[17]!=0):raise ValueError('Invalid owned minimap metadata')
+            invalid_camera = (r[17] > 3 or m[13] > 1) if m[0] == 2 else r[17] != 0
+            if (m[0] > 2 or m[9] > 3 or max(m[10:13]) > 1 or m[17] > 1024
+                    or len(payload) != 148 + m[17] * 12 or (m[0] != 1 and m[17])
+                    or invalid_camera):
+                raise ValueError('Invalid owned minimap metadata')
         elif r[2]==23:
             if r[14]>16384 or r[18]!=r[14]*12:raise ValueError('Invalid point requests')
         elif r[2]==22:

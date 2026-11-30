@@ -79,6 +79,53 @@ the same layout. The World renderer stopped both rectangular journeys
 after that redraw. On the stock map, Quick Battle returned from both
 World visits and reached normal Quit. [Live comparisons and inputs](minimap-live-layers-20261129.json).
 
+### Rectangular World delivery
+
+The resident World recorder used to refuse the outer border at the camera
+producer, even when the minimap batch matched. Operation 24 now carries
+the border condition from object offset `+0x6207`, tested by the original
+view-zero camera routine at `0x55280b`. The C++ replay
+draws the border before the corners, then applies the later marker
+operations in their recorded order. A zero flag preserves the meaning of
+earlier recordings.
+
+The private 80×100 Greek Forest Quick Battle completed two World visits,
+Results and normal Quit in both modes. Comparison matched 1,455,776
+ordered 16-bit writes across all 173 redraws. The default V5 compositor
+committed all 141 redraws with zero PE32 fallbacks. All observed redraws
+used orientation zero and included the outer border.
+
+### Pings from original gameplay
+
+The first Celtic campaign's original `PORTAL` event generated a ping on
+redraw 20 after 19 redraws with an empty list. A private test script
+scheduled the event at the existing CF54 PoP location to make deployment
+repeatable. The engine created the portal and updated its ordinary ping
+list. The fixture supplied neither ping coordinates nor list entries.
+
+Comparison matched 407,364 ordered writes across 63 redraws, including
+44 with the active ping. The default V5 path committed all 58 redraws,
+including 39 with the active ping, with zero PE32 fallbacks. Both runs
+observed phases 1–15 and reached normal Quit. Live execution used an
+AArch64 Linux host with the original No-CD engine.
+
+An unmodified retained save supplied two game-created pings in all nine
+observed orientation-three redraws after the original Load. The save
+loaded and presented through the native renderer. The run stalled on
+return to the Realm screen and yielded no completed PE32 comparison
+profile. Stock save pixel parity remains open.
+
+[Live report](minimap-rectangular-game-pings-20261130.json) ·
+[Retained inputs](minimap-rectangular-game-ping-inputs-20261130.bin).
+
+After the V2 terrain-light default landed, the exact combined launcher
+repeated both default journeys. It committed all 147 rectangular
+redraws and all 61 Celtic redraws, including 42 with the active ping.
+Both reached normal Quit with zero minimap or lighting fallbacks. The
+first combined campaign attempt lost its menu adapter before entering
+World. The comparison figures above come from the earlier checked
+feature tree. [Combined default validation](minimap-terrain-light-v2-combined-default-20261130.json).
+
 ## V3 border, ping and marker coverage
 
 The [V3 channel](../formats/minimap-composition-v3.md) extends the default

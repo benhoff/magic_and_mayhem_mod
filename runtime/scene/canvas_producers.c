@@ -319,7 +319,14 @@ static u8* owned_map_overlay(const struct Frame* f){
  u32 begin=0,end=0;
  if(meta[0]==0){for(u32 i=0;i<4;++i)meta[13+i]=f->args[i];if(meta[15]>=9){fail(34,tag);return 0;}for(u32 i=0;i<9;++i)meta[28+i]=*(u16*)(p+0xcb+i*2);}
  else if(meta[0]==1){begin=get((void*)(p+0x614d));end=get((void*)(p+0x6151));if(end<begin||(end-begin)%12||(end-begin)/12>1024||(begin!=end&&!readable(begin,end-begin))){fail(34,tag);return 0;}meta[17]=(end-begin)/12;
- }else{u32 rect=get((void*)0x6c482c);if(!readable(rect,16)||!get((void*)(p+0x6207))){fail(37,tag);return 0;}meta[18]=get((void*)(rect+8))-get((void*)rect);meta[19]=get((void*)(rect+12))-get((void*)(rect+4));for(u32 i=0;i<8;++i)meta[20+i]=get((void*)(p+0x6121+i*4));}
+ }else{
+  const u32 rect=get((void*)0x6c482c);
+  if(!readable(rect,16)){fail(37,tag);return 0;}
+  meta[MNM_MINIMAP_CAMERA_BORDER_WORD]=!get((void*)(p+0x6207));
+  meta[18]=get((void*)(rect+8))-get((void*)rect);
+  meta[19]=get((void*)(rect+12))-get((void*)(rect+4));
+  for(u32 i=0;i<8;++i)meta[20+i]=get((void*)(p+0x6121+i*4));
+ }
  u32 n=148+meta[17]*12;u8* out=HeapAlloc(producer_heap(),0,96+n);if(!out){fail(7,tag);return 0;}zero(out,96);u32* r=(u32*)out;r[0]=96+n;r[2]=MNM_PRODUCER_OWNED_MINIMAP;r[17]=meta[0]==2?(tag==46?0:tag==49?1:tag==50?2:3):0;r[18]=n;r[22]=f->caller;extent(r,dst);copy(out+96,meta,148);
  for(u32 i=0;i<meta[17];++i){u32 x=get((void*)(begin+i*12)),y=get((void*)(begin+i*12+4)),z=get((void*)(begin+i*12+8));if(x>=w||y>=h||y>=128||z/2>=32){HeapFree(producer_heap(),0,out);fail(34,tag);return 0;}u32 state=get((void*)0x6c5c5c)+get((void*)(0x6cb942+y*4))+get((void*)(0x6cb8c2+(z/2)*4))+x;if(!readable(state,1)){HeapFree(producer_heap(),0,out);fail(34,tag);return 0;}u32 hidden=(i32)(signed char)*(u8*)state==(i32)get((void*)0x5e18f0);
   if(!meta[11]||!hidden){i32 u=wrap((i32)x+(i32)(w/2)-(i32)meta[3],w),v=wrap((i32)y+(i32)(h/2)-(i32)meta[4],h),old=u;

@@ -206571,12 +206571,14 @@
       ],
       "evidence": [
         "NR.minimap-composition-tail-handoff.live-20261129",
-        "NR.minimap-composition-tail-handoff.live-layers-20261129"
+        "NR.minimap-composition-tail-handoff.live-layers-20261129",
+        "NR.minimap-composition-tail-handoff.rectangular-game-ping-20261130",
+        "NR.minimap-composition-tail-handoff.terrain-light-v2-combined-default-20261130"
       ],
       "remaining_gaps": [
         "The full batch still requires the owned positive-stride geometry and original readable list and palette bindings.",
-        "The worker controls cover both word formats and the original leaf fixture covers all ping phases. The scoped live fixture covers all normal active phases and the first 80x100 combined border and ping redraw. Naturally occurring pings and the complete rectangular World journey remain open.",
-        "Independent original frames with marker overflow or unsupported row aliases, additional maps, and x86-64 live acceptance remain open."
+        "The 80x100 Quick Battle and original portal-handler pings have live fixture coverage. A separate unmodified saved battle supplied two pings in nine view-3 requests and stalled on returning through the Realm screen before the original comparison profile could flush. Stock campaign parity, additional aspect ratios and live x86-64 acceptance remain open.",
+        "Independent original frames with marker overflow or unsupported row aliases remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -209071,14 +209073,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-619ae426ab078f2c4195a051f21bb3f083426b8cfd15891bc28ee762af4739df.json",
-    "sha256": "619ae426ab078f2c4195a051f21bb3f083426b8cfd15891bc28ee762af4739df"
+    "path": "research/runtime/coverage/evidence-dependencies-005ac5d7b07675132a05a4970e829976925770f991d92b7122bfd5378d0954a9.json",
+    "sha256": "005ac5d7b07675132a05a4970e829976925770f991d92b7122bfd5378d0954a9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-256c2d4b36c4fbc5a47529b5581847135ba3f0f3459655fe73e2e25e045c8ad0.json",
-    "sha256": "256c2d4b36c4fbc5a47529b5581847135ba3f0f3459655fe73e2e25e045c8ad0"
+    "path": "research/runtime/coverage/source-index-8ba505f343fe90398d86b5d7b7564604f6a635bf833f1077a8f0a211e4411aab.json",
+    "sha256": "8ba505f343fe90398d86b5d7b7564604f6a635bf833f1077a8f0a211e4411aab"
   },
   "dispatch_tables": [
     {
@@ -495834,6 +495836,80 @@
       "original_hash_pointer": "/original_sha256"
     },
     {
+      "id": "NR.minimap-composition-tail-handoff.rectangular-game-ping-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-rectangular-game-pings-20261130.json",
+      "sha256": "30f9e77677215dece3cddb80717262ef2792afc07fc5ffe07224fa7a3d5b3112",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Pinned No-CD resident Quick Battle on a private 80x100 Greek Forest recipe covers the rectangular diamond border, ordered pixel writes, two World visits and normal Quit in comparison and default modes. A separate first Celtic campaign fixture schedules an original PORTAL event at the existing CF54 PoP location after 20 ticks. The original event handler creates the portal and ping using the normal gameplay route. The fixture changes event conditions in a private configuration and leaves the executable, minimap ping writer and ping list unchanged. The ping comparison covers the original surface and ordered writes with a nonempty active list.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_pixel_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/rectangular_full_journey",
+          "equals": true
+        },
+        {
+          "pointer": "/game_created_pings",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_checked",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff.terrain-light-v2-combined-default-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-terrain-light-v2-combined-default-20261130.json",
+      "sha256": "3f92570aeb11a870f095b92b94fcb64ac1d94c51d626ef6d23b71c1c98720d29",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Exact combined aarch64 No-CD Native Player source with V2 stateful terrain lighting and default V5 minimap composition. The private 80x100 Quick Battle completes two World visits, Results and normal Quit. The timed private Celtic portal event generates an active ping in original gameplay and exercises the default compositor through normal Quit. Independent original pixel comparisons are recorded at the checked feature tip.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/rectangular_full_journey",
+          "equals": true
+        },
+        {
+          "pointer": "/original_event_ping",
+          "equals": true
+        },
+        {
+          "pointer": "/stateful_lighting_v2",
+          "equals": true
+        },
+        {
+          "pointer": "/default_zero_fallbacks",
+          "equals": true
+        },
+        {
+          "pointer": "/source_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "NR.minimap-composition-tail-handoff.live-20261129",
       "kind": "live_observation",
       "record": "research/runtime/minimap-completion-live-final-20261129.json",
@@ -530782,6 +530858,39 @@
       "tests": [
         "tests/test-native-terrain-default.py",
         "tests/live-terrain-edit-driver.c"
+      ]
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff.quick-battle-rectangular-game-ping",
+      "behaviors": [
+        "NR.minimap-composition-tail-handoff"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tests/canvas-sequence-test.cpp"
+      ],
+      "scope": "Pinned No-CD resident Quick Battle on a private 80x100 Greek Forest recipe covers the rectangular diamond border, ordered pixel writes, two World visits and normal Quit in comparison and default modes. A separate first Celtic campaign fixture schedules an original PORTAL event at the existing CF54 PoP location after 20 ticks. The original event handler creates the portal and ping using the normal gameplay route. The fixture changes event conditions in a private configuration and leaves the executable, minimap ping writer and ping list unchanged. The ping comparison covers the original surface and ordered writes with a nonempty active list.",
+      "evidence": [
+        "NR.minimap-composition-tail-handoff.rectangular-game-ping-20261130"
+      ]
+    },
+    {
+      "id": "NR.minimap-composition-tail-handoff.terrain-light-v2-combined-default",
+      "behaviors": [
+        "NR.minimap-composition-tail-handoff"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "scope": "Exact combined aarch64 No-CD Native Player source with V2 stateful terrain lighting and default V5 minimap composition. The private 80x100 Quick Battle completes two World visits, Results and normal Quit. The timed private Celtic portal event generates an active ping in original gameplay and exercises the default compositor through normal Quit. Independent original pixel comparisons are recorded at the checked feature tip.",
+      "evidence": [
+        "NR.minimap-composition-tail-handoff.terrain-light-v2-combined-default-20261130"
       ]
     },
     {

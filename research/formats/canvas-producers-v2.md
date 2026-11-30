@@ -17,13 +17,13 @@ by zero to 1024 twelve-byte creature entries `(x,y,hidden)`:
 
 | Word | Source meaning |
 | --- | --- |
-| 0 | Kind: cell 0, creature 1, camera corners 2 |
+| 0 | Kind: cell 0, creature 1, camera outline 2 |
 | 1..2 | Global grid width/height |
 | 3..4 | Source center X/Y |
 | 5..6 | Independent rotation width/height |
 | 7..8 | Incoming origin X/Y |
 | 9..12 | Orientation, RGB555, fog, flash |
-| 13..16 | Cell X/Y, palette index, emphasis |
+| 13..16 | Kind 0: cell X/Y, palette index, emphasis. Kind 2: word 13 enables the outer diamond border when 1, with 0 preserving earlier recordings. |
 | 17 | Creature entry count; zero for other kinds |
 | 18..19 | Camera viewport width/height |
 | 20..27 | Four source corner direction X/Y pairs |
@@ -34,10 +34,11 @@ to a destination word offset. Words 19/20 for creature markers are observed grid
 refresh results; for camera corners they are the selected object origin values
 observed after nested terrain returns. Other original scratch state is outside
 this pixel/result contract. Creature row-pointer entries must match the admitted
-positive-stride origin; unsupported aliases emit failure 36. Camera outer borders
-currently emit failure 37. Nonempty subsequent cell marker lists are independently
+positive-stride origin. Unsupported aliases emit failure 36. An unreadable camera
+viewport emits failure 37. Nonempty subsequent cell marker lists are independently
 captured as operation 24 cell calls. Terrain is emitted and checkpointed before
-camera corners; corners are emitted before subsequent cell/creature calls.
+the camera outline. Replay draws the outer border before the camera corners. Both
+precede the subsequent cell and creature calls.
 
 The native canvas adapter uses two independently initialized owned planes to
 identify all overwritten words, including words equal to a sentinel. It commits
