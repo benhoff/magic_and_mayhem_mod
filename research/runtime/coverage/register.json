@@ -209133,6 +209133,62 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-wraith",
+      "title": "Visibility-preserving Wraith body Auto in view zero",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD Wraith (type 13) uses the installed ordinary SPR frame for eligible stationary view-zero body submissions of kinds 3, 4 and 5. The original owner-visibility policy admits the draw, including owned invisible Wraith bodies and sighted enemy bodies. Auto uses original frame, draw kind, clipping, shade and depth inputs and never synthesizes a submission for an unseen actor.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/prepare-shadow-experiment.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Uses the existing No-CD mapping RS.world-cell-creature-production (0x4f8960, ordinary body call 0x4fa61d) and queue publication RS.world-cell-queue-publication (0x4ffd30).",
+        "Other camera views, walking and target-relative combat placement retain original handling. Alternate resources fail cache validation unless a frame identity matches.",
+        "Original visibility, actor lifetime, gameplay selection, animation advancement, attachment and effect production, and sorting remain original-owned. Hide again after a previous reveal is outside this Forest fixture."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209144,14 +209200,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518.json",
-    "sha256": "295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518"
+    "path": "research/runtime/coverage/evidence-dependencies-d318ef19fd789d5ea4182c34a26546ba007eee664717115d4f2ad43f7eb684fa.json",
+    "sha256": "d318ef19fd789d5ea4182c34a26546ba007eee664717115d4f2ad43f7eb684fa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391.json",
-    "sha256": "1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391"
+    "path": "research/runtime/coverage/source-index-c10c0950dc847ed66b2a50083d0fbaaca47866ec00e68941bd3537bff94430cc.json",
+    "sha256": "c10c0950dc847ed66b2a50083d0fbaaca47866ec00e68941bd3537bff94430cc"
   },
   "dispatch_tables": [
     {
@@ -499012,6 +499068,80 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.wraith-forest-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Private Forest captures of player-owned invisible bodies, living unseen enemies with no ordinary body call, and sighted invisible enemy bodies. Original and Auto mixed-sort verification, one isolated Wraith miss, and grounded, steady-flight and resident controls.",
+      "record": "research/runtime/wraith-body-forest-reviewed-20261130.json",
+      "sha256": "895c2803d66eb09b3cecbe9f143e80a7c453a79ec6fbaca906eeb19ecc4715d1",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/exact_portable_matches",
+          "equals": 6
+        },
+        {
+          "pointer": "/trials/checked-auto/enemy_hidden_samples",
+          "equals": 14
+        },
+        {
+          "pointer": "/trials/checked-auto/enemy_revealed",
+          "equals": 5
+        },
+        {
+          "pointer": "/trials/checked-miss/native_wraiths",
+          "equals": 0
+        },
+        {
+          "pointer": "/grounded_families",
+          "equals": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ]
+        },
+        {
+          "pointer": "/resident/success",
+          "equals": true
+        },
+        {
+          "pointer": "/kind_five_control/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -531241,6 +531371,22 @@
       ],
       "evidence": [
         "WORLD-ACTOR.flight-transitions-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-wraith-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest deployment tests real owned invisible bodies and enemy sight acquisition, matches original and Auto Wraith placement and full mixed sort, forces one Wraith cache miss and checks existing grounded, steady flight, and resident save/reload controls.",
+      "behaviors": [
+        "NP.live-ordinary-body-wraith"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-forest-20261130"
       ]
     }
   ],

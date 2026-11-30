@@ -157,6 +157,13 @@ sorter, visibility pass, picking and draw history consume that row. Unsupported
 poses and kinds use the original appender. A missing or changed sprite disables
 the affected family.
 
+The Wraith uses this path for eligible stationary bodies in view zero. The
+original World decides which Wraiths to submit for the current player. A
+player-owned Wraith can have a body draw while its invisibility flag is set.
+An enemy Wraith enters the queue when the game grants the player sight of it.
+The adapter preserves the frame, draw kind, shade, and clipping supplied at
+that insertion point.
+
 Griffins, Phoenixes, Vampires, Bats, and Dragons use this path for ordinary
 bodies in all four views, including takeoff, landing, altitude changes, and idle
 flight poses. The adapter turns the live fine position into the active view

@@ -37479,3 +37479,36 @@ signed projection and nearest-wrap controls exercise synthetic positions.
 Wrapped map seams and adjusted forced landings have no Forest execution proof.
 Target-relative combat visuals, attachments and effects use original paths.
 [Flight transition comparisons and input identities](flight-transitions-forest-result-20261129.json).
+
+
+### Wraith ordinary body Auto and owner visibility (2026-11-30)
+
+`NP.live-ordinary-body-wraith` adds Wraith (13) to Native Player Auto's installed
+sprite roster for eligible stationary bodies in view zero. The original
+World continues to decide whether to submit the actor for the active player
+before reaching the guarded call at `0x4fa61d`. The adapter retains the
+original frame, kind, shade, clipping and mixed draw order.
+
+The private Forest fixture used ordinary deployment events for two
+player-owned and two enemy Wraiths. Auto appended 9
+Wraith bodies, including 4 owned invisible draws and
+5 sighted enemy draws. In both original and Auto,
+14 living unseen-enemy samples produced no ordinary body
+submission. At least one previously unseen enemy subsequently used the
+native body draw at the same cell while its invisibility flag remained set.
+The original can grant sight during traversal before submitting the body.
+
+The original and Auto captures had 6 identical distinct
+portable submissions. All scoped samples were checked against the installed
+frame, signed placement, and clipping. The regression set checked
+86,500 complete mixed queue rows. One forced cache miss returned
+Wraith draws to the original appender while a non-Wraith body stayed on Auto.
+Live Auto used kinds 3 and 4. A kind-5 Wraith row from the original appender
+was replayed through the current compiled appender with the installed cache
+and compared word-for-word. Existing grounded and steady flight fixtures
+passed, along with the resident terrain reset and save/reload.
+
+Walking, other camera views, combat placement and attachments retain
+original handling. This fixture covers unseen-to-sighted admission and does
+not establish a later sight-loss transition or auxiliary effect equivalence.
+[Wraith comparisons and input identities](wraith-body-forest-reviewed-20261130.json).

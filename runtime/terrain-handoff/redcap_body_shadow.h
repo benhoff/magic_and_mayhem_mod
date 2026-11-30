@@ -138,8 +138,12 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     if (!redcap_cache || !row || args[11]) return 0;
     const u32 view=word((u8*)queue+20), family_id=row[MNM_OBS_FAMILY];
     const int flying_family=redcap_flying_family(family_id);
-    if (view>=4 || view!=word((u8*)queue-WORLD_QUEUE+0x31) || (!flying_family && view) ||
-        (args[9]!=3 && args[9]!=4 && (!flying_family || (args[9]!=5 && args[9]!=31)))) return 0;
+    const u32 kind=args[9];
+    // Preserve the kind selected by the original Wraith or flyer body caller.
+    const int supported_kind=kind==3 || kind==4 ||
+        (kind==5 && (flying_family || family_id==13)) || (kind==31 && flying_family);
+    if (view>=4 || view!=word((u8*)queue-WORLD_QUEUE+0x31) ||
+        (!flying_family && view) || !supported_kind) return 0;
     const u32 frame=row[MNM_RBS_SPR_FRAME], x=row[MNM_RBS_CELL], y=row[MNM_RBS_CELL+1],
         z=row[MNM_RBS_CELL+2], width=row[MNM_OBS3_WIDTH];
     const u32 map_x=word((void*)(MAP+4)), map_y=word((void*)(MAP+8)), map_z=word((void*)(MAP+12));

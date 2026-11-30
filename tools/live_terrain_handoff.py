@@ -42,6 +42,7 @@ BODY_SPRITES = {
     10: Path('Creatures/RedCap.spr'),
     11: Path('Creatures/skeleton.spr'),
     12: Path('Creatures/Vampire.spr'),
+    13: Path('Creatures/Wraith.spr'),
     14: Path('Creatures/zombie.spr'),
     15: Path('Creatures/Bat.spr'),
     16: Path('Creatures/basilisk.spr'),

@@ -156,7 +156,8 @@ and Champions of Chaos. It also covers stationary width-two Centaurs, Unicorns,
 Black Dogs, Manticores, and Crocodiles. Griffin, Phoenix, Vampire, Bat, and
 Dragon use the same path for their ordinary body draws in all four camera views,
 including takeoff, landing, changes in altitude, and airborne idle poses.
-The original World insertion point uses the host's staged sprite catalog and
+The Wraith joins for stationary view-zero bodies when the original World
+submits them for the current player. The original World insertion point uses the host's staged sprite catalog and
 projection table and checks the current pose and displayed frame.
 Unsupported draws and cache misses use the original appender. Each creature
 family is checked independently.
