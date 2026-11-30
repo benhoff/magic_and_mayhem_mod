@@ -138,9 +138,68 @@ static void __attribute__((thiscall)) world_effect_hook(u32 entry,WorldVisual* o
     *out=next;
 }
 
+/* This child append is separate from the three history draws. The original
+ * appender supplies the sort key and the complete row consumed by the World. */
+static int excalibur_frame(u32 actor,u32 sprite,u32* frame) {
+    if (!world_visual_actor(actor) || world_visual_word(actor+0x7cd)!=1) return 0;
+    const u32 display=world_visual_word(actor+0x7d9), resource=world_visual_word(actor+0x7f1);
+    const u32 recipes=world_visual_word(0x6898d0), resources=world_visual_word(0x6894a0);
+    if (!readable(display,16) || !readable(resource,0x114) ||
+        !recipes || recipes>~0u-0x248 || !readable(recipes+0x244,4)) return 0;
+    const u32 index=world_visual_word(recipes+0x244);
+    if (!resources || index>255 || resources>~0u-index*0x114 || resource!=resources+index*0x114)
+        return 0;
+    const u32 art=world_visual_word(resource+0x110);
+    if (!readable(art,16)) return 0;
+    const u32 header=world_visual_word(art);
+    if (!readable(header,16) || world_visual_word(header+8)!=4) return 0;
+    *frame=world_visual_word(display+4);
+    if (*frame>world_visual_word(header+12)) *frame=0;
+    u32 resolved;
+    return world_visual_frame(art,*frame,&resolved) && resolved==sprite;
+}
+
+__attribute__((used)) static u32 excalibur_append(void* queue,const u32* args,u32 actor) {
+    const u32 incoming=GetLastError();
+    const int tracking=(u32)queue==body_asset_queue && world_special_ready() && readable((u32)queue,16);
+    const u32 ordinal=tracking?word((u8*)queue+8):0;
+    SetLastError(incoming);
+    const u32 result=((Append)0x4ffd30)(queue,args[0],args[1],args[2],args[3],
+        args[4],args[5],args[6],args[7],args[8],args[9],args[10],args[11],args[12],args[13]);
+    const u32 outgoing=GetLastError();
+    if (tracking && ordinal<MNM_WT_MAX_QUEUE && ordinal==result && word((u8*)queue+8)==ordinal+1 &&
+        args[9]==MNM_WB_EXCALIBUR_KIND &&
+        body_asset_count<sizeof body_asset_rows/sizeof *body_asset_rows) {
+        const u32 base=word(queue), delta=ordinal*MNM_WT_QUEUE_ROW;
+        const u8* row=(const u8*)(base+delta);
+        u32 frame;
+        if (base<=~0u-delta && readable((u32)row,MNM_WT_QUEUE_ROW) &&
+            word(row+4)==args[0] && word(row+24)==MNM_WB_EXCALIBUR_KIND &&
+            excalibur_frame(actor,args[0],&frame)) {
+            body_asset_rows[body_asset_count++]=(struct BodyAssetRow){
+                word(row),args[0],word(row+8),MNM_WB_EXCALIBUR_KIND,MNM_WB_EXCALIBUR_SLOT,frame};
+        }
+    }
+    SetLastError(outgoing);
+    return result;
+}
+
+/* This CALL shares the World producer's actor local at caller esp+0x1c. */
+__attribute__((naked)) static void excalibur_entry(void) {
+    __asm__("movl 88(%esp), %eax\n\t"
+            "leal 4(%esp), %edx\n\t"
+            "pushl %eax\n\t"
+            "pushl %edx\n\t"
+            "pushl %ecx\n\t"
+            "call _excalibur_append\n\t"
+            "addl $12, %esp\n\t"
+            "retl $56");
+}
+
 static void world_special_install(void) {
     redcap_patch_call(0x4fa102,0x4eadf0,(u32)world_combat_hook);
     redcap_patch_call(0x4fa87e,0x51faa0,(u32)world_attachment_hook);
     redcap_patch_call(0x4f90fb,0x487c40,(u32)world_effect_hook);
     redcap_patch_call(0x4f93b2,0x487c40,(u32)world_effect_hook);
+    redcap_patch_call(MNM_WB_EXCALIBUR_APPEND,0x4ffd30,(u32)excalibur_entry);
 }

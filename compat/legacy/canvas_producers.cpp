@@ -231,20 +231,26 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       const bool quarter=r[22]==MNM_WB_QUARTER_CALL && r[14]==2 && r[15]==6;
       const bool half=r[22]==MNM_WB_HALF_CALL && r[14]==1 && r[15]==4;
       const bool threeQuarter=r[22]==MNM_WB_THREE_QUARTER_CALL && r[14]==4 && r[15]==5;
+      const bool excalibur=r[22]==MNM_WB_EXCALIBUR_CALL && r[14]==0 && r[15]==1;
+      const auto allowed=MNM_WB_REFERENCE_MASK|(excalibur?MNM_WB_EXCALIBUR_VIEW_MASK:0);
       if (!bodyAsset || result.version!=3 || entered!=1 || returned || r[18] ||
-          (id&~MNM_WB_REFERENCE_MASK) || (!quarter && !half && !threeQuarter) || r[17]!=1 || r[21] ||
+          (id&~allowed) || (!quarter && !half && !threeQuarter && !excalibur) || r[17]!=1 || r[21] ||
           r[19]<40 || r[19]>MNM_WB_MAX_FRAME_BYTES || r[20]!=MNM_WB_PALETTE_BYTES)
         throw std::invalid_argument("Invalid resident body asset reference");
-      auto asset=bodyAsset(id&MNM_WB_FRAME_MASK,(id&~MNM_WB_REFERENCE)>>MNM_WB_PALETTE_SHIFT,r[19]);
+      auto asset=bodyAsset(id&MNM_WB_FRAME_MASK,(id&MNM_WB_PALETTE_MASK)>>MNM_WB_PALETTE_SHIFT,r[19]);
       c.ownedPayload=std::move(asset.payload);
-      if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20] || asset.family>=MNM_WB_MAX_FAMILIES)
+      if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20] || asset.family>=MNM_WB_MAX_FAMILIES ||
+          (asset.family==MNM_WB_EXCALIBUR_SLOT)!=excalibur)
         throw std::invalid_argument("Unresolved resident body asset");
       c.nativeSourceCrc=asset.crc;
       r[4]=0;
       r[18]=c.bytes().size();
       r[0]=96+r[18];
-      ++result.nativeBodyAssetDraws;
-      ++result.nativeBodyFamilyDraws[asset.family];
+      if (excalibur) ++result.nativeExcaliburAssetDrawsByView[(id&MNM_WB_EXCALIBUR_VIEW_MASK)>>MNM_WB_EXCALIBUR_VIEW_SHIFT];
+      else {
+        ++result.nativeBodyAssetDraws;
+        ++result.nativeBodyFamilyDraws[asset.family];
+      }
     } else if (extendedWorld && (r[2]==8 || r[2]==9) && r[4]) {
       const CanvasProducer *source = nullptr;
       if constexpr (ownedWorld) {

@@ -366,6 +366,13 @@ QJsonObject ResidentWorldSession::report() const {
     const auto bodyDraws=channel_.nativeBodyFamilyDraws();
     for (unsigned family=0;family<bodyDraws.size();++family)
         if (bodyDraws[family]) bodyFamilies.insert(QString::number(family),QString::number(bodyDraws[family]));
+    const auto attachments=channel_.nativeExcaliburAssetDrawsByView();
+    QJsonArray attachmentViews;
+    std::uint64_t attachmentCount=0;
+    for (auto count:attachments) {
+        attachmentCount+=count;
+        attachmentViews.append(QString::number(count));
+    }
     const auto stats=asynchronous_?producerStats_:renderer_?renderer_->stats():mnm::render::RenderStats{};
     const auto alternate=asynchronous_?producerAlternate_:world_?world_->alternateStats():CanvasWorld::AlternateStats{};
     const auto cpuSnapshots=!asynchronous_&&world_?world_->cpuReaderSnapshots():0;
@@ -378,6 +385,8 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_terrain_direct_black_draws",QString::number(channel_.directTerrainBlackDraws())},
         {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
         {"native_body_asset_draws",QString::number(channel_.nativeBodyAssetDraws())},
+        {"native_excalibur_asset_draws",QString::number(attachmentCount)},
+        {"native_excalibur_asset_draws_by_view",attachmentViews},
         {"native_body_palettes",int(channel_.nativeBodyPalettes())},
         {"native_body_catalog_frames",int(channel_.nativeBodyFrames())},
         {"native_body_draws_by_family",bodyFamilies},

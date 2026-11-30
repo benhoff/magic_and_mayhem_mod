@@ -189,6 +189,16 @@ the current actor or effect record. The original World still decides whether
 to submit the draw and owns queue insertion, sorting, animation and gameplay.
 Other attachment modes and effect selectors follow their original calls.
 
+The visible Excalibur child also uses a native sprite reference at the primary
+indexed World raster call. The PE32 adapter matches the child submitted at
+`0x4fab3c` to its sorted kind-31 row and verifies the displayed Effects2 frame
+and live palette. The host resolves the installed frame and rasterizes it at the
+original anchor and position in the draw stream. Animation, child admission,
+anchor construction and sorting still run in the original engine.
+`MNM_EXCALIBUR_ASSET=0` exercises regular source transport for this attachment
+with the ordinary body catalog still enabled. Clipped, alternate and unmatched
+attachment draws continue through regular source transport.
+
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion

@@ -15,10 +15,9 @@ static void world_body_references_begin(u32 queue) {
     world_body_queue=queue;
 }
 
-static const u8* world_body_palette(const struct Frame* f,u32 frame_base,u32 frame_end) {
-    const u32 ordinal=f->args[2];
+static const u8* world_body_palette(u32 sprite,i32 shade,u32 ordinal,u32 frame_base,u32 frame_end) {
     if (ordinal>18) return 0;
-    u32 node=get((void*)(f->ecx+28));
+    u32 node=get((void*)(sprite+28));
     for (u32 i=0;i<=ordinal;++i) {
         if ((!node || node<frame_base || node>frame_end || 12>frame_end-node) &&
             !mnm_readable_window(node,12,&frame_base,&frame_end)) return 0;
@@ -26,7 +25,7 @@ static const u8* world_body_palette(const struct Frame* f,u32 frame_base,u32 fra
     }
     const u32 shift=get((void*)(node+4)), neutral=get((void*)(node+8));
     if (shift>7 || neutral>127) return 0;
-    i32 shade=(i32)f->args[1]>>shift;
+    shade>>=shift;
     if (shade<0 && shift) ++shade;
     const i32 table=(i32)neutral+shade;
     if (table<0 || table>254) return 0;
@@ -55,13 +54,25 @@ static int world_body_reference_emit(const struct Frame* f,u32* regs,u32 thread)
     const int quarter=f->tag==20 && f->caller==MNM_WB_QUARTER_CALL;
     const int half=f->tag==18 && f->caller==MNM_WB_HALF_CALL;
     const int three_quarter=f->tag==19 && f->caller==MNM_WB_THREE_QUARTER_CALL;
-    if ((!quarter && !half && !three_quarter) || !world_body_frame || !thread || thread!=batch_owner ||
+    const int excalibur=(f->tag==13 || f->tag==14) && f->caller==MNM_WB_EXCALIBUR_CALL;
+    if ((!quarter && !half && !three_quarter && !excalibur) || !world_body_assets || !world_body_frame ||
+        !thread || thread!=batch_owner ||
         !batch_guard_open || batch_count>=MNM_WORLD_BATCH_MAX || !world_body_queue) return 0;
     struct Surface* s=bound();
     if (!batch_identity(s)) return 0;
     u32 family=0, frame=0;
-    if (!world_body_frame(thread,world_body_queue,regs[1],f->ecx,quarter?3:half?4:5,&family,&frame) ||
-        family>=MNM_WB_MAX_FAMILIES) return 0;
+    /* The indexed primary call receives frame, x, y, shade and palette on the
+     * stack. The ordinary blended entries use ECX/EDX and three arguments. */
+    const u32 sprite=excalibur?f->args[0]:f->ecx;
+    const u32 x=excalibur?f->args[1]:f->edx;
+    const u32 y=f->args[excalibur?2:0];
+    const u32 shade=f->args[excalibur?3:1];
+    const u32 palette_ordinal=f->args[excalibur?4:2];
+    const u32 kind=excalibur?MNM_WB_EXCALIBUR_KIND:quarter?3:half?4:5;
+    if (!world_body_frame(thread,world_body_queue,regs[1],sprite,kind,&family,&frame) ||
+        family>=MNM_WB_MAX_FAMILIES || (family==MNM_WB_EXCALIBUR_SLOT)!=excalibur) return 0;
+    const u32 view=excalibur?get((void*)0x689961):0;
+    if (view>=4) return 0;
     const u8* frames=world_body_assets+MNM_WB_FAMILIES+family*MNM_WB_FAMILY_BYTES;
     const u32 first=get(frames), count=get(frames+4), total=get(world_body_assets+20);
     if (first>=total || count>total-first || frame>=count) return 0;
@@ -70,14 +81,14 @@ static int world_body_reference_emit(const struct Frame* f,u32* regs,u32 thread)
     const u32 offset=get(entry), size=get(entry+4);
     u32 begin,end;
     if (size<40 || size>MNM_WB_MAX_FRAME_BYTES || offset<MNM_WB_DATA || offset>MNM_WB_BYTES-size ||
-        !mnm_readable_window(f->ecx,40,&begin,&end) || get((void*)f->ecx)!=size ||
-        get((void*)(f->ecx+28))==0xffffffffu || !mnm_readable_in_window(f->ecx,size,begin,end))
+        !mnm_readable_window(sprite,40,&begin,&end) || get((void*)sprite)!=size ||
+        get((void*)(sprite+28))==0xffffffffu || !mnm_readable_in_window(sprite,size,begin,end))
         return 0;
     const u8* canonical=world_body_assets+offset;
-    const u8* original=(const u8*)f->ecx;
+    const u8* original=(const u8*)sprite;
     if (!continuous_equal(canonical,original,28) || !continuous_equal(canonical+32,original+32,size-32))
         return 0;
-    const u8* colours=world_body_palette(f,begin,end);
+    const u8* colours=world_body_palette(sprite,(i32)shade,palette_ordinal,begin,end);
     if (!colours) return 0;
     const u32 crc=mnm_cont_crc32c(colours,MNM_WB_PALETTE_BYTES);
     const int palette=world_body_palette_slot(colours,crc);
@@ -87,16 +98,17 @@ static int world_body_reference_emit(const struct Frame* f,u32* regs,u32 thread)
     r[2]=MNM_PRODUCER_RASTER;
     extent(r,s);
     clip(r);
-    r[8]=f->edx;
-    r[9]=f->args[0];
-    r[14]=quarter?2:half?1:4;
-    r[15]=quarter?6:half?4:5;
-    r[16]=f->args[1];
+    r[8]=x;
+    r[9]=y;
+    r[14]=excalibur?0:quarter?2:half?1:4;
+    r[15]=excalibur?1:quarter?6:half?4:5;
+    r[16]=shade;
     r[17]=1;
     r[19]=size;
     r[20]=MNM_WB_PALETTE_BYTES;
     r[22]=f->caller;
-    const u32 source=MNM_WB_REFERENCE|((u32)palette<<MNM_WB_PALETTE_SHIFT)|ordinal;
+    const u32 source=MNM_WB_REFERENCE|((u32)palette<<MNM_WB_PALETTE_SHIFT)|ordinal|
+        (view<<MNM_WB_EXCALIBUR_VIEW_SHIFT);
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     const int emitted=continuous_append_raster_reference(r,source,size+MNM_WB_PALETTE_BYTES,thread);
     __sync_lock_release(&continuous_emit_lock);

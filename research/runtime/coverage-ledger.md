@@ -37730,3 +37730,22 @@ the Redcap seam crossing and Brownie layer adjustment. Earlier rotated
 special-draw, flyer and Wraith results retain their recorded compiler inputs.
 [Current ground comparison](ordinary-ground-motion-dialogue-combined-20261130.json) ·
 [Current special comparison](world-special-visuals-dialogue-combined-20261130.json).
+
+### Excalibur attachment World raster source (2026-11-30)
+
+`NP.excalibur-world-asset-reference` uses the host Effects2 catalog for the
+visible mode-one child at the pinned primary indexed raster. PE32 keeps the
+child's admission, anchor and depth calculations, and sort order. The adapter
+verifies that sorted row and the live frame and palette. It sends a 96-byte
+reference at the same draw position and skips packing the full source frame
+and palette. The host resolves and draws it into the World.
+
+The controlled Celtic Forest run drew 243 Excalibur references across views
+zero through three (26, 140, 28, 49), verified 274 returns and quit normally.
+Disabling only the attachment catalog yielded zero attachment references, 64
+ordinary body references, 322 verified returns and normal Quit. The channel
+test reconstructs the same batch inputs and compares complete native replay
+pixels at four anchors. Clipped and alternate draws retain regular source
+transport. A paired comparison of original framebuffer pixels and original
+sort-key values remains open.
+[Forest observations and channel controls](excalibur-world-asset-reference-20261130.json).

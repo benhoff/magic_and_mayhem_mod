@@ -244,12 +244,15 @@ void WorldContinuousChannel::openBodyCatalog(const QString& path,const QString& 
   put(bodyMap_,3,unsigned(nonce_));
   put(bodyMap_,4,unsigned(nonce_>>32));
   unsigned used=MNM_WB_DATA;
+  const bool excaliburEnabled=qgetenv("MNM_EXCALIBUR_ASSET")!="0";
   for (unsigned family=0;family<MNM_WB_MAX_FAMILIES;++family) {
     const auto key=QString::number(family);
-    const auto name=paths.value(key).toString();
-    const auto hash=hashes.value(key).toString().toLatin1();
-    if (!name.startsWith("Creatures/") || name.mid(10).contains('/') ||
-        !name.endsWith(".spr",Qt::CaseInsensitive) || hash.size()!=64) continue;
+    const bool excalibur=family==MNM_WB_EXCALIBUR_SLOT;
+    if (excalibur && !excaliburEnabled) continue;
+    const auto name=excalibur?QString(MNM_WB_EXCALIBUR_PATH):paths.value(key).toString();
+    const auto hash=(excalibur?proof.value("excalibur_sprite_sha256"):hashes.value(key)).toString().toLatin1();
+    if (hash.size()!=64 || (!excalibur && (!name.startsWith("Creatures/") ||
+        name.mid(10).contains('/') || !name.endsWith(".spr",Qt::CaseInsensitive)))) continue;
     QFile spr(QDir(game).filePath(name));
     constexpr qint64 maxSpriteSize=8*1024*1024;
     if (!spr.open(QIODevice::ReadOnly) || spr.size()<24 || spr.size()>maxSpriteSize) continue;
@@ -297,6 +300,13 @@ std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> WorldContinuousChannel::nativeBody
   return result;
 }
 
+std::array<std::uint64_t,4> WorldContinuousChannel::nativeExcaliburAssetDrawsByView() const {
+  std::array<std::uint64_t,4> result{};
+  for (unsigned view=0;view<result.size();++view)
+    result[view]=nativeExcaliburAssetDrawsByView_[view].load(std::memory_order_relaxed);
+  return result;
+}
+
 unsigned WorldContinuousChannel::nativeBodyPalettes() const {
   return bodyMap_?load(bodyMap_,MNM_WB_PALETTE_COUNT/4):0;
 }
@@ -338,6 +348,9 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
       if (result.nativeBodyFamilyDraws[family])
         nativeBodyFamilyDraws_[family].fetch_add(result.nativeBodyFamilyDraws[family],std::memory_order_relaxed);
   }
+  for (unsigned view=0;view<result.nativeExcaliburAssetDrawsByView.size();++view)
+    if (result.nativeExcaliburAssetDrawsByView[view])
+      nativeExcaliburAssetDrawsByView_[view].fetch_add(result.nativeExcaliburAssetDrawsByView[view],std::memory_order_relaxed);
   return result;
 }
 WorldContinuousChannel::~WorldContinuousChannel() {

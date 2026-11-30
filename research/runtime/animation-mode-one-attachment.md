@@ -109,3 +109,19 @@ atomic native admission policy. It keeps health/visibility independent from chil
 ticks and does not automatically restart a stopped child. The next-twenty runner
 compares the complete selected transitions using this component directly, rather
 than manually coordinating separate selection/start/stop calls.
+
+## Resident Excalibur child draw
+
+The visible child appends a kind-31 row at `0x4fab3c`. The original engine
+constructs its anchor from the actor position and parent and child offsets, and
+adds eight to its depth before sorting. The attachment-history selector at
+`0x4fa87e` belongs to a separate route. The Excalibur gameplay branch at
+`0x48e25f` selects mode one, and installed animation recipe 36 binds Effects2
+animation 40 plus facing.
+
+`NP.excalibur-world-asset-reference` binds that child append and its indexed
+raster continuation at `0x500512`. The adapter checks the sorted row, displayed
+frame and live palette, then sends the host a frame and palette reference in
+the existing World draw order. The host loads the hash-verified indexed Effects2
+catalog and draws the child into the World surface.
+[Forest validation](excalibur-world-asset-reference-20261130.json).

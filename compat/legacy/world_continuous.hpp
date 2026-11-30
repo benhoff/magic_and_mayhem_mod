@@ -40,6 +40,7 @@ public:
   std::uint64_t directTerrainBlackDraws() const { return directTerrainBlackDraws_.load(std::memory_order_relaxed); }
   std::uint64_t directTerrainClippedDraws() const { return directTerrainClippedDraws_.load(std::memory_order_relaxed); }
   std::uint64_t nativeBodyAssetDraws() const { return nativeBodyAssetDraws_.load(std::memory_order_relaxed); }
+  std::array<std::uint64_t,4> nativeExcaliburAssetDrawsByView() const;
   unsigned nativeBodyPalettes() const;
   unsigned nativeBodyFrames() const { return bodyFrameCount_; }
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws() const;
@@ -69,6 +70,7 @@ private:
   unsigned bodyFrameCount_ = 0;
   std::array<std::atomic<std::uint64_t>,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws_{};
   std::atomic<std::uint64_t> nativeBodyAssetDraws_{0};
+  std::array<std::atomic<std::uint64_t>,4> nativeExcaliburAssetDrawsByView_{};
   void openBodyCatalog(const QString& path, const QString& game);
   BodyRasterAsset bodyAsset(unsigned frame, unsigned palette, unsigned size);
   void openTerrainCatalog(const QString&);

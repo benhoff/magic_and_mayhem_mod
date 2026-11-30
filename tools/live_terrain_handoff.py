@@ -191,9 +191,14 @@ def prepare_redcap_cache(output, game):
         stream.write(directory)
         stream.write(catalog)
     # Wraith has separate visibility coverage for its appender.
-    return dict(cache=sha(path), sprites=sprites,
-                asset_paths={family: BODY_SPRITES[int(family)].as_posix()
-                             for family in sprites if family != '13'})
+    proof = dict(cache=sha(path), sprites=sprites,
+                 asset_paths={family: BODY_SPRITES[int(family)].as_posix()
+                              for family in sprites if family != '13'})
+    try:
+        proof['excalibur_sprite_sha256'] = sha(game/'Sprites/effects2.spr')
+    except FileNotFoundError:
+        pass
+    return proof
 
 
 def admitted_body_families(game, proof):
