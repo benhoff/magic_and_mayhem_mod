@@ -209661,6 +209661,71 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.excalibur-world-asset-reference",
+      "title": "Host World raster source for the Excalibur child",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD Celtic Forest World. Hash-verified indexed Effects2 is loaded by the native host. The PE32 adapter binds the configured mode-one Excalibur child at append call 0x4fab3c to the existing sorted kind-31 World raster at continuation 0x500512. Admitted draws use a frame ID and the live RGB565 palette ID in their original draw position. Asset and palette misses use regular World source transport. The original engine owns admission, animation, anchor composition, depth and sorting.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/animation-mode-one-attachment.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "runtime/scene/world_body_reference.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py",
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-raster-batch-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/build-scene-observer.py",
+        "tools/original-manifest.sh",
+        "tools/run-game.sh",
+        "tools/run-native-game.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.excalibur-world-asset-reference-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "RS.world-cell-creature-production accounts for the original producer. The child anchor, depth and sorted insertion remain original. NP.live-world-special-visuals covers the separate attachment history selector.",
+        "Clipped and alternate raster calls, other attachment resources, and ambiguous sorted rows use regular source transport.",
+        "The four live views measure host reference use and verified World returns. The focused channel oracle matches native replay pixels for reference and regular source transports. An independent original framebuffer and original sort-key comparison are open.",
+        "This result covers the controlled Forest fixture and records no attachment lifecycle replacement or direct PE32 timing claim."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209672,14 +209737,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5f3ab7ca9ced7320fe1836c68116039085ac1abb07d2987d30abb06c2adb1c52.json",
-    "sha256": "5f3ab7ca9ced7320fe1836c68116039085ac1abb07d2987d30abb06c2adb1c52"
+    "path": "research/runtime/coverage/evidence-dependencies-a553f767047e5e05580212203564426952407998a676cf7ad26d6fa6c3187b13.json",
+    "sha256": "a553f767047e5e05580212203564426952407998a676cf7ad26d6fa6c3187b13"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8.json",
-    "sha256": "ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8"
+    "path": "research/runtime/coverage/source-index-b6f10b555b3655f9da39294c552d4a147235b1bcff67f9398b3f8b5fe28a556d.json",
+    "sha256": "b6f10b555b3655f9da39294c552d4a147235b1bcff67f9398b3f8b5fe28a556d"
   },
   "dispatch_tables": [
     {
@@ -500724,6 +500789,29 @@
           "equals": 34394592
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.excalibur-world-asset-reference-forest-20261130",
+      "kind": "live_observation",
+      "scope": "Public resident Celtic Forest with the owned Excalibur trap fixture. Observe actual native attachment draws through four camera views and normal Quit, and verify the independently disabled attachment catalog with ordinary body references active. The channel control compares the reconstructed draw and complete replay pixels for both transports.",
+      "record": "research/runtime/excalibur-world-asset-reference-20261130.json",
+      "sha256": "f46428bb4fac54c47e49f29b4102abd946ebcbb25fea0c3f91de1dce955ebfa3",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/launches/miss-control/attachment_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/replay_control/equal_complete_native_pixels",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -533321,6 +533409,23 @@
       "scope": "Pinned No-CD Celtic Forest on ARM64/FEX with original game-thread timing and five transfer paths joined on one settled window.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "NP.excalibur-world-asset-reference.forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.excalibur-world-asset-reference"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.excalibur-world-asset-reference-forest-20261130"
+      ],
+      "scope": "Public resident Celtic Forest with the owned Excalibur trap fixture. Observe actual native attachment draws through four camera views and normal Quit, and verify the independently disabled attachment catalog with ordinary body references active. The channel control compares the reconstructed draw and complete replay pixels for both transports.",
+      "tests": [
+        "tests/test-live-world-special-visuals.py",
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-raster-batch-test.cpp"
       ]
     }
   ],

@@ -29,6 +29,7 @@ struct CanvasProducerStream {
   std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
   std::size_t nativeBodyAssetDraws = 0;
+  std::array<std::uint64_t,4> nativeExcaliburAssetDrawsByView{};
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);
 using TerrainSourceResolver = std::function<std::shared_ptr<const std::vector<std::uint8_t>>(

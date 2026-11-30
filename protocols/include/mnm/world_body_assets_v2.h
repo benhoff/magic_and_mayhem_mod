@@ -25,10 +25,20 @@
 #define MNM_WB_REFERENCE 0x80000000u
 #define MNM_WB_FRAME_MASK (MNM_WB_MAX_FRAMES-1u)
 #define MNM_WB_PALETTE_SHIFT 14u
-#define MNM_WB_REFERENCE_MASK (MNM_WB_REFERENCE|MNM_WB_FRAME_MASK|((MNM_WB_MAX_PALETTES-1u)<<MNM_WB_PALETTE_SHIFT))
+#define MNM_WB_PALETTE_MASK ((MNM_WB_MAX_PALETTES-1u)<<MNM_WB_PALETTE_SHIFT)
+#define MNM_WB_REFERENCE_MASK (MNM_WB_REFERENCE|MNM_WB_FRAME_MASK|MNM_WB_PALETTE_MASK)
 #define MNM_WB_QUARTER_CALL 0x500584u
 #define MNM_WB_HALF_CALL 0x5005a2u
 #define MNM_WB_THREE_QUARTER_CALL 0x5005c0u
+/* The configured mode-one child uses its own asset slot. Kind 31 shares its
+ * indexed raster with other callers, so the guest binds the original append. */
+#define MNM_WB_EXCALIBUR_SLOT 31u
+#define MNM_WB_EXCALIBUR_KIND 31u
+#define MNM_WB_EXCALIBUR_APPEND 0x4fab3cu
+#define MNM_WB_EXCALIBUR_CALL 0x500512u
+#define MNM_WB_EXCALIBUR_PATH "Sprites/effects2.spr"
+#define MNM_WB_EXCALIBUR_VIEW_SHIFT 24u
+#define MNM_WB_EXCALIBUR_VIEW_MASK (3u<<MNM_WB_EXCALIBUR_VIEW_SHIFT)
 
 /* By linearity, the payload CRC equals this shifted frame CRC XOR the
  * ordinary CRC of its palette. The host computes the shift once per frame. */

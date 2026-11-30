@@ -1,6 +1,7 @@
 /* Included by world_snapshot.h after WorldSnapshot and its state. */
 #include "../../protocols/include/mnm/ordinary_body_shadow_v6.h"
 #include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
 
 static HANDLE redcap_trace;
 static u32 body_shadow_families;

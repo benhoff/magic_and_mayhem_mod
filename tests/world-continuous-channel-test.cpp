@@ -44,6 +44,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   const auto root=dir.filePath("creature-assets");
   const auto game=root+"/game";
   assert(QDir().mkpath(game+"/Creatures"));
+  assert(QDir().mkpath(game+"/Sprites"));
   const auto path=root+"/world";
   constexpr std::uint64_t nonce=0x7654321012345678;
   const auto sprite=resource_test::sprite(true);
@@ -55,7 +56,8 @@ void bodyCatalog(const QTemporaryDir& dir) {
         QByteArrayView(reinterpret_cast<const char*>(image.data()),image.size()),
         QCryptographicHash::Sha256).toHex());
   };
-  QJsonObject proof{{"asset_paths",QJsonObject{{"1","Creatures/Brownie.spr"},{"10","Creatures/RedCap.spr"},
+  QJsonObject proof{{"excalibur_sprite_sha256",digest(sprite)},
+                    {"asset_paths",QJsonObject{{"1","Creatures/Brownie.spr"},{"10","Creatures/RedCap.spr"},
                                                {"18","Creatures/Dragon.spr"},{"19","Creatures/faun.spr"}}},
                     {"sprites",QJsonObject{{"1",digest(sprite)},{"10",digest(other)},
                                             {"18",digest(sprite)},{"19",digest(sprite)}}}};
@@ -67,6 +69,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   resource_test::write(game.toStdString(),"Creatures/Brownie.spr",sprite);
   resource_test::write(game.toStdString(),"Creatures/RedCap.spr",other);
   resource_test::write(game.toStdString(),"Creatures/faun.spr",other);
+  resource_test::write(game.toStdString(),MNM_WB_EXCALIBUR_PATH,sprite);
   WorldContinuousChannel::create(path,nonce,0,true,true);
   WorldContinuousChannel native(path,false,false,game);
   QFile catalog(path+MNM_WB_SUFFIX);
@@ -74,17 +77,20 @@ void bodyCatalog(const QTemporaryDir& dir) {
   auto* map=catalog.map(0,MNM_WB_BYTES);
   assert(map && load(map+MNM_WB_READY)==1);
   assert(load(map+12)==std::uint32_t(nonce) && load(map+16)==std::uint32_t(nonce>>32));
-  assert(native.nativeBodyFrames()==6);
+  assert(native.nativeBodyFrames()==9);
   const auto family=[map](unsigned id) {return map+MNM_WB_FAMILIES+id*MNM_WB_FAMILY_BYTES;};
   assert(load(family(1))==0 && load(family(1)+4)==3);
   assert(load(family(10))==3 && load(family(10)+4)==3);
   assert(!load(family(18)+4) && !load(family(19)+4));
+  const auto attachmentFrame=load(family(MNM_WB_EXCALIBUR_SLOT));
+  assert(attachmentFrame==6 && load(family(MNM_WB_EXCALIBUR_SLOT)+4)==3);
 
   constexpr unsigned frameSize=53;
   const auto* frame=map+load(map+MNM_WB_FRAMES);
   assert(std::equal(frame,frame+frameSize,sprite.begin()+36+768));
   auto* palette=map+MNM_WB_PALETTES;
   palette[0]=42;
+  palette[3]=0xfc;
   palette[99]=172;
   std::vector<std::uint8_t> expected(frame,frame+frameSize);
   expected.insert(expected.end(),palette,palette+MNM_WB_PALETTE_BYTES);
@@ -147,6 +153,75 @@ void bodyCatalog(const QTemporaryDir& dir) {
   assert(owned.operations[1].fields[1]==2 && owned.operations[2].fields[2]==MNM_PRODUCER_CLIP &&
          owned.operations[3].fields[1]==4);
   assert(owned.operations[3].fields[4]==0 && owned.operations[3].fields[18]==expected.size());
+
+  auto attachment=block;
+  attachment.source.resize(64+2*96);
+  auto* child=attachment.source.data()+64+96;
+  put(child,4,MNM_WB_REFERENCE|attachmentFrame);
+  put(child,8,31);
+  put(child,9,62);
+  put(child,14,0);
+  put(child,15,1);
+  put(child,22,MNM_WB_EXCALIBUR_CALL);
+  const auto compact=native.decode(attachment,true,2);
+  assert(compact.nativeExcaliburAssetDrawsByView[0]==1);
+  for (unsigned view=1;view<4;++view) {
+    put(child,4,MNM_WB_REFERENCE|attachmentFrame|(view<<MNM_WB_EXCALIBUR_VIEW_SHIFT));
+    const auto rotated=native.decode(attachment,true,2);
+    assert(rotated.nativeExcaliburAssetDrawsByView[view]==1);
+    assert(rotated.operations[1].fields==compact.operations[1].fields);
+    assert(rotated.operations[1].bytes()==compact.operations[1].bytes());
+  }
+  assert((native.nativeExcaliburAssetDrawsByView()==std::array<std::uint64_t,4>{1,1,1,1}));
+  assert(!compact.nativeBodyAssetDraws && !compact.inlineRasterSourceBytes);
+  assert(compact.operations[1].bytes()==expected && compact.operations[1].nativeSourceCrc==crc);
+  put(child,4,MNM_WB_REFERENCE);
+  refuses([&]{native.decode(attachment,true,2);}); // A body frame at the attachment call.
+  put(child,4,MNM_WB_REFERENCE|attachmentFrame);
+  const auto unloaded=root+"/attachment-missing";
+  assert(QFile::remove(game+"/"+MNM_WB_EXCALIBUR_PATH));
+  WorldContinuousChannel::create(unloaded,nonce,0,true,true);
+  WorldContinuousChannel noAttachment(unloaded,false,false,game);
+  assert(noAttachment.nativeBodyFrames()==6);
+  refuses([&]{noAttachment.decode(attachment,true,2);});
+  put(child,4,0);
+  put(child,0,96+expected.size());
+  put(child,18,expected.size());
+  attachment.source.insert(attachment.source.end(),expected.begin(),expected.end());
+  const auto compatibility=noAttachment.decode(attachment,true,2);
+  assert(compatibility.operations[1].fields==compact.operations[1].fields);
+  assert(compatibility.operations[1].bytes()==compact.operations[1].bytes());
+  assert((compatibility.nativeExcaliburAssetDrawsByView==std::array<std::uint64_t,4>{}));
+  assert(compatibility.inlineRasterSourceBytes==expected.size());
+
+  CanvasProducer create{};
+  create.fields[2]=MNM_PRODUCER_CREATE;
+  create.fields[3]=7;
+  create.fields[5]=create.fields[6]=64;
+  CanvasProducer fill{};
+  fill.fields[2]=MNM_PRODUCER_FILL;
+  fill.fields[3]=7;
+  fill.fields[12]=fill.fields[13]=64;
+  fill.fields[14]=0x1234;
+  const auto drawPixels=[&](CanvasProducer operation,unsigned view) {
+    CanvasProducerReplay replay([](const auto&)->std::vector<std::uint8_t> {
+      throw std::runtime_error("Unexpected attachment file source");
+    });
+    replay.apply(create);
+    replay.apply(fill);
+    auto& r=operation.fields;
+    r[3]=7;
+    r[5]=r[6]=r[7]=r[12]=r[13]=64;
+    r[8]=view&1?44:12;
+    r[9]=view&2?45:15;
+    replay.apply(operation);
+    return replay.read(7).pixels;
+  };
+  for (unsigned view=0;view<4;++view) {
+    const auto picture=drawPixels(compact.operations[1],view);
+    assert(picture==drawPixels(compatibility.operations[1],view));
+    assert(std::count(picture.begin(),picture.end(),0xfc00)==1);
+  }
 
   put(half,4,MNM_WB_REFERENCE|6);
   refuses([&]{native.decode(block,true,5);});
