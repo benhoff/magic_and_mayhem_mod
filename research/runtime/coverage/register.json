@@ -197751,7 +197751,8 @@
         "NR.packed-cpu-lease-unlock-combined-20261127",
         "CROWD.engine-loop-baseline-20261127",
         "WMOVE.selection-loop-attribution-20261127",
-        "CROWD.engine-loop-transfers-20261130"
+        "CROWD.engine-loop-transfers-20261130",
+        "CROWD.world-delivery-timing-20261130"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -209737,8 +209738,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a553f767047e5e05580212203564426952407998a676cf7ad26d6fa6c3187b13.json",
-    "sha256": "a553f767047e5e05580212203564426952407998a676cf7ad26d6fa6c3187b13"
+    "path": "research/runtime/coverage/evidence-dependencies-9fd75cab5a8ee831a5f1a6183b214a35177ded88c436c65339b85e3ae876ecdb.json",
+    "sha256": "9fd75cab5a8ee831a5f1a6183b214a35177ded88c436c65339b85e3ae876ecdb"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -500812,6 +500813,44 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "CROWD.world-delivery-timing-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/world-delivery-timing-20261130.json",
+      "sha256": "68552dc090a838cf9df92ad1dd38ad404760c454ba667cbdd1f725173f3a7e85",
+      "scope": "Celtic Forest on ARM64/FEX and llvmpipe. One settled PE32/native generation join with calibrated clocks and the independent two-credit native World queue.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/results/updates",
+          "equals": 57
+        },
+        {
+          "pointer": "/results/credit_wait_over_1ms_updates",
+          "equals": 57
+        },
+        {
+          "pointer": "/results/native_reply_bytes_per_world",
+          "equals": 80
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -533426,6 +533465,20 @@
         "tests/test-ordinary-body-catalog.py",
         "tests/world-continuous-channel-test.cpp",
         "tests/world-raster-batch-test.cpp"
+      ]
+    },
+    {
+      "id": "CROWD.world-delivery-timing-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.navigation-performance"
+      ],
+      "evidence": [
+        "CROWD.world-delivery-timing-20261130"
+      ],
+      "scope": "Celtic Forest on ARM64/FEX and llvmpipe. One settled PE32/native generation join with calibrated clocks and the independent two-credit native World queue.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

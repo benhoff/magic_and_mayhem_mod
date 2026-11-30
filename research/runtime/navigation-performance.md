@@ -804,3 +804,58 @@ Closing the private window cancelled a single resident import after the
 measured window. All measured World acknowledgements completed and their
 generations preceded the last completed import. These are measurements
 from one instrumented software-renderer session.
+
+### World delivery timing and native import backpressure (2026-11-30)
+
+The instrumented Celtic Forest rerun at `d18a87550` joined 57 accepted engine
+updates to the same World generations over 27.35 seconds.
+The engine advanced at 2.08 updates/s with 479.80 ms
+mean and 614.56 ms p95 elapsed per update. PE32 sent a mean of 164.93 kB
+per World across source, descriptors and closing records. The reply
+carried 80 B. Native owned World delivery, cached terrain planning, direct
+terrain and lighting V2 remained active. The host ran ARM64/FEX, Xvfb
+and four-thread llvmpipe.
+
+| Request-to-ACK stage | Mean ms | p95 ms |
+| --- | ---: | ---: |
+| Wait for the capture owner to release the preceding World | 0.00 | 0.00 |
+| Wait for an outstanding World to be imported | 443.56 | 582.58 |
+| Eligible request to native pickup | 0.45 | 2.76 |
+| Copy and checksum source and descriptor bytes | 0.07 | 0.23 |
+| Decode owned source records | 0.79 | 1.68 |
+| Prepare and validate ownership | 0.25 | 0.82 |
+| Encode and publish the ACK | 0.00 | 0.02 |
+| ACK publication to PE32 observation | 0.78 | 2.49 |
+| **Request publication to PE32 ACK observation** | 445.90 | 584.43 |
+
+World delivery allows two outstanding generations. The native capture owner
+stops picking up requests when both are outstanding. The native render-command
+consumer returns a slot on an ordered World import. The slot wait exceeded
+1 ms on 57 of 57 updates and accounted for 99.5% of
+mean ACK time. Pickup through native ACK publication averaged
+1.11 ms.
+
+During the slot wait, the older World spent 0.01 ms
+on average queued for the render owner, 47.89 ms
+inside native World consumption and 395.66 ms
+between consumption returning and the render-command import. These are the
+overlapping portions on the waiting PE32 generation's critical path. The
+render-command interval can include command transport, earlier FIFO work and
+render-owner scheduling. The PE32 scene adapter queues the World's command
+during ACK handling, before publishing the closing records that allow native
+consumption. Capture points for command-ring publication and ordered command
+execution would split that interval.
+
+Ordered request, ACK and PE32 return observations constrained the two clocks.
+Placing the offset at the midpoint leaves at most 202.1 μs of
+cross-clock alignment uncertainty. Native consumption is render-owner wall
+time through `consumeResident`. GPU completion and presentation are outside
+the measured ACK. The first timed-start attempt reached the trace warm-up
+during its window and was excluded. The rerun began after
+128 imports. Its 2.08 Hz software-rendered cadence fell below the broader
+live runner’s update-count threshold. The joined traces establish the path
+under this load. The earlier transfer baseline ran at 12.41 Hz. Measuring
+the same split at that cadence or on a hardware renderer requires another
+capture.
+[Timing result](world-delivery-timing-20261130.json) ·
+[Trace and replay](world-delivery-timing-inputs-20261130.bin).

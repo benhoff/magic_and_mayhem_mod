@@ -37762,3 +37762,15 @@ pixels at four anchors. Clipped and alternate draws retain regular source
 transport. A paired comparison of original framebuffer pixels and original
 sort-key values remains open.
 [Forest observations and channel controls](excalibur-world-asset-reference-20261130.json).
+
+## 2026-11-30 — Native World import backpressure in the Forest timing loop
+
+`HOST.navigation-performance` joins 57 World requests to native
+pickup, ownership, ACK publication and ordered imports on the settled Celtic
+Forest fixture. At 2.08 updates/s with llvmpipe, the two-slot
+import-credit gate accounts for 443.56 ms of
+445.90 ms mean PE32 ACK wait. Native pickup through ACK publication averages
+1.11 ms. The retained replay checks the generation
+join and phase sums. This is a scoped observation of the instrumented
+software-rendered run.
+[Timing and scope](navigation-performance.md#world-delivery-timing-and-native-import-backpressure-2026-11-30).
