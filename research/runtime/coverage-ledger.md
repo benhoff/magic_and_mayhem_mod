@@ -37145,3 +37145,26 @@ temporary probe patch. The report contains the verified caller mapping and
 replay classification changes.
 [Attribution and recurrence](world-source-attribution-families-20261129.json) ·
 [Wire samples and reproduction inputs](world-source-attribution-inputs-20261129.bin).
+
+### Combat HUD count badge and mana artwork (2026-11-29)
+
+`NR.hud-combat-badge-mana` extends the portable C++ HUD worker to paint
+spell artwork followed by the decimal count badge and to paint each
+portrait mana band in the game's original order. The game supplies the
+counts, the mana bounds and the live RGB565 palette tables. The adapter
+publishes covered words during each original Lock. Each successful pass
+rejoins the game's Unlock and leaves it to update cached mana and perform
+the eventual display copy.
+
+In the pinned No-CD map 2 Quick Battle, 20 spell comparisons matched
+27,400 covered pixels, including 12 redraws with a test-scoped count of
+12. Three stock mana comparisons matched 20,379 covered pixels and all
+16 raster workspace words per draw. The default fixture bypassed 24
+PE32 digit draws. The uninstrumented default skipped 384 PE32 mana
+sprite calls over three redraws and reached normal Quit. A test-only
+late mana reply exercised the original renderer under the same Lock.
+The independent worker test verifies all three mana bands in order, including shades
+outside the live scenario, and refuses invalid frame data before publishing.
+Unsupported formats and deferred portrait copies retain their
+compatibility routes.
+[Combat HUD comparison and default cutover](combat-hud-tail-live-20261129.json)

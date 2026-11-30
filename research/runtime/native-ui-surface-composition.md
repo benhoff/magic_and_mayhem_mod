@@ -264,7 +264,7 @@ The game owns portrait selection, health updates and the surrounding artwork
 and copy. The guard admits the pinned resident RGB565 direct-colour path.
 [Live marker comparison, default and timeout](hud-portrait-decorations-live-20261129.json)
 
-## Combat HUD spell slots and portrait health
+## Combat HUD spell slots, portrait health and mana
 
 The spell panel at `0x4d69e0` updates its timers before calling the spell slot
 renderer at `0x4d4310`. The slot binds its original Lock and clip before the
@@ -274,9 +274,11 @@ paint order. Disabled slots use the recovered direct-word grayscale rule.
 Vertically clipped draws still convert to grayscale. Horizontally clipped
 draws copy the original colour words. The host worker clips and composes
 these layers, and the drawing facade applies the covered words during the
-original Lock. An admitted batch
-skips the PE32 raster calls and rejoins the slot's badge and Unlock sequence.
-The count badge has its own drawing path.
+original Lock. For an enabled slot with a count greater than one, the V8
+batch adds the decimal `markers.spr` digits after the artwork at the
+original five-pixel advance. An admitted batch skips the original artwork
+and badge raster calls and rejoins the slot at Unlock. A disabled slot
+follows the original grayscale sequence and omits the badge.
 
 The portrait's immediate keyed copies at `0x4d3a56` and `0x4d3b7d` split
 the face artwork at the game's computed health threshold. The face bitmap
@@ -287,11 +289,19 @@ acquires a fresh write lease for the covered words. The original health
 update, selection markers, mana artwork and final copy follow in order.
 Deferred copies use the compatibility queue.
 
-The two surfaces share the V6 worker and have independent routing controls.
-`MNM_HUD_SPELL_HOST=0` or `MNM_HUD_HEALTH_HOST=0` selects compatibility
-drawing for the respective surface. Each also accepts `compare` to check
-the covered host words against the live compatibility result.
-[Combat HUD default, comparison and timeout](combat-hud-live-20261129.json)
+The portrait mana pass at `0x4d2e50` uses the lower and upper bounds
+computed by the game. Under its own original Lock, the host composes the
+yellow, dull-yellow and black runs in order using the selected sprite
+frames and the live RGB565 palettes. The drawing facade checks the same
+lease before applying the sparse patch. The original Unlock, cached mana
+update and final surface copy follow. A refused or late reply returns to the
+original paint path.
+
+`MNM_HUD_SPELL_HOST`, `MNM_HUD_HEALTH_HOST` and `MNM_HUD_MANA_HOST` each
+accept `0` for compatibility drawing or `compare` to compare the covered
+host words with the live compatibility result.
+[Spell count badge and portrait mana validation](combat-hud-tail-live-20261129.json)
+[Earlier spell artwork and portrait health validation](combat-hud-live-20261129.json)
 
 ## Chat Console
 

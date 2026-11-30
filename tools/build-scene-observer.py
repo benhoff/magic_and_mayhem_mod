@@ -44,7 +44,7 @@ def build(selftest=False):
     paths += [ROOT/'protocols/include/mnm/hud_composition_v3.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v4.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v5.h']
-    paths += [ROOT/'protocols/include/mnm'/f'hud_composition_v{version}.h' for version in (6, 7)]
+    paths += [ROOT/'protocols/include/mnm'/f'hud_composition_v{version}.h' for version in (6, 7, 8)]
     paths += [ROOT/'reconstruction/rendering/world_generic_runs.h',
               ROOT/'protocols/include/mnm/world_terrain_sources_v2.h',
               ROOT/'protocols/include/mnm/world_terrain_draws_v1.h']

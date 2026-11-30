@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare V6 spell layers and keyed health-rail words with direct fixtures."""
+"""Compare spell, count badge, health and mana patches with direct fixtures."""
 from contextlib import ExitStack
 from pathlib import Path
 import mmap
@@ -10,29 +10,35 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from control_limit_launch import BITMAP, CHANNEL, WORKER, start_worker
+from control_limit_launch import BITMAP, CHANNEL, SIZE, WORKER, start_worker
 
 META = 397916
 SOURCE = META + 32 + 112
 RECORD = 16 + 16384
 REPLY = SOURCE + 3 * RECORD
 PIXELS = REPLY + 4 + 128 * 128
+EXTRA_RECORD = 16 + 1024
+EXTRA = SIZE - 128 * EXTRA_RECORD
+PALETTES = EXTRA - 3 * 512
+EXTRA_COUNT = PALETTES - (4 + 16 + 56)
 
 
-def frame(atlas, index):
+def frame(atlas, index, indexed=False):
     _, version, count, palettes = struct.unpack_from("<4I", atlas, 4)
-    assert version == 4 and index < count and palettes == 0
-    start = 24 + 4 * count + struct.unpack_from("<I", atlas, 24 + 4 * index)[0]
+    assert version == 4 and index < count and palettes == indexed
+    table = 24 + 768 * palettes
+    start = table + 4 * count + struct.unpack_from("<I", atlas, table + 4 * index)[0]
     size, = struct.unpack_from("<I", atlas, start)
     blob = bytearray(atlas[start:start + size])
     struct.pack_into("<I", blob, 28, 0)
     return blob
 
 
-def sprite_stores(encoded, anchor, clip):
+def sprite_stores(encoded, anchor, clip, palette=None):
     width, height, ox, oy = struct.unpack_from("<IIii", encoded, 4)
     left, top, right, bottom = clip
     result = {}
+    step = 1 if palette else 2
     rows = list(struct.iter_unpack("<2I", encoded[40:40+8*height]))
     for row, (delta, pixel) in enumerate(rows):
         y = anchor[1] - oy + row
@@ -47,8 +53,9 @@ def sprite_stores(encoded, anchor, clip):
             for j in range(run):
                 px = anchor[0] - ox + x + j
                 if left <= px < right and top <= y < bottom:
-                    result[(y-top)*(right-left)+px-left] = struct.unpack_from("<H", encoded, pixel+2*j)[0]
-            pixel += 2 * run
+                    value = palette[encoded[pixel+j]] if palette else struct.unpack_from("<H", encoded, pixel+2*j)[0]
+                    result[(y-top)*(right-left)+px-left] = value
+            pixel += step * run
             x += run
     return result
 
@@ -81,6 +88,24 @@ def exercise(wire, game):
         wire[at+16:at+16+len(pixels)] = pixels
         expected.update(sprite_stores(pixels, position, clip))
     assert expected and request(4, 1, extent) == expected
+    markers = (game / "Sprites/markers.spr").read_bytes()
+
+    def extra_frames(frames, clip, result):
+        struct.pack_into("<I", wire, EXTRA_COUNT, len(frames))
+        for index, (digit, position) in enumerate(frames):
+            encoded = frame(markers, digit)
+            at = EXTRA + index * EXTRA_RECORD
+            struct.pack_into("<IiiI", wire, at, len(encoded), *position, 0)
+            wire[at+16:at+16+len(encoded)] = encoded
+            result.update(sprite_stores(encoded, position, clip))
+
+    with_badge = expected.copy()
+    extra_frames(((17, (34, 19)), (18, (39, 19))), clip, with_badge)
+    assert with_badge != expected and request(4, 1, extent) == with_badge
+    struct.pack_into("<I", wire, EXTRA_COUNT, 11)
+    assert request(4, 0, extent) == with_badge
+    struct.pack_into("<I", wire, EXTRA_COUNT, 0)
+    assert request(4, 1, extent) == expected
     struct.pack_into("<I", wire, SOURCE + 2 * RECORD, 16385)
     assert request(4, 0, extent) == expected
     print(f"Spell artwork and two overlays matched {len(expected)} independently decoded RGB565 pixels")
@@ -118,6 +143,38 @@ def exercise(wire, game):
     struct.pack_into("<I", wire, META + 4 * 4, 81)
     assert request(5, 0, 6400) == expected
     print("15 health rail cases matched caps, gain, loss and inclusive color key")
+
+    clip = (82, 10, 202, 138)
+    extent = (clip[2]-clip[0]) * (clip[3]-clip[1])
+    struct.pack_into("<5I", wire, META, *clip, 0)
+    expected = {}
+    sequence = [(16 + i % 10, (90 + i % 45, 30 + i % 4)) for i in range(128)]
+    extra_frames(sequence, clip, expected)
+    assert expected and request(7, 1, extent) == expected
+    struct.pack_into("<I", wire, EXTRA_COUNT, 129)
+    assert request(7, 0, extent) == expected
+    struct.pack_into("<I", wire, EXTRA_COUNT, 128)
+    struct.pack_into("<I", wire, EXTRA + 127 * EXTRA_RECORD + 12, 4)
+    assert request(7, 0, extent) == expected
+    print("Ordered badge and 128-fragment mana patches matched, with invalid tails refused atomically")
+
+    expected = {}
+    record = 0
+    bands = zip(("manayellow", "manadullyellow", "manablack"), (range(12, 39), range(39, 82), range(82, 107)))
+    for band, (name, indices) in enumerate(bands):
+        atlas = (game / f"Sprites/{name}.spr").read_bytes()
+        palette = [(i * 139 + band * 1597) & 65535 for i in range(256)]
+        struct.pack_into("<256H", wire, PALETTES + band * 512, *palette)
+        for index in indices:
+            encoded = frame(atlas, index, indexed=True)
+            at = EXTRA + record * EXTRA_RECORD
+            struct.pack_into("<IiiI", wire, at, len(encoded), 82, 10, band + 1)
+            wire[at+16:at+16+len(encoded)] = encoded
+            expected.update(sprite_stores(encoded, (82, 10), clip, palette))
+            record += 1
+    struct.pack_into("<I", wire, EXTRA_COUNT, record)
+    assert expected and request(7, 1, extent) == expected
+    print(f"Three installed indexed mana bands matched {len(expected)} RGB565 pixels")
 
 
 if __name__ == "__main__":

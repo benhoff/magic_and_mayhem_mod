@@ -161,8 +161,8 @@ _hud_spell_slot_entry:
 _hud_spell_slot_compare_entry:
     enter hud_combat_compare
     leave
-    movl 0x7a(%ebp),%eax
-    cmpl $1,%eax
+    movl 0x31(%ebp),%ebp
+    movl 0x18(%esp),%edx
     jmp *spell_slot_continue
 
 .globl _hud_spell_gray_compare_entry
@@ -212,11 +212,30 @@ _hud_health_full_compare_entry:
     movl $0,0xdb(%edi)
     jmp *health_full_continue
 
+.globl _hud_mana_entry
+_hud_mana_entry:
+    enter hud_mana
+    testl %eax,%eax
+    jz 1f
+    leave
+    jmp *mana_finish
+1:
+    leave
+    movl 0xdb(%esi),%ebx
+    jmp *mana_legacy
+
+.globl _hud_mana_compare_entry
+_hud_mana_compare_entry:
+    enter hud_combat_compare
+    leave
+    movl 0x6a4646,%eax
+    jmp *mana_continue
+
 .section .rdata,"dr"
 spell_slot_legacy: .long 0x4d43fe
 spell_slot_darkened: .long 0x4d438e
-spell_slot_finish: .long 0x4d45ea
-spell_slot_continue: .long 0x4d45f0
+spell_slot_finish: .long 0x4d468b
+spell_slot_continue: .long 0x4d4692
 spell_gray_finish: .long 0x4d43e2
 spell_gray_continue: .long 0x4d43e9
 health_delta_legacy: .long 0x4d3a5b
@@ -225,6 +244,9 @@ health_delta_continue: .long 0x4d3af7
 health_full_legacy: .long 0x4d3b85
 health_full_finish: .long 0x4d3c20
 health_full_continue: .long 0x4d3c2c
+mana_legacy: .long 0x4d2f5f
+mana_finish: .long 0x4d30a9
+mana_continue: .long 0x4d30ae
 bitmap_address: .long 0x58d1a0
 locked_address: .long 0x4de709
 layout_address: .long 0x4a5ce0

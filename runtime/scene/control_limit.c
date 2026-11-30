@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v7.h"
+#include "../../protocols/include/mnm/hud_composition_v8.h"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -20,6 +20,7 @@ extern void hud_spell_slot_entry(void),hud_spell_slot_compare_entry(void);
 extern void hud_spell_gray_compare_entry(void);
 extern void hud_health_full_entry(void),hud_health_delta_entry(void);
 extern void hud_health_full_compare_entry(void),hud_health_delta_compare_entry(void);
+extern void hud_mana_entry(void),hud_mana_compare_entry(void);
 extern void hud_card_pcx_entry(void),hud_card_wash_entry(void),hud_card_finish_entry(void);
 extern void hud_card_labels_entry(void);
 extern void mnm_glyph_fp_begin(u32*,int);
@@ -94,8 +95,13 @@ refuse:
 }
 
 static char* decimal(char* text,u32 value){
- if(value>=10)*text++=(char)('0'+value/10);
- *text++=(char)('0'+value%10);return text;
+ char* end=text;
+ do{*end++=(char)('0'+value%10);value/=10;}while(value);
+ for(char* last=end-1;text<last;++text,--last){
+  const char digit=*text;
+  *text=*last;*last=digit;
+ }
+ return end;
 }
 
 static int prepare_plan(u32 font,const u8* fx,u8* records,u32 capacity,u32 width,u32 height){
@@ -322,9 +328,10 @@ static int install_combat_hud(HANDLE draw){
  if(spell_mode &&
     combat_instructions(0x4d4388,(const u8[]){0x83,0x7d,0x3d,2,0x75,0x70},6) &&
     combat_instructions(0x4d45ea,(const u8[]){0x8b,0x45,0x7a,0x83,0xf8,1},6) &&
+    combat_instructions(0x4d468b,(const u8[]){0x8b,0x6d,0x31,0x8b,0x54,0x24,0x18},7) &&
     combat_instructions(0x4d43e2,(const u8[]){0x8b,0x6d,0x31,0x8b,0x4c,0x24,0x18},7)){
   if(!patch(0x4d4388,hud_spell_slot_entry,0xe9,6) ||
-     (spell_mode==2 && (!patch(0x4d45ea,hud_spell_slot_compare_entry,0xe9,6) ||
+     (spell_mode==2 && (!patch(0x4d468b,hud_spell_slot_compare_entry,0xe9,7) ||
                         !patch(0x4d43e2,hud_spell_gray_compare_entry,0xe9,7))))return 0;
  }
  health_mode=hud_mode("MNM_HUD_HEALTH_HOST");
@@ -337,6 +344,13 @@ static int install_combat_hud(HANDLE draw){
      !patch(0x4d3b7d,hud_health_full_entry,0xe9,8) ||
      (health_mode==2 && (!patch(0x4d3af1,hud_health_delta_compare_entry,0xe9,6) ||
                         !patch(0x4d3c20,hud_health_full_compare_entry,0xe9,12))))return 0;
+ }
+ mana_mode=hud_mode("MNM_HUD_MANA_HOST");
+ if(mana_mode &&
+    combat_instructions(0x4d2f59,(const u8[]){0x8b,0x9e,0xdb,0,0,0},6) &&
+    combat_instructions(0x4d30a9,(const u8[]){0xa1,0x46,0x46,0x6a,0},5)){
+  if(!patch(0x4d2f59,hud_mana_entry,0xe9,6) ||
+     (mana_mode==2 && !patch(0x4d30a9,hud_mana_compare_entry,0xe9,5)))return 0;
  }
  return 1;
 }
@@ -385,14 +399,14 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_V7_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V8_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_V7_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V8_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_V7_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V7_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_V7_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V8_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V8_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V8_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }

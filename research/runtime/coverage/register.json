@@ -207883,6 +207883,94 @@
       }
     },
     {
+      "id": "NR.hud-combat-badge-mana",
+      "title": "Native combat HUD spell count badge and portrait mana",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The pinned No-CD build 40209ca7 uses the portable host C++ worker for ordered direct RGB565 spell-slot art and decimal marker digits from 0x4d4388 through 0x4d468b, and for the selected indexed portrait mana frames at 0x4d2f59 through 0x4d30a9. The V8 bridge copies the ordered frames and the neutral RGB565 palette table for each active mana band. Both passes use their existing full Locks, leave covered words in the original destination, preserve the selected raster workspace and rejoin the original Unlock. The game still computes spell counts and mana limits and owns cache updates and display copies. An owned map 2 Quick Battle compares the live stock mana bands and a test-scoped count of 12, verifies default cutover and normal Quit, and exercises the compatibility route for a late worker reply.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v8.h",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_combat.h",
+        "tools/build-scene-observer.py",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/hud-tooltip-panel-test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/ui_surface_composition.cpp",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "protocols/include/mnm/hud_composition_v7.h",
+        "reconstruction/rendering/raster_pixels.c",
+        "reconstruction/rendering/raster_pixels.h",
+        "reconstruction/rendering/word_backend_state.c",
+        "reconstruction/rendering/word_backend_state.h",
+        "reconstruction/rendering/world_generic_runs.h",
+        "runtime/canvas-writers/raster_workspace.h",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/hud_combat.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/control_limit.h",
+        "runtime/scene/hud_portrait.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/world_word_state.h",
+        "tools/build-native-draw.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-combat-badge-mana.live-20261129"
+      ],
+      "remaining_gaps": [
+        "The independently instrumented count of 12 validates a real two-digit redraw and Unlock. The stock Quick Battle offers single-copy spell slots.",
+        "Live Quick Battle covers the observed indexed backend and original mana updates. The worker fixture covers all three ordered palette bands and the 128-frame cap.",
+        "Unadmitted spell and sprite formats, deferred portrait copies, and surface loss remain on their compatibility routes."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NR.hud-combat-surfaces",
       "title": "Native combat HUD spell slots and portrait health surfaces",
       "subsystem": "native_rendering",
@@ -208502,14 +208590,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-adde492089b1e4f13403b67660dd6fb2841fb48320c6922a41322ac44cfc0384.json",
-    "sha256": "adde492089b1e4f13403b67660dd6fb2841fb48320c6922a41322ac44cfc0384"
+    "path": "research/runtime/coverage/evidence-dependencies-842b882283ad0b73d4513e3ed78a0faf68d28527d0ea1122e0e0321aa92b632d.json",
+    "sha256": "842b882283ad0b73d4513e3ed78a0faf68d28527d0ea1122e0e0321aa92b632d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3e630b1233faad102918a68b1dc38cff0c2416b48563abe315f1b46ea5fb9007.json",
-    "sha256": "3e630b1233faad102918a68b1dc38cff0c2416b48563abe315f1b46ea5fb9007"
+    "path": "research/runtime/coverage/source-index-76824b6d2f3e2ee95c899c72652e85127e46258157aeca5cc0c0f04723c92370.json",
+    "sha256": "76824b6d2f3e2ee95c899c72652e85127e46258157aeca5cc0c0f04723c92370"
   },
   "dispatch_tables": [
     {
@@ -496329,6 +496417,53 @@
       ]
     },
     {
+      "id": "NR.hud-combat-badge-mana.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/combat-hud-tail-live-20261129.json",
+      "sha256": "decb20802118c9217d5eb2ad68181abed52ca200258430143ea581c085126b14",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The pinned No-CD build 40209ca7 uses the portable host C++ worker for ordered direct RGB565 spell-slot art and decimal marker digits from 0x4d4388 through 0x4d468b, and for the selected indexed portrait mana frames at 0x4d2f59 through 0x4d30a9. The V8 bridge copies the ordered frames and the neutral RGB565 palette table for each active mana band. Both passes use their existing full Locks, leave covered words in the original destination, preserve the selected raster workspace and rejoin the original Unlock. The game still computes spell counts and mana limits and owns cache updates and display copies. An owned map 2 Quick Battle compares the live stock mana bands and a test-scoped count of 12, verifies default cutover and normal Quit, and exercises the compatibility route for a late worker reply.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/badge_match",
+          "equals": true
+        },
+        {
+          "pointer": "/mana_match",
+          "equals": true
+        },
+        {
+          "pointer": "/retained_health_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_commits",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "NR.hud-combat-surfaces.live-20261129",
       "kind": "live_observation",
       "record": "research/runtime/combat-hud-live-20261129.json",
@@ -529028,6 +529163,27 @@
       "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
       "evidence": [
         "NR.hud-portrait-decorations.live-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-combat-badge-mana.quick-battle",
+      "behaviors": [
+        "NR.hud-combat-badge-mana"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/hud-tooltip-panel-test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-hud-portrait-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "The pinned No-CD build 40209ca7 uses the portable host C++ worker for ordered direct RGB565 spell-slot art and decimal marker digits from 0x4d4388 through 0x4d468b, and for the selected indexed portrait mana frames at 0x4d2f59 through 0x4d30a9. The V8 bridge copies the ordered frames and the neutral RGB565 palette table for each active mana band. Both passes use their existing full Locks, leave covered words in the original destination, preserve the selected raster workspace and rejoin the original Unlock. The game still computes spell counts and mana limits and owns cache updates and display copies. An owned map 2 Quick Battle compares the live stock mana bands and a test-scoped count of 12, verifies default cutover and normal Quit, and exercises the compatibility route for a late worker reply.",
+      "evidence": [
+        "NR.hud-combat-badge-mana.live-20261129"
       ]
     },
     {

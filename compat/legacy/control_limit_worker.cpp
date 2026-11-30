@@ -1,7 +1,7 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/hud_composition_v7.h"
+#include "../../protocols/include/mnm/hud_composition_v8.h"
 #include "../../reconstruction/rendering/raster_pixels.h"
 
 #include <chrono>
@@ -112,41 +112,56 @@ void composeCombatHud(std::uint8_t *shared, unsigned command) {
             }
         }
     } else {
-        if (!count || count > MNM_COMBAT_MAX_FRAMES)
-            throw std::invalid_argument("Invalid combat HUD spell layer count");
+        const auto extraCount = word(shared + MNM_COMBAT_EXTRA_AT);
+        const bool mana = command == MNM_HUD_PORTRAIT_MANA;
+        if (mana ? (count || !extraCount || extraCount > MNM_COMBAT_MANA_MAX) :
+                   (!count || count > MNM_COMBAT_MAX_FRAMES || extraCount > MNM_COMBAT_BADGE_MAX))
+            throw std::invalid_argument("Invalid combat HUD layer count");
         mnm::legacy::CanvasFrameCache frames;
         const auto signedWord = [](std::uint32_t value) {
             return std::int64_t(value) - (value > 0x7fffffffu ? 0x100000000LL : 0);
         };
-        for (unsigned i = 0; i < count; ++i, source += MNM_COMBAT_FRAME_RECORD) {
-            const auto length = word(source);
-            const auto x = signedWord(word(source + 4)), y = signedWord(word(source + 8));
-            const auto format = word(source + 12);
-            const auto *data = source + 16;
-            if (length < 48 || length > MNM_COMBAT_FRAME_BYTES || format > MNM_COMBAT_FRAME_GRAYSCALE ||
+        const auto paint = [&](const std::uint8_t *record, unsigned limit, bool extra) {
+            const auto length = word(record);
+            const auto x = signedWord(word(record + 4)), y = signedWord(word(record + 8));
+            const auto format = word(record + 12);
+            const auto *data = record + 16;
+            const auto maxFormat = extra ? (mana ? MNM_COMBAT_MANA_BANDS : 0u) : MNM_COMBAT_FRAME_GRAYSCALE;
+            if (length < 48 || length > limit || format > maxFormat ||
                 word(data) != length || word(data + 28) ||
                 x < -4096 || x > 4096 || y < -4096 || y > 4096)
-                throw std::invalid_argument("Invalid combat HUD spell frame");
+                throw std::invalid_argument("Invalid combat HUD frame");
             CanvasProducer request{};
             request.fields[19] = length;
             request.payload.assign(data, data + length);
-            const auto frame = frames.frame(request, false);
-            const auto &words = std::get<std::vector<std::uint16_t>>(frame->pixels);
+            const bool indexed = mana && format;
+            const auto frame = frames.frame(request, indexed);
+            const auto *words = std::get_if<std::vector<std::uint16_t>>(&frame->pixels);
+            const auto *indices = std::get_if<std::vector<std::uint8_t>>(&frame->pixels);
+            const auto *palette = indexed ? shared + MNM_COMBAT_MANA_PALETTES_AT +
+                                             (format - 1) * MNM_COMBAT_MANA_PALETTE_BYTES : nullptr;
             const auto originX = x - frame->originX;
             const auto originY = y - frame->originY;
             // The original horizontally clipped grayscale path copies raw colour.
-            const bool gray = format == MNM_COMBAT_FRAME_GRAYSCALE &&
+            const bool gray = !extra && format == MNM_COMBAT_FRAME_GRAYSCALE &&
                               originX >= left && originX + frame->width <= right;
             for (unsigned row = 0; row < frame->height; ++row)
                 for (unsigned col = 0; col < frame->width; ++col) {
                     const auto px = originX + col;
                     const auto py = originY + row;
                     const auto at = row * frame->width + col;
-                    if (px >= left && px < right && py >= top && py < bottom && frame->opaqueMask[at])
-                        store(unsigned(px - left), unsigned(py - top),
-                              gray ? mnm_raster_gray_word(words[at], 0) : words[at]);
+                    if (px >= left && px < right && py >= top && py < bottom && frame->opaqueMask[at]) {
+                        const auto index = indexed ? 2 * (*indices)[at] : 0;
+                        const auto value = indexed ? std::uint16_t(palette[index] | palette[index + 1] << 8) : (*words)[at];
+                        store(unsigned(px - left), unsigned(py - top), gray ? mnm_raster_gray_word(value, 0) : value);
+                    }
                 }
-        }
+        };
+        for (unsigned i = 0; i < count; ++i, source += MNM_COMBAT_FRAME_RECORD)
+            paint(source, MNM_COMBAT_FRAME_BYTES, false);
+        const auto *extra = shared + MNM_COMBAT_EXTRA_FRAMES_AT;
+        for (unsigned i = 0; i < extraCount; ++i, extra += MNM_COMBAT_EXTRA_FRAME_RECORD)
+            paint(extra, MNM_COMBAT_EXTRA_FRAME_BYTES, true);
     }
     auto *reply = shared + MNM_COMBAT_REPLY_AT;
     putWord(reply, covered);
@@ -315,20 +330,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V7_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V8_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V7_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V8_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_V7_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V7_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_V7_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V8_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V8_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V8_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -356,6 +371,7 @@ int main(int argc, char **argv) {
                 break;
             case MNM_HUD_SPELL_SLOT:
             case MNM_HUD_PORTRAIT_HEALTH:
+            case MNM_HUD_PORTRAIT_MANA:
                 composeCombatHud(data, command);
                 break;
             case MNM_HUD_CHAT_CONSOLE:
