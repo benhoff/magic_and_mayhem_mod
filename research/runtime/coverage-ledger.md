@@ -37445,3 +37445,37 @@ establishes the scoped ARM64 launch policy. x86 V2, sustained multi-map
 pacing and native ownership of the authoritative lighting fields remain
 outside current validation.
 [Quiet-host reverse pair](terrain-light-default-paired-idle-reverse-20261130.json) · [Combined pair](terrain-light-default-paired-combined-20261130.json).
+
+
+### Ordinary flyer takeoff, altitude changes and landing in four views (2026-11-29)
+
+`NP.live-ordinary-body-flight-transitions` extends Native Player Auto for
+Griffin (4), Phoenix (6), Vampire (12), Bat (15), and Dragon (18) in all four
+original camera views. Ordinary body placements cover takeoff, climbing, level
+flight, airborne idle, and touchdown. The actor still supplies the displayed
+frame and live fine height. Route depth uses the nearest unwrapped endpoint on
+each camera-facing axis, plus the higher route layer. The original ordinary
+visual service at `0x507190` adds a separate offset for width-two sprites
+using its animation view. The adapter checks original appender inputs at
+`0x4fa61d` before queueing.
+
+Paired original and Auto Forest captures matched
+588 transition-body draws, including signed
+placement, clip height, installed frame, packed flags, and depth key. The replay
+verified full mixed ordering across 1,360,218 queue rows. It also
+checked the original highlight that can change the picked row's shade and palette
+between insertion and sorting.
+The original received movement commands through the private Forest script.
+The normal camera dispatch applied its own queued turns. Each forced cache
+miss returned just its flyer to the original appender. The separate level-flight
+fixture, the twenty-two grounded families, and resident save/reload also passed.
+The combined tree replayed the captured inputs with matching compiler hashes.
+A fresh view-three landing pair and the ARM64 startup controls checked the
+combination with the stateful lighting default.
+
+V5 records original route motion, airborne state, behavior, action, vertical
+motion and the animation view. V1 through V4 replay remains compatible. The
+signed projection and nearest-wrap controls exercise synthetic positions.
+Wrapped map seams and adjusted forced landings have no Forest execution proof.
+Target-relative combat visuals, attachments and effects use original paths.
+[Flight transition comparisons and input identities](flight-transitions-forest-result-20261129.json).

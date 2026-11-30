@@ -8,6 +8,8 @@ import struct
 
 BUILD = 0x40209CA7
 WORD = 0xFFFFFFFF
+FLYERS = (4, 6, 12, 15, 18)
+FLIGHT_CAPTURE_FRAMES = 16
 
 
 def require(ok, message):
@@ -55,11 +57,11 @@ def queue_order(rows):
     return order
 
 
-def records(path, magic, header, extent_at, limit):
+def records(path, magic, header, extent_at, limit, max_records=4):
     with path.open("rb") as file:
         ordinal = 0
         while prefix := file.read(header):
-            require(len(prefix) == header and prefix[:8] == magic and ordinal < 4,
+            require(len(prefix) == header and prefix[:8] == magic and ordinal < max_records,
                     "Invalid diagnostic record header")
             extent, = struct.unpack_from("<I", prefix, extent_at)
             require(header + 8 <= extent <= limit, "Diagnostic record extent")
@@ -96,31 +98,51 @@ def sprite_frames(path, *, encoded_frames=False):
     return result
 
 
-def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False):
+def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False, version=4):
     x, y, z, fx, fy, fz, rx, ry, ax, ay, layer = map(signed, row[2:13])
     require(0 <= x < dimensions[0] and 0 <= y < dimensions[1] and
             0 <= z < dimensions[2] and 0 <= layer < dimensions[2], "Redcap map coordinates")
     dx, dy = fx - x*32 + rx, fy - y*32 + ry
+    if version == 5 and family in FLYERS:
+        require(0 <= row[35] < 32 and (row[27]&65535) == ((fz-row[35]*16)&65535),
+                "Flyer clip height differs")
     if flight:
         nx, ny, nz, clip_layer = map(signed, row[32:36])
-        require(view == 0 and nz == z and abs(nx-x)<=1 and abs(ny-y)<=1 and
-                0 <= nx <= dimensions[0]-width and 0 <= ny <= dimensions[1]-width and
-                0 <= clip_layer < 32 and (row[27]&65535) == ((fz-clip_layer*16)&65535),
-                "Steady flight route or clipping differs")
+        if version == 4:
+            require(view == 0 and nz == z and abs(nx-x)<=1 and abs(ny-y)<=1 and
+                    0 <= nx <= dimensions[0]-width and 0 <= ny <= dimensions[1]-width and
+                    0 <= clip_layer < 32 and (row[27]&65535) == ((fz-clip_layer*16)&65535),
+                    "Steady flight route or clipping differs")
+        else:
+            require(0 <= nx < dimensions[0] and 0 <= ny < dimensions[1] and
+                    0 <= nz < dimensions[2], "Flyer route coordinates")
+            nx, ny = (origin + min((target-origin, target-origin-size, target-origin+size), key=abs)
+                      for origin, target, size in zip((x,y), (nx,ny), dimensions))
+        z = max(z, nz)
         direction_x, direction_y = ((0,32),(-32,32),(-32,0),(-32,-32),
                                     (0,-32),(32,-32),(32,0),(32,32))[facing]
         dx += direction_x
         dy += direction_y
-        x, y = max(x,nx), max(y,ny)
+        x = (min if view in (1,2) else max)(x,nx)
+        y = (min if view in (2,3) else max)(y,ny)
     px, py = relative_projection(dx, dy, view)
-    depth = ((x+y, y-x, -x-y, x-y)[view] * 32 + (32 if view == 0 else -32 if view == 2 else 0)
-             if z*16 < 500 else (x+y)*32+32)
+    depth_x, depth_y = x*32+16, y*32+16
+    if version == 5 and family in FLYERS and width == 2:
+        require(row[40] < 4, "Unclassified wide body animation view")
+        offset_x, offset_y = ((0,0),(32,-16),(0,-32),(-32,-16))[row[40]]
+        px += offset_x
+        py += offset_y
     if width == 2:
-        require(view == 0 and x+1 < dimensions[0] and y+1 < dimensions[1],
+        require((view == 0 or (version == 5 and family in FLYERS)) and
+                row[2]+1 < dimensions[0] and row[3]+1 < dimensions[1],
                 "Wide body view or footprint extent")
-        depth += 64
+        depth_x += 32 if view in (0,3) else 0
+        depth_y += 32 if view in (0,1) else 0
         if family == 17:
-            depth += {0: 30, 6: 30, 7: 62}.get(facing, 0)
+            depth_x += {0: 30, 6: 30, 7: 32}.get(facing, 0)
+            depth_y += 30 if facing == 7 else 0
+    depth = (depth_x+depth_y, depth_y-depth_x, -depth_x-depth_y,
+             depth_x-depth_y)[view if z*16 < 500 else 0]
     key = depth + z*16*82//100 + signed(row[19])
     return (key & WORD, (ax+px+signed(row[15])) & WORD,
             (ay+layer*16-fz+py+signed(row[16])) & WORD)
@@ -167,14 +189,15 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             paths[14] = zombie_sprite
     art = {}
     inspect_overlap = len(paths) > 1
-    world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024)
     with shadow_path.open("rb") as stream:
         magic = stream.read(8)
     formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116), b"MNMOBS03": (3, 124),
-               b"MNMOBS04": (4, 144)}
+               b"MNMOBS04": (4, 144), b"MNMOBS05": (5, 164)}
     require(magic in formats, "Unknown actor body sidecar")
     shadow_version, stride = formats[magic]
-    shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8)
+    max_records = FLIGHT_CAPTURE_FRAMES if shadow_version == 5 else 4
+    world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024, max_records)
+    shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8, max_records)
     result = []
     for world, shadow in itertools.zip_longest(world_frames, shadow_frames):
         require(world is not None and shadow is not None, "Unpaired World and Redcap records")
@@ -202,16 +225,19 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
         require([before[i] for i in order] == after, "Original mixed queue differs from recovered sort")
         positions = {n: i for i, n in enumerate(order)}
         last = -1
-        equal_keys = native_rows = 0
+        equal_keys = native_rows = highlights = 0
         families, body_details, tied_families = {}, [], {}
         for row in struct.iter_unpack(f"<{stride//4}I", bodies):
             family = row[28] if shadow_version >= 2 else 10
             width, facing = row[29:31] if shadow_version >= 3 else (1, 0)
-            flight = row[31] if shadow_version == 4 else 0
+            flight = row[31] if shadow_version >= 4 else 0
             require(width in (1, 2) and facing < 8, "Invalid body footprint or facing")
             if shadow_version == 4:
                 require((flight == 1 and family in (4,6,12,15,18)) or (flight == 0 and not any(row[32:36])),
                         "Invalid flight body metadata")
+            if shadow_version == 5:
+                require(flight in (0,1) and (flight or not any(row[32:35])) and
+                        (family in FLYERS or not any(row[31:41])), "Invalid V5 flyer metadata")
             require(family in paths, f"No sprite for captured body family {family}")
             if family not in art:
                 art[family] = sprite_frames(paths[family], encoded_frames=inspect_overlap)
@@ -228,10 +254,23 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                     "Live displayed frame differs from the installed resource")
             original = before[index]
             draw = (original[0], *original[2:7])
+            submitted_shade = row[23]
+            if shadow_version == 5 and draw[3] != submitted_shade:
+                # The original World can update one picked row before sorting.
+                # Its actor pick ordinal is separate from the terrain snapshot.
+                # 0x4fd386 clamps shade +32 and 0x4fd3c0 may set palette two.
+                require(not highlights, "More than one original body highlight")
+                low = submitted_shade & 0xffff
+                shade = low if low < 0x8000 else low-0x10000
+                highlighted = min(127, max(-127, shade+32)) & 0xffff
+                require(submitted_shade == low and draw[3] in (highlighted, highlighted | 0x20000),
+                        "Unexpected picked-body shade or palette")
+                draw = (*draw[:3], submitted_shade, *draw[4:])
+                highlights += 1
             require(draw == row[20:26] and draw[4] == 0 and original[7] == row[27],
                     "Redcap draw lost its original queue row")
-            require(placement(row, view, dims, width, family, facing, bool(flight)) == draw[:3],
-                    f"Host body pose or depth differs for family {family}")
+            require(placement(row, view, dims, width, family, facing, bool(flight), shadow_version) == draw[:3],
+                    f"Host body pose or depth differs for family {family} at tick {tick}, view {view}, draw {index}")
             tied_families.setdefault(original[0], set()).add(family)
             body_details.append(dict(family=family, ordinal=index, frame=frame,
                                      cell=row[2:5], fine=row[5:8], route=row[26],
@@ -240,11 +279,21 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                 body_details[-1].update(width=width, facing=facing)
             if shadow_version == 4:
                 body_details[-1].update(steady_flight=bool(flight), route_cell=row[32:35], clip_layer=row[35])
+            if shadow_version == 5:
+                airborne, behavior, action, height_delta = map(signed, row[36:40])
+                steady = (flight and airborne == 1 and behavior == action == 2 and
+                          row[34] == row[4] and height_delta == 0)
+                body_details[-1].update(steady_flight=bool(steady), route_motion=bool(flight),
+                                        route_cell=row[32:35], clip_layer=row[35], airborne=airborne,
+                                        behavior=behavior, action=action, height_delta=height_delta, art_view=row[40],
+                                        submitted_shade_palette=submitted_shade)
             position = positions[index]
             equal_keys += ((position > 0 and after[position-1][0] == original[0]) or
                            (position+1 < count and after[position+1][0] == original[0]))
         summary = dict(world=ordinal, tick=tick, view=view, mixed_rows=count, bodies=body_count,
                        native_bodies=native_rows, equal_depth_bodies=equal_keys)
+        if shadow_version == 5:
+            summary['highlighted_bodies'] = highlights
         if shadow_version >= 2:
             summary.update(families=families, body_rows=body_details,
                            mixed_family_depths=sum(len(types) > 1 for types in tied_families.values()))

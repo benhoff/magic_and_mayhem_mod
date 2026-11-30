@@ -9,6 +9,7 @@ typedef u32 (__attribute__((thiscall)) *View)(void*,void*);
 static char witness_path[1024];
 static int attempted;
 static int body_fixture;
+static u32 flight_view;
 static View original_view;
 
 typedef struct {u8* actor; u32 x,y;} BodyPose;
@@ -153,8 +154,16 @@ static u32 __attribute__((fastcall)) world(void* receiver,void* unused) {
     }
     const u32 result=((Call)0x4724c0)(receiver);
     const u32 error=GetLastError();
-    if (!attempted && receiver==(void*)0x6cbb78 && word((void*)0x6c4830)>=2)
-        request_reset();
+    if (receiver==(void*)0x6cbb78 && word((void*)0x6c4830)>=2) {
+        if (!attempted) request_reset();
+        /* Ask the active original camera to turn after World has initialized.
+         * The ordinary queued tail refreshes animations and minimap state. */
+        u8* camera=(void*)0x689930;
+        const u32 current=word(camera+0x31);
+        if (flight_view && word(camera+0x21)==0x6c5490 && current<4 &&
+            current!=flight_view && !word(camera+0x221) && !word(camera+0x225))
+            put(camera+(flight_view==3?0x225:0x221),1);
+    }
     SetLastError(error);
     return result;
 }
@@ -165,6 +174,9 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     char body_mode[2];
     body_fixture=GetEnvironmentVariableA("MNM_TERRAIN_BODY_FIXTURE_POSE",body_mode,sizeof body_mode)==1
         && body_mode[0]=='1';
+    char view_mode[2];
+    if (GetEnvironmentVariableA("MNM_TERRAIN_FLIGHT_FIXTURE_VIEW",view_mode,sizeof view_mode)==1 &&
+        view_mode[0]>='1' && view_mode[0]<='3') flight_view=(u32)(view_mode[0]-'0');
     const u32 length=GetEnvironmentVariableA("MNM_TERRAIN_EDIT_FIXTURE_RESULT",witness_path,sizeof(witness_path));
     u8* site=(void*)0x46b7de;
     if (!length || length>=sizeof(witness_path) || GetModuleHandleA(0)!=(void*)0x400000 ||

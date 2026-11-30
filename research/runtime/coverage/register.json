@@ -209049,11 +209049,82 @@
         "tests/test-native-player-launcher.py"
       ],
       "evidence": [
-        "WORLD-ACTOR.steady-flight-forest-20261129"
+        "WORLD-ACTOR.steady-flight-forest-20261129",
+        "WORLD-ACTOR.flight-transitions-forest-20261129"
       ],
       "remaining_gaps": [
         "The original actor and route services own all flight, animation, selection, visibility and mixed sorting. Existing World appender and sort scopes use RS.world-cell-queue-publication (0x4ffd30) and RS.world-queue-sort (0x4fff60), with the ordinary body call at 0x4fa61d.",
         "Takeoff, landing, changed altitude segments, idle airborne poses, map wrapping, other camera views, attachments and effects remain separate validation scopes."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.live-ordinary-body-flight-transitions",
+      "title": "Ordinary flyer body transitions in four views",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD caller 0x4fa61d routes the ordinary body of Griffin (4), Phoenix (6), Vampire (12), Bat (15) and Dragon (18) to Auto in views 0 through 3. The adapter uses live fine position and the displayed installed frame, checks original clip height, and resolves motion depth using the camera-facing endpoint on each axis and the higher endpoint layer. The two-cell visual service applies an animation-view offset independently. Actual original Forest takeoff, climbing, level flight, idle, vertical descent and grounded touchdown are the validation domain. V5 extends the paired trace and preserves V1 through V4 reading.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.flight-transitions-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "Original flight simulation, route choice, actor lifetime, animation, selection, World visibility and mixed sorting own their existing contracts.",
+        "Explicit target-relative combat placement at actions 10 and 20, unsupported visuals, attachments and effects keep their original paths.",
+        "The adapter checks the original appender coordinates for nearest-wrap depth. Forest flight evidence does not exercise a wrapped map seam or an adjusted forced-landing action."
       ],
       "status": {
         "understanding": "scoped",
@@ -209073,14 +209144,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-005ac5d7b07675132a05a4970e829976925770f991d92b7122bfd5378d0954a9.json",
-    "sha256": "005ac5d7b07675132a05a4970e829976925770f991d92b7122bfd5378d0954a9"
+    "path": "research/runtime/coverage/evidence-dependencies-295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518.json",
+    "sha256": "295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8ba505f343fe90398d86b5d7b7564604f6a635bf833f1077a8f0a211e4411aab.json",
-    "sha256": "8ba505f343fe90398d86b5d7b7564604f6a635bf833f1077a8f0a211e4411aab"
+    "path": "research/runtime/coverage/source-index-1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391.json",
+    "sha256": "1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391"
   },
   "dispatch_tables": [
     {
@@ -498822,6 +498893,125 @@
           "equals": 2
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.flight-transitions-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Exact Forest original and Auto takeoff, climbing, vertical descent and touchdown captures across all four original camera views for Griffin, Phoenix, Vampire, Bat and Dragon. Steady flight, five isolated cache refusals, grounded roster, resident terrain reset and save/reload, and V1 through V4 replay controls.",
+      "record": "research/runtime/flight-transitions-forest-result-20261129.json",
+      "sha256": "29a24bfbda9834bc31bee08b60e460f3db1c72aea41c978716540e9b1f18727b",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/views_accepted",
+          "equals": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "pointer": "/matched_transition_draws",
+          "equals": 588
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 1360218
+        },
+        {
+          "pointer": "/grounded_families",
+          "equals": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ]
+        },
+        {
+          "pointer": "/misses",
+          "equals": {
+            "4": {
+              "4": 0,
+              "6": 16,
+              "12": 16,
+              "15": 16,
+              "18": 16
+            },
+            "6": {
+              "4": 16,
+              "6": 0,
+              "12": 16,
+              "15": 16,
+              "18": 16
+            },
+            "12": {
+              "4": 16,
+              "6": 16,
+              "12": 0,
+              "15": 16,
+              "18": 16
+            },
+            "15": {
+              "4": 16,
+              "6": 16,
+              "12": 16,
+              "15": 0,
+              "18": 16
+            },
+            "18": {
+              "4": 16,
+              "6": 16,
+              "12": 16,
+              "15": 16,
+              "18": 0
+            }
+          }
+        },
+        {
+          "pointer": "/geometry_control/success",
+          "equals": true
+        },
+        {
+          "pointer": "/resident/success",
+          "equals": true
+        },
+        {
+          "pointer": "/combined_validation/startup/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -530990,7 +531180,8 @@
         "tests/test-native-player-launcher.py"
       ],
       "evidence": [
-        "WORLD-ACTOR.steady-flight-forest-20261129"
+        "WORLD-ACTOR.steady-flight-forest-20261129",
+        "WORLD-ACTOR.flight-transitions-forest-20261129"
       ]
     },
     {
@@ -531034,6 +531225,22 @@
       "scope": "Bounded public player ARM64 reload, worker-loss and paired saved-battle gameplay.",
       "tests": [
         "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-flight-transitions-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest deployment and delayed original commands exercise the five flying families departing ground level, changing height, hovering and landing in each of four original camera views. Compare original and Auto submitted body frames, placement, clip, packed flags and complete mixed ordering. Force one isolated cache miss per family, verify the separate steady-flight and grounded fixture, and test save/reload in resident Auto.",
+      "behaviors": [
+        "NP.live-ordinary-body-flight-transitions"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.flight-transitions-forest-20261129"
       ]
     }
   ],

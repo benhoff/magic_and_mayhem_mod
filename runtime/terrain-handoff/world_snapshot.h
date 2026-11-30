@@ -17,6 +17,7 @@ typedef struct WorldSnapshot {
 
 static HANDLE world_trace;
 static u32 world_count, world_attempts, world_tick, world_map_generation, world_first_tick;
+static u32 world_frame_limit=MNM_WT_MAX_FRAMES;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
@@ -42,8 +43,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_drop();
     if (!active || edit_depth) return;
     const u32 tick=word((void*)TICK);
-    const int capture=world_trace && tick>=world_first_tick && world_count<MNM_WT_MAX_FRAMES &&
-        world_attempts<MNM_WT_MAX_FRAMES*4 && (world_map_generation!=generation || world_tick!=tick);
+    const int capture=world_trace && tick>=world_first_tick && world_count<world_frame_limit &&
+        world_attempts<world_frame_limit*4 && (world_map_generation!=generation || world_tick!=tick);
     const int plan=world_plan && view==0 && (plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) &&
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
         (!world_automatic || (world_sources && __atomic_load_n(
@@ -308,7 +309,7 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         u32 written=0;
         if (!frame->refused) {
             if (!WriteFile(world_trace,frame->packet,size,&written,0) || written!=size)
-                world_count=MNM_WT_MAX_FRAMES;
+                world_count=world_frame_limit;
             else redcap_write(frame->packet,++world_count);
         }
     }
@@ -342,6 +343,10 @@ static int world_install(const char* path) {
             if (first_tick[i]<'0' || first_tick[i]>'9') return 0;
             world_first_tick=world_first_tick*10+(u32)(first_tick[i]-'0');
         }
+        char flight_capture[2];
+        if (GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE",flight_capture,
+                                    sizeof flight_capture)==1 && flight_capture[0]=='1')
+            world_frame_limit=MNM_OBS5_CAPTURE_FRAMES;
         file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if (file==(HANDLE)-1) return 0;
     }

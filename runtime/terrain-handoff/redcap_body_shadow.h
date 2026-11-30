@@ -1,5 +1,5 @@
 /* Included by world_snapshot.h after WorldSnapshot and its state. */
-#include "../../protocols/include/mnm/ordinary_body_shadow_v4.h"
+#include "../../protocols/include/mnm/ordinary_body_shadow_v5.h"
 #include "../../protocols/include/mnm/ordinary_body_cache_v2.h"
 
 static HANDLE redcap_trace;
@@ -9,7 +9,7 @@ typedef struct {const u8* frames; u32 count;} BodyFamily;
 static BodyFamily body_families[MNM_OBC_MAX_FAMILIES];
 static u32 redcap_installed;
 static u32 redcap_count, redcap_loss;
-static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS4_ROW/4], redcap_live[MNM_OBS4_ROW/4];
+static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS5_ROW/4], redcap_live[MNM_OBS5_ROW/4];
 
 /* Exclude the embedded palette pointer from the version-4 SPR frame bytes. */
 static u32 redcap_frame_checksum(const u8* data,u32 size) {
@@ -18,30 +18,32 @@ static u32 redcap_frame_checksum(const u8* data,u32 size) {
     return hash;
 }
 
+static int redcap_flying_family(u32 family) {
+    return family==4 || family==6 || family==12 || family==15 || family==18;
+}
+
 static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) {
     const WorldSnapshot* frame=&world_snapshot;
     const u32 pool=word((void*)0x6def58), capacity=word((void*)0x6def5c);
     if (!pool || actor<pool || actor>0xffffffffu-0xe4bu) return 0;
     const u32 slot=(actor-pool)/0xe4bu;
     if (slot>=capacity || slot>=256 || pool+slot*0xe4bu!=actor) return 0;
+    if (!readable(actor,0xe4b)) return 0;
     const u32 family=word((void*)(actor+0xa8));
     if (family>=MNM_OBC_MAX_FAMILIES) return 0;
-    const int flying_family=family==4 || family==6 || family==12 || family==15 || family==18;
+    const int flying_family=redcap_flying_family(family);
     const int shadow=redcap_trace && frame->capture && frame->traversing &&
         !redcap_loss && (body_shadow_families&(1u<<family)) && (u32)queue==frame->receiver+WORLD_QUEUE;
     if ((!shadow && !body_families[family].frames) || !owner || GetCurrentThreadId()!=owner ||
-        (u32)queue<WORLD_QUEUE || args[8]!=0 || !readable(actor,0xe4b) ||
+        (u32)queue<WORLD_QUEUE || args[8]!=0 ||
         !word((void*)(actor+4)) || !word((void*)(actor+0xe4)) ||
         word((void*)(actor+0x855)) ||
         (word((void*)(actor+0x798)) && word((void*)(actor+0xa0))!=1)) return 0;
     const u32 action=word((void*)(actor+0x5fc));
     if (action==10 || action==20) return 0;
     const u32 motion=word((void*)(actor+0x618)), motion_variant=word((void*)(actor+0x610));
-    const u32 airborne=flying_family?word((void*)(actor+0x108)):0;
-    const u32 behavior=flying_family?word((void*)(actor+0x5ec)):0;
-    const int flight=airborne==1 && behavior==2 && action==2 && motion==1 && !motion_variant;
-    if (!flight && ((motion && !motion_variant) ||
-                    (flying_family && (airborne || behavior==16 || motion)))) return 0;
+    const int route_motion=motion && !motion_variant;
+    if (route_motion && !flying_family) return 0;
     if (word((void*)actor)!=slot) return 0;
     const u32 type=word((void*)(actor+0xac)), display=word((void*)(actor+0xb4));
     const u32 resource=word((void*)(actor+0xcc));
@@ -50,16 +52,17 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
         !readable(resource,0x114)) return 0;
     const u32 width=word((void*)(type+8)), scene=(u32)queue-WORLD_QUEUE;
     if (width!=1 && width!=2) return 0;
-    if ((width==2 || flying_family) && (!readable(scene,0x35) || word((void*)(scene+0x31)))) return 0;
+    if (!readable(scene,0x91)) return 0;
+    const u32 view=word((void*)(scene+0x31));
+    if (view>=4 || (view && width==2 && !flying_family)) return 0;
     const u32 facing=word((void*)(actor+0x608));
-    u32 route=0, clip_layer=0;
-    if (flight) {
+    const u32 clip_layer=flying_family?word((void*)0x6c5c80):0;
+    if (clip_layer>=32) return 0;
+    u32 route=0;
+    if (route_motion) {
         const u32 cursor=word((void*)(actor+0x977)), count=word((void*)(actor+0x97b));
-        if (facing>=8 || count>16 || cursor>=count || word((void*)(actor+0xb57))) return 0;
+        if (facing>=8 || count>16 || cursor>=count) return 0;
         route=actor+0x97f+cursor*28;
-        if (word((void*)(route+8))!=word((void*)(actor+16))) return 0;
-        clip_layer=word((void*)0x6c5c80);
-        if (clip_layer>=32) return 0;
     }
     const u32 sprite=word((void*)(resource+0x110));
     if (!readable(sprite,16)) return 0;
@@ -88,12 +91,17 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     row[MNM_OBS_FAMILY]=family;
     row[MNM_OBS3_WIDTH]=width;
     row[MNM_OBS3_FACING]=facing&7u;
-    row[MNM_OBS4_AIR]=(u32)flight;
+    row[MNM_OBS5_ROUTE_MOTION]=(u32)route_motion;
+    row[MNM_OBS5_AIRBORNE]=flying_family?word((void*)(actor+0x108)):0;
+    row[MNM_OBS5_BEHAVIOR]=flying_family?word((void*)(actor+0x5ec)):0;
+    row[MNM_OBS5_ACTION]=flying_family?action:0;
+    row[MNM_OBS5_HEIGHT_DELTA]=flying_family?word((void*)(actor+0xb57)):0;
+    row[MNM_OBS5_ART_VIEW]=flying_family && width==2?word((void*)0x6e9850):0;
     row[MNM_OBS4_CLIP_LAYER]=clip_layer;
     for (u32 i=0;i<3;++i) {
         row[MNM_RBS_CELL+i]=word((void*)(actor+8+4*i));
         row[MNM_RBS_FINE+i]=word((void*)(actor+20+4*i));
-        row[MNM_OBS4_ROUTE+i]=flight?word((void*)(route+4*i)):0;
+        row[MNM_OBS4_ROUTE+i]=route_motion?word((void*)(route+4*i)):0;
     }
     row[MNM_RBS_RESIDUAL]=word((void*)(actor+0xb7b));
     row[MNM_RBS_RESIDUAL+1]=word((void*)(actor+0xb7f));
@@ -117,57 +125,80 @@ static int redcap_write_span(u32 address,u32 bytes) {
         region[0]<=address && bytes<=region[3] && address-region[0]<=region[3]-bytes;
 }
 
+/* The original first unwraps each route axis relative to the actor, then
+ * selects the cell nearer the viewer independently on each axis. */
+static int redcap_depth_cell(int cell,int next,int limit,int far_corner) {
+    const int delta=next-cell;
+    if (delta>limit/2) next-=limit;
+    if (delta< -limit/2) next+=limit;
+    return (far_corner?next>cell:next<cell)?next:cell;
+}
+
 static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* result) {
-    if (!redcap_cache || !row || word((u8*)queue+20) || args[11]) return 0;
-    const int flight=row[MNM_OBS4_AIR]!=0;
-    if (args[9]!=3 && args[9]!=4 && (!flight || (args[9]!=5 && args[9]!=31))) return 0;
+    if (!redcap_cache || !row || args[11]) return 0;
+    const u32 view=word((u8*)queue+20), family_id=row[MNM_OBS_FAMILY];
+    const int flying_family=redcap_flying_family(family_id);
+    if (view>=4 || view!=word((u8*)queue-WORLD_QUEUE+0x31) || (!flying_family && view) ||
+        (args[9]!=3 && args[9]!=4 && (!flying_family || (args[9]!=5 && args[9]!=31)))) return 0;
     const u32 frame=row[MNM_RBS_SPR_FRAME], x=row[MNM_RBS_CELL], y=row[MNM_RBS_CELL+1],
-        z=row[MNM_RBS_CELL+2];
-    const u32 width=row[MNM_OBS3_WIDTH], family_id=row[MNM_OBS_FAMILY];
-    const BodyFamily* family=&body_families[row[MNM_OBS_FAMILY]];
-    if (frame>=family->count || x>=128 || y>=128 ||
-        x+width>word((void*)(MAP+4)) || y+width>word((void*)(MAP+8)) ||
-        z>=word((void*)(MAP+12)) || z>=32 || row[MNM_RBS_LAYER]>=32 || args[3]!=z*16) return 0;
-    // Width two uses the far corner of the footprint for depth in view zero.
-    u32 depth_x=(x+width-1)*32+16, depth_y=(y+width-1)*32+16;
+        z=row[MNM_RBS_CELL+2], width=row[MNM_OBS3_WIDTH];
+    const u32 map_x=word((void*)(MAP+4)), map_y=word((void*)(MAP+8)), map_z=word((void*)(MAP+12));
+    const BodyFamily* family=&body_families[family_id];
+    if (frame>=family->count || x>=128 || y>=128 || map_x>128 || map_y>128 ||
+        x+width>map_x || y+width>map_y || z>=map_z || z>=32 || row[MNM_RBS_LAYER]>=32) return 0;
+    if (flying_family && (args[10]&0xffffu)!=
+        ((row[MNM_RBS_FINE+2]-16*row[MNM_OBS4_CLIP_LAYER])&0xffffu)) return 0;
+
+    const int high_x=view==0 || view==3, high_y=view<2;
+    int depth_x=(int)x, depth_y=(int)y;
+    u32 depth_z=z;
     const u32 facing=row[MNM_OBS3_FACING];
     int dx=(int)(row[MNM_RBS_FINE]-x*32+row[MNM_RBS_RESIDUAL]);
     int dy=(int)(row[MNM_RBS_FINE+1]-y*32+row[MNM_RBS_RESIDUAL+1]);
-    if (flight) {
-        const u32 next_x=row[MNM_OBS4_ROUTE], next_y=row[MNM_OBS4_ROUTE+1];
-        if (next_x>=128 || next_y>=128 || next_x+width>word((void*)(MAP+4)) ||
-            next_y+width>word((void*)(MAP+8)) || next_x>x+1 || x>next_x+1 ||
-            next_y>y+1 || y>next_y+1 ||
-            (args[10]&0xffffu)!=((row[MNM_RBS_FINE+2]-16*row[MNM_OBS4_CLIP_LAYER])&0xffffu)) return 0;
+    if (row[MNM_OBS5_ROUTE_MOTION]) {
+        const u32 next_x=row[MNM_OBS4_ROUTE], next_y=row[MNM_OBS4_ROUTE+1], next_z=row[MNM_OBS4_ROUTE+2];
+        if (next_x>=map_x || next_y>=map_y || next_z>=map_z || next_z>=32) return 0;
         static const int step_x[]={0,-32,-32,-32,0,32,32,32};
         static const int step_y[]={32,32,0,-32,-32,-32,0,32};
         dx=(int)((u32)dx+(u32)step_x[facing]);
         dy=(int)((u32)dy+(u32)step_y[facing]);
-        if (dx< -32 || dx>=(int)(width*32+32) || dy< -32 || dy>=(int)(width*32+32)) return 0;
-        if (next_x>x) depth_x+=(next_x-x)*32;
-        if (next_y>y) depth_y+=(next_y-y)*32;
+        depth_x=redcap_depth_cell((int)x,(int)next_x,(int)map_x,high_x);
+        depth_y=redcap_depth_cell((int)y,(int)next_y,(int)map_y,high_y);
+        if (next_z>depth_z) depth_z=next_z;
+    }
+    if (flying_family) {
+        if (dx< -(int)map_x*32 || dx>(int)map_x*32 ||
+            dy< -(int)map_y*32 || dy>(int)map_y*32) return 0;
     } else if ((u32)dx>=width*32 || (u32)dy>=width*32) return 0;
+    depth_x=(depth_x+(width==2 && high_x))*32+16;
+    depth_y=(depth_y+(width==2 && high_y))*32+16;
     if (width==2 && family_id==17) {
         if (facing==0 || facing==6) depth_x+=30;
         if (facing==7) {depth_x+=32;depth_y+=30;}
     }
-    if (args[1]!=depth_x || args[2]!=depth_y) return 0;
+    if (args[1]!=(u32)depth_x || args[2]!=(u32)depth_y || args[3]!=depth_z*16) return 0;
     const u8* asset=family->frames+frame*8;
     if (word(asset)!=row[MNM_RBS_SPR_BYTES] ||
         word(asset+4)!=row[MNM_RBS_SPR_CHECKSUM]) return 0;
-    const int sub_x=(int)((u32)dx&31), sub_y=(int)((u32)dy&31);
-    const int tile_x=(dx-sub_x)/32, tile_y=(dy-sub_y)/32;
+    // Rotate into view zero's basis before looking up the host projection.
+    const int projected_x=view==0?dx:view==1?dy:view==2?-dx:-dy;
+    const int projected_y=view==0?dy:view==1?-dx:view==2?-dy:dx;
+    const int sub_x=projected_x&31, sub_y=projected_y&31;
+    const int tile_x=(projected_x-sub_x)/32, tile_y=(projected_y-sub_y)/32;
     const u8* entry=redcap_cache+MNM_OBC_HEADER+(sub_x*32+sub_y)*4;
     const int px=(short)half(entry)+32*(tile_x-tile_y);
     int py=(short)half(entry+2)+16*(tile_x+tile_y);
-    // Whole tiles and the subcell table round down, while the original
-    // signed half-coordinate truncates toward zero for a negative odd sum.
-    if (dx+dy<0 && (dx+dy)%2) ++py;
-    const u32 sx=row[MNM_RBS_ANCHOR]+(u32)px+row[MNM_RBS_ANI_OFFSET];
-    const u32 sy=row[MNM_RBS_ANCHOR+1]+(u32)py+
+    if (projected_x+projected_y<0 && (projected_x+projected_y)%2) ++py;
+    // The original visual service offsets wide sprites using the animation view.
+    const u32 art_view=row[MNM_OBS5_ART_VIEW];
+    if (art_view>=4) return 0;
+    static const int art_x[]={0,32,0,-32}, art_y[]={0,-16,-32,-16};
+    const u32 sx=row[MNM_RBS_ANCHOR]+(u32)(px+art_x[art_view])+row[MNM_RBS_ANI_OFFSET];
+    const u32 sy=row[MNM_RBS_ANCHOR+1]+(u32)(py+art_y[art_view])+
         row[MNM_RBS_LAYER]*16-row[MNM_RBS_FINE+2]+row[MNM_RBS_ANI_OFFSET+1];
-    const u32 height=z*16*82/100;
+    const u32 height=depth_z*16*82/100;
     if (sx!=args[4] || sy!=args[5] || height!=word((void*)(0x6e818c+args[3]*4))) return 0;
+    const int depth=(high_x?depth_x:-depth_x)+(high_y?depth_y:-depth_y);
     const int quantum=(int)word((void*)0x5e41ac);
     if (quantum<=0) return 0;
     int shade=(short)args[7];
@@ -175,7 +206,7 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     const u32 ordinal=row[MNM_RBS_ORDINAL], base=word(queue), target=word((u8*)queue+4);
     if (ordinal*36>0xffffffffu-base || target!=base+ordinal*36 ||
         target>0xffffffffu-36 || !redcap_write_span(target,36)) return 0;
-    put((u8*)target,depth_x+depth_y+height+args[6]);
+    put((u8*)target,(u32)depth+height+args[6]);
     put((u8*)target+4,args[0]);
     put((u8*)target+8,sx);
     put((u8*)target+12,sy);
@@ -323,11 +354,11 @@ static void redcap_open_cache(const char* path) {
 
 static void redcap_write(const u8* world,u32 ordinal) {
     if (!redcap_trace || redcap_loss) return;
-    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_OBS4_ROW+MNM_RBS_TRAILER;
+    const u32 size=MNM_RBS_HEADER+redcap_count*MNM_OBS5_ROW+MNM_RBS_TRAILER;
     u8 header[MNM_RBS_HEADER];
-    copy(header,(const u8*)MNM_OBS4_MAGIC,8);
+    copy(header,(const u8*)MNM_OBS5_MAGIC,8);
     put(header+8,size);
-    put(header+12,MNM_OBS4_VERSION);
+    put(header+12,MNM_OBS5_VERSION);
     put(header+16,MNM_RBS_BUILD);
     put(header+20,ordinal);
     const u8* map=world+MNM_WT_HEADER;
@@ -338,7 +369,7 @@ static void redcap_write(const u8* world,u32 ordinal) {
     const u32 trailer[]={ordinal,size};
     u32 n=0;
     if (!WriteFile(redcap_trace,header,sizeof header,&n,0) || n!=sizeof header ||
-        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_OBS4_ROW,&n,0) || n!=redcap_count*MNM_OBS4_ROW ||
+        !WriteFile(redcap_trace,redcap_rows,redcap_count*MNM_OBS5_ROW,&n,0) || n!=redcap_count*MNM_OBS5_ROW ||
         !WriteFile(redcap_trace,trailer,sizeof trailer,&n,0) || n!=sizeof trailer) {
         CloseHandle(redcap_trace);
         redcap_trace=0;
