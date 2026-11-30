@@ -210075,6 +210075,67 @@
         "Clipped palette variants and catalog-miss draws remain a separate optimization.",
         "The throughput windows measure primary World source payloads. Separate channels, full-image comparison, and normal Quit are outside this result."
       ]
+    },
+    {
+      "id": "NP.wraith-world-asset-reference",
+      "title": "Resident World asset references for ordinary Wraith bodies",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Hash-verified installed Wraith type 13 SPR frames at guarded ordinary resident World blend calls for draw kinds 3, 4 and 5. Reference the actual indexed sprite and selected live RGB565 palette in existing sorted order. Original visibility and actor state control submission. A missing or changed host asset retains the regular source path.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "runtime/scene/world_body_reference.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-world-asset-reference-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Original visibility 0x508ca0 and 0x52b540, ordinary creature draw 0x4fa61d, and queue order 0x4fff60 remain on their existing paths.",
+        "Clipped, ambiguous and other raster sites use regular source transport. The test compares native replay pixels under matched source bytes and blend parameters."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -210086,14 +210147,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b42277d9285f27b7c90eee22f28b703ac76ffef604f18421751454e3f716c664.json",
-    "sha256": "b42277d9285f27b7c90eee22f28b703ac76ffef604f18421751454e3f716c664"
+    "path": "research/runtime/coverage/evidence-dependencies-03c1627d54b9bd9172639c612b1f35302f69953057c0339400677dc39a96e5bd.json",
+    "sha256": "03c1627d54b9bd9172639c612b1f35302f69953057c0339400677dc39a96e5bd"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3354d60911d9960880b46f44bd576a16d6d7d698b3a0700e6383b621b667ff89.json",
-    "sha256": "3354d60911d9960880b46f44bd576a16d6d7d698b3a0700e6383b621b667ff89"
+    "path": "research/runtime/coverage/source-index-9e1b15621d7069559112f43bcc8cca818b4ee970c5b93ec7590031aaf9698ba4.json",
+    "sha256": "9e1b15621d7069559112f43bcc8cca818b4ee970c5b93ec7590031aaf9698ba4"
   },
   "dispatch_tables": [
     {
@@ -501859,6 +501920,43 @@
           "equals": 379
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.wraith-world-asset-reference-forest-20261130",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "scope": "Controlled moving and invisible Wraiths in resident Forest World. Use the original sight grant and expiry and exercise asset references, inline source, and host asset refusal.",
+      "record": "research/runtime/wraith-world-asset-reference-20261130.json",
+      "sha256": "dc21af39a66877d5e7cdbab8ea7760c6e970d8f24e2ca33a43ffe8ebf35beda3",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/channel_controls",
+          "equals": true
+        },
+        {
+          "pointer": "/arms/reference/asset_draws",
+          "equals": 515
+        },
+        {
+          "pointer": "/arms/inline/asset_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/arms/missing/asset_draws",
+          "equals": 0
+        },
+        {
+          "pointer": "/arms/changed/asset_draws",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -534597,6 +534695,22 @@
       "scope": "Sequential Celtic Forest software-rendered pair with bounded FIFO polling, joined World command sequence and ticks, and observation of Qt swaps in each covered tail.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "NP.wraith-world-asset-reference.forest",
+      "level": "live_observation",
+      "scope": "Controlled moving and invisible Wraiths in resident Forest World. Use the original sight grant and expiry and exercise asset references, inline source, and host asset refusal.",
+      "behaviors": [
+        "NP.wraith-world-asset-reference"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.wraith-world-asset-reference-forest-20261130"
       ]
     }
   ],

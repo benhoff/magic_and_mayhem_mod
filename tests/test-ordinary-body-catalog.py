@@ -59,15 +59,20 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             self.assertEqual(len(cache), offset+12+8)
             self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
 
-    def test_wraith_remains_admitted_to_the_appender(self):
+    def test_wraith_is_admitted_to_the_appender_and_resident_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             game = output/'game'
             sprite(game/handoff.BODY_SPRITES[10], 1)
-            sprite(game/handoff.BODY_SPRITES[13], 1)
+            wraith = game/handoff.BODY_SPRITES[13]
+            sprite(wraith, 1)
             proof = handoff.prepare_redcap_cache(output, game)
             self.assertEqual(handoff.admitted_body_families(game, proof), (1<<10)|(1<<13))
-            self.assertEqual(set(proof['asset_paths']), {'10'})
+            self.assertEqual(proof['asset_paths']['13'], 'Creatures/Wraith.spr')
+            sprite(wraith, 2)
+            self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
+            wraith.unlink()
+            self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
 
     def test_shadow_uses_configured_families_with_body_cache_off(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -37889,3 +37889,33 @@ Replayed clocks bind World pickup and command publication, decode and
 ordered import. Independent hardware and repeated paired performance remain
 open.
 [Timing and activation](navigation-performance.md#bounded-world-command-catch-up-2026-11-30).
+
+### Resident Wraith sprite references (2026-11-30)
+
+`NP.wraith-world-asset-reference` includes the installed Wraith sprite in the
+existing resident body catalog. The original draw admission, selected frame,
+RGB565 palette and sorted queue position determine each reference. A missing
+or changed host-side sprite follows the normal inline source path.
+
+The controlled Celtic Forest runs in view two admitted 515
+Wraith references across 722 checked World
+returns. Disabling the catalog yielded zero references. A missing Wraith
+catalog path and a changed private Wraith file each yielded zero Wraith
+references while other family references continued. Both controls kept the
+original game's Wraith sprite intact. The original mixed sort matched in
+all four arms. The same enemy slots entered and left sight during the
+original trace, and the captured queues included the moving invisible
+owned Wraith. All four sessions reached normal Quit. The focused native
+channel replay compared pixels for the same Wraith blend through reference
+and inline transports. This evidence does not compare complete resident
+frames with an independent original framebuffer.
+
+In a bounded 72-World inline prefix, definitions identified
+as Wraith carried 1,280,468 bytes including palettes.
+The most bytes among uniquely identified effect assets came from
+`effects1.spr` at 201,240 bytes, followed by
+`effects2.spr` at 163,988 and `effects3.spr` at
+130,532. These are packed source-definition bytes counted once per definition. The inline profile disables sprite references.
+Shared sprite bytes and attachment history using the same body raster
+callers cannot be assigned uniquely from that profile.
+[Wraith references and source-byte census](wraith-world-asset-reference-20261130.json).

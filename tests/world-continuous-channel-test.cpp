@@ -59,9 +59,9 @@ void bodyCatalog(const QTemporaryDir& dir) {
   };
   QJsonObject proof{{"excalibur_sprite_sha256",digest(sprite)},
                     {"asset_paths",QJsonObject{{"1","Creatures/Brownie.spr"},{"10","Creatures/RedCap.spr"},
-                                               {"18","Creatures/Dragon.spr"},{"19","Creatures/faun.spr"}}},
+                                               {"13","Creatures/Wraith.spr"},{"18","Creatures/Dragon.spr"},{"19","Creatures/faun.spr"}}},
                     {"sprites",QJsonObject{{"1",digest(sprite)},{"10",digest(other)},
-                                            {"18",digest(sprite)},{"19",digest(sprite)}}}};
+                                            {"13",digest(sprite)},{"18",digest(sprite)},{"19",digest(sprite)}}}};
   const auto manifest=QJsonDocument(QJsonObject{{"live_terrain_handoff",QJsonObject{{"redcap_cache",proof}}}}).toJson();
   QFile file(root+"/manifest.json");
   assert(file.open(QIODevice::WriteOnly|QIODevice::NewOnly));
@@ -69,6 +69,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   file.close();
   resource_test::write(game.toStdString(),"Creatures/Brownie.spr",sprite);
   resource_test::write(game.toStdString(),"Creatures/RedCap.spr",other);
+  resource_test::write(game.toStdString(),"Creatures/Wraith.spr",sprite);
   resource_test::write(game.toStdString(),"Creatures/faun.spr",other);
   resource_test::write(game.toStdString(),MNM_WB_EXCALIBUR_PATH,sprite);
   WorldContinuousChannel::create(path,nonce,0,true,true);
@@ -78,13 +79,15 @@ void bodyCatalog(const QTemporaryDir& dir) {
   auto* map=catalog.map(0,MNM_WB_BYTES);
   assert(map && load(map+MNM_WB_READY)==1);
   assert(load(map+12)==std::uint32_t(nonce) && load(map+16)==std::uint32_t(nonce>>32));
-  assert(native.nativeBodyFrames()==9);
+  assert(native.nativeBodyFrames()==12);
   const auto family=[map](unsigned id) {return map+MNM_WB_FAMILIES+id*MNM_WB_FAMILY_BYTES;};
   assert(load(family(1))==0 && load(family(1)+4)==3);
   assert(load(family(10))==3 && load(family(10)+4)==3);
   assert(!load(family(18)+4) && !load(family(19)+4));
+  const auto wraithFrame=load(family(13));
+  assert(wraithFrame==6 && load(family(13)+4)==3);
   const auto attachmentFrame=load(family(MNM_WB_EXCALIBUR_SLOT));
-  assert(attachmentFrame==6 && load(family(MNM_WB_EXCALIBUR_SLOT)+4)==3);
+  assert(attachmentFrame==9 && load(family(MNM_WB_EXCALIBUR_SLOT)+4)==3);
 
   constexpr unsigned frameSize=53;
   const auto* frame=map+load(map+MNM_WB_FRAMES);
@@ -120,7 +123,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   put(between,2,MNM_PRODUCER_CLIP);
   for (auto* draw : {quarter,half,threeQuarter}) {
     put(draw,2,MNM_PRODUCER_RASTER);
-    put(draw,4,MNM_WB_REFERENCE);
+    put(draw,4,MNM_WB_REFERENCE|wraithFrame);
     put(draw,17,1);
     put(draw,19,frameSize);
     put(draw,20,MNM_WB_PALETTE_BYTES);
@@ -145,7 +148,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   assert(legacy.nativeBodyAssetDraws==3 && owned.nativeBodyAssetDraws==3);
   assert(native.nativeBodyAssetDraws()==6 && native.nativeBodyPalettes()==1);
   const auto drawsByFamily=native.nativeBodyFamilyDraws();
-  assert(drawsByFamily[1]==4 && drawsByFamily[10]==2);
+  assert(drawsByFamily[13]==4 && drawsByFamily[10]==2);
   assert(owned.operations[4].fields[1]==5 && owned.operations[4].bytes()[52]==3);
   assert(owned.operations[4].bytes()!=expected);
   assert(legacy.inlineRasterSourceBytes==0 && owned.inlineRasterSourceBytes==0);
@@ -183,7 +186,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   assert(QFile::remove(game+"/"+MNM_WB_EXCALIBUR_PATH));
   WorldContinuousChannel::create(unloaded,nonce,0,true,true);
   WorldContinuousChannel noAttachment(unloaded,false,false,game);
-  assert(noAttachment.nativeBodyFrames()==6);
+  assert(noAttachment.nativeBodyFrames()==9);
   refuses([&]{noAttachment.decode(attachment,true,2);});
   put(child,4,0);
   put(child,0,96+expected.size());
@@ -224,7 +227,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
     assert(std::count(picture.begin(),picture.end(),0xfc00)==1);
   }
 
-  put(half,4,MNM_WB_REFERENCE|6);
+  put(half,4,MNM_WB_REFERENCE|12);
   refuses([&]{native.decode(block,true,5);});
   put(half,4,MNM_WB_REFERENCE|(1u<<MNM_WB_PALETTE_SHIFT));
   refuses([&]{native.decode(block,true,4);});
@@ -250,6 +253,24 @@ void bodyCatalog(const QTemporaryDir& dir) {
   assert(ordinary.operations[1].fields==owned.operations[1].fields);
   assert(ordinary.operations[1].bytes()==expected && ordinary.inlineRasterSourceBytes==expected.size());
   assert(!ordinary.nativeBodyAssetDraws);
+  for (unsigned view=0;view<4;++view) {
+    const auto picture=drawPixels(owned.operations[1],view);
+    assert(picture==drawPixels(ordinary.operations[1],view));
+    assert(std::any_of(picture.begin(),picture.end(),[](auto pixel){return pixel != 0x1234;}));
+  }
+
+  const auto verifyWraithMiss=[&](const QString& path) {
+    WorldContinuousChannel::create(path,nonce,0,true,true);
+    WorldContinuousChannel channel(path,false,false,game);
+    assert(channel.nativeBodyFrames()==6);
+    refuses([&]{channel.decode(block);});
+    const auto draw=channel.decode(fallback,true,2);
+    assert(!draw.nativeBodyFamilyDraws[13] && draw.operations[1].bytes()==expected);
+  };
+  resource_test::write(game.toStdString(),"Creatures/Wraith.spr",other);
+  verifyWraithMiss(root+"/wraith-changed");
+  assert(QFile::remove(game+"/Creatures/Wraith.spr"));
+  verifyWraithMiss(root+"/wraith-missing");
 }
 void terrainCatalog(const QTemporaryDir& dir) {
   const auto root=dir.filePath("terrain-catalog");
