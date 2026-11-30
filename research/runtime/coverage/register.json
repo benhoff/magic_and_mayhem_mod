@@ -16739,7 +16739,8 @@
         "research/runtime/mini-dispatch-initiate-queue-witness-20261015.json",
         "research/runtime/resident-command-pressure.md",
         "research/runtime/native-rendering-integration-gaps-20261015.md",
-        "research/formats/render-command-ring-v3.md"
+        "research/formats/render-command-ring-v3.md",
+        "research/runtime/navigation-performance.md"
       ],
       "evidence": [
         "NR.command-ring-adapter.queue",
@@ -16755,7 +16756,8 @@
         "NR.command-refusal.user-command-scope-20261007",
         "HOST.native-command-responsiveness.synthetic-20261007",
         "NR.command-byte-lifetime.native-06-20261016",
-        "NR.command-v3.pe32-20261016"
+        "NR.command-v3.pe32-20261016",
+        "HOST.world-command-catchup-20261130"
       ],
       "id": "NR.command-ring-adapter",
       "implementation": [
@@ -16779,7 +16781,7 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [],
-      "scope": "V2/V3 mapped Qt adapter and 32MiB private queue with unsigned bounded cursor rollover. Continuous public Qt and resident worker sessions create V3; legacy V1/V2 remain admitted. Streaming decoder selection, control/recovery/stop and shutdown ACK checks support both ring versions. Copy ownership, byte/record scheduling, 8/4MiB pressure pacing, timeout, original-once failure and fresh-producer resident policy remain. Removing cumulative byte ceilings does not establish unsupported reader coherence, whole original/native pixel parity, malicious-peer safety or arbitrary concurrent lifecycle equivalence. Owned continuous emission counts bounded archive bytes separately and has no cumulative byte guard; actual producer session_record/session_emit, private queue and mapped ring are validated together beyond2^32 bytes. Finite sequence cleanup, integer-length guards and bounded legacy byte budgets remain.",
+      "scope": "V2/V3 mapped Qt adapter and 32MiB private queue with unsigned bounded cursor rollover. Continuous public Qt and resident worker sessions create V3; legacy V1/V2 remain admitted. Streaming decoder selection, control/recovery/stop and shutdown ACK checks support both ring versions. Copy ownership, byte/record scheduling, 8/4MiB pressure pacing, timeout, original-once failure and fresh-producer resident policy remain. Removing cumulative byte ceilings does not establish unsupported reader coherence, whole original/native pixel parity, malicious-peer safety or arbitrary concurrent lifecycle equivalence. Owned continuous emission counts bounded archive bytes separately and has no cumulative byte guard; actual producer session_record/session_emit, private queue and mapped ring are validated together beyond2^32 bytes. Finite sequence cleanup, integer-length guards and bounded legacy byte budgets remain. The opt-in host catch-up control schedules successive ordinary reader polls for a rendered World awaiting import.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -55416,7 +55418,8 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/native-world-owned-snapshots.md",
-        "research/runtime/native-frame-pacing-20261113.md"
+        "research/runtime/native-frame-pacing-20261113.md",
+        "research/runtime/navigation-performance.md"
       ],
       "evidence": [
         "HOST.native-render-owner.controls-20261012",
@@ -55444,7 +55447,8 @@
         "HOST.native-render-latest-master.full-performance-negative-20261012",
         "NR.native-colour-rectangle-cache.full-displacement-negative-20261012",
         "NR.native-colour-rectangle-cache.fixed-player-death-negative-20261012",
-        "NR.native-colour-rectangle-cache.fixed-full-performance-negative-20261012"
+        "NR.native-colour-rectangle-cache.fixed-full-performance-negative-20261012",
+        "HOST.world-command-catchup-20261130"
       ],
       "id": "HOST.native-render-owner",
       "implementation": [
@@ -55472,7 +55476,7 @@
         "2026-11-03 campaign target batch: capture-independent paint/swap identity and complete private-display startup line are narrow native policies under HOST.capture-independent-world-readiness and HOST.private-display-line-readiness. Historical evidence/source hashes and broader statuses are retained; these host fixes do not assert current whole-renderer, output-isolation, campaign, pixel-equivalence or replacement validation.",
         "2026-11-13 native pacing fixes have focused old/new controls and bounded battle observations under HOST.ready-source-admission and HOST.completed-export-retry. Historical broad hosting evidence keeps its exact source/contract hashes; broader current equivalence and long-run stability remain pending. Existing indexed-raster caller0x54a563 refusal is not widened."
       ],
-      "scope": "Opt-in owned V5 independent-world mode has one joined native render thread owning source consumption/preparation, native World history/GL drawing, command/UI compilation, original command control and report snapshots. GUI creates platform offscreen surface, handles semantic input/menus and samples immutable native-produced GPU exports only. At most two exported leases; coalescing display output never drops/reorders source snapshots or WORLD imports. Render owner retains textures until GUI leases return, uses cross-context production/sampling fences and destroys all contexts/resources on its own thread after GUI lease release. GUI polling copies bounded status/frame data without waiting for rendering. V4/default GUI route remains separate. Synthetic static RGB565 command controls validate immutability under slow GUI, source-independent ordered command counts, malformed refusal and normal/cancel teardown; actual World/gameplay/performance require fresh live execution. No readback/original-output seeding, simulation pacing changes or interpolation. Returned immutable exports reuse two persistent GPU texture buffers only after the last GUI lease has returned and its sampling fence is ordered; no per-export texture allocation in stable dimensions/format. Headless alternating-color controls separately exercise reuse and unchanged held frames. Retain the latest mutable producer GPU lease within the render owner across polls to preserve existing presentation storage/damage behavior; only newly produced native frames are exported. Mutable producer leases never cross to the GUI. Independent display policy permits deadline redraws after UI-only publication with last sealed matching-generation UI,retaining strictsourceimport/firstseal boundaries andpreventing duplicate source redraw in its consumption/import turn. Master integration retains native movie lease behavior: owner drains bounded source/command work while movie owns presentation, suspends first-frame deadline, defers latest completed native game frame and GUI export/delivery, resumes on completion/cancel. GUI never receives a mutable deferred frame. Static-command controls exercise paused drain/no overwrite/resume; World-producing-while-movie and full audiovisual equivalence remain separate.",
+      "scope": "Opt-in owned V5 independent-world mode has one joined native render thread owning source consumption/preparation, native World history/GL drawing, command/UI compilation, original command control and report snapshots. GUI creates platform offscreen surface, handles semantic input/menus and samples immutable native-produced GPU exports only. At most two exported leases; coalescing display output never drops/reorders source snapshots or WORLD imports. Render owner retains textures until GUI leases return, uses cross-context production/sampling fences and destroys all contexts/resources on its own thread after GUI lease release. GUI polling copies bounded status/frame data without waiting for rendering. V4/default GUI route remains separate. Synthetic static RGB565 command controls validate immutability under slow GUI, source-independent ordered command counts, malformed refusal and normal/cancel teardown; actual World/gameplay/performance require fresh live execution. No readback/original-output seeding, simulation pacing changes or interpolation. Returned immutable exports reuse two persistent GPU texture buffers only after the last GUI lease has returned and its sampling fence is ordered; no per-export texture allocation in stable dimensions/format. Headless alternating-color controls separately exercise reuse and unchanged held frames. Retain the latest mutable producer GPU lease within the render owner across polls to preserve existing presentation storage/damage behavior; only newly produced native frames are exported. Mutable producer leases never cross to the GUI. Independent display policy permits deadline redraws after UI-only publication with last sealed matching-generation UI,retaining strictsourceimport/firstseal boundaries andpreventing duplicate source redraw in its consumption/import turn. Master integration retains native movie lease behavior: owner drains bounded source/command work while movie owns presentation, suspends first-frame deadline, defers latest completed native game frame and GUI export/delivery, resumes on completion/cancel. GUI never receives a mutable deferred frame. Static-command controls exercise paused drain/no overwrite/resume; World-producing-while-movie and full audiovisual equivalence remain separate. An opt-in resident World scheduler can run two extra bounded FIFO polls on a progressing, pending import before the command poll deadline.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -55484,7 +55488,8 @@
       "tests": [
         "tests/native-render-worker-test.cpp",
         "tools/test-native-render-worker.py",
-        "tests/native-frame-export-retry-test.cpp"
+        "tests/native-frame-export-retry-test.cpp",
+        "tools/test-crowd-navigation-live.py"
       ],
       "title": "Dedicated native render owner and bounded immutable presentation leases",
       "validation_dependencies": [
@@ -197752,7 +197757,8 @@
         "CROWD.engine-loop-baseline-20261127",
         "WMOVE.selection-loop-attribution-20261127",
         "CROWD.engine-loop-transfers-20261130",
-        "CROWD.world-delivery-timing-20261130"
+        "CROWD.world-delivery-timing-20261130",
+        "HOST.world-command-catchup-20261130"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -197767,7 +197773,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals. One sequential Forest software-rendered trial times the World command path and the opt-in native FIFO catch-up policy. Broader cadence and renderer repeatability remain open.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -210080,14 +210086,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a6990ee2a245df1bf7447e3ed8654273f1714e9301f9edc8cccd0ef070de0414.json",
-    "sha256": "a6990ee2a245df1bf7447e3ed8654273f1714e9301f9edc8cccd0ef070de0414"
+    "path": "research/runtime/coverage/evidence-dependencies-b42277d9285f27b7c90eee22f28b703ac76ffef604f18421751454e3f716c664.json",
+    "sha256": "b42277d9285f27b7c90eee22f28b703ac76ffef604f18421751454e3f716c664"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-125cbea1104c81b21aa9a5d2a699dec123e4ed778de11a27ee26cd30c0c97bef.json",
-    "sha256": "125cbea1104c81b21aa9a5d2a699dec123e4ed778de11a27ee26cd30c0c97bef"
+    "path": "research/runtime/coverage/source-index-3354d60911d9960880b46f44bd576a16d6d7d698b3a0700e6383b621b667ff89.json",
+    "sha256": "3354d60911d9960880b46f44bd576a16d6d7d698b3a0700e6383b621b667ff89"
   },
   "dispatch_tables": [
     {
@@ -501815,6 +501821,44 @@
           "equals": 318
         }
       ]
+    },
+    {
+      "id": "HOST.world-command-catchup-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/world-command-catchup-20261130.json",
+      "sha256": "420b7e8ade17ad47251e2fbd79761a7855da70b5d5b32f486e6902fbbf560c89",
+      "scope": "Sequential Celtic Forest software-rendered pair with bounded FIFO polling, joined World command sequence and ticks, and observation of Qt swaps in each covered tail.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/scheduler_in_production",
+          "equals": true
+        },
+        {
+          "pointer": "/results/control/engine/updates",
+          "equals": 225
+        },
+        {
+          "pointer": "/results/catchup/engine/updates",
+          "equals": 379
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -534536,6 +534580,22 @@
         "tests/world-continuous-channel-test.cpp",
         "tests/world-gpu-ack-test.cpp",
         "tests/test-native-player-launcher.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "HOST.world-command-catchup-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-render-owner",
+        "NR.command-ring-adapter",
+        "HOST.navigation-performance"
+      ],
+      "evidence": [
+        "HOST.world-command-catchup-20261130"
+      ],
+      "scope": "Sequential Celtic Forest software-rendered pair with bounded FIFO polling, joined World command sequence and ticks, and observation of Qt swaps in each covered tail.",
+      "tests": [
         "tools/test-crowd-navigation-live.py"
       ]
     }

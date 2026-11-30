@@ -234,6 +234,8 @@ void NativeRenderWorker::run(){
             compilation["superseded_before_first_world_seal"]=QString::number(next.result.supersededBeforeSeal);
         }
         next.report["display_deadline_probe"]=QJsonObject{{"policy",baselineUiClock_?"ui-present-barrier":"independent-sealed-ui"},{"ui_publication_redraws",QString::number(uiPublicationRedraws_)},{"partial_ui_sealed_redraws",QString::number(sealedUiRedraws_)},{"reasons",reasonsJson},{"max_late_ms",deadlineProbe_.maxLateMs},
+            {"world_command_catchup",QJsonObject{{"enabled",worldCommandCatchup_},
+                {"turns",QString::number(worldCommandCatchupTurns_)},{"extra_polls",QString::number(worldCommandCatchupPolls_)}}},
             {"active_world_poll",timing(activeWorldTiming_)},{"active_command_poll",timing(activeCommandTiming_)},{"compilation",compilation},{"world_poll",timing(worldTiming_)},{"command_poll",timing(commandTiming_)},{"extra_world_ui",timing(extraTiming_)},{"export",timing(exportTiming_)},{"turn",timing(turnTiming_)},{"slow_turns",slowTurns_},
             {"scope","Observation after source/command work. Per-reason opportunities deduplicate global16.667ms monotonic buckets, may overlap and are not additive. CPU elapsed times include driver waits, not GPU execution. Active polls contain accepted work; first_world_seal_wall runs from WORLD compilation start to first sealed World-mapped PRESENT, including intervening polling/source/UI waits. Static UI counts do not imply missing visible World frames. Histograms upper bounds1/2/4/8/16.667/33.334/100ms then overflow. Slow turns bounded256."}};
         {std::lock_guard<std::mutex> lock(mutex_);published_=std::move(next);}
@@ -288,6 +290,27 @@ void NativeRenderWorker::run(){
                 const auto commandsBefore=commands_->result()?commands_->result()->commands:0;
                 const auto importsBefore=commands_->result()?commands_->result()->residentWorldImports:0;
                 if(!commands_->poll())throw std::runtime_error(commands_->error().toStdString());
+                if(worldCommandCatchup_ && !pause && !request && world_->displayState().pending){
+                    // Keep the normal FIFO and per-poll byte/work caps. Reuse
+                    // this turn only while commands are advancing toward import.
+                    // The elapsed limit is checked between non-preemptible polls.
+                    constexpr auto extraPollLimit=2u;
+                    constexpr auto catchupBudgetNs=2'000'000;
+                    auto previousCommands=commandsBefore;
+                    unsigned extraPolls=0;
+                    while(extraPolls<extraPollLimit && stageClock.nsecsElapsed()<catchupBudgetNs &&
+                          commands_->state()==LiveCommandSession::State::Active &&
+                          commands_->hasPendingCommands() && !commands_->waitingForWorld() &&
+                          commands_->result()->commands!=previousCommands && world_->displayState().pending){
+                        previousCommands=commands_->result()->commands;
+                        if(!commands_->poll())throw std::runtime_error(commands_->error().toStdString());
+                        ++extraPolls;
+                    }
+                    if(extraPolls){
+                        ++worldCommandCatchupTurns_;
+                        worldCommandCatchupPolls_+=extraPolls;
+                    }
+                }
                 const auto after=commands_->result()?commands_->result()->presents:0;
                 presents=after-before;commandMs=stageClock.nsecsElapsed()/1000000.;commandTiming_.add(commandMs);stageClock.restart();
                 if(commands_->result()&&commands_->result()->commands!=commandsBefore)activeCommandTiming_.add(commandMs);

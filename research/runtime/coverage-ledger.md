@@ -37875,3 +37875,17 @@ same Forest save with delta lighting. The focused World channel test
 rejects a refreshed-blue placement bound to a black terrain source.
 The replay stopped after the measurement window, before normal Quit.
 [Combined Forest evidence](kind33-blue-refresh-merge-forest-20261130.json).
+
+## 2026-11-30 — Bounded World command catch-up
+
+`HOST.native-render-owner`, `NR.command-ring-adapter` and
+`HOST.navigation-performance` record the opt-in native FIFO catch-up control.
+A sequential Celtic Forest pair joined 225 control
+and 379 catch-up Worlds on llvmpipe.
+P95 request-to-ACK elapsed fell from
+240.61 to
+68.67 ms in the observed pair.
+Replayed clocks bind World pickup and command publication, decode and
+ordered import. Independent hardware and repeated paired performance remain
+open.
+[Timing and activation](navigation-performance.md#bounded-world-command-catch-up-2026-11-30).

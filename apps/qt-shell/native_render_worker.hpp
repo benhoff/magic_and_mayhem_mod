@@ -76,6 +76,8 @@ private:
     unsigned graphicsRecoveries_=0;
     bool normalQuit_=false,drawAllowed_=false,paused_=false;
     bool baselineUiClock_=false;
+    const bool worldCommandCatchup_=qEnvironmentVariableIntValue("MNM_WORLD_COMMAND_CATCHUP")==1;
+    std::uint64_t worldCommandCatchupTurns_=0,worldCommandCatchupPolls_=0;
     bool statusEveryTurn_=qEnvironmentVariableIntValue("MNM_WORKER_STATUS_CADENCE")!=1 || qEnvironmentVariableIntValue("MNM_WORKER_STATUS_EVERY_TURN")==1;
     std::uint64_t statusBuilds_=0,statusSkipped_=0;
     std::uint64_t uiPublicationRedraws_=0,sealedUiRedraws_=0,inheritedUiRedraws_=0;

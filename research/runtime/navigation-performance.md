@@ -859,3 +859,50 @@ the same split at that cadence or on a hardware renderer requires another
 capture.
 [Timing result](world-delivery-timing-20261130.json) ·
 [Trace and replay](world-delivery-timing-inputs-20261130.bin).
+
+### Bounded World command catch-up (2026-11-30)
+
+Set `MNM_WORLD_COMMAND_CATCHUP=1` on the native player to select this policy.
+When a rendered World is waiting for its ordered import, the active render
+owner can service up to two extra FIFO polls in that turn. Each poll retains
+its command and byte caps. The owner starts another poll only when the prior
+poll advanced the command stream, pending work is available and less than
+2 ms has elapsed since command polling began. The time check runs between
+non-preemptible polls. The ordinary presentation and control stages follow.
+
+The same instrumented host and PE32 DLL, built from `dfd059dd3` with the
+recorded profiling overlay, ran two settled Celtic Forest windows
+on ARM64/FEX, Xvfb and four-thread llvmpipe. The control joined
+225 updates at 8.07/s.
+Catch-up joined 379 at 13.57/s
+and issued 4,733 extra FIFO polls across its
+whole capture. Each measured World imported in order, using the two outstanding
+slots and the 80-byte ownership ACK.
+
+| Stage | Statistic | Control (ms) | Catch-up (ms) |
+| --- | --- | ---: | ---: |
+| PE32 enqueue to shared-ring publication | mean | 0.20 | 0.08 |
+| Render-owner waits after World rendering during the slot stall | mean | 19.84 | 7.35 |
+| World request to ACK | p95 | 240.61 | 68.67 |
+| End-to-end engine update | p95 | 265.93 | 90.71 |
+| Import to first observed Qt swap | p95 | 273.67 | 122.35 |
+
+The Qt swap statistic uses the last ten seconds of each joined window, where
+the bounded GUI trace covers every selected import. It measures Qt's observed
+swap event. The control had a mean of
+63.6
+commands ahead of the World at decode. Of the mean
+83.10 ms
+blocked after native World consumption, the render owner spent
+55.52 ms
+polling commands and
+19.84 ms
+between turns. The command clocks associate the PE32 queue and shared-ring
+publication with native decode and import by sequence and generation.
+
+This is one sequential software-rendered pair. Native World consumption also
+varied between the two arms. Repeated or interleaved runs on the standard
+renderer are needed to establish the size of the scheduler effect and broad
+launch readiness.
+[Paired result](world-command-catchup-20261130.json) ·
+[Replay and profiler inputs](world-command-catchup-inputs-20261130.bin).
