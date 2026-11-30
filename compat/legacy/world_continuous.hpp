@@ -36,6 +36,8 @@ public:
   std::uint64_t directTerrainDraws() const {
     return directTerrainDraws_.load(std::memory_order_relaxed);
   }
+  std::uint64_t directTerrainBlackDraws() const { return directTerrainBlackDraws_.load(std::memory_order_relaxed); }
+  std::uint64_t directTerrainClippedDraws() const { return directTerrainClippedDraws_.load(std::memory_order_relaxed); }
   void reply(std::uint64_t, const std::vector<std::uint8_t> &);
   bool returned(std::uint64_t, std::vector<std::uint8_t> &);
   bool returnRecords(std::uint64_t, const std::vector<std::uint8_t> &,
@@ -47,17 +49,18 @@ private:
   QFile file_, replyWake_, terrainCatalog_;
   std::uint8_t* terrainMap_ = nullptr;
   const std::uint8_t* terrainDraws_ = nullptr;
+  unsigned terrainDrawStride_ = 0;
   struct TerrainEntry {
     std::uint32_t crc, size;
     std::shared_ptr<const std::vector<std::uint8_t>> payload;
   };
   std::map<std::uint32_t,TerrainEntry> terrainEntries_;
   std::size_t terrainCacheHits_=0;
-  std::atomic<std::uint64_t> directTerrainDraws_{0};
+  std::atomic<std::uint64_t> directTerrainDraws_{0},directTerrainBlackDraws_{0},directTerrainClippedDraws_{0};
   void openTerrainCatalog(const QString&);
   std::shared_ptr<const std::vector<std::uint8_t>> terrainSource(
       std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize);
-  CanvasProducer terrainDraw(const TerrainDrawContext&, unsigned id, unsigned sequence);
+  CanvasProducer terrainDraw(const TerrainDrawContext&, unsigned id, unsigned sequence, bool clipped);
   void openReplyWake(const QString &);
   void notifyReply() noexcept;
   std::uint8_t *replyWakeMode_ = nullptr;

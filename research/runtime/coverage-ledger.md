@@ -36483,6 +36483,49 @@ mixed queues and eight CPU-reference returns. Its 6,962 direct draws used
 111,728 bytes of placements and contexts and avoided 556,624 descriptor bytes.
 [Combined Forest evidence](terrain-direct-draw-combined-forest-20261129.json).
 
+### Shared native kind-33 plan and black terrain variants (2026-11-29)
+
+The default automatic route uses a single versioned plan table for the PE32
+compatibility appender and the native renderer. Each 32-byte entry contains the
+cell and frame ordinals, queue key, projected anchors, packed palette and shade,
+and cached raster handles. This replaces the automatic route's 40-byte body
+reply, 4-byte source ID and 12-byte renderer row per candidate. The mixed World
+stream still carries a context and a 16-byte plan ordinal at each admitted draw's
+original position. The renderer binds each ordinal to that exact plan turn and
+checks the resulting raster descriptor against the World return.
+
+The explicit black branch at `0x5003b9` uses a cached indexed frame and zero
+colour table. A horizontal refusal still supplies `AX == 1` to the original
+caller. The clipped branch at `0x5003eb` uses the real 16-bit palette and can
+place a native raster directly after that refusal with the same frame, canvas,
+anchors and clip. Shaded terrain at `0x5003c9` keeps its existing path. PE32
+still owns terrain edits, ground picking, cell flags, draw history, sort and
+caller-visible state. Other view orientations and unverified inputs retain the
+existing compatibility fallback. The original full-reply layout remains
+available to the explicit terrain diagnostic controls.
+
+The private Celtic Forest sample verified 229 World returns. Its native decoder
+admitted 11,819 explicit black placements and 1,115 clipped placements. The
+shared table and preserved request show the duplicate body and source-ID replies
+were absent. The 24-byte reduction is per planned candidate in the reply
+layout. This sample measures branch admission and the descriptor handshake.
+One Forest clipped palette differed from the asset-derived table and used the
+normal descriptor. The combined default-launch Quick Battle verified all 86
+World returns through normal Quit. PE32 reset cell 22,468 from definition 643 to
+zero and the next committed cache revisions reached the planner.
+[Live evidence and retained inputs](native-kind33-boundary-live-20261129.json).
+
+The tree with Faun staging and native display fades verified 102 World returns
+through normal Quit. PE32 reset cell 20,671 at tick 2 and the native renderer
+consumed 149,864 direct terrain draws from the shared plan.
+[Combined Quick Battle evidence](native-kind33-boundary-display-auto-20261129.json).
+
+The current-master combination verified 50 World returns through normal Quit,
+the tick-2 reset of cell 20,651 and 47 shared light uses by World and minimap.
+It used the default lighting transport and recorded 58,299 native terrain
+draws from the shared plan.
+[Current-master Quick Battle evidence](native-kind33-boundary-lighting-auto-20261129.json).
+
 ### 2026-11-29 — World planner map reference
 
 `NP.live-terrain-plan-map-reference` binds the native World body plan to an

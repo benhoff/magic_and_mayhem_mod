@@ -69,6 +69,7 @@ SOURCE_NAME = 'sources.bin'
 SOURCE_DATA = 128 + 12000*4
 SOURCE_BYTES = SOURCE_DATA + 32*1024*1024
 DIRECT_BYTES = SOURCE_BYTES + 16 + 12000*12
+DIRECT_PLAN_BYTES = SOURCE_BYTES + 16 + 12000*32
 PLANNER = 'mnm-verify-live-terrain-world'
 RING = 'MNM_LIVE_TERRAIN_RING'
 RING_NAME = 'channel.bin'
@@ -304,15 +305,18 @@ def stage(root, original, patched, environment, *, resident_world=False):
                 channel.write(struct.pack('<8sI',b'MNMWTP01',PLAN_BYTES))
         if sources:
             with (output/SOURCE_NAME).open('xb') as channel:
-                extent = DIRECT_BYTES if direct else SOURCE_BYTES
+                plan_references = direct and selection == 'auto' and environment.get(BYPASS) != '1'
+                extent = (DIRECT_PLAN_BYTES if plan_references else DIRECT_BYTES) if direct else SOURCE_BYTES
                 channel.truncate(extent)
                 channel.write(struct.pack('<8sIII',b'MNMWTS02',extent,0,SOURCE_DATA))
                 if direct:
                     channel.seek(SOURCE_BYTES)
-                    channel.write(b'MNMWTD01')
+                    channel.write(b'MNMWTD02' if plan_references else b'MNMWTD01')
             hashes['native_sources'] = True
             if direct:
                 hashes['native_direct'] = True
+                if plan_references:
+                    hashes['native_plan_references'] = True
         if selection=='auto':
             with (output/RING_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,RING_BYTES)
@@ -403,7 +407,7 @@ def validate_plan(directory, policy):
         raise ValueError('Invalid staged terrain plan channel')
     if policy.get('native_sources'):
         catalog = directory/SOURCE_NAME
-        extent = DIRECT_BYTES if policy.get('native_direct') else SOURCE_BYTES
+        extent = (DIRECT_PLAN_BYTES if policy.get('native_plan_references') else DIRECT_BYTES) if policy.get('native_direct') else SOURCE_BYTES
         if catalog.is_symlink() or not catalog.is_file() or catalog.stat().st_size != extent:
             raise ValueError('Invalid staged terrain source catalog')
 

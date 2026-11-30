@@ -206870,7 +206870,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in pinned No-CD view 0 kind 33 terrain bodies use a portable native C++17 plan from a committed pre-traversal map revision, camera, viewport, published light and cached indexed SPR/TTD. The PE32 adapter inserts matching planned body values at the two original calls and advances the legacy queue and submission counter. Original traversal and caller own picking and flag writes. Original mixed sort, visibility and draw consumer own draw history. Checked warm indexed terrain raster calls use the admitted batch source reference and existing PE32 caller-state model. Missing, late, ambiguous and outside-domain assignments leave the existing route available.",
+      "scope": "Opt-in pinned No-CD view 0 kind 33 terrain bodies use a portable native C++17 plan from a committed pre-traversal map revision, camera, viewport, published light and cached indexed SPR/TTD. The PE32 adapter inserts matching planned body values at the two original calls and advances the legacy queue and submission counter. Original traversal and caller own picking and flag writes. Original mixed sort, visibility and draw consumer own draw history. Checked warm indexed terrain raster calls use the admitted batch source reference and existing PE32 caller-state model. Missing, late, ambiguous and outside-domain assignments leave the existing route available. The automatic route shares the committed native plan table with the raster consumer. The guest reconciles the cell, art, anchors, packed style and recovered depth key before writing the original compatibility row. No duplicate 40-byte body reply or 4-byte source ID is generated for this layout. The explicit diagnostics keep the older reply format.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -206888,11 +206888,13 @@
         "runtime/terrain-handoff/world_plan.h",
         "runtime/scene/canvas_producers.c",
         "runtime/scene/world_raster_batch.c",
-        "runtime/scene/world_terrain_reference.h"
+        "runtime/scene/world_terrain_reference.h",
+        "protocols/include/mnm/world_terrain_draws_v1.h"
       ],
       "tests": [
         "tests/live-terrain-plan-test.cpp",
-        "tests/test-live-terrain-session.py"
+        "tests/test-live-terrain-session.py",
+        "tests/world-continuous-channel-test.cpp"
       ],
       "validation_dependencies": [
         "apps/world-scene/CMakeLists.txt",
@@ -206928,11 +206930,15 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.body-bypass-controls-20261129",
-        "WORLD-TERRAIN.body-bypass-forest-20261129"
+        "WORLD-TERRAIN.body-bypass-forest-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
       ],
       "remaining_gaps": [
         "Recovered address contracts remain in RE.terrain_traversal, RS.world-cell-queue-publication, RE.world-ground-picking, RS.world-queue-sort and RS.world-raster-batch-return.",
-        "The bounded private Forest run covers one view and the guarded indexed raster path. Other live maps, rotated views, linked and child rows, timing claims, and default activation remain open.",
+        "Private Forest observations remain scoped to one view and guarded indexed raster sources. Other maps, rotated views, linked and child rows and pacing claims remain open.",
         "Original queue mixed sort and raster reference are checked independently. Hardware OpenGL, a live planner-loss journey and full original-pixel A/B comparison remain pending."
       ],
       "status": {
@@ -207292,7 +207298,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in pinned No-CD kind 33 direct indexed continuation 0x5003c9 with ordinary source modes 8/9. A native worker builds immutable session-local source entries from the resolved installed SPR bytes and the original mode-zero or mode-one palette settings captured at the plan boundary. Work between planner replies associates verified sources with the native body assignment. The host validates compressed runs once for each cached SPR frame and publishes the latest opaque run through each scanline. Original PE32 compares exact live frame and palette bytes at admission, skips frame-run validation when a host table is available, and commits placement-dependent clipping, caller workspace and return state. The nonce-paired native consumer imports checksum-checked shared bytes once per source identity and uses the same World acknowledgement. Unprepared, mismatched and unnegotiated sources fall back to the ordinary packaging route. Original mixed sort, visibility, picking, flags and history retain their owners.",
+      "scope": "Opt-in pinned No-CD kind 33 direct indexed continuation 0x5003c9 with ordinary source modes 8/9. A native worker builds immutable session-local source entries from the resolved installed SPR bytes and the original mode-zero or mode-one palette settings captured at the plan boundary. Work between planner replies associates verified sources with the native body assignment. The host validates compressed runs once for each cached SPR frame and publishes the latest opaque run through each scanline. Original PE32 compares exact live frame and palette bytes at admission, skips frame-run validation when a host table is available, and commits placement-dependent clipping, caller workspace and return state. The nonce-paired native consumer imports checksum-checked shared bytes once per source identity and uses the same World acknowledgement. Unprepared, mismatched and unnegotiated sources fall back to the ordinary packaging route. Original mixed sort, visibility, picking, flags and history retain their owners. The shared plan also supplies exact indexed SPR sources for explicit black return PC 0x5003b9 and clipped fallback return PC 0x5003eb. Explicit black uses a zero palette and the original caller workspace model. The clipped branch verifies the real two-byte palette table at shade -127 and retains its original return behavior.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -207357,11 +207363,15 @@
         "WORLD-TERRAIN.raster-source-forest-pair-20261129",
         "WORLD-TERRAIN.raster-source-current-forest-20261129",
         "WORLD-TERRAIN.raster-source-promotion-forest-20261129",
-        "WORLD-TERRAIN.host-run-preparation-forest-20261129"
+        "WORLD-TERRAIN.host-run-preparation-forest-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
       ],
       "remaining_gaps": [
-        "Recovered call addresses and source effects remain linked in RS.world-cell-queue-publication, RS.world-raster-batch-return, NP.live-terrain-body-bypass and the original terrain palette-count and shade-mode research.",
-        "The bounded private software Forest comparison covers view 0. The initial styles can use ordinary packaging until prepared, and PE32 still verifies bytes at the callback. Other maps and raster modes, public live resident journeys and prolonged performance scope remain open.",
+        "Recovered call addresses and source effects remain linked in RS.world-cell-queue-publication, RS.world-raster-batch-return, NP.live-terrain-body-bypass and the original terrain palette-count and shade-mode research. RS.world-startup-palette records the explicit black refusal and real clipped palette selector.",
+        "The bounded live sample covers view 0. Cold styles or differing live frame/palette bytes use ordinary packaging. Other maps, raster modes and prolonged performance scope remain open.",
         "Queue thread CPU uses Wine GetThreadTimes and is coarse in this run. The paired short intervals do not establish sustained frame-tail behavior or exact callback-only CPU gain."
       ],
       "status": {
@@ -207549,7 +207559,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in No-CD view 0 kind 33 direct indexed continuation 0x5003c9. The native planner publishes source handles and projected anchors from the committed World terrain plan in the nonce-paired catalog. Original PE32 checks exact current sprite and palette bytes, and emits one compact context plus 16-byte plan ordinals at the original raster-call positions. Each ordinal identifies an unambiguous, visible row in the mixed World. The native consumer closes the raster from its own plan and assets before acknowledging that World. Canonical World batch validation remains exact. The existing route admits cold, unnegotiated, repeated and context-mismatched rows. Picking, flag writes, compatibility rows, draw history, sorting, visibility and original body setup retain the original World owner.",
+      "scope": "Opt-in No-CD view 0 kind 33 direct indexed continuation 0x5003c9. The native planner publishes source handles and projected anchors from the committed World terrain plan in the nonce-paired catalog. Original PE32 checks exact current sprite and palette bytes, and emits one compact context plus 16-byte plan ordinals at the original raster-call positions. Each ordinal identifies an unambiguous, visible row in the mixed World. The native consumer closes the raster from its own plan and assets before acknowledging that World. Canonical World batch validation remains exact. The existing route admits cold, unnegotiated, repeated and context-mismatched rows. Picking, flag writes, compatibility rows, draw history, sorting, visibility and original body setup retain the original World owner. The automatic version-two shared plan supports shaded, black and clipped kind-33 rows. A clipped ordinal is admitted only after its black refusal with AX=1, matching canvas, frame, clip and coordinates. The World acknowledgement verifies the reconstructed descriptor sequence.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -207598,12 +207608,16 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.direct-draw-forest-20261129",
-        "WORLD-TERRAIN.direct-draw-combined-forest-20261129"
+        "WORLD-TERRAIN.direct-draw-combined-forest-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
       ],
       "remaining_gaps": [
-        "Private software OpenGL No-CD Forest live observation is limited to view 0 and the normal family 3 raster. The regular and optimized decoder controls are headless; the live renderer run used checked pixel delivery.",
+        "Private software Forest observation covers shaded, black and clipped branch descriptors in view 0. The World handshake and synthetic controls validate ordering and raster return state. Whole-canvas A/B and hardware coverage are separate.",
         "Original per-cell producer arithmetic, the compatibility queue, per-draw asset identity checks and batch return descriptors remain. Original provenance is accounted in NP.live-terrain-raster-sources, NP.live-terrain-body-bypass and RS.world-raster-batch-return.",
-        "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open."
+        "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open. A refused black call still carries a regular descriptor so that the original caller sees AX=1. The subsequent admitted clipped draw uses the plan ordinal."
       ],
       "status": {
         "understanding": "scoped",
@@ -208247,7 +208261,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Default native launcher on little-endian Linux with a resident World and the checked No-CD build. Automatic mode starts the native planner with the passive terrain cache, warms a new map outside the World wait, and uses guarded direct native rows once the current plan and renderer sources are ready. The explicit direct opt-out keeps passive observation. Missing or failed planner startup keeps regular terrain drawing for the session. The explicit diagnostic journal route remains available.",
+      "scope": "Default native launcher on little-endian Linux with a resident World and the checked No-CD build. Automatic mode starts the native planner with the passive terrain cache, warms a new map outside the World wait, and uses guarded direct native rows once the current plan and renderer sources are ready. The explicit direct opt-out keeps passive observation. Missing or failed planner startup keeps regular terrain drawing for the session. The explicit diagnostic journal route remains available. Default automatic staging uses the shared version-two terrain plan. An explicit diagnostic bypass selects the original catalog layout, and an unavailable, late or unverified plan uses the existing compatibility path.",
       "original": [],
       "documents": [
         "docs/native-player-launch.md",
@@ -208294,7 +208308,11 @@
         "WORLD-TERRAIN.direct-default-resident-20261129",
         "WORLD-TERRAIN.direct-default-combined-resident-20261129",
         "WORLD-TERRAIN.default-deadline-live-20261129",
-        "WORLD-TERRAIN.default-deadline-final-loss-20261129"
+        "WORLD-TERRAIN.default-deadline-final-loss-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
       ],
       "remaining_gaps": [
         "Fresh execution covers the Linux Quick Battle and exact No-CD view 0 scope. Other platforms, maps, sustained pacing, and total bridge traffic remain open.",
@@ -208818,14 +208836,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-fc677e4b7dda44851d7f0c44e21abab0508378c326387f36d1277db41d46bbe7.json",
-    "sha256": "fc677e4b7dda44851d7f0c44e21abab0508378c326387f36d1277db41d46bbe7"
+    "path": "research/runtime/coverage/evidence-dependencies-a3c0e76fb01bfd8d82ef36efa345595baca1c85c2b33c8c0dd2ffa3871796fa9.json",
+    "sha256": "a3c0e76fb01bfd8d82ef36efa345595baca1c85c2b33c8c0dd2ffa3871796fa9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fcb54c086c19ad416a8e10c30bc23470fa72e2337730be9d609bf24e61e672db.json",
-    "sha256": "fcb54c086c19ad416a8e10c30bc23470fa72e2337730be9d609bf24e61e672db"
+    "path": "research/runtime/coverage/source-index-a72bbc910811cb78194d39c0bcb4a60ba04c4d4dab80f4cb5cf35a1f710dacd4.json",
+    "sha256": "a72bbc910811cb78194d39c0bcb4a60ba04c4d4dab80f4cb5cf35a1f710dacd4"
   },
   "dispatch_tables": [
     {
@@ -497869,6 +497887,158 @@
         {
           "pointer": "/display_fade_controls",
           "equals": 6
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.kind33-native-plan-20261129",
+      "kind": "live_observation",
+      "scope": "A private native-only No-CD Celtic Forest run on the current shared plan observes exact World descriptor returns, admitted compact black and clipped draws, and the absence of duplicate planner replies. A combined default-launch Quick Battle verifies terrain reset publication, native plan reuse, and all World returns through normal Quit. Synthetic controls verify legacy compatibility and wrong branch/frame refusal. One mismatched Forest clipped palette uses the compatibility route. Broader visual and timing scope remains open.",
+      "record": "research/runtime/native-kind33-boundary-live-20261129.json",
+      "sha256": "c097fd8315ed320e7633b1528aa2406ca48bc48d3db1e0fec0d42b5dba4ac2c5",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/corrected_forest/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/corrected_forest/worlds",
+          "equals": 229
+        },
+        {
+          "pointer": "/corrected_forest/black",
+          "equals": 11819
+        },
+        {
+          "pointer": "/corrected_forest/clipped",
+          "equals": 1115
+        },
+        {
+          "pointer": "/corrected_forest/legacy_source_reply_bytes_written",
+          "equals": 0
+        },
+        {
+          "pointer": "/corrected_forest/legacy_body_reply_reused_request",
+          "equals": true
+        },
+        {
+          "pointer": "/combined_edit/verified_worlds",
+          "equals": 86
+        },
+        {
+          "pointer": "/combined_edit/native_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/combined_edit/reset/after",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh bounded No-CD default-launch Quick Battle on the source including Faun staging. The sample verifies original World descriptor returns, native plan rows and terrain edit revision. The automation cancelled before normal Quit. The preceding combined run covers normal Quit.",
+      "record": "research/runtime/native-kind33-boundary-final-auto-20261129.json",
+      "sha256": "aa74ae53ca707a28664671966c26f81a8626a4ffe5602dafcb7e29fc98320366",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_and_after",
+          "equals": true
+        },
+        {
+          "pointer": "/runner/verified_worlds",
+          "equals": 493
+        },
+        {
+          "pointer": "/terminal/normal_quit_retired",
+          "equals": false
+        },
+        {
+          "pointer": "/runner/reset/after",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy_source_reply_bytes_written",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh bounded No-CD default-launch Quick Battle on the source including Faun staging and display-fade composition. The sample verifies original World descriptor returns, native plan rows and terrain edit revision. The report records the terminal state of the automation separately from the World and terrain edit checks.",
+      "record": "research/runtime/native-kind33-boundary-display-auto-20261129.json",
+      "sha256": "5b2fd7b62466481d97b6c214e9b6a8e8e1ebc1fdb3be3a43557aefc4a9058035",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_and_after",
+          "equals": true
+        },
+        {
+          "pointer": "/runner/verified_worlds",
+          "equals": 102
+        },
+        {
+          "pointer": "/terminal/normal_quit_retired",
+          "equals": true
+        },
+        {
+          "pointer": "/runner/reset/after",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy_source_reply_bytes_written",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129",
+      "kind": "live_observation",
+      "scope": "Fresh bounded No-CD default-launch Quick Battle on the source including Faun staging, display fades and the new stateful lighting transport. The sample verifies original World descriptor returns, native plan rows and terrain edit revision. The default run stages lighting protocol 1 and verifies shared World and minimap light publication, the terrain reset and normal Quit.",
+      "record": "research/runtime/native-kind33-boundary-lighting-auto-20261129.json",
+      "sha256": "885128615273c149e55ae92160969e42593f3ceec73bc7885b979916f61e5517",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified_before_and_after",
+          "equals": true
+        },
+        {
+          "pointer": "/runner/verified_worlds",
+          "equals": 50
+        },
+        {
+          "pointer": "/terminal/normal_quit_retired",
+          "equals": true
+        },
+        {
+          "pointer": "/runner/reset/after",
+          "equals": 0
+        },
+        {
+          "pointer": "/legacy_source_reply_bytes_written",
+          "equals": 0
         }
       ]
     }

@@ -153,7 +153,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
   for (std::size_t at = 64; at < b.size();) {
     if(ended)throw std::invalid_argument("Producer data after update closure");
     const auto kind=terrainDraw ? word(b,at+8) : 0;
-    if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT) {
+    if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
         throw std::invalid_argument("Unnegotiated or misplaced native terrain draw");
@@ -182,7 +182,18 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         if (!id || id>MNM_TD_MAX_ROWS || placed->test(id-1))
           throw std::invalid_argument("Invalid or repeated native terrain plan ordinal");
         placed->set(id-1);
-        result.operations.push_back(terrainDraw(direct,id,word(b,at+4)));
+        const bool clipped=kind==MNM_TD_CLIPPED_PLACEMENT;
+        auto draw=terrainDraw(direct,id,word(b,at+4),clipped);
+        if (clipped) {
+          const auto& black=result.operations.back();
+          const auto& before=black.fields;
+          if (before[2]!=MNM_PRODUCER_RASTER || before[15]!=0 || before[22]!=0x5003b9 ||
+              before[21]!=1 || before[3]!=draw.fields[3] || before[19]!=draw.fields[19] ||
+              !std::equal(before.begin()+5,before.begin()+14,draw.fields.begin()+5) ||
+              !std::equal(black.bytes().begin(),black.bytes().begin()+before[19],draw.bytes().begin()))
+            throw std::invalid_argument("Native clipped terrain did not follow its refused black draw");
+        }
+        result.operations.push_back(std::move(draw));
         ++result.nativeTerrainDraws;
         ++result.nativeTerrainDirectDraws;
         result.nativeTerrainDirectBytes+=MNM_TD_PLACEMENT_BYTES;

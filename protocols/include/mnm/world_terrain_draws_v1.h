@@ -13,6 +13,21 @@
 #define MNM_TD_ROW_BYTES 12u /* canonical source handle, native X, native Y */
 #define MNM_TD_BYTES (MNM_TD_OFFSET+MNM_TD_ROWS+MNM_TD_MAX_ROWS*MNM_TD_ROW_BYTES)
 
+/* The planner publishes one table shared by both consumers. The compatibility
+ * owner checks the identity and uses the original arguments for its row writes.
+ * The raster owner uses the same plan ordinal for source and placement. */
+#define MNM_TD_PLAN_MAGIC "MNMWTD02"
+#define MNM_TD_PLAN_ROW_BYTES 32u
+#define MNM_TD_PLAN_BYTES (MNM_TD_OFFSET+MNM_TD_ROWS+MNM_TD_MAX_ROWS*MNM_TD_PLAN_ROW_BYTES)
+#define MNM_TD_PLAN_CELL 12u
+#define MNM_TD_PLAN_FRAME 16u
+#define MNM_TD_PLAN_KEY 20u
+#define MNM_TD_PLAN_STYLE 24u
+#define MNM_TD_PLAN_CLIPPED 28u
+#define MNM_TD_BLACK_SHADE 0xff81u
+#define MNM_TD_BLACK_STYLE 0xffffff81u
+
+
 /* Compact live V3 packet extensions. The context has no sequence number.
  * After its header it gives the plan turn, canvas/extent, clip, and a common
  * translation from plan coordinates to the raster caller's coordinates.
@@ -20,4 +35,5 @@
 #define MNM_TD_CONTEXT 0x3143544du
 #define MNM_TD_CONTEXT_BYTES 56u
 #define MNM_TD_PLACEMENT 0x3150544du
+#define MNM_TD_CLIPPED_PLACEMENT 0x31505443u
 #define MNM_TD_PLACEMENT_BYTES 16u

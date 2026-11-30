@@ -26,6 +26,7 @@ static u32 world_plan_time_left(u32 now) {
 static u8* world_plan;
 static u8* world_sources;
 static u8* world_draws;
+static u32 world_draw_stride;
 static u32 world_plan_turn, world_plan_generation, world_plan_reference;
 static int world_automatic;
 static u32 world_plan_map_mode;
@@ -147,6 +148,9 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
         return;
     }
+    if (world_draw_stride==MNM_TD_PLAN_ROW_BYTES &&
+        (__atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)!=world_plan_turn ||
+         word(world_draws+MNM_TD_COUNT)!=count)) return;
     frame->plan_count=count;
     if (!count) plan_add(MNM_WP_REFUSED);
 }
@@ -156,13 +160,35 @@ static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x
                                u32 cell,u32 prior,u32* result) {
     if (!frame->plan_count) return 0;
     const u32 number=frame->native_count, offset=cell-frame->grid.cells;
-    const u8* row=world_plan+MNM_WP_HEADER+number*MNM_WP_ROW;
-    if (number>=frame->plan_count || offset>=frame->grid.bytes || offset%MNM_TH_CELL ||
-        word(row)!=offset/MNM_TH_CELL || word(row+24)!=x || word(row+28)!=y ||
-        word(row+32)!=z || word(row+36)!=priority || word(row+12)!=sx || word(row+16)!=sy)
+    if (number>=frame->plan_count || offset>=frame->grid.bytes || offset%MNM_TH_CELL)
         goto refuse;
-    const u32 art=word(row+4);
-    const u32 packed=word(row+20);
+    const u32 ordinal=offset/MNM_TH_CELL;
+    const int plan_reference=world_draw_stride==MNM_TD_PLAN_ROW_BYTES;
+    const u8* row=plan_reference?world_draws+MNM_TD_ROWS+number*MNM_TD_PLAN_ROW_BYTES:
+                                world_plan+MNM_WP_HEADER+number*MNM_WP_ROW;
+    u32 art,key,packed,source=0;
+    if (plan_reference) {
+        /* The PE32 producer still owns the compatibility row and picking.
+         * Reconcile its original arguments with the shared renderer plan. */
+        if ((i32)z<0 || word((u8*)queue+20)!=0 || word(row+MNM_TD_PLAN_CELL)!=ordinal ||
+            word(row+4)!=sx || word(row+8)!=sy)
+            goto refuse;
+        const u32 height=z>=500?(u32)((i32)(z*82u)/100):word((const void*)(0x6e818cu+z*4));
+        key=x+y+height+priority;
+        if (word(row+MNM_TD_PLAN_KEY)!=key) goto refuse;
+        art=word(row+MNM_TD_PLAN_FRAME);
+        packed=word(row+MNM_TD_PLAN_STYLE);
+        source=word(row);
+    } else {
+        if (word(row)!=ordinal || word(row+24)!=x || word(row+28)!=y ||
+            word(row+32)!=z || word(row+36)!=priority || word(row+12)!=sx || word(row+16)!=sy)
+            goto refuse;
+        art=word(row+4);
+        key=word(row+8);
+        packed=word(row+20);
+        if (world_sources && word(world_sources+MNM_TS_REPLY)==world_plan_turn)
+            source=word(world_sources+MNM_TS_ROWS+number*4);
+    }
     const int quantum=(int)word(frame->packet+MNM_WT_LIGHTING+4);
     const int raw=(short)shade;
     if (art>=frame->frame_count || word((void*)(frame->sprite_table+art*4))+frame->sprite_base!=sprite ||
@@ -174,11 +200,10 @@ static int world_native_append(WorldSnapshot* frame,void* queue,u32 sprite,u32 x
     if (slot>=word((u8*)queue+12) || slot>=MNM_WT_MAX_QUEUE ||
         target!=word(queue)+slot*MNM_WT_QUEUE_ROW)
         goto refuse;
-    native_sources[number]=world_sources && word(world_sources+MNM_TS_REPLY)==world_plan_turn?
-        word(world_sources+MNM_TS_ROWS+number*4):0;
+    native_sources[number]=source;
     u32* signature=native_signatures[number];
-    signature[0]=word(row+8); signature[1]=sprite;
-    signature[2]=word(row+12); signature[3]=word(row+16);
+    signature[0]=key; signature[1]=sprite;
+    signature[2]=sx; signature[3]=sy;
     signature[4]=packed; signature[5]=cell; signature[6]=33;
     /* Only the original caller's compatibility row is written here.
      * Its entire body payload (depth, anchors, shade, palette, frame)
@@ -268,7 +293,15 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
         word(world_sources+MNM_TS_NONCE+4)!=nonce_high) return 0;
     const u32 id=world_native_row(thread,queue,row,sprite);
     if (!id) return 0;
-    const u32 at=native_sources[id-1];
+    const int clipped=world_draw_stride==MNM_TD_PLAN_ROW_BYTES && (style>>16)<2;
+    const u8* native=0;
+    if (world_draws && __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
+        const u32 count=word(world_draws+MNM_TD_COUNT);
+        if (count<=MNM_TD_MAX_ROWS && id<=count)
+            native=world_draws+MNM_TD_ROWS+(id-1)*world_draw_stride;
+    }
+    if (clipped && !native) return 0;
+    const u32 at=clipped?word(native+MNM_TD_PLAN_CLIPPED):native_sources[id-1];
     const u32 used=__atomic_load_n((u32*)(world_sources+MNM_TS_USED),__ATOMIC_ACQUIRE);
     if (at<MNM_TS_DATA || (at&3) || used>MNM_TS_BYTES || at>used || used-at<MNM_TS_ENTRY) return 0;
     const u8* entry=world_sources+at;
@@ -279,16 +312,11 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
     if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
         rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
-    if (placement && world_draws &&
-        __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
-        const u32 count=word(world_draws+MNM_TD_COUNT);
-        const u8* native=world_draws+MNM_TD_ROWS+(id-1)*MNM_TD_ROW_BYTES;
-        if (count<=MNM_TD_MAX_ROWS && id<=count && word(native)==at) {
-            placement[0]=world_plan_turn;
-            placement[1]=id;
-            placement[2]=word(native+4);
-            placement[3]=word(native+8);
-        }
+    if (placement && native && (clipped || word(native)==at)) {
+        placement[0]=world_plan_turn;
+        placement[1]=id;
+        placement[2]=word(native+4);
+        placement[3]=word(native+8);
     }
     return entry;
 }
@@ -307,19 +335,24 @@ static void world_open_sources(const char* path) {
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;
     const u32 size=GetFileSize(file,0);
-    HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES)?CreateFileMappingA(file,0,4,0,0,0):0;
+    const int plan_reference=size==MNM_TD_PLAN_BYTES;
+    HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference)?CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
     if (!mapping) return;
     u8* channel=MapViewOfFile(mapping,2,0,0,size);
     CloseHandle(mapping);
     if (!channel) return;
     if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
-        (size==MNM_TD_BYTES && !same(channel+MNM_TD_OFFSET,(const u8*)MNM_TD_MAGIC,8))) {
+        ((size==MNM_TD_BYTES || plan_reference) && !same(channel+MNM_TD_OFFSET,
+             (const u8*)(plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
         UnmapViewOfFile(channel);
         return;
     }
     world_sources=channel;
-    if (size==MNM_TD_BYTES) world_draws=channel+MNM_TD_OFFSET;
+    if (size==MNM_TD_BYTES || plan_reference) {
+        world_draws=channel+MNM_TD_OFFSET;
+        world_draw_stride=plan_reference?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
+    }
 }
 
 static int world_open_plan(const char* path) {

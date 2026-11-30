@@ -13,9 +13,10 @@ public:
     TerrainRasterSources(std::uint8_t* shared, assets::Bytes encoded,
                          const assets::Sprite& sprite);
     void settings(const std::uint8_t* bytes);
-    std::uint32_t known(const LiveTerrainBodyRow&) const;
-    void prepare(const LiveTerrainBodyRow&);
+    std::uint32_t known(const LiveTerrainBodyRow&, bool clipped = false) const;
+    void prepare(const LiveTerrainBodyRow&, bool blackDraws = false);
 private:
+    void prepareVariant(const LiveTerrainBodyRow&, bool clipped);
     assets::Bytes encoded_;
     const assets::Sprite& sprite_;
     std::uint8_t* shared_;

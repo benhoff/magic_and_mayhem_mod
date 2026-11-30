@@ -646,7 +646,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    if(continuous_map)while(__sync_lock_test_and_set(&continuous_raster_lock,1))Sleep(0);
    struct Frame f={0};f.scratch=continuous_map!=0;u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
    const u32 terrain_thread=world_thread?world_thread:
-      terrain_native_row&&tag==16&&batch_guard_open?GetCurrentThreadId():0;
+      terrain_native_row&&(tag==16||terrain_black_call(&f)||terrain_clipped_call(&f))&&batch_guard_open?GetCurrentThreadId():0;
    struct TerrainStyle* terrain_style=terrain_reference_style(&f,registers,terrain_thread);
    if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread)){
     __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
@@ -703,7 +703,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    const u32 probe_source=queue_probe_capture?get(data+96+r[18]):0;
    terrain_probe_mark(terrain,TERRAIN_EMIT);
    const struct SourcePacket* source_definition=emit_record(r,data+96,r[18],foreign_world_thread?0:world_thread);
-   if(terrain_style)
+   if(terrain_style && tag==16)
     *terrain_style=(struct TerrainStyle){.source=source_definition,.frame=f.args[0],
                                         .shade=f.args[3],.palette=f.args[4]};
    if(stopped||!(batch_enabled?batch_accept(r,s,hooks[tag].address):bypass_reply(r,s,hooks[tag].address))){raster_release(data);fail(42,tag);ExitProcess(95);}

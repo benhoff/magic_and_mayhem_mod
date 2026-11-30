@@ -160,14 +160,16 @@ void serve(const char* path, const char* root, const char* sources, const char* 
     std::unique_ptr<mnm::protocol::PublishedLightReader> published;
     if (light) published=std::make_unique<mnm::protocol::PublishedLightReader>(light);
     std::uint8_t* draws=nullptr;
+    bool planReferences=false;
     if (sources) {
         const auto extent=std::filesystem::file_size(sources);
-        if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES)
+        planReferences=extent==MNM_TD_PLAN_BYTES;
+        if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES && !planReferences)
             throw std::runtime_error("Invalid World terrain source mapping extent");
         catalog = std::make_unique<PlanChannel>(sources,static_cast<std::uint32_t>(extent));
-        if (extent==MNM_TD_BYTES) {
+        if (extent==MNM_TD_BYTES || planReferences) {
             draws=catalog->bytes+MNM_TD_OFFSET;
-            if (std::memcmp(draws,MNM_TD_MAGIC,8))
+            if (std::memcmp(draws,planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8))
                 throw std::runtime_error("Invalid World terrain draw mapping");
         }
         if (std::memcmp(catalog->bytes,MNM_TS_MAGIC,8) ||
@@ -192,7 +194,7 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             break;
         if (state!=MNM_WP_REQUEST) {
             if (nextSource<pendingSources.size())
-                rasterSources->prepare(pendingSources[nextSource++]);
+                rasterSources->prepare(pendingSources[nextSource++],planReferences);
             else
                 std::this_thread::sleep_for(std::chrono::microseconds(500));
             continue;
@@ -242,6 +244,8 @@ void serve(const char* path, const char* root, const char* sources, const char* 
                     catalog->bytes,std::move(encoded),std::get<assets::Sprite>(resource.image));
             }
             const bool transfer = rasterSources && word(catalog->bytes+MNM_TS_REQUEST)==turn;
+            if (planReferences && !transfer)
+                throw std::invalid_argument("Native terrain plan reference settings are unavailable");
             if (transfer) rasterSources->settings(catalog->bytes+MNM_TS_SETTINGS);
             auto plan = reference?scene::planLiveTerrainWorld(map,
                 scene::decodeLiveTerrainWorldReference(payload,size,map,sequence,lightSamples),
@@ -257,25 +261,37 @@ void serve(const char* path, const char* root, const char* sources, const char* 
             for (std::uint32_t i=0; i<count; ++i) {
                 const auto& body = plan.bodies[i];
                 const auto& draw = body.draw;
-                const auto at = MNM_WP_HEADER+i*MNM_WP_ROW;
-                channel.put(at, body.cell);
-                channel.put(at+4, draw.frame);
-                channel.put(at+8, draw.key);
-                channel.put(at+12, draw.anchorX);
-                channel.put(at+16, draw.anchorY);
-                channel.put(at+20, (std::uint32_t(body.palette)<<16) | std::uint16_t(draw.shade));
-                channel.put(at+24, draw.depth.x);
-                channel.put(at+28, draw.depth.y);
-                channel.put(at+32, draw.depth.height);
-                channel.put(at+36, draw.depth.priority);
+                const auto style = (std::uint32_t(body.palette)<<16) | std::uint16_t(draw.shade);
+                if (!planReferences) {
+                    const auto at = MNM_WP_HEADER+i*MNM_WP_ROW;
+                    channel.put(at, body.cell);
+                    channel.put(at+4, draw.frame);
+                    channel.put(at+8, draw.key);
+                    channel.put(at+12, draw.anchorX);
+                    channel.put(at+16, draw.anchorY);
+                    channel.put(at+20, style);
+                    channel.put(at+24, draw.depth.x);
+                    channel.put(at+28, draw.depth.y);
+                    channel.put(at+32, draw.depth.height);
+                    channel.put(at+36, draw.depth.priority);
+                }
                 if (transfer) {
                     const auto handle=rasterSources->known(body);
-                    catalog->put(MNM_TS_ROWS+i*4,handle);
+                    if (!planReferences) catalog->put(MNM_TS_ROWS+i*4,handle);
                     if (draws) {
-                        const auto placement=MNM_TD_OFFSET+MNM_TD_ROWS+i*MNM_TD_ROW_BYTES;
+                        const auto stride=planReferences?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
+                        const auto placement=MNM_TD_OFFSET+MNM_TD_ROWS+i*stride;
                         catalog->put(placement,handle);
                         catalog->put(placement+4,draw.anchorX);
                         catalog->put(placement+8,draw.anchorY);
+                        if (planReferences) {
+                            catalog->put(placement+MNM_TD_PLAN_CELL,body.cell);
+                            catalog->put(placement+MNM_TD_PLAN_FRAME,draw.frame);
+                            catalog->put(placement+MNM_TD_PLAN_KEY,draw.key);
+                            catalog->put(placement+MNM_TD_PLAN_STYLE,style);
+                            catalog->put(placement+MNM_TD_PLAN_CLIPPED,
+                                draw.shade==-127?rasterSources->known(body,true):0);
+                        }
                     }
                 }
             }

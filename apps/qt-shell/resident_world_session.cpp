@@ -366,6 +366,8 @@ QJsonObject ResidentWorldSession::report() const {
         {"first_world_canvas",int(world_?world_->firstWorldCanvas():0)},{"world_canvas",int(world_?world_->worldCanvas():0)},{"world_canvas_changes",QString::number(world_?world_->worldCanvasChanges():0)},
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
+        {"native_terrain_direct_black_draws",QString::number(channel_.directTerrainBlackDraws())},
+        {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
         {"source_chunks_enabled",channel_.prefixes()},{"source_chunks",QString::number(sourceChunks_)},
         {"source_chunk_max_interval_records",QString::number(maxSourceIntervalRecords_)},
         {"source_chunk_records",QString::number(sourceRecords_)},{"source_chunk_bytes",QString::number(sourceBytes_)},{"source_chunk_max_records",QString::number(maxSourceRecords_)},
@@ -386,6 +388,7 @@ QJsonObject ResidentWorldSession::report() const {
             result["world_gpu_production"]=QJsonObject{{"policy","dedicated-native-owner"},{"submitted",QString::number(p.submitted)},{"produced",QString::number(p.produced)},{"taken",QString::number(p.taken)},{"outstanding",int(p.outstanding)},{"high_water",int(p.highWater)},{"immutable_allocations",QString::number(p.allocations)},{"error",QString::fromStdString(p.error)},{"mean_cpu_ms",profiled_?productionMs_/profiled_:0.},{"max_cpu_ms",maxProductionMs_},{"scope","Completed native World snapshots; two source credits and two immutable GPU slots. Repeated cached images do not advance simulation. CPU wall includes driver waits; presentation owner is separate."}};
         }
         result["delivery_mode"]="owned-v5";result["source_accepted"]=QString::number(owned.accepted);result["source_returned"]=QString::number(owned.returned);
+        result["world_source_wire_bytes"]=QString::number(owned.bytes);
         result["source_outstanding"]=int(owned.outstanding);result["source_high_water"]=int(owned.highWater);
         result["native_extra_world_frames"]=QString::number(extraFrames_);
         result["world_repeat_policy"]=retainCompletedImage_?"retained-native-image":"prepared-native-draws";

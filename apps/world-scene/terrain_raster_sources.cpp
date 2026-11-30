@@ -1,5 +1,6 @@
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_continuous_checksum.h"
+#include "mnm/world_terrain_draws_v1.h"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -34,22 +35,30 @@ void TerrainRasterSources::settings(const std::uint8_t* bytes) {
     handles_.clear();
 }
 
-std::uint32_t TerrainRasterSources::known(const LiveTerrainBodyRow& body) const {
-    const auto style=((body.palette+2u)<<16)|std::uint16_t(body.draw.shade);
+std::uint32_t TerrainRasterSources::known(const LiveTerrainBodyRow& body, bool clipped) const {
+    const auto style=body.draw.shade==-127 && !clipped?MNM_TD_BLACK_STYLE:
+        ((body.palette+(clipped?0u:2u))<<16)|std::uint16_t(body.draw.shade);
     const auto entry=handles_.find({body.draw.frame,style});
     return entry==handles_.end() || entry->second==~0u?0:entry->second;
 }
 
-void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body) {
+void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body, bool blackDraws) {
+    if (body.draw.shade==-127 && !blackDraws) return;
+    prepareVariant(body,false);
+    if (body.draw.shade==-127) prepareVariant(body,true);
+}
+
+void TerrainRasterSources::prepareVariant(const LiveTerrainBodyRow& body, bool clipped) {
     const auto frame=body.draw.frame;
-    const auto ordinal=body.palette+2u;
+    const auto ordinal=body.palette+(clipped?0u:2u);
     const auto shade=body.draw.shade;
-    if (ordinal>3 || shade==-127 || frame>=sprite_.frames.size()) return;
+    const bool black=shade==-127 && !clipped;
+    if ((!black && body.palette>1) || frame>=sprite_.frames.size()) return;
     const auto& art=sprite_.frames[frame];
     if (!art.paletteIndex || *art.paletteIndex>=sprite_.palettes.size() ||
         art.encodedSize<40 || art.encodedSize>MNM_TS_FRAME_MAX ||
         std::uint64_t(art.sourceOffset)+art.encodedSize>encoded_.size()) return;
-    const auto style=(ordinal<<16)|std::uint16_t(shade);
+    const auto style=black?MNM_TD_BLACK_STYLE:(ordinal<<16)|std::uint16_t(shade);
     auto& handle=handles_[{frame,style}];
     if (handle) return;
     handle=~0u;
@@ -70,30 +79,33 @@ void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body) {
     const auto definitions=word(shared_+MNM_TS_DEFINITIONS);
     if (used<MNM_TS_DATA || used>MNM_TS_BYTES || entrySize>MNM_TS_BYTES-used ||
         definitions>=MNM_TS_MAX_DEFINITIONS) return;
-    const auto count=word(settings_.data());
-    const auto* config=settings_.data()+8+(ordinal-2)*24;
-    if (count<2 || count>256 || (count&1)) return;
-    const auto key=std::make_pair(*art.paletteIndex,ordinal);
-    auto found=palettes_.find(key);
-    if (found==palettes_.end()) {
-        reconstruction::PaletteRgb rgb;
-        const auto& palette=sprite_.palettes[key.first];
-        for (unsigned i=0;i<rgb.size();++i)
-            rgb[i]={palette[i].red,palette[i].green,palette[i].blue};
-        const reconstruction::PaletteShadingConfig spec{count,int(word(config)),
-            int(word(config+4)),real(config+8),real(config+16)};
+    static constexpr reconstruction::PaletteWords blackTable{};
+    const reconstruction::PaletteWords* table=&blackTable;
+    if (!black) {
+        const auto count=word(settings_.data());
+        const auto* config=settings_.data()+8+(ordinal&1u)*24;
+        if (count<2 || count>256 || (count&1)) return;
+        const auto key=std::make_pair(*art.paletteIndex,ordinal);
+        auto found=palettes_.find(key);
+        if (found==palettes_.end()) {
+            reconstruction::PaletteRgb rgb;
+            const auto& palette=sprite_.palettes[key.first];
+            for (unsigned i=0;i<rgb.size();++i)
+                rgb[i]={palette[i].red,palette[i].green,palette[i].blue};
+            const reconstruction::PaletteShadingConfig spec{count,int(word(config)),
+                int(word(config+4)),real(config+8),real(config+16)};
+            try {
+                auto result=reconstruction::buildPaletteEffect(rgb,clipped?ordinal:ordinal+6,spec,{},word(settings_.data()+4)!=0);
+                found=palettes_.emplace(key,std::move(result.palette)).first;
+            } catch (const std::invalid_argument&) {
+                return;
+            }
+        }
         try {
-            auto result=reconstruction::buildPaletteEffect(rgb,ordinal+6,spec,{},word(settings_.data()+4)!=0);
-            found=palettes_.emplace(key,std::move(result.palette)).first;
-        } catch (const std::invalid_argument&) {
+            table=&found->second.tables[found->second.tableIndex(shade)];
+        } catch (const std::out_of_range&) {
             return;
         }
-    }
-    const reconstruction::PaletteWords* table;
-    try {
-        table=&found->second.tables[found->second.tableIndex(shade)];
-    } catch (const std::out_of_range&) {
-        return;
     }
     auto* entry=shared_+used;
     auto* payload=entry+MNM_TS_ENTRY;

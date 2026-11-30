@@ -37,7 +37,7 @@ struct TerrainDrawContext {
   std::array<std::uint32_t,2> translation;
 };
 using TerrainDrawResolver = std::function<CanvasProducer(const TerrainDrawContext&,
-                                                          unsigned id, unsigned sequence)>;
+                                                          unsigned id, unsigned sequence, bool clipped)>;
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,
                                            const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {});
 // Single V3 envelope with packet-local source definitions. The result is

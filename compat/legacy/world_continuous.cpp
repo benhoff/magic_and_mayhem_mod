@@ -122,17 +122,22 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   terrainCatalog_.setFileName(name);
   if (!terrainCatalog_.open(QIODevice::ReadWrite|QIODevice::ExistingOnly)) return;
   const auto extent=terrainCatalog_.size();
-  if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES) return;
+  const bool planReferences=extent==MNM_TD_PLAN_BYTES;
+  if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES && !planReferences) return;
   auto* map=terrainCatalog_.map(0,extent);
   if (!map) return;
   if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=extent ||
-      (extent==MNM_TD_BYTES && std::memcmp(map+MNM_TD_OFFSET,MNM_TD_MAGIC,8)) ||
+      ((extent==MNM_TD_BYTES || planReferences) &&
+       std::memcmp(map+MNM_TD_OFFSET,planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8)) ||
       load(map,MNM_TS_READY/4) || load(map,MNM_TS_USED/4)!=MNM_TS_DATA) {
     terrainCatalog_.unmap(map);
     return;
   }
   terrainMap_=map;
-  if (extent==MNM_TD_BYTES) terrainDraws_=map+MNM_TD_OFFSET;
+  if (extent==MNM_TD_BYTES || planReferences) {
+    terrainDraws_=map+MNM_TD_OFFSET;
+    terrainDrawStride_=planReferences?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
+  }
   put(map,MNM_TS_NONCE/4,unsigned(nonce_));
   put(map,MNM_TS_NONCE/4+1,unsigned(nonce_>>32));
   store(map,MNM_TS_READY/4,1);
@@ -162,17 +167,27 @@ std::shared_ptr<const std::vector<std::uint8_t>> WorldContinuousChannel::terrain
 }
 
 CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& context,
-                                                    unsigned id, unsigned sequence) {
+                                                    unsigned id, unsigned sequence, bool clipped) {
   require(load(terrainDraws_,MNM_TD_TURN/4)==context.turn,"Stale native terrain draw turn");
   const auto count=word(terrainDraws_,MNM_TD_COUNT/4);
   require(id && id<=count && count<=MNM_TD_MAX_ROWS,"Native terrain draw ordinal");
-  const auto* row=terrainDraws_+MNM_TD_ROWS+(id-1)*MNM_TD_ROW_BYTES;
+  const auto* row=terrainDraws_+MNM_TD_ROWS+(id-1)*terrainDrawStride_;
   const auto used=load(terrainMap_,MNM_TS_USED/4);
-  const auto handle=word(row,0);
+  const bool planReferences=terrainDrawStride_==MNM_TD_PLAN_ROW_BYTES;
+  require(!clipped || planReferences,"Native clipped terrain plan layout");
+  const auto handle=word(row,clipped?MNM_TD_PLAN_CLIPPED/4:0);
   require(used<=MNM_TS_BYTES && handle>=MNM_TS_DATA && !(handle&3) &&
           handle<used && used-handle>=MNM_TS_ENTRY,"Native terrain draw source handle");
   const auto* entry=terrainMap_+handle;
   const auto size=word(entry,0), crc=word(entry,1), shade=word(entry,3)&0xffffu;
+  const bool black=planReferences && !clipped && word(entry,3)==MNM_TD_BLACK_STYLE;
+  if (planReferences) {
+    const auto style=word(row,MNM_TD_PLAN_STYLE/4);
+    const auto catalogStyle=clipped?style:black?MNM_TD_BLACK_STYLE:style+(2u<<16);
+    require(word(entry,2)==word(row,MNM_TD_PLAN_FRAME/4) && word(entry,3)==catalogStyle &&
+            (style&0xffffu)==shade && (!clipped || shade==MNM_TD_BLACK_SHADE),
+            "Native terrain draw plan source identity");
+  }
   CanvasProducer draw{};
   draw.ownedPayload=terrainSource(handle,crc,size);
   require(word(draw.bytes().data(),0)==size && !word(draw.bytes().data(),7),
@@ -187,14 +202,16 @@ CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& con
   r[8]=word(row,1)+context.translation[0];
   r[9]=word(row,2)+context.translation[1];
   std::copy(context.clip.begin(),context.clip.end(),r.begin()+10);
-  r[15]=2;
-  r[16]=shade&0x8000u ? shade|0xffff0000u : shade;
+  r[15]=black?0:clipped?3:2;
+  r[16]=black?0:shade&0x8000u ? shade|0xffff0000u : shade;
   r[17]=1;
   r[18]=size+MNM_TS_PALETTE;
   r[19]=size;
   r[20]=MNM_TS_PALETTE;
-  r[22]=0x5003c9;
+  r[22]=black?0x5003b9:clipped?0x5003eb:0x5003c9;
   require(load(terrainDraws_,MNM_TD_TURN/4)==context.turn,"Native terrain draw turn changed");
+  if (black) directTerrainBlackDraws_.fetch_add(1,std::memory_order_relaxed);
+  if (clipped) directTerrainClippedDraws_.fetch_add(1,std::memory_order_relaxed);
   return draw;
 }
 
@@ -202,7 +219,7 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
   TerrainSourceResolver resolver;
   TerrainDrawResolver draw;
   if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
-  if (terrainDraws_) draw=[this](const auto& context,auto id,auto sequence){return terrainDraw(context,id,sequence);};
+  if (terrainDraws_) draw=[this](const auto& context,auto id,auto sequence,bool clipped){return terrainDraw(context,id,sequence,clipped);};
   auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw)
                        :decodeCanvasProducers(block.source,false,resolver,draw);
   if (result.nativeTerrainDirectDraws)
