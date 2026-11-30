@@ -209513,6 +209513,153 @@
         "integration": "headless",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-ground-motion",
+      "title": "Ordinary ground creature body routes and camera views",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD ordinary body call 0x4fa61d. Auto reconstructs mixed depth and sprite placement in all four views for the seventeen admitted non-flyer families other than Wraith. The scope includes route placement for sixteen mobile families and camera rotation for the stationary Spying Eye. It uses the displayed installed frame, the original clip layer, and the animation view for two-cell actors. V6 extends the observation domain using the fixed V5 row layout.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ground-motion-forest-20261130",
+        "WORLD-ACTOR.ground-motion-combined-20261130",
+        "WORLD-ACTOR.ground-motion-dialogue-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "Uses the existing No-CD mapping RS.world-cell-creature-production (0x4f8960, ordinary body call 0x4fa61d), queue publication RS.world-cell-queue-publication (0x4ffd30) and queue sorting RS.world-queue-sort (0x4fff60).",
+        "Original actor lifetime, animation, visibility, movement and gameplay selection remain authoritative.",
+        "Target-relative combat placement, attachments and effects retain their original paths. Live wrapped seam and adjusted forced landing validation are separate."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.live-world-special-visuals",
+      "title": "World combat, attachment and effect visual selectors",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Guarded No-CD World calls resolve target-relative depth for actions 10 and 20, mode-one attachment history, and ordinary ANI/SPR selection for effect types 2, 5, 8, 13, 19 and 30. The original World cell producer owns admission and queue insertion. Private Forest stock and Auto trials compare the selectors and the complete World sort. The Redcap seam crossing and the Brownie adjusted forced landing are original simulation controls.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "runtime/terrain-handoff/world_combat_depth.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-world-special-review.c",
+        "tests/test-live-terrain-session.py",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.special-visuals-combined-20261130",
+        "WORLD-ACTOR.special-visuals-dialogue-combined-20261130"
+      ],
+      "remaining_gaps": [
+        "Existing No-CD mappings are RS.world-cell-creature-production (0x4f8960, combat call 0x4fa102, attachment call 0x4fa87e) and RS.world-cell-effect-production (effect calls 0x4f90fb and 0x4f93b2).",
+        "The original supplies actor history, the displayed animation and effect admission. Original queue insertion and gameplay remain authoritative. Unclassified attachments, effects and resources use the original selectors.",
+        "Live combat covers action 10. Action 20 is compared in owned PE32 geometry controls. The live seam and forced landing use the specified Forest X seam and a placement layer adjustment."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209524,14 +209671,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-803f6fd9d263ed717e6bdb80a1f6b167812e8f1bc8c4f957104b0a6d3aac40b3.json",
-    "sha256": "803f6fd9d263ed717e6bdb80a1f6b167812e8f1bc8c4f957104b0a6d3aac40b3"
+    "path": "research/runtime/coverage/evidence-dependencies-c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633.json",
+    "sha256": "c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-178877b64c2f2058447272e6d3b2e8126cf4833df908cd33d8ae1f0b66e66ff0.json",
-    "sha256": "178877b64c2f2058447272e6d3b2e8126cf4833df908cd33d8ae1f0b66e66ff0"
+    "path": "research/runtime/coverage/source-index-ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8.json",
+    "sha256": "ae9dc02d35a05d7e88991430b9e48b75ebdb71e79438c1ea57d196b3471a6aa8"
   },
   "dispatch_tables": [
     {
@@ -500312,6 +500459,228 @@
         }
       ],
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "WORLD-ACTOR.ground-motion-forest-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Original and Auto paired Forest deployments and original motion orders in four views. Compares sixteen mobile families and the stationary Spying Eye, including wide orientation, Crocodile depth, installed frames, clipping, equal-depth order, and one isolated Crocodile cache refusal.",
+      "record": "research/runtime/ordinary-ground-motion-forest-result-20261130.json",
+      "sha256": "b9ff42ef7956ec490d99b05ce281cf1084120da06cc9ee58762e4de375007848",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/portable_matches",
+          "equals": 867
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 464224
+        },
+        {
+          "pointer": "/auto_rows",
+          "equals": 1124
+        },
+        {
+          "pointer": "/cache_miss/families/17",
+          "equals": {
+            "samples": 16,
+            "native": 0,
+            "moving": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.ground-motion-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Exact compiled ground-body comparison against original rows in all four views, including the retained original controls, a fresh view-two control and Wraith/flyer regressions.",
+      "record": "research/runtime/ordinary-ground-motion-combined-20261130.json",
+      "sha256": "ef961c5ffad5d222d30b982f347e096ccc9f8400ee43ebcd7a60becbb92ed36c",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/portable_matches",
+          "equals": 866
+        },
+        {
+          "pointer": "/auto_rows",
+          "equals": 1124
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.special-visuals-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Paired current Forest visual selectors, role fallback, wrapped Redcap route and adjusted Brownie landing; rotated melee/effects with all six scoped effect types. A bounded PE32 control covers both attack actions.",
+      "record": "research/runtime/world-special-visuals-combined-20261130.json",
+      "sha256": "ca764e278e98cc2be71206986866be2e56d06108d7d10f4cb2fc53440e9b5245",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/selector_equivalence",
+      "bypass_pointer": "/selectors_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/samples/auto/native_selectors",
+          "equals": 143
+        },
+        {
+          "pointer": "/samples/auto/roles/2",
+          "equals": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "pointer": "/samples/auto/landing_original",
+          "equals": [
+            4,
+            68,
+            5
+          ]
+        },
+        {
+          "pointer": "/samples/auto/landing_result",
+          "equals": [
+            4,
+            68,
+            4
+          ]
+        },
+        {
+          "pointer": "/samples/rotated_auto/effects",
+          "equals": [
+            2,
+            5,
+            8,
+            13,
+            19,
+            30
+          ]
+        },
+        {
+          "pointer": "/relocated_pe32_cases",
+          "equals": 97280
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.ground-motion-dialogue-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "All four fresh compiled Auto Forest views on the dialogue-lighting tree against the original queue controls.",
+      "record": "research/runtime/ordinary-ground-motion-dialogue-combined-20261130.json",
+      "sha256": "2951f82e86bbec094b5a5925e70793b4be463cdddcedaa70713df326b5e2a298",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/auto_rows",
+          "equals": 1124
+        },
+        {
+          "pointer": "/portable_matches",
+          "equals": 898
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.special-visuals-dialogue-combined-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Fresh paired original and Auto view-zero Forest World selectors and sorted rows on the dialogue-lighting tree, with the original X seam and forced landing placement controls.",
+      "record": "research/runtime/world-special-visuals-dialogue-combined-20261130.json",
+      "sha256": "4aa5a1592468b8de62e2031e9bbeaf90abf5430fe84da3f5817def9551c16ec9",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/selector_equivalence",
+      "bypass_pointer": "/selectors_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/special/auto/native_selectors",
+          "equals": 127
+        },
+        {
+          "pointer": "/special/auto/roles/2",
+          "equals": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "pointer": "/special/auto/landing_original",
+          "equals": [
+            4,
+            68,
+            5
+          ]
+        },
+        {
+          "pointer": "/special/auto/landing_result",
+          "equals": [
+            4,
+            68,
+            4
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -532864,6 +533233,37 @@
       "scope": "Real selected worker loss with both consumers unavailable and original fallback through normal Quit on the combined candidate.",
       "tests": [
         "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-ground-motion-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest deployment and location commands exercise sixteen mobile ground families plus the stationary Spying Eye in the original four camera views. Original and Auto rows are checked for installed frame, placement, packed flags, clipping and complete mixed sorting.",
+      "behaviors": [
+        "NP.live-ordinary-body-ground-motion"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ground-motion-forest-20261130",
+        "WORLD-ACTOR.ground-motion-combined-20261130",
+        "WORLD-ACTOR.ground-motion-dialogue-combined-20261130"
+      ]
+    },
+    {
+      "id": "native-player.live-world-special-visuals-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest deployments and the original route, attachment and Levitate services exercise the scoped selectors, a Redcap wrapped route and a Brownie adjusted placement search.",
+      "behaviors": [
+        "NP.live-world-special-visuals"
+      ],
+      "tests": [
+        "tests/test-live-world-special-visuals.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.special-visuals-combined-20261130",
+        "WORLD-ACTOR.special-visuals-dialogue-combined-20261130"
       ]
     }
   ],
