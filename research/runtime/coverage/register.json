@@ -155834,7 +155834,10 @@
         "TLQF26.worker-original",
         "TLQF26.native-stress",
         "TLQF26.worker-loss",
-        "TLQM26.controls"
+        "TLQM26.controls",
+        "TL.delta-session-controls-20261129",
+        "TL.delta-session-quick-battle-20261129",
+        "TL.delta-session-combined-controls-20261129"
       ],
       "id": "TL.normal-session-lighting",
       "implementation": [
@@ -155843,7 +155846,10 @@
         "tools/terrain-light-session-server.hpp",
         "tools/terrain_light_session.py",
         "runtime/lighting/session_observer.c",
-        "tools/terrain-light-session-worker.cpp"
+        "tools/terrain-light-session-worker.cpp",
+        "protocols/include/mnm/terrain_light_delta_v2.h",
+        "runtime/lighting/session_delta.h",
+        "tools/terrain-light-session-delta.hpp"
       ],
       "kind": "recovered",
       "original": [
@@ -155857,7 +155863,8 @@
         "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance and default rollout remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
         "Worker loss intentionally degrades the selected session and reports a nonzero launcher result after clean original Quit; one unchanged-original/sanitized fallback witness supports recovery, not continued native replacement.",
         "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS and default rollout remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
-        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed."
+        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed.",
+        "The opt-in V2 session retains PE32 buffer ownership. Broader current live reload, worker-loss, native production-state ownership, and pacing comparisons remain open."
       ],
       "scope": "Opt-in normal prepare/menu-game launch with the admitted original process wait, persistent source-bound native lighting worker, original scheduling/clock and source snapshots, fixed channel, recorded actual outputs and original fallback. Supported no-CD build and bounded valid wire inputs; graphics ownership remains independent.",
       "status": {
@@ -155872,7 +155879,8 @@
         "tests/test-terrain-light-session.py",
         "tools/test-terrain-light-normal-session.py",
         "tools/test-terrain-light-qt-session.py",
-        "tools/test-terrain-light-worker-replay.py"
+        "tools/test-terrain-light-worker-replay.py",
+        "tests/test-terrain-light-delta.py"
       ],
       "title": "Normal-session terrain lighting",
       "validation_dependencies": [
@@ -155998,7 +156006,10 @@
         "TLQF26.native-stress",
         "TLQF26.worker-loss",
         "TLQF26.save-diagnostic",
-        "TLQM26.controls"
+        "TLQM26.controls",
+        "TL.delta-session-controls-20261129",
+        "TL.delta-session-quick-battle-20261129",
+        "TL.delta-session-combined-controls-20261129"
       ],
       "id": "TL.session-light-policy",
       "implementation": [
@@ -156007,7 +156018,10 @@
         "tools/terrain-light-session-server.hpp",
         "tools/terrain_light_session.py",
         "runtime/lighting/session_observer.c",
-        "tools/terrain-light-session-worker.cpp"
+        "tools/terrain-light-session-worker.cpp",
+        "protocols/include/mnm/terrain_light_delta_v2.h",
+        "runtime/lighting/session_delta.h",
+        "tools/terrain-light-session-delta.hpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -156015,7 +156029,8 @@
         "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance and default rollout remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
         "Worker loss intentionally degrades the selected session and reports a nonzero launcher result after clean original Quit; one unchanged-original/sanitized fallback witness supports recovery, not continued native replacement.",
         "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS and default rollout remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
-        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed."
+        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed.",
+        "The opt-in V2 session retains PE32 buffer ownership. Broader current live reload, worker-loss, native production-state ownership, and pacing comparisons remain open."
       ],
       "scope": "Intentional native session policy: fixed-size pointer-free channel, single monotonic request owner, nonce/source identity, complete reply validation, bounded recording independent of processing count, closed-session latch after peer refusal/timeout, source-checked worker startup and reaping with SQLite outcomes. No original allocator/scheduler or default-rollout equivalence claim.",
       "status": {
@@ -156030,7 +156045,8 @@
         "tests/test-terrain-light-session.py",
         "tools/test-terrain-light-normal-session.py",
         "tools/test-terrain-light-qt-session.py",
-        "tools/test-terrain-light-worker-replay.py"
+        "tools/test-terrain-light-worker-replay.py",
+        "tests/test-terrain-light-delta.py"
       ],
       "title": "Owned lighting session policy",
       "validation_dependencies": [
@@ -157860,7 +157876,8 @@
         "PLAYEROPEN27.storage01",
         "PLAYERMERGE27.storage01",
         "ADAPTER27.launcher-latest-controls",
-        "MAPCOMP.default-all-linux-launcher-20261129"
+        "MAPCOMP.default-all-linux-launcher-20261129",
+        "TL.delta-session-controls-20261129"
       ],
       "id": "NP.native-player-launch",
       "implementation": [
@@ -159665,7 +159682,8 @@
         "TLDF26.master-controls",
         "ADAPTER27.launcher-controls",
         "ADAPTER27.launcher-final-controls",
-        "ADAPTER27.launcher-latest-controls"
+        "ADAPTER27.launcher-latest-controls",
+        "TL.delta-session-controls-20261129"
       ],
       "id": "TL.player-lighting-default",
       "implementation": [
@@ -208716,14 +208734,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80.json",
-    "sha256": "b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80"
+    "path": "research/runtime/coverage/evidence-dependencies-801050b68083a628b610901e57bdfb29612d61b07cf055f92c41dccb2daea608.json",
+    "sha256": "801050b68083a628b610901e57bdfb29612d61b07cf055f92c41dccb2daea608"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8.json",
-    "sha256": "054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8"
+    "path": "research/runtime/coverage/source-index-3d0c67262b5a9dc4df8b1c7cd9f41870808342da79afafa588492a70889cc36f.json",
+    "sha256": "3d0c67262b5a9dc4df8b1c7cd9f41870808342da79afafa588492a70889cc36f"
   },
   "dispatch_tables": [
     {
@@ -497640,6 +497658,72 @@
         {
           "pointer": "/trials/resident/counters/redcap_cache_ready",
           "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "TL.delta-session-controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-delta-controls-20261129.json",
+      "sha256": "a1c7f0fa658ee150ecd320e529de8531adb929fb7e5e84cba7cb0a716585a361",
+      "scope": "Exact release and sanitizer worker buffer/state comparisons against the dense channel on 40 consecutive synthetic steps. PE32 cross-build and launcher opt-in controls.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/stale_base_reseeds",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "TL.delta-session-quick-battle-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-delta-quick-battle-20261129.json",
+      "sha256": "ac2fc1d2c0bd0d35314c9994e6262fcc97c7a142b5039f8f260865d427cda978",
+      "scope": "Single private Quick Battle with live V2 traffic counters, native World and minimap, and normal Quit. No current live byte-equivalence or pacing promotion.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/lighting/protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "TL.delta-session-combined-controls-20261129",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-delta-combined-controls-20261129.json",
+      "sha256": "3ee0b07b0f0ad020b7d422e6f9ec052d04ba1a5ff185f3ae5f15580c00d98927",
+      "scope": "Combined current lighting binaries, exact live identities, 40 differential worker steps, launcher and roster controls.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/identical_live_adapter_and_worker",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_updates",
+          "equals": 40
         }
       ]
     }

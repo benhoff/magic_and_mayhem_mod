@@ -332,10 +332,19 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHTING'], mode)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_LIGHTING'], mode)
 
+    def test_lighting_delta_reaches_preparation_and_owner(self):
+        with self.launch(environment={'MNM_TERRAIN_LIGHT_DELTA': '1'}) as (prepare, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHT_DELTA'], '1')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_LIGHT_DELTA'], '1')
+
     def test_invalid_lighting_policy_refuses_before_prefix_preparation(self):
         for environment in ({'MNM_TERRAIN_LIGHTING': ''},
                             {'MNM_TERRAIN_LIGHTING': 'auto'},
                             {'MNM_TERRAIN_LIGHT_CAPTURE': 'everything'},
+                            {'MNM_TERRAIN_LIGHT_DELTA': 'auto'},
+                            {'MNM_TERRAIN_LIGHTING': 'observe', 'MNM_TERRAIN_LIGHT_DELTA': '1'},
+                            {'MNM_TERRAIN_LIGHT_CAPTURE': 'first32', 'MNM_TERRAIN_LIGHT_DELTA': '1'},
                             {'MNM_TERRAIN_LIGHTING': 'original', 'MNM_TERRAIN_LIGHT_CAPTURE': 'first32'}):
             with self.subTest(environment=environment), self.launch(environment=environment) as (prepare, _, run):
                 self.assertEqual(player.main([]), 1)

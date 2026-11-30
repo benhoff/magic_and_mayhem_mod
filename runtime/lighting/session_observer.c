@@ -11,7 +11,7 @@ static void __attribute__((fastcall)) sessionEntry(void* receiver,void* unused){
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved){
  (void)instance;(void)reserved;
- if(reason==0){if(session){UnmapViewOfFile(session);CloseHandle(session_mapping);CloseHandle(session_file);session=0;}return 1;}
+ if(reason==0){if(delta_base)HeapFree(GetProcessHeap(),0,delta_base);if(session){UnmapViewOfFile(session);CloseHandle(session_mapping);CloseHandle(session_file);session=0;}return 1;}
  if(reason!=1)return 1;
  char name[1024];u32 n=GetEnvironmentVariableA("MNM_LIGHT_SESSION_FILE",name,sizeof(name));if(!n)return 1;if(n>=sizeof(name)||!sessionStart(name))return 0;
  const u32 site=0x4f27a0;u8 expected[8]={0x56,0x8b,0xf1,0xe8,0x28,0,0,0};u32 old,unused;
