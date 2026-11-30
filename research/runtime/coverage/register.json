@@ -208579,6 +208579,69 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-grounded-flyers",
+      "title": "Five flying families join ordinary body Auto on the ground",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD stationary grounded view-zero Griffin (4), Phoenix (6), Vampire (12), Bat (15), and Dragon (18) bodies use independent installed SPR frame slices on the existing World insertion path. The original owner supplies the current environment, pose, and frame. Airborne and active transition states use the original appender.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.flying-body-batch-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "The original appender, mixed sorter, actor lifetime, game selection and animations remain original-owned. Address accounting is in RS.world-cell-queue-publication (0x4ffd30) and RS.world-queue-sort (0x4fff60). The guarded body call stays at 0x4fa61d.",
+        "Separate runtime comparisons are needed for airborne body height, clipping and depth, moving or rotated poses, and effects and attachments."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -208590,14 +208653,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-842b882283ad0b73d4513e3ed78a0faf68d28527d0ea1122e0e0321aa92b632d.json",
-    "sha256": "842b882283ad0b73d4513e3ed78a0faf68d28527d0ea1122e0e0321aa92b632d"
+    "path": "research/runtime/coverage/evidence-dependencies-affe5fffd7da082e276d74855a54bcb4f243d55e53562eb6ca1f090c9c783b65.json",
+    "sha256": "affe5fffd7da082e276d74855a54bcb4f243d55e53562eb6ca1f090c9c783b65"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-76824b6d2f3e2ee95c899c72652e85127e46258157aeca5cc0c0f04723c92370.json",
-    "sha256": "76824b6d2f3e2ee95c899c72652e85127e46258157aeca5cc0c0f04723c92370"
+    "path": "research/runtime/coverage/source-index-504bed712d19bba591bf44844d0bdce8c55ef04a4f6691c00e43cb612f3a2139.json",
+    "sha256": "504bed712d19bba591bf44844d0bdce8c55ef04a4f6691c00e43cb612f3a2139"
   },
   "dispatch_tables": [
     {
@@ -497374,6 +497437,97 @@
           "equals": 4
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.flying-body-batch-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "No-CD twenty-one-family Forest fixture. Verify installed sprite frames, exact portable body rows, complete original mixed sorting, flyer overlaps and depth ties, one isolated cache miss for each grounded flyer, and the resident terrain reset and original save/reload.",
+      "record": "research/runtime/flying-body-batch-forest-result-20261129.json",
+      "sha256": "6eadd7cba45d8b4bc192fd260af6ec4cbaedbbc8f66109643c3c152059208b54",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 43178
+        },
+        {
+          "pointer": "/counts/auto/families/4/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-4/families/4/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-4/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/6/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-6/families/6/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-6/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/12/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-12/families/12/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-12/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/15/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-15/families/15/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-15/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/auto/families/18/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-18/families/18/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss-18/families/10/native",
+          "equals": 4
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -529423,6 +529577,22 @@
       ],
       "evidence": [
         "WORLD-ACTOR.wide-body-batch-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-grounded-flyers-forest",
+      "level": "live_equivalence",
+      "scope": "The private twenty-one-family Forest fixture compares the original appender, Auto, independent checksum misses for each of the five grounded flyer families, opaque overlap and equal-depth mixed sort, and the resident terrain reset and original save/reload.",
+      "behaviors": [
+        "NP.live-ordinary-body-grounded-flyers"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.flying-body-batch-forest-20261129"
       ]
     }
   ],

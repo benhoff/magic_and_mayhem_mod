@@ -54,6 +54,11 @@ def stage_body_fixture(game):
         (8, (10, 3, 4)),
         (9, (11, 5, 4)),
         (17, (12, 8, 4)),
+        (4, (8, 3, 4)),
+        (6, (13, 3, 4)),
+        (12, (5, 6, 4)),
+        (15, (13, 7, 4)),
+        (18, (13, 5, 4)),
     )
     for suffix, (family, point) in enumerate(placements, start=1):
         name = f'CF50 Body {suffix:02d}'
@@ -480,7 +485,7 @@ def main():
             for family in handoff.BODY_SPRITES:
                 samples = [row for world in worlds for row in world['body_rows'] if row['family']==family]
                 native = args.redcap_body!='0' and not args.redcap_miss and args.body_family_miss!=family
-                width = 2 if family in (2,7,8,9,17) else 1
+                width = 2 if family in (2,4,6,7,8,9,17,18) else 1
                 assert {row['width'] for row in samples} == {width}, (family,samples)
                 assert samples and all(bool(row['route'])==native for row in samples), (family,samples)
         if args.redcap_body!='0':

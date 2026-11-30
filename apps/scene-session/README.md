@@ -157,6 +157,10 @@ sorter, visibility pass, picking and draw history consume that row. Unsupported
 poses and kinds use the original appender. A missing or changed sprite disables
 the affected family.
 
+Griffins, Phoenixes, Vampires, Bats, and Dragons use this path for stationary
+grounded bodies in view zero. Their airborne and transition draws use the
+original appender.
+
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion

@@ -26,6 +26,7 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
     if (slot>=capacity || slot>=256 || pool+slot*0xe4bu!=actor) return 0;
     const u32 family=word((void*)(actor+0xa8));
     if (family>=MNM_OBC_MAX_FAMILIES) return 0;
+    const int flying_family=family==4 || family==6 || family==12 || family==15 || family==18;
     const int shadow=redcap_trace && frame->capture && frame->traversing &&
         !redcap_loss && (body_shadow_families&(1u<<family)) && (u32)queue==frame->receiver+WORLD_QUEUE;
     if ((!shadow && !body_families[family].frames) || !owner || GetCurrentThreadId()!=owner ||
@@ -36,6 +37,9 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
         (word((void*)(actor+0x798)) && word((void*)(actor+0xa0))!=1)) return 0;
     const u32 action=word((void*)(actor+0x5fc));
     if (action==10 || action==20) return 0;
+    /* These families are admitted only for their stationary ground body. */
+    if (flying_family && (word((void*)(actor+0x108)) || word((void*)(actor+0x5ec))==16 ||
+                          word((void*)(actor+0x618)))) return 0;
     if (word((void*)actor)!=slot) return 0;
     const u32 type=word((void*)(actor+0xac)), display=word((void*)(actor+0xb4));
     const u32 resource=word((void*)(actor+0xcc));
@@ -43,7 +47,8 @@ static u32* redcap_prepare(void* queue,const u32* args,u32 actor,int* observed) 
         !readable(display,44) || word((void*)display) ||
         !readable(resource,0x114)) return 0;
     const u32 width=word((void*)(type+8)), scene=(u32)queue-WORLD_QUEUE;
-    if (width!=1 && (width!=2 || !readable(scene,0x35) || word((void*)(scene+0x31)))) return 0;
+    if (width!=1 && width!=2) return 0;
+    if ((width==2 || flying_family) && (!readable(scene,0x35) || word((void*)(scene+0x31)))) return 0;
     const u32 sprite=word((void*)(resource+0x110));
     if (!readable(sprite,16)) return 0;
     const u32 header=word((void*)sprite), table=word((void*)(sprite+8));

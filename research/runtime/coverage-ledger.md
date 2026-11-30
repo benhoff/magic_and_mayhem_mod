@@ -37168,3 +37168,24 @@ outside the live scenario, and refuses invalid frame data before publishing.
 Unsupported formats and deferred portrait copies retain their
 compatibility routes.
 [Combat HUD comparison and default cutover](combat-hud-tail-live-20261129.json)
+
+### Grounded flying creature bodies in Native Player Auto (2026-11-29)
+
+`NP.live-ordinary-body-grounded-flyers` adds Griffin (4), Phoenix (6), Vampire (12),
+Bat (15), and Dragon (18). The live adapter admits stationary grounded bodies
+in view zero using the existing frame catalog and footprint rules. Active
+flight and transition states route through the original appender.
+
+The twenty-one-family Forest fixture verified 43,178 mixed queue rows across
+original, Auto, and five independent cache-miss runs. The new families supplied
+20 Auto draws and each matched an exact original and fallback row. A checksum
+miss affected only the selected family. The comparison covered opaque flyer
+sprite overlaps and equal-depth Phoenix/Manticore and Bat/Dragon rows using
+the original mixed sorter. Resident Auto passed the terrain reset and original
+save and reload.
+
+In the placement probes the original inserted eligible Phoenix and Bat rows
+at cells previously confirmed with Griffin and Vampire. The final fixture
+moved Phoenix and Bat to separate visible cells and captured all five together.
+The airborne rules remain a separate validation scope.
+[Forest comparisons and placement evidence](flying-body-batch-forest-result-20261129.json).
