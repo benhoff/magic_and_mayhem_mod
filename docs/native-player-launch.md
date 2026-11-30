@@ -371,3 +371,11 @@ icons and labels, and cursor wash as one tile. The game retains the
 original Lock, Unlock and display copy. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
 to keep the original redraw or `compare` to check the host tile.
 [Chat Console handoff](../research/runtime/native-ui-surface-composition.md#chat-console)
+
+
+The shared worker also paints each full-screen fade step for the owned
+800×600 RGB565 display. The game supplies the current locked display and
+keeps its original transition and publication order. Set
+`MNM_DISPLAY_FADE_HOST=0` for compatibility or `compare` to compare the
+result with the original loop before Unlock.
+[Full-screen fade handoff](../research/runtime/native-ui-surface-composition.md#full-screen-display-transition-fade)

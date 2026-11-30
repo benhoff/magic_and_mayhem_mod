@@ -1,7 +1,8 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/hud_composition_v8.h"
+#include "../../protocols/include/mnm/hud_composition_v9.h"
+#include "../../reconstruction/rendering/fade_span.hpp"
 #include "../../reconstruction/rendering/raster_pixels.h"
 
 #include <chrono>
@@ -313,6 +314,15 @@ mnm::render::Image composeChatConsole(const std::uint8_t *shared) {
     return replay.read(1);
 }
 
+void fadeDisplay(std::uint8_t *pixels) {
+    for (unsigned i = 0; i < MNM_DISPLAY_FADE_WORDS; ++i, pixels += 2) {
+        const auto value = std::uint16_t(pixels[0] | pixels[1] << 8);
+        const auto faded = mnm::reconstruction::rendering::fadeWord(value, 0);
+        pixels[0] = std::uint8_t(faded);
+        pixels[1] = std::uint8_t(faded >> 8);
+    }
+}
+
 void reply(std::uint8_t *output, const mnm::render::Image& tile) {
     for (auto pixel : tile.pixels) {
         *output++ = std::uint8_t(pixel);
@@ -330,20 +340,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V8_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V9_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V8_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V9_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_V8_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V8_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_V8_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V9_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V9_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V9_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -373,6 +383,9 @@ int main(int argc, char **argv) {
             case MNM_HUD_PORTRAIT_HEALTH:
             case MNM_HUD_PORTRAIT_MANA:
                 composeCombatHud(data, command);
+                break;
+            case MNM_HUD_DISPLAY_FADE:
+                fadeDisplay(data + MNM_DISPLAY_FADE_DATA_AT);
                 break;
             case MNM_HUD_CHAT_CONSOLE:
                 reply(data + MNM_HUD_TOOLTIP_REPLY_AT, composeChatConsole(data));

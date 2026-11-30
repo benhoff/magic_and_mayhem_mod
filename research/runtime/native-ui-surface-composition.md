@@ -324,10 +324,24 @@ leases follow the original sequence. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
 for compatibility or `compare` to check the finished native tile against
 the original paint sequence.
 
-The closed-surface controls also compose fade after artwork, panel and
-glyph draws and before the final copy. The main display transition fade
-reads a different surface with existing history and still uses the pinned
-display-loop path.
+## Full-screen display transition fade
+
+The pinned display-loop caller at `0x5597af` fades the pixels present when
+the game locks its display surface. The scene recorder's active fade
+frame identifies the caller when it owns the return address. On the resident
+800×600 RGB565 path,
+the drawing facade snapshots that exact Lock into the V9 shared staging
+plane after the earlier menu paint and UI copies. The portable C++ worker
+applies one original packed-word fade step. The facade checks the same
+surface, storage and Lock before publishing the completed plane. The game
+then Unlocks, advances the transition and publishes the display in order.
+
+The worker only writes to staging, so a late or refused reply leaves the
+display available to the existing PE32 fade. The host route requires an
+owned, tightly packed RGB565 display. Set `MNM_DISPLAY_FADE_HOST=0` for
+compatibility or `compare` to compare the host words with the intact
+original PE32 loop before Unlock.
+[Live comparison and cutover](host-display-fade-live-20261129.json)
 
 ## Off-World destination groups
 
@@ -342,7 +356,7 @@ present when the transition starts. [Retained producer stream](native-ui-surface
 | 52, 48×22 | Control Limit fill, bitmap, and text. The resident path also has a checked immediate keyed copy. |
 | 20, 204×140, and 21, 596×140 | Combat HUD canvas copies from portrait and spell-slot sources. Canvas 20 also receives raster overlays. The spell-slot and portrait handoffs cover their separately validated portions of this paint sequence. |
 | 12, 598×36 | Image initialization, followed by repeated copies from the other 598×36 canvas at `0x4dc662`. |
-| 2, 800×600 | Display composition with incoming UI surface copies, panel effects, text and 25 transition fades. The transition still uses the live display-loop path. |
+| 2, 800×600 | Display composition with incoming UI surface copies, panel effects, text and 25 transition fades. The resident worker paints the admitted display fade steps. |
 
 ## Minimap
 

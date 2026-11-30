@@ -207883,6 +207883,88 @@
       }
     },
     {
+      "id": "NR.display-transition-fade",
+      "title": "Portable host full-screen display fade",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "The resident No-CD 40209ca7 Native Player moves the 800x600 tightly packed RGB565 display transition fade from its PE32 pixel loop at 0x58edb0 to the portable host worker. The caller at 0x5597af provides the display after earlier paints under the original Lock. The facade checks the display identity, storage and Lock serial before copying back a completed V9 staging plane. Committed requests skip the guest fade loop. The original Unlock at 0x58edec, transition counter and display publication retain their original sequence. Compare mode runs the unchanged original loop and checks every word before Unlock. An owned map 2 Quick Battle exercises comparison, the default cutover, a delayed worker reply and normal Quit.",
+      "original": [],
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v9.h",
+        "runtime/canvas-writers/fade_route.c",
+        "runtime/canvas-writers/fade_route.h",
+        "runtime/canvas-writers/pixel_bridge.c",
+        "runtime/native-draw/display_fade.h",
+        "runtime/native-draw/factory.c",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/display_fade.h",
+        "tools/build-native-draw.py",
+        "tools/build-pixel-writers.py",
+        "tools/build-scene-observer.py",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "protocols/include/mnm/hud_composition_v7.h",
+        "protocols/include/mnm/hud_composition_v8.h",
+        "reconstruction/rendering/fade_kernel.c",
+        "reconstruction/rendering/fade_kernel.h",
+        "reconstruction/rendering/fade_span.hpp",
+        "runtime/canvas-writers/fade_entry.S",
+        "runtime/canvas-writers/fade_finish.S",
+        "runtime/canvas-writers/history.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/row_words.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/control_limit.h",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.display-transition-fade.live-20261129"
+      ],
+      "remaining_gaps": [
+        "Only the pinned display-loop caller and the owned tightly packed 800x600 RGB565 surface are admitted.",
+        "Other fade callers, RGB555, padded surfaces and unavailable or changed leases use the compatibility route.",
+        "No steady-state CPU speedup or other graphics-transfer reduction is measured by this cutover."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NR.hud-combat-badge-mana",
       "title": "Native combat HUD spell count badge and portrait mana",
       "subsystem": "native_rendering",
@@ -208716,14 +208798,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80.json",
-    "sha256": "b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80"
+    "path": "research/runtime/coverage/evidence-dependencies-cab52a39be550eb20a25b9be7a11e987bf22c6533aefeaa2d914cb9238372afb.json",
+    "sha256": "cab52a39be550eb20a25b9be7a11e987bf22c6533aefeaa2d914cb9238372afb"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8.json",
-    "sha256": "054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8"
+    "path": "research/runtime/coverage/source-index-acb5f5a25a71d138f376fbb0f95e6ad1131a420bd7536b1e67d7415627368466.json",
+    "sha256": "acb5f5a25a71d138f376fbb0f95e6ad1131a420bd7536b1e67d7415627368466"
   },
   "dispatch_tables": [
     {
@@ -496543,6 +496625,45 @@
       ]
     },
     {
+      "id": "NR.display-transition-fade.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/host-display-fade-live-20261129.json",
+      "sha256": "4ff7243856dd2d537261976cc05e9e14f3b17b2474ed54a79459fa507e2f92b1",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "The resident No-CD 40209ca7 Native Player moves the 800x600 tightly packed RGB565 display transition fade from its PE32 pixel loop at 0x58edb0 to the portable host worker. The caller at 0x5597af provides the display after earlier paints under the original Lock. The facade checks the display identity, storage and Lock serial before copying back a completed V9 staging plane. Committed requests skip the guest fade loop. The original Unlock at 0x58edec, transition counter and display publication retain their original sequence. Compare mode runs the unchanged original loop and checks every word before Unlock. An owned map 2 Quick Battle exercises comparison, the default cutover, a delayed worker reply and normal Quit.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/pixels_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_bypasses",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_fallback_then_resume",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "NR.hud-combat-badge-mana.live-20261129",
       "kind": "live_observation",
       "record": "research/runtime/combat-hud-tail-live-20261129.json",
@@ -529431,6 +529552,25 @@
       "scope": "Pinned No-CD resident direct RGB565 portrait markers at 0x4d3c90. After original Unlock at 0x4d3cbd, the handoff at 0x4d3d0f sends four original marker frames, anchors and clip to portable host C++. The native drawing facade validates the active backing and generation before a fresh sparse write lease. Observed after ordinary portrait and unit selection in Quick Battle map 2. Compare all reply pixels and sixteen guest raster workspace words to the original direct draw. Default skips its four PE32 sprite calls; one worker timeout returns to the original calls and normal Quit.",
       "evidence": [
         "NR.hud-portrait-decorations.live-20261129"
+      ]
+    },
+    {
+      "id": "NR.display-transition-fade.quick-battle",
+      "behaviors": [
+        "NR.display-transition-fade"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "The resident No-CD 40209ca7 Native Player moves the 800x600 tightly packed RGB565 display transition fade from its PE32 pixel loop at 0x58edb0 to the portable host worker. The caller at 0x5597af provides the display after earlier paints under the original Lock. The facade checks the display identity, storage and Lock serial before copying back a completed V9 staging plane. Committed requests skip the guest fade loop. The original Unlock at 0x58edec, transition counter and display publication retain their original sequence. Compare mode runs the unchanged original loop and checks every word before Unlock. An owned map 2 Quick Battle exercises comparison, the default cutover, a delayed worker reply and normal Quit.",
+      "evidence": [
+        "NR.display-transition-fade.live-20261129"
       ]
     },
     {

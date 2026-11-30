@@ -9,6 +9,7 @@ API void* WIN GetProcAddress(void*,const char*);
 #include "history.h"
 extern void mnm_pcx_surface_enter(void),mnm_rgb_add_enter(void),mnm_pcx_indices_enter(void),
  mnm_pcx_raw_enter(void),mnm_brighten_enter(void),mnm_row_copy_enter(void),mnm_fade_enter(void);
+
 static volatile u32 owner;
 static int installed;
 static int span(u32 at,u32 bytes,int writable) {
@@ -114,6 +115,28 @@ static int fade_resolve(const u32* r,struct MnmFadePlane* f) {
   *f=(struct MnmFadePlane){p.pixels,p.width,p.height,p.stride,p.format};ok=1;}
  SetLastError(error);return ok;
 }
+#ifndef MNM_PIXEL_WRITER_SELFTEST
+#include "../../protocols/include/mnm/hud_composition_v9.h"
+extern void mnm_fade_finish_entry(void);
+u32 mnm_fade_tail=0x58ede5;
+static void (WIN *display_fade_compare)(void);
+static int display_fade_apply(const u32* r,const struct MnmFadePlane* f){
+ if(r[0]!=0x6a49e0 || !span((u32)(r+13),4,0) || f->format ||
+    f->width!=MNM_DISPLAY_FADE_WIDTH || f->height!=MNM_DISPLAY_FADE_HEIGHT || f->stride!=f->width)return 0;
+ const u32 error=GetLastError();
+ HANDLE scene=GetModuleHandleA("MnmScene.dll");
+ i32 (WIN *paint)(const void*,const void*,const u32*)=scene?(void*)GetProcAddress(scene,"SceneDisplayFadeV1"):0;
+ display_fade_compare=scene?(void*)GetProcAddress(scene,"SceneDisplayFadeCompareV1"):0;
+ const int result=paint && display_fade_compare?paint(*(void**)(r[0]+4),f->pixels,r+13):0;
+ SetLastError(error);return result;
+}
+void mnm_fade_finish(void){
+ if(!display_fade_compare)return;
+ const u32 error=GetLastError();
+ display_fade_compare();
+ SetLastError(error);
+}
+#endif
 typedef i32 (WIN *DibCall)(void*,i32,i32,i32,i32,i32,i32,i32,i32,const u8*,const u8*,u32,u32);
 static DibCall native_dib;
 static i32 WIN dib(void* dc,i32 x,i32 y,i32 w,i32 h,i32 sx,i32 sy,i32 sw,i32 sh,const u8* bits,const u8* info,u32 usage,u32 rop) {
@@ -160,7 +183,11 @@ static int install(void) {
   branch(t+sites[i].length,(void*)(sites[i].at+sites[i].length),5,0xe9);mnm_pixel_original[i]=(uintptr_t)t;mnm_pixel_resume[i]=sites[i].tail;}
  /* Both original back-edges land inside the overwritten prefix. Freeze the
   * complete loop, including its balanced PUSH/POP, for original-once refusal. */
- for(u32 i=0;i<sizeof(fade);++i)tramp[256+i]=fade[i];branch(tramp+256+sizeof(fade),(void*)0x58ede5,5,0xe9);
+ void* fade_exit=(void*)0x58ede5;
+#ifndef MNM_PIXEL_WRITER_SELFTEST
+ fade_exit=mnm_fade_finish_entry;mnm_fade_apply=display_fade_apply;
+#endif
+ for(u32 i=0;i<sizeof(fade);++i)tramp[256+i]=fade[i];branch(tramp+256+sizeof(fade),fade_exit,5,0xe9);
  mnm_fade_original=(uintptr_t)(tramp+256);mnm_fade_resume=0x58ede5;mnm_fade_resolve=fade_resolve;
  u32 old;if(!VirtualProtect(tramp,4096,0x20,&old) || !FlushInstructionCache(GetCurrentProcess(),tramp,4096))return 0;
  /* Obtain all pages before any site mutation; roll back protections on refusal. */

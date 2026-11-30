@@ -553,6 +553,19 @@ static void frame_enter(u32* registers,u32 tag){
  for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;return;}
  if(f.record)HeapFree(producer_heap(),0,f.record);fail(16,tag);canvas_producers_close();
 }
+/* The public recorder replaces the live return slot with producer_leave.
+ * Only its matching active fade frame can identify the original caller. */
+int canvas_producers_display_transition(const u32* slot){
+ if(*slot==0x5597af)return 1;
+ if(*slot!=(u32)producer_leave)return 0;
+ const u32 sp=(u32)(slot+1),thread=GetCurrentThreadId();
+ for(u32 i=0;i<MAX_FRAMES;++i){
+  const struct Frame* f=&frames[i];
+  if(__atomic_load_n(&f->sp,__ATOMIC_ACQUIRE)==sp && f->tag==44 &&
+     f->ecx==0x6a49e0 && (!f->owner || f->owner==thread))return f->caller==0x5597af;
+ }
+ return 0;
+}
 static int continuous_packet_sse2;
 #include "world_queue_probe.h"
 static void terrain_probe_caller(void* sample,unsigned mark){

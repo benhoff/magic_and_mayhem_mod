@@ -37205,3 +37205,29 @@ ordering, including equal-depth rows. The miss returned Faun draws to the
 original appender while the other twenty-one families used Auto. Resident
 Auto completed the terrain reset and original save/reload.
 [Forest comparisons and sprite binding](faun-body-forest-result-20261129.json).
+
+### Native full-screen display transition fade (2026-11-29)
+
+`NR.display-transition-fade` moves the pinned No-CD display-loop fade at
+`0x5597af` to the host C++ worker. The original full Lock supplies the current
+800×600 RGB565 display after previous menu paints and UI copies. The
+drawing facade checks the same allocation and original full Lock before
+publishing the completed V9 staging plane. The game then Unlocks and
+publishes the transition in order.
+
+The scene recorder may substitute its return trampoline for the caller's
+original return address. The active fade frame identifies that caller
+before the worker can take over. In compare mode, a complete fade runs
+through the original loop and the final locked canvas is compared with
+the host result. The pinned No-CD Quick Battle on map 2 matched all
+35 fade steps and all 16,800,000 RGB565 words.
+The uninstrumented default committed all 35 steps and reached normal
+Quit. A deliberately late worker reply reached its deadline once. The
+game used compatibility for three steps while that reply was outstanding,
+resumed native painting for the other 32 steps, and reached normal Quit.
+The combined Faun roster run committed 34 steps and used compatibility
+for one unforced deadline miss. It reached normal Quit.
+Independent Release and ASan/UBSan worker checks matched
+2,880,000 words over six consecutive full-screen fades. RGB555, padded
+layouts and other fade callers keep their existing compatibility routes.
+[Fade comparison, default handoff and timeout](host-display-fade-live-20261129.json)

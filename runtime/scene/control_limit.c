@@ -1,5 +1,5 @@
 #include "control_limit.h"
-#include "../../protocols/include/mnm/hud_composition_v8.h"
+#include "../../protocols/include/mnm/hud_composition_v9.h"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
@@ -184,6 +184,7 @@ static const u16* request(void){
 #include "hud_tooltip.h"
 #include "hud_portrait.h"
 #include "hud_combat.h"
+#include "display_fade.h"
 #include "hud_chat_console.h"
 
 /* Rejoin after the original Lock on success. Refusal leaves the ordinary
@@ -399,19 +400,21 @@ int control_limit_install(void){
  if(!commit)return automatic;
  HANDLE file=CreateFileA(path,0xc0000000u,3,0,3,0x80,0);
  if(file==(HANDLE)-1)return automatic;
- HANDLE map=GetFileSize(file,0)==MNM_HUD_V8_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
+ HANDLE map=GetFileSize(file,0)==MNM_HUD_V9_BYTES?CreateFileMappingA(file,0,4,0,0,0):0;
  CloseHandle(file);
  if(!map)return automatic;
- channel=MapViewOfFile(map,6,0,0,MNM_HUD_V8_BYTES);
+ channel=MapViewOfFile(map,6,0,0,MNM_HUD_V9_BYTES);
  CloseHandle(map);
  if(!channel)return automatic;
- if(channel[MNM_CL_MAGIC]!=MNM_HUD_V8_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V8_VERSION ||
-    channel[MNM_CL_SIZE]!=MNM_HUD_V8_BYTES ||
+ if(channel[MNM_CL_MAGIC]!=MNM_HUD_V9_MAGIC || channel[MNM_CL_VERSION]!=MNM_HUD_V9_VERSION ||
+    channel[MNM_CL_SIZE]!=MNM_HUD_V9_BYTES ||
     __atomic_load_n(channel+MNM_CL_STATE,__ATOMIC_ACQUIRE)!=MNM_CL_IDLE){
   UnmapViewOfFile(channel);channel=0;return automatic;
  }
  for(u32 i=0;i<sizeof sites/sizeof *sites;++i)
   if(sites[i].entry && !patch(sites[i].address,sites[i].entry,sites[i].op,sites[i].length))return 0;
+ display_fade_mode=hud_mode("MNM_DISPLAY_FADE_HOST");
+ display_fade_lease=(void*)GetProcAddress(draw,"NativeDrawDisplayFadeV1");
  if(!install_portrait(draw) || !install_combat_hud(draw) || !install_chat_console(draw))return 0;
  commit_tooltip=(void*)GetProcAddress(draw,"NativeDrawHudTooltipV3");
  static const u8 expected[]={0x8b,0x0d,0x08,0x21,0x6e,0};

@@ -9,7 +9,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ['runtime/canvas-writers/pixel_bridge.c', 'runtime/canvas-writers/pixel_route.c',
            'runtime/canvas-writers/pixel_entry.S', 'reconstruction/rendering/pixel_kernel.c',
-           'runtime/canvas-writers/fade_route.c', 'runtime/canvas-writers/fade_entry.S',
+           'runtime/canvas-writers/fade_route.c', 'runtime/canvas-writers/fade_entry.S', 'runtime/canvas-writers/fade_finish.S',
            'reconstruction/rendering/fade_kernel.c']
 
 

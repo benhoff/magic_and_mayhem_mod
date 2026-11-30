@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare spell, count badge, health and mana patches with direct fixtures."""
+from array import array
 from contextlib import ExitStack
 from pathlib import Path
 import mmap
@@ -18,7 +19,9 @@ RECORD = 16 + 16384
 REPLY = SOURCE + 3 * RECORD
 PIXELS = REPLY + 4 + 128 * 128
 EXTRA_RECORD = 16 + 1024
-EXTRA = SIZE - 128 * EXTRA_RECORD
+DISPLAY_WORDS = 800 * 600
+DISPLAY_DATA = SIZE - 2 * DISPLAY_WORDS
+EXTRA = DISPLAY_DATA - 32 - 128 * EXTRA_RECORD
 PALETTES = EXTRA - 3 * 512
 EXTRA_COUNT = PALETTES - (4 + 16 + 56)
 
@@ -175,6 +178,18 @@ def exercise(wire, game):
     struct.pack_into("<I", wire, EXTRA_COUNT, record)
     assert expected and request(7, 1, extent) == expected
     print(f"Three installed indexed mana bands matched {len(expected)} RGB565 pixels")
+
+
+    pixels = array("H", ((i * 7919 + 0x471c) & 65535 for i in range(DISPLAY_WORDS)))
+    assert sys.byteorder == "little"
+    wire[DISPLAY_DATA:] = pixels.tobytes()
+    prior = wire[DISPLAY_DATA-32:DISPLAY_DATA]
+    for _ in range(6):
+        pixels = array("H", ((word >> 1) & 0x7bef for word in pixels))
+        request(8, 1, extent)
+        assert wire[DISPLAY_DATA:] == pixels.tobytes()
+        assert wire[DISPLAY_DATA-32:DISPLAY_DATA] == prior
+    print("Six full display fades matched over 2,880,000 RGB565 words")
 
 
 if __name__ == "__main__":
