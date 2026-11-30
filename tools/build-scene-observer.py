@@ -34,7 +34,8 @@ def build(selftest=False):
     exports = ['/export:SceneCursorHookV1=_SceneCursorHookV1@16','/export:SceneCopyCallerV1=_SceneCopyCallerV1@16','/export:SceneDrawingUpdatePrepareV1=_SceneDrawingUpdatePrepareV1@16','/export:SceneDrawingUpdateCommitV1=_SceneDrawingUpdateCommitV1@20','/export:SceneDrawingUpdateCancelV1=_SceneDrawingUpdateCancelV1@4','/export:SceneDrawingPrimitivePointV1=_SceneDrawingPrimitivePointV1@8','/export:SceneDrawingSourceAdmissionV1=_SceneDrawingSourceAdmissionV1@8','/export:SceneDrawingClientStoragePointV2=_SceneDrawingClientStoragePointV2@16','/export:SceneDrawingStoragePointV2=_SceneDrawingStoragePointV2@20','/export:SceneDrawingClientStoragePointV1=_SceneDrawingClientStoragePointV1@16','/export:SceneDrawingStoragePointV1=_SceneDrawingStoragePointV1@20','/export:SceneDrawingUpdateBoundaryV1=_SceneDrawingUpdateBoundaryV1@16','/export:SceneDrawingSourceLeaseV1=_SceneDrawingSourceLeaseV1@16','/export:SceneDrawingSourceBytesV1=_SceneDrawingSourceBytesV1@20','/export:SceneDrawingActionV1=_SceneDrawingActionV1@28','/export:ScenePacerObservationV1=_ScenePacerObservationV1@8','/export:SceneDrawingSourcePointV1=_SceneDrawingSourcePointV1@12','/export:SceneDrawingSourcePairV1=_SceneDrawingSourcePairV1@16']
     exports += ['/export:SceneWorldFrameObservationV1=_SceneWorldFrameObservationV1@12',
                 '/export:SceneDisplayFadeV1=_SceneDisplayFadeV1@12',
-                '/export:SceneDisplayFadeCompareV1=_SceneDisplayFadeCompareV1@0']
+                '/export:SceneDisplayFadeCompareV1=_SceneDisplayFadeCompareV1@0',
+                '/export:SceneHudCopyV1=_SceneHudCopyV1@8']
     if selftest:
         exports += ['/export:SceneInstallForTest=_SceneInstallForTest@4','/export:GlyphAdmissionForTest=_GlyphAdmissionForTest@0','/export:GlyphProductionForTest=_GlyphProductionForTest@0']
     subprocess.run(['lld-link',*exports,'/dll','/machine:x86','/entry:DllMain@12','/nodefaultlib','/safeseh:no',
@@ -46,7 +47,7 @@ def build(selftest=False):
     paths += [ROOT/'protocols/include/mnm/hud_composition_v3.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v4.h']
     paths += [ROOT/'protocols/include/mnm/hud_composition_v5.h']
-    paths += [ROOT/'protocols/include/mnm'/f'hud_composition_v{version}.h' for version in (6, 7, 8, 9)]
+    paths += [ROOT/'protocols/include/mnm'/f'hud_composition_v{version}.h' for version in (6, 7, 8, 9, 10)]
     paths += [ROOT/'reconstruction/rendering/world_generic_runs.h',
               ROOT/'protocols/include/mnm/world_terrain_sources_v2.h',
               ROOT/'protocols/include/mnm/world_terrain_draws_v1.h']

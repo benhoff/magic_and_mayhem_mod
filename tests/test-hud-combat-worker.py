@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare spell, count badge, health and mana patches with direct fixtures."""
+"""Exercise the HUD worker with independent expected pixel and span fixtures."""
 from array import array
 from contextlib import ExitStack
 from pathlib import Path
@@ -20,10 +20,15 @@ REPLY = SOURCE + 3 * RECORD
 PIXELS = REPLY + 4 + 128 * 128
 EXTRA_RECORD = 16 + 1024
 DISPLAY_WORDS = 800 * 600
-DISPLAY_DATA = SIZE - 2 * DISPLAY_WORDS
+DISPLAY_DATA = 786628 + 32
 EXTRA = DISPLAY_DATA - 32 - 128 * EXTRA_RECORD
 PALETTES = EXTRA - 3 * 512
 EXTRA_COUNT = PALETTES - (4 + 16 + 56)
+CARD_EDGE = DISPLAY_DATA + 2 * DISPLAY_WORDS
+CARD_REPLY = 13344 + 32 + 2904
+COPY_META = CARD_EDGE + 9 * 4 + 64 * (96 + 1024 + 272)
+COPY_SOURCE = COPY_META + 24 + 8 * 6 * 10
+COPY_RUNS = COPY_SOURCE + 2 * 600 * 192
 
 
 def frame(atlas, index, indexed=False):
@@ -73,6 +78,8 @@ def exercise(wire, game):
                 raise RuntimeError("Combat HUD reply timed out")
             time.sleep(.001)
         assert struct.unpack_from("<I", wire, 20)[0] == success
+        if not pixels:
+            return {}
         mask = wire[REPLY+4:REPLY+4+pixels]
         words = struct.iter_unpack("<H", wire[PIXELS:PIXELS+2*pixels])
         result = {i: value for i, (value,) in enumerate(words) if mask[i]}
@@ -182,14 +189,46 @@ def exercise(wire, game):
 
     pixels = array("H", ((i * 7919 + 0x471c) & 65535 for i in range(DISPLAY_WORDS)))
     assert sys.byteorder == "little"
-    wire[DISPLAY_DATA:] = pixels.tobytes()
+    wire[DISPLAY_DATA:DISPLAY_DATA + 2 * DISPLAY_WORDS] = pixels.tobytes()
     prior = wire[DISPLAY_DATA-32:DISPLAY_DATA]
     for _ in range(6):
         pixels = array("H", ((word >> 1) & 0x7bef for word in pixels))
         request(8, 1, extent)
-        assert wire[DISPLAY_DATA:] == pixels.tobytes()
+        assert wire[DISPLAY_DATA:DISPLAY_DATA + 2 * DISPLAY_WORDS] == pixels.tobytes()
         assert wire[DISPLAY_DATA-32:DISPLAY_DATA] == prior
     print("Six full display fades matched over 2,880,000 RGB565 words")
+
+    struct.pack_into("<3I", wire, CARD_EDGE, 1, 57, 0)
+    request(6, 1, 0)
+    fill = 0x5ac0
+    washed = ((fill >> 1) & 0x7bef) | 0x8410
+    expected = array("H", (washed if 78 <= x < 80 and 48 <= y < 72 else fill
+                           for y in range(100) for x in range(400)))
+    assert wire[CARD_REPLY:CARD_REPLY + 2 * len(expected)] == expected.tobytes()
+    struct.pack_into("<3I", wire, CARD_EDGE, 1, 378, 0)
+    request(6, 0, 0)
+    assert wire[CARD_REPLY:CARD_REPLY + 2 * len(expected)] == expected.tobytes()
+    print("Alternate Chat Console fill and advanced cursor matched all 40,000 RGB565 words")
+
+    def copy_request(width, height, keyed, low, high, source, success=1):
+        struct.pack_into("<5I", wire, COPY_META, width, height, keyed, low, high)
+        wire[COPY_SOURCE:COPY_SOURCE + 2 * len(source)] = array("H", source).tobytes()
+        request(9, success, 0)
+        if success:
+            count, = struct.unpack_from("<I", wire, COPY_META + 20)
+            return list(struct.iter_unpack("<3H", wire[COPY_RUNS:COPY_RUNS + 6 * count]))
+
+    values = [0, 1, 3, 5, 2, 7, 9, 3, 2, 1, 9, 0, 5, 0, 5]
+    assert copy_request(5, 3, 1, 1, 3, values) == [
+        (0, 0, 1), (0, 3, 1), (1, 0, 2), (2, 0, 5)
+    ]
+    assert copy_request(5, 3, 0, 0, 0, values) == [(row, 0, 5) for row in range(3)]
+    assert copy_request(5, 3, 1, 0, 65535, values) == []
+    copy_request(601, 1, 0, 0, 0, [], 0)
+    copy_request(5, 3, 1, 8, 2, values, 0)
+    copy_request(600, 192, 1, 0, 0, [0, 1] * (300 * 192), 0)
+    assert COPY_RUNS + 6 * 16384 == SIZE
+    print("Keyed spans, opaque rows, transparent rectangles and invalid HUD copy inputs matched")
 
 
 if __name__ == "__main__":

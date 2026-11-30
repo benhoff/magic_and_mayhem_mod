@@ -208171,6 +208171,121 @@
       }
     },
     {
+      "id": "NR.hud-console-and-final-copies",
+      "title": "Native Chat Console edges and selected final HUD copies",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Resident little-endian Linux Native Player on pinned No-CD Chaos.exe. The host paints the 436x108 RGB565 Chat Console PCX or 400x100 RGB565 fill, supported recipient icons and labels, draft glyphs and the cursor wash in original order. The original Lock, bind, clip and Unlock remain in use. A separate host command prepares bounded resident display copy spans for the portrait, spells, Chat Console, tooltip, Control Limit and selected auxiliary HUD canvas callers. The existing cursor owner keeps enqueue, priority, busy retry and the generation pins for deferred jobs and supplies the current job aliases at execution. The checked map 2 Quick Battle exercises direct final copies and a queued portrait copy. An isolated live fixture seeds a draft, leaves the PCX receiver empty for the alternate repaint, and checks its pixels against the original.",
+      "original": [],
+      "validation_domain": {
+        "original_build": "nocd-40209ca7",
+        "original_routes": {
+          "0x463d70": "Copies visible auxiliary HUD entries to the display.",
+          "0x4d69e0": "Draws the portrait and spell canvas through checked display copy branches.",
+          "0x4d9770": "Selects the auxiliary HUD canvas display copy.",
+          "0x4dc830": "Loads the Chat Console PCX receiver and binds separate draft and label fonts.",
+          "0x4dc8b0": "Allocates the PCX or 400x100 fallback Chat Console surface.",
+          "0x4dca40": "Selects immediate keyed, immediate opaque or deferred console display copy.",
+          "0x4dcab0": "Paints artwork or fill, recipient labels, draft and cursor wash around its original Lock.",
+          "0x4de1c0": "Selects the 40x40 auxiliary HUD canvas display copy.",
+          "0x58bf40": "Copies a complete source surface without a key.",
+          "0x58c140": "Copies a complete keyed source surface.",
+          "0x58c4a0": "Copies an opaque source rectangle.",
+          "0x58d5b0": "Enqueues borrowed wrapper identities and copy geometry in the original game.",
+          "0x58d660": "Drains original queue slots by priority. Native Player uses its separate pinned owner."
+        }
+      },
+      "implementation": [
+        "compat/legacy/control_limit_worker.cpp",
+        "protocols/include/mnm/hud_composition_v10.h",
+        "runtime/native-draw/cursor_copy_leases.h",
+        "runtime/native-draw/cursor_owner.h",
+        "runtime/native-draw/hud_chat_console.h",
+        "runtime/native-draw/surfaces.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/control_limit.c",
+        "runtime/scene/control_limit_entry.S",
+        "runtime/scene/hud_chat_console.h",
+        "runtime/scene/hud_copy_call.h",
+        "runtime/scene/hud_copy_sites.h",
+        "runtime/scene/hud_final_copy.h",
+        "tools/build-native-draw.py",
+        "tools/build-scene-observer.py",
+        "tools/control_limit_launch.py"
+      ],
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-chat-console-surface.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "validation_dependencies": [
+        "assets/pcx.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/ui-surface/CMakeLists.txt",
+        "compat/legacy/ui_surface_composition.cpp",
+        "compat/legacy/ui_surface_composition.hpp",
+        "protocols/include/mnm/control_limit_v2.h",
+        "protocols/include/mnm/hud_composition_v3.h",
+        "protocols/include/mnm/hud_composition_v4.h",
+        "protocols/include/mnm/hud_composition_v5.h",
+        "protocols/include/mnm/hud_composition_v6.h",
+        "protocols/include/mnm/hud_composition_v7.h",
+        "protocols/include/mnm/hud_composition_v8.h",
+        "protocols/include/mnm/hud_composition_v9.h",
+        "reconstruction/rendering/word_backend_state.c",
+        "renderer/canvas_sequence.cpp",
+        "runtime/native-draw/control_limit.h",
+        "runtime/native-draw/cpu_guard.h",
+        "runtime/native-draw/cursor_pins.h",
+        "runtime/native-draw/factory.c",
+        "runtime/native-draw/history.h",
+        "runtime/native-draw/lifetime_lock.h",
+        "runtime/native-draw/row_words.h",
+        "runtime/render/bridge.c",
+        "runtime/scene/control_limit.h",
+        "runtime/scene/hud_tooltip.h",
+        "runtime/scene/world_source_copy.h",
+        "runtime/scene/world_word_state.h",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/original_x86.py",
+        "tools/owned-menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/run-qt-shell.sh"
+      ],
+      "documents": [
+        "docs/native-player-launch.md",
+        "research/runtime/native-ui-surface-composition.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "NR.hud-console-and-final-copies.live-20261129"
+      ],
+      "remaining_gaps": [
+        "Live typed text is a seeded local draft. Multiplayer input, message dispatch and network exchange remain out of scope.",
+        "The queued portrait comparison uses the provider-pinned allocation. This experiment does not rebind the destination wrapper during an in-flight job or cover every deferred caller and key mode.",
+        "Clipped, stretched, non-admitted layouts and unavailable worker replies use the existing path. No CPU speedup is measured.",
+        "The original build, addresses and bytes are pinned by this evidence. The older inventory payload is locally unavailable, so this record grants no inventory coverage credit."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NR.chat-console-composition",
       "title": "Native Chat Console repaint",
       "subsystem": "native_rendering",
@@ -208902,14 +209017,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-65fde4087b1565cb34d9ee562be1cd9716ddbd491bc2171489ce395f461c7522.json",
-    "sha256": "65fde4087b1565cb34d9ee562be1cd9716ddbd491bc2171489ce395f461c7522"
+    "path": "research/runtime/coverage/evidence-dependencies-523cdfcdfea73d28201e0aaa31ee70ee21107b521ec9da3fa4431de0f206255c.json",
+    "sha256": "523cdfcdfea73d28201e0aaa31ee70ee21107b521ec9da3fa4431de0f206255c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d48200e378157ccb6a9c0c58b49c192974a3a5002b74305ad5af5e9b2a06b493.json",
-    "sha256": "d48200e378157ccb6a9c0c58b49c192974a3a5002b74305ad5af5e9b2a06b493"
+    "path": "research/runtime/coverage/source-index-d164b5d01289599abaabcbbfb35819788709577d74a64846170a463500fb03ae.json",
+    "sha256": "d164b5d01289599abaabcbbfb35819788709577d74a64846170a463500fb03ae"
   },
   "dispatch_tables": [
     {
@@ -496858,6 +496973,49 @@
       ]
     },
     {
+      "id": "NR.hud-console-and-final-copies.live-20261129",
+      "kind": "live_observation",
+      "record": "research/runtime/hud-console-copies-live-20261129.json",
+      "sha256": "0676e58da4db3e89dcaed87ddf3752e7ca2ced67cb971b2009e98e07f91950ac",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Resident little-endian Linux Native Player on pinned No-CD Chaos.exe. The host paints the 436x108 RGB565 Chat Console PCX or 400x100 RGB565 fill, supported recipient icons and labels, draft glyphs and the cursor wash in original order. The original Lock, bind, clip and Unlock remain in use. A separate host command prepares bounded resident display copy spans for the portrait, spells, Chat Console, tooltip, Control Limit and selected auxiliary HUD canvas callers. The existing cursor owner keeps enqueue, priority, busy retry and the generation pins for deferred jobs and supplies the current job aliases at execution. The checked map 2 Quick Battle exercises direct final copies and a queued portrait copy. An isolated live fixture seeds a draft, leaves the PCX receiver empty for the alternate repaint, and checks its pixels against the original.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/typed_fill_pixels_match",
+          "equals": true
+        },
+        {
+          "pointer": "/copy_pixels_match",
+          "equals": true
+        },
+        {
+          "pointer": "/default_bypasses",
+          "equals": true
+        },
+        {
+          "pointer": "/deferred_destination_owned",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "NR.chat-console-composition.live-20261129",
       "kind": "live_observation",
       "record": "research/runtime/chat-console-live-20261129.json",
@@ -530049,6 +530207,26 @@
         "NR.hud-combat-surfaces.live-20261129",
         "NR.hud-combat-surfaces.roster-default-20261129",
         "NR.hud-combat-surfaces.lighting-default-20261129"
+      ]
+    },
+    {
+      "id": "NR.hud-console-and-final-copies.quick-battle",
+      "behaviors": [
+        "NR.hud-console-and-final-copies"
+      ],
+      "level": "live_observation",
+      "tests": [
+        "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/test-control-limit-launch.py",
+        "tests/test-hud-combat-worker.py",
+        "tests/test-native-player-launcher.py",
+        "tests/ui-surface-composition-test.cpp",
+        "tools/test-chat-console-surface.py",
+        "tools/test-control-limit-worker.py"
+      ],
+      "scope": "Resident little-endian Linux Native Player on pinned No-CD Chaos.exe. The host paints the 436x108 RGB565 Chat Console PCX or 400x100 RGB565 fill, supported recipient icons and labels, draft glyphs and the cursor wash in original order. The original Lock, bind, clip and Unlock remain in use. A separate host command prepares bounded resident display copy spans for the portrait, spells, Chat Console, tooltip, Control Limit and selected auxiliary HUD canvas callers. The existing cursor owner keeps enqueue, priority, busy retry and the generation pins for deferred jobs and supplies the current job aliases at execution. The checked map 2 Quick Battle exercises direct final copies and a queued portrait copy. An isolated live fixture seeds a draft, leaves the PCX receiver empty for the alternate repaint, and checks its pixels against the original.",
+      "evidence": [
+        "NR.hud-console-and-final-copies.live-20261129"
       ]
     },
     {

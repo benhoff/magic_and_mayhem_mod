@@ -84,7 +84,7 @@ static struct Hook {u32 address,length,pop;u8 bytes[10];void(*entry)(void);i32 r
  {0x580260,8,12,{0x83,0xec,0x28,0xa1,0x50,0x14,0x5f,0x00},producer_enter_60,16}
 };
 static struct Surface {u32 object,id,pixels,width,height,stride,dirty,sampled;} surfaces[MAX_SURFACES];
-static struct Frame {u32 sp,tag,caller,ecx,edx,args[6],primitive,scratch,owner,bar[6],storage_call,storage_canvas,copy_order_id,lifetime_id,lifetime_parent;u8* record;} frames[MAX_FRAMES];
+static struct Frame {u32 sp,tag,caller,ecx,edx,args[6],primitive,scratch,owner,bar[6],storage_call,storage_canvas,copy_order_id,lifetime_id,lifetime_parent,hud_copy_route;u8* record;} frames[MAX_FRAMES];
 static HANDLE file;
 static u8* continuous_map;
 static u32 continuous_resident;
@@ -538,11 +538,14 @@ u32* r=(u32*)record;if(r[2]!=MNM_PRODUCER_RASTER||r[14]!=3)return 1;u8* data=rec
      else{u32 amplitude=r[16]?r[16]:get((void*)0x5e15f8);if(!amplitude||amplitude>8||get((void*)0x5f14d0)==0x7d00){fail(17,tag);amplitude=1;}period=amplitude*2;for(u32 j=0;j<16;++j)put(data+j*4,get((void*)(0x5f14d0+(amplitude*16+(j+phase)%period)*4)));}r[16]=period;
  return 1;
 }
+#include "hud_copy_sites.h"
 #include "drawing_copy_order.h"
 #include "drawing_primitive_lifetimes.h"
 static void frame_enter(u32* registers,u32 tag){
  u32* args=registers+9;struct Frame f={0};f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];f.sp=(u32)args+4+(tag==100?0:hooks[tag].pop);for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
- f.owner=producer_trace_mode?GetCurrentThreadId():0;u32* nesting=producer_trace_depth(f.owner);
+ f.hud_copy_route=hud_copy_execution(&f);
+ f.owner=(producer_trace_mode || f.hud_copy_route)?GetCurrentThreadId():0;
+ u32* nesting=producer_trace_depth(producer_trace_mode?f.owner:0);
  primitive_lifetime_enter(&f);
  if(tag==7&&f.caller==0x46ba01)continuous_mark_screen(1);
  if(producer_trace_mode&&(tag==53||tag==55))bar_source_enter(&f);
@@ -550,7 +553,7 @@ static void frame_enter(u32* registers,u32 tag){
  if(tag!=100){f.primitive=tag==10||hooks[tag].raster>=0;if(!f.primitive||!*nesting)f.record=tag==54?bar_draw_request(&f):request(&f,0);if(f.primitive)++*nesting;}
  primitive_lifetime_record(&f,2,0,0,0);
  copy_order_record(&f,1);
- for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;return;}
+ for(u32 i=0;i<MAX_FRAMES;++i)if(__sync_bool_compare_and_swap(&frames[i].sp,0,0xffffffffu)){u32 sp=f.sp;f.sp=0xffffffffu;frames[i]=f;__atomic_store_n(&frames[i].sp,sp,__ATOMIC_RELEASE);args[0]=(u32)producer_leave;if(f.hud_copy_route)__atomic_add_fetch(&hud_copy_active,1,__ATOMIC_RELEASE);return;}
  if(f.record)HeapFree(producer_heap(),0,f.record);fail(16,tag);canvas_producers_close();
 }
 /* The public recorder replaces the live return slot with producer_leave.
@@ -776,9 +779,10 @@ void producer_leave_observe(u32* registers){
    * any observer call. Avoid a second capture of callback floating state. */
   u32 state_token=caller_state_file?caller_state_capture_return(sp,f.tag,registers,(const u8*)(((u32)registers-527u)&~15u),error):0;
   registers[9]=f.caller;
+  if(f.hud_copy_route)__atomic_sub_fetch(&hud_copy_active,1,__ATOMIC_RELEASE);
   if(f.tag==7&&f.caller==0x46ba01)continuous_mark_screen(0);
   if(producer_trace_mode&&f.owner!=GetCurrentThreadId())ExitProcess(98);
-  u32* nesting=producer_trace_depth(f.owner);if(f.primitive&&*nesting)--*nesting;
+  u32* nesting=producer_trace_depth(producer_trace_mode?f.owner:0);if(f.primitive&&*nesting)--*nesting;
   primitive_lifetime_record(&f,3,registers[7],0,0);
   if(!stopped){
    if(producer_trace_mode&&(f.tag==53||f.tag==55))bar_source_return(&f);

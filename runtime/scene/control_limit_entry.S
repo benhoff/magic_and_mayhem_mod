@@ -275,16 +275,28 @@ _hud_card_pcx_entry:
     leave
     jmp *card_pcx_original
 
+.globl _hud_card_fill_entry
+_hud_card_fill_entry:
+    enter hud_card_fill
+    testl %eax, %eax
+    jz 1f
+    movl %eax, 28(%ebx)
+    leave
+    leal 8(%esp), %esp
+    jmp *card_after_lock
+1:
+    leave
+    jmp *card_fill_original
+
 .globl _hud_card_labels_entry
 _hud_card_labels_entry:
     enter hud_card_labels
     testl %eax, %eax
     jz 1f
     leave
-    # Match the empty message path after the captured labels were painted.
+    # Rejoin after the captured labels and message. EDI carries the advance.
     movl $20, 0x24(%esp)
     movl $48, 0x28(%esp)
-    xorl %edi, %edi
     popl %ebx
     jmp *card_after_labels
 1:
@@ -315,6 +327,7 @@ _hud_card_finish_entry:
 
 .p2align 2
 card_after_lock: .long 0x4dcb02
+card_fill_original: .long 0x58bc10
 card_after_labels: .long 0x4dcc92
 card_labels_original: .long 0x4dcb64
 card_pcx_original: .long 0x54b2d0

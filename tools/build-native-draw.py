@@ -78,6 +78,7 @@ def build(output, declared=None):
                'NativeDrawHudHealthInputV6': ('NativeDrawHudHealthInputV6', 12),
                'NativeDrawDisplayFadeV1': ('NativeDrawDisplayFadeV1', 24),
                'NativeDrawChatConsoleV7': ('NativeDrawChatConsoleV7', 24),
+               'NativeDrawChatConsoleV10': ('NativeDrawChatConsoleV10', 28),
                'NativeDrawGpuCopyV1': ('NativeDrawGpuCopyV1', 28),
                'NativeDrawGpuCopyPlanV1': ('NativeDrawGpuCopyPlanV1', 28),
                'NativeDrawCpuCopyPlanV1': ('NativeDrawCpuCopyPlanV1', 28),

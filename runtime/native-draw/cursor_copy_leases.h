@@ -91,13 +91,19 @@ static void nd_cursor_copy_service(u32 index,void* source,void* dest,const u32* 
   observed.frame=(struct MnmCursorCallerFrame){index,caller,(u32)s,(u32)d,0,ns_lifetime_thread(),((u32*)s)[2],((u32*)d)[2],a?a->lifetime_identity:0,b?b->lifetime_identity:0};
   observed.previous=nd_cursor_caller_active;nd_cursor_caller_active=&observed;
  }
+ const struct NdCursorJob* job=nd_cursor_draining;
+ const u32 hud_route=job && (void*)job->source==source && (void*)job->dest==dest?job->hud_route:
+                     (u32)dest==HUD_COPY_DISPLAY?hud_copy_class(caller,0):0;
+ const struct NsHudCopyLease hud={(void*)((u32*)s)[2],(void*)((u32*)d)[2],hud_route};
+ const struct NsHudCopyLease* previous_hud=ns_hud_copy_lease;
+ ns_hud_copy_lease=hud_route?&hud:0;
  nd_cursor_copy_active=&copy;nd_cursor_restore(&entry);
  if(nd_cursor_caller_enabled){
   if(index==13)nd_copy_caller_whole(nd_cursor_original[index],s,d,x,y,&observed.frame.slot);
   else nd_copy_caller_rect(nd_cursor_original[index],s,d,rectangle,x,y,&observed.frame.slot);
  }else if(index==13)((void(__attribute__((thiscall))*)(void*,void*,u32,u32))nd_cursor_original[index])(s,d,x,y);
  else ((void(__attribute__((thiscall))*)(void*,void*,const u32*,u32,u32))nd_cursor_original[index])(s,d,rectangle,x,y);
- nd_cursor_save(&exit);nd_cursor_copy_active=copy.previous;
+ nd_cursor_save(&exit);nd_cursor_copy_active=copy.previous;ns_hud_copy_lease=previous_hud;
  if(nd_cursor_caller_enabled){observed.frame.slot=0;nd_cursor_caller_active=observed.previous;}
  if(primary){if(*(u32*)0x6f98c0==shadow.clone)*(u32*)0x6f98c0=shadow.original;nd_cursor_primary=shadow.previous;}
  nd_cursor_view_drop(&copy.dest);nd_cursor_view_drop(&copy.source);nd_cursor_restore(&exit);

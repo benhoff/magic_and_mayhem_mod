@@ -370,12 +370,19 @@ original portrait Lock. Set `MNM_HUD_SPELL_HOST`, `MNM_HUD_HEALTH_HOST` or
 compare that paint pass with the original.
 `MNM_CONTROL_LIMIT_HOST=0` disables the shared worker for all HUD paths.
 
-The worker also draws the 436×108 Chat Console background, supported
-icons and labels, and cursor wash as one tile. The game retains the
-original Lock, Unlock and display copy. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
-to keep the original redraw or `compare` to check the host tile.
+The worker also draws the Chat Console as one tile. It uses the 436×108
+PCX artwork or the 400×100 solid background and paints the recipient labels,
+draft text and cursor in order. The game retains its Lock, Unlock and input
+handling. Set `MNM_UI_CHAT_CONSOLE_HOST=0` to keep the original redraw or
+`compare` to check the host tile.
 [Chat Console handoff](../research/runtime/native-ui-surface-composition.md#chat-console)
 
+Selected HUD copies to the resident display use a portable C++ plan for
+the visible rows. The drawing facade applies those rows through its current
+surface lease, including the leases held by queued jobs. Set
+`MNM_HUD_COPY_HOST=0` to use compatibility copying or `compare` to compare
+the copied rectangle against the existing copy.
+[HUD display copies](../research/runtime/native-ui-surface-composition.md#hud-display-copies)
 
 The shared worker also paints each full-screen fade step for the owned
 800×600 RGB565 display. The game supplies the current locked display and

@@ -12,9 +12,10 @@ API u32 WIN ReleaseMutex(HANDLE);
 API u32 WIN GetTickCount(void);
 #include "cursor_pins.h"
 struct NdCursorRole {HANDLE original,duplicate;u32 generation;};
-struct NdCursorJob {u32 active,inflight,cancelled,sequence,pins[2],source_origin,dest_origin,dest_primary;u32 source[12],dest[12];};
+struct NdCursorJob {u32 active,inflight,cancelled,sequence,pins[2],source_origin,dest_origin,dest_primary,hud_route;u32 source[12],dest[12];};
 static struct NdCursorRole nd_cursor_roles[2];
 static struct NdCursorJob nd_cursor_jobs[128];
+static const struct NdCursorJob* nd_cursor_draining;
 struct NdCursorPrimary {u32 original,clone;struct NdCursorPrimary* previous;};
 static struct NdCursorPrimary* nd_cursor_primary;
 static u32 nd_cursor_installed,nd_cursor_closing,nd_cursor_disposed,nd_cursor_sequence,nd_cursor_handle_generation;
@@ -97,7 +98,14 @@ static void __attribute__((thiscall)) nd_cursor_enqueue(void* source,u32 kind,vo
   if(NativeDrawUnpinV1(j->pins[1]) || NativeDrawUnpinV1(j->pins[0]))nd_cursor_fail(__LINE__,0);
   j->pins[0]=j->pins[1]=0;return;
  }
+ const u32 role=(u32)dest==HUD_COPY_DISPLAY?hud_copy_class((u32)__builtin_return_address(0),1):0;
+ const u32 tooltip=role==1+MNM_HUD_COPY_TOOLTIP;
+ j->hud_route=role && kind==(tooltip?2u:1u) && priority==(tooltip?2u:1u)?role+MNM_HUD_COPY_CLASSES:0;
  j->active=q[0]=1;++*(u32*)0x6f98d4;++nd_cursor_counts[0];nd_cursor_emit(2,slot,j->sequence,kind);
+ if(j->hud_route){
+  const struct MnmHudCopyCall call={.route=j->hud_route};
+  ns_copy_hud(&call,HUD_COPY_ENQUEUE);
+ }
 }
 static u32 nd_cursor_geometry(const struct NdCursorJob* j,const u32* q){
  struct NsState *s=ns_lifetime_find((void*)j->source[2]),*d=ns_lifetime_find((void*)j->dest[2]);
@@ -124,8 +132,11 @@ static void nd_cursor_drain(void){
   j->inflight=1;*(u32*)0x6f98d8=1;
   struct NdCursorPrimary primary={*(u32*)0x6f98c0,(u32)j->dest,nd_cursor_primary};
   if(j->dest_primary){nd_cursor_primary=&primary;*(u32*)0x6f98c0=primary.clone;}
+  const struct NdCursorJob* previous_job=nd_cursor_draining;
+  nd_cursor_draining=j;
   if(q[4]==1)((void(__attribute__((thiscall))*)(void*,void*,u32,u32))0x58c140)(j->source,j->dest,q[9],q[10]);
   else ((void(__attribute__((thiscall))*)(void*,void*,const u32*,u32,u32))(q[4]==0?0x58c8a0:0x58c4a0))(j->source,j->dest,q+5,q[9],q[10]);
+  nd_cursor_draining=previous_job;
   if(j->dest_primary){if(*(u32*)0x6f98c0==primary.clone)*(u32*)0x6f98c0=primary.original;nd_cursor_primary=primary.previous;}
   *(u32*)0x6f98d8=0;j->inflight=0;nd_cursor_finish_job(slot,0);
  }

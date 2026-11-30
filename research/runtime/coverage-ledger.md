@@ -37338,3 +37338,42 @@ V4 adds the level-flight marker, route point, and clip layer. The current
 verifier replayed 18,078 rows with V1 through V3. The independent signed
 projection control checked 16,384 coordinate pairs.
 [Forest flight comparisons and captured inputs](steady-flight-forest-result-20261129.json).
+
+
+### Typed Chat Console and final HUD copies (2026-11-29)
+
+`NR.hud-console-and-final-copies` extends the resident HUD worker to the
+Chat Console draft and the 400×100 RGB565 fallback fill. It composes the
+background, recipient icons and labels, draft and cursor as one tile. The
+original font layout provides the cursor advance. The checked write lease
+publishes a complete tile before the original Unlock.
+
+The same worker prepares the visible spans for selected final display
+copies of the portrait, spells, Chat Console, tooltip, Control Limit and
+auxiliary HUD canvases. The resident cursor queue keeps the exact source
+and destination generation pins from enqueue through drain. The copy
+uses the aliases supplied by that job, in the original order. Committed
+copies skip the per-word compatibility copy loop. The facade still
+transfers the admitted spans and applies its normal history bookkeeping.
+
+Map 2 Quick Battle compared 31,397,698 display words over 1,289 selected
+copies with zero differences. The sample included 120 queued portrait
+copies and two direct Chat Console copies. All four alternate Chat
+Console redraws matched the original 160,000 words, cursor coordinates,
+font layout and raster workspace. The draft fixture also matched 188,352
+words across four PCX redraws. The alternate fixture seeded a local
+draft and left the PCX receiver empty at initialization. The original
+constructor selected the fallback canvas.
+
+In the default fixture the host published all four typed fallback tiles,
+skipped 48 draft glyph draws, and committed 835 copies, including 78
+queued portraits. Stock Quick Battle committed 545 selected copies and
+four PCX repaints. Both default runs had zero worker fallbacks and reached
+normal Quit. The combined steady-flight base repeated stock Quick Battle
+with 1,256 selected copies and four PCX repaints, zero worker fallbacks
+and normal Quit. Release and ASan/UBSan checks covered span boundaries,
+transparent copies, malformed requests and the 40,000-word fill. The live
+scope covers the fixture's leased destination. Multiplayer input and
+mid-job rebinding were outside this run.
+[Live comparisons and default cutover](hud-console-copies-live-20261129.json).
+[Exact fixture and execution inputs](hud-console-copies-inputs-20261129.bin).

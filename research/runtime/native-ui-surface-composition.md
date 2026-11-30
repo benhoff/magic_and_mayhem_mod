@@ -305,24 +305,54 @@ host words with the live compatibility result.
 
 ## Chat Console
 
-The 436×108 Chat Console uses `Bitmaps/ChatConsole.pcx`. Its original
-redraw at `0x4dcab0` paints the background, interleaves up to three 16×16
-direct-word icons with their labels, and applies the cursor wash. The
-PCX paint call at `0x4dcacd` begins the handoff. The adapter validates the
-original artwork, labels and surface allocation. It runs the same glyph
-layout on a private font copy and sends the copied inputs to portable C++.
-The worker paints the complete tile before the adapter takes the original
-write Lock. The original bind and clip setters still run. The adapter
-restores the selected layout and raster workspace before the original
-Unlock at `0x4dcc9d`.
+The original constructor at `0x4dc8b0` selects the dimensions. The redraw
+uses the 436×108 PCX call at `0x4dcacd` or the 400×100 RGB565 fill at
+`0x4dcaf2`. The adapter checks the chosen allocation and runs the original
+layout on private copies of the recipient and draft fonts. The portable C++
+worker paints the selected background, each direct-word icon and its label,
+then the draft glyphs. It places the cursor wash at x = 21 + the original
+layout's horizontal advance.
 
-The game keeps console state, the final draw-facade copy and deferred queue
-ownership. That copy has a separate caller at `0x4dca40`. Admission covers
-the 436×108 RGB565 surface with the message field empty. The alternate
-400×100 fill, typed messages, unsupported icons and changed or unavailable
-leases follow the original sequence. Set `MNM_UI_CHAT_CONSOLE_HOST=0`
-for compatibility or `compare` to check the finished native tile against
-the original paint sequence.
+The game still binds and clips the surface and Unlocks at `0x4dcc9d`.
+The adapter restores the font and raster workspace that the original draw
+would leave. The original game still owns typing, message state and redraw
+scheduling. Unavailable worker replies, unsupported artwork or glyphs, and
+unavailable leases use the compatibility sequence before any native paint
+is committed. Set `MNM_UI_CHAT_CONSOLE_HOST=0` for compatibility or
+`compare` to check the whole tile, cursor geometry and original font state.
+
+## HUD display copies
+
+The game still selects direct keyed, direct opaque or queued copies and their
+order. These return addresses identify the selected routes on the pinned
+No-CD executable.
+
+| Surface | Enqueue | Direct keyed | Direct opaque |
+| --- | --- | --- | --- |
+| Portrait | `0x4d6b96` | `0x4d6ba4` | `0x4d6bc4` |
+| Spell panel | `0x4d6c0c` | `0x4d6c1c` | `0x4d6c3e` |
+| Chat Console | `0x4dca79` | `0x4dca86` | `0x4dcaa5` |
+| Gameplay tooltip | `0x4db962` | | `0x4db975` |
+| Control Limit | `0x4de897` | `0x4de8a4` | `0x4de8ba` |
+| Auxiliary HUD canvases | `0x463dcd`, `0x4d97b3`, `0x4de1f7` | `0x463ddb`, `0x4d97c0`, `0x4de204` | `0x463dec`, `0x4d97df`, `0x4de21a` |
+
+The original queue at `0x58d5b0` stores wrapper identities. The resident
+cursor adapter already owns that queue and retains separate surface
+generation pins before publishing a slot. The HUD copy worker takes the
+admitted job's source bytes at drain time. The facade uses that same job's
+pinned destination before either pin is released. Priority, busy retry,
+cancellation and retirement stay with the queue owner. Control Limit also
+keeps its earlier combined redraw and immediate keyed-copy handoff when
+eligible.
+
+A keyed request sends a bounded RGB565 source rectangle and its current key
+interval. An opaque request needs only its dimensions. Portable C++ returns
+ordered spans. The facade validates the whole reply before writing any
+span. Keyed holes preserve the current destination. Compare mode starts
+from the footprint's pre-copy bytes and checks the result of the existing
+copy. Other formats, stretched or clipped copies, and unavailable replies
+retain their existing routes. Set `MNM_HUD_COPY_HOST=0` for compatibility
+copying or `compare` to run the pixel oracle.
 
 ## Full-screen display transition fade
 

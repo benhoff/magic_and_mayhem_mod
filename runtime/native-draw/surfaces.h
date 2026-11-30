@@ -147,6 +147,28 @@ static i32 WIN ns_get_key(struct NsObject* o,u32 flags,u32* key){
 }
 #include "pixel_conversion.h"
 #include "blit_effects.h"
+#include "../scene/hud_copy_call.h"
+API void* WIN GetProcAddress(HANDLE,const char*);
+static i32 (WIN *ns_hud_copy)(const struct MnmHudCopyCall*,u32);
+
+struct NsHudCopyLease { const void *source,*destination;u32 route; };
+static const struct NsHudCopyLease* ns_hud_copy_lease;
+
+static i32 ns_copy_hud(const struct MnmHudCopyCall* call,u32 phase){
+ const u32 error=GetLastError();
+ i32 (WIN *handoff)(const struct MnmHudCopyCall*,u32)=__atomic_load_n(&ns_hud_copy,__ATOMIC_ACQUIRE);
+ if(!handoff && phase!=HUD_COPY_COMPARE){
+  HANDLE scene=GetModuleHandleA("MnmScene.dll");
+  if(scene){
+   handoff=(void*)GetProcAddress(scene,"SceneHudCopyV1");
+   if(handoff)__atomic_store_n(&ns_hud_copy,handoff,__ATOMIC_RELEASE);
+  }
+ }
+ const i32 result=handoff?handoff(call,phase):0;
+ SetLastError(error);
+ return result;
+}
+
 static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src,const i32* sr,u32 flags,const u32* fx,u32 gpu){
  struct NsState *d=dst->state,*s=src?src->state:0;i32 rd[4],rs[4];
  u32 observed_fill=0,fill_observation=0;const u32 observe_fill=nd_clip_view!=0 && (flags&0x400)!=0;
@@ -209,6 +231,18 @@ static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src
   if(s && !conversion && !stretch && d->bits==16){
    const u8* input=(const u8*)(s->pixels_alias?s->pixels_alias:s->pixels);
    u8* output=(u8*)(d->pixels_alias?d->pixels_alias:d->pixels);
+   const struct NsHudCopyLease* lease=0;
+   if(__atomic_load_n(&ns_lifetime_owner,__ATOMIC_ACQUIRE)==ns_lifetime_thread())lease=ns_hud_copy_lease;
+   const u32 hud_route=lease && lease->source==src && lease->destination==dst?lease->route:0;
+   const struct MnmHudCopyCall hud={src,dst,
+      (const u16*)(input+(u32)sy*s->pitch+(u32)sx*2),
+      (u16*)(output+(u32)top*d->pitch+(u32)left*2),
+      s->pitch/2,d->pitch/2,(u32)(right-left),(u32)(bottom-top),
+      (flags&0x8000)!=0,(flags&0x8000)?s->key_low:0,(flags&0x8000)?s->key_high:0,hud_route};
+   const int hud_surface=!clips && !frozen && input!=output && d->width==800 && d->height==600 &&
+                         s->width<=MNM_HUD_COPY_MAX_WIDTH && !(s->pitch&1) && !(d->pitch&1) &&
+                         d->masks[0]==0xf800 && d->masks[1]==0x7e0 && d->masks[2]==31;
+   if(hud_surface && ns_copy_hud(&hud,HUD_COPY_BEGIN))continue;
    /* The existing admission has excluded borrowed surfaces and conversion.
     * A full exact-key source can skip transparent words without sampling a
     * destination that still has resident GPU-owned pixels. */
@@ -220,6 +254,7 @@ static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src
        mnm_keyed_word_rows_available()) {
     mnm_keyed_word_rows((u16*)(output+(u32)top*d->pitch+(u32)left*2),d->pitch/2,
                         (const u16*)input,s->pitch/2,s->width,s->height,(u16)s->key_low);
+    if(hud_surface)ns_copy_hud(&hud,HUD_COPY_COMPARE);
     continue;
    }
    for(i32 y=top;y<bottom;++y){
@@ -229,6 +264,7 @@ static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src
      if(!(flags&0x8000) || value<s->key_low || value>s->key_high)out[x]=(u16)value;
     }
    }
+   if(hud_surface)ns_copy_hud(&hud,HUD_COPY_COMPARE);
    continue;
   }
   struct NsSampleCursor first_x={0};if(s)first_x=ns_sample_begin((u32)((long long)left-rd[0]),sw,(u32)width);
