@@ -12,13 +12,15 @@
 #include <stdexcept>
 using namespace mnm::reconstruction;using U=std::uint32_t;using Bytes=std::vector<unsigned char>;
 // The session and one-shot replay share the same checked byte decoder.
+enum class LightingChecksum { wire, validated_delta };
 static Bytes evaluateTerrainLighting(const Bytes& b
 #ifdef ORIGINAL_REFERENCE
  ,const char* original
 #endif
+ ,LightingChecksum checksum=LightingChecksum::wire
 ){
  auto u=[&](std::size_t at){if(at+4>b.size())throw std::runtime_error("Input extent");U v;std::memcpy(&v,b.data()+at,4);return v;};
- if(b.size()<300 || b.size()>MNM_LIGHT_V1_MAX_BYTES || std::memcmp(b.data(),MNM_LIGHT_V1_MAGIC,8) || u(8)!=1 || u(12)!=128 || u(16)!=b.size() || u(112)>1 || u(116) || u(124) || u(120)!=mnm_light_checksum(b.data(),U(b.size())))throw std::runtime_error("Light input identity");
+ if(b.size()<300 || b.size()>MNM_LIGHT_V1_MAX_BYTES || std::memcmp(b.data(),MNM_LIGHT_V1_MAGIC,8) || u(8)!=1 || u(12)!=128 || u(16)!=b.size() || u(112)>1 || u(116) || u(124) || (checksum==LightingChecksum::wire && u(120)!=mnm_light_checksum(b.data(),U(b.size()))))throw std::runtime_error("Light input identity");
  const U w=u(32),h=u(36),layers=u(40),count=u(44),cc=u(76),cs=u(80),oc=u(84),os=u(88);
  if(w<1 || w>128 || h<1 || h>128 || layers<1 || layers>32 || count!=w*h*((layers+1)/2) || cc>MNM_LIGHT_V1_MAX_SOURCES || cs>MNM_LIGHT_V1_MAX_SOURCES || oc>MNM_LIGHT_V1_MAX_SOURCES || os>oc || u(68)>1 || u(72)>1 || b.size()!=300ull+cc*28ull+oc*32ull+count*5ull)throw std::runtime_error("Light input bounds");
 #ifdef MNM_LIGHT_SESSION

@@ -2,7 +2,7 @@
 #include "../protocols/include/mnm/terrain_light_delta_v2.h"
 
 class LightDeltaSession {
-    Bytes committed_;
+    Bytes committed_, expanded_;
     std::array<U, 7> shape_{};
     U generation_ = 0;
 
@@ -51,7 +51,8 @@ public:
         if (!base && generation == generation_ && shape != shape_)
             throw std::runtime_error("Lighting shape changed without a new generation");
 
-        Bytes input(prefix + dense);
+        expanded_.resize(prefix + dense);
+        auto& input = expanded_;
         std::memcpy(input.data(), packed.data(), prefix);
         if (size < dense) std::memcpy(input.data() + prefix, committed_.data(), dense);
         unsigned char* decoded[MNM_LD_FIELDS];
@@ -60,9 +61,9 @@ public:
         put(input, 16, U(input.size()));
         put(input, MNM_LD_REQUEST_BASE, 0);
         put(input, MNM_LD_REQUEST_GENERATION, 0);
-        put(input, 120, mnm_light_checksum(input.data(), U(input.size())));
-
-        const Bytes result = evaluateLighting(input);
+        // The V2 checksum already covers the prefix and encoded fields.
+        // The private expansion needs no second wire checksum.
+        const Bytes result = evaluateTerrainLighting(input, LightingChecksum::validated_delta);
         const unsigned char* next[MNM_LD_FIELDS];
         for (U i = 0; i < MNM_LD_FIELDS; ++i) next[i] = result.data() + 80 + i * count;
         Bytes reply(MNM_LD_REPLY_PREFIX + dense);
@@ -71,7 +72,6 @@ public:
                                         input.data() + prefix, count);
         reply.resize(MNM_LD_REPLY_PREFIX + encoded);
         put(reply, 12, U(reply.size()));
-        put(reply, 28, word(packed, 120));
         put(reply, MNM_LD_REPLY_GENERATION, generation);
         put(reply, MNM_LD_REPLY_CHECKSUM, mnm_ld_reply_checksum(reply.data(), U(reply.size())));
         committed_.assign(result.begin() + 80, result.end());

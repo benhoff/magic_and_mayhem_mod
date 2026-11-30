@@ -125,15 +125,12 @@ MNM_TERRAIN_LIGHTING=original ./run-native.sh
 ```
 
 `MNM_TERRAIN_LIGHTING=observe` selects original-active lighting observation.
-Set `MNM_TERRAIN_LIGHT_DELTA=1` to opt into stateful native lighting with
-lighting capture disabled. It sends field changes against the last accepted
-step and preserves the original fallback. [Lighting session](../research/runtime/terrain-light-normal-session.md#stateful-delta-session).
-The player validates the lighting mode and capture selection before preparing a
-prefix. This default
-is a launch policy; combined-master live journeys, hour-long stability and
-hardware performance retain their separate acceptance boundaries.
-The default and override policy passes 18 launcher controls; Wine, prefix
-initialization and owner execution are mocked in those controls.
+Standard little-endian Linux ARM64 launches select stateful V2 when native
+lighting runs with capture disabled. Set `MNM_TERRAIN_LIGHT_DELTA=0` to use
+the dense wire. Other hosts default to dense native lighting and can opt into
+stateful V2 with `MNM_TERRAIN_LIGHT_DELTA=1`. Observation and diagnostic
+capture use the dense wire. The player validates this selection before preparing
+a prefix. [Lighting session and ARM64 validation](../research/runtime/terrain-light-normal-session.md#stateful-delta-session).
 
 The native player observes the active map in a host terrain cache by default
 on both x86 and ARM64.

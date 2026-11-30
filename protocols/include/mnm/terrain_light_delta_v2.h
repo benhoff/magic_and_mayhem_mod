@@ -36,10 +36,17 @@ static inline unsigned int mnm_ld_block_size(unsigned int extent, unsigned int o
 }
 
 static inline void mnm_ld_copy(unsigned char* dst, const unsigned char* src, unsigned int size) {
+#ifdef __cplusplus
+    __builtin_memcpy(dst, src, size);
+#else
     for (unsigned int i = 0; i < size; ++i) dst[i] = src[i];
+#endif
 }
 
 static inline int mnm_ld_equal(const unsigned char* a, const unsigned char* b, unsigned int size) {
+#ifdef __cplusplus
+    return __builtin_memcmp(a, b, size) == 0;
+#else
     for (; size >= 4; size -= 4, a += 4, b += 4) {
         unsigned int x, y;
         __builtin_memcpy(&x, a, 4);
@@ -49,6 +56,7 @@ static inline int mnm_ld_equal(const unsigned char* a, const unsigned char* b, u
     for (unsigned int i = 0; i < size; ++i)
         if (a[i] != b[i]) return 0;
     return 1;
+#endif
 }
 
 /* The caller provides room for the dense form and validates the extent first. */

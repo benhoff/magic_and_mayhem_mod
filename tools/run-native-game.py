@@ -155,7 +155,9 @@ def main(argv=None, root=ROOT):
         environment.setdefault(CONTROL_LIMIT_HOST, 'auto')
         control_limit_selection(environment)
         environment.setdefault('MNM_TERRAIN_LIGHTING', 'native')
-        lighting, _ = lighting_selection(environment)
+        lighting, capture = lighting_selection(environment)
+        if linux_arm and sys.byteorder == 'little' and lighting == 'native' and capture == 'none':
+            environment.setdefault('MNM_TERRAIN_LIGHT_DELTA', '1')
         if minimap_supported_host() and environment.get('MNM_MINIMAP_BATCH_STORES', '1') == '1':
             environment.setdefault('MNM_MINIMAP_HOST', 'compose')
         minimap = minimap_selection(environment)

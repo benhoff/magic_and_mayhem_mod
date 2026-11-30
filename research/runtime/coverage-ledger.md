@@ -37377,3 +37377,38 @@ scope covers the fixture's leased destination. Multiplayer input and
 mid-job rebinding were outside this run.
 [Live comparisons and default cutover](hud-console-copies-live-20261129.json).
 [Exact fixture and execution inputs](hud-console-copies-inputs-20261129.bin).
+
+### ARM64 stateful lighting default (2026-11-30)
+
+Standard little-endian Linux ARM64 native lighting with capture disabled
+selects V2. An explicit dense selection still reaches both preparation and the
+owned runner. Other hosts default to dense. The PE32 adapter continues to own
+the current fields, request timing and original fallback.
+
+The worker validates the encoded V2 request before expanding its fields.
+It reuses the private expansion buffer and avoids computing a second wire
+checksum. Release and ASan/UBSan workers matched 40 dense/delta steps. The
+80-reply Forest-size fixture matched the previous worker byte for byte and
+reduced median worker compute from 5.13 ms to 1.47 ms. The rebuilt PE32
+adapter was byte-identical. A late result did not reopen the closed channel.
+All 54 launcher controls passed. [Worker and launch controls](terrain-light-default-optimized-controls-20261130.json).
+
+On the combined tree, the stock campaign applied 176 V2 updates with two
+generation seeds, zero fallback and 373 verified Worlds. The first
+same-size post-load call at `0x472201` seeded generation 2. The live Quick
+Battle applied 16 V2 updates, then 181 original lighting updates after the
+worker was killed. The original game reached normal Quit in both runs.
+The failed worker run returned a nonzero launcher result.
+[Save/Load](terrain-light-default-combined-reload-20261130.json) · [Worker loss](terrain-light-default-combined-loss-20261130.json).
+
+The quiet-host reverse pair passed on 139 matched intervals in the retained
+busy Celtic Forest save. The combined tree also passed a 139-interval pair
+under higher system load. It recorded V2 medians and 95th percentiles of
+89.4 and 129.0 ms versus 91.8 and 177.5 ms with dense lighting. The 153 V2
+calls moved 14.64 MB against 209.29 MB in dense equivalents. The report
+includes host pressure, exact saved inputs and original tick identities.
+Prior failed and interrupted trials retain their results. The rollout
+establishes the scoped ARM64 launch policy. x86 V2, sustained multi-map
+pacing and native ownership of the authoritative lighting fields remain
+outside current validation.
+[Quiet-host reverse pair](terrain-light-default-paired-idle-reverse-20261130.json) · [Combined pair](terrain-light-default-paired-combined-20261130.json).

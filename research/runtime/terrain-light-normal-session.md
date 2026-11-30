@@ -180,9 +180,10 @@ remain pending; earlier execution evidence keeps its original hashes.
 
 ## Stateful delta session
 
-`MNM_TERRAIN_LIGHT_DELTA=1 ./run-native.sh` selects the V2 wire with native
-lighting and capture disabled. The dense protocol remains the default and
-serves original-active observation and diagnostic capture.
+Standard little-endian Linux ARM64 launches select the V2 wire when native
+lighting runs with capture disabled. `MNM_TERRAIN_LIGHT_DELTA=0` selects the
+dense wire. Other hosts can opt in with `MNM_TERRAIN_LIGHT_DELTA=1`.
+Original-active observation and diagnostic capture use the dense protocol.
 
 The PE32 adapter seeds the worker with a full five-buffer snapshot. Later
 calls still capture the same live actor and object records, controls and cycle
@@ -207,3 +208,46 @@ The session outcome records submitted request and accepted reply bytes,
 their dense equivalents, and seed and resync counts. The counters cover the
 lighting step only. The separately published World and minimap field still
 comes from PE32. See the [V2 codec](../../protocols/include/mnm/terrain_light_delta_v2.h).
+
+### ARM64 default candidate
+
+The candidate passed the stock campaign Save and Load journey with 181 V2
+updates, two generation seeds, zero fallback and 398 verified World returns.
+A worker kill in Quick Battle triggered 73 original lighting calls after
+16 native calls. The original game reached normal Quit and the launcher
+reported the selected worker failure. These journeys used the pre-optimization
+worker. [Reload](terrain-light-default-final-reload-20261130.json) · [Worker loss](terrain-light-default-final-loss-20261130.json).
+
+The first 139 matched Celtic Forest tick intervals had medians of 51.9 ms
+with dense lighting and 85.8 ms with V2. Reversing the run order gave 60.6 ms
+and 79.2 ms. Host polling observes completed original game-thread lighting
+calls and includes scheduling and the rest of each game tick.
+[First pair](terrain-light-default-paired-20261130.json) · [Reverse pair](terrain-light-default-paired-reverse-20261130.json).
+
+The updated worker validates the V2 wire envelope before expansion. It reuses
+the private expansion buffer and decodes it without recomputing its checksum.
+The 80-reply synthetic comparison at the Forest field size matched byte for
+byte and reduced median worker compute from 5.13 ms to 1.47 ms. The updated
+PE32 adapter was byte-identical to the prior adapter. The optimized V2 live
+arm recorded 153 accepted calls without fallback and a 92.4 ms median tick
+interval. The storage guard stopped its dense control before gameplay.
+That run left the rollout pending. [Worker controls](terrain-light-default-optimized-controls-20261130.json) · [Optimized live result](terrain-light-default-optimized-rollout-hold-20261130.json).
+
+On the combined source with the optimized worker, the stock campaign applied
+176 V2 updates and rendered 373 verified Worlds. The same 80×80×24 lighting
+geometry seeded a new generation at the post-load call site. The session
+finished normally with zero fallback. Killing the live Quick Battle worker
+after 16 V2 updates left the original updater running for 181 calls, with
+186 verified Worlds and normal original Quit. The launcher reported failure
+for the selected worker. [Combined campaign](terrain-light-default-combined-reload-20261130.json) · [Combined worker loss](terrain-light-default-combined-loss-20261130.json).
+
+After the host restart, the reverse-order Forest pair passed the pacing target.
+V2 recorded a median of 50.7 ms and a 95th percentile of 66.8 ms, versus
+55.6 ms and 67.4 ms for dense. In the prior run order, CPU pressure was higher
+during V2 and the tail missed the bound. On the exact combined source, both
+arms ran under heavier host load. Over 139 matched intervals, V2 recorded
+89.4 ms median and 129.0 ms at the 95th percentile, versus 91.8 ms and
+177.5 ms for dense. In that V2 window, 153 accepted updates sent 14.64 MB
+round trip versus 209.29 MB in dense equivalents, a 93.0% reduction on the
+lighting channel. This pacing observation is scoped to the retained save and
+the measured ARM64 host conditions. [Quiet-host reverse pair](terrain-light-default-paired-idle-reverse-20261130.json) · [Combined pair](terrain-light-default-paired-combined-20261130.json).

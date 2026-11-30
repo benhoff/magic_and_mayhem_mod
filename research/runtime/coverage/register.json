@@ -153691,7 +153691,8 @@
         "TLCL25.live-observe",
         "TLCL25.live-replace",
         "TLCL25.master-live-observe",
-        "TLCL25.master-live-replace"
+        "TLCL25.master-live-replace",
+        "TL.public-delta-optimized-controls-20261130"
       ],
       "id": "TL.live-light-inputs",
       "implementation": [
@@ -153716,7 +153717,8 @@
         }
       ],
       "remaining_gaps": [
-        "Finite isolated Quick Battle validation; standalone world scheduling, arbitrary maps/saves, long-duration play and default rollout are separate milestones."
+        "Finite isolated Quick Battle validation; standalone world scheduling, arbitrary maps/saves, long-duration play and default rollout are separate milestones.",
+        "The private V2 reconstructed-input optimization has codec and worker controls. The original V1 decoder still validates wire checksums. No new original pixel or field equivalence claim."
       ],
       "scope": "Bounded read-only original game lighting observations using copied relation bytes, actual creature/effect records, view, kernels/configuration, buffers and complete cycle state; independent native replay compared to original post-state.",
       "status": {
@@ -155838,7 +155840,19 @@
         "TL.delta-session-controls-20261129",
         "TL.delta-session-quick-battle-20261129",
         "TL.delta-session-combined-controls-20261129",
-        "TL.delta-session-display-controls-20261129"
+        "TL.delta-session-display-controls-20261129",
+        "TL.public-delta-controls-20261130",
+        "TL.public-delta-final-reload-20261130",
+        "TL.public-delta-final-loss-20261130",
+        "TL.public-delta-paired-20261130",
+        "TL.public-delta-paired-reverse-20261130",
+        "TL.public-delta-optimized-controls-20261130",
+        "TL.public-delta-optimized-rollout-hold-20261130",
+        "TL.public-delta-paired-retry-20261130",
+        "TL.public-delta-paired-idle-reverse-20261130",
+        "TL.public-delta-combined-reload-20261130",
+        "TL.public-delta-combined-loss-20261130",
+        "TL.public-delta-paired-combined-20261130"
       ],
       "id": "TL.normal-session-lighting",
       "implementation": [
@@ -155861,13 +155875,13 @@
         }
       ],
       "remaining_gaps": [
-        "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance and default rollout remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
+        "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
         "Worker loss intentionally degrades the selected session and reports a nonzero launcher result after clean original Quit; one unchanged-original/sanitized fallback witness supports recovery, not continued native replacement.",
-        "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS and default rollout remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
-        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed.",
-        "The opt-in V2 session retains PE32 buffer ownership. Broader current live reload, worker-loss, native production-state ownership, and pacing comparisons remain open."
+        "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
+        "For the historical dense journey, intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; that journey does not cover the V2 default.",
+        "Standard little-endian Linux ARM64 public launches select V2. It retains PE32 field ownership and original scheduling. The named reload, worker-loss and matched Forest pacing samples have independent current records. Native production-state ownership, x86 V2 launch acceptance and wider duration/hardware coverage remain open."
       ],
-      "scope": "Opt-in normal prepare/menu-game launch with the admitted original process wait, persistent source-bound native lighting worker, original scheduling/clock and source snapshots, fixed channel, recorded actual outputs and original fallback. Supported no-CD build and bounded valid wire inputs; graphics ownership remains independent.",
+      "scope": "Normal prepare/menu-game launch with native lighting selected with the admitted original process wait, persistent source-bound native lighting worker, original scheduling/clock and source snapshots, fixed channel, recorded actual outputs and original fallback. Supported no-CD build and bounded valid wire inputs; graphics ownership remains independent.",
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
@@ -155881,7 +155895,8 @@
         "tools/test-terrain-light-normal-session.py",
         "tools/test-terrain-light-qt-session.py",
         "tools/test-terrain-light-worker-replay.py",
-        "tests/test-terrain-light-delta.py"
+        "tests/test-terrain-light-delta.py",
+        "tests/test-terrain-light-default-live.py"
       ],
       "title": "Normal-session terrain lighting",
       "validation_dependencies": [
@@ -156011,7 +156026,19 @@
         "TL.delta-session-controls-20261129",
         "TL.delta-session-quick-battle-20261129",
         "TL.delta-session-combined-controls-20261129",
-        "TL.delta-session-display-controls-20261129"
+        "TL.delta-session-display-controls-20261129",
+        "TL.public-delta-controls-20261130",
+        "TL.public-delta-final-reload-20261130",
+        "TL.public-delta-final-loss-20261130",
+        "TL.public-delta-paired-20261130",
+        "TL.public-delta-paired-reverse-20261130",
+        "TL.public-delta-optimized-controls-20261130",
+        "TL.public-delta-optimized-rollout-hold-20261130",
+        "TL.public-delta-paired-retry-20261130",
+        "TL.public-delta-paired-idle-reverse-20261130",
+        "TL.public-delta-combined-reload-20261130",
+        "TL.public-delta-combined-loss-20261130",
+        "TL.public-delta-paired-combined-20261130"
       ],
       "id": "TL.session-light-policy",
       "implementation": [
@@ -156028,13 +156055,13 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance and default rollout remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
+        "The regular original-graphics launcher and strict native Qt named Save/Load, two resolution changes, Main Load World reconstruction, bounded240-second physical stress and expected worker-loss recovery have separate recorded results. Different campaign maps, arbitrary saves, hour-long use, hardware/FPS acceptance remain unaccepted; original scheduler, loader/serializer and resource lifetimes retain their original owners.",
         "Worker loss intentionally degrades the selected session and reports a nonzero launcher result after clean original Quit; one unchanged-original/sanitized fallback witness supports recovery, not continued native replacement.",
-        "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS and default rollout remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
-        "Merged master acceptance remains pending: intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; no default rollout is claimed.",
-        "The opt-in V2 session retains PE32 buffer ownership. Broader current live reload, worker-loss, native production-state ownership, and pacing comparisons remain open."
+        "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
+        "For the historical dense journey, intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; that journey does not cover the V2 default.",
+        "Standard little-endian Linux ARM64 public launches select V2. It retains PE32 field ownership and original scheduling. The named reload, worker-loss and matched Forest pacing samples have independent current records. Native production-state ownership, x86 V2 launch acceptance and wider duration/hardware coverage remain open."
       ],
-      "scope": "Intentional native session policy: fixed-size pointer-free channel, single monotonic request owner, nonce/source identity, complete reply validation, bounded recording independent of processing count, closed-session latch after peer refusal/timeout, source-checked worker startup and reaping with SQLite outcomes. No original allocator/scheduler or default-rollout equivalence claim.",
+      "scope": "Intentional native session policy: fixed-size pointer-free channel, single monotonic request owner, nonce/source identity, complete reply validation, bounded recording independent of processing count, closed-session latch after peer refusal/timeout, source-checked worker startup and reaping with SQLite outcomes. No original allocator/scheduler or default-rollout equivalence claim. The V2 worker verifies checksum and field bounds before decoding its private expanded input. It reuses the buffer without computing a second wire checksum.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -156048,7 +156075,8 @@
         "tools/test-terrain-light-normal-session.py",
         "tools/test-terrain-light-qt-session.py",
         "tools/test-terrain-light-worker-replay.py",
-        "tests/test-terrain-light-delta.py"
+        "tests/test-terrain-light-delta.py",
+        "tests/test-terrain-light-default-live.py"
       ],
       "title": "Owned lighting session policy",
       "validation_dependencies": [
@@ -157879,7 +157907,19 @@
         "PLAYERMERGE27.storage01",
         "ADAPTER27.launcher-latest-controls",
         "MAPCOMP.default-all-linux-launcher-20261129",
-        "TL.delta-session-controls-20261129"
+        "TL.delta-session-controls-20261129",
+        "TL.public-delta-controls-20261130",
+        "TL.public-delta-final-reload-20261130",
+        "TL.public-delta-final-loss-20261130",
+        "TL.public-delta-paired-20261130",
+        "TL.public-delta-paired-reverse-20261130",
+        "TL.public-delta-optimized-controls-20261130",
+        "TL.public-delta-optimized-rollout-hold-20261130",
+        "TL.public-delta-paired-retry-20261130",
+        "TL.public-delta-paired-idle-reverse-20261130",
+        "TL.public-delta-combined-reload-20261130",
+        "TL.public-delta-combined-loss-20261130",
+        "TL.public-delta-paired-combined-20261130"
       ],
       "id": "NP.native-player-launch",
       "implementation": [
@@ -157893,7 +157933,7 @@
         "Failed early attempts remain immutable. The unaccepted report click is retained without claiming its exact transient cause;the bounded harness resubmits only an unaccepted click on the identical ready generation and stops at admission. Both final cases needed one report click.",
         "Original simulation/preparation/UI bodies remain in Wine. Native-only ownership does not establish full original-driver/pixel equivalence or complete engine replacement.",
         "Source-specific expanded x86 public-launch profiles cover natural intros/music/voices, two offered map rows, a new save and display rebuilds, twelve-minute physical stress and a separate NVIDIA lifecycle run. Arbitrary maps/saves/duration, hardware cadence, original-driver pixels and ARM strict ownership retain separate milestones. Earlier source phases and failed attempts remain historical.",
-        "Public launches default to native terrain lighting under TL.player-lighting-default. Bounded media, map, storage, NVIDIA and longer player journeys are recorded with exact source phases; these do not grant original lighting equivalence, hour-long stability, all-hardware performance or universal intermittent reliability.",
+        "Public launches use native terrain lighting under TL.player-lighting-default. Standard little-endian Linux ARM64 native lighting with capture disabled uses V2. The bounded ARM64 reload, failure recovery and pacing evidence leaves x86 V2 acceptance, arbitrary saves and hardware or long-duration performance open.",
         "PLAYERMERGE27 public lifetime journey is retained at its exact source phase before the later palette/RGB555 integrations. Final supplied controls are freshly repeated, but there is no new actual-game lifetime claim on the later combined source.",
         "Architecture-independent minimap launch selection is covered by launcher controls. The saved-battle engine timing uses the instrumented lower-level ARM64 launcher."
       ],
@@ -157911,7 +157951,8 @@
         "tools/test-native-cursor-live.py",
         "tools/test-native-owned-campaign.py",
         "tests/test-native-player-media.py",
-        "tools/test-native-player-ocr.py"
+        "tools/test-native-player-ocr.py",
+        "tests/test-terrain-light-default-live.py"
       ],
       "title": "Player entrypoint defaults to strict native rendering with a reusable owned prefix",
       "validation_dependencies": [
@@ -159685,7 +159726,19 @@
         "ADAPTER27.launcher-controls",
         "ADAPTER27.launcher-final-controls",
         "ADAPTER27.launcher-latest-controls",
-        "TL.delta-session-controls-20261129"
+        "TL.delta-session-controls-20261129",
+        "TL.public-delta-controls-20261130",
+        "TL.public-delta-final-reload-20261130",
+        "TL.public-delta-final-loss-20261130",
+        "TL.public-delta-paired-20261130",
+        "TL.public-delta-paired-reverse-20261130",
+        "TL.public-delta-optimized-controls-20261130",
+        "TL.public-delta-optimized-rollout-hold-20261130",
+        "TL.public-delta-paired-retry-20261130",
+        "TL.public-delta-paired-idle-reverse-20261130",
+        "TL.public-delta-combined-reload-20261130",
+        "TL.public-delta-combined-loss-20261130",
+        "TL.public-delta-paired-combined-20261130"
       ],
       "id": "TL.player-lighting-default",
       "implementation": [
@@ -159694,10 +159747,10 @@
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Current validation is limited to in-memory launch orchestration, actual Bash routing and original-mode staging/startup bypass. No new installed original/native session, map/save journey, hour-long stability or target-GPU performance is claimed.",
-        "A refused or stopped worker retains the existing original fallback latch and records a failed selected session; the launcher continues to report a nonzero exit after game completion."
+        "Current bounded ARM64 scope covers stock Save/Load, Quick Battle worker loss and matched Forest pacing. Broader game pacing and x86 installed V2 acceptance remain pending.",
+        "Arbitrary maps/saves, hour-long stability, and target-GPU pacing remain outside the recorded scope."
       ],
-      "scope": "Intentional player launch policy: run-native/run-x86 supply native terrain lighting when the environment omits its mode, keep capture disabled by default, validate mode/capture before prefix preparation, and propagate explicit original/observe/native modes to preparation and the owned runner without mutating the parent environment. Original override bypasses lighting staging and worker startup. Shared diagnostic selection, the existing 100ms deadline, permanent original fallback and nonzero failure reporting remain unchanged. This policy does not establish installed-game equivalence or broad rollout acceptance.",
+      "scope": "Public run-native/run-x86 supply native terrain lighting with capture disabled. Standard little-endian Linux ARM64 native launches with capture disabled select stateful V2; explicit protocol preferences continue to reach preparation and the owned runner. Other hosts default to dense. Original-active observation and diagnostic captures use dense, and original mode bypasses staging and worker startup. Eligibility is validated before prefix work. A refused or timed-out selected worker uses the permanent PE32 fallback and causes a nonzero launcher result after original retirement.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -159707,7 +159760,8 @@
       },
       "subsystem": "terrain_lighting",
       "tests": [
-        "tests/test-native-player-launcher.py"
+        "tests/test-native-player-launcher.py",
+        "tests/test-terrain-light-default-live.py"
       ],
       "title": "Player launch defaults to native terrain lighting with explicit overrides",
       "validation_dependencies": [
@@ -209017,14 +209071,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-523cdfcdfea73d28201e0aaa31ee70ee21107b521ec9da3fa4431de0f206255c.json",
-    "sha256": "523cdfcdfea73d28201e0aaa31ee70ee21107b521ec9da3fa4431de0f206255c"
+    "path": "research/runtime/coverage/evidence-dependencies-619ae426ab078f2c4195a051f21bb3f083426b8cfd15891bc28ee762af4739df.json",
+    "sha256": "619ae426ab078f2c4195a051f21bb3f083426b8cfd15891bc28ee762af4739df"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d164b5d01289599abaabcbbfb35819788709577d74a64846170a463500fb03ae.json",
-    "sha256": "d164b5d01289599abaabcbbfb35819788709577d74a64846170a463500fb03ae"
+    "path": "research/runtime/coverage/source-index-256c2d4b36c4fbc5a47529b5581847135ba3f0f3459655fe73e2e25e045c8ad0.json",
+    "sha256": "256c2d4b36c4fbc5a47529b5581847135ba3f0f3459655fe73e2e25e045c8ad0"
   },
   "dispatch_tables": [
     {
@@ -498356,6 +498410,342 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "TL.public-delta-controls-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-default-controls-20261130.json",
+      "sha256": "c589bd4e1a03ade36b546e79597f9d2b157bd81700d2bfb3598c716dd37b6396",
+      "scope": "ARM64 and x86 launch matrix, 40 differential dense/delta steps, and an actual worker reply computed after the shared channel was closed.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/launcher_checks",
+          "equals": 54
+        },
+        {
+          "pointer": "/delta_comparison/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/late_reply/closed_before_worker_finished",
+          "equals": true
+        },
+        {
+          "pointer": "/late_reply/final_phase",
+          "equals": 6
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-final-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-final-reload-20261130.json",
+      "sha256": "5b017cfa36c7f08e903bf4ae2de8d080f01df2728c8ddeab72cd1151339dfeb7",
+      "scope": "Unforced ARM64 public Native Player launch, physical stock campaign Save and Load, same-size V2 re-seed and normal Quit with balanced verified Worlds.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/protocol",
+          "equals": 2
+        },
+        {
+          "pointer": "/verified_worlds",
+          "equals": 398
+        },
+        {
+          "pointer": "/outcome/traffic/seeds",
+          "equals": 2
+        },
+        {
+          "pointer": "/outcome/statistics/applied",
+          "equals": 181
+        },
+        {
+          "pointer": "/outcome/statistics/fallback",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-final-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-final-loss-20261130.json",
+      "sha256": "f00447fcd6b61d94d67c8cf7903a0310fc9dbd955c648c47571ab12e54ba4a76",
+      "scope": "Unforced ARM64 public Native Player Quick Battle with a real worker kill, permanent original fallback and normal original Quit, plus the failed launcher result for the selected session.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/protocol",
+          "equals": 2
+        },
+        {
+          "pointer": "/worker_loss_before/applied",
+          "equals": 16
+        },
+        {
+          "pointer": "/outcome/statistics/fallback",
+          "equals": 73
+        },
+        {
+          "pointer": "/outcome/worker_exited_early",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/exit_code",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-paired-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-paired-20261130.json",
+      "sha256": "dea699ea4184477cbeeb2c6d294f8869760322dc07f2095c4063800195161d37",
+      "scope": "Previous worker, matched-tick ARM64 busy Forest, dense override versus unforced V2. Median pacing bound missed.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/dense/protocol",
+          "equals": 1
+        },
+        {
+          "pointer": "/delta/protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-paired-reverse-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-paired-reverse-20261130.json",
+      "sha256": "eb17dae3e5302cbb9a89684a6879cb492e63372057cf634a19a75db1f994e651",
+      "scope": "Previous worker, reversed Forest pair. Median pacing bound missed.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/dense/protocol",
+          "equals": 1
+        },
+        {
+          "pointer": "/delta/protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-optimized-controls-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-default-optimized-controls-20261130.json",
+      "sha256": "504483f742667a6dcfcb91f591df4565fe0cca44e700c66583b2dcc3aa0f9f8b",
+      "scope": "Identical PE32 adapter, 40 release and sanitizer V1/V2 steps, late-reply latch, launcher controls and 80 byte-identical paired replies with improved median host compute.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/release/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/sanitizer/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/benchmark/equal_replies",
+          "equals": 80
+        },
+        {
+          "pointer": "/late_reply/final_phase",
+          "equals": 6
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-optimized-rollout-hold-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-optimized-rollout-hold-20261130.json",
+      "sha256": "b728e021f32653b5c09ca6e5697c7e0e93f157b4153fa608462c0578de983963",
+      "scope": "Optimized V2 Forest arm with successful active gameplay; storage prevented admission of its dense control.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/lighting/accepted",
+          "equals": 153
+        },
+        {
+          "pointer": "/lighting/fallback",
+          "equals": 0
+        },
+        {
+          "pointer": "/dense_active_ticks",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-paired-retry-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-paired-retry-20261130.json",
+      "sha256": "2f18d863e72dbffdaabf7af1feecd5f8d2f0d0da673275dbc685fa5ec9fdf585",
+      "scope": "Optimized worker, post-restart Forest dense/V2 pair with system-stall observations.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/dense/protocol",
+          "equals": 1
+        },
+        {
+          "pointer": "/delta/protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-paired-idle-reverse-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-paired-idle-reverse-20261130.json",
+      "sha256": "48356674e160c368f329f06656f5f36a2619c5aeab7e55dc0ec9aab0c1e2c203",
+      "scope": "Optimized worker, post-restart reversed Forest pair with system-stall observations.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/dense/protocol",
+          "equals": 1
+        },
+        {
+          "pointer": "/delta/protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-combined-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-combined-reload-20261130.json",
+      "sha256": "5f35d780e1e20a5c1858e5c8913e3318fc0dd21aaf59a4c22c4d1ca2a97919af",
+      "scope": "Current combined base and optimized worker, unforced V2 in stock campaign, physical Save and Load, same-size re-seed and normal Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/protocol",
+          "equals": 2
+        },
+        {
+          "pointer": "/outcome/traffic/seeds",
+          "equals": 2
+        },
+        {
+          "pointer": "/outcome/statistics/fallback",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-combined-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-combined-loss-20261130.json",
+      "sha256": "aee67ee48fd3877809798edb371905486ee27cc40316d616c2818b908b5a3883",
+      "scope": "Current combined base and optimized worker, unforced V2 Quick Battle, actual worker loss and original fallback through normal Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/protocol",
+          "equals": 2
+        },
+        {
+          "pointer": "/worker_loss_before/applied",
+          "equals": 16
+        },
+        {
+          "pointer": "/outcome/worker_exited_early",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/exit_code",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "TL.public-delta-paired-combined-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-default-paired-combined-20261130.json",
+      "sha256": "caaba0255d002682339bea11a0fda9653cf8e908110271c5e75f3bb3da29c5c8",
+      "scope": "Current combined source paired saved-Forest ticks with optimized worker, exact default V2 versus dense override and scoped host pacing.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/dense/protocol",
+          "equals": 1
+        },
+        {
+          "pointer": "/delta/protocol",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -530492,6 +530882,49 @@
       ],
       "evidence": [
         "WORLD-ACTOR.steady-flight-forest-20261129"
+      ]
+    },
+    {
+      "id": "TL.public-delta-controls-20261130",
+      "behaviors": [
+        "TL.player-lighting-default",
+        "TL.session-light-policy"
+      ],
+      "evidence": [
+        "TL.public-delta-controls-20261130",
+        "TL.public-delta-optimized-controls-20261130"
+      ],
+      "level": "headless",
+      "scope": "Platform and override controls with dense/delta equivalence and late-reply closure.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/test-terrain-light-delta.py"
+      ]
+    },
+    {
+      "id": "TL.public-delta-installed-20261130",
+      "behaviors": [
+        "TL.player-lighting-default",
+        "TL.normal-session-lighting",
+        "TL.session-light-policy",
+        "NP.native-player-launch"
+      ],
+      "evidence": [
+        "TL.public-delta-final-reload-20261130",
+        "TL.public-delta-final-loss-20261130",
+        "TL.public-delta-paired-20261130",
+        "TL.public-delta-paired-reverse-20261130",
+        "TL.public-delta-optimized-rollout-hold-20261130",
+        "TL.public-delta-paired-retry-20261130",
+        "TL.public-delta-paired-idle-reverse-20261130",
+        "TL.public-delta-combined-reload-20261130",
+        "TL.public-delta-combined-loss-20261130",
+        "TL.public-delta-paired-combined-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Bounded public player ARM64 reload, worker-loss and paired saved-battle gameplay.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
       ]
     }
   ],

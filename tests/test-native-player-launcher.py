@@ -332,6 +332,28 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(prepare.call_args.args[-1]['MNM_TERRAIN_LIGHTING'], mode)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_TERRAIN_LIGHTING'], mode)
 
+    def test_arm_native_lighting_delta_default_and_diagnostics(self):
+        cases = (
+            ({}, '1'),
+            ({'MNM_TERRAIN_LIGHT_DELTA': '0'}, '0'),
+            ({'MNM_TERRAIN_LIGHTING': 'original'}, None),
+            ({'MNM_TERRAIN_LIGHTING': 'observe'}, None),
+            ({'MNM_TERRAIN_LIGHT_CAPTURE': 'first32'}, None),
+            ({'MNM_TERRAIN_LIGHT_CAPTURE': 'reload32'}, None),
+        )
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides), self.launch(environment=overrides) as (prepare, _, run):
+                with patch.object(player.platform, 'machine', return_value='aarch64'):
+                    self.assertEqual(player.main([]), 0)
+                self.assertEqual(prepare.call_args.args[-1].get('MNM_TERRAIN_LIGHT_DELTA'), expected)
+                self.assertEqual(run.call_args.kwargs['env'].get('MNM_TERRAIN_LIGHT_DELTA'), expected)
+
+    def test_x86_native_lighting_retains_dense_default(self):
+        with self.launch() as (prepare, _, run):
+            self.assertEqual(player.main([]), 0)
+            self.assertNotIn('MNM_TERRAIN_LIGHT_DELTA', prepare.call_args.args[-1])
+            self.assertNotIn('MNM_TERRAIN_LIGHT_DELTA', run.call_args.kwargs['env'])
+
     def test_lighting_delta_reaches_preparation_and_owner(self):
         with self.launch(environment={'MNM_TERRAIN_LIGHT_DELTA': '1'}) as (prepare, _, run):
             self.assertEqual(player.main([]), 0)
