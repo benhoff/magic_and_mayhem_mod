@@ -2,8 +2,13 @@
 #include "../../protocols/include/mnm/world_continuous_checksum.h"
 #include "../../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
+#include "../../assets/sprite_loader.hpp"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
 #include "../../protocols/include/mnm/canvas_producers_v3.h"
 #include <algorithm>
@@ -80,7 +85,8 @@ void WorldContinuousChannel::create(const QString &path, std::uint64_t nonce,
     }
   }
 }
-WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake, bool terrainSources)
+WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWake, bool terrainSources,
+                                               const QString &bodyAssets)
     : file_(path) {
   require(file_.open(QIODevice::ReadWrite) && file_.size() == MNM_CONT_BYTES,
           "Continuous channel extent");
@@ -110,6 +116,7 @@ WorldContinuousChannel::WorldContinuousChannel(const QString &path, bool replyWa
     if (replyWake && resident_)
       openReplyWake(path);
     if (terrainSources) openTerrainCatalog(path);
+    if (resident_ && !bodyAssets.isEmpty()) openBodyCatalog(path,bodyAssets);
   } catch (...) {
     file_.unmap(map_);
     map_ = nullptr;
@@ -192,7 +199,7 @@ CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& con
   draw.ownedPayload=terrainSource(handle,crc,size);
   require(word(draw.bytes().data(),0)==size && !word(draw.bytes().data(),7),
           "Invalid native terrain draw frame");
-  draw.nativeTerrainCrc=crc;
+  draw.nativeSourceCrc=crc;
   auto& r=draw.fields;
   r[0]=96+size+MNM_TS_PALETTE;
   r[1]=sequence;
@@ -215,18 +222,126 @@ CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& con
   return draw;
 }
 
+void WorldContinuousChannel::openBodyCatalog(const QString& path,const QString& game) {
+  QFile manifest(QFileInfo(game).dir().filePath("manifest.json"));
+  if (!manifest.open(QIODevice::ReadOnly) || manifest.size()>1024*1024) return;
+  const auto proof=QJsonDocument::fromJson(manifest.read(1024*1024+1)).object()
+      .value("live_terrain_handoff").toObject().value("redcap_cache").toObject();
+  const auto paths=proof.value("asset_paths").toObject();
+  const auto hashes=proof.value("sprites").toObject();
+  if (paths.isEmpty()) return;
+  bodyCatalog_.setFileName(path+MNM_WB_SUFFIX);
+  if (!bodyCatalog_.open(QIODevice::ReadWrite|QIODevice::NewOnly)) return;
+  if (bodyCatalog_.resize(MNM_WB_BYTES)) bodyMap_=bodyCatalog_.map(0,MNM_WB_BYTES);
+  if (!bodyMap_) {
+    bodyCatalog_.remove();
+    return;
+  }
+
+  std::memset(bodyMap_,0,MNM_WB_DATA);
+  std::memcpy(bodyMap_,MNM_WB_MAGIC,8);
+  put(bodyMap_,2,MNM_WB_BYTES);
+  put(bodyMap_,3,unsigned(nonce_));
+  put(bodyMap_,4,unsigned(nonce_>>32));
+  unsigned used=MNM_WB_DATA;
+  for (unsigned family=0;family<MNM_WB_MAX_FAMILIES;++family) {
+    const auto key=QString::number(family);
+    const auto name=paths.value(key).toString();
+    const auto hash=hashes.value(key).toString().toLatin1();
+    if (!name.startsWith("Creatures/") || name.mid(10).contains('/') ||
+        !name.endsWith(".spr",Qt::CaseInsensitive) || hash.size()!=64) continue;
+    QFile spr(QDir(game).filePath(name));
+    constexpr qint64 maxSpriteSize=8*1024*1024;
+    if (!spr.open(QIODevice::ReadOnly) || spr.size()<24 || spr.size()>maxSpriteSize) continue;
+    const auto input=spr.read(maxSpriteSize+1);
+    if (input.size()>maxSpriteSize || QCryptographicHash::hash(input,QCryptographicHash::Sha256).toHex()!=hash)
+      continue;
+    const std::vector<std::uint8_t> bytes(input.begin(),input.end());
+    const auto decoded=assets::decodeSprite(bytes);
+    const auto* sprite=std::get_if<assets::Sprite>(&decoded);
+    if (!sprite || sprite->version!=4 || sprite->storage!=assets::SpriteStorage::indexed8 ||
+        sprite->frames.empty() || sprite->frames.size()>MNM_WB_MAX_FRAMES-bodyFrameCount_) continue;
+    auto* familyEntry=bodyMap_+MNM_WB_FAMILIES+family*MNM_WB_FAMILY_BYTES;
+    put(familyEntry,0,bodyFrameCount_);
+    put(familyEntry,1,unsigned(sprite->frames.size()));
+    for (const auto& frame : sprite->frames) {
+      const unsigned id=bodyFrameCount_++;
+      bodyFrameFamilies_[id]=std::uint8_t(family);
+      const auto size=frame.encodedSize;
+      if (!frame.paletteIndex || size<40 || size>MNM_WB_MAX_FRAME_BYTES || size>MNM_WB_BYTES-used)
+        continue;
+      auto* canonical=bodyMap_+used;
+      std::memcpy(canonical,bytes.data()+frame.sourceOffset,size);
+      put(canonical,7,0);
+      auto* entry=bodyMap_+MNM_WB_FRAMES+id*MNM_WB_FRAME_BYTES;
+      put(entry,0,used);
+      put(entry,1,size);
+      put(entry,2,mnm_world_body_shift_crc(checksum(canonical,size)));
+      used+=size;
+    }
+  }
+  if (!bodyFrameCount_) {
+    bodyCatalog_.unmap(bodyMap_);
+    bodyMap_=nullptr;
+    bodyCatalog_.remove();
+    return;
+  }
+  put(bodyMap_,5,bodyFrameCount_);
+  store(bodyMap_,MNM_WB_READY/4,1);
+}
+
+std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> WorldContinuousChannel::nativeBodyFamilyDraws() const {
+  std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> result{};
+  for (unsigned family=0;family<result.size();++family)
+    result[family]=nativeBodyFamilyDraws_[family].load(std::memory_order_relaxed);
+  return result;
+}
+
+unsigned WorldContinuousChannel::nativeBodyPalettes() const {
+  return bodyMap_?load(bodyMap_,MNM_WB_PALETTE_COUNT/4):0;
+}
+
+BodyRasterAsset WorldContinuousChannel::bodyAsset(unsigned frame,unsigned palette,unsigned size) {
+  const auto paletteCount=nativeBodyPalettes();
+  require(frame<bodyFrameCount_ && palette<paletteCount && paletteCount<=MNM_WB_MAX_PALETTES,
+          "Resident body asset ordinal");
+  const auto* entry=bodyMap_+MNM_WB_FRAMES+frame*MNM_WB_FRAME_BYTES;
+  const auto offset=word(entry,0);
+  require(size>=40 && size<=MNM_WB_MAX_FRAME_BYTES && size==word(entry,1) &&
+          offset>=MNM_WB_DATA && offset<=MNM_WB_BYTES-size,"Resident body asset extent");
+  const unsigned id=(palette<<MNM_WB_PALETTE_SHIFT)|frame;
+  const auto found=bodyEntries_.find(id);
+  if (found!=bodyEntries_.end()) return found->second;
+  const auto* source=bodyMap_+offset;
+  const auto* colours=bodyMap_+MNM_WB_PALETTES+palette*MNM_WB_PALETTE_BYTES;
+  auto payload=std::make_shared<std::vector<std::uint8_t>>(source,source+size);
+  payload->insert(payload->end(),colours,colours+MNM_WB_PALETTE_BYTES);
+  const BodyRasterAsset asset{payload,checksum(payload->data(),unsigned(payload->size())),bodyFrameFamilies_[frame]};
+  if (bodyEntries_.size()<1024) bodyEntries_.emplace(id,asset);
+  return asset;
+}
+
 CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool optimized, unsigned recordHint) {
   TerrainSourceResolver resolver;
   TerrainDrawResolver draw;
   if (terrainMap_) resolver=[this](auto id,auto crc,auto size){return terrainSource(id,crc,size);};
   if (terrainDraws_) draw=[this](const auto& context,auto id,auto sequence,bool clipped){return terrainDraw(context,id,sequence,clipped);};
-  auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw)
-                       :decodeCanvasProducers(block.source,false,resolver,draw);
+  BodyAssetResolver body;
+  if (bodyMap_) body=[this](auto frame,auto palette,auto size){return bodyAsset(frame,palette,size);};
+  auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw,body)
+                       :decodeCanvasProducers(block.source,false,resolver,draw,body);
   if (result.nativeTerrainDirectDraws)
     directTerrainDraws_.fetch_add(result.nativeTerrainDirectDraws,std::memory_order_relaxed);
+  if (result.nativeBodyAssetDraws) {
+    nativeBodyAssetDraws_.fetch_add(result.nativeBodyAssetDraws,std::memory_order_relaxed);
+    for (unsigned family=0;family<result.nativeBodyFamilyDraws.size();++family)
+      if (result.nativeBodyFamilyDraws[family])
+        nativeBodyFamilyDraws_[family].fetch_add(result.nativeBodyFamilyDraws[family],std::memory_order_relaxed);
+  }
   return result;
 }
 WorldContinuousChannel::~WorldContinuousChannel() {
+  if (bodyMap_) bodyCatalog_.unmap(bodyMap_);
   if (terrainMap_) terrainCatalog_.unmap(terrainMap_);
   if (replyWakeMode_)
     replyWake_.unmap(replyWakeMode_ - MNM_REPLY_WAKE_MODE);

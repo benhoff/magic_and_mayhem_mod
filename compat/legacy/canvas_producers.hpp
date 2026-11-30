@@ -1,5 +1,6 @@
 #pragma once
 #include "../../renderer/canvas_sequence.hpp"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
 #include <array>
 #include <functional>
 #include <list>
@@ -15,7 +16,7 @@ struct CanvasProducer {
   // Packet-local definition checked by the owned World decoder.
   unsigned sourceSequence = 0;
   bool nativeTerrainSource = false;
-  std::optional<std::uint32_t> nativeTerrainCrc = {};
+  std::optional<std::uint32_t> nativeSourceCrc = {};
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {
@@ -26,6 +27,8 @@ struct CanvasProducerStream {
   std::size_t ownedPayloadBytes = 0;
   std::size_t nativeTerrainDraws = 0, nativeTerrainDefinitions = 0, inlineRasterSourceBytes = 0;
   std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
+  std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
+  std::size_t nativeBodyAssetDraws = 0;
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);
 using TerrainSourceResolver = std::function<std::shared_ptr<const std::vector<std::uint8_t>>(
@@ -38,12 +41,20 @@ struct TerrainDrawContext {
 };
 using TerrainDrawResolver = std::function<CanvasProducer(const TerrainDrawContext&,
                                                           unsigned id, unsigned sequence, bool clipped)>;
+struct BodyRasterAsset {
+  std::shared_ptr<const std::vector<std::uint8_t>> payload;
+  std::uint32_t crc;
+  unsigned family;
+};
+using BodyAssetResolver = std::function<BodyRasterAsset(unsigned frame, unsigned palette, unsigned size)>;
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,
-                                           const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {});
+                                           const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {},
+                                           const BodyAssetResolver& = {});
 // Single V3 envelope with packet-local source definitions. The result is
 // consumed as one handoff and does not build an incremental source map.
 CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint,
-                                              const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {});
+                                              const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {},
+                                           const BodyAssetResolver& = {});
 struct CanvasFrameCacheLimits {
   std::size_t frames = 4096, bytes = 64 * 1024 * 1024;
 };

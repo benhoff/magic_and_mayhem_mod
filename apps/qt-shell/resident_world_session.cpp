@@ -28,6 +28,11 @@ struct WorldGpuJob {
 };
 QString capturePath(const QString& channel){return residentCapturePath(channel,qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE"),qEnvironmentVariable("MNM_RESIDENT_PROFILE_CAPTURE_DIRECTORY"));}
 QString create(const QString& path,bool owned){const auto capture=capturePath(path);auto nonce=QRandomGenerator::system()->generate64();if(!nonce)nonce=1;WorldContinuousChannel::create(path,nonce,0,true,owned,(!owned || qEnvironmentVariableIntValue("MNM_ASYNC_WORLD_GPU")!=1) && (capture.isEmpty() || qEnvironmentVariableIntValue("MNM_RESIDENT_CAPTURE_SOURCE_CHUNKS")==1));return path;}
+QString residentBodyAssets(const QString& path,const QString& game) {
+    if (!capturePath(path).isEmpty() || qEnvironmentVariable("MNM_WORLD_BODY_ASSET_REFERENCE")=="0")
+        return {};
+    return game;
+}
 bool enableReplyWake(bool independent) {
     return qEnvironmentVariableIsSet("MNM_WORLD_REPLY_WAKE")
         ? qEnvironmentVariable("MNM_WORLD_REPLY_WAKE") == "1" : independent;
@@ -39,7 +44,7 @@ CanvasProducer close(const std::array<std::uint8_t,192>& bytes,unsigned offset){
 }
 }
 ResidentWorldSession::ResidentWorldSession(GlViewport& viewport,const QString& path,const QString& game,bool independent):ResidentWorldSession(viewportRenderTarget(viewport),path,game,independent){}
-ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent),capturePath(path).isEmpty()),game_(game),independent_(independent){
+ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QString& path,const QString& game,bool independent):target_(std::move(target)),channel_(create(path,independent),enableReplyWake(independent),capturePath(path).isEmpty(),residentBodyAssets(path,game)),game_(game),independent_(independent){
     stageProfile_=qEnvironmentVariableIsSet("MNM_RESIDENT_STAGE_PROFILE");profileClock_.start();
     const auto capture=capturePath(path);
     if(!capture.isEmpty()){
@@ -357,6 +362,10 @@ mnm::render::GpuFrame ResidentWorldSession::import(std::uint64_t generation,std:
     pending_->imported=true;++imports_;return pending_->frame;
 }
 QJsonObject ResidentWorldSession::report() const {
+    QJsonObject bodyFamilies;
+    const auto bodyDraws=channel_.nativeBodyFamilyDraws();
+    for (unsigned family=0;family<bodyDraws.size();++family)
+        if (bodyDraws[family]) bodyFamilies.insert(QString::number(family),QString::number(bodyDraws[family]));
     const auto stats=asynchronous_?producerStats_:renderer_?renderer_->stats():mnm::render::RenderStats{};
     const auto alternate=asynchronous_?producerAlternate_:world_?world_->alternateStats():CanvasWorld::AlternateStats{};
     const auto cpuSnapshots=!asynchronous_&&world_?world_->cpuReaderSnapshots():0;
@@ -368,6 +377,10 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_direct_black_draws",QString::number(channel_.directTerrainBlackDraws())},
         {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
+        {"native_body_asset_draws",QString::number(channel_.nativeBodyAssetDraws())},
+        {"native_body_palettes",int(channel_.nativeBodyPalettes())},
+        {"native_body_catalog_frames",int(channel_.nativeBodyFrames())},
+        {"native_body_draws_by_family",bodyFamilies},
         {"source_chunks_enabled",channel_.prefixes()},{"source_chunks",QString::number(sourceChunks_)},
         {"source_chunk_max_interval_records",QString::number(maxSourceIntervalRecords_)},
         {"source_chunk_records",QString::number(sourceRecords_)},{"source_chunk_bytes",QString::number(sourceBytes_)},{"source_chunk_max_records",QString::number(maxSourceRecords_)},

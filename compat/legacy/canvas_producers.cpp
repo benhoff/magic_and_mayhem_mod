@@ -1,6 +1,7 @@
 #include "../../protocols/include/mnm/world_effect_raster_v1.h"
 #include "canvas_producers.hpp"
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
 #include "../../assets/jpeg.hpp"
 #include "../../assets/pcx.hpp"
 #include "../../renderer/dib.hpp"
@@ -114,7 +115,8 @@ template<bool ownedWorld>
 static void appendCanvasProducersImpl(CanvasProducerStream &result,
                                       const std::vector<std::uint8_t> &b,
                                       bool complete, unsigned recordHint,
-                                      const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw) {
+                                      const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
+                                      const BodyAssetResolver& bodyAsset) {
   if (b.size()<64)throw std::invalid_argument("Invalid producer envelope");
   const bool sessionInput=!std::memcmp(b.data(),"MNMPRO05",8);
   const bool wholeUpdate=!std::memcmp(b.data(),MNM_PRODUCER_V4_MAGIC,8);
@@ -224,7 +226,26 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       throw std::invalid_argument("Invalid producer record");
     c.payload.assign(b.begin() + at + 96, b.begin() + at + r[0]);
     const auto wireSize = r[0];
-    if (extendedWorld && (r[2]==8 || r[2]==9) && r[4]) {
+    if (r[2]==MNM_PRODUCER_RASTER && (r[4]&MNM_WB_REFERENCE)) {
+      const auto id=r[4];
+      const bool quarter=r[22]==MNM_WB_QUARTER_CALL && r[14]==2 && r[15]==6;
+      const bool half=r[22]==MNM_WB_HALF_CALL && r[14]==1 && r[15]==4;
+      const bool threeQuarter=r[22]==MNM_WB_THREE_QUARTER_CALL && r[14]==4 && r[15]==5;
+      if (!bodyAsset || result.version!=3 || entered!=1 || returned || r[18] ||
+          (id&~MNM_WB_REFERENCE_MASK) || (!quarter && !half && !threeQuarter) || r[17]!=1 || r[21] ||
+          r[19]<40 || r[19]>MNM_WB_MAX_FRAME_BYTES || r[20]!=MNM_WB_PALETTE_BYTES)
+        throw std::invalid_argument("Invalid resident body asset reference");
+      auto asset=bodyAsset(id&MNM_WB_FRAME_MASK,(id&~MNM_WB_REFERENCE)>>MNM_WB_PALETTE_SHIFT,r[19]);
+      c.ownedPayload=std::move(asset.payload);
+      if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20] || asset.family>=MNM_WB_MAX_FAMILIES)
+        throw std::invalid_argument("Unresolved resident body asset");
+      c.nativeSourceCrc=asset.crc;
+      r[4]=0;
+      r[18]=c.bytes().size();
+      r[0]=96+r[18];
+      ++result.nativeBodyAssetDraws;
+      ++result.nativeBodyFamilyDraws[asset.family];
+    } else if (extendedWorld && (r[2]==8 || r[2]==9) && r[4]) {
       const CanvasProducer *source = nullptr;
       if constexpr (ownedWorld) {
         // Sequence numbers have already been checked against the record index.
@@ -350,18 +371,20 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     throw std::invalid_argument("Incomplete producer queue prefix");
 }
 void appendCanvasProducers(CanvasProducerStream &result, const std::vector<std::uint8_t> &bytes, bool complete) {
-  appendCanvasProducersImpl<false>(result, bytes, complete, 0, {}, {});
+  appendCanvasProducersImpl<false>(result, bytes, complete, 0, {}, {}, {});
 }
 CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &bytes, unsigned recordHint,
-                                              const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw) {
+                                              const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
+                                      const BodyAssetResolver& bodyAsset) {
   CanvasProducerStream result{0,{}};
-  appendCanvasProducersImpl<true>(result, bytes, false, recordHint, terrainSource, terrainDraw);
+  appendCanvasProducersImpl<true>(result, bytes, false, recordHint, terrainSource, terrainDraw, bodyAsset);
   return result;
 }
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &b, bool complete,
-                                           const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw) {
+                                           const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
+                                      const BodyAssetResolver& bodyAsset) {
  CanvasProducerStream result{0,{}};
- appendCanvasProducersImpl<false>(result,b,complete,0,terrainSource,terrainDraw);
+ appendCanvasProducersImpl<false>(result,b,complete,0,terrainSource,terrainDraw,bodyAsset);
  return result;
 }
 void CanvasProducerReplay::apply(const CanvasProducer &c) {

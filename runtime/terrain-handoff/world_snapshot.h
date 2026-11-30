@@ -35,13 +35,18 @@ static void world_drop(void) {
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!admit()) {
-        if (GetCurrentThreadId()==owner) native_rows=0;
+        if (GetCurrentThreadId()==owner) {
+            native_rows=0;
+            body_asset_queue=body_asset_count=0;
+        }
         return;
     }
     redcap_count=redcap_loss=0;
     native_rows=0;
     world_drop();
+    body_asset_queue=body_asset_count=0;
     if (!active || edit_depth) return;
+    if (redcap_cache && view<4) body_asset_queue=receiver+WORLD_QUEUE;
     const u32 tick=word((void*)TICK);
     const int capture=world_trace && tick>=world_first_tick && world_count<world_frame_limit &&
         world_attempts<world_frame_limit*4 && (world_map_generation!=generation || world_tick!=tick);

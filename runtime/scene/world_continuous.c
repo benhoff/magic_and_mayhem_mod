@@ -2,10 +2,36 @@
  * the native owner. The original destination stays NOACCESS while waiting. */
 #include "../../protocols/include/mnm/world_continuous_v7.h"
 #include "../../protocols/include/mnm/world_descriptor_capability_v1.h"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
 API HANDLE WIN CreateFileMappingA(HANDLE, void *, u32, u32, u32, const char *);
 API void *WIN MapViewOfFile(HANDLE, u32, u32, u32, u32);
 API i32 WIN UnmapViewOfFile(void *);
 static HANDLE continuous_file, continuous_mapping;
+static u8* world_body_assets;
+
+static void world_body_assets_open(char* path,u32 length,u32 capacity,u32 nonce_low,u32 nonce_high) {
+  if (sizeof(MNM_WB_SUFFIX)>capacity-length) return;
+  copy(path+length,MNM_WB_SUFFIX,sizeof(MNM_WB_SUFFIX));
+  HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
+  path[length]=0;
+  if (file==(HANDLE)-1) return;
+  u32 high=0;
+  HANDLE mapping=GetFileSize(file,&high)==MNM_WB_BYTES && !high
+      ? CreateFileMappingA(file,0,4,0,0,0) : 0;
+  CloseHandle(file);
+  if (!mapping) return;
+  u8* view=MapViewOfFile(mapping,2|4,0,0,MNM_WB_BYTES);
+  CloseHandle(mapping);
+  if (!view) return;
+  if (__atomic_load_n((u32*)(view+MNM_WB_READY),__ATOMIC_ACQUIRE)!=1 ||
+      !continuous_equal(view,(const u8*)MNM_WB_MAGIC,8) ||
+      get(view+8)!=MNM_WB_BYTES || get(view+12)!=nonce_low || get(view+16)!=nonce_high ||
+      !get(view+20) || get(view+20)>MNM_WB_MAX_FRAMES || get(view+MNM_WB_PALETTE_COUNT)) {
+    UnmapViewOfFile(view);
+    return;
+  }
+  world_body_assets=view;
+}
 static u32 continuous_prefixes, continuous_source_low=1, continuous_source_high;
 static u32 continuous_snapshot, continuous_nonce_low, continuous_nonce_high;
 static int descriptor_crc_negotiated, descriptor_crc_compare;
@@ -61,7 +87,10 @@ static int continuous_wait(u8 *p, u32 n, u32 value) {
   return continuous_wait_since(p, n, value, GetTickCount());
 }
 #include "world_reply_wake.h"
-void canvas_reply_wake_close(void) { reply_wake_close(); }
+void canvas_reply_wake_close(void) {
+  reply_wake_close();
+  if (world_body_assets) UnmapViewOfFile(world_body_assets);
+}
 static void continuous_cancel(void) {
   if (continuous_map)
     continuous_store(continuous_map, 10, 1);
@@ -213,6 +242,8 @@ static int continuous_init(void) {
   descriptor_crc_compare = continuous_snapshot && ack_mode == 1 && ack_compare[0] == '3';
   descriptor_crc_negotiated = continuous_snapshot && !ack_mode &&
       mnm_cont_crc32c_accelerated() && descriptor_crc_offered(name,n);
+  if (continuous_resident && continuous_public_bind)
+    world_body_assets_open(name,n,sizeof name,continuous_nonce_low,continuous_nonce_high);
   reply_wake_open(name);
   return continuous_clock_install() && continuous_next();
 }

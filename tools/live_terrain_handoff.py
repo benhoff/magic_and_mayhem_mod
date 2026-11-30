@@ -189,7 +189,8 @@ def prepare_redcap_cache(output, game):
         stream.write(projection)
         stream.write(directory)
         stream.write(catalog)
-    return dict(cache=sha(path), sprites=sprites)
+    return dict(cache=sha(path), sprites=sprites,
+                asset_paths={family: BODY_SPRITES[int(family)].as_posix() for family in sprites})
 
 
 def admitted_body_families(game, proof):

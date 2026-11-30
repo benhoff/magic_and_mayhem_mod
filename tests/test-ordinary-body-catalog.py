@@ -30,6 +30,10 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             sprite(skeleton, 3)
             sprite(zombie, 4)
             proof = handoff.prepare_redcap_cache(output, game)
+            self.assertEqual(proof['asset_paths'],
+                             {str(family): handoff.BODY_SPRITES[family].as_posix()
+                              for family in (10, 11, 14)})
+            self.assertEqual(set(proof['asset_paths']), set(proof['sprites']))
             cache = (output/handoff.REDCAP_CACHE_NAME).read_bytes()
             self.assertEqual(struct.unpack_from('<8s8I', cache),
                              (b'MNMOBC02', len(cache), 2, 0x40209ca7, 3, 0, 0, 0, 0))

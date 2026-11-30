@@ -37479,3 +37479,33 @@ signed projection and nearest-wrap controls exercise synthetic positions.
 Wrapped map seams and adjusted forced landings have no Forest execution proof.
 Target-relative combat visuals, attachments and effects use original paths.
 [Flight transition comparisons and input identities](flight-transitions-forest-result-20261129.json).
+
+### Resident World creature asset roster
+
+`NP.ordinary-body-world-assets` takes the Redcap source handoff from
+`e8e72a352` onto the current ordinary-body appender. The existing launcher
+roster supplies installed SPR paths and hashes. The V2 native catalog uses
+a family directory with session-wide frame IDs. Missing and changed assets
+fall back independently. The resident renderer resolves the canonical
+payload from these references before checking the World return descriptor.
+
+The PE32 producer associates each reference with the original sorted body
+row at the primary kind 3, 4 and 5 raster calls. It uses the live raster
+palette and shade after selection highlighting. Each different RGB565
+palette is published once per session. Sorting, visibility, picking, draw
+history and caller-visible state stay with the original World. Kind 31,
+secondary queues, attachments and effects retain regular source transport.
+
+The native controls exercised two families sharing a palette, three raster
+kinds, interleaved World records and separate missing and changed sprite
+families. The decoder validated canonical bytes and checksums, and the GPU
+return controls verified 512 acknowledgments. The Forest asset catalog
+admitted all 7,731 frames across all 22 families.
+
+The No-CD Celtic Forest fixture resolved 229 creature draws using 24 palettes across
+129 checked World returns. Each of the 22 families used the native
+source path. Both arms used lighting protocol 2. Their 64-World wire and
+publish-time captures differed in direct terrain admission, so the measured
+aggregate changes cannot be attributed to the body transport. The campaign
+automation did not complete normal Quit.
+[Live results and focused controls](creature-world-assets-forest-20261130.json).

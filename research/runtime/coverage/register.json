@@ -207763,6 +207763,63 @@
       }
     },
     {
+      "id": "NP.ordinary-body-world-assets",
+      "title": "Native World sprite references for the ordinary body roster",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD primary World kinds 3, 4 and 5 at continuations 0x500584, 0x5005a2 and 0x5005c0. The native renderer loads the indexed SPR frames named and hashed by the existing 22-family appender roster into a nonce-bound V2 catalog. The PE32 producer checks the current ordinary body frame and sorted row and emits the frame and live RGB565 palette ordinals in the existing raster descriptor. Native reconstructs the canonical payload before World batch verification. Asset and palette misses use regular source transport. The original World owns sort, picking, visibility, draw history, and caller-visible state.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_raster_callers.h",
+        "runtime/scene/world_raster_batch.c",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "tools/build-scene-observer.py",
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Original ordinary insertion and flight provenance is recorded in NP.live-redcap-body-cache and NP.live-ordinary-body-flight-transitions. Original primary dispatch and returns are accounted in RS.world-raster-batch-return. This source transport adds no original entrypoint.",
+        "Kind 31, secondary World raster paths, unverified body resources, attachments and effects use regular source transport. Complete original pixel comparison and long-running palette capacity remain separate.",
+        "Fresh live observation covers the 22-family grounded Forest cohort. The new transport has no independent four-view flight-transition comparison.",
+        "The paired source windows differed in direct terrain acceptance, so the overall bytes and PE32 queue-entry-to-publish wall time do not isolate the body transport."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
       "id": "NP.live-redcap-body-cache",
       "title": "Default ordinary Redcap body insertion in Native Player",
       "subsystem": "native_rendering",
@@ -209144,14 +209201,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518.json",
-    "sha256": "295df0bd945731cda2e5d667cd0c7fb3d8f0b4c13841645a84b84afed6748518"
+    "path": "research/runtime/coverage/evidence-dependencies-0716dec95907ec13fc167c7d92dbbdaf7d1ec80e5d6453d9ea6fb8b578924c2b.json",
+    "sha256": "0716dec95907ec13fc167c7d92dbbdaf7d1ec80e5d6453d9ea6fb8b578924c2b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391.json",
-    "sha256": "1f27310ac9cd4df3705ccd20511fc796944c689aa882ff827b09bcde2bf70391"
+    "path": "research/runtime/coverage/source-index-f7c494d1f4e85cfd4df560b457a7be52c49548085b96042df0fd33596a7809cc.json",
+    "sha256": "f7c494d1f4e85cfd4df560b457a7be52c49548085b96042df0fd33596a7809cc"
   },
   "dispatch_tables": [
     {
@@ -499012,6 +499069,33 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130",
+      "kind": "live_observation",
+      "scope": "Pinned No-CD Celtic Forest mixed creature fixture. Verify native source transport across the 22 admitted grounded families with stateful terrain lighting and direct terrain. Compare ordinal sample windows with only the body asset path disabled.",
+      "record": "research/runtime/creature-world-assets-forest-20261130.json",
+      "sha256": "904e8d0632714c86de71d4b931dce12b52bd22e8411b22663895c1d586705ad0",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/catalog/families",
+          "equals": 22
+        },
+        {
+          "pointer": "/catalog/frames",
+          "equals": 7731
+        },
+        {
+          "pointer": "/lighting_protocol",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -531241,6 +531325,21 @@
       ],
       "evidence": [
         "WORLD-ACTOR.flight-transitions-forest-20261129"
+      ]
+    },
+    {
+      "id": "NP.ordinary-body-world-assets.forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.ordinary-body-world-assets"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130"
+      ],
+      "scope": "Pinned No-CD Celtic Forest mixed creature fixture. Verify native source transport across the 22 admitted grounded families with stateful terrain lighting and direct terrain. Compare ordinal sample windows with only the body asset path disabled.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/world-continuous-channel-test.cpp"
       ]
     }
   ],
