@@ -206701,7 +206701,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Bounded portable native C++17 producer of pre-sort World kind 33 terrain body candidates from a caller-supplied World generation, matching committed live cache map generation/revision, camera/viewport and paired-layer published lighting state, and resident indexed SPR/TTD revision. Preserves traversal visit order, the counts of skipped child and linked terrain rows, signed shade quantization, frame-zero fallback and the expected absent-role flag writes. Refuses out-of-range logical light coordinates and incompatible input. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides.",
+      "scope": "Bounded portable native C++17 producer of pre-sort World kind 33 terrain body candidates from a caller-supplied World generation, matching committed live cache map generation/revision, camera/viewport and paired-layer published lighting state, and resident indexed SPR/TTD revision. Preserves traversal visit order, the counts of skipped child and linked terrain rows, signed shade quantization, frame-zero fallback and the expected absent-role flag writes. Refuses out-of-range logical light coordinates and incompatible input. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. A shared portable reader checks the published paired-layer field. World keeps its independent quantization and visibility overrides. The view-zero assembly shadow compares reconstructed ordinary bodies against original mixed pre-sort rows, visibility and consumer inputs.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -206733,7 +206733,8 @@
         "WORLD-TERRAIN.body-plan-x86-64-objects-20261129",
         "WORLD-TERRAIN.body-plan-native-handoff-base-20261129",
         "WORLD-TERRAIN.body-plan-x86-64-objects-handoff-base-20261129",
-        "VISIBILITY.world-field-controls-20261129"
+        "VISIBILITY.world-field-controls-20261129",
+        "WORLD-TERRAIN.assembly-shadow-20261130"
       ],
       "remaining_gaps": [
         "The retained original function links remain in RE.terrain_traversal, RE.terrain_submission, RS.world-cell-queue-publication and RE.world-ground-picking. Current execution covers independently encoded synthetic cache and frame fixtures.",
@@ -210233,6 +210234,62 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-assembly-shadow",
+      "title": "Native view-zero terrain entry assembly and original consumer shadow",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Bounded view-0 Celtic Forest Worlds from Apple M1 resident sessions. Native geometry and sorted rows are compared against live PE32 before sorting and at consumer entry. Native visibility and terrain owner flag words use observed inputs. Native ground pick checks XYZ, maximum depth and mixed submission slot. A separate retained mixed actor fixture is replayed through sorting. PE32 retains authoritative gameplay and rendering dispatch.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/native-world-cell-producer-20261020.md"
+      ],
+      "implementation": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "apps/world-scene/CMakeLists.txt",
+        "protocols/include/mnm/world_terrain_assembly_v1.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "runtime/terrain-handoff/observer.c",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.assembly-shadow-20261130"
+      ],
+      "remaining_gaps": [
+        "The observer records reference rows and caller inputs while the original renderer and gameplay producers run. Compact production transport, replacing compatibility rows, frame latency and bandwidth remain open.",
+        "Evidence stops at the original consumer entry. Visibility owner comparisons cover observed linked terrain cells. Rotated views, other maps and full pixel equality remain open.",
+        "Reuses No-CD terrain/picking 0x4f8960, sort 0x4fff60, visibility 0x5015f0 and dispatch 0x5002a0 mappings. The existing original links are RS.world-cell-terrain-production, RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort, RE.sprite_visibility, RE.world-ground-picking and RS.world-dispatch-routing."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -210244,14 +210301,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-93eb27dae82d1a093b42e7007c88a190ce06ce706d57f1bdde931e8549e7c16c.json",
-    "sha256": "93eb27dae82d1a093b42e7007c88a190ce06ce706d57f1bdde931e8549e7c16c"
+    "path": "research/runtime/coverage/evidence-dependencies-2f9ca2f865d640f07295c78287141a3d4efdaf4138f2b925429720707af8a8aa.json",
+    "sha256": "2f9ca2f865d640f07295c78287141a3d4efdaf4138f2b925429720707af8a8aa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f303b3f925eb12887ee9bf47bd74b8563a7126218fee8b50a6a660927e5b9d55.json",
-    "sha256": "f303b3f925eb12887ee9bf47bd74b8563a7126218fee8b50a6a660927e5b9d55"
+    "path": "research/runtime/coverage/source-index-379ea49b96c88e3a9c601e15550b94cd01ab7e5eb9e37e18eabd822cb47ca784.json",
+    "sha256": "379ea49b96c88e3a9c601e15550b94cd01ab7e5eb9e37e18eabd822cb47ca784"
   },
   "dispatch_tables": [
     {
@@ -502305,6 +502362,93 @@
           "equals": 181
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.assembly-shadow-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-assembly-shadow-20261130-final.json",
+      "sha256": "ab9f890005bde23d6b7279331d567e697e0e999156522d53f7e8fa93999eaa80",
+      "scope": "Bounded view-0 Celtic Forest Worlds from Apple M1 resident sessions. Native geometry and sorted rows are compared against live PE32 before sorting and at consumer entry. Native visibility and terrain owner flag words use observed inputs. Native ground pick checks XYZ, maximum depth and mixed submission slot. A separate retained mixed actor fixture is replayed through sorting. PE32 retains authoritative gameplay and rendering dispatch.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_m1_hardware",
+          "equals": true
+        },
+        {
+          "pointer": "/live_replacement",
+          "equals": false
+        },
+        {
+          "pointer": "/retained_actor_comparison/actor_rows",
+          "equals": 65
+        },
+        {
+          "pointer": "/totals/worlds",
+          "equals": 16
+        },
+        {
+          "pointer": "/totals/rows",
+          "equals": 24084
+        },
+        {
+          "pointer": "/totals/terrain_bodies",
+          "equals": 23410
+        },
+        {
+          "pointer": "/totals/active_visibility",
+          "equals": 5
+        },
+        {
+          "pointer": "/totals/hidden",
+          "equals": 84
+        },
+        {
+          "pointer": "/totals/visibility_owner_changes",
+          "equals": 56
+        },
+        {
+          "pointer": "/totals/terrain_absent_flag_changes",
+          "equals": 1486
+        },
+        {
+          "pointer": "/totals/mixed_equal_depth_neighbors",
+          "equals": 23
+        },
+        {
+          "pointer": "/totals/equal_depth_neighbors",
+          "equals": 16965
+        },
+        {
+          "pointer": "/totals/ground_hit",
+          "equals": 16
+        },
+        {
+          "pointer": "/totals/identified_ordinary_actor_rows",
+          "equals": 0
+        },
+        {
+          "pointer": "/totals/actor_rows_with_equal_depth_neighbor",
+          "equals": 0
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -535161,6 +535305,22 @@
       "tests": [
         "tools/test-crowd-navigation-live.py",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.assembly-shadow-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-assembly-shadow",
+        "NP.live-terrain-body-plan"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.assembly-shadow-20261130"
+      ],
+      "scope": "Bounded view-0 Celtic Forest Worlds from Apple M1 resident sessions. Native geometry and sorted rows are compared against live PE32 before sorting and at consumer entry. Native visibility and terrain owner flag words use observed inputs. Native ground pick checks XYZ, maximum depth and mixed submission slot. A separate retained mixed actor fixture is replayed through sorting. PE32 retains authoritative gameplay and rendering dispatch.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/live-terrain-plan-test.cpp"
       ]
     }
   ],

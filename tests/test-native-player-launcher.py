@@ -177,6 +177,17 @@ class PlayerLaunch(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan_options(automatic | {'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'unknown'}, True)
 
+    def test_world_assembly_shadow_requires_original_bounded_capture(self):
+        from live_terrain_handoff import mode
+        environment = {'MNM_LIVE_TERRAIN_HANDOFF': '1', 'MNM_LIVE_TERRAIN_WORLD_CAPTURE': '1',
+                       'MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW': '1'}
+        self.assertEqual(mode(environment), '1')
+        for control in ({'MNM_NATIVE_TERRAIN_BYPASS': '1'},
+                        {'MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE': '1'},
+                        {'MNM_LIVE_TERRAIN_WORLD_CAPTURE': '0'}):
+            with self.subTest(control=control), self.assertRaises(ValueError):
+                mode(environment | control)
+
     def test_automatic_terrain_plan_keeps_ring_when_planner_unavailable(self):
         import hashlib
         import struct

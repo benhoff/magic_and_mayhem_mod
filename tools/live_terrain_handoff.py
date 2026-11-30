@@ -19,8 +19,10 @@ BUILD = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 MODE = 'MNM_LIVE_TERRAIN_HANDOFF'
 WIRE = 'MNM_LIVE_TERRAIN_JOURNAL'
 WORLD_CAPTURE = 'MNM_LIVE_TERRAIN_WORLD_CAPTURE'
+WORLD_ASSEMBLY = 'MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW'
 WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
+WORLD_ASSEMBLY_NAME = WORLD_NAME + '.assembly'
 REDCAP_SHADOW = 'MNM_REDCAP_BODY_SHADOW'
 REDCAP_WIRE = 'MNM_REDCAP_BODY_SHADOW_JOURNAL'
 REDCAP_NAME = 'redcap-bodies.bin'
@@ -109,6 +111,11 @@ def mode(environment):
     bypass = environment.get(BYPASS, '0')
     if bypass not in ('0', '1') or (bypass == '1' and value == '0'):
         raise ValueError(f'{BYPASS} requires an active terrain handoff')
+    assembly = environment.get(WORLD_ASSEMBLY, '0')
+    if assembly not in ('0', '1') or (assembly == '1' and (
+            capture != '1' or bypass != '0' or
+            environment.get('MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE', '0') != '0')):
+        raise ValueError(f'{WORLD_ASSEMBLY} requires the bounded original World capture')
     sources = environment.get(SOURCES, '0')
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
@@ -244,6 +251,8 @@ def build(output, bypass=False):
     if bypass:
         planner = [ROOT/path for path in (
             'tools/verify-live-terrain-world.cpp', 'apps/world-scene/live_terrain_world.cpp',
+            'apps/world-scene/live_terrain_assembly.cpp', 'reconstruction/rendering/ground_picking.cpp',
+            'reconstruction/rendering/sprite_visibility.cpp',
             'apps/world-scene/terrain_raster_sources.cpp', 'reconstruction/rendering/palette_shading.cpp',
             'reconstruction/rendering/palette_effects.cpp', 'reconstruction/rendering/terrain_selection.cpp',
             'apps/world-scene/live_terrain_plan.cpp', *[str(p.relative_to(ROOT)) for p in native[1:]],
@@ -352,6 +361,8 @@ def stage(root, original, patched, environment, *, resident_world=False):
     policy = dict(version=2 if selection=='auto' else 1,
                   world_capture=environment.get(WORLD_CAPTURE)=='1',
                   redcap_shadow=environment.get(REDCAP_SHADOW)=='1', **hashes)
+    if environment.get(WORLD_ASSEMBLY) == '1':
+        policy['world_assembly_shadow'] = True
     redcap = redcap_mode(environment)
     if redcap != '0':
         try:
@@ -385,6 +396,9 @@ def validate(root, metadata, environment):
         raise ValueError('Terrain planner map selection differs from the staged session')
     if capture != policy.get('world_capture', False):
         raise ValueError('Terrain World capture selection differs from the staged session')
+    assembly = environment.get(WORLD_ASSEMBLY) == '1'
+    if assembly != policy.get('world_assembly_shadow', False):
+        raise ValueError('Terrain World assembly shadow selection differs from the staged session')
     if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
         raise ValueError('Redcap shadow selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -406,6 +420,9 @@ def validate(root, metadata, environment):
         raise ValueError('Stale or redirected terrain handoff journal')
     if capture and ((directory/WORLD_NAME).exists() or (directory/WORLD_NAME).is_symlink()):
         raise ValueError('Stale or redirected terrain World journal')
+    shadow = directory/WORLD_ASSEMBLY_NAME
+    if assembly and (shadow.exists() or shadow.is_symlink()):
+        raise ValueError('Stale or redirected terrain World assembly journal')
     redcap = directory/REDCAP_NAME
     if policy.get('redcap_shadow') and (redcap.exists() or redcap.is_symlink()):
         raise ValueError('Stale or redirected Redcap shadow journal')

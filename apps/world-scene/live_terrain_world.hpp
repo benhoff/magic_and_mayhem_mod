@@ -45,18 +45,39 @@ struct PlacedTerrainBody {
     std::uint32_t submissionSlot, sortedSlot;
 };
 
+using TerrainWorldQueueRow = std::array<std::uint32_t, 9>;
+using TerrainWorldBodyBinding = std::array<std::uint32_t, 4>;
+
+struct TerrainWorldBodySlot {
+    std::uint32_t slot;
+    TerrainWorldBodyBinding binding;
+};
+
+struct TerrainWorldMixedQueue {
+    std::vector<TerrainWorldQueueRow> entries;
+    std::vector<std::uint32_t> drawOrder;
+};
+
+// Legacy input reserves an empty slot for each native body. Each binding
+// supplies asset and cell identities, caller markers, and the opaque row tail.
+// The native plan supplies every rendering value in those slots.
+TerrainWorldMixedQueue assembleWorldTerrainQueue(std::vector<TerrainWorldQueueRow> legacy,
+    const std::vector<LiveTerrainBodyRow>& bodies, const std::vector<TerrainWorldBodySlot>& slots);
+
 struct VerifiedTerrainWorld {
     std::uint32_t world, mapGeneration, mapRevision, tick, queueSize;
     TerrainWorldOwners owners;
     TerrainWorldPicking picking;
     std::vector<PlacedTerrainBody> bodies;
     std::vector<LiveTerrainFlagChange> flagWrites;
+    std::vector<TerrainWorldQueueRow> sortedQueue;
 };
 
 // Compares a complete World observation against the native terrain plan and
 // the recovered mixed queue sort. Returns native bodies only after all checks
 // pass. The comparison does not apply writes to the original World or cache.
 VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes&,
-    const assets::ResourceId&, const assets::VisualResource&);
+    const assets::ResourceId&, const assets::VisualResource&,
+    const std::vector<TerrainWorldBodyBinding>& bindings = {});
 
 }

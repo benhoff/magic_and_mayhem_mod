@@ -8,7 +8,8 @@ add_subdirectory(../../game world)
 add_subdirectory(../../game/navigation/tile-movement tile-movement)
 add_subdirectory(../../renderer/scenes "${CMAKE_CURRENT_BINARY_DIR}/scenes")
 add_subdirectory(../../reconstruction/rendering queue)
-add_library(mnm-live-terrain-plan STATIC live_terrain_cache.cpp live_terrain_plan.cpp live_terrain_world.cpp)
+add_library(mnm-live-terrain-plan STATIC live_terrain_cache.cpp live_terrain_plan.cpp live_terrain_world.cpp
+    live_terrain_assembly.cpp ../../reconstruction/rendering/ground_picking.cpp)
 target_include_directories(mnm-live-terrain-plan BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../assets")
 target_include_directories(mnm-live-terrain-plan PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../protocols/include")

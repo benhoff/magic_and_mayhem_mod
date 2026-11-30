@@ -38016,3 +38016,15 @@ half-blend references across 605 verified returns.
 Both runs reached normal Quit. Focused inline pixel replay and launch checks
 passed on the combined source.
 [Combined Forest checks](effect-world-asset-batch-combined-20261130.json).
+
+## 2026-11-30 — View-zero terrain entry assembly shadow
+
+The one-way diagnostic assembles its kind-33 rendering fields on the native
+side and preserves the original signed mixed sort, including equal-depth
+permutation. The Apple M1 resident Forest runs compare 16 live original Worlds through original draw-consumer
+entry. Current native replay also matches four retained original mixed actor
+queues through sorting. The evidence records terrain flags, observed visibility and ground
+pick outcomes independently. Original gameplay and the live draw consumer
+continue to own their existing state.
+[Assembly scope and reproduction](../../apps/scene-session/README.md#view-zero-terrain-entry-assembly-shadow)
+· [Comparison report](world-terrain-assembly-shadow-20261130-final.json).

@@ -336,3 +336,47 @@ covers cold or mismatched sources, repeated rows and changed clipping. The
 normal resident launcher selects direct terrain automatically on little-endian
 Linux. It keeps the terrain cache active when the planner fails to start.
 Each new map takes the regular path while the planner warms its assets.
+
+#### View-zero terrain entry assembly shadow
+
+The native assembler fills ordinary kind-33 terrain slots from the native
+plan. PE32 supplies the insertion slots and caller-owned bindings, including
+asset and cell identities, caller markers, and the physical row tail. The
+recovered signed sort orders those entries alongside legacy actors and effects
+using the original equal-depth permutation. The portable assembler accepts
+empty terrain slots and never needs the original terrain row contents.
+
+Run the bounded observation under the resident launcher.
+
+```sh
+MNM_LIVE_TERRAIN_HANDOFF=1 MNM_LIVE_TERRAIN_WORLD_CAPTURE=1 \
+MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW=1 ./run-native.sh
+```
+
+Replay the paired `terrain-handoff/world.bin` and `world.bin.assembly` files
+with the `mnm-verify-live-terrain-world` build target.
+
+```sh
+mnm-verify-live-terrain-world terrain-handoff/world.bin /path/to/game Realms/Celtic/Forest \
+  --assembly-shadow terrain-handoff/world.bin.assembly
+```
+
+Both journals are capped at four view-zero Worlds each. The sidecar records
+the optional reverse visibility pass and the exact input to the original
+draw consumer. The verifier joins the records by World and tick, compares the
+full ordered entries at consumer input, and independently checks ground-pick
+coordinates, maximum depth and mixed submission slot when the selected depth
+belongs to an admitted body. The visibility model checks the observed linked
+cells' flag words. Asset and owner identities stay frame-local.
+
+The Celtic Forest comparisons cover 16 Worlds and
+23,410 native terrain entries in 24,084 mixed
+queue entries. 5 Worlds ran original visibility,
+with 84 hidden entries and 56
+observed visibility flag changes matched. Ground picks matched on
+16 Worlds. Replaying four retained mixed Worlds
+matched 65 identified actor rows through sorting, including
+55 with an equal-depth neighbor.
+The new actor-rich live attempt yielded no paired observations. The mode is a read-only diagnostic.
+A compact live consumer and removal of the compatibility rows remain separate
+work. [Evidence and paired inputs](../../research/runtime/world-terrain-assembly-shadow-20261130-final.json).

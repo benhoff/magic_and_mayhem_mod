@@ -1,4 +1,5 @@
-#include "live_terrain_world.hpp"
+#include "live_terrain_assembly.hpp"
+#include "mnm/world_terrain_assembly_v1.h"
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
@@ -326,10 +327,29 @@ void serve(const char* path, const char* root, const char* sources, const char* 
     }
 }
 
-void verify(const char* path, const assets::ResourceId& id, const assets::VisualResource& resource) {
+assets::Bytes readAssembly(std::istream& input) {
+    assets::Bytes record(MNM_WA_HEADER);
+    if (!input.read(reinterpret_cast<char*>(record.data()), record.size()))
+        throw std::runtime_error("Missing World terrain assembly record");
+    const auto size=word(record.data()+MNM_WA_SIZE);
+    if (size<MNM_WA_HEADER+MNM_WA_TRAILER || size>MNM_WA_LIMIT)
+        throw std::runtime_error("World terrain assembly journal record extent");
+    record.resize(size);
+    if (!input.read(reinterpret_cast<char*>(record.data()+MNM_WA_HEADER), size-MNM_WA_HEADER))
+        throw std::runtime_error("Truncated World terrain assembly record");
+    return record;
+}
+
+void verify(const char* path, const assets::ResourceId& id, const assets::VisualResource& resource,
+            const char* assemblyPath=nullptr) {
     std::ifstream input(path,std::ios::binary);
     if (!input)
         throw std::runtime_error("Cannot open World terrain journal");
+    std::ifstream assembly;
+    if (assemblyPath) {
+        assembly.open(assemblyPath,std::ios::binary);
+        if (!assembly) throw std::runtime_error("Cannot open World terrain assembly journal");
+    }
     std::size_t count=0, bodies=0;
     std::uint32_t generation=0, revision=0;
     for (;;) {
@@ -345,7 +365,18 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
         record.resize(size);
         if (!input.read(reinterpret_cast<char*>(record.data()+MNM_WT_HEADER), size-MNM_WT_HEADER))
             throw std::runtime_error("Truncated World terrain journal payload");
-        const auto result = scene::verifyLiveTerrainWorld(record, id, resource);
+        scene::VerifiedTerrainWorld result;
+        if (assemblyPath) {
+            auto shadow=scene::verifyTerrainAssemblyShadow(record,readAssembly(assembly),id,resource);
+            std::cout << "Assembly " << shadow.world.world << " visibility " << shadow.visibilityMode
+                      << " hidden " << shadow.hiddenRows << " owner changes " << shadow.ownerWrites
+                      << " equal neighbors " << shadow.equalDepthNeighbors
+                      << " mixed equal neighbors " << shadow.mixedEqualDepthNeighbors
+                      << " ground hit " << shadow.groundHit << '\n';
+            result=std::move(shadow.world);
+        } else {
+            result=scene::verifyLiveTerrainWorld(record,id,resource);
+        }
         if (result.world!=count || result.mapGeneration<generation ||
             (result.mapGeneration==generation && result.mapRevision<=revision))
             throw std::runtime_error("World terrain journal sequence or map revision");
@@ -360,6 +391,8 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
                   << result.flagWrites.size() << " original ground candidate "
                   << result.picking.column << ',' << result.picking.row << ',' << result.picking.layer << '\n';
     }
+    if (assemblyPath && assembly.peek()!=std::char_traits<char>::eof())
+        throw std::runtime_error("Extra World terrain assembly records");
     if (!input.eof() || !bodies)
         throw std::runtime_error("No verified indexed terrain bodies");
 }
@@ -384,10 +417,11 @@ int main(int argc, char** argv) try {
         serve(argv[2], argv[3], sources, ring, compare, light);
         return 0;
     }
-    if (argc!=4)
-        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY or --serve CHANNEL ASSET_ROOT [SOURCE_CATALOG]");
+    const bool shadow=argc==6 && std::string_view(argv[4])=="--assembly-shadow";
+    if (argc!=4 && !shadow)
+        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY [--assembly-shadow OBSERVATION] or --serve CHANNEL ASSET_ROOT [SOURCE_CATALOG]");
     const mnm::assets::ResourceId id{mnm::assets::ResourceKind::terrain, argv[3]};
-    verify(argv[1], id, loadTerrain(argv[2], id.name));
+    verify(argv[1], id, loadTerrain(argv[2], id.name), shadow?argv[5]:nullptr);
     return 0;
 } catch (const std::exception& failure) {
     std::cerr << failure.what() << '\n';

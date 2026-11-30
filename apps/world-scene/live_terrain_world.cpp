@@ -11,7 +11,7 @@ namespace mnm::scene {
 namespace {
 using Byte = std::uint8_t;
 using Word = std::uint32_t;
-using QueueRow = std::array<Word, MNM_WT_QUEUE_ROW/4>;
+using QueueRow = TerrainWorldQueueRow;
 
 void require(bool valid, const char* reason) {
     if (!valid)
@@ -211,8 +211,38 @@ LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput& input,
     return planLiveTerrainWorld(input.map,input.frame,input.frameCount,terrainId,resource);
 }
 
+TerrainWorldMixedQueue assembleWorldTerrainQueue(std::vector<TerrainWorldQueueRow> legacy,
+        const std::vector<LiveTerrainBodyRow>& bodies, const std::vector<TerrainWorldBodySlot>& slots) {
+    require(legacy.size()<=MNM_WT_MAX_QUEUE && bodies.size()==slots.size() &&
+            bodies.size()<=legacy.size(), "World terrain assembly extent");
+    for (std::size_t i=0; i<bodies.size(); ++i) {
+        const auto slot=slots[i].slot;
+        require(slot<legacy.size() && (i==0 || slots[i-1].slot<slot) &&
+                legacy[slot]==QueueRow{}, "World terrain assembly slot is not reserved");
+        const auto& body=bodies[i];
+        const auto& draw=body.draw;
+        const auto& binding=slots[i].binding;
+        legacy[slot]={Word(draw.key), binding[0], Word(draw.anchorX), Word(draw.anchorY),
+            (Word(body.palette)<<16) | std::uint16_t(draw.shade), binding[1],
+            Word(draw.kind), binding[2], binding[3]};
+    }
+    std::vector<reconstruction::SpriteQueueEntry> order;
+    order.reserve(legacy.size());
+    for (Word i=0; i<legacy.size(); ++i) {
+        std::int32_t key;
+        std::memcpy(&key,&legacy[i][0],sizeof key);
+        order.push_back({key,i});
+    }
+    reconstruction::sortSpriteQueue(order);
+    std::vector<Word> slotsInOrder;
+    slotsInOrder.reserve(order.size());
+    for (const auto& row : order) slotsInOrder.push_back(row.payload);
+    return {std::move(legacy), std::move(slotsInOrder)};
+}
+
 VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
-        const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
+        const assets::ResourceId& terrainId, const assets::VisualResource& resource,
+        const std::vector<TerrainWorldBodyBinding>& bindings) {
     require(record.size()>=MNM_WT_HEADER+MNM_WT_TRAILER && record.size()<=MNM_WT_MAX_RECORD,
             "World terrain snapshot extent");
     const auto* header = record.data();
@@ -234,6 +264,7 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
     const auto* light = header+MNM_WT_HEADER+mapBytes;
     auto plan = planLiveTerrainWorld(input, terrainId, resource);
     require(plan.bodies.size()==bodyCount, "Original terrain body count differs");
+    require(bindings.empty() || bindings.size()==bodyCount, "World terrain assembly binding count differs");
     verifyFlagWrites(map, plan.flags8, light+lightBytes);
 
     const auto* before = light+lightBytes+flagCount*2;
@@ -245,47 +276,49 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
     require(picking.column==-1 || (picking.column>=0 && picking.row>=0 && picking.layer>=0 &&
             picking.submissionSlot<queueCount), "World terrain original picking state");
     VerifiedTerrainWorld result{world, map.generation, map.revision, input.tick, queueCount,
-                                {}, picking, {}, std::move(plan.flags8)};
-    std::vector<QueueRow> rows;
-    std::vector<reconstruction::SpriteQueueEntry> order;
-    rows.reserve(queueCount);
-    order.reserve(queueCount);
-    for (Word i=0; i<queueCount; ++i) {
-        const auto* p = before+i*MNM_WT_QUEUE_ROW;
-        rows.push_back(queueRow(p));
-        order.push_back({signedWord(p), i});
-    }
+                                {}, picking, {}, std::move(plan.flags8), {}};
+    std::vector<QueueRow> legacy;
+    legacy.reserve(queueCount);
+    for (Word i=0; i<queueCount; ++i)
+        legacy.push_back(queueRow(before+i*MNM_WT_QUEUE_ROW));
     constexpr Word unowned = 0xffffffffu;
     std::vector<Word> bodyAt(queueCount, unowned);
+    std::vector<TerrainWorldBodySlot> slots;
+    slots.reserve(bodyCount);
     for (Word i=0; i<bodyCount; ++i) {
         const auto* tag = tags+i*MNM_WT_BODY_ROW;
         const auto slot = word(tag), cell = word(tag+4), art = word(tag+8);
         const auto& body = plan.bodies[i];
-        const auto& draw = body.draw;
-        require(slot<queueCount && (i==0 || slot>result.bodies.back().submissionSlot) &&
-                cell==body.cell && art==draw.frame, "World terrain body tag differs");
-        auto native = rows[slot];
-        native[0] = Word(draw.key);
-        native[2] = Word(draw.anchorX);
-        native[3] = Word(draw.anchorY);
-        native[4] = (Word(body.palette)<<16) | std::uint16_t(draw.shade);
-        native[6] = draw.kind;
-        for (std::size_t lane=0; lane<native.size(); ++lane) {
-            if (native[lane]!=rows[slot][lane])
-                throw std::invalid_argument("World terrain native row differs at mixed slot "+
-                    std::to_string(slot)+", lane "+std::to_string(lane)+
-                    " (native "+std::to_string(native[lane])+", original "+
-                    std::to_string(rows[slot][lane])+")");
-        }
-        rows[slot] = native;
-        order[slot].key = draw.key;
+        require(slot<queueCount && (i==0 || slot>slots.back().slot) &&
+                cell==body.cell && art==body.draw.frame, "World terrain body tag differs");
+        const auto& observed = legacy[slot];
+        // Older captures have these caller-owned lanes in the queue itself.
+        const auto binding = bindings.empty() ? TerrainWorldBodyBinding{
+            observed[1], observed[5], observed[7], observed[8]} : bindings[i];
+        slots.push_back({slot,binding});
+        legacy[slot]={};
         bodyAt[slot] = i;
         result.bodies.push_back({body, slot, unowned});
     }
-    reconstruction::sortSpriteQueue(order);
+    auto assembled=assembleWorldTerrainQueue(std::move(legacy),plan.bodies,slots);
+    for (const auto& body : result.bodies) {
+        const auto slot=body.submissionSlot;
+        const auto actual=queueRow(before+slot*MNM_WT_QUEUE_ROW);
+        const auto& native=assembled.entries[slot];
+        for (std::size_t lane=0; lane<native.size(); ++lane) {
+            if (native[lane]!=actual[lane])
+                throw std::invalid_argument("World terrain native row differs at mixed slot "+
+                    std::to_string(slot)+", lane "+std::to_string(lane)+
+                    " (native "+std::to_string(native[lane])+", original "+
+                    std::to_string(actual[lane])+")");
+        }
+    }
+    if (!bindings.empty()) result.sortedQueue.reserve(queueCount);
     for (Word i=0; i<queueCount; ++i) {
-        const auto slot = order[i].payload;
-        require(rows[slot]==queueRow(after+i*MNM_WT_QUEUE_ROW), "World terrain mixed sort differs");
+        const auto slot = assembled.drawOrder[i];
+        const auto& row = assembled.entries[slot];
+        require(row==queueRow(after+i*MNM_WT_QUEUE_ROW), "World terrain mixed sort differs");
+        if (!bindings.empty()) result.sortedQueue.push_back(row);
         if (bodyAt[slot]!=unowned)
             result.bodies[bodyAt[slot]].sortedSlot = i;
     }
