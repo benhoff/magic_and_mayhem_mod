@@ -150,10 +150,11 @@ occupancy and movement participants still come from the current request. See
 [terrain handoff evidence](../research/runtime/coverage-ledger.md#live-terrain-handoff-2026-11-28).
 
 On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
-The body roster covers stationary width-one Brownies, Elves, Heroes, Redcaps,
-Skeletons, Zombies, Basilisks, Fauns, Champions of Law, Trolls, Spying Eyes,
-and Champions of Chaos. It also covers stationary width-two Centaurs, Unicorns,
-Black Dogs, Manticores, and Crocodiles. Griffin, Phoenix, Vampire, Bat, and
+The body roster covers stationary and route-motion poses in all four camera
+views for Brownies, Centaurs, Elves, Heroes, Unicorns, Black Dogs, Manticores,
+Redcaps, Skeletons, Zombies, Basilisks, Crocodiles, Fauns, Champions of Law,
+Trolls, and Champions of Chaos. The stationary Spying Eye uses the same four
+views. Griffin, Phoenix, Vampire, Bat, and
 Dragon use the same path for their ordinary body draws in all four camera views,
 including takeoff, landing, changes in altitude, and airborne idle poses.
 The Wraith joins for stationary view-zero bodies when the original World

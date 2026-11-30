@@ -147,15 +147,16 @@ table and a separate frame catalog for each installed body in the roster.
 The adapter checks the current actor pose and ANI offsets against the original
 call arguments and compares the live frame bytes by size and normalized
 checksum. The table contains no actor slots or retained per-actor predictions.
-Eligible stationary width-one Brownies, Elves, Heroes, Redcaps, Skeletons,
-Zombies, Basilisks, Fauns, Champions of Law, Trolls, Spying Eyes, and Champions of
-Chaos use the compatibility row at the original insertion point. Stationary
-width-two Centaurs, Unicorns, Black Dogs, Manticores, and Crocodiles can use the
-same path in view zero. Their depth anchor uses the far footprint corner.
-Crocodiles also use the original facing-dependent depth offset. The original
-sorter, visibility pass, picking and draw history consume that row. Unsupported
-poses and kinds use the original appender. A missing or changed sprite disables
-the affected family.
+The admitted ground roster uses the compatibility row at the original insertion
+point in all four camera views. It covers stationary and route-motion bodies for
+Brownies, Centaurs, Elves, Heroes, Unicorns, Black Dogs, Manticores, Redcaps,
+Skeletons, Zombies, Basilisks, Crocodiles, Fauns, Champions of Law, Trolls, and
+Champions of Chaos. Spying Eyes are stationary and use the same camera
+projection. Two-cell bodies use the far footprint corner for depth and the
+animation view for their visual offset. Crocodiles also use the original
+facing-dependent depth offset. The original sorter, visibility pass, picking and
+draw history consume the row. Unsupported poses and kinds use the original
+appender. A missing or changed sprite disables the affected family.
 
 The Wraith uses this path for eligible stationary bodies in view zero. The
 original World decides which Wraiths to submit for the current player. A

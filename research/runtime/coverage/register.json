@@ -209250,6 +209250,77 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-ground-motion",
+      "title": "Ordinary ground creature body routes and camera views",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD ordinary body call 0x4fa61d. Auto reconstructs mixed depth and sprite placement in all four views for the seventeen admitted non-flyer families other than Wraith. The scope includes route placement for sixteen mobile families and camera rotation for the stationary Spying Eye. It uses the displayed installed frame, the original clip layer, and the animation view for two-cell actors. V6 extends the observation domain using the fixed V5 row layout.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_shadow_v6.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "protocols/include/mnm/ordinary_body_shadow_v5.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/alternate_canvas_journeys.py",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ground-motion-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Uses the existing No-CD mapping RS.world-cell-creature-production (0x4f8960, ordinary body call 0x4fa61d), queue publication RS.world-cell-queue-publication (0x4ffd30) and queue sorting RS.world-queue-sort (0x4fff60).",
+        "Original actor lifetime, animation, visibility, movement and gameplay selection remain authoritative.",
+        "Target-relative combat placement, attachments and effects retain their original paths. Live wrapped seam and adjusted forced landing validation are separate."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209261,14 +209332,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272.json",
-    "sha256": "c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272"
+    "path": "research/runtime/coverage/evidence-dependencies-d57bcc8e29d53b1946e5b0dc5c2a520b7d3890d6f3b94a7355e650ceeb57f198.json",
+    "sha256": "d57bcc8e29d53b1946e5b0dc5c2a520b7d3890d6f3b94a7355e650ceeb57f198"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c.json",
-    "sha256": "b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c"
+    "path": "research/runtime/coverage/source-index-45ed0715d5b2580800f6fa4c3d725e1e3a776510d1d31e51e39807b60836dbb0.json",
+    "sha256": "45ed0715d5b2580800f6fa4c3d725e1e3a776510d1d31e51e39807b60836dbb0"
   },
   "dispatch_tables": [
     {
@@ -499205,6 +499276,49 @@
       ]
     },
     {
+      "id": "WORLD-ACTOR.ground-motion-forest-20261130",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "Original and Auto paired Forest deployments and original motion orders in four views. Compares sixteen mobile families and the stationary Spying Eye, including wide orientation, Crocodile depth, installed frames, clipping, equal-depth order, and one isolated Crocodile cache refusal.",
+      "record": "research/runtime/ordinary-ground-motion-forest-result-20261130.json",
+      "sha256": "b9ff42ef7956ec490d99b05ce281cf1084120da06cc9ee58762e4de375007848",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/portable_matches",
+          "equals": 867
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 464224
+        },
+        {
+          "pointer": "/auto_rows",
+          "equals": 1124
+        },
+        {
+          "pointer": "/cache_miss/families/17",
+          "equals": {
+            "samples": 16,
+            "native": 0,
+            "moving": 10
+          }
+        }
+      ]
+    },
+    {
       "id": "NP.published-light-shadow-controls-20261130",
       "kind": "native_integration",
       "record": "research/runtime/terrain-light-publication-shadow-both-controls-20261130.json",
@@ -531911,6 +532025,20 @@
       "scope": "Combined terrain adapter, real worker loss with PE32 publication available and normal original Quit.",
       "tests": [
         "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-ground-motion-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest deployment and location commands exercise sixteen mobile ground families plus the stationary Spying Eye in the original four camera views. Original and Auto rows are checked for installed frame, placement, packed flags, clipping and complete mixed sorting.",
+      "behaviors": [
+        "NP.live-ordinary-body-ground-motion"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ground-motion-forest-20261130"
       ]
     }
   ],

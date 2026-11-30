@@ -37551,3 +37551,31 @@ recorded 908 unavailable acquisitions, 175 original
 fallback updates and normal Quit. The controlled Hermes script changes above
 are recorded on their original source phase.
 [Combined reload](terrain-light-publication-shadow-combined-reload-20261130.json) · [Combined reset](terrain-light-publication-shadow-combined-reset-20261130.json) · [Combined loss](terrain-light-publication-shadow-combined-loss-20261130.json).
+
+
+### Ordinary ground movement and camera views (2026-11-30)
+
+`NP.live-ordinary-body-ground-motion` extends Native Player Auto to the
+ordinary stationary and route-motion bodies of sixteen mobile ground families
+in all four original camera views. The same views cover the stationary Spying
+Eye. Its installed creature definition gives it zero ground and flying speed.
+The original supplies the displayed frame, current pose, route and clip
+layer. The adapter selects the camera-facing footprint corner for depth and
+uses the animation view to position two-cell art. Crocodiles use the original
+facing-dependent depth corrections in all four views.
+
+The paired Forest runs issued original route commands after deployment. The
+combined lighting and body tree appended 1,124 scoped Auto rows. It matched
+867 portable submissions between the two arms and verified all 464,224 mixed
+queue rows on both sides of the original sorter. The Auto traces included
+816 body rows next to an equal-depth row and two cross-family opaque-pixel
+overlaps at equal depth. In view two, forcing a Crocodile cache miss put all
+16 observed Crocodile submissions on the original appender, with the other
+families still using Auto.
+
+The V6 sidecar retains the V5 row layout and extends route, clip and wide-art
+observations to the ground roster. The comparator can still read V1–V5.
+Target-relative combat, attachments, effects, wrapped map seams and adjusted
+forced landings require separate validation. The original owns visibility,
+animation, actor lifetime, gameplay selection and sorting.
+[Ground route and camera comparison](ordinary-ground-motion-forest-result-20261130.json).

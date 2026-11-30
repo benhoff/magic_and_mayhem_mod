@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare original ordinary body submissions with host asset and pose resolution."""
 import argparse
+from collections import Counter
 import itertools
 import json
 from pathlib import Path
@@ -103,9 +104,9 @@ def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False,
     require(0 <= x < dimensions[0] and 0 <= y < dimensions[1] and
             0 <= z < dimensions[2] and 0 <= layer < dimensions[2], "Redcap map coordinates")
     dx, dy = fx - x*32 + rx, fy - y*32 + ry
-    if version == 5 and family in FLYERS:
+    if version >= 6 or (version == 5 and family in FLYERS):
         require(0 <= row[35] < 32 and (row[27]&65535) == ((fz-row[35]*16)&65535),
-                "Flyer clip height differs")
+                "Body clip height differs")
     if flight:
         nx, ny, nz, clip_layer = map(signed, row[32:36])
         if version == 4:
@@ -115,7 +116,7 @@ def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False,
                     "Steady flight route or clipping differs")
         else:
             require(0 <= nx < dimensions[0] and 0 <= ny < dimensions[1] and
-                    0 <= nz < dimensions[2], "Flyer route coordinates")
+                    0 <= nz < dimensions[2], "Body route coordinates")
             nx, ny = (origin + min((target-origin, target-origin-size, target-origin+size), key=abs)
                       for origin, target, size in zip((x,y), (nx,ny), dimensions))
         z = max(z, nz)
@@ -127,20 +128,28 @@ def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False,
         y = (min if view in (2,3) else max)(y,ny)
     px, py = relative_projection(dx, dy, view)
     depth_x, depth_y = x*32+16, y*32+16
-    if version == 5 and family in FLYERS and width == 2:
+    if width == 2 and (version >= 6 or (version == 5 and family in FLYERS)):
         require(row[40] < 4, "Unclassified wide body animation view")
         offset_x, offset_y = ((0,0),(32,-16),(0,-32),(-32,-16))[row[40]]
         px += offset_x
         py += offset_y
     if width == 2:
-        require((view == 0 or (version == 5 and family in FLYERS)) and
-                row[2]+1 < dimensions[0] and row[3]+1 < dimensions[1],
-                "Wide body view or footprint extent")
+        if version < 6:
+            require((view == 0 or (version == 5 and family in FLYERS)) and
+                    row[2]+1 < dimensions[0] and row[3]+1 < dimensions[1],
+                    "Wide body view or footprint extent")
         depth_x += 32 if view in (0,3) else 0
         depth_y += 32 if view in (0,1) else 0
         if family == 17:
-            depth_x += {0: 30, 6: 30, 7: 32}.get(facing, 0)
-            depth_y += 30 if facing == 7 else 0
+            relative_facing = (facing - 2*view) % 8
+            if relative_facing in (0, 6):
+                offsets = ((30,0),(0,30),(-30,0),(30,0))
+            elif relative_facing == 7:
+                offsets = ((32,30),(-30,32),(-30,-32),(32,-30))
+            else:
+                offsets = ((0,0),)*4
+            depth_x += offsets[view][0]
+            depth_y += offsets[view][1]
     depth = (depth_x+depth_y, depth_y-depth_x, -depth_x-depth_y,
              depth_x-depth_y)[view if z*16 < 500 else 0]
     key = depth + z*16*82//100 + signed(row[19])
@@ -192,10 +201,10 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
     with shadow_path.open("rb") as stream:
         magic = stream.read(8)
     formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116), b"MNMOBS03": (3, 124),
-               b"MNMOBS04": (4, 144), b"MNMOBS05": (5, 164)}
+               b"MNMOBS04": (4, 144), b"MNMOBS05": (5, 164), b"MNMOBS06": (6, 164)}
     require(magic in formats, "Unknown actor body sidecar")
     shadow_version, stride = formats[magic]
-    max_records = FLIGHT_CAPTURE_FRAMES if shadow_version == 5 else 4
+    max_records = FLIGHT_CAPTURE_FRAMES if shadow_version >= 5 else 4
     world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024, max_records)
     shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8, max_records)
     result = []
@@ -238,6 +247,11 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             if shadow_version == 5:
                 require(flight in (0,1) and (flight or not any(row[32:35])) and
                         (family in FLYERS or not any(row[31:41])), "Invalid V5 flyer metadata")
+            if shadow_version >= 6:
+                require(flight in (0,1) and (flight or not any(row[32:35])) and
+                        (family in FLYERS or not any(row[36:40])) and
+                        (width == 2 or not row[40]) and (family != 13 or not (flight or view)),
+                        "Invalid V6 body metadata")
             require(family in paths, f"No sprite for captured body family {family}")
             if family not in art:
                 art[family] = sprite_frames(paths[family], encoded_frames=inspect_overlap)
@@ -255,7 +269,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             original = before[index]
             draw = (original[0], *original[2:7])
             submitted_shade = row[23]
-            if shadow_version == 5 and draw[3] != submitted_shade:
+            if shadow_version >= 5 and draw[3] != submitted_shade:
                 # The original World can update one picked row before sorting.
                 # Its actor pick ordinal is separate from the terrain snapshot.
                 # 0x4fd386 clamps shade +32 and 0x4fd3c0 may set palette two.
@@ -279,7 +293,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                 body_details[-1].update(width=width, facing=facing)
             if shadow_version == 4:
                 body_details[-1].update(steady_flight=bool(flight), route_cell=row[32:35], clip_layer=row[35])
-            if shadow_version == 5:
+            if shadow_version >= 5:
                 airborne, behavior, action, height_delta = map(signed, row[36:40])
                 steady = (flight and airborne == 1 and behavior == action == 2 and
                           row[34] == row[4] and height_delta == 0)
@@ -292,7 +306,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                            (position+1 < count and after[position+1][0] == original[0]))
         summary = dict(world=ordinal, tick=tick, view=view, mixed_rows=count, bodies=body_count,
                        native_bodies=native_rows, equal_depth_bodies=equal_keys)
-        if shadow_version == 5:
+        if shadow_version >= 5:
             summary['highlighted_bodies'] = highlights
         if shadow_version >= 2:
             summary.update(families=families, body_rows=body_details,
@@ -318,6 +332,27 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
     return result
 
 
+
+def compare_arms(original, auto):
+    """Compare portable body rows for poses observed in both game runs."""
+    require({world['view'] for world in original} == {world['view'] for world in auto},
+            "Paired captures use different camera views")
+    require(not any(world['native_bodies'] for world in original) and
+            any(world['native_bodies'] for world in auto), "Incorrect original or Auto arm")
+
+    def observations(worlds, native_only=False):
+        return Counter(
+            (world['view'], row['family'], row['width'], row['facing'], row['frame'],
+             row['cell'], row['fine'], row.get('route_cell', ()), row['row'])
+            for world in worlds for row in world['body_rows']
+            if not native_only or row['route'])
+
+    matches = Counter()
+    for key, count in (observations(original) & observations(auto, native_only=True)).items():
+        matches[key[1]] += count
+    require(matches, "No exact portable body row matches")
+    return dict(matches=sum(matches.values()), families=dict(sorted(matches.items())))
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("world", type=Path)
@@ -325,6 +360,8 @@ def main():
     parser.add_argument("sprite", type=Path, nargs="?")
     parser.add_argument("--zombie-sprite", type=Path)
     parser.add_argument("--game", type=Path, help="Installed game root for all configured body sprites")
+    parser.add_argument("--original", type=Path, nargs=2, metavar=("WORLD", "SHADOW"),
+                        help="Also compare against a capture with original body appending")
     args = parser.parse_args()
     if args.game is None and args.sprite is None:
         parser.error("Provide --game or the legacy Redcap sprite path")
@@ -332,7 +369,11 @@ def main():
         parser.error("--game supplies all sprites and takes no separate sprite paths")
     try:
         worlds = compare(args.world, args.shadow, args.sprite, args.zombie_sprite, game=args.game)
-        print(json.dumps(dict(success=True, worlds=worlds)))
+        result = dict(success=True, worlds=worlds)
+        if args.original:
+            original = compare(*args.original, args.sprite, args.zombie_sprite, game=args.game)
+            result["original_comparison"] = compare_arms(original, worlds)
+        print(json.dumps(result))
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, f"{error}\n")
 
