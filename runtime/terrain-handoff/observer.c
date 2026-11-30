@@ -457,6 +457,7 @@ static int open_ring(const char* path) {
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
     if (reason==0) world_close_plan();
+    if (reason==0 && lighting_session_shadow) UnmapViewOfFile(lighting_session_shadow);
     if (reason==0 && published_light) UnmapViewOfFile(published_light);
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
     if (reason==0 && redcap_trace) CloseHandle(redcap_trace);
@@ -492,7 +493,8 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         if ((!automatic || world_draws) && world_install(0)) {
             world_automatic=automatic;
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
-            if (light_size && light_size<sizeof(path)) open_published_light(path);
+            if (light_size && light_size<sizeof(path) && open_published_light(path))
+                open_light_publication_shadow();
         } else world_close_plan();
         return 1;
     }

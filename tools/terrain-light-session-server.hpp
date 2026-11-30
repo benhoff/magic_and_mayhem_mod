@@ -32,6 +32,8 @@ static int serveSession(const char* filename,const char* corpus){
  for(U i=14;i<31;++i)if(p[i])throw std::runtime_error("Stale session statistics");
  const U low=p[9],high=p[10],mode=p[11],trace=p[12];U last=0;Bytes input,reply;std::size_t traceBytes=8;
  LightDeltaSession deltaSession;
+ auto* shadow = bytes + MNM_LPS_OFFSET;
+ const bool observePublication = delta && *reinterpret_cast<const U*>(shadow) == MNM_LPS_MAGIC;
  if(p[MNM_LS_TRACE]){resource.trace=open(corpus,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(resource.trace<0)throw std::runtime_error("Session trace ownership");lightWrite(resource.trace,"MNMLSC01",8);}
  auto load=[&](){return __atomic_load_n(p+MNM_LS_PHASE,__ATOMIC_ACQUIRE);};
  auto publish=[&](U expected,U value){return __atomic_compare_exchange_n(p+MNM_LS_PHASE,&expected,value,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);};
@@ -53,6 +55,7 @@ static int serveSession(const char* filename,const char* corpus){
      continue;
     }
     if(reply.size()>MNM_LIGHT_V1_MAX_BYTES)throw std::runtime_error("Session reply extent");
+    if (observePublication) deltaSession.observe_publication(shadow, input, seq);
     std::memcpy(bytes+128+MNM_LIGHT_V1_MAX_BYTES,reply.data(),reply.size());p[MNM_LS_REPLY_LENGTH]=U(reply.size());last=seq;++p[MNM_LS_PROCESSED];
     auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();p[MNM_LS_MAX_COMPUTE]=std::max(p[MNM_LS_MAX_COMPUTE],U(std::min<std::int64_t>(elapsed,0xffffffffu)));
     // A timed-out guest closes permanently. Never publish over that latch.

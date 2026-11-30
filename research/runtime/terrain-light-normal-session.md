@@ -251,3 +251,55 @@ arms ran under heavier host load. Over 139 matched intervals, V2 recorded
 round trip versus 209.29 MB in dense equivalents, a 93.0% reduction on the
 lighting channel. This pacing observation is scoped to the retained save and
 the measured ARM64 host conditions. [Quiet-host reverse pair](terrain-light-default-paired-idle-reverse-20261130.json) · [Combined pair](terrain-light-default-paired-combined-20261130.json).
+
+## Published-field shadow comparison
+
+`MNM_TERRAIN_LIGHT_DELTA=1 MNM_LIGHT_PUBLICATION_SHADOW=1 ./run-native.sh`
+enables an opt-in comparison with the shared World and minimap publication.
+It requires V2 native lighting and the shared cached-map/minimap route. The
+native worker writes its completed first light field into the unused V2
+result lane with the lighting generation, sequence, original tick and
+geometry. PE32 records the accepted sequence after applying the reply.
+
+Each admitted shared-publication acquisition checks the accepted sequence,
+original tick and geometry, then compares the worker's field byte for byte
+against the original field at map offset `0x7cc`. The bounded journal
+records the terrain generation, both tick and sequence identities, the
+publication serial, the consumer and the outcome. The cached World planner
+and minimap each record their own acquisition. A distinct outcome tracks an unavailable
+worker sample, another tick, another geometry, a match or differing bytes.
+The journal holds 4,096 observations and counts later observations as
+dropped. The lighting outcome SQLite database includes its results.
+
+The existing publication supplies rendering data throughout the probe.
+Lighting and terrain generations are recorded as separate identities. A
+worker snapshot can only supply consumers after the lifetime and mapping
+between those identities are established.
+
+The stock campaign matched 938 of 941 acquisitions across both consumers.
+All three disagreements occurred at tick 100 across the two same-size
+map generations, with matching accepted sequences, ticks and geometry.
+The Quick Battle cell reset matched all 160 acquisitions. Killing the
+worker in a separate campaign run produced 743 unavailable observations
+as the native consumers continued to use PE32's publication. The original
+updater handled 177 fallback calls and the game reached normal Quit.
+[Save/Load](terrain-light-publication-shadow-both-reload-20261130.json) · [Cell reset](terrain-light-publication-shadow-both-reset-20261130.json) · [Worker loss](terrain-light-publication-shadow-both-loss-20261130.json).
+
+The stock campaign's first Hermes dialogue has `Illuminate = True` at
+elapsed tick 100. Turning off only that event's illumination in a disposable
+script cleared the three original differences when the same identities were
+rechecked. All 138 differences in that control came from repeated acquisitions
+at tick 101, when the following Hermes event can start. Turning off that
+event's illumination as well matched all 709 acquisitions, including both
+consumers at tick 101 in both generations. The controls identify scripted
+dialogue illumination as a compatibility boundary for native publication.
+The original instruction that writes the field still needs tracing.
+[First flag control](terrain-light-publication-shadow-dialogue-control-20261130.json) · [Both flags control](terrain-light-publication-shadow-dialogue-both-control-20261130.json).
+
+The combined Wraith terrain-adapter tree reproduced all three stock tick-100
+differences and matched the other 864 acquisitions. Its cell-reset
+run matched 230 of 230 checks. Its worker-loss run
+recorded 908 unavailable acquisitions, 175 original
+fallback updates and normal Quit. The controlled Hermes script changes above
+are recorded on their original source phase.
+[Combined reload](terrain-light-publication-shadow-combined-reload-20261130.json) · [Combined reset](terrain-light-publication-shadow-combined-reset-20261130.json) · [Combined loss](terrain-light-publication-shadow-combined-loss-20261130.json).

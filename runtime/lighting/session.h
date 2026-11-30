@@ -1,11 +1,12 @@
 #pragma once
-#include "../../protocols/include/mnm/terrain_light_delta_v2.h"
+#include "../../protocols/include/mnm/light_publication_shadow_v1.h"
 API u32 WIN GetFileSize(HANDLE,u32*);
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
 API int WIN UnmapViewOfFile(const void*);
 static u32* session;static HANDLE session_file,session_mapping;
 static int session_delta;
+static u32* publication_shadow;
 static u32 sessionPhase(void){return __atomic_load_n(session+MNM_LS_PHASE,__ATOMIC_ACQUIRE);}
 static void sessionPublish(u32 value){__atomic_store_n(session+MNM_LS_PHASE,value,__ATOMIC_RELEASE);}
 static void sessionCount(u32 word){if(session[word]!=0xffffffffu)++session[word];}
@@ -21,6 +22,10 @@ static int sessionStart(const char* name){
      sessionPhase() != MNM_LS_IDLE || session[11] > 1 || session[12] > 2 ||
      session[13] || session[31] || (!session[9] && !session[10])) goto refused;
  for(u32 i=14;i<31;++i)if(session[i])goto refused;
+ if (session_delta) {
+  u32* shadow=(u32*)((u8*)session+MNM_LPS_OFFSET);
+  if (shadow[0]==MNM_LPS_MAGIC) publication_shadow=shadow;
+ }
  nonce[0]=session[9];nonce[1]=session[10];replace_mode=session[11];return 1;
 refused:UnmapViewOfFile(session);session=0;CloseHandle(session_mapping);CloseHandle(session_file);return 0;
 }
@@ -68,7 +73,9 @@ static void sessionHook(void* receiver,u32 caller){
  }
  busy=1;++sequence;
  if (session_delta) {
-  if (sessionDeltaStep(map, caller)) sessionCount(MNM_LS_APPLIED);
+  const int applied=sessionDeltaStep(map, caller);
+  if (publication_shadow) publication_shadow[MNM_LPS_ACCEPTED]=applied?sequence:0;
+  if (applied) sessionCount(MNM_LS_APPLIED);
   else {sessionCount(MNM_LS_FALLBACK);((Call)trampoline)(receiver);}
   session[MNM_LS_CHANGED]=get((void*)0x5e41a8);busy=0;return;
  }

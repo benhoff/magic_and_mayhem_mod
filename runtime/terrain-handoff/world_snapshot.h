@@ -73,6 +73,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
     WorldPlanOverrides overrides={0};
     const u32 light_serial=wants_reference?publish_light(&g,tick,(const u8*)light):0;
+    if (wants_reference && published_light)
+        observe_light_publication(&g,tick,light_serial,(const u8*)light,MNM_PL_WORLD);
     const u32 light_payload=light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:light_bytes;
     const u32 reference=wants_reference?world_reference(&g,light_payload,&overrides):0;
     if (world_automatic && !reference) return;

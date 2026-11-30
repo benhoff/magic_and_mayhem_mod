@@ -222,6 +222,9 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata['directplay_dx6']=stage_directplay(root)
     from minimap_host_launch import stage as stage_minimap_host
     metadata.update(stage_minimap_host(root,data,metadata,os.environ))
+    if metadata.get('terrain_light_session', {}).get('publication_shadow') and not metadata.get(
+            'minimap_host_terrain', {}).get('shared_light'):
+        raise ValueError('Lighting publication shadow requires shared World/minimap light')
     from control_limit_launch import stage as stage_control_limit
     metadata.update(stage_control_limit(root,metadata,os.environ))
     from menu_save_store import stage as stage_saves

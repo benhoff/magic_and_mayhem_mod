@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from coverage_evidence import write_report
 from engine_cadence import decode, distribution
 from menu_save_store import stage as initialize_save_store
-from terrain_light_session import DELTA_STATS, DELTA_STATS_OFFSET, STATS
+from terrain_light_session import DELTA_STATS, DELTA_STATS_OFFSET, SHADOW_ENV, SHADOW_OFFSET, SHADOW_JOURNAL, SHADOW_ROW, STATS
 
 
 def digest(path):
@@ -36,6 +36,10 @@ def load(path):
 
 
 def prepare_shim(arguments):
+    if os.environ.get('MNM_TERRAIN_TRIAL_ARM') == 'automatic':
+        helpers = runpy.run_path(str(ROOT / 'tests/test-native-terrain-default.py'))
+        helpers['python_shim'](arguments)
+        return
     if arguments and arguments[0] == str(ROOT / 'tools/prepare-menu-observer.py'):
         helpers = runpy.run_path(str(ROOT / 'tests/test-native-terrain-default.py'))
         helpers['prepare_with_jpeg_cache'](arguments)
@@ -147,7 +151,9 @@ def validate(output, experiment, case, exit_code, milestones, lost, fixture_dige
         assert result['fallback'] == result['refused'] == result['rejected'] == 0
     flow = load(output / 'flow.json')
     if case != 'loss':
-        assert flow['success'] and flow['normal_quit']
+        assert flow['success']
+        if case != 'reset':
+            assert flow['normal_quit']
     if case == 'reload':
         assert any(item.get('action') == 'saveGameSave' for item in flow['states'])
         assert any(item.get('action') == 'loadGameLoad' for item in flow['states'])
@@ -156,12 +162,36 @@ def validate(output, experiment, case, exit_code, milestones, lost, fixture_dige
         reload = [item for item in milestones if item['caller'] == 0x472201 and item['shape'] == initial['shape']
                   and item['base'] == 0 and item['generation'] > initial['generation']]
         assert reload and result['applied'] >= reload[0]['sequence'] + 8
+    publication = outcome.get('publication_shadow')
+    shared = None
+    if lighting.get('publication_shadow'):
+        helpers = runpy.run_path(str(ROOT / 'tests/test-native-terrain-default.py'))
+        shared = helpers['shared_light_stats'](experiment / helpers['LIGHT_NAME'])
+        assert publication and publication['count'] > 16 and publication['dropped'] == 0
+        eligible = [row for row in publication['acquisitions']
+                    if row['outcome'] in ('match', 'different') and row['publication_serial']]
+        assert {row['consumer'] for row in eligible} == {'world', 'minimap'}
+        if case == 'reload':
+            for consumer in ('world', 'minimap'):
+                identities = {row['lighting_generation'] for row in eligible if row['consumer'] == consumer}
+                assert {initial['generation'], reload[0]['generation']} <= identities
+    edit = None
+    if case == 'reset':
+        cell, old, new, tick = struct.unpack('<4I', (experiment / 'terrain-edit.bin').read_bytes())
+        assert old and not new and tick >= 2
+        updates = (experiment / 'terrain-handoff/native.log').read_text().splitlines()
+        assert any(row['kind'] == 6 and row['revision'] > 0 and row['tick'] >= tick
+                   for line in updates if line.startswith('{') for row in [json.loads(line)])
+        assert any(row['tick'] >= tick and row['outcome'] in ('match', 'different')
+                   for row in publication['acquisitions'])
+        edit = dict(cell=cell, old=old, new=new, tick=tick)
     if fixture_digest:
         assert flow['saved_sha256'] == fixture_digest
     metrics = cadence(experiment / 'engine-cadence.bin') if case in ('dense', 'delta') else None
     if metrics:
         assert metrics['distribution'] and metrics['distribution']['samples'] >= 32
     return dict(success=True, case=case, protocol=version, exit_code=exit_code, outcome=outcome,
+                shared_light=shared, terrain_edit=edit,
                 verified_worlds=int(resident['verified_returns']), original=original, flow=flow,
                 generations=milestones, worker_loss_before=lost, cadence=metrics,
                 lighting_sources=lighting['sources'], fixture_sha256=fixture_digest,
@@ -177,9 +207,12 @@ def main():
     parser.add_argument('--fixture', type=Path, required=True)
     parser.add_argument('--fixture-game', type=Path, required=True)
     parser.add_argument('--storage-policy', type=Path, required=True)
-    parser.add_argument('--case', choices=('reload', 'loss', 'dense', 'delta'), required=True)
+    parser.add_argument('--case', choices=('reload', 'loss', 'reset', 'dense', 'delta'), required=True)
+    parser.add_argument('--publication-shadow', action='store_true')
     parser.add_argument('--report', required=True)
     args = parser.parse_args()
+    if (args.case == 'reset' and not args.publication_shadow) or (args.case == 'dense' and args.publication_shadow):
+        parser.error('The reset case requires publication shadow, which requires V2 lighting')
     output, prefix = args.output.resolve(), args.prefix.resolve()
     assert output.is_relative_to(ROOT / 'working') and prefix.is_relative_to(ROOT / 'working')
     assert args.report.startswith('research/runtime/') and not (ROOT / args.report).exists()
@@ -213,7 +246,11 @@ def main():
                        MNM_NO_ROUTE_SCREENSHOTS='1', MNM_PERFORMANCE_RECORDING='0',
                        MNM_RENDER_SESSION_ARCHIVE='0', MNM_TERRAIN_TRIAL_JPEG_CACHE=str(args.jpeg_cache.resolve()),
                        MNM_WORKING_STORAGE_POLICY=str(args.storage_policy.resolve()))
-    if args.case == 'loss':
+    if args.publication_shadow:
+        environment.update({SHADOW_ENV: '1', 'MNM_TERRAIN_LIGHT_DELTA': '1'})
+    if args.case == 'reset':
+        environment.update(MNM_TERRAIN_TRIAL_ARM='automatic', MNM_TERRAIN_TRIAL_PYTHON=sys.executable)
+    if args.case == 'reset' or (args.case == 'loss' and not args.publication_shadow):
         environment.pop('MNM_CAMPAIGN_SMOKE_TEST')
         environment.update(MNM_LIVE_MENU_TEST_QT_JOURNEY='1')
     if args.case in ('dense', 'delta'):
@@ -260,12 +297,20 @@ def main():
         experiment = Path((output / 'session-path.txt').read_text().strip())
     if experiment is not None:
         for name in ('manifest.json', 'events.bin', 'original-process-result.json', 'resident-world-report.json',
-                     'terrain-light-session/outcome.sqlite3', 'terrain-light-session/worker.log', 'engine-cadence.bin'):
+                     'terrain-light-session/outcome.sqlite3', 'terrain-light-session/worker.log', 'engine-cadence.bin',
+                     'terrain-edit.bin', 'terrain-handoff/native.log'):
             paths[name] = experiment / name
         with (experiment / 'terrain-light-session/channel.bin').open('rb') as stream:
             (output / 'lighting-header.bin').write_bytes(stream.read(128))
             stream.seek(DELTA_STATS_OFFSET)
             (output / 'lighting-counters.bin').write_bytes(stream.read(48))
+            if args.publication_shadow:
+                stream.seek(SHADOW_OFFSET)
+                header = stream.read(64)
+                count, = struct.unpack_from('<I', header, 36)
+                stream.seek(SHADOW_JOURNAL)
+                (output / 'publication-shadow.bin').write_bytes(header + stream.read(count * SHADOW_ROW.size))
+                paths['publication-shadow.bin'] = output / 'publication-shadow.bin'
         paths.update({key: output / key for key in ('lighting-header.bin', 'lighting-counters.bin')})
         save_root = experiment / 'game/Save'
         paths.update({f'game-saves/{p.relative_to(save_root)}': p for p in save_root.rglob('*.sav*') if p.is_file()})
@@ -281,6 +326,11 @@ def main():
     result['archive'] = dict(record=raw_path, sha256=hashlib.sha256(data).hexdigest())
     names = ('tests/test-terrain-light-default-live.py', 'tests/test-native-terrain-default.py',
              'tools/run-native-game.py', 'apps/qt-shell/campaign_storage_test.cpp', 'tools/engine_cadence.py')
+    if args.publication_shadow:
+        names += ('runtime/terrain-handoff/observer.c', 'runtime/terrain-handoff/published_light.h',
+                  'runtime/terrain-handoff/light_publication_shadow.h', 'tools/prepare-menu-observer.py',
+                  'runtime/terrain-handoff/world_snapshot.h', 'tools/minimap_host_launch.py',
+                  'tools/live_terrain_handoff.py', 'tests/live-terrain-edit-driver.c')
     result['sources'] = dict(result.get('lighting_sources', {})) | {name: digest(ROOT / name) for name in names}
     export = (json.dumps(result, indent=2, sort_keys=True) + '\n').encode()
     write_report(ROOT, args.report, export)

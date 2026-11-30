@@ -1,5 +1,6 @@
 /* Included by the terrain owner, after grid/lifecycle admission helpers. */
 #include "published_light_source.h"
+#include "light_publication_shadow.h"
 
 #define WORLD_PUBLISHED_LIGHT 0x6c5c5cu
 static u32* published_light;
@@ -69,6 +70,7 @@ __declspec(dllexport) int MnmPublishedLightAcquireV1(u32 width,u32 height,MnmPub
     const u32 tick=word((const void*)TICK), original=word((const void*)WORLD_PUBLISHED_LIGHT);
     if (!readable(original,g.plane*((g.layers+1)/2))) return 0;
     const u32 serial=publish_light(&g,tick,(const u8*)original);
+    observe_light_publication(&g,tick,serial,(const u8*)original,MNM_PL_MINIMAP);
     if (!serial) return 0;
     *source=(MnmPublishedLightSource){serial,generation,tick,g.layers,(const u8*)original};
     return 1;

@@ -34,3 +34,7 @@ carry integers and bytes.
 The shared mapping is enabled when the staged native launcher uses both the
 cached World planner and native minimap composition. Each publication is a
 full copy. Dirty regions require accounting for every original writer.
+
+The optional V2 lighting shadow probe records both the World planner and minimap
+acquisition points. The comparison journal lives in the lighting session's
+diagnostic lane. [Published-field shadow comparison](../runtime/terrain-light-normal-session.md#published-field-shadow-comparison)

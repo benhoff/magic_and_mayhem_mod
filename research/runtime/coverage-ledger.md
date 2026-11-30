@@ -37512,3 +37512,42 @@ Walking, other camera views, combat placement and attachments retain
 original handling. This fixture covers unseen-to-sighted admission and does
 not establish a later sight-loss transition or auxiliary effect equivalence.
 [Wraith comparisons and input identities](wraith-body-forest-reviewed-20261130.json).
+
+
+### Published lighting shadow at native consumer acquisition (2026-11-30)
+
+`NP.published-light-worker-shadow` adds an explicit V2 diagnostic for the
+shared World planner and minimap light publication. The native worker
+records its first completed field, and the PE32 adapter records acceptance.
+Both acquisition points compare the field bytes with the original paired
+plane and record the consumer, tick, sequence, geometry and both generation
+identities. Rendering still uses PE32's publication.
+
+The stock campaign compared 941 acquisitions through same-size Save/Load
+and normal Quit. The 938 matches included both consumer paths in each
+generation. Three fields differed at tick 100 despite matching identity.
+A live Quick Battle cell reset matched all 160 acquisitions. After a real
+worker kill in a separate campaign run, both consumers reported the
+native field unavailable and continued using the PE32 publication.
+The original updater handled 177 fallback calls before normal Quit.
+
+Nine shadow identity controls passed in Release and ASan/UBSan. The
+default-off worker matched 40 dense/delta steps and all 54 launcher
+controls passed. Native ownership of the field and asynchronous consumer
+lifetime remain separate.
+[Shadow documentation](terrain-light-normal-session.md#published-field-shadow-comparison) · [Boundary controls](terrain-light-publication-shadow-both-controls-20261130.json).
+
+The first Hermes illumination flag control cleared all three stock tick-100
+differences. The differences in that control were confined to repeated
+acquisitions at tick 101 in both generations. With both successive Hermes
+illumination flags disabled in the disposable copy, all 709 acquisitions
+matched. The original instruction that writes the field remains untraced.
+[Controlled results and exact inputs](terrain-light-publication-shadow-dialogue-both-control-20261130.json).
+
+The combined Wraith terrain-adapter tree reproduced all three stock tick-100
+differences and matched the other 864 acquisitions. Its cell-reset
+run matched 230 of 230 checks. Its worker-loss run
+recorded 908 unavailable acquisitions, 175 original
+fallback updates and normal Quit. The controlled Hermes script changes above
+are recorded on their original source phase.
+[Combined reload](terrain-light-publication-shadow-combined-reload-20261130.json) · [Combined reset](terrain-light-publication-shadow-combined-reset-20261130.json) · [Combined loss](terrain-light-publication-shadow-combined-loss-20261130.json).

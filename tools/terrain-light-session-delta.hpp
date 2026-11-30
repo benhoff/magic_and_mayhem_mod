@@ -1,5 +1,5 @@
 #pragma once
-#include "../protocols/include/mnm/terrain_light_delta_v2.h"
+#include "../protocols/include/mnm/light_publication_shadow_v1.h"
 
 class LightDeltaSession {
     Bytes committed_, expanded_;
@@ -17,6 +17,19 @@ class LightDeltaSession {
     }
 
 public:
+    void observe_publication(unsigned char* lane, const Bytes& request, U sequence) const {
+        auto* header = reinterpret_cast<U*>(lane);
+        header[MNM_LPS_SEQUENCE] = sequence;
+        header[MNM_LPS_GENERATION] = generation_;
+        header[MNM_LPS_TICK] = word(request, 104);
+        header[MNM_LPS_WIDTH] = shape_[0];
+        header[MNM_LPS_HEIGHT] = shape_[1];
+        header[MNM_LPS_LAYERS] = shape_[2];
+        header[MNM_LPS_EXTENT] = shape_[3];
+        // World reads the original map's first field pointer at map + 0x7cc.
+        std::memcpy(lane + MNM_LPS_HEADER, committed_.data(), shape_[3]);
+    }
+
     /* An empty result asks for a dense seed with the same sequence. */
     Bytes step(const Bytes& packed, U last) {
         if (packed.size() < 300 ||

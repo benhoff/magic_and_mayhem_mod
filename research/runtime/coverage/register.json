@@ -156059,7 +156059,8 @@
         "Worker loss intentionally degrades the selected session and reports a nonzero launcher result after clean original Quit; one unchanged-original/sanitized fallback witness supports recovery, not continued native replacement.",
         "TLQF26 closes the observed Save geometry refusal, avoidable per-request worker setup and orphan-worker boundary within the named controls. Historical TLQT26 failures remain immutable. Maximum tested live native stress is two120-second phases/2434updates; host scheduling has no real-time guarantee. Different maps, hour-long sessions, hardware/FPS remain pending. SIGKILL can prevent the supervisor outcome row; kernel parent-death termination still stops its worker.",
         "For the historical dense journey, intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; that journey does not cover the V2 default.",
-        "Standard little-endian Linux ARM64 public launches select V2. It retains PE32 field ownership and original scheduling. The named reload, worker-loss and matched Forest pacing samples have independent current records. Native production-state ownership, x86 V2 launch acceptance and wider duration/hardware coverage remain open."
+        "Standard little-endian Linux ARM64 public launches select V2. It retains PE32 field ownership and original scheduling. The named reload, worker-loss and matched Forest pacing samples have independent current records. Native production-state ownership, x86 V2 launch acceptance and wider duration/hardware coverage remain open.",
+        "NP.published-light-worker-shadow records the opt-in worker field observations. The existing PE32 publication remains authoritative for consumers."
       ],
       "scope": "Intentional native session policy: fixed-size pointer-free channel, single monotonic request owner, nonce/source identity, complete reply validation, bounded recording independent of processing count, closed-session latch after peer refusal/timeout, source-checked worker startup and reaping with SQLite outcomes. No original allocator/scheduler or default-rollout equivalence claim. The V2 worker verifies checksum and field bounds before decoding its private expanded input. It reuses the buffer without computing a second wire checksum.",
       "status": {
@@ -208740,7 +208741,8 @@
       ],
       "remaining_gaps": [
         "Exact World pre-traversal, signed light and minimap pixel ABI links remain under RE.terrain_lighting, NP.live-terrain-plan-map-reference and RS.minimap-pixel-passes. Original light writers still require complete accounting before any dirty-region publication.",
-        "Live coverage is limited to the No-CD resident Quick Battle on Linux. Broader maps, normal menu exit on this probe, lighting transitions and update CPU and wall deadline effects remain open."
+        "Live coverage is limited to the No-CD resident Quick Battle on Linux. Broader maps, normal menu exit on this probe, lighting transitions and update CPU and wall deadline effects remain open.",
+        "NP.published-light-worker-shadow records the opt-in worker field observations. The existing PE32 publication remains authoritative for consumers."
       ],
       "status": {
         "understanding": "scoped",
@@ -209189,6 +209191,65 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.published-light-worker-shadow",
+      "title": "Shadow comparison of the native lighting field at shared acquisition",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Explicit V2 diagnostic compares the first committed native field with original published bytes at the shared World/minimap acquisition. Binds accepted lighting sequence, original tick, geometry and recorded lighting/terrain generations. Rendering continues to use the existing publication.",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/light_publication_shadow_v1.h",
+        "runtime/terrain-handoff/light_publication_shadow.h",
+        "runtime/terrain-handoff/published_light.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/lighting/session.h",
+        "tools/terrain-light-session-delta.hpp",
+        "tools/terrain-light-session-server.hpp",
+        "tools/terrain_light_session.py",
+        "tools/prepare-menu-observer.py"
+      ],
+      "tests": [
+        "tests/light-publication-shadow-test.cpp",
+        "tests/test-terrain-light-default-live.py"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-controls-20261130",
+        "NP.published-light-shadow-reload-20261130",
+        "NP.published-light-shadow-reset-20261130",
+        "NP.published-light-shadow-loss-20261130",
+        "NP.published-light-shadow-dialogue-control-20261130",
+        "NP.published-light-shadow-dialogue-both-control-20261130",
+        "NP.published-light-shadow-combined-controls-20261130",
+        "NP.published-light-shadow-combined-reload-20261130",
+        "NP.published-light-shadow-combined-reset-20261130",
+        "NP.published-light-shadow-combined-loss-20261130",
+        "NP.published-light-shadow-implementation-20261130"
+      ],
+      "documents": [
+        "research/runtime/terrain-light-normal-session.md",
+        "research/formats/published-light-v1.md"
+      ],
+      "validation_dependencies": [
+        "runtime/terrain-handoff/observer.c",
+        "tools/live_terrain_handoff.py",
+        "tools/minimap_host_launch.py",
+        "tests/live-terrain-edit-driver.c"
+      ],
+      "remaining_gaps": [
+        "The observed plane identities do not establish a native lifetime or generation mapping for consumer ownership. Native serving and the lifetime of an in-flight World across producer updates require their own contract.",
+        "The Hermes illumination controls isolate a script boundary. The precise PE32 write and other field writers still need instruction-level accounting.",
+        "Other maps and host pacing remain outside this diagnostic."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209200,14 +209261,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d318ef19fd789d5ea4182c34a26546ba007eee664717115d4f2ad43f7eb684fa.json",
-    "sha256": "d318ef19fd789d5ea4182c34a26546ba007eee664717115d4f2ad43f7eb684fa"
+    "path": "research/runtime/coverage/evidence-dependencies-c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272.json",
+    "sha256": "c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c10c0950dc847ed66b2a50083d0fbaaca47866ec00e68941bd3537bff94430cc.json",
-    "sha256": "c10c0950dc847ed66b2a50083d0fbaaca47866ec00e68941bd3537bff94430cc"
+    "path": "research/runtime/coverage/source-index-b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c.json",
+    "sha256": "b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c"
   },
   "dispatch_tables": [
     {
@@ -499142,6 +499203,329 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NP.published-light-shadow-controls-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-publication-shadow-both-controls-20261130.json",
+      "sha256": "71fccb06431a2493e53a1d83f096816093ef92fa735b7c0fb59424f9ae7e252a",
+      "scope": "Shadow identity checks in Release and ASan/UBSan, mode admission, cross-build and default-off lighting worker controls.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/identity_checks",
+          "equals": 9
+        },
+        {
+          "pointer": "/worker_differential/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/launcher_checks",
+          "equals": 54
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-both-reload-20261130.json",
+      "sha256": "77e13e54e4ef47d30b6c907c6639c4bc014fd067546b6f6f945d0883b84bc171",
+      "scope": "Stock campaign Save/Load, same-size reload, actual shared light acquisition and original Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 941
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 938
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 3
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/dropped",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-reset-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-both-reset-20261130.json",
+      "sha256": "fbf5993599bd03f922d30f24d3a1b5c9d9dbdb9ddc63b20e266b7b3e8bde0bec",
+      "scope": "Private Quick Battle with one original cell reset, committed native map revision, actual shared light acquisition and original Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 160
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 160
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/dropped",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/terrain_edit/new",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-both-loss-20261130.json",
+      "sha256": "bcae5b8d939e1b2430221b8057979c30ccfab105f9f4e3f7807f5d47a53c26f9",
+      "scope": "Stock campaign worker kill followed by original lighting fallback for both consumers through original Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 774
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 31
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 743
+        },
+        {
+          "pointer": "/outcome/publication_shadow/dropped",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/worker_exited_early",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-dialogue-control-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-dialogue-control-20261130.json",
+      "sha256": "86a44a065b2cffab48b42f3e709a2f887c95c4ff3bde6c6ad0bbf83b8ecc130a",
+      "scope": "Single Hermes illumination flag control clears the three captured tick-100 differences.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/tick100_mismatches_clear",
+          "equals": true
+        },
+        {
+          "pointer": "/control_totals/different",
+          "equals": 138
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-dialogue-both-control-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-dialogue-both-control-20261130.json",
+      "sha256": "f52de903b5468148ece48739c998b0fd22f8fc2286dd3e9a3669bf74781b77e6",
+      "scope": "Second Hermes flag control matches both consumers through the affected tick in both generations.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/tick101_mismatches_clear",
+          "equals": true
+        },
+        {
+          "pointer": "/control_totals/different",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-controls-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-publication-shadow-combined-controls-20261130.json",
+      "sha256": "8e786fd8e136559ebd7970d0af6821602a6c1448b9e6b838b591a31e547bf84e",
+      "scope": "Identity and mode controls, exact combined adapter source build and dense/delta differential.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-combined-reload-20261130.json",
+      "sha256": "84274635a4e2a2e5f1602d95473a9e912bb11cf908429dc920c3b242823d617c",
+      "scope": "Combined terrain adapter, stock same-size Save/Load and both consumers.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 867
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 864
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 3
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-reset-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-combined-reset-20261130.json",
+      "sha256": "875f1301e080d586a18a8f9055e8ad98bcbf014e8e5f166d99d06d9881052a34",
+      "scope": "Combined terrain adapter, original cell reset and verified shared acquisitions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 230
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 230
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-publication-shadow-combined-loss-20261130.json",
+      "sha256": "0ffe2f630aeddf9599c474cfe85678835a8d278613a7d402770adc0de27cf1e2",
+      "scope": "Combined terrain adapter, real worker loss with PE32 publication available and normal original Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 939
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 31
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 908
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-implementation-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-publication-shadow-implementation-20261130.json",
+      "sha256": "9d741170f694722be26130057fc4c25b15faa6b9576c067b8947d8bc3cfbf522",
+      "scope": "Scope-bound aggregation of executed Release and sanitizer controls and ARM64 acquisition observations on identical shadow implementation sources. Covers the opt-in diagnostic implementation.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -531387,6 +531771,146 @@
       ],
       "evidence": [
         "WORLD-ACTOR.wraith-forest-20261130"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-controls-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-controls-20261130"
+      ],
+      "level": "headless",
+      "scope": "Shadow identity checks in Release and ASan/UBSan, mode admission, cross-build and default-off lighting worker controls.",
+      "tests": [
+        "tests/light-publication-shadow-test.cpp"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-reload-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-reload-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Stock campaign Save/Load, same-size reload, actual shared light acquisition and original Quit.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-reset-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-reset-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Private Quick Battle with one original cell reset, committed native map revision, actual shared light acquisition and original Quit.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-loss-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-loss-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Stock campaign worker kill followed by original lighting fallback for both consumers through original Quit.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-dialogue-control-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-dialogue-control-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Single Hermes illumination flag control clears the three captured tick-100 differences.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-dialogue-both-control-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-dialogue-both-control-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Second Hermes flag control matches both consumers through the affected tick in both generations.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-controls-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-combined-controls-20261130"
+      ],
+      "level": "headless",
+      "scope": "Identity and mode controls, exact combined adapter source build and dense/delta differential.",
+      "tests": [
+        "tests/light-publication-shadow-test.cpp"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-reload-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-combined-reload-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Combined terrain adapter, stock same-size Save/Load and both consumers.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-reset-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-combined-reset-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Combined terrain adapter, original cell reset and verified shared acquisitions.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-shadow-combined-loss-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-shadow-combined-loss-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Combined terrain adapter, real worker loss with PE32 publication available and normal original Quit.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
       ]
     }
   ],
