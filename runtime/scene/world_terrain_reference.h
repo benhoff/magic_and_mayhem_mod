@@ -21,6 +21,7 @@ static struct QueueProbeClock terrain_profile_start;
 static unsigned long long terrain_profile_frequency;
 static int terrain_profile_active;
 
+
 static void terrain_profile_open(void) {
     char path[1024];
     const u32 n=GetEnvironmentVariableA("MNM_TERRAIN_SOURCE_PROFILE",path,sizeof path);
@@ -155,7 +156,7 @@ static u32 terrain_definition(struct TerrainStyle* style,u32 handle,u32 crc,u32 
     return style->native_sequence=sequence;
 }
 
-static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread) {
+static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int refreshed) {
     const u32 turn=plan[0],id=plan[1];
     if (!turn || !id || id>MNM_TD_MAX_ROWS || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
         !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
@@ -179,7 +180,7 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread) {
         copy(terrain_direct_context,context,sizeof context);
         zero(terrain_direct_seen,sizeof terrain_direct_seen);
     }
-    const u32 kind=r[15]==3?MNM_TD_CLIPPED_PLACEMENT:MNM_TD_PLACEMENT;
+    const u32 kind=r[15]==3?MNM_TD_CLIPPED_PLACEMENT:refreshed?MNM_TD_BLUE_PLACEMENT:MNM_TD_PLACEMENT;
     const u32 placement[]={MNM_TD_PLACEMENT_BYTES,sequence+1,kind,id};
     if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
     *seen|=bit;
@@ -216,6 +217,23 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
             prepared_runs=canonical+size+MNM_TS_PALETTE;
         }
     }
+    int refreshed=0;
+    if (!canonical && !black && !clipped && f->args[4]==3 && terrain_native_source_v2) {
+        u32 candidate_handle=0, candidate_placement[4]={0};
+        const u8* candidate=terrain_native_source_v2(thread,terrain_queue,regs[1],f->args[0],
+            continuous_nonce_low,continuous_nonce_high,style_key|MNM_TS_BLUE_STYLE,
+            &candidate_handle,candidate_placement);
+        if (candidate && terrain_source_matches(f,candidate+MNM_TS_ENTRY,get(candidate))) {
+            size=get(candidate);
+            crc=get(candidate+4);
+            canonical=candidate+MNM_TS_ENTRY;
+            handle=candidate_handle;
+            copy(placement,candidate_placement,sizeof placement);
+            if (get(candidate+MNM_TS_PREPARED_ROWS))
+                prepared_runs=canonical+size+MNM_TS_PALETTE;
+            refreshed=1;
+        }
+    }
     const struct SourcePacket* source=style->source;
     if (!canonical) {
         if (black || clipped || !source || style->frame!=f->args[0] || style->shade!=f->args[3] ||
@@ -250,7 +268,7 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     r[21]=clipped?0:state.eax;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     int emitted=handle && prepared_runs &&
-        terrain_placement_emit(r,placement,thread);
+        terrain_placement_emit(r,placement,thread,refreshed);
     if (!emitted) {
         const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
         emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);

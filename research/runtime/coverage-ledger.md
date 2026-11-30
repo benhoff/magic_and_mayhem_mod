@@ -37842,3 +37842,36 @@ retain their original compiler inputs.
 [Combined combat and attachments](world-rotated-combat-attachments-combined-20261130.json) ·
 [Combined rectangular seam](world-rectangular-seam-combined-20261130.json) ·
 [Combined lateral landing](world-sideways-landing-combined-20261130.json).
+
+### Direct kind-33 shaded draws with the refreshed blue palette
+
+`NP.live-kind33-blue-refresh` resolves the second shaded palette on the host from
+the committed plan request and cached SPR. The recovered World-entry tint
+uses the normal intensity exponent and the blue palette levels and saturation
+exponent. Binary64 rounding before blue-channel truncation reproduced all
+19 recorded Forest tables. The original refresh and its caller-visible
+state remain PE32-owned. The pinned No-CD provenance is the blue refresh at
+`0x589280` and the World consumer at `0x5002a0`. The adapter verifies frame and palette bytes before
+sending the compact ordinal at the original position in the mixed queue.
+
+The two profiled delta-light Forest windows each account for 95 Worlds before
+native source expansion. The candidate replaced all 2,280 shaded palette
+mismatches with 16-byte native plan references. Regular shaded fallback fell
+from 64.2 to 2.3 kB per World and the full source stream from 152.4 to 91.5 kB
+per World. The windows observed 2.71 and 0.73 MB/s at different update rates.
+These rates cover the primary World source stream. Separate light and plan
+transfer traffic are outside this comparison.
+
+The production run used the same save with the temporary probes removed.
+It verified 75 World returns and 1,728 refreshed blue placements.
+The focused native controls exercise the palette rounding, mixed order,
+constructor palette, and invalid secondary source and plan identity.
+The profiling harness retired the private process after the window.
+[Forest evidence](kind33-native-blue-refresh-forest-20261130.json).
+
+The combined candidate with Wraith movement and Excalibur support verified
+318 World returns and 7,536 refreshed blue placements in the
+same Forest save with delta lighting. The focused World channel test
+rejects a refreshed-blue placement bound to a black terrain source.
+The replay stopped after the measurement window, before normal Quit.
+[Combined Forest evidence](kind33-blue-refresh-merge-forest-20261130.json).

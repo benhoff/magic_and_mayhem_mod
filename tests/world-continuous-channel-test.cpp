@@ -1,6 +1,7 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../reconstruction/rendering/blue_palette_refresh.hpp"
 #include "../protocols/include/mnm/world_body_assets_v2.h"
 #include "resource-fixtures.hpp"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
@@ -333,6 +334,21 @@ void terrainCatalog(const QTemporaryDir& dir) {
   assert(catalog.unmap(map));
 }
 
+void refreshedTerrainPalette() {
+  using namespace mnm::reconstruction;
+  const std::array colours{std::array{166,202,240},std::array{168,128,103},
+                           std::array{51,123,5}};
+  std::array<std::uint16_t,3> observed{};
+  const double intensity=double(paletteDarkPower(40,2.2));
+  const double saturation=double(paletteDarkPower(60,2.2));
+  writeRefreshedBluePalette(127,2.2,intensity,saturation,{-0.1,0.1,0.6},true,false,true,
+      [&](unsigned i,unsigned c) {return i<colours.size()?colours[i][c]:0;},
+      [&](unsigned table,unsigned i,std::uint16_t word) {
+        if (table==4 && i<observed.size()) observed[i]=word;
+      });
+  assert((observed==std::array<std::uint16_t,3>{2179,2114,33}));
+}
+
 void directTerrain(const QTemporaryDir& dir, bool planReferences) {
   const auto root=dir.filePath(planReferences?"terrain-plan-references":"direct-terrain");
   assert(QDir().mkpath(root+"/terrain-handoff"));
@@ -443,6 +459,50 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences) {
     assert(followed.nativeTerrainDirectDraws==2 && followed.operations.back().fields[15]==3 &&
            followed.operations.back().fields[16]==0xffffff81u &&
            followed.operations.back().fields[22]==0x5003ebu && native.directTerrainClippedDraws()>0);
+
+    constexpr unsigned shade=0xfffau;
+    const unsigned initialId=clippedId+MNM_TS_ENTRY+payloadSize;
+    const unsigned refreshId=initialId+MNM_TS_ENTRY+payloadSize;
+    auto* initial=map+initialId;
+    auto* refresh=map+refreshId;
+    std::memcpy(initial,entry,MNM_TS_ENTRY+payloadSize);
+    std::memcpy(refresh,entry,MNM_TS_ENTRY+payloadSize);
+    put(initial,3,(3u<<16)|shade);
+    put(refresh,3,MNM_TS_BLUE_STYLE|(3u<<16)|shade);
+    refresh[MNM_TS_ENTRY+frame]=19;
+    const auto refreshCrc=fnv(refresh+MNM_TS_ENTRY,payloadSize);
+    put(refresh,1,refreshCrc);
+    state(map+MNM_TS_USED,refreshId+MNM_TS_ENTRY+payloadSize);
+    put(map,MNM_TS_BLUE_TAG/4,MNM_TS_BLUE_MAGIC);
+    put(row,0,initialId);
+    put(row,MNM_TD_PLAN_STYLE/4,(1u<<16)|shade);
+    put(row,MNM_TD_PLAN_BLUE_REFRESH/4,refreshId);
+    const auto constructor=native.decode(block,true,4);
+    assert(constructor.operations[1].bytes()[frame]==0);
+    put(first,2,MNM_TD_BLUE_PLACEMENT);
+    const auto refreshed=native.decode(block,true,4);
+    const auto& draw=refreshed.operations[1];
+    assert(refreshed.nativeTerrainDirectDraws==2 && refreshed.nativeTerrainBlueRefreshDraws==1 &&
+           refreshed.nativeTerrainDefinitions==0 &&
+           draw.fields[1]==2 && draw.fields[8]==111 && draw.fields[9]==58 &&
+           draw.fields[15]==2 && draw.fields[16]==0xfffffffau && draw.fields[22]==0x5003c9u &&
+           draw.bytes()[frame]==19 && draw.nativeSourceCrc==refreshCrc &&
+           refreshed.operations[2].fields[2]==MNM_PRODUCER_FILL);
+    put(row,MNM_TD_PLAN_BLUE_REFRESH/4,clippedId);
+    refuses([&]{native.decode(block);});
+    put(row,MNM_TD_PLAN_BLUE_REFRESH/4,MNM_TS_DATA);
+    refuses([&]{native.decode(block);});
+    put(row,MNM_TD_PLAN_BLUE_REFRESH/4,refreshId);
+    put(row,MNM_TD_PLAN_STYLE/4,shade);
+    refuses([&]{native.decode(block);});
+    put(row,0,MNM_TS_DATA);
+    put(row,MNM_TD_PLAN_STYLE/4,MNM_TD_BLACK_SHADE);
+    put(row,MNM_TD_PLAN_BLUE_REFRESH/4,0);
+    put(first,2,MNM_TD_PLACEMENT);
+  } else {
+    put(first,2,MNM_TD_BLUE_PLACEMENT);
+    refuses([&]{native.decode(block);});
+    put(first,2,MNM_TD_PLACEMENT);
   }
   refuses([&]{decodeCanvasProducers(block.source,false);});
   put(last,3,2);
@@ -580,6 +640,7 @@ int main() {
   assert(dir.isValid());
   descriptorCapability(dir);
   bodyCatalog(dir);
+  refreshedTerrainPalette();
   terrainCatalog(dir);
   directTerrain(dir,false);
   directTerrain(dir,true);

@@ -23,7 +23,10 @@
 #define MNM_TD_PLAN_FRAME 16u
 #define MNM_TD_PLAN_KEY 20u
 #define MNM_TD_PLAN_STYLE 24u
+// For shade -127 the secondary handle is clipped. For shaded blue cells it
+// is a native source with the World-entry tint. The primary handle is retained.
 #define MNM_TD_PLAN_CLIPPED 28u
+#define MNM_TD_PLAN_BLUE_REFRESH MNM_TD_PLAN_CLIPPED
 #define MNM_TD_BLACK_SHADE 0xff81u
 #define MNM_TD_BLACK_STYLE 0xffffff81u
 
@@ -36,4 +39,5 @@
 #define MNM_TD_CONTEXT_BYTES 56u
 #define MNM_TD_PLACEMENT 0x3150544du
 #define MNM_TD_CLIPPED_PLACEMENT 0x31505443u
+#define MNM_TD_BLUE_PLACEMENT 0x31505442u
 #define MNM_TD_PLACEMENT_BYTES 16u

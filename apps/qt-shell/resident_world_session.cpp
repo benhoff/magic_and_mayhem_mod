@@ -384,6 +384,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_direct_black_draws",QString::number(channel_.directTerrainBlackDraws())},
         {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
+        {"native_terrain_direct_blue_refresh_draws",QString::number(channel_.directTerrainBlueRefreshDraws())},
         {"native_body_asset_draws",QString::number(channel_.nativeBodyAssetDraws())},
         {"native_excalibur_asset_draws",QString::number(attachmentCount)},
         {"native_excalibur_asset_draws_by_view",attachmentViews},
