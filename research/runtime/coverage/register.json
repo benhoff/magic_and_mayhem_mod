@@ -208642,6 +208642,69 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-faun",
+      "title": "Faun joins ordinary body Auto",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD stationary width-one grounded view-zero Faun (19) uses the installed Creatures/faun.spr frame slice on the existing guarded World insertion. The original owns the live pose and displayed frame. Cache disagreement uses the original appender.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "tools/live_terrain_handoff.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.faun-body-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "The original appender, sorter, actor lifecycle, game selection, and animations retain their original ownership. See RS.world-cell-queue-publication (0x4ffd30) and RS.world-queue-sort (0x4fff60) for address accounting. The guarded body call stays at 0x4fa61d.",
+        "The ordinary body check does not cover Faun effects, attachments, other views, moving poses, regional campaigns, or other installed sprite variants."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -208653,14 +208716,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-affe5fffd7da082e276d74855a54bcb4f243d55e53562eb6ca1f090c9c783b65.json",
-    "sha256": "affe5fffd7da082e276d74855a54bcb4f243d55e53562eb6ca1f090c9c783b65"
+    "path": "research/runtime/coverage/evidence-dependencies-b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80.json",
+    "sha256": "b510901ebbf587c54cb4c7dc92f994745134f4ffe055286184e6e2bcfa4f3d80"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-504bed712d19bba591bf44844d0bdce8c55ef04a4f6691c00e43cb612f3a2139.json",
-    "sha256": "504bed712d19bba591bf44844d0bdce8c55ef04a4f6691c00e43cb612f3a2139"
+    "path": "research/runtime/coverage/source-index-054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8.json",
+    "sha256": "054831d90058511ea63b5fc32352ae60c4019582c5af9b4463c2fa75d70d13f8"
   },
   "dispatch_tables": [
     {
@@ -497528,6 +497591,57 @@
           "equals": 4
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.faun-body-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "No-CD twenty-two-family Forest fixture. Distinguish the original Faun display sprite by its catalog extent and normalized displayed frame checksums. Verify original and Auto rows, the Faun-only checksum miss, full mixed sort and resident terrain reset and save/reload.",
+      "record": "research/runtime/faun-body-forest-result-20261129.json",
+      "sha256": "a1df9ddfd9df67c56cd442130ef63d797df01ed4d6d43a47a96ffd6373c472f5",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/faun_binding/path",
+          "equals": "Creatures/faun.spr"
+        },
+        {
+          "pointer": "/faun_binding/frame_count",
+          "equals": 384
+        },
+        {
+          "pointer": "/counts/auto/families/19/native",
+          "equals": 3
+        },
+        {
+          "pointer": "/counts/miss/families/19/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/miss/families/10/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 18392
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -529593,6 +529707,22 @@
       ],
       "evidence": [
         "WORLD-ACTOR.flying-body-batch-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-faun-forest",
+      "level": "live_equivalence",
+      "scope": "The private twenty-two-family Forest fixture compares the binding of the original Faun frame to the installed sprite, original and Auto rows, an isolated Faun checksum miss, complete mixed sorting and equal-depth overlap, and a resident terrain reset and save/reload.",
+      "behaviors": [
+        "NP.live-ordinary-body-faun"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.faun-body-forest-20261129"
       ]
     }
   ],

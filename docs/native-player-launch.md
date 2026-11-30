@@ -151,7 +151,7 @@ occupancy and movement participants still come from the current request. See
 
 On little-endian Linux the native player also selects `MNM_REDCAP_BODY=auto`.
 The body roster covers stationary width-one Brownies, Elves, Heroes, Redcaps,
-Skeletons, Zombies, Basilisks, Champions of Law, Trolls, Spying Eyes,
+Skeletons, Zombies, Basilisks, Fauns, Champions of Law, Trolls, Spying Eyes,
 and Champions of Chaos. It also covers stationary width-two Centaurs, Unicorns,
 Black Dogs, Manticores, and Crocodiles. Griffin, Phoenix, Vampire, Bat, and
 Dragon join the roster for stationary grounded bodies. All groups use view

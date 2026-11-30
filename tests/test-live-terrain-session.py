@@ -59,6 +59,7 @@ def stage_body_fixture(game):
         (12, (5, 6, 4)),
         (15, (13, 7, 4)),
         (18, (13, 5, 4)),
+        (19, (10, 9, 4)),
     )
     for suffix, (family, point) in enumerate(placements, start=1):
         name = f'CF50 Body {suffix:02d}'

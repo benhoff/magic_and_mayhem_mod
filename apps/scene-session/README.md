@@ -148,7 +148,7 @@ The adapter checks the current actor pose and ANI offsets against the original
 call arguments and compares the live frame bytes by size and normalized
 checksum. The table contains no actor slots or retained per-actor predictions.
 Eligible stationary width-one Brownies, Elves, Heroes, Redcaps, Skeletons,
-Zombies, Basilisks, Champions of Law, Trolls, Spying Eyes, and Champions of
+Zombies, Basilisks, Fauns, Champions of Law, Trolls, Spying Eyes, and Champions of
 Chaos use the compatibility row at the original insertion point. Stationary
 width-two Centaurs, Unicorns, Black Dogs, Manticores, and Crocodiles can use the
 same path in view zero. Their depth anchor uses the far footprint corner.

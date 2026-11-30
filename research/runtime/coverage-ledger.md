@@ -37189,3 +37189,19 @@ at cells previously confirmed with Griffin and Vampire. The final fixture
 moved Phoenix and Bat to separate visible cells and captured all five together.
 The airborne rules remain a separate validation scope.
 [Forest comparisons and placement evidence](flying-body-batch-forest-result-20261129.json).
+
+### Faun ordinary body in Native Player Auto (2026-11-29)
+
+`NP.live-ordinary-body-faun` adds Faun (19) to the ordinary body roster for stationary
+width-one grounded draws in view zero. The original display resource exposed
+384 frames. The frame extent, size, and normalized checksums matched the full
+`Creatures/faun.spr`. The installed 16 MB and body-part catalogs contain 213
+and 54 frames respectively.
+
+The Forest fixture checked 18,392 mixed queue rows in the original, Auto, and
+Faun-only checksum-miss runs. Auto appended 3 Faun rows. Matching
+portable rows and opaque Faun overlaps were verified alongside complete mixed
+ordering, including equal-depth rows. The miss returned Faun draws to the
+original appender while the other twenty-one families used Auto. Resident
+Auto completed the terrain reset and original save/reload.
+[Forest comparisons and sprite binding](faun-body-forest-result-20261129.json).
