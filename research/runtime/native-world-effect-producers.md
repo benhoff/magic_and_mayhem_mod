@@ -51,3 +51,29 @@ Full class construction/lifetime, source ownership and physical aliases, other
 classes/table modes/callers, native prior-history closure, natural route coverage,
 complete player journeys, performance and release/recovery gates remain open.
 World/kind8 umbrella statuses stay partial; complete live replacement stays none.
+
+## Horizontally clipped row preparation
+
+In a guarded, resident World batch, the adapter can send two words of row
+state for backend 16 (0x580260) and the large-amplitude backend 7 form
+(0x5806f0). The state is the phase plus the sprite's top row, modulo 2³²,
+and the existing amplitude. The backend 16 record includes its original
+512-byte palette. The portable host rebuilds the triangular row offsets.
+Backend 16 uses period twice the amplitude. Backend 7 uses period 16 and
+center 8 for its horizontally clipped path. The additions wrap at 32 bits
+before each remainder. Existing palette, sprite, extent, clip and result
+checks remain in force.
+
+The expanded-row forms still carry short and unclipped runs, including the
+original lookup tables. The original game still supplies the effect's position,
+phase, sprite and painter order. This cutover removes the per-row calculation
+and its growing payload for the stated forms. Unsupported actor poses,
+target-relative combat preparation and attachments remain separate producers.
+
+The focused host controls compare the compact and expanded forms at unsigned
+phase wrap, verify the return and whole-run behavior, and reject invalid clip
+and amplitude inputs. The protected PE32 producer fixture matched the compact
+inputs to the same expanded row offsets for both forms. The stock Quick
+Battle tests establish continuity for
+the shared World path. They provide no positive witness for either compact
+effect form. See [the effect execution record](clipped-world-effect-rows-20261130.json).

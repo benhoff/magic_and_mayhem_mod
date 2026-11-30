@@ -49,23 +49,47 @@ WorldDraw producerWorldDraw(const CanvasProducer &c) {
     for(unsigned i=0;i<3;++i)rectangle.channels[i]=std::uint16_t(word(c.bytes(),8+i*4));
     draw.additive=rectangle;draw.backend=11;return draw;
   }
-  if(r[2]==MNM_PRODUCER_RASTER && r[14]>=8 && r[14]<=12){
+  if(r[2]==MNM_PRODUCER_RASTER && r[14]>=8 && r[14]<=MNM_WORLD_EFFECT_CLIPPED_DESTINATION_ROWS){
     if(r[19]<40 || r[19]>1048576 || c.bytes().size()!=r[19]+r[20] ||
        word(c.bytes(),0)!=r[19] || word(c.bytes(),28) || r[23] ||
        !mnm_world_effect_raster(r[14],r[15],r[17],word(c.bytes(),8),r[20]))
       throw std::invalid_argument("Unclosed owned effect producer");
     // Use the canonical tagged decoder, including tint pairs/whole-run rows,
     // rather than casting a wire operation to a composition enum.
-    QByteArray wire(144+c.bytes().size(),0);
+    const bool compact = r[14] >= MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS;
+    const bool sourceRows = r[14] == MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS;
+    const auto height = word(c.bytes(),8);
+    const auto paletteBytes = sourceRows ? 512u : 0u;
+    const auto stateBytes = compact ? paletteBytes + 4 * height : r[20];
+    const auto payloadBytes = r[19] + stateBytes;
+    QByteArray wire(144+payloadBytes,0);
     std::memcpy(wire.data(),MNM_WORLD_MAGIC,8);
     auto put=[&](unsigned at,unsigned v){for(unsigned k=0;k<4;++k)wire[at+k]=char(v>>(k*8));};
     put(8,1);put(12,80);put(16,wire.size());put(20,1);
     put(24,r[5]);put(28,r[6]);put(32,r[7]);put(36,1);put(44,MNM_WORLD_BUILD);
-    put(80,64+c.bytes().size());put(84,r[14]);put(88,r[8]);put(92,r[9]);
+    put(80,64+payloadBytes);put(84,compact ? (sourceRows ? 11 : 12) : r[14]);put(88,r[8]);put(92,r[9]);
     for(unsigned k=0;k<4;++k)put(96+k*4,r[10+k]);
-    put(112,r[19]);put(116,r[17]);put(120,r[20]);put(124,r[16]);put(132,r[15]);
+    put(112,r[19]);put(116,r[17]);put(120,stateBytes);put(124,r[16]);put(132,r[15]);
     if(r[14]>=11)put(140,word(c.bytes(),8));
-    std::memcpy(wire.data()+144,c.bytes().data(),c.bytes().size());
+    if (compact) {
+      const auto rowData = r[19] + paletteBytes;
+      const auto first = word(c.bytes(),rowData);
+      const auto amplitude = word(c.bytes(),rowData+4);
+      const auto left = std::int64_t(signedWord(r[8])) - signedWord(word(c.bytes(),12));
+      const auto width = word(c.bytes(),4);
+      if (amplitude == 0 || amplitude > 16 || (!sourceRows && amplitude <= 8) ||
+          (left >= signedWord(r[10]) && left + width <= signedWord(r[12])))
+        throw std::invalid_argument("Invalid clipped World effect inputs");
+      std::memcpy(wire.data()+144,c.bytes().data(),rowData);
+      const int center = sourceRows ? amplitude : 8;
+      const auto period = 2 * center;
+      for (unsigned row = 0; row < height; ++row) {
+        const auto sample = std::uint32_t(first + row) % period;
+        put(144 + rowData + 4 * row, std::abs(center - int(sample)));
+      }
+    } else {
+      std::memcpy(wire.data()+144,c.bytes().data(),c.bytes().size());
+    }
     auto draw=decodeWorldFrame(wire).draws.front();
     if(c.ownedPayload)draw.frame={bool(r[17]),QByteArray::fromRawData(
       reinterpret_cast<const char*>(c.bytes().data()),r[19]),c.ownedPayload};

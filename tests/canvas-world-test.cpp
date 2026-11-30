@@ -1,4 +1,6 @@
 #include "../compat/legacy/canvas_world.hpp"
+#include "../compat/legacy/world_raster_batch.hpp"
+#include "../protocols/include/mnm/world_effect_raster_v1.h"
 #include "resource-fixtures.hpp"
 #include <QGuiApplication>
 #include <QFile>
@@ -7,8 +9,37 @@
 #include <iostream>
 using namespace mnm;
 using namespace resource_test;
+static void clippedWorldEffectRows(){
+  for(const bool source:{false,true}){
+    legacy::CanvasProducer effect{};
+    auto& r=effect.fields;
+    constexpr unsigned encoded=40, height=5;
+    const unsigned palette=source?512:0;
+    r[2]=9;r[5]=16;r[6]=16;r[7]=16;r[12]=16;r[13]=16;
+    r[14]=source?MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS:MNM_WORLD_EFFECT_CLIPPED_DESTINATION_ROWS;
+    r[15]=source?16:7;r[17]=source;r[19]=encoded;r[20]=palette+8;
+    r[18]=encoded+r[20];r[0]=96+r[18];
+    effect.payload.resize(r[18]);
+    word(effect.payload,0,encoded);word(effect.payload,4,3);word(effect.payload,8,height);
+    word(effect.payload,12,1);
+    word(effect.payload,encoded+palette,0xfffffffeu);
+    word(effect.payload,encoded+palette+4,source?3:9);
+    const auto draw=legacy::producerWorldDraw(effect);
+    require(draw.rowEffect.has_value() && legacy::worldRasterAX(effect)==0,
+            "Clipped World effect lost row state or changed AX");
+    const auto expected=source?std::vector<int>{1,0,3,2,1}:std::vector<int>{6,7,8,7,6};
+    require(draw.rowEffect->offsets==expected && draw.rowEffect->wholeRunClip==!source,
+            "Clipped World effect changed row expansion across unsigned wrap");
+    auto bad=effect;
+    bad.fields[8]=1;
+    rejected([&]{legacy::producerWorldDraw(bad);});
+    bad=effect;word(bad.payload,encoded+palette+4,source?17:8);
+    rejected([&]{legacy::producerWorldDraw(bad);});
+  }
+}
 int main(int argc,char **argv)try{
-  QGuiApplication app(argc,argv);QTemporaryDir temporary;require(temporary.isValid(),"Fixture root");
+  QGuiApplication app(argc,argv);
+  clippedWorldEffectRows();QTemporaryDir temporary;require(temporary.isValid(),"Fixture root");
   const auto root=std::filesystem::path(temporary.path().toStdString());populate(root);
   QFile file(QString::fromStdString((root/"body.spr").string()));require(file.open(QIODevice::ReadOnly),"SPR fixture");const auto raw=file.readAll();
   auto get=[&](int at){const auto *p=reinterpret_cast<const unsigned char*>(raw.data()+at);return p[0]|unsigned(p[1])<<8|unsigned(p[2])<<16|unsigned(p[3])<<24;};

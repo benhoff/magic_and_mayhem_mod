@@ -92,8 +92,9 @@ static void nd_cursor_copy_service(u32 index,void* source,void* dest,const u32* 
   observed.previous=nd_cursor_caller_active;nd_cursor_caller_active=&observed;
  }
  const struct NdCursorJob* job=nd_cursor_draining;
+ const u32 progress=hud_progress_copy_class(caller,(u32)source,(u32)dest,(u32)rectangle);
  const u32 hud_route=job && (void*)job->source==source && (void*)job->dest==dest?job->hud_route:
-                     (u32)dest==HUD_COPY_DISPLAY?hud_copy_class(caller,0):0;
+                     progress?progress:(u32)dest==HUD_COPY_DISPLAY?hud_copy_class(caller,0):0;
  const struct NsHudCopyLease hud={(void*)((u32*)s)[2],(void*)((u32*)d)[2],hud_route};
  const struct NsHudCopyLease* previous_hud=ns_hud_copy_lease;
  ns_hud_copy_lease=hud_route?&hud:0;

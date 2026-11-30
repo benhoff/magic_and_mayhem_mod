@@ -84,7 +84,7 @@ static struct Hook {u32 address,length,pop;u8 bytes[10];void(*entry)(void);i32 r
  {0x580260,8,12,{0x83,0xec,0x28,0xa1,0x50,0x14,0x5f,0x00},producer_enter_60,16}
 };
 static struct Surface {u32 object,id,pixels,width,height,stride,dirty,sampled;} surfaces[MAX_SURFACES];
-static struct Frame {u32 sp,tag,caller,ecx,edx,args[6],primitive,scratch,owner,bar[6],storage_call,storage_canvas,copy_order_id,lifetime_id,lifetime_parent,hud_copy_route;u8* record;} frames[MAX_FRAMES];
+static struct Frame {u32 sp,tag,caller,ecx,edx,args[6],primitive,scratch,owner,bar[6],storage_call,storage_canvas,copy_order_id,lifetime_id,lifetime_parent,hud_copy_route,compact_effect_rows;u8* record;} frames[MAX_FRAMES];
 static HANDLE file;
 static u8* continuous_map;
 static u32 continuous_resident;
@@ -442,6 +442,7 @@ static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
   u32 row_height=get((void*)(frame+8));
   u32 amplitude=producer==7?(shade?shade:get((void*)0x5e15f8)):0;
   const int effect=producer>=13||(producer==7&&amplitude>8);
+  int clipped_rows=0;
   if(effect){
    u32 fw=get((void*)(frame+4));long long left=(i32)x-(long long)(i32)get((void*)(frame+12)),top=(i32)y-(long long)(i32)get((void*)(frame+16));
    if(!extended_stream()||get((void*)0x6e1f88)||!fw||fw>2048||!row_height||row_height>2048||
@@ -451,9 +452,16 @@ static u8* request(const struct Frame* f,struct TerrainProbeSample* terrain){
       (producer==7&&amplitude>16)||
       (producer==16&&(!get((void*)0x5e15f8)||get((void*)0x5e15f8)>16))||
       (producer==13&&(*(u16*)0x6e1f7c!=0xf800||*(u16*)0x6e1f7e!=0x07e0||*(u16*)0x6e1f80!=0x001f))){fail(17,tag);return 0;}
+   clipped_rows=f->compact_effect_rows &&
+    (producer==16 || producer==7) && row_height>2 &&
+    (left<(i32)r[10] || left+fw>(i32)r[12]);
   }
   r[8]=x;r[9]=y;r[14]=producer>=13?(u32)producer-5:producer==7&&amplitude>8?12:producer==4?1:producer==5?4:producer==6?2:producer==7||producer==9?3:producer==10?5:0;r[15]=(u32)producer;r[16]=shade;r[17]=indexed;r[19]=size;
   r[20]=producer==15?524:producer==16?512+row_height*4:producer==7&&amplitude>8?row_height*4:tag==10?272:producer==7||producer==9?64:indexed?512:0;
+  if(clipped_rows){
+   r[14]=producer==16?MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS:MNM_WORLD_EFFECT_CLIPPED_DESTINATION_ROWS;
+   r[20]=producer==16?520:8;
+  }
   if(effect&&!mnm_world_effect_raster(r[14],r[15],indexed,row_height,r[20])){fail(17,tag);return 0;}
   u32 total=96+size+r[20];u32 allocation=total+(continuous_map?4:0);u8* out;
   if(f->scratch){
@@ -522,17 +530,25 @@ static MnmWorldTerrainValidationSet terrain_validations[TERRAIN_VALIDATION_SLOTS
 #include "world_effect_prepare.h"
 #include "world_rectangle_state.h"
 static int effect_row_state(u8* record,u32 tag){
- u32* r=(u32*)record;if(r[14]!=11&&r[14]!=12)return 1;
+ u32* r=(u32*)record;
+ const int compact=r[14]==MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS || r[14]==MNM_WORLD_EFFECT_CLIPPED_DESTINATION_ROWS;
+ if(!compact && r[14]!=11 && r[14]!=12)return 1;
+ const int source=r[14]==11 || r[14]==MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS;
  const u32 height=get(record+104),width=get(record+100),phase=get((void*)0x6c4830);
- const u32 amplitude=r[14]==11?get((void*)0x5e15f8):r[16]?r[16]:get((void*)0x5e15f8);
+ const u32 amplitude=source?get((void*)0x5e15f8):r[16]?r[16]:get((void*)0x5e15f8);
  if(!amplitude||amplitude>16||height>2048)return 0;
  const i32 left=(i32)r[8]-(i32)get(record+108),top=(i32)r[9]-(i32)get(record+112);
  const int clipped=left<(i32)r[10]||(long long)left+width>(i32)r[12];
- u8* offsets=record+96+r[19]+(r[14]==11?512:0);
+ u8* offsets=record+96+r[19]+(source?512:0);
+ if(compact){
+  if(!clipped)return 0;
+  put(offsets,phase+(u32)top);put(offsets+4,amplitude);
+  return 1;
+ }
  for(u32 row=0;row<height;++row){
   const u32 sum=phase+(u32)top+row;u32 offset;
-  if(clipped){i32 d=(r[14]==11?(i32)amplitude:8)-(i32)(r[14]==11?sum%(amplitude*2):sum&15);offset=d<0?(u32)-d:(u32)d;}
-  else offset=get((void*)(r[14]==11?0x5f1450+(sum%(amplitude*2))*4:0x5f14d0+(amplitude*16+sum%(amplitude*2))*4));
+  if(clipped){i32 d=(source?(i32)amplitude:8)-(i32)(source?sum%(amplitude*2):sum&15);offset=d<0?(u32)-d:(u32)d;}
+  else offset=get((void*)(source?0x5f1450+(sum%(amplitude*2))*4:0x5f14d0+(amplitude*16+sum%(amplitude*2))*4));
   if(offset>32)return 0;put(offsets+row*4,offset);
  }
  (void)tag;return 1;
@@ -654,7 +670,9 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
     mnm_world_effect_prepare(producer_trampolines[60],1,fx);++raster_preparations;
    }
    if(continuous_map)while(__sync_lock_test_and_set(&continuous_raster_lock,1))Sleep(0);
-   struct Frame f={0};f.scratch=continuous_map!=0;u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
+   struct Frame f={0};f.scratch=continuous_map!=0;
+   f.compact_effect_rows=continuous_map && continuous_resident && batch_guard_open && continuous_public_bind;
+   u32* args=registers+9;f.tag=tag;f.caller=args[0];f.ecx=registers[6];f.edx=registers[5];for(u32 i=0;i<6;++i)f.args[i]=args[i+1];
    const u32 terrain_thread=world_thread?world_thread:
       terrain_native_row&&(tag==16||terrain_black_call(&f)||terrain_clipped_call(&f))&&batch_guard_open?GetCurrentThreadId():0;
    struct TerrainStyle* terrain_style=terrain_reference_style(&f,registers,terrain_thread);

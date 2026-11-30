@@ -392,3 +392,42 @@ present when the transition starts. [Retained producer stream](native-ui-surface
 
 The minimap has its own host compositor, with compatibility on refused updates.
 [Minimap composition](native-minimap-composition.md)
+
+## Loading strip and alternate UI layouts
+
+The pinned No-CD loader constructs two 598×36 canvases. Its JPEG sources use
+the existing native source decoder. At 0x4dc65d the advancing rectangle copies
+from the second canvas into the first. The queued form is submitted at
+0x4dc652 and preserves its original queue position. At 0x4dc671 the completed
+strip copies to the current display before the original publication step.
+The host now services the opaque copies in that order. The scene adapter
+checks the source and destination wrapper identities, the rectangle and the
+loading call sites. The native Draw facade checks and holds both surface leases
+through the copy. V11 appends a counter for each of the three routes.
+
+Control Limit uses the same native tile paint before its immediate keyed,
+immediate opaque or queued final copy. The draw mode stays with the original
+copy and queue. The lease checks an exact blue key for the keyed surface and
+an unkeyed surface for the opaque route. HUD final-copy leases admit 640×480
+and 800×600 display
+destinations and matching RGB555 or RGB565 storage. They still check pitch,
+clipping and nonoverlap. Unsupported copies use the compatibility path.
+
+V11 also supplies the physical word count and mask to the display transition
+worker. The original DWORD loop at 0x58edb0 processes
+`(width & ~1) * height` consecutive words. A padded surface uses that physical
+prefix, including any padding in the prefix. The worker leaves the remaining
+storage untouched. The original Lock, Unlock and display publication retain
+their order. The V1 facade export keeps its original tight RGB565 contract.
+
+In the stock Map 2 comparison, 48 loading merges and 48 display copies matched
+1,542,168 words with zero differences. In the default run, the host committed
+48 merges and 48 display copies without a copy fallback. Both runs completed
+the original battle and Quit. The isolated fade worker matched the original
+DWORD rule for tight RGB565, padded RGB555 and an odd-width RGB565 surface.
+The 800×600 opaque run committed its Control Limit tile and compared 185
+copies and 35 fades with zero differences. The 640×480 run committed the
+Control Limit tile and compared 1,066 HUD copies. All 22,412,608 compared
+words matched. The latter run did not take the display fade path. Neither
+setting took the two deferred copy paths. See
+[the execution record](off-world-loading-layouts-20261130.json).

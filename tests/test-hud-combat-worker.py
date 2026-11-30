@@ -29,6 +29,8 @@ CARD_REPLY = 13344 + 32 + 2904
 COPY_META = CARD_EDGE + 9 * 4 + 64 * (96 + 1024 + 272)
 COPY_SOURCE = COPY_META + 24 + 8 * 6 * 10
 COPY_RUNS = COPY_SOURCE + 2 * 600 * 192
+PROGRESS_STATS = COPY_RUNS + 6 * 16384
+FADE_LAYOUT = PROGRESS_STATS + 3 * 10 * 4
 
 
 def frame(atlas, index, indexed=False):
@@ -190,6 +192,7 @@ def exercise(wire, game):
     pixels = array("H", ((i * 7919 + 0x471c) & 65535 for i in range(DISPLAY_WORDS)))
     assert sys.byteorder == "little"
     wire[DISPLAY_DATA:DISPLAY_DATA + 2 * DISPLAY_WORDS] = pixels.tobytes()
+    struct.pack_into("<2I", wire, FADE_LAYOUT, DISPLAY_WORDS, 0)
     prior = wire[DISPLAY_DATA-32:DISPLAY_DATA]
     for _ in range(6):
         pixels = array("H", ((word >> 1) & 0x7bef for word in pixels))
@@ -197,6 +200,23 @@ def exercise(wire, game):
         assert wire[DISPLAY_DATA:DISPLAY_DATA + 2 * DISPLAY_WORDS] == pixels.tobytes()
         assert wire[DISPLAY_DATA-32:DISPLAY_DATA] == prior
     print("Six full display fades matched over 2,880,000 RGB565 words")
+    for width, height, stride, rgb555 in ((640, 480, 644, 1), (797, 36, 801, 0)):
+        word_count = (width & ~1) * height
+        span = array("H", ((i * 9973 + 0xac70) & 65535 for i in range(stride * height)))
+        wire[DISPLAY_DATA:DISPLAY_DATA + 2 * len(span)] = span.tobytes()
+        struct.pack_into("<2I", wire, FADE_LAYOUT, word_count, rgb555)
+        request(8, 1, extent)
+        mask = 0x7def if rgb555 else 0x7bef
+        for index in range(0, word_count, 2):
+            pair = span[index] | (span[index+1] << 16)
+            expected_pair = (pair >> 1) & (mask | (mask << 16))
+            span[index] = expected_pair & 65535
+            span[index+1] = expected_pair >> 16
+        assert wire[DISPLAY_DATA:DISPLAY_DATA + 2 * len(span)] == span.tobytes()
+    for words, rgb555 in ((0, 0), (3, 0), (DISPLAY_WORDS+2, 0), (DISPLAY_WORDS, 2)):
+        struct.pack_into("<2I", wire, FADE_LAYOUT, words, rgb555)
+        request(8, 0, extent)
+    print("Padded RGB555 and odd-width RGB565 fades matched, with four invalid layouts refused")
 
     struct.pack_into("<3I", wire, CARD_EDGE, 1, 57, 0)
     request(6, 1, 0)
@@ -227,7 +247,7 @@ def exercise(wire, game):
     copy_request(601, 1, 0, 0, 0, [], 0)
     copy_request(5, 3, 1, 8, 2, values, 0)
     copy_request(600, 192, 1, 0, 0, [0, 1] * (300 * 192), 0)
-    assert COPY_RUNS + 6 * 16384 == SIZE
+    assert FADE_LAYOUT + 8 == SIZE
     print("Keyed spans, opaque rows, transparent rectangles and invalid HUD copy inputs matched")
 
 

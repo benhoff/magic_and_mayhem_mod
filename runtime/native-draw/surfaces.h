@@ -239,9 +239,15 @@ static i32 ns_draw_route(struct NsObject* dst,const i32* dr,struct NsObject* src
       (u16*)(output+(u32)top*d->pitch+(u32)left*2),
       s->pitch/2,d->pitch/2,(u32)(right-left),(u32)(bottom-top),
       (flags&0x8000)!=0,(flags&0x8000)?s->key_low:0,(flags&0x8000)?s->key_high:0,hud_route};
-   const int hud_surface=!clips && !frozen && input!=output && d->width==800 && d->height==600 &&
-                         s->width<=MNM_HUD_COPY_MAX_WIDTH && !(s->pitch&1) && !(d->pitch&1) &&
-                         d->masks[0]==0xf800 && d->masks[1]==0x7e0 && d->masks[2]==31;
+   const int progress_source=s->width==MNM_HUD_PROGRESS_WIDTH && s->height==MNM_HUD_PROGRESS_HEIGHT;
+   const int progress_destination=progress_source &&
+     d->width==MNM_HUD_PROGRESS_WIDTH && d->height==MNM_HUD_PROGRESS_HEIGHT;
+   const int display=(d->width==800 && d->height==600) || (d->width==640 && d->height==480);
+   const int packed=d->masks[2]==31 &&
+     ((d->masks[0]==0xf800 && d->masks[1]==0x07e0) ||
+      (d->masks[0]==0x7c00 && d->masks[1]==0x03e0));
+   const int hud_surface=!frozen && input!=output && (display || progress_destination) && packed &&
+     s->width<=MNM_HUD_COPY_MAX_WIDTH && !(s->pitch&1) && !(d->pitch&1);
    if(hud_surface && ns_copy_hud(&hud,HUD_COPY_BEGIN))continue;
    /* The existing admission has excluded borrowed surfaces and conversion.
     * A full exact-key source can skip transparent words without sampling a

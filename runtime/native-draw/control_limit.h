@@ -36,18 +36,29 @@ __declspec(dllexport) u32 WIN NativeDrawHudTooltipV3(const void* alias,
 
 /* Validate the current native operands before the engine's Lock. After Lock,
  * verify the same aliases and take the complete host tile in one write pass. */
-__declspec(dllexport) u32 WIN NativeDrawControlLimitCommitV2(const void* source,
- const void* unlock,const void* destination,const void* pixels,const u16* tile){
+static u32 ns_control_limit_commit(const void* source,const void* unlock,
+ const void* destination,const void* pixels,const u16* tile,u32 key,int compact_display){
  struct NsLifeGuard lifetime __attribute__((cleanup(ns_life_guard_leave)))=ns_life_guard_enter();
  struct NsState* s=ns_control_limit_surface(source,MNM_CONTROL_LIMIT_WIDTH,MNM_CONTROL_LIMIT_HEIGHT);
- struct NsState* d=ns_control_limit_surface(destination,800,600);
+ struct NsState* d=ns_control_limit_surface(destination,compact_display?640:800,compact_display?480:600);
  if(!s || !d || ns_borrowed(d) ||
     s!=ns_control_limit_surface(unlock,MNM_CONTROL_LIMIT_WIDTH,MNM_CONTROL_LIMIT_HEIGHT) ||
-    s->pitch!=96 || s->history_stale || s->cpu_guard || s->dc || s->storage_dc ||
-    !s->key_set || s->key_low!=31 || s->key_high!=31)return 0;
+    s->pitch!=96 || s->history_stale || s->cpu_guard || s->dc || s->storage_dc)return 0;
+ if(key?(!s->key_set || s->key_low!=key || s->key_high!=key):s->key_set)return 0;
  if(!tile)return !pixels && !ns_borrowed(s);
  if(!pixels || s->pixels!=pixels || s->lock_pointer!=pixels || !s->lock_full ||
     s->lock_owner!=GetCurrentThreadId() || s->locked!=1)return 0;
  for(u32 i=0;i<MNM_CONTROL_LIMIT_WORDS;++i)s->pixels[i]=tile[i];
  return 1;
+}
+
+__declspec(dllexport) u32 WIN NativeDrawControlLimitCommitV2(const void* source,
+ const void* unlock,const void* destination,const void* pixels,const u16* tile){
+ return ns_control_limit_commit(source,unlock,destination,pixels,tile,31,0);
+}
+
+__declspec(dllexport) u32 WIN NativeDrawControlLimitCommitV3(const void* source,
+ const void* unlock,const void* destination,const void* pixels,const u16* tile,u32 key,u32 compact){
+ if((key!=0 && key!=31) || compact>1)return 0;
+ return ns_control_limit_commit(source,unlock,destination,pixels,tile,key,compact);
 }
