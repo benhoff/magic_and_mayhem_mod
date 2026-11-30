@@ -96,11 +96,22 @@ def sprite_frames(path, *, encoded_frames=False):
     return result
 
 
-def placement(row, view, dimensions, width=1, family=10, facing=0):
+def placement(row, view, dimensions, width=1, family=10, facing=0, flight=False):
     x, y, z, fx, fy, fz, rx, ry, ax, ay, layer = map(signed, row[2:13])
     require(0 <= x < dimensions[0] and 0 <= y < dimensions[1] and
             0 <= z < dimensions[2] and 0 <= layer < dimensions[2], "Redcap map coordinates")
     dx, dy = fx - x*32 + rx, fy - y*32 + ry
+    if flight:
+        nx, ny, nz, clip_layer = map(signed, row[32:36])
+        require(view == 0 and nz == z and abs(nx-x)<=1 and abs(ny-y)<=1 and
+                0 <= nx <= dimensions[0]-width and 0 <= ny <= dimensions[1]-width and
+                0 <= clip_layer < 32 and (row[27]&65535) == ((fz-clip_layer*16)&65535),
+                "Steady flight route or clipping differs")
+        direction_x, direction_y = ((0,32),(-32,32),(-32,0),(-32,-32),
+                                    (0,-32),(32,-32),(32,0),(32,32))[facing]
+        dx += direction_x
+        dy += direction_y
+        x, y = max(x,nx), max(y,ny)
     px, py = relative_projection(dx, dy, view)
     depth = ((x+y, y-x, -x-y, x-y)[view] * 32 + (32 if view == 0 else -32 if view == 2 else 0)
              if z*16 < 500 else (x+y)*32+32)
@@ -159,7 +170,8 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
     world_frames = records(world_path, b"MNMWT001", 176, 12, 10*1024*1024)
     with shadow_path.open("rb") as stream:
         magic = stream.read(8)
-    formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116), b"MNMOBS03": (3, 124)}
+    formats = {b"MNMRBS01": (1, 112), b"MNMOBS02": (2, 116), b"MNMOBS03": (3, 124),
+               b"MNMOBS04": (4, 144)}
     require(magic in formats, "Unknown actor body sidecar")
     shadow_version, stride = formats[magic]
     shadow_frames = records(shadow_path, magic, 40, 8, 40+256*stride+8)
@@ -194,8 +206,12 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
         families, body_details, tied_families = {}, [], {}
         for row in struct.iter_unpack(f"<{stride//4}I", bodies):
             family = row[28] if shadow_version >= 2 else 10
-            width, facing = row[29:31] if shadow_version == 3 else (1, 0)
+            width, facing = row[29:31] if shadow_version >= 3 else (1, 0)
+            flight = row[31] if shadow_version == 4 else 0
             require(width in (1, 2) and facing < 8, "Invalid body footprint or facing")
+            if shadow_version == 4:
+                require((flight == 1 and family in (4,6,12,15,18)) or (flight == 0 and not any(row[32:36])),
+                        "Invalid flight body metadata")
             require(family in paths, f"No sprite for captured body family {family}")
             if family not in art:
                 art[family] = sprite_frames(paths[family], encoded_frames=inspect_overlap)
@@ -214,14 +230,16 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
             draw = (original[0], *original[2:7])
             require(draw == row[20:26] and draw[4] == 0 and original[7] == row[27],
                     "Redcap draw lost its original queue row")
-            require(placement(row, view, dims, width, family, facing) == draw[:3],
+            require(placement(row, view, dims, width, family, facing, bool(flight)) == draw[:3],
                     f"Host body pose or depth differs for family {family}")
             tied_families.setdefault(original[0], set()).add(family)
             body_details.append(dict(family=family, ordinal=index, frame=frame,
                                      cell=row[2:5], fine=row[5:8], route=row[26],
                                      row=(original[0], *original[2:])))
-            if shadow_version == 3:
+            if shadow_version >= 3:
                 body_details[-1].update(width=width, facing=facing)
+            if shadow_version == 4:
+                body_details[-1].update(steady_flight=bool(flight), route_cell=row[32:35], clip_layer=row[35])
             position = positions[index]
             equal_keys += ((position > 0 and after[position-1][0] == original[0]) or
                            (position+1 < count and after[position+1][0] == original[0]))
@@ -243,7 +261,7 @@ def compare(world_path, shadow_path, sprite=None, zombie_sprite=None, *, game=No
                         front = max((body, other), key=lambda b: positions[b["ordinal"]])
                         overlaps.append(dict(pixels=pixels, front_family=front["family"],
                                              equal_depth=body["row"][0] == other["row"][0]))
-                        if shadow_version == 3:
+                        if shadow_version >= 3:
                             overlaps[-1]['families'] = [body['family'], other['family']]
                 summary["mixed_family_overlaps"] = overlaps
         result.append(summary)

@@ -208825,6 +208825,72 @@
         "integration": "live_equivalence",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.live-ordinary-body-steady-flight",
+      "title": "Ordinary body Auto for five level-flying families in view zero",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "scope": "Pinned No-CD Griffin (4), Phoenix (6), Vampire (12), Bat (15) and Dragon (18) use ordinary body Auto in view zero during active level flight segments. The route point stays on the current layer, and direction, clip height and installed displayed frame are checked against the original call. The signed subcell projection uses the existing host cache. V4 adds only flight observation fields and the verifier still reads versions 1 through 3.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "docs/native-player-launch.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/ordinary_body_shadow_v4.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/ordinary_body_cache_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v2.h",
+        "protocols/include/mnm/ordinary_body_shadow_v3.h",
+        "protocols/include/mnm/redcap_body_shadow_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/terrain_handoff_v1.h",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "reconstruction/creature-ai/owner_task_credit_services.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/actor_ownership.hpp",
+        "reconstruction/rendering/actor_visual_lifecycle.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "run-native.sh",
+        "runtime/shadow/win32_min.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_plan_budget.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-menu-observer.py",
+        "tools/capture-fade-writer-game.py",
+        "tools/live_terrain_handoff.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-shadow-experiment.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py",
+        "tools/verify-redcap-body-shadow.py"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.steady-flight-forest-20261129"
+      ],
+      "remaining_gaps": [
+        "The original actor and route services own all flight, animation, selection, visibility and mixed sorting. Existing World appender and sort scopes use RS.world-cell-queue-publication (0x4ffd30) and RS.world-queue-sort (0x4fff60), with the ordinary body call at 0x4fa61d.",
+        "Takeoff, landing, changed altitude segments, idle airborne poses, map wrapping, other camera views, attachments and effects remain separate validation scopes."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_equivalence",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -208836,14 +208902,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a3c0e76fb01bfd8d82ef36efa345595baca1c85c2b33c8c0dd2ffa3871796fa9.json",
-    "sha256": "a3c0e76fb01bfd8d82ef36efa345595baca1c85c2b33c8c0dd2ffa3871796fa9"
+    "path": "research/runtime/coverage/evidence-dependencies-65fde4087b1565cb34d9ee562be1cd9716ddbd491bc2171489ce395f461c7522.json",
+    "sha256": "65fde4087b1565cb34d9ee562be1cd9716ddbd491bc2171489ce395f461c7522"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a72bbc910811cb78194d39c0bcb4a60ba04c4d4dab80f4cb5cf35a1f710dacd4.json",
-    "sha256": "a72bbc910811cb78194d39c0bcb4a60ba04c4d4dab80f4cb5cf35a1f710dacd4"
+    "path": "research/runtime/coverage/source-index-d48200e378157ccb6a9c0c58b49c192974a3a5002b74305ad5af5e9b2a06b493.json",
+    "sha256": "d48200e378157ccb6a9c0c58b49c192974a3a5002b74305ad5af5e9b2a06b493"
   },
   "dispatch_tables": [
     {
@@ -498041,6 +498107,97 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.steady-flight-forest-20261129",
+      "kind": "live_replacement",
+      "build": "nocd-40209ca7",
+      "scope": "No-CD original scripted level flights for Griffin, Phoenix, Vampire, Bat and Dragon. Check signed view-zero coordinates, route depth, clip values, displayed resource, complete mixed sort, one isolated miss per flying family, resident save/reload, and current ground and legacy reader checks.",
+      "record": "research/runtime/steady-flight-forest-result-20261129.json",
+      "sha256": "770122010ebc34750ba4da938744385756fb739f6263f4ec2c6a0304ba2df751",
+      "sources_pointer": "/sources",
+      "original_hash_pointer": "/original_sha256",
+      "equivalence_pointer": "/body_equivalence",
+      "bypass_pointer": "/appender_bypassed",
+      "claims_pointer": "/live_claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/counts/auto/heights",
+          "equals": [
+            96,
+            128,
+            144
+          ]
+        },
+        {
+          "pointer": "/counts/auto/clip_values",
+          "equals": [
+            48,
+            80,
+            96
+          ]
+        },
+        {
+          "pointer": "/mixed_rows",
+          "equals": 43436
+        },
+        {
+          "pointer": "/trials/resident/counters/redcap_cache_ready",
+          "equals": 1
+        },
+        {
+          "pointer": "/signed_projection_control/poses",
+          "equals": 16384
+        },
+        {
+          "pointer": "/counts/auto/families/4/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-4/families/4/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/auto/families/6/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-6/families/6/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/auto/families/12/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-12/families/12/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/auto/families/15/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-15/families/15/native",
+          "equals": 0
+        },
+        {
+          "pointer": "/counts/auto/families/18/native",
+          "equals": 4
+        },
+        {
+          "pointer": "/counts/miss-18/families/18/native",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -530141,6 +530298,22 @@
       ],
       "evidence": [
         "WORLD-ACTOR.faun-body-forest-20261129"
+      ]
+    },
+    {
+      "id": "native-player.live-ordinary-body-steady-flight-forest",
+      "level": "live_equivalence",
+      "scope": "Private Forest fixture uses original deployments and COMMAND events to produce steady view-zero flights for all five families. Compare original and Auto altitude, clipping, signed placement, frame identity and complete mixed sort. Independently fail each flyer cache and verify resident save/reload and the existing ground capture.",
+      "behaviors": [
+        "NP.live-ordinary-body-steady-flight"
+      ],
+      "tests": [
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.steady-flight-forest-20261129"
       ]
     }
   ],

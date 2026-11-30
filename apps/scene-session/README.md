@@ -157,16 +157,18 @@ sorter, visibility pass, picking and draw history consume that row. Unsupported
 poses and kinds use the original appender. A missing or changed sprite disables
 the affected family.
 
-Griffins, Phoenixes, Vampires, Bats, and Dragons use this path for stationary
-grounded bodies in view zero. Their airborne and transition draws use the
-original appender.
+Griffins, Phoenixes, Vampires, Bats, and Dragons use this path in view zero for
+stationary grounded bodies and active level flight. For level flight the adapter
+checks the route point, signed fine-position projection, and clip height. Takeoff,
+landing, altitude-changing segments, and other views use the original appender.
 
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion
 ordinal, and appender used for each captured body. Version 3 adds footprint
-width and facing. The verifier also reads versions 1 and 2. Compare it to the
-mixed queue and installed sprites using the launcher roster.
+width and facing. Version 4 adds the level-flight marker, route point, and clip
+layer. The verifier reads all four versions. Compare the capture to the mixed
+queue and installed sprites using the launcher roster.
 
 ```sh
 python3 tools/verify-redcap-body-shadow.py world.bin redcap-bodies.bin --game GAME_ROOT

@@ -16,7 +16,7 @@ typedef struct WorldSnapshot {
 } WorldSnapshot;
 
 static HANDLE world_trace;
-static u32 world_count, world_attempts, world_tick, world_map_generation;
+static u32 world_count, world_attempts, world_tick, world_map_generation, world_first_tick;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
@@ -42,7 +42,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_drop();
     if (!active || edit_depth) return;
     const u32 tick=word((void*)TICK);
-    const int capture=world_trace && world_count<MNM_WT_MAX_FRAMES &&
+    const int capture=world_trace && tick>=world_first_tick && world_count<MNM_WT_MAX_FRAMES &&
         world_attempts<MNM_WT_MAX_FRAMES*4 && (world_map_generation!=generation || world_tick!=tick);
     const int plan=world_plan && view==0 && (plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) &&
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
@@ -335,6 +335,13 @@ static int world_install(const char* path) {
     }
     HANDLE file=0;
     if (path) {
+        char first_tick[6];
+        const u32 length=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_FIRST_TICK",first_tick,sizeof first_tick);
+        if (length>=sizeof first_tick) return 0;
+        for (u32 i=0;i<length;++i) {
+            if (first_tick[i]<'0' || first_tick[i]>'9') return 0;
+            world_first_tick=world_first_tick*10+(u32)(first_tick[i]-'0');
+        }
         file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if (file==(HANDLE)-1) return 0;
     }

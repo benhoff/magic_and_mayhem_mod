@@ -157,8 +157,9 @@ The body roster covers stationary width-one Brownies, Elves, Heroes, Redcaps,
 Skeletons, Zombies, Basilisks, Fauns, Champions of Law, Trolls, Spying Eyes,
 and Champions of Chaos. It also covers stationary width-two Centaurs, Unicorns,
 Black Dogs, Manticores, and Crocodiles. Griffin, Phoenix, Vampire, Bat, and
-Dragon join the roster for stationary grounded bodies. All groups use view
-zero. The original World insertion point can append a row using the host's
+Dragon join the roster for stationary grounded bodies and active level flight.
+Takeoff, landing, and altitude-changing segments use the original appender.
+All groups use view zero. The original World insertion point can append a row using the host's
 staged sprite catalog and projection table. Each draw checks the current pose
 and displayed frame.
 Unsupported draws and cache misses use the original appender. Each creature

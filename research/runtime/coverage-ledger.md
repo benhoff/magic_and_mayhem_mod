@@ -37315,3 +37315,26 @@ The combined display-fade tree rebuilt both live lighting binaries byte for
 byte. All 40 worker comparisons, 52 launcher checks and six native fade
 controls passed on that tree.
 [Combined display and lighting controls](terrain-light-delta-display-controls-20261129.json).
+
+### Steady flight ordinary bodies in Native Player Auto (2026-11-29)
+
+`NP.live-ordinary-body-steady-flight` enables Griffin (4), Phoenix (6), Vampire (12),
+Bat (15), and Dragon (18) during level flight in view zero. The actor must be
+in an active airborne move with a valid adjacent route point on the same layer.
+The adapter checks signed projection, the route-side depth anchor, live clip
+height, and the displayed installed frame against the original call. The
+original appender handles takeoff, landing, nonlevel segments and other views.
+
+The private Forest fixture used original deployments and commands to capture
+20 Auto flying draws at three heights. The original and Auto portable flight
+row sets matched exactly, including original kinds 5 and 31. The original,
+Auto and five isolated cache-miss arms verified 43,436 mixed queue rows,
+including opaque sprite overlaps and complete mixed sorting. Forcing one
+flyer cache miss returned only that family to the original appender in the
+flight samples. Resident Auto completed terrain reset and save/reload. The
+ground fixture still exercised all twenty-two roster families.
+
+V4 adds the level-flight marker, route point, and clip layer. The current
+verifier replayed 18,078 rows with V1 through V3. The independent signed
+projection control checked 16,384 coordinate pairs.
+[Forest flight comparisons and captured inputs](steady-flight-forest-result-20261129.json).

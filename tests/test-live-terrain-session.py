@@ -28,7 +28,10 @@ def windows(path):
     return 'Z:'+str(path).replace('/', chr(92))
 
 
-def stage_body_fixture(game):
+FLYERS = (4, 6, 12, 15, 18)
+
+
+def stage_body_fixture(game, flight_fixture=False):
     folder = game/'Realms/Celtic'
     script, areas = folder/'CelticScript1.CFG', folder/'Forest/CFsec50.evt'
     expected = ('0d9a867d1067e468b56a0f011327a9e922ef89d2ff220ebc2368cf117f14302f',
@@ -61,13 +64,27 @@ def stage_body_fixture(game):
         (18, (13, 5, 4)),
         (19, (10, 9, 4)),
     )
+    # Elevated deployment and script commands let the original engine own the flight.
+    flights = ({4: (6, (11, 4, 6)), 6: (8, (15, 5, 8)), 12: (6, (6, 7, 7)),
+                15: (8, (10, 8, 8)), 18: (9, (16, 8, 9))} if flight_fixture else {})
+    starts = {}
     for suffix, (family, point) in enumerate(placements, start=1):
+        if family in flights:
+            starts[family] = suffix
+            point = (*point[:2], flights[family][0])
         name = f'CF50 Body {suffix:02d}'
         markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))
         events.append(f"[EVENT_{53+suffix}]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n"
                       f"DeployedCharacter = BodyFixture{suffix}\r\nDeploymentType = LOCATION\r\n"
                       f"DeployedArmy = Wandering\r\nTemporary = True\r\n"
                       f"DeploymentLocation = {name}\r\nCreatureType = {family}\r\nInitialHealth = 30\r\n")
+    for family, (_, target) in flights.items():
+        suffix = starts[family]
+        name = f'CF50 Air Target {family}'
+        markers.append(struct.pack('<6i48s', *target, *target, name.encode('ascii')))
+        events.append(f"[EVENT_{54+len(events)}]\r\nValid = True\r\nEventType = COMMAND\r\n"
+                      f"NumberOfActions = 1\r\nComplete1 = {53+suffix}\r\nCommandCharacter = BodyFixture{suffix}\r\n"
+                      f"Rating = 100\r\nDestinationType = LOCATION\r\nDestinationLocation = {name}\r\n")
     prefix = bytearray(areas.read_bytes())
     old_count, = struct.unpack_from('<I', prefix, 12)
     count = old_count+len(markers)
@@ -96,7 +113,7 @@ def refuse_body_family(path, family):
             stream.write(struct.pack('<2I', size, checksum ^ 0xffffffff))
 
 
-def stage(main, out, template, env, renderer=None, body_fixture=False):
+def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fixture=False):
     game, prefix = out/'game', Path(env['WINEPREFIX'])
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
     run('cp', '-a', '--reflink=always' if prefix.parent == out else '--reflink=auto', template, prefix)
@@ -130,7 +147,7 @@ def stage(main, out, template, env, renderer=None, body_fixture=False):
     handoff.module('capture-fade-writer-game.py').stage_preferences(game)
     (game/'Save').mkdir(exist_ok=True)
     if body_fixture:
-        metadata['ordinary_body_fixture'] = stage_body_fixture(game)
+        metadata['ordinary_body_fixture'] = stage_body_fixture(game,flight_fixture)
     metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
                     menu_sha256=handoff.sha(game/'MnmMenu.dll'), fixture_sha256=handoff.sha(driver))
     if scene:
@@ -420,6 +437,7 @@ def main():
     parser.add_argument('--redcap-body',choices=('0','1','auto'),default='0')
     parser.add_argument('--redcap-miss',action='store_true')
     parser.add_argument('--body-family-fixture',action='store_true')
+    parser.add_argument('--flight-fixture',action='store_true')
     parser.add_argument('--body-family-miss',type=int,choices=handoff.BODY_SPRITES)
     args = parser.parse_args()
     if args.world_renderer and not (args.world or args.bypass):
@@ -435,6 +453,8 @@ def main():
     if args.body_family_miss is not None and not (args.body_family_fixture and args.redcap_shadow and
                                                   args.redcap_body!='0' and not args.redcap_miss):
         parser.error('--body-family-miss needs the mixed fixture, shadow capture and an enabled cache')
+    if args.flight_fixture and not (args.body_family_fixture and (args.ring or (args.world and args.redcap_shadow))):
+        parser.error('--flight-fixture needs the mixed fixture and resident journal or paired World capture')
     renderer=args.world_renderer.resolve(strict=True) if args.world_renderer else None
     main_root, out = args.main_root.resolve(), args.output.resolve()
     if not out.is_relative_to(ROOT/'working') or not os.environ.get('DISPLAY'):
@@ -463,14 +483,16 @@ def main():
         env[handoff.DIRECT]='1'
     if args.redcap_shadow:
         env[handoff.REDCAP_SHADOW]='1'
-    if args.body_family_fixture and args.redcap_shadow:
+    if args.body_family_fixture and args.redcap_shadow and not args.flight_fixture:
         env['MNM_TERRAIN_BODY_FIXTURE_POSE']='1'
+    if args.flight_fixture and args.world:
+        env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']='11'
     env[handoff.REDCAP_BODY]=args.redcap_body
     verify = main_root/'tools/original-manifest.sh'
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
-        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture)
+        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture)
         journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,args.body_family_miss)
         if args.body_family_fixture and args.redcap_shadow:
             directory = out/'terrain-handoff'
@@ -478,17 +500,22 @@ def main():
             model = handoff.module('verify-redcap-body-shadow.py')
             worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,game=game)
             assert len(worlds)==4
-            for pair_types in ({10,14}, {2,7}):
-                assert any(pair['equal_depth'] and pair['pixels']>0 and set(pair['families'])==pair_types
-                           for world in worlds for pair in world['mixed_family_overlaps']), pair_types
-            assert {row['facing'] for world in worlds for row in world['body_rows']
-                    if row['family']==17} == {0,3,6,7}
-            for family in handoff.BODY_SPRITES:
-                samples = [row for world in worlds for row in world['body_rows'] if row['family']==family]
+            if not args.flight_fixture:
+                for pair_types in ({10,14}, {2,7}):
+                    assert any(pair['equal_depth'] and pair['pixels']>0 and set(pair['families'])==pair_types
+                               for world in worlds for pair in world['mixed_family_overlaps']), pair_types
+                assert {row['facing'] for world in worlds for row in world['body_rows']
+                        if row['family']==17} == {0,3,6,7}
+            for family in (FLYERS if args.flight_fixture else handoff.BODY_SPRITES):
+                samples = [row for world in worlds for row in world['body_rows'] if row['family']==family
+                           and (not args.flight_fixture or row['steady_flight'])]
                 native = args.redcap_body!='0' and not args.redcap_miss and args.body_family_miss!=family
                 width = 2 if family in (2,4,6,7,8,9,17,18) else 1
                 assert {row['width'] for row in samples} == {width}, (family,samples)
                 assert samples and all(bool(row['route'])==native for row in samples), (family,samples)
+                if args.flight_fixture:
+                    assert len({tuple(row['fine'][:2]) for row in samples})>=2, (family,samples)
+                    assert {5,31} <= {row['row'][5] for row in samples}, (family,samples)
         if args.redcap_body!='0':
             with (out/'terrain-handoff'/handoff.REDCAP_CACHE_NAME).open('rb') as cache:
                 ready, native, fallback = struct.unpack_from('<3I', cache.read(40), 24)
