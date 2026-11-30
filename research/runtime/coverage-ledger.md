@@ -37551,3 +37551,46 @@ recorded 908 unavailable acquisitions, 175 original
 fallback updates and normal Quit. The controlled Hermes script changes above
 are recorded on their original source phase.
 [Combined reload](terrain-light-publication-shadow-combined-reload-20261130.json) · [Combined reset](terrain-light-publication-shadow-combined-reset-20261130.json) · [Combined loss](terrain-light-publication-shadow-combined-loss-20261130.json).
+
+### Resident World creature asset roster
+
+`NP.ordinary-body-world-assets` takes the Redcap source handoff from
+`e8e72a352` onto the current ordinary-body appender. The existing launcher
+roster supplies installed SPR paths and hashes. The V2 native catalog uses
+a family directory with session-wide frame IDs. Missing and changed assets
+fall back independently. The resident renderer resolves the canonical
+payload from these references before checking the World return descriptor.
+
+The PE32 producer associates each reference with the original sorted body
+row at the primary kind 3, 4 and 5 raster calls. It uses the live raster
+palette and shade after selection highlighting. Each different RGB565
+palette is published once per session. Sorting, visibility, picking, draw
+history and caller-visible state stay with the original World. Kind 31,
+secondary queues, attachments and effects retain regular source transport.
+
+The native controls exercised two families sharing a palette, three raster
+kinds, interleaved World records and separate missing and changed sprite
+families. The decoder validated canonical bytes and checksums, and the GPU
+return controls verified 512 acknowledgments. The Forest asset catalog
+admitted all 7,731 frames across all 22 families.
+
+The No-CD Celtic Forest fixture resolved 229 creature draws using 24 palettes across
+129 checked World returns. Each of the 22 families used the native
+source path. Both arms used lighting protocol 2. Their 64-World wire and
+publish-time captures differed in direct terrain admission, so the measured
+aggregate changes cannot be attributed to the body transport. The campaign
+automation did not complete normal Quit.
+[Live results and focused controls](creature-world-assets-forest-20261130.json).
+
+### Combined World source roster and Wraith appender
+
+The Wraith stays eligible for the original native body appender. Its
+World draws use regular source records after insertion. The 22-family
+asset-reference roster produced 202 draws across all
+22 families in the combined Forest capture, with 633
+verified World returns and 894905 direct terrain
+draws under lighting protocol 2. The catalog, launcher, World channel and
+GPU acknowledgement controls passed. The retained combined observation
+covers the grounded fixture. Wraith visibility, four-view flight
+transport, normal Quit and causal wire-volume comparisons remain outside
+this run. See [combined Forest evidence](creature-world-assets-merge-forest-20261130.json).

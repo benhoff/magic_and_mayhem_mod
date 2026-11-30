@@ -30,6 +30,10 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             sprite(skeleton, 3)
             sprite(zombie, 4)
             proof = handoff.prepare_redcap_cache(output, game)
+            self.assertEqual(proof['asset_paths'],
+                             {str(family): handoff.BODY_SPRITES[family].as_posix()
+                              for family in (10, 11, 14)})
+            self.assertEqual(set(proof['asset_paths']), set(proof['sprites']))
             cache = (output/handoff.REDCAP_CACHE_NAME).read_bytes()
             self.assertEqual(struct.unpack_from('<8s8I', cache),
                              (b'MNMOBC02', len(cache), 2, 0x40209ca7, 3, 0, 0, 0, 0))
@@ -54,6 +58,16 @@ class OrdinaryBodyCatalog(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<3I', cache, offset), (10, 0, 1))
             self.assertEqual(len(cache), offset+12+8)
             self.assertEqual(handoff.admitted_body_families(game, proof), 1<<10)
+
+    def test_wraith_remains_admitted_to_the_appender(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            game = output/'game'
+            sprite(game/handoff.BODY_SPRITES[10], 1)
+            sprite(game/handoff.BODY_SPRITES[13], 1)
+            proof = handoff.prepare_redcap_cache(output, game)
+            self.assertEqual(handoff.admitted_body_families(game, proof), (1<<10)|(1<<13))
+            self.assertEqual(set(proof['asset_paths']), {'10'})
 
     def test_shadow_uses_configured_families_with_body_cache_off(self):
         with tempfile.TemporaryDirectory() as directory:

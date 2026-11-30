@@ -171,6 +171,17 @@ before looking up the projection. For route motion, it checks the camera-facing
 depth corner and higher endpoint independently of the current sprite height.
 The original flight simulation supplies the pose and displayed animation frame.
 
+The resident World renderer uses these bindings to resolve ordinary indexed
+bodies at the primary kind 3, 4 and 5 raster calls. The launcher publishes the
+asset paths and hashes for the 22-family roster. Wraith raster draws use
+regular source records after the body appender. A native session catalog gives
+each frame a stable ID. PE32 verifies the live frame and emits its ID and the
+palette ID at the existing position in the sorted World stream. Each distinct
+live RGB565 palette is published once per session, using the palette selected
+at the actual raster call. Missing or changed assets and other raster calls
+use regular source records. Set `MNM_WORLD_BODY_ASSET_REFERENCE=0` to use
+regular source records with the body appender enabled.
+
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion

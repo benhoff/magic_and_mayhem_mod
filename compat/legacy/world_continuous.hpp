@@ -16,7 +16,8 @@ public:
   };
   static void create(const QString &, std::uint64_t nonce,
                      std::uint64_t target, bool resident = false, bool snapshot = false, bool prefixes = false);
-  explicit WorldContinuousChannel(const QString &, bool replyWake = false, bool terrainSources = true);
+  explicit WorldContinuousChannel(const QString &, bool replyWake = false, bool terrainSources = true,
+                                  const QString &bodyAssets = {});
   ~WorldContinuousChannel();
   WorldContinuousChannel(const WorldContinuousChannel &) = delete;
   bool resident() const { return resident_; }
@@ -38,6 +39,10 @@ public:
   }
   std::uint64_t directTerrainBlackDraws() const { return directTerrainBlackDraws_.load(std::memory_order_relaxed); }
   std::uint64_t directTerrainClippedDraws() const { return directTerrainClippedDraws_.load(std::memory_order_relaxed); }
+  std::uint64_t nativeBodyAssetDraws() const { return nativeBodyAssetDraws_.load(std::memory_order_relaxed); }
+  unsigned nativeBodyPalettes() const;
+  unsigned nativeBodyFrames() const { return bodyFrameCount_; }
+  std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws() const;
   void reply(std::uint64_t, const std::vector<std::uint8_t> &);
   bool returned(std::uint64_t, std::vector<std::uint8_t> &);
   bool returnRecords(std::uint64_t, const std::vector<std::uint8_t> &,
@@ -57,6 +62,15 @@ private:
   std::map<std::uint32_t,TerrainEntry> terrainEntries_;
   std::size_t terrainCacheHits_=0;
   std::atomic<std::uint64_t> directTerrainDraws_{0},directTerrainBlackDraws_{0},directTerrainClippedDraws_{0};
+  QFile bodyCatalog_;
+  std::uint8_t* bodyMap_ = nullptr;
+  std::map<unsigned,BodyRasterAsset> bodyEntries_;
+  std::array<std::uint8_t,MNM_WB_MAX_FRAMES> bodyFrameFamilies_{};
+  unsigned bodyFrameCount_ = 0;
+  std::array<std::atomic<std::uint64_t>,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws_{};
+  std::atomic<std::uint64_t> nativeBodyAssetDraws_{0};
+  void openBodyCatalog(const QString& path, const QString& game);
+  BodyRasterAsset bodyAsset(unsigned frame, unsigned palette, unsigned size);
   void openTerrainCatalog(const QString&);
   std::shared_ptr<const std::vector<std::uint8_t>> terrainSource(
       std::uint32_t id, std::uint32_t crc, std::uint32_t frameSize);

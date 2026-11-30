@@ -11,6 +11,41 @@ static u32 redcap_installed;
 static u32 redcap_count, redcap_loss;
 static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS5_ROW/4], redcap_live[MNM_OBS5_ROW/4];
 
+static u32 body_asset_queue, body_asset_count;
+static struct BodyAssetRow {
+    u32 key, sprite, x, kind, family, frame;
+} body_asset_rows[256];
+
+__declspec(dllexport) int MnmOrdinaryBodyAssetFrame(u32 thread,u32 queue,u32 row,u32 sprite,u32 kind,
+                                                 u32* family,u32* frame) {
+    if (thread!=owner || !queue || queue!=body_asset_queue) return 0;
+    const struct BodyAssetRow* found=0;
+    u32 key=0, x=0;
+    int checked=0;
+    for (u32 i=0;i<body_asset_count;++i) {
+        const struct BodyAssetRow* match=body_asset_rows+i;
+        if (match->sprite!=sprite || match->kind!=kind) continue;
+        if (!checked) {
+            if (!readable(queue,16)) return 0;
+            const u32 base=word((void*)queue), delta=row-base, count=word((void*)(queue+8));
+            if (row<base || delta%MNM_WT_QUEUE_ROW || delta/MNM_WT_QUEUE_ROW>=count ||
+                count>MNM_WT_MAX_QUEUE || !readable(row,28) ||
+                word((void*)(row+4))!=sprite || word((void*)(row+24))!=kind) return 0;
+            key=word((void*)row);
+            x=word((void*)(row+8));
+            checked=1;
+        }
+        // The original can change shade and palette after insertion and Y during raster dispatch.
+        if (match->key!=key || match->x!=x) continue;
+        if (found && (found->family!=match->family || found->frame!=match->frame)) return 0;
+        found=match;
+    }
+    if (!found) return 0;
+    *family=found->family;
+    *frame=found->frame;
+    return 1;
+}
+
 /* Exclude the embedded palette pointer from the version-4 SPR frame bytes. */
 static u32 redcap_frame_checksum(const u8* data,u32 size) {
     u32 hash=2166136261u;
@@ -222,6 +257,11 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     put((u8*)queue+4,target+36);
     put((u8*)queue+8,ordinal+1);
     *result=ordinal;
+    if ((u32)queue==body_asset_queue && args[9]>=3 && args[9]<=5 &&
+        body_asset_count<sizeof body_asset_rows/sizeof *body_asset_rows) {
+        body_asset_rows[body_asset_count++]=(struct BodyAssetRow){
+            word((void*)target),args[0],sx,args[9],family_id,frame};
+    }
     return 1;
 }
 

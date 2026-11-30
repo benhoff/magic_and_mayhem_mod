@@ -209250,6 +209250,64 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.ordinary-body-world-assets",
+      "title": "Native World sprite references for the ordinary body roster",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD primary World kinds 3, 4 and 5 at continuations 0x500584, 0x5005a2 and 0x5005c0. The native renderer loads the indexed SPR frames named and hashed by the existing 22-family appender roster into a nonce-bound V2 catalog. The PE32 producer checks the current ordinary body frame and sorted row and emits the frame and live RGB565 palette ordinals in the existing raster descriptor. Native reconstructs the canonical payload before World batch verification. Asset and palette misses use regular source transport. The original World owns sort, picking, visibility, draw history, and caller-visible state.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-ordinary-body-catalog.py"
+      ],
+      "validation_dependencies": [
+        "runtime/scene/world_raster_callers.h",
+        "runtime/scene/world_raster_batch.c",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "tools/build-scene-observer.py",
+        "tests/test-live-terrain-session.py"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130",
+        "WORLD-ACTOR.creature-world-assets-merge-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "Original ordinary insertion and flight provenance is recorded in NP.live-redcap-body-cache and NP.live-ordinary-body-flight-transitions. Original primary dispatch and returns are accounted in RS.world-raster-batch-return. This source transport adds no original entrypoint.",
+        "Kind 31, secondary World raster paths, unverified body resources, attachments and effects use regular source transport. Complete original pixel comparison and long-running palette capacity remain separate.",
+        "Fresh live observation covers the 22-family grounded Forest cohort. The new transport has no independent four-view flight-transition comparison.",
+        "The paired source windows differed in direct terrain acceptance, so the overall bytes and PE32 queue-entry-to-publish wall time do not isolate the body transport."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -209261,14 +209319,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272.json",
-    "sha256": "c7c60dd61bbdada246fa8aabfef56ebff725fa9ddde1d374e7117653319a1272"
+    "path": "research/runtime/coverage/evidence-dependencies-a01301ee67d1312d252a1985df76edc606ec81677a39242240eed26a41a58fad.json",
+    "sha256": "a01301ee67d1312d252a1985df76edc606ec81677a39242240eed26a41a58fad"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c.json",
-    "sha256": "b5b59aa0d9a2d1ed96a3dc046005c89409f9bfc78c3e27ef322ba33fbfc9b43c"
+    "path": "research/runtime/coverage/source-index-1a08bd909fddec36b36c7d282a9b8a94ef72ca26029421c12898baa7acd972a6.json",
+    "sha256": "1a08bd909fddec36b36c7d282a9b8a94ef72ca26029421c12898baa7acd972a6"
   },
   "dispatch_tables": [
     {
@@ -499526,6 +499584,56 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130",
+      "kind": "live_observation",
+      "scope": "Pinned No-CD Celtic Forest mixed creature fixture. Verify native source transport across the 22 admitted grounded families with stateful terrain lighting and direct terrain. Compare ordinal sample windows with only the body asset path disabled.",
+      "record": "research/runtime/creature-world-assets-forest-20261130.json",
+      "sha256": "904e8d0632714c86de71d4b931dce12b52bd22e8411b22663895c1d586705ad0",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/catalog/families",
+          "equals": 22
+        },
+        {
+          "pointer": "/catalog/frames",
+          "equals": 7731
+        },
+        {
+          "pointer": "/lighting_protocol",
+          "equals": 2
+        }
+      ]
+    },
+    {
+      "id": "WORLD-ACTOR.creature-world-assets-merge-forest-20261130",
+      "kind": "live_observation",
+      "scope": "Combined Wraith and ordinary roster build in the pinned No-CD Celtic Forest fixture. Verify host catalog use in the original mixed World queue with stateful terrain lighting.",
+      "record": "research/runtime/creature-world-assets-merge-forest-20261130.json",
+      "sha256": "f5197d915c8228b2e33cd3eef0e67013d25c2692a0f4f726eeeb91cffb265a63",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/catalog/families",
+          "equals": 22
+        },
+        {
+          "pointer": "/lighting_protocol",
+          "equals": 2
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -531911,6 +532019,38 @@
       "scope": "Combined terrain adapter, real worker loss with PE32 publication available and normal original Quit.",
       "tests": [
         "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.ordinary-body-world-assets.forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.ordinary-body-world-assets"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.ordinary-body-world-assets-forest-20261130"
+      ],
+      "scope": "Pinned No-CD Celtic Forest mixed creature fixture. Verify native source transport across the 22 admitted grounded families with stateful terrain lighting and direct terrain. Compare ordinal sample windows with only the body asset path disabled.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/world-continuous-channel-test.cpp"
+      ]
+    },
+    {
+      "id": "NP.ordinary-body-world-assets.merge-forest",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.ordinary-body-world-assets"
+      ],
+      "evidence": [
+        "WORLD-ACTOR.creature-world-assets-merge-forest-20261130"
+      ],
+      "scope": "Combined Wraith and ordinary roster build in the pinned No-CD Celtic Forest fixture. Verify host catalog use in the original mixed World queue with stateful terrain lighting.",
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-ordinary-body-catalog.py",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

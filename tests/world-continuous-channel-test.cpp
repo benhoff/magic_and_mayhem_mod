@@ -1,10 +1,15 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../protocols/include/mnm/world_body_assets_v2.h"
+#include "resource-fixtures.hpp"
 #include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../protocols/include/mnm/world_descriptor_capability_v1.h"
+#include <QCryptographicHash>
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <cassert>
 #include <cstring>
@@ -34,6 +39,141 @@ template <class F> void refuses(F f) {
     rejected = true;
   }
   assert(rejected);
+}
+void bodyCatalog(const QTemporaryDir& dir) {
+  const auto root=dir.filePath("creature-assets");
+  const auto game=root+"/game";
+  assert(QDir().mkpath(game+"/Creatures"));
+  const auto path=root+"/world";
+  constexpr std::uint64_t nonce=0x7654321012345678;
+  const auto sprite=resource_test::sprite(true);
+  auto other=sprite;
+  constexpr unsigned firstFrame=36+768;
+  other[firstFrame+52]=3;
+  const auto digest=[](const auto& image) {
+    return QString::fromLatin1(QCryptographicHash::hash(
+        QByteArrayView(reinterpret_cast<const char*>(image.data()),image.size()),
+        QCryptographicHash::Sha256).toHex());
+  };
+  QJsonObject proof{{"asset_paths",QJsonObject{{"1","Creatures/Brownie.spr"},{"10","Creatures/RedCap.spr"},
+                                               {"18","Creatures/Dragon.spr"},{"19","Creatures/faun.spr"}}},
+                    {"sprites",QJsonObject{{"1",digest(sprite)},{"10",digest(other)},
+                                            {"18",digest(sprite)},{"19",digest(sprite)}}}};
+  const auto manifest=QJsonDocument(QJsonObject{{"live_terrain_handoff",QJsonObject{{"redcap_cache",proof}}}}).toJson();
+  QFile file(root+"/manifest.json");
+  assert(file.open(QIODevice::WriteOnly|QIODevice::NewOnly));
+  assert(file.write(manifest)==manifest.size());
+  file.close();
+  resource_test::write(game.toStdString(),"Creatures/Brownie.spr",sprite);
+  resource_test::write(game.toStdString(),"Creatures/RedCap.spr",other);
+  resource_test::write(game.toStdString(),"Creatures/faun.spr",other);
+  WorldContinuousChannel::create(path,nonce,0,true,true);
+  WorldContinuousChannel native(path,false,false,game);
+  QFile catalog(path+MNM_WB_SUFFIX);
+  assert(catalog.open(QIODevice::ReadWrite|QIODevice::ExistingOnly));
+  auto* map=catalog.map(0,MNM_WB_BYTES);
+  assert(map && load(map+MNM_WB_READY)==1);
+  assert(load(map+12)==std::uint32_t(nonce) && load(map+16)==std::uint32_t(nonce>>32));
+  assert(native.nativeBodyFrames()==6);
+  const auto family=[map](unsigned id) {return map+MNM_WB_FAMILIES+id*MNM_WB_FAMILY_BYTES;};
+  assert(load(family(1))==0 && load(family(1)+4)==3);
+  assert(load(family(10))==3 && load(family(10)+4)==3);
+  assert(!load(family(18)+4) && !load(family(19)+4));
+
+  constexpr unsigned frameSize=53;
+  const auto* frame=map+load(map+MNM_WB_FRAMES);
+  assert(std::equal(frame,frame+frameSize,sprite.begin()+36+768));
+  auto* palette=map+MNM_WB_PALETTES;
+  palette[0]=42;
+  palette[99]=172;
+  std::vector<std::uint8_t> expected(frame,frame+frameSize);
+  expected.insert(expected.end(),palette,palette+MNM_WB_PALETTE_BYTES);
+  const auto crc=fnv(expected.data(),expected.size());
+  assert(crc==(load(map+MNM_WB_FRAMES+8)^fnv(palette,MNM_WB_PALETTE_BYTES)));
+
+  WorldContinuousChannel::Block block{1,std::vector<std::uint8_t>(64+5*96),{}};
+  auto* header=block.source.data();
+  std::memcpy(header,MNM_PRODUCER_V3_MAGIC,8);
+  put(header,2,3);
+  put(header,3,64);
+  put(header,4,0x40209ca7);
+  put(header,5,MNM_PRODUCER_V3_MAX_RECORDS);
+  put(header,6,MNM_PRODUCER_V3_QUEUES);
+  auto* begin=header+64;
+  auto* quarter=begin+96;
+  auto* between=quarter+96;
+  auto* half=between+96;
+  auto* threeQuarter=half+96;
+  for (unsigned i=0;i<5;++i) {
+    put(begin+i*96,0,96);
+    put(begin+i*96,1,i+1);
+  }
+  put(begin,2,MNM_PRODUCER_QUEUE_ENTRY);
+  put(begin,14,1);
+  put(between,2,MNM_PRODUCER_CLIP);
+  for (auto* draw : {quarter,half,threeQuarter}) {
+    put(draw,2,MNM_PRODUCER_RASTER);
+    put(draw,4,MNM_WB_REFERENCE);
+    put(draw,17,1);
+    put(draw,19,frameSize);
+    put(draw,20,MNM_WB_PALETTE_BYTES);
+  }
+  put(quarter,14,2);
+  put(quarter,15,6);
+  put(quarter,22,MNM_WB_QUARTER_CALL);
+  put(half,14,1);
+  put(half,15,4);
+  put(half,22,MNM_WB_HALF_CALL);
+  put(threeQuarter,4,MNM_WB_REFERENCE|3);
+  put(threeQuarter,14,4);
+  put(threeQuarter,15,5);
+  put(threeQuarter,22,MNM_WB_THREE_QUARTER_CALL);
+
+  refuses([&]{native.decode(block);}); // Producer has not published the palette.
+  state(map+MNM_WB_PALETTE_COUNT,1);
+  refuses([&]{decodeCanvasProducers(block.source,false);});
+  const auto legacy=native.decode(block);
+  block.generation=2;
+  const auto owned=native.decode(block,true,5);
+  assert(legacy.nativeBodyAssetDraws==3 && owned.nativeBodyAssetDraws==3);
+  assert(native.nativeBodyAssetDraws()==6 && native.nativeBodyPalettes()==1);
+  const auto drawsByFamily=native.nativeBodyFamilyDraws();
+  assert(drawsByFamily[1]==4 && drawsByFamily[10]==2);
+  assert(owned.operations[4].fields[1]==5 && owned.operations[4].bytes()[52]==3);
+  assert(owned.operations[4].bytes()!=expected);
+  assert(legacy.inlineRasterSourceBytes==0 && owned.inlineRasterSourceBytes==0);
+  assert(legacy.operations[1].ownedPayload==owned.operations[3].ownedPayload);
+  assert(owned.operations[1].bytes()==expected && owned.operations[1].nativeSourceCrc==crc);
+  assert(owned.operations[1].fields[1]==2 && owned.operations[2].fields[2]==MNM_PRODUCER_CLIP &&
+         owned.operations[3].fields[1]==4);
+  assert(owned.operations[3].fields[4]==0 && owned.operations[3].fields[18]==expected.size());
+
+  put(half,4,MNM_WB_REFERENCE|6);
+  refuses([&]{native.decode(block,true,5);});
+  put(half,4,MNM_WB_REFERENCE|(1u<<MNM_WB_PALETTE_SHIFT));
+  refuses([&]{native.decode(block,true,4);});
+  put(half,4,MNM_WB_REFERENCE);
+  put(half,22,MNM_WB_QUARTER_CALL);
+  refuses([&]{native.decode(block,true,4);});
+  assert(catalog.unmap(map));
+
+  assert(QDir().mkpath(root+"/missing-game"));
+  const auto missed=root+"/missing";
+  WorldContinuousChannel::create(missed,nonce,0,true,true);
+  WorldContinuousChannel noAssets(missed,false,false,root+"/missing-game");
+  assert(!QFile::exists(missed+MNM_WB_SUFFIX) && !noAssets.nativeBodyPalettes());
+  refuses([&]{noAssets.decode(block);});
+  auto fallback=block;
+  fallback.source.resize(64+2*96);
+  auto* inlineDraw=fallback.source.data()+64+96;
+  put(inlineDraw,0,96+expected.size());
+  put(inlineDraw,4,0);
+  put(inlineDraw,18,expected.size());
+  fallback.source.insert(fallback.source.end(),expected.begin(),expected.end());
+  const auto ordinary=noAssets.decode(fallback,true,2);
+  assert(ordinary.operations[1].fields==owned.operations[1].fields);
+  assert(ordinary.operations[1].bytes()==expected && ordinary.inlineRasterSourceBytes==expected.size());
+  assert(!ordinary.nativeBodyAssetDraws);
 }
 void terrainCatalog(const QTemporaryDir& dir) {
   const auto root=dir.filePath("terrain-catalog");
@@ -193,7 +333,7 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences) {
     assert(a.fields[1]==2 && a.fields[3]==9 && a.fields[8]==111 && a.fields[9]==58 &&
            a.fields[12]==800 && a.fields[15]==(planReferences?0u:2u) &&
            a.fields[16]==(planReferences?0u:static_cast<unsigned>(-3)) &&
-           a.fields[22]==(planReferences?0x5003b9u:0x5003c9u) && a.nativeTerrainCrc==crc &&
+           a.fields[22]==(planReferences?0x5003b9u:0x5003c9u) && a.nativeSourceCrc==crc &&
            a.ownedPayload==b.ownedPayload && b.fields[8]==104 && b.fields[9]==49 &&
            b.fields[1]==4 && stream->operations[2].fields[2]==MNM_PRODUCER_FILL);
   }
@@ -364,6 +504,7 @@ int main() {
   QTemporaryDir dir;
   assert(dir.isValid());
   descriptorCapability(dir);
+  bodyCatalog(dir);
   terrainCatalog(dir);
   directTerrain(dir,false);
   directTerrain(dir,true);
