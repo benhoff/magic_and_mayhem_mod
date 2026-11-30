@@ -8,6 +8,8 @@ static u32* hud_copy_reference_stats;
 static u16 hud_copy_expected[MNM_HUD_COPY_MAX_WORDS];
 
 static u32* hud_copy_stats(u32 route){
+ if(route>=MNM_HUD_PROGRESS_MERGE)
+  return (u32*)((u8*)channel+MNM_HUD_PROGRESS_STATS_AT)+(route-MNM_HUD_PROGRESS_MERGE)*MNM_HUD_COPY_STATS_WORDS;
  return (u32*)((u8*)channel+MNM_HUD_COPY_STATS_AT)+(route-1)*MNM_HUD_COPY_STATS_WORDS;
 }
 
@@ -37,7 +39,8 @@ static void hud_copy_apply(u16* out,u32 pitch,const u16* source,u32 source_pitch
 i32 WIN SceneHudCopyV1(const struct MnmHudCopyCall* c,u32 phase){
  if(!channel || !hud_copy_mode)return 0;
  if(phase==HUD_COPY_ENQUEUE){
-  if(c->route>MNM_HUD_COPY_CLASSES && c->route<=2*MNM_HUD_COPY_CLASSES)
+  if((c->route>MNM_HUD_COPY_CLASSES && c->route<=2*MNM_HUD_COPY_CLASSES) ||
+     c->route==MNM_HUD_PROGRESS_DEFERRED_MERGE)
    ++hud_copy_stats(c->route)[MNM_HUD_COPY_ENQUEUES];
   return 0;
  }
@@ -58,7 +61,9 @@ i32 WIN SceneHudCopyV1(const struct MnmHudCopyCall* c,u32 phase){
     !c->width || c->width>MNM_HUD_COPY_MAX_WIDTH || !c->height || c->height>MNM_HUD_COPY_MAX_HEIGHT ||
     c->source_pitch<c->width || c->destination_pitch<c->width)return 0;
  const u32 route=c->route?c->route:canvas_hud_copy_route(c);
- if(!route || route>2*MNM_HUD_COPY_CLASSES)return 0;
+ if(!route || route>MNM_HUD_PROGRESS_DISPLAY ||
+    (route>=MNM_HUD_PROGRESS_MERGE &&
+     (c->keyed || c->width>MNM_HUD_PROGRESS_WIDTH || c->height!=MNM_HUD_PROGRESS_HEIGHT)))return 0;
  const u32 thread=GetCurrentThreadId();
  __sync_bool_compare_and_swap(&owner,0,thread);
  if(owner!=thread)return 0;

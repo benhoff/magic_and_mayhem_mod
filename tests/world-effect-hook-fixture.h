@@ -38,12 +38,28 @@ static void effect_hook_fixture(void){
  for(u32 i=0;i<480000;++i)if(((u16*)s->pixels)[i]!=0x4321)ExitProcess(166);
  if(!journal_flush()||!CloseHandle(file))ExitProcess(167);file=0;
  struct Frame f={0};f.tag=57;f.ecx=frame;f.edx=1;f.args[0]=1;
- put((void*)0x6e1f88,1);if(request(&f))ExitProcess(168);put((void*)0x6e1f88,0);
- *(u16*)0x6e1f7c=0;if(request(&f))ExitProcess(169);*(u16*)0x6e1f7c=0xf800;
- f.args[2]=19;if(request(&f))ExitProcess(170);f.args[2]=0;
- put((void*)(frame+28),0xffffffff);if(request(&f))ExitProcess(171);put((void*)(frame+28),node);
- f.tag=21;f.args[1]=17;if(request(&f))ExitProcess(172);f.args[1]=9;
- f.tag=60;f.args[1]=0;put((void*)0x5e15f8,17);if(request(&f))ExitProcess(173);put((void*)0x5e15f8,8);
- u8* data=request(&f);if(!data)ExitProcess(174);put((void*)0x5f1454,33);if(effect_row_state(data,60))ExitProcess(175);HeapFree(producer_heap(),0,data);
+ put((void*)0x6e1f88,1);if(request(&f,0))ExitProcess(168);put((void*)0x6e1f88,0);
+ *(u16*)0x6e1f7c=0;if(request(&f,0))ExitProcess(169);*(u16*)0x6e1f7c=0xf800;
+ f.args[2]=19;if(request(&f,0))ExitProcess(170);f.args[2]=0;
+ put((void*)(frame+28),0xffffffff);if(request(&f,0))ExitProcess(171);put((void*)(frame+28),node);
+ f.tag=21;f.args[1]=17;if(request(&f,0))ExitProcess(172);f.args[1]=9;
+ f.tag=60;f.args[1]=0;put((void*)0x5e15f8,17);if(request(&f,0))ExitProcess(173);put((void*)0x5e15f8,8);
+ u8* data=request(&f,0);if(!data)ExitProcess(174);put((void*)0x5f1454,33);if(effect_row_state(data,60))ExitProcess(175);HeapFree(producer_heap(),0,data);
+ /* Compare compact input with the same clipped rectangle's expanded rows.
+  * Phase wrapped to UINT32_MAX makes the second row start at zero. */
+ f.edx=799;f.args[0]=1;put((void*)(frame+8),3);put((void*)0x6c4830,0xfffffffe);
+ for(u32 source=0;source<2;++source){
+  f.tag=source?60:21;f.args[1]=source?0:9;
+  f.compact_effect_rows=0;u8* expanded=request(&f,0);
+  f.compact_effect_rows=1;u8* compact=request(&f,0);
+  if(!expanded||!compact||!effect_row_state(expanded,f.tag)||!effect_row_state(compact,f.tag))ExitProcess(176);
+  const u32 rows=96+64+(source?512:0);
+  if(get(compact+56)!=(source?MNM_WORLD_EFFECT_CLIPPED_SOURCE_ROWS:MNM_WORLD_EFFECT_CLIPPED_DESTINATION_ROWS)||
+     get(compact+80)!=(source?520:8)||get(compact+rows)!=0xffffffff||
+     get(compact+rows+4)!=(source?8:9)||get(expanded+rows)!=7||
+     get(expanded+rows+4)!=8||get(expanded+rows+8)!=7)ExitProcess(177);
+  HeapFree(producer_heap(),0,expanded);HeapFree(producer_heap(),0,compact);
+ }
+ put((void*)0x6c4830,0);
  batch_enabled=0;raster_first=raster_last=0;surfaces[0]=saved_surface;file=saved_file;limit=saved_limit;sequence=saved_sequence;bytes=saved_bytes;failures=saved_failures;stopped=saved_stop;enabled=saved_enabled;
 }

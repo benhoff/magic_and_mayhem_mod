@@ -1,5 +1,5 @@
 #pragma once
-#include "../../protocols/include/mnm/hud_composition_v10.h"
+#include "../../protocols/include/mnm/hud_composition_v11.h"
 
 /* Synchronous, process-local call between MnmDraw and MnmScene. The aliases,
  * plane pointers and this record never enter the host wire. */
@@ -27,5 +27,17 @@ static inline u32 hud_copy_class(u32 caller,int enqueue){
  for(u32 i=0;i<sizeof routes/sizeof *routes;++i)
   if(enqueue?caller==routes[i].queued:(caller==routes[i].opaque || (routes[i].keyed && caller==routes[i].keyed)))
    return 1+routes[i].role;
+ return 0;
+}
+
+
+static inline u32 hud_progress_copy_class(u32 caller,u32 source,u32 destination,u32 rectangle){
+ if(caller==0x4dc676 && destination==HUD_COPY_DISPLAY)
+  return MNM_HUD_PROGRESS_DISPLAY;
+ /* These wrappers and the advancing rectangle belong to the same original
+  * loading progress object. The wrappers are pinned separately at enqueue. */
+ if(source<0x4e || destination!=source-0x32 || rectangle!=source-0x4e)return 0;
+ if(caller==0x4dc657)return MNM_HUD_PROGRESS_DEFERRED_MERGE;
+ if(caller==0x4dc662)return MNM_HUD_PROGRESS_MERGE;
  return 0;
 }

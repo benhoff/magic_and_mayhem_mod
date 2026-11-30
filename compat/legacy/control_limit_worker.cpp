@@ -1,7 +1,7 @@
 #include "canvas_producers.hpp"
 #include "hud_tooltip_panel.hpp"
 #include "../../protocols/include/mnm/canvas_producers_v1.h"
-#include "../../protocols/include/mnm/hud_composition_v10.h"
+#include "../../protocols/include/mnm/hud_composition_v11.h"
 #include "../../reconstruction/rendering/fade_span.hpp"
 #include "../../reconstruction/rendering/raster_pixels.h"
 
@@ -373,10 +373,12 @@ void prepareHudCopy(std::uint8_t *shared) {
     putWord(meta + 4 * MNM_HUD_COPY_RUN_COUNT, runs);
 }
 
-void fadeDisplay(std::uint8_t *pixels) {
-    for (unsigned i = 0; i < MNM_DISPLAY_FADE_WORDS; ++i, pixels += 2) {
+void fadeDisplay(std::uint8_t *pixels, unsigned words, unsigned format) {
+    if (!words || words > MNM_DISPLAY_FADE_WORDS || words % 2 || format > 1)
+        throw std::invalid_argument("Invalid display fade layout");
+    for (unsigned i = 0; i < words; ++i, pixels += 2) {
         const auto value = std::uint16_t(pixels[0] | pixels[1] << 8);
-        const auto faded = mnm::reconstruction::rendering::fadeWord(value, 0);
+        const auto faded = mnm::reconstruction::rendering::fadeWord(value, format);
         pixels[0] = std::uint8_t(faded);
         pixels[1] = std::uint8_t(faded >> 8);
     }
@@ -399,20 +401,20 @@ int main(int argc, char **argv) {
         return 2;
     const int file = open(argv[1], O_RDWR | O_NOFOLLOW);
     struct stat info{};
-    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V10_BYTES) {
+    if (file < 0 || fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_HUD_V11_BYTES) {
         if (file >= 0)
             close(file);
         return 2;
     }
-    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V10_BYTES,
+    auto *data = static_cast<std::uint8_t *>(mmap(nullptr, MNM_HUD_V11_BYTES,
                                                   PROT_READ | PROT_WRITE, MAP_SHARED, file, 0));
     close(file);
     if (data == MAP_FAILED)
         return 2;
     auto *header = reinterpret_cast<std::uint32_t *>(data);
     auto *state = header + MNM_CL_STATE;
-    if (header[MNM_CL_MAGIC] != MNM_HUD_V10_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V10_VERSION ||
-        header[MNM_CL_SIZE] != MNM_HUD_V10_BYTES ||
+    if (header[MNM_CL_MAGIC] != MNM_HUD_V11_MAGIC || header[MNM_CL_VERSION] != MNM_HUD_V11_VERSION ||
+        header[MNM_CL_SIZE] != MNM_HUD_V11_BYTES ||
         __atomic_load_n(state, __ATOMIC_ACQUIRE) != MNM_CL_STARTING)
         return 2;
     __atomic_store_n(state, MNM_CL_IDLE, __ATOMIC_RELEASE);
@@ -447,7 +449,8 @@ int main(int argc, char **argv) {
                 prepareHudCopy(data);
                 break;
             case MNM_HUD_DISPLAY_FADE:
-                fadeDisplay(data + MNM_DISPLAY_FADE_DATA_AT);
+                fadeDisplay(data + MNM_DISPLAY_FADE_DATA_AT,
+                            word(data + MNM_HUD_FADE_LAYOUT_AT), word(data + MNM_HUD_FADE_LAYOUT_AT + 4));
                 break;
             case MNM_HUD_CHAT_CONSOLE:
                 reply(data + MNM_HUD_TOOLTIP_REPLY_AT, composeChatConsole(data));
