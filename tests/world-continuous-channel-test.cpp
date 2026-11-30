@@ -234,6 +234,7 @@ void bodyCatalog(const QTemporaryDir& dir) {
   put(half,4,MNM_WB_REFERENCE);
   put(half,22,MNM_WB_QUARTER_CALL);
   refuses([&]{native.decode(block,true,4);});
+  const std::vector<std::uint8_t> paletteBytes(palette,palette+MNM_WB_PALETTE_BYTES);
   assert(catalog.unmap(map));
 
   assert(QDir().mkpath(root+"/missing-game"));
@@ -271,6 +272,127 @@ void bodyCatalog(const QTemporaryDir& dir) {
   verifyWraithMiss(root+"/wraith-changed");
   assert(QFile::remove(game+"/Creatures/Wraith.spr"));
   verifyWraithMiss(root+"/wraith-missing");
+
+  proof.insert("effect_sprites",QJsonObject{{"1",digest(sprite)},{"2",digest(sprite)},{"3",digest(sprite)}});
+  const auto effectManifest=QJsonDocument(QJsonObject{{"live_terrain_handoff",QJsonObject{{"redcap_cache",proof}}}}).toJson();
+  assert(file.open(QIODevice::WriteOnly|QIODevice::Truncate));
+  assert(file.write(effectManifest)==effectManifest.size());
+  file.close();
+  const auto effectPath=[&game](unsigned sheet) {return game+QStringLiteral("/Sprites/effects%1.spr").arg(sheet);};
+  for (unsigned sheet=1;sheet<=3;++sheet)
+    resource_test::write(game.toStdString(),QStringLiteral("Sprites/effects%1.spr").arg(sheet).toStdString(),sprite);
+  for (unsigned refusedSheet=0;refusedSheet<=3;++refusedSheet) {
+    // Include both a changed file and absent files. The other sheets have
+    // identical frame bytes so fallback cannot be inferred from content.
+    if (refusedSheet==1) resource_test::write(game.toStdString(),"Sprites/effects1.spr",other);
+    if (refusedSheet>=2) assert(QFile::remove(effectPath(refusedSheet)));
+    const auto controlPath=root+QStringLiteral("/effect-control-%1").arg(refusedSheet);
+    WorldContinuousChannel::create(controlPath,nonce,0,true,true);
+    WorldContinuousChannel effects(controlPath,false,false,game);
+    QFile catalog(controlPath+MNM_WB_SUFFIX);
+    assert(catalog.open(QIODevice::ReadWrite|QIODevice::ExistingOnly));
+    auto* effectMap=catalog.map(0,MNM_WB_BYTES);
+    assert(effectMap);
+    std::copy(paletteBytes.begin(),paletteBytes.end(),effectMap+MNM_WB_PALETTES);
+    state(effectMap+MNM_WB_PALETTE_COUNT,1);
+
+    struct Route {unsigned caller,blend,backend;};
+    const Route routes[]={{MNM_WB_EFFECT_COPY_CALL,0,1},{MNM_WB_EFFECT_THREE_QUARTER_CALL,4,5},
+                          {MNM_WB_EFFECT_HALF_CALL,1,4},{MNM_WB_EFFECT_QUARTER_CALL,2,6}};
+    auto compact=block;
+    compact.source.resize(64+96);
+    auto inlineBlock=compact;
+    unsigned records=1;
+    const auto appendRaster=[&](const Route& route,unsigned id) {
+      ++records;
+      std::array<std::uint8_t,96> wire{};
+      put(wire.data(),0,96);
+      put(wire.data(),1,records);
+      put(wire.data(),2,MNM_PRODUCER_RASTER);
+      put(wire.data(),4,id);
+      put(wire.data(),14,route.blend);
+      put(wire.data(),15,route.backend);
+      put(wire.data(),17,1);
+      put(wire.data(),19,frameSize);
+      put(wire.data(),20,MNM_WB_PALETTE_BYTES);
+      put(wire.data(),22,route.caller);
+      const auto appendInline=[&](auto& output) {
+        output.insert(output.end(),wire.begin(),wire.end());
+        auto* header=output.data()+output.size()-96;
+        put(header,0,96+expected.size());
+        put(header,4,0);
+        put(header,18,expected.size());
+        output.insert(output.end(),expected.begin(),expected.end());
+      };
+      if (id) compact.source.insert(compact.source.end(),wire.begin(),wire.end());
+      else appendInline(compact.source);
+      appendInline(inlineBlock.source);
+    };
+    decltype(CanvasProducerStream::nativeEffectAssetDraws) expectedRoutes{};
+    for (unsigned sheet=1;sheet<=3;++sheet) {
+      const auto slot=MNM_WB_EFFECT_FIRST+sheet-1;
+      auto* entry=effectMap+MNM_WB_FAMILIES+slot*MNM_WB_FAMILY_BYTES;
+      assert(load(entry+4)==(sheet==refusedSheet?0u:3u));
+      const auto id=sheet==refusedSheet?0:MNM_WB_REFERENCE|load(entry);
+      for (unsigned route=0;route<MNM_WB_EFFECT_ROUTES;++route) {
+        if (sheet==2 && route!=2) continue;
+        auto draw=routes[route];
+        if (sheet==2) draw.caller=MNM_WB_HALF_CALL;
+        appendRaster(draw,id);
+        expectedRoutes[sheet-1][route]=bool(id);
+      }
+    }
+    const auto decoded=effects.decode(compact,true,records);
+    const auto inlineDecoded=effects.decode(inlineBlock,true,records);
+    assert(decoded.nativeEffectAssetDraws==expectedRoutes && effects.nativeEffectAssetDraws()==expectedRoutes);
+    assert(decoded.nativeBodyAssetDraws==0 && inlineDecoded.nativeEffectAssetDraws[0][0]==0);
+    assert(decoded.operations.size()==records && decoded.inlineRasterSourceBytes==
+           (refusedSheet ? (refusedSheet==2?1:4)*expected.size() : 0));
+    const auto orderedPixels=[&](const auto& commands) {
+      CanvasProducerReplay replay([](const auto&)->std::vector<std::uint8_t> {
+        throw std::runtime_error("Unexpected effect file source");
+      });
+      replay.apply(create);
+      replay.apply(fill);
+      for (auto operation=commands.begin()+1;operation!=commands.end();++operation) {
+        auto draw=*operation;
+        auto& r=draw.fields;
+        r[3]=7;
+        r[5]=r[6]=r[7]=r[12]=r[13]=64;
+        r[8]=12;
+        r[9]=15;
+        replay.apply(draw);
+      }
+      return replay.read(7).pixels;
+    };
+    assert(orderedPixels(decoded.operations)==orderedPixels(inlineDecoded.operations));
+    for (unsigned i=1;i<records;++i) {
+      const auto& asset=decoded.operations[i];
+      const auto& original=inlineDecoded.operations[i];
+      assert(asset.fields==original.fields && asset.bytes()==original.bytes());
+      const auto picture=drawPixels(asset,0);
+      assert(picture==drawPixels(original,0));
+      assert(std::any_of(picture.begin(),picture.end(),[](auto pixel){return pixel!=0x1234;}));
+    }
+
+    if (!refusedSheet) {
+      auto* draw=compact.source.data()+64+96;
+      const auto effects2=load(effectMap+MNM_WB_FAMILIES+(MNM_WB_EFFECT_FIRST+1)*MNM_WB_FAMILY_BYTES);
+      put(draw,4,MNM_WB_REFERENCE|effects2);
+      refuses([&]{effects.decode(compact,true,records);}); // Effects2 at the wrapper copy site.
+      const auto effects1=load(effectMap+MNM_WB_FAMILIES+MNM_WB_EFFECT_FIRST*MNM_WB_FAMILY_BYTES);
+      put(draw,4,MNM_WB_REFERENCE|effects1);
+      put(draw,15,2);
+      refuses([&]{effects.decode(compact,true,records);});
+      put(draw,15,4);
+      put(draw,14,1);
+      put(draw,22,MNM_WB_HALF_CALL);
+      refuses([&]{effects.decode(compact,true,records);}); // Effects1 at the Effects2 site.
+    }
+    assert(catalog.unmap(effectMap));
+    if (refusedSheet)
+      resource_test::write(game.toStdString(),QStringLiteral("Sprites/effects%1.spr").arg(refusedSheet).toStdString(),sprite);
+  }
 }
 void terrainCatalog(const QTemporaryDir& dir) {
   const auto root=dir.filePath("terrain-catalog");

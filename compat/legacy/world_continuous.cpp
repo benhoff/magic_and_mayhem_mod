@@ -235,7 +235,8 @@ void WorldContinuousChannel::openBodyCatalog(const QString& path,const QString& 
       .value("live_terrain_handoff").toObject().value("redcap_cache").toObject();
   const auto paths=proof.value("asset_paths").toObject();
   const auto hashes=proof.value("sprites").toObject();
-  if (paths.isEmpty()) return;
+  const auto effectHashes=proof.value("effect_sprites").toObject();
+  if (paths.isEmpty() && effectHashes.isEmpty()) return;
   bodyCatalog_.setFileName(path+MNM_WB_SUFFIX);
   if (!bodyCatalog_.open(QIODevice::ReadWrite|QIODevice::NewOnly)) return;
   if (bodyCatalog_.resize(MNM_WB_BYTES)) bodyMap_=bodyCatalog_.map(0,MNM_WB_BYTES);
@@ -251,14 +252,28 @@ void WorldContinuousChannel::openBodyCatalog(const QString& path,const QString& 
   put(bodyMap_,4,unsigned(nonce_>>32));
   unsigned used=MNM_WB_DATA;
   const bool excaliburEnabled=qgetenv("MNM_EXCALIBUR_ASSET")!="0";
-  for (unsigned family=0;family<MNM_WB_MAX_FAMILIES;++family) {
+  // Admit the preexisting roster before spending capacity on effect sheets.
+  for (unsigned index=0;index<MNM_WB_EFFECT_FIRST+1+MNM_WB_EFFECT_SHEETS;++index) {
+    const unsigned family=index<MNM_WB_EFFECT_FIRST ? index :
+        index==MNM_WB_EFFECT_FIRST ? MNM_WB_EXCALIBUR_SLOT : index-1;
     const auto key=QString::number(family);
     const bool excalibur=family==MNM_WB_EXCALIBUR_SLOT;
+    const bool effect=family>=MNM_WB_EFFECT_FIRST && family<=MNM_WB_EFFECT_LAST;
     if (excalibur && !excaliburEnabled) continue;
-    const auto name=excalibur?QString(MNM_WB_EXCALIBUR_PATH):paths.value(key).toString();
-    const auto hash=(excalibur?proof.value("excalibur_sprite_sha256"):hashes.value(key)).toString().toLatin1();
-    if (hash.size()!=64 || (!excalibur && (!name.startsWith("Creatures/") ||
-        name.mid(10).contains('/') || !name.endsWith(".spr",Qt::CaseInsensitive)))) continue;
+    QString name=paths.value(key).toString();
+    auto hash=hashes.value(key).toString().toLatin1();
+    if (effect) {
+      const auto sheet=QString::number(family-MNM_WB_EFFECT_FIRST+1);
+      name=QStringLiteral("Sprites/effects%1.spr").arg(sheet);
+      hash=effectHashes.value(sheet).toString().toLatin1();
+    } else if (excalibur) {
+      name=QStringLiteral(MNM_WB_EXCALIBUR_PATH);
+      hash=proof.value("excalibur_sprite_sha256").toString().toLatin1();
+    } else if (!name.startsWith("Creatures/") || name.mid(10).contains('/') ||
+               !name.endsWith(".spr",Qt::CaseInsensitive)) {
+      continue;
+    }
+    if (hash.size()!=64) continue;
     QFile spr(QDir(game).filePath(name));
     constexpr qint64 maxSpriteSize=8*1024*1024;
     if (!spr.open(QIODevice::ReadOnly) || spr.size()<24 || spr.size()>maxSpriteSize) continue;
@@ -303,6 +318,14 @@ std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> WorldContinuousChannel::nativeBody
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> result{};
   for (unsigned family=0;family<result.size();++family)
     result[family]=nativeBodyFamilyDraws_[family].load(std::memory_order_relaxed);
+  return result;
+}
+
+decltype(CanvasProducerStream::nativeEffectAssetDraws) WorldContinuousChannel::nativeEffectAssetDraws() const {
+  decltype(CanvasProducerStream::nativeEffectAssetDraws) result{};
+  for (unsigned sheet=0;sheet<result.size();++sheet)
+    for (unsigned route=0;route<result[sheet].size();++route)
+      result[sheet][route]=nativeEffectAssetDraws_[sheet][route].load(std::memory_order_relaxed);
   return result;
 }
 
@@ -356,6 +379,10 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
       if (result.nativeBodyFamilyDraws[family])
         nativeBodyFamilyDraws_[family].fetch_add(result.nativeBodyFamilyDraws[family],std::memory_order_relaxed);
   }
+  for (unsigned sheet=0;sheet<result.nativeEffectAssetDraws.size();++sheet)
+    for (unsigned route=0;route<result.nativeEffectAssetDraws[sheet].size();++route)
+      if (const auto count=result.nativeEffectAssetDraws[sheet][route])
+        nativeEffectAssetDraws_[sheet][route].fetch_add(count,std::memory_order_relaxed);
   for (unsigned view=0;view<result.nativeExcaliburAssetDrawsByView.size();++view)
     if (result.nativeExcaliburAssetDrawsByView[view])
       nativeExcaliburAssetDrawsByView_[view].fetch_add(result.nativeExcaliburAssetDrawsByView[view],std::memory_order_relaxed);

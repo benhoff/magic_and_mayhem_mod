@@ -30,6 +30,7 @@ struct CanvasProducerStream {
   std::size_t nativeTerrainBlueRefreshDraws = 0;
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
   std::size_t nativeBodyAssetDraws = 0;
+  std::array<std::array<std::uint64_t,MNM_WB_EFFECT_ROUTES>,MNM_WB_EFFECT_SHEETS> nativeEffectAssetDraws{};
   std::array<std::uint64_t,4> nativeExcaliburAssetDrawsByView{};
 };
 void appendCanvasProducers(CanvasProducerStream &, const std::vector<std::uint8_t> &, bool complete = false);

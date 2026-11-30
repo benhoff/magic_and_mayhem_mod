@@ -43,6 +43,7 @@ public:
     return directTerrainBlueRefreshDraws_.load(std::memory_order_relaxed);
   }
   std::uint64_t nativeBodyAssetDraws() const { return nativeBodyAssetDraws_.load(std::memory_order_relaxed); }
+  decltype(CanvasProducerStream::nativeEffectAssetDraws) nativeEffectAssetDraws() const;
   std::array<std::uint64_t,4> nativeExcaliburAssetDrawsByView() const;
   unsigned nativeBodyPalettes() const;
   unsigned nativeBodyFrames() const { return bodyFrameCount_; }
@@ -74,6 +75,7 @@ private:
   unsigned bodyFrameCount_ = 0;
   std::array<std::atomic<std::uint64_t>,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws_{};
   std::atomic<std::uint64_t> nativeBodyAssetDraws_{0};
+  std::array<std::array<std::atomic<std::uint64_t>,MNM_WB_EFFECT_ROUTES>,MNM_WB_EFFECT_SHEETS> nativeEffectAssetDraws_{};
   std::array<std::atomic<std::uint64_t>,4> nativeExcaliburAssetDrawsByView_{};
   void openBodyCatalog(const QString& path, const QString& game);
   BodyRasterAsset bodyAsset(unsigned frame, unsigned palette, unsigned size);

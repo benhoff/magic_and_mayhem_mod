@@ -198,10 +198,15 @@ def prepare_redcap_cache(output, game):
         stream.write(catalog)
     proof = dict(cache=sha(path), sprites=sprites,
                  asset_paths={family: BODY_SPRITES[int(family)].as_posix() for family in sprites})
-    try:
-        proof['excalibur_sprite_sha256'] = sha(game/'Sprites/effects2.spr')
-    except FileNotFoundError:
-        pass
+    effect_sprites = {}
+    for sheet in range(1, 4):
+        try:
+            effect_sprites[str(sheet)] = sha(game/f'Sprites/effects{sheet}.spr')
+        except OSError:
+            continue
+    proof['effect_sprites'] = effect_sprites
+    if '2' in effect_sprites:
+        proof['excalibur_sprite_sha256'] = effect_sprites['2']
     return proof
 
 

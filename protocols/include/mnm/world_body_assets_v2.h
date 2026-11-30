@@ -40,6 +40,30 @@
 #define MNM_WB_EXCALIBUR_VIEW_SHIFT 24u
 #define MNM_WB_EXCALIBUR_VIEW_MASK (3u<<MNM_WB_EXCALIBUR_VIEW_SHIFT)
 
+/* Three independently admitted sheets share the frame/palette directory.
+ * Slots 24..26 correspond to original Effects1..3 respectively. */
+#define MNM_WB_EFFECT_FIRST 24u
+#define MNM_WB_EFFECT_SHEETS 3u
+#define MNM_WB_EFFECT_LAST (MNM_WB_EFFECT_FIRST+MNM_WB_EFFECT_SHEETS-1u)
+#define MNM_WB_EFFECT_ROUTES 4u
+#define MNM_WB_EFFECT_COPY_CALL 0x57e940u
+#define MNM_WB_EFFECT_THREE_QUARTER_CALL 0x57e985u
+#define MNM_WB_EFFECT_HALF_CALL 0x57e9a8u
+#define MNM_WB_EFFECT_QUARTER_CALL 0x57e9c7u
+
+/* Returns the one-based route within the sheet, or zero for an unsupported draw. */
+static inline unsigned mnm_world_effect_asset_route(unsigned slot,unsigned caller,
+                                                     unsigned blend,unsigned backend) {
+    if (slot==MNM_WB_EFFECT_FIRST+1)
+        return caller==MNM_WB_HALF_CALL && blend==1 && backend==4 ? 3 : 0;
+    if (slot!=MNM_WB_EFFECT_FIRST && slot!=MNM_WB_EFFECT_LAST) return 0;
+    if (caller==MNM_WB_EFFECT_COPY_CALL && blend==0 && backend==1) return 1;
+    if (caller==MNM_WB_EFFECT_THREE_QUARTER_CALL && blend==4 && backend==5) return 2;
+    if (caller==MNM_WB_EFFECT_HALF_CALL && blend==1 && backend==4) return 3;
+    if (caller==MNM_WB_EFFECT_QUARTER_CALL && blend==2 && backend==6) return 4;
+    return 0;
+}
+
 /* By linearity, the payload CRC equals this shifted frame CRC XOR the
  * ordinary CRC of its palette. The host computes the shift once per frame. */
 static inline unsigned mnm_world_body_shift_crc(unsigned crc) {

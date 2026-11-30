@@ -680,7 +680,7 @@ static int producer_enter_inner(u32* registers,u32 tag,u8* fx,struct TerrainProb
    if(terrain_style && terrain_reference_emit(terrain_style,&f,registers,fx,terrain_thread)){
     __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
    }
-   if (world_body_reference_emit(&f,registers,world_thread)) {
+   if (world_body_reference_emit(&f,registers,world_thread,fx)) {
     __sync_lock_release(&continuous_raster_lock);SetLastError(error);return 1;
    }
    terrain_probe_mark(terrain,TERRAIN_REQUEST);

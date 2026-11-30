@@ -366,6 +366,16 @@ QJsonObject ResidentWorldSession::report() const {
     const auto bodyDraws=channel_.nativeBodyFamilyDraws();
     for (unsigned family=0;family<bodyDraws.size();++family)
         if (bodyDraws[family]) bodyFamilies.insert(QString::number(family),QString::number(bodyDraws[family]));
+    QJsonObject effectSheets;
+    const auto effectDraws=channel_.nativeEffectAssetDraws();
+    constexpr const char* effectRoutes[]={"copy","three_quarter","half","quarter"};
+    for (unsigned sheet=0;sheet<effectDraws.size();++sheet) {
+        QJsonObject routes;
+        for (unsigned route=0;route<effectDraws[sheet].size();++route)
+            if (const auto count=effectDraws[sheet][route])
+                routes.insert(QString::fromLatin1(effectRoutes[route]),QString::number(count));
+        if (!routes.isEmpty()) effectSheets.insert(QString::number(sheet+1),routes);
+    }
     const auto attachments=channel_.nativeExcaliburAssetDrawsByView();
     QJsonArray attachmentViews;
     std::uint64_t attachmentCount=0;
@@ -386,6 +396,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
         {"native_terrain_direct_blue_refresh_draws",QString::number(channel_.directTerrainBlueRefreshDraws())},
         {"native_body_asset_draws",QString::number(channel_.nativeBodyAssetDraws())},
+        {"native_effect_asset_draws_by_sheet",effectSheets},
         {"native_excalibur_asset_draws",QString::number(attachmentCount)},
         {"native_excalibur_asset_draws_by_view",attachmentViews},
         {"native_body_palettes",int(channel_.nativeBodyPalettes())},

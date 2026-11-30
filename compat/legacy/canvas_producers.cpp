@@ -236,22 +236,28 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       const bool half=r[22]==MNM_WB_HALF_CALL && r[14]==1 && r[15]==4;
       const bool threeQuarter=r[22]==MNM_WB_THREE_QUARTER_CALL && r[14]==4 && r[15]==5;
       const bool excalibur=r[22]==MNM_WB_EXCALIBUR_CALL && r[14]==0 && r[15]==1;
+      const bool ordinary=quarter || half || threeQuarter;
+      const bool effectWrapper=mnm_world_effect_asset_route(MNM_WB_EFFECT_FIRST,r[22],r[14],r[15]);
       const auto allowed=MNM_WB_REFERENCE_MASK|(excalibur?MNM_WB_EXCALIBUR_VIEW_MASK:0);
       if (!bodyAsset || result.version!=3 || entered!=1 || returned || r[18] ||
-          (id&~allowed) || (!quarter && !half && !threeQuarter && !excalibur) || r[17]!=1 || r[21] ||
+          (id&~allowed) || (!ordinary && !excalibur && !effectWrapper) || r[17]!=1 || r[21] ||
           r[19]<40 || r[19]>MNM_WB_MAX_FRAME_BYTES || r[20]!=MNM_WB_PALETTE_BYTES)
         throw std::invalid_argument("Invalid resident body asset reference");
       auto asset=bodyAsset(id&MNM_WB_FRAME_MASK,(id&MNM_WB_PALETTE_MASK)>>MNM_WB_PALETTE_SHIFT,r[19]);
+      const auto effectRoute=mnm_world_effect_asset_route(asset.family,r[22],r[14],r[15]);
+      const bool assetEligible=excalibur ? asset.family==MNM_WB_EXCALIBUR_SLOT :
+          effectRoute || (ordinary && asset.family<MNM_WB_EFFECT_FIRST);
       c.ownedPayload=std::move(asset.payload);
-      if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20] || asset.family>=MNM_WB_MAX_FAMILIES ||
-          (asset.family==MNM_WB_EXCALIBUR_SLOT)!=excalibur)
-        throw std::invalid_argument("Unresolved resident body asset");
+      if (!c.ownedPayload || c.bytes().size()!=r[19]+r[20] || !assetEligible)
+        throw std::invalid_argument("Unresolved resident sprite asset");
       c.nativeSourceCrc=asset.crc;
       r[4]=0;
       r[18]=c.bytes().size();
       r[0]=96+r[18];
       if (excalibur) ++result.nativeExcaliburAssetDrawsByView[(id&MNM_WB_EXCALIBUR_VIEW_MASK)>>MNM_WB_EXCALIBUR_VIEW_SHIFT];
-      else {
+      else if (effectRoute) {
+        ++result.nativeEffectAssetDraws[asset.family-MNM_WB_EFFECT_FIRST][effectRoute-1];
+      } else {
         ++result.nativeBodyAssetDraws;
         ++result.nativeBodyFamilyDraws[asset.family];
       }

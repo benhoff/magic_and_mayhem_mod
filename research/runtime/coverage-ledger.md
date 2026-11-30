@@ -37976,3 +37976,43 @@ view-entry runs over ticks 300–480. The worker-pause control verified
 128 World returns and subsequent native body insertion recovery.
 [Timing and activation](../../docs/native-player-launch.md#terrain-planner-wait-comparison-on-apple-m1)
 · [Live report](terrain-plan-insertion-wait-20261130.json).
+
+### Resident effect sheet sprite batch (2026-11-30)
+
+`NP.effect-world-asset-batch` uses the existing resident sprite catalog for
+Effects1 and Effects3 indexed copy and three blend wrapper calls. Effects2
+joins at the World half-blend call. The No-CD loader at `0x49cabe` puts each
+sheet in its own SPR directory. The adapter matches the live pointer to that
+directory and verifies canonical frame bytes and the selected RGB565 palette.
+The indexed copy path applies the same prepared workspace and caller state as
+the regular source path. The original raster sequence determines draw order.
+
+On the initial feature revision, the Celtic Forest reference run in view two recorded 212 Effects1,
+64 Effects2 and 84 Effects3 references across
+491 verified World returns. All nine sheet and
+raster combinations occurred. Disabling references recorded zero. Omitting
+Effects1 from host admission left Effects2 and Effects3 active across
+440 verified returns. Rejecting the Effects3 hash
+left Effects1 and Effects2 active across 309 verified
+returns. All four sessions reached normal Quit with the three game SPRs
+unchanged. Focused native replay matched inline source pixels for each
+combination and an ordered mixed queue. Independent original-framebuffer and
+performance comparisons remain open.
+
+The 72-World inline prefix carried 489,736 bytes in uniquely attributed
+source definitions at the batched sites. Effects1 carried 201,240,
+Effects2 half blend carried 157,964, and Effects3 carried 130,532
+bytes. The totals include palettes and count each packed definition once.
+Other Effects2 raster calls, including the existing Excalibur reference,
+have their own admission.
+[Forest runs and inline source counts](effect-world-asset-batch-20261130.json).
+
+The combined candidate includes terrain plan insertion changes in `08347e1d0`.
+The fresh reference run verified 633 World returns
+and recorded 188 Effects1, 64 Effects2 and 84 Effects3
+references across all nine routes. A paired run omitted the Effects1 digest and
+rejected the Effects3 digest while Effects2 delivered 120
+half-blend references across 605 verified returns.
+Both runs reached normal Quit. Focused inline pixel replay and launch checks
+passed on the combined source.
+[Combined Forest checks](effect-world-asset-batch-combined-20261130.json).

@@ -199,6 +199,16 @@ anchor construction and sorting still run in the original engine.
 with the ordinary body catalog still enabled. Clipped, alternate and unmatched
 attachment draws continue through regular source transport.
 
+The same resident catalog also serves Effects1 and Effects3 at the indexed
+copy, three-quarter, half and quarter blend wrapper calls. Effects2 joins at
+the World half-blend call. The adapter resolves the pointer in the original
+sheet's frame directory and compares the live frame with the installed,
+hash-verified sheet. Draw coordinates, clip, blend, palette and queue order
+come from the current raster call. A missing or changed sheet uses regular
+source records while available sheets continue using references. The resident
+World report counts these draws by sheet and raster route. The existing
+Excalibur control applies to the attachment only.
+
 For paired diagnostic capture, set `MNM_LIVE_TERRAIN_HANDOFF=1`,
 `MNM_LIVE_TERRAIN_WORLD_CAPTURE=1` and `MNM_REDCAP_BODY_SHADOW=1`. The
 companion `redcap-bodies.bin` carries the creature type, original insertion

@@ -210163,6 +210163,76 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.effect-world-asset-batch",
+      "title": "Batched resident World references for Effects1, Effects2 and Effects3",
+      "subsystem": "native_rendering",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "scope": "Pinned No-CD resident World sprite transport. Hash-verified Effects1 and Effects3 at the indexed copy and three blend wrapper continuations 0x57e940, 0x57e985, 0x57e9a8 and 0x57e9c7, and Effects2 at half-blend continuation 0x5005a2. Resolve the live SPR table entry loaded at 0x49cabe and require exact indexed frame bytes and selected live RGB565 palette. Preserve operation order and caller state. Each unavailable sheet falls back independently.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/animation-mode-one-attachment.md",
+        "research/runtime/native-world-raster-queue.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_body_reference.h",
+        "tools/live_terrain_handoff.py"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-continuous-hash-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "assets/sprite_loader.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_raster_batch.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/world_continuous_checksum.h",
+        "reconstruction/rendering/world_generic_runs.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/scene/world_generic_state.h",
+        "runtime/scene/world_raster_batch.c",
+        "runtime/scene/world_raster_callers.h",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-edit-driver.c",
+        "tools/build-scene-observer.py",
+        "tools/menu-game-runner.py",
+        "tools/original-manifest.sh",
+        "tools/prepare-menu-observer.py",
+        "tools/run-game.sh",
+        "tools/run-native-game.py"
+      ],
+      "evidence": [
+        "WORLD-EFFECT.effect-world-asset-batch-combined-forest-20261130"
+      ],
+      "remaining_gaps": [
+        "RS.world-cell-effect-production accounts for the original World effect producer. The original engine continues to choose frames, palette, blend, clipping and queue order.",
+        "The separate Effects2 Excalibur child at 0x500512 retains its existing contract. Other callers, sheets and explicit clipped fallback slots are outside this batch.",
+        "Live World returns check source transport and native draw placement. The focused test compares pixels with the inline path. Independent original-framebuffer equivalence and hardware throughput remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -210174,14 +210244,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b694aab5bcd3b5d1ff74401b34618c2ba2855cf74be1a9026a1f139c24076828.json",
-    "sha256": "b694aab5bcd3b5d1ff74401b34618c2ba2855cf74be1a9026a1f139c24076828"
+    "path": "research/runtime/coverage/evidence-dependencies-93eb27dae82d1a093b42e7007c88a190ce06ce706d57f1bdde931e8549e7c16c.json",
+    "sha256": "93eb27dae82d1a093b42e7007c88a190ce06ce706d57f1bdde931e8549e7c16c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fe60630b627bfc1db7c85df879f03b366fd3810adbe2a95cc9276b823a14d0b1.json",
-    "sha256": "fe60630b627bfc1db7c85df879f03b366fd3810adbe2a95cc9276b823a14d0b1"
+    "path": "research/runtime/coverage/source-index-f303b3f925eb12887ee9bf47bd74b8563a7126218fee8b50a6a660927e5b9d55.json",
+    "sha256": "f303b3f925eb12887ee9bf47bd74b8563a7126218fee8b50a6a660927e5b9d55"
   },
   "dispatch_tables": [
     {
@@ -501949,6 +502019,55 @@
       ]
     },
     {
+      "id": "WORLD-EFFECT.effect-world-asset-batch-combined-forest-20261130",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "scope": "Exact combined Celtic Forest resident World reference routes, ordered inline pixel replay, and concurrent host refusal of one absent sheet hash and one mismatched sheet hash.",
+      "record": "research/runtime/effect-world-asset-batch-combined-20261130.json",
+      "sha256": "b876a57ac8c8dcacdef1b589cad423e17075ebeccb690ac4846551aa0a71c8d8",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/channel_controls",
+          "equals": true
+        },
+        {
+          "pointer": "/arms/reference/routes",
+          "equals": {
+            "1": {
+              "copy": 47,
+              "half": 47,
+              "quarter": 47,
+              "three_quarter": 47
+            },
+            "2": {
+              "half": 64
+            },
+            "3": {
+              "copy": 21,
+              "half": 21,
+              "quarter": 21,
+              "three_quarter": 21
+            }
+          }
+        },
+        {
+          "pointer": "/arms/fallback/routes",
+          "equals": {
+            "2": {
+              "half": 120
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "WORLD-ACTOR.wraith-world-asset-reference-forest-20261130",
       "kind": "live_observation",
       "build": "nocd-40209ca7",
@@ -534924,6 +535043,24 @@
       "scope": "Sequential Celtic Forest software-rendered pair with bounded FIFO polling, joined World command sequence and ticks, and observation of Qt swaps in each covered tail.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "NP.effect-world-asset-batch.forest",
+      "level": "live_observation",
+      "scope": "Celtic Forest resident launch on the combined candidate. Observe all nine routes and repeat with one absent host hash and one rejected host hash. Focused channel replay compares each route and an ordered mixed queue to inline sources.",
+      "behaviors": [
+        "NP.effect-world-asset-batch"
+      ],
+      "tests": [
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-ordinary-body-catalog.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/world-continuous-hash-test.cpp"
+      ],
+      "evidence": [
+        "WORLD-EFFECT.effect-world-asset-batch-combined-forest-20261130"
       ]
     },
     {
