@@ -1,0 +1,82 @@
+#pragma once
+#include "../protocols/include/mnm/terrain_light_delta_v2.h"
+
+class LightDeltaSession {
+    Bytes committed_;
+    std::array<U, 7> shape_{};
+    U generation_ = 0;
+
+    static U word(const Bytes& data, size_t offset) {
+        U value;
+        std::memcpy(&value, data.data() + offset, sizeof(value));
+        return value;
+    }
+
+    static void put(Bytes& data, size_t offset, U value) {
+        std::memcpy(data.data() + offset, &value, sizeof(value));
+    }
+
+public:
+    /* An empty result asks for a dense seed with the same sequence. */
+    Bytes step(const Bytes& packed, U last) {
+        if (packed.size() < 300 ||
+            std::memcmp(packed.data(), MNM_LIGHT_V1_MAGIC, 8) ||
+            word(packed, 8) != 1 || word(packed, 12) != 128 ||
+            word(packed, 16) != packed.size() ||
+            word(packed, 120) != mnm_light_checksum(packed.data(), U(packed.size())))
+            throw std::runtime_error("Lighting delta request header");
+
+        std::array<U, 7> shape;
+        for (size_t i = 0; i < shape.size(); ++i) shape[i] = word(packed, 32 + 4 * i);
+        const U w = shape[0], h = shape[1], layers = shape[2], count = shape[3];
+        const U creatures = word(packed, 76), objects = word(packed, 84);
+        const U generation = word(packed, MNM_LD_REQUEST_GENERATION);
+        const U base = word(packed, MNM_LD_REQUEST_BASE);
+        if (!w || w > 128 || !h || h > 128 || !layers || layers > 32 ||
+            count != w * h * ((layers + 1) / 2) ||
+            creatures > MNM_LIGHT_V1_MAX_SOURCES || objects > MNM_LIGHT_V1_MAX_SOURCES ||
+            !generation || generation < generation_ || generation - generation_ > 1)
+            throw std::runtime_error("Lighting delta request domain");
+        const U prefix = 300 + creatures * 28 + objects * 32;
+        const U dense = count * MNM_LD_FIELDS;
+        if (prefix > packed.size() || prefix + dense > MNM_LIGHT_V1_MAX_BYTES)
+            throw std::runtime_error("Lighting delta request extent");
+        const U size = U(packed.size()) - prefix;
+        const auto* fields = packed.data() + prefix;
+        if (!mnm_ld_valid(fields, size, count) || (!base && size != dense))
+            throw std::runtime_error("Lighting delta field encoding");
+        if (base && (base != last || generation != generation_ || shape != shape_ ||
+                     committed_.size() != dense))
+            return {};
+        if (!base && generation == generation_ && shape != shape_)
+            throw std::runtime_error("Lighting shape changed without a new generation");
+
+        Bytes input(prefix + dense);
+        std::memcpy(input.data(), packed.data(), prefix);
+        if (size < dense) std::memcpy(input.data() + prefix, committed_.data(), dense);
+        unsigned char* decoded[MNM_LD_FIELDS];
+        for (U i = 0; i < MNM_LD_FIELDS; ++i) decoded[i] = input.data() + prefix + i * count;
+        mnm_ld_apply(fields, size, decoded, count);
+        put(input, 16, U(input.size()));
+        put(input, MNM_LD_REQUEST_BASE, 0);
+        put(input, MNM_LD_REQUEST_GENERATION, 0);
+        put(input, 120, mnm_light_checksum(input.data(), U(input.size())));
+
+        const Bytes result = evaluateLighting(input);
+        const unsigned char* next[MNM_LD_FIELDS];
+        for (U i = 0; i < MNM_LD_FIELDS; ++i) next[i] = result.data() + 80 + i * count;
+        Bytes reply(MNM_LD_REPLY_PREFIX + dense);
+        std::memcpy(reply.data(), result.data(), 80);
+        const U encoded = mnm_ld_encode(reply.data() + MNM_LD_REPLY_PREFIX, next,
+                                        input.data() + prefix, count);
+        reply.resize(MNM_LD_REPLY_PREFIX + encoded);
+        put(reply, 12, U(reply.size()));
+        put(reply, 28, word(packed, 120));
+        put(reply, MNM_LD_REPLY_GENERATION, generation);
+        put(reply, MNM_LD_REPLY_CHECKSUM, mnm_ld_reply_checksum(reply.data(), U(reply.size())));
+        committed_.assign(result.begin() + 80, result.end());
+        shape_ = shape;
+        generation_ = generation;
+        return reply;
+    }
+};
