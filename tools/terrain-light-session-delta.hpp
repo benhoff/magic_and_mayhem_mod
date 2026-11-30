@@ -1,10 +1,12 @@
 #pragma once
-#include "../protocols/include/mnm/light_publication_shadow_v1.h"
+#include "../protocols/include/mnm/light_publication_shadow_v2.h"
 
 class LightDeltaSession {
     Bytes committed_, expanded_;
     std::array<U, 7> shape_{};
     U generation_ = 0;
+    std::optional<TerrainLightField> dialogue_;
+    U dialogueSequence_ = 0;
 
     static U word(const Bytes& data, size_t offset) {
         U value;
@@ -26,8 +28,45 @@ public:
         header[MNM_LPS_HEIGHT] = shape_[1];
         header[MNM_LPS_LAYERS] = shape_[2];
         header[MNM_LPS_EXTENT] = shape_[3];
+        header[MNM_LPS_DIALOGUE_SEQUENCE] = 0;
         // World reads the original map's first field pointer at map + 0x7cc.
         std::memcpy(lane + MNM_LPS_HEADER, committed_.data(), shape_[3]);
+    }
+
+    void observe_dialogue(unsigned char* lane, U last) {
+        auto* header = reinterpret_cast<U*>(lane);
+        const U count = header[MNM_LPS_DIALOGUE_COUNT];
+        if (count >= MNM_LPS_DIALOGUE_RECORDS) return;
+        auto* event = reinterpret_cast<U*>(lane + mnm_lps_dialogue_serial(count));
+        header[MNM_LPS_DIALOGUE_SEQUENCE] = 0;
+        event[MNM_LPD_RESULT] = MNM_LPD_REFUSED;
+        if (!last || event[MNM_LPD_SEQUENCE] != last || event[MNM_LPD_GENERATION] != generation_ ||
+            header[MNM_LPS_SEQUENCE] != last || event[MNM_LPD_TICK] != header[MNM_LPS_TICK] ||
+            committed_.size() != shape_[3] * MNM_LD_FIELDS)
+            return;
+
+        try {
+            const U extent = shape_[3];
+            if (dialogueSequence_ != last) {
+                dialogue_.emplace(shape_[0], shape_[1], shape_[2], TerrainLightingConfig{
+                    std::int32_t(shape_[4]), std::int32_t(shape_[5]), std::int32_t(shape_[6])});
+                std::array<std::vector<std::int8_t>, MNM_LD_FIELDS> buffers;
+                for (U i = 0; i < MNM_LD_FIELDS; ++i) {
+                    buffers[i].resize(extent);
+                    std::memcpy(buffers[i].data(), committed_.data() + i * extent, extent);
+                }
+                dialogue_->restoreBuffers(buffers);
+                dialogueSequence_ = last;
+            }
+            dialogue_->stamp({event[MNM_LPD_COLUMN],event[MNM_LPD_ROW],event[MNM_LPD_LAYER],17});
+            dialogue_->publish();
+            std::memcpy(lane + MNM_LPS_DIALOGUE_FIELD, dialogue_->buffers()[0].data(), extent);
+            header[MNM_LPS_DIALOGUE_SEQUENCE] = last;
+            event[MNM_LPD_RESULT] = MNM_LPD_APPLIED;
+        } catch (const std::exception&) {
+            // The ordinary committed result still supplies the next lighting step.
+            dialogueSequence_ = 0;
+        }
     }
 
     /* An empty result asks for a dense seed with the same sequence. */

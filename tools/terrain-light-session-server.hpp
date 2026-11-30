@@ -61,6 +61,9 @@ static int serveSession(const char* filename,const char* corpus){
     // A timed-out guest closes permanently. Never publish over that latch.
     publish(MNM_LS_REQUEST,MNM_LS_REPLY);
    }catch(const std::exception&){++p[MNM_LS_REJECTED];p[MNM_LS_ERROR]=1;publish(MNM_LS_REQUEST,MNM_LS_DECLINED);}
+  }else if(observePublication&&phase==MNM_LPS_DIALOGUE_REQUEST){
+   deltaSession.observe_dialogue(shadow,last);
+   publish(MNM_LPS_DIALOGUE_REQUEST,MNM_LPS_DIALOGUE_REPLY);
   }else if(!delta&&phase==MNM_LS_RESULT){
    U n=p[MNM_LS_RESULT_LENGTH];
    if(p[MNM_LS_SEQUENCE]!=last||n<48||n>MNM_LIGHT_V1_MAX_BYTES||reply.size()!=n+32){p[MNM_LS_ERROR]=2;publish(MNM_LS_RESULT,MNM_LS_DECLINED);continue;}
@@ -71,7 +74,7 @@ static int serveSession(const char* filename,const char* corpus){
     U lens[3]={U(input.size()),U(reply.size()),n};lightWrite(resource.trace,lens,12);lightWrite(resource.trace,input.data(),input.size());lightWrite(resource.trace,reply.data(),reply.size());lightWrite(resource.trace,result,n);traceBytes+=size;++p[MNM_LS_RECORDS];
    }
    publish(MNM_LS_RESULT,MNM_LS_ACK);
-  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED||(delta&&phase==MNM_LS_RESEED)){std::this_thread::sleep_for(std::chrono::microseconds(200));}
+  }else if(phase==MNM_LS_IDLE||phase==MNM_LS_REPLY||phase==MNM_LS_ACK||phase==MNM_LS_DECLINED||(delta&&phase==MNM_LS_RESEED)||(observePublication&&phase==MNM_LPS_DIALOGUE_REPLY)){std::this_thread::sleep_for(std::chrono::microseconds(200));}
   else{p[MNM_LS_ERROR]=4;__atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);break;}
  }
  __atomic_store_n(p+MNM_LS_PHASE,MNM_LS_CLOSED,__ATOMIC_RELEASE);

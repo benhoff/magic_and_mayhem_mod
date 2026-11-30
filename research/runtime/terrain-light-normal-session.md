@@ -293,7 +293,7 @@ at tick 101, when the following Hermes event can start. Turning off that
 event's illumination as well matched all 709 acquisitions, including both
 consumers at tick 101 in both generations. The controls identify scripted
 dialogue illumination as a compatibility boundary for native publication.
-The original instruction that writes the field still needs tracing.
+Those controls left the original write unresolved.
 [First flag control](terrain-light-publication-shadow-dialogue-control-20261130.json) · [Both flags control](terrain-light-publication-shadow-dialogue-both-control-20261130.json).
 
 The combined Wraith terrain-adapter tree reproduced all three stock tick-100
@@ -303,3 +303,81 @@ recorded 908 unavailable acquisitions, 175 original
 fallback updates and normal Quit. The controlled Hermes script changes above
 are recorded on their original source phase.
 [Combined reload](terrain-light-publication-shadow-combined-reload-20261130.json) · [Combined reset](terrain-light-publication-shadow-combined-reset-20261130.json) · [Combined loss](terrain-light-publication-shadow-combined-loss-20261130.json).
+
+### Scripted illumination after the worker update
+
+On the pinned No-CD build, the parser looks up `Illuminate` at
+`0x55e2c3`, compares the value to `True` and writes the event flag at
+event `+0x360` at `0x55e315`. Four branches use that flag to call the
+original maximum stamp at `0x4f2140` with map column, row, layer and source
+index 33. Index 33 selects the established size-17 kernel. Immediately after
+the stamp, these branches copy the entire working field at map `+0x7d8`
+into the published field at `+0x7cc`.
+
+| Stamp call | Position source | Stores to the published field |
+|---|---|---|
+| `0x5670b1` | Selected record `+8/+0xc/+0x10` after the player visibility check | `0x5670cd`, `0x5670d4` |
+| `0x567533` | Resolved event position | `0x56754f`, shared tail `0x56762e` |
+| `0x56760b` | Matching named record `+8/+0xc/+0x10` | `0x567627`, `0x56762e` |
+| `0x567c7f` | Matching named record `+8/+0xc/+0x10` | `0x567c9b`, `0x567ca2` |
+
+The shadow option uses the `LPS2` diagnostic lane. The PE32 adapter checks
+the original call bytes and forwards each call with its original arguments.
+The observation sends the coordinates and accepted worker sequence, map
+generation and tick. The worker starts from its own committed buffers,
+applies the existing native size-17 maximum stamp and publishes its working
+field into a separate diagnostic snapshot. Further stamps against the same
+accepted update apply in original order. The next accepted update clears
+that candidate. The first committed
+field remains available for the raw comparison, so the journal can show
+when a dialogue snapshot resolves a raw difference at either consumer.
+The original stamping and publication still supply both consumers' render
+bytes.
+
+The diagnostic uses one bounded worker request per admitted scripted stamp.
+Standard launches retain the ordinary V2 exchange. A production handoff
+still needs snapshot lifetime and invalidation tied to asynchronous World and
+minimap consumption. Other original field writers remain open.
+[Selected original instructions](terrain-light-dialogue-writer-20261130.json).
+
+The combined stock campaign explicitly waited for the opening illumination
+after Save and again after Load. The resolved-position call at `0x567533`
+ran at ticks 100 and 101 in both same-size lighting generations, with map
+coordinates `(13, 63, 7)`. All 935 acquisitions matched the appropriate
+native field. Replaying the tick-100 stamp resolved the three raw differences
+seen by minimap before Load and by World and minimap after Load. At tick 101,
+both the raw field and the scripted snapshot already matched across 254
+acquisitions. The game completed normal Quit.
+[Verified stock Save/Load](terrain-light-dialogue-shadow-reload-verified-20261130.json).
+
+The earlier RAM-backed journey quit before tick 100. A first attempt to hold
+the journey for the original stamp witnessed the first generation but
+mistook a physical Mini retry for the post-Load checkpoint. The final harness
+waits on the active lighting generation and verifies a new generation before
+crediting the post-Load acquisition.
+[Early Save/Load](terrain-light-dialogue-shadow-reload-ram-20261130.json) ·
+[Mini retry witness](terrain-light-dialogue-shadow-reload-combined-20261130.json).
+
+The Quick Battle cell reset matched all 196 acquisitions and
+both consumers matched after the edit. This reset fixture had no active
+scripted illumination. When the worker was killed in the separate campaign
+case, both consumers recorded 771 unavailable acquisitions, the
+original updater completed 195 fallback calls, and the game quit
+normally.
+[Verified cell reset](terrain-light-dialogue-shadow-reset-verified-20261130.json) ·
+[Verified worker loss](terrain-light-dialogue-shadow-loss-verified-20261130.json).
+
+The selected instruction bytes are pinned to the verified No-CD executable.
+The original function-range associations remain open pending access to
+the historical No-CD inventory.
+
+The combined candidate with native loading progress and clipped World
+effects matched all 829 stock Save/Load acquisitions. The
+scripted snapshot resolved 3 raw differences and matched the
+already matching raw field at 168 acquisitions. The
+separate terrain cell reset matched all 353 acquisitions.
+Worker loss produced 689 unavailable acquisitions and 178
+PE32 fallback calls through normal Quit.
+[Stock Save/Load](terrain-light-dialogue-shadow-reload-current-20261130.json) ·
+[Cell reset](terrain-light-dialogue-shadow-reset-current-20261130.json) ·
+[Worker loss](terrain-light-dialogue-shadow-loss-current-20261130.json).

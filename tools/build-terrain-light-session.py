@@ -8,7 +8,7 @@ def build_session_bridge(out):
  out.mkdir(parents=True,exist_ok=False)
  imported={n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest() for n in ['tools/build-shadow-bridge.py','tools/build-terrain-light-session.py']}
  spec=importlib.util.spec_from_file_location('session_kernel_build',ROOT/'tools/build-shadow-bridge.py');mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
- imports={**mod.IMPORTS,'ReadFile':20,'Sleep':4,'GetTickCount':0,'GetFileSize':8,'CreateFileMappingA':24,'MapViewOfFile':20,'UnmapViewOfFile':4}
+ imports={**mod.IMPORTS,'ReadFile':20,'Sleep':4,'GetTickCount':0,'GetFileSize':8,'CreateFileMappingA':24,'MapViewOfFile':20,'UnmapViewOfFile':4,'GetCurrentThreadId':0}
  definition=out/'kernel32.def';definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+''.join(f'{k}@{v}\n' for k,v in imports.items()))
  subprocess.run(['llvm-dlltool','-m','i386','-D','KERNEL32.dll','-d',definition,'-l',out/'kernel32.lib','--kill-at'],check=True)
  flags=['clang','--target=i686-pc-windows-msvc','-O2','-ffreestanding','-fno-builtin','-fno-stack-protector','-mno-sse','-mno-mmx','-Wall','-Wextra','-Werror']

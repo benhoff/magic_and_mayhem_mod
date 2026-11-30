@@ -1,5 +1,5 @@
 #pragma once
-#include "../../protocols/include/mnm/light_publication_shadow_v1.h"
+#include "../../protocols/include/mnm/light_publication_shadow_v2.h"
 API u32 WIN GetFileSize(HANDLE,u32*);
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);

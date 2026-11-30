@@ -23,7 +23,36 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from coverage_evidence import write_report
 from engine_cadence import decode, distribution
 from menu_save_store import stage as initialize_save_store
-from terrain_light_session import DELTA_STATS, DELTA_STATS_OFFSET, SHADOW_ENV, SHADOW_OFFSET, SHADOW_JOURNAL, SHADOW_ROW, STATS
+from terrain_light_session import (DELTA_STATS, DELTA_STATS_OFFSET, DIALOGUE_LOG, DIALOGUE_ROW,
+                                   SHADOW_ENV, SHADOW_JOURNAL, SHADOW_OFFSET, SHADOW_ROW,
+                                   SHADOW_RESULTS, STATS, publication_observations)
+
+CHECKED_PUBLICATIONS = frozenset(SHADOW_RESULTS[3:])
+DIALOGUE_ACQUISITIONS = frozenset(SHADOW_RESULTS[5:])
+
+
+def await_opening_illumination(arguments):
+    # Keep the first Save early. Resume normal play after Save and after Load
+    # until an actual tick-100 acquisition has sampled the original stamp.
+    output = Path(arguments[arguments.index('--output')+1]).name
+    if output == 'storage-input-0.json':
+        return
+    channel = Path(arguments[arguments.index('--input-channel')+1]).parent/'terrain-light-session/channel.bin'
+    assert channel.resolve().is_relative_to(ROOT/'working/experiments/menu-observer')
+    deadline = time.monotonic()+35
+    with channel.open('rb') as stream, mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as mapping:
+        while time.monotonic()<deadline:
+            shadow = publication_observations(mapping)
+            generation = max((row['lighting_generation'] for row in shadow['acquisitions']),default=0)
+            events = {e['worker_sequence'] for e in shadow['dialogue_stamps']
+                      if e['lighting_generation']==generation and e['tick']==100}
+            witnesses = [r for r in shadow['acquisitions']
+                         if r['lighting_generation']==generation and r['tick']==100
+                         and r['worker_sequence'] in events and r['outcome'] in CHECKED_PUBLICATIONS]
+            if witnesses:
+                return
+            time.sleep(.1)
+    raise RuntimeError('Opening illumination was not acquired in the active lighting generation')
 
 
 def digest(path):
@@ -44,6 +73,10 @@ def prepare_shim(arguments):
         helpers = runpy.run_path(str(ROOT / 'tests/test-native-terrain-default.py'))
         helpers['prepare_with_jpeg_cache'](arguments)
         return
+    if (arguments and arguments[0] == str(ROOT/'tools/menu-storage-input.py') and
+            os.environ.get('MNM_LIGHT_DIALOGUE_WITNESS')=='1' and
+            arguments[arguments.index('--mode')+1]=='mini'):
+        await_opening_illumination(arguments)
     if (arguments and arguments[0] == str(ROOT / 'tools/menu-storage-input.py') and
             os.environ.get('MNM_LIGHTING_ROLLOUT_PACING') == '1' and
             '--mode' in arguments and arguments[arguments.index('--mode') + 1] == 'mini'):
@@ -124,7 +157,7 @@ def cadence(path):
                 trace_sha256=digest(path))
 
 
-def validate(output, experiment, case, exit_code, milestones, lost, fixture_digest):
+def validate(output, experiment, case, exit_code, milestones, lost, fixture_digest, require_dialogue):
     version = 1 if case == 'dense' else 2
     manifest = load(experiment / 'manifest.json')
     lighting = manifest['terrain_light_session']
@@ -169,12 +202,19 @@ def validate(output, experiment, case, exit_code, milestones, lost, fixture_dige
         shared = helpers['shared_light_stats'](experiment / helpers['LIGHT_NAME'])
         assert publication and publication['count'] > 16 and publication['dropped'] == 0
         eligible = [row for row in publication['acquisitions']
-                    if row['outcome'] in ('match', 'different') and row['publication_serial']]
+                    if row['outcome'] in CHECKED_PUBLICATIONS and row['publication_serial']]
         assert {row['consumer'] for row in eligible} == {'world', 'minimap'}
         if case == 'reload':
             for consumer in ('world', 'minimap'):
                 identities = {row['lighting_generation'] for row in eligible if row['consumer'] == consumer}
                 assert {initial['generation'], reload[0]['generation']} <= identities
+        if require_dialogue:
+            assert not publication['dialogue_dropped']
+            witnessed = [row for row in eligible if row['outcome'] in DIALOGUE_ACQUISITIONS and row['tick']==100]
+            assert {row['lighting_generation'] for row in witnessed} == {initial['generation'],reload[0]['generation']}
+            assert {row['consumer'] for row in witnessed} == {'world','minimap'}
+            assert any(row['outcome']=='dialogue_recovered' for row in witnessed)
+            assert not publication['totals']['dialogue_different'] and not publication['totals']['different']
     edit = None
     if case == 'reset':
         cell, old, new, tick = struct.unpack('<4I', (experiment / 'terrain-edit.bin').read_bytes())
@@ -182,7 +222,7 @@ def validate(output, experiment, case, exit_code, milestones, lost, fixture_dige
         updates = (experiment / 'terrain-handoff/native.log').read_text().splitlines()
         assert any(row['kind'] == 6 and row['revision'] > 0 and row['tick'] >= tick
                    for line in updates if line.startswith('{') for row in [json.loads(line)])
-        assert any(row['tick'] >= tick and row['outcome'] in ('match', 'different')
+        assert any(row['tick'] >= tick and row['outcome'] in CHECKED_PUBLICATIONS
                    for row in publication['acquisitions'])
         edit = dict(cell=cell, old=old, new=new, tick=tick)
     if fixture_digest:
@@ -209,10 +249,14 @@ def main():
     parser.add_argument('--storage-policy', type=Path, required=True)
     parser.add_argument('--case', choices=('reload', 'loss', 'reset', 'dense', 'delta'), required=True)
     parser.add_argument('--publication-shadow', action='store_true')
+    parser.add_argument('--require-dialogue-shadow', action='store_true',
+                        help='Exercise the stock tick-100 Hermes event before and after Save/Load')
     parser.add_argument('--report', required=True)
     args = parser.parse_args()
     if (args.case == 'reset' and not args.publication_shadow) or (args.case == 'dense' and args.publication_shadow):
         parser.error('The reset case requires publication shadow, which requires V2 lighting')
+    if args.require_dialogue_shadow and (args.case!='reload' or not args.publication_shadow):
+        parser.error('--require-dialogue-shadow requires the Save/Load shadow case')
     output, prefix = args.output.resolve(), args.prefix.resolve()
     assert output.is_relative_to(ROOT / 'working') and prefix.is_relative_to(ROOT / 'working')
     assert args.report.startswith('research/runtime/') and not (ROOT / args.report).exists()
@@ -248,6 +292,8 @@ def main():
                        MNM_WORKING_STORAGE_POLICY=str(args.storage_policy.resolve()))
     if args.publication_shadow:
         environment.update({SHADOW_ENV: '1', 'MNM_TERRAIN_LIGHT_DELTA': '1'})
+    if args.require_dialogue_shadow:
+        environment['MNM_LIGHT_DIALOGUE_WITNESS']='1'
     if args.case == 'reset':
         environment.update(MNM_TERRAIN_TRIAL_ARM='automatic', MNM_TERRAIN_TRIAL_PYTHON=sys.executable)
     if args.case == 'reset' or (args.case == 'loss' and not args.publication_shadow):
@@ -273,7 +319,8 @@ def main():
                                        stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 experiment, events, lost = wait_session(output, process, 1 if args.case == 'dense' else 2, args.case)
-                result = validate(output, experiment, args.case, process.wait(timeout=10), events, lost, fixture_digest)
+                result = validate(output, experiment, args.case, process.wait(timeout=10), events, lost, fixture_digest,
+                                  args.require_dialogue_shadow)
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGTERM)
@@ -311,6 +358,10 @@ def main():
                 stream.seek(SHADOW_JOURNAL)
                 (output / 'publication-shadow.bin').write_bytes(header + stream.read(count * SHADOW_ROW.size))
                 paths['publication-shadow.bin'] = output / 'publication-shadow.bin'
+                dialogue_count, = struct.unpack_from('<I', header, 48)
+                stream.seek(DIALOGUE_LOG)
+                (output / 'publication-dialogue.bin').write_bytes(stream.read(dialogue_count * DIALOGUE_ROW.size))
+                paths['publication-dialogue.bin'] = output / 'publication-dialogue.bin'
         paths.update({key: output / key for key in ('lighting-header.bin', 'lighting-counters.bin')})
         save_root = experiment / 'game/Save'
         paths.update({f'game-saves/{p.relative_to(save_root)}': p for p in save_root.rglob('*.sav*') if p.is_file()})

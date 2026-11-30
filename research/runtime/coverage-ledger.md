@@ -37622,3 +37622,33 @@ row offsets. A positive in-game witness for those forms is pending. Actor pose a
 target-relative combat preparation, attachments and the remaining effect
 producer routes retain their earlier coverage. See
 [the World effect boundary](native-world-effect-producers.md#horizontally-clipped-row-preparation).
+
+## 2026-11-30 — Scripted dialogue lighting in the native snapshot probe
+
+`NP.published-light-worker-shadow` links the No-CD `Illuminate` flag at
+event `+0x360` to the four selected calls of `0x4f2140` with index 33 and
+the following work-to-published field copies. Stock Hermes used `0x567533`
+at ticks 100 and 101 in both same-size lighting generations. The optional
+`LPS2` diagnostic carries the admitted stamp coordinates and replays the
+existing size-17 maximum kernel on a snapshot of the worker's own committed
+buffers. The regular five-field V2 updater and the PE32 publication used for
+drawing retain their existing ownership.
+
+The combined roster candidate matched all 935 acquisitions in stock Save/Load.
+It resolved three raw tick-100 differences and matched both the raw and replay
+fields at 254 tick-101 acquisitions. Quick Battle reset matched 196
+acquisitions, including both consumers after the edit. Real worker loss
+recorded 771 unavailable acquisitions and 195 PE32 fallback
+updates with normal Quit. Release and ASan/UBSan acquisition controls,
+the 40-update dense/delta differential with the probe off, three positive
+and two refused stamp requests, PE32 builds and 54 launcher controls also
+passed. Other original writers and asynchronous native publication lifetime
+remain open.
+[Original caller and execution evidence](terrain-light-normal-session.md#scripted-illumination-after-the-worker-update).
+
+The retest with native loading progress and clipped World effects matched
+all 829 Save/Load and 353 terrain-reset acquisitions.
+There were 3 corrected raw light differences on Save/Load. On
+worker loss, both consumers observed unavailability and PE32 completed
+178 fallback calls through normal Quit.
+[Combined validation](terrain-light-dialogue-shadow-current-implementation-20261130.json).

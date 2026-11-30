@@ -209198,10 +209198,10 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Explicit V2 diagnostic compares the first committed native field with original published bytes at the shared World/minimap acquisition. Binds accepted lighting sequence, original tick, geometry and recorded lighting/terrain generations. Rendering continues to use the existing publication.",
+      "scope": "Explicit V2 diagnostic compares the first committed native field and an optional native scripted-illumination snapshot with original published bytes at separate shared World/minimap acquisitions. Checks sequence, original tick, map geometry and recorded lighting/terrain generations. PE32 continues to supply both consumers.",
       "original": [],
       "implementation": [
-        "protocols/include/mnm/light_publication_shadow_v1.h",
+        "protocols/include/mnm/light_publication_shadow_v2.h",
         "runtime/terrain-handoff/light_publication_shadow.h",
         "runtime/terrain-handoff/published_light.h",
         "runtime/terrain-handoff/world_snapshot.h",
@@ -209209,11 +209209,14 @@
         "tools/terrain-light-session-delta.hpp",
         "tools/terrain-light-session-server.hpp",
         "tools/terrain_light_session.py",
-        "tools/prepare-menu-observer.py"
+        "tools/prepare-menu-observer.py",
+        "runtime/lighting/dialogue_stamp.h",
+        "runtime/lighting/session_observer.c"
       ],
       "tests": [
         "tests/light-publication-shadow-test.cpp",
-        "tests/test-terrain-light-default-live.py"
+        "tests/test-terrain-light-default-live.py",
+        "tests/test-terrain-light-delta.py"
       ],
       "evidence": [
         "NP.published-light-shadow-controls-20261130",
@@ -209226,7 +209229,17 @@
         "NP.published-light-shadow-combined-reload-20261130",
         "NP.published-light-shadow-combined-reset-20261130",
         "NP.published-light-shadow-combined-loss-20261130",
-        "NP.published-light-shadow-implementation-20261130"
+        "NP.published-light-shadow-implementation-20261130",
+        "NP.published-light-dialogue-writer-20261130",
+        "NP.published-light-dialogue-controls-20261130",
+        "NP.published-light-dialogue-reload-20261130",
+        "NP.published-light-dialogue-reset-20261130",
+        "NP.published-light-dialogue-loss-20261130",
+        "NP.published-light-dialogue-implementation-scoped-20261130",
+        "NP.published-light-dialogue-current-reload-20261130",
+        "NP.published-light-dialogue-current-reset-20261130",
+        "NP.published-light-dialogue-current-loss-20261130",
+        "NP.published-light-dialogue-current-implementation-20261130"
       ],
       "documents": [
         "research/runtime/terrain-light-normal-session.md",
@@ -209240,8 +209253,9 @@
       ],
       "remaining_gaps": [
         "The observed plane identities do not establish a native lifetime or generation mapping for consumer ownership. Native serving and the lifetime of an in-flight World across producer updates require their own contract.",
-        "The Hermes illumination controls isolate a script boundary. The precise PE32 write and other field writers still need instruction-level accounting.",
-        "Other maps and host pacing remain outside this diagnostic."
+        "Four selected Illuminate call sites and their immediate copies are traced. The stock Hermes fixture does not exercise every traced call site, nor does this account for every other field writer.",
+        "Other maps and host pacing remain outside this diagnostic.",
+        "The static report pins the new instruction bytes and No-CD executable. Associating these addresses with the canonical discovered function ranges awaits the historical inventory payload."
       ],
       "status": {
         "understanding": "scoped",
@@ -209510,14 +209524,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-82c484b033bebf9d5d2bb7f3e6bfebd01f33a245a28476fe7c66be16d7b832ae.json",
-    "sha256": "82c484b033bebf9d5d2bb7f3e6bfebd01f33a245a28476fe7c66be16d7b832ae"
+    "path": "research/runtime/coverage/evidence-dependencies-803f6fd9d263ed717e6bdb80a1f6b167812e8f1bc8c4f957104b0a6d3aac40b3.json",
+    "sha256": "803f6fd9d263ed717e6bdb80a1f6b167812e8f1bc8c4f957104b0a6d3aac40b3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f8286ba60cfa0fda301a9be16a83a6e3889299f43aa1183a4a4cbb3a77c638da.json",
-    "sha256": "f8286ba60cfa0fda301a9be16a83a6e3889299f43aa1183a4a4cbb3a77c638da"
+    "path": "research/runtime/coverage/source-index-178877b64c2f2058447272e6d3b2e8126cf4833df908cd33d8ae1f0b66e66ff0.json",
+    "sha256": "178877b64c2f2058447272e6d3b2e8126cf4833df908cd33d8ae1f0b66e66ff0"
   },
   "dispatch_tables": [
     {
@@ -499900,6 +499914,404 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "NP.published-light-dialogue-writer-20261130",
+      "kind": "static",
+      "record": "research/runtime/terrain-light-dialogue-writer-20261130.json",
+      "sha256": "8fa56906be26e0231ee25dc17ebc3f9b820a21e299cffc8aeb36e4683dc4b516",
+      "scope": "Pinned No-CD parser flag, four index-33 calls and selected REP MOVS write instructions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_sha256",
+          "equals": "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-controls-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-dialogue-shadow-controls-20261130.json",
+      "sha256": "2bf245b68a57a8c5f0944d5649fd9f3e568148c71688fed9cff9ee664347768f",
+      "scope": "Release and ASan/UBSan acquisition oracle, default-off differential, positive and stale-generation stamp requests, PE32 build and launcher.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/oracle_checks",
+          "equals": 13
+        },
+        {
+          "pointer": "/worker/matched_updates",
+          "equals": 40
+        },
+        {
+          "pointer": "/worker/dialogue/applied_stamps",
+          "equals": 3
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-reload-verified-20261130.json",
+      "sha256": "7a7d585246609c2877b03d97e6bc9f72095dbc074caf895c204053d65f38178c",
+      "scope": "Stock campaign Save/Load, original Illuminate stamps and byte comparisons on both consumers.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 935
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 254
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 3
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 678
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-reset-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-reset-verified-20261130.json",
+      "sha256": "d1fbfccde8ef20847f94ce07d5a9a37ae24313f1e3281b7ee14928be4bf1b9d6",
+      "scope": "Original Quick Battle terrain cell reset with shadow acquisitions on both consumers.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 196
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 196
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-loss-verified-20261130.json",
+      "sha256": "958ccf7e6912346f61cde7eb9ca3216a96142d2e3caaa7ba538c0f0e31500c97",
+      "scope": "Original campaign with real worker loss, PE32 fallback and normal Quit.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 802
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 31
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 771
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-implementation-scoped-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-dialogue-shadow-implementation-scoped-20261130.json",
+      "sha256": "097d9a77adba4577e660a1019a658b03b681cdf8ca11512e4cb1961faf071ce5",
+      "scope": "Source-bound controls and original-session observations for the opt-in native dialogue snapshot. No replacement or asynchronous consumer lifetime claim. The addressed writer trace is linked as static evidence.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
+    },
+    {
+      "id": "NP.published-light-dialogue-current-reload-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-reload-current-20261130.json",
+      "sha256": "311c3f1bf2bbcb2e2fc0e736e0d3cb99a41d5642c09bba8ef0e1c8420bdbe471",
+      "sources_pointer": "/sources",
+      "scope": "Stock Hermes Save/Load on the combined loading-progress and World-effect candidate with both acquisition consumers.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 829
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 168
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 3
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 658
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-reset-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-reset-current-20261130.json",
+      "sha256": "a23b98bf786b0883ffb9130d667e174a73fb3f5335b589c1eaadd51d873f9690",
+      "sources_pointer": "/sources",
+      "scope": "Real Quick Battle terrain cell reset with World and minimap checks after the admitted edit on the combined candidate.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 353
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 353
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-loss-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-light-dialogue-shadow-loss-current-20261130.json",
+      "sha256": "c5d4ebcd94345ea0dfa85dc1faa78686bf762248d24186530d64acfa1893e691",
+      "sources_pointer": "/sources",
+      "scope": "Real selected worker loss with both consumers unavailable and original fallback through normal Quit on the combined candidate.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original/original_exit_code",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/count",
+          "equals": 720
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_match",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/dialogue_recovered",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/different",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/match",
+          "equals": 31
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_geometry",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/other_tick",
+          "equals": 0
+        },
+        {
+          "pointer": "/outcome/publication_shadow/totals/unavailable",
+          "equals": 689
+        }
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-implementation-20261130",
+      "kind": "native_integration",
+      "record": "research/runtime/terrain-light-dialogue-shadow-current-implementation-20261130.json",
+      "sha256": "fa77e8bbca3f724a47d92e433aa9b0b4bfeb41832cd3e4d7c58ad7e3aee7af2f",
+      "sources_pointer": "/sources",
+      "scope": "Exact combined source proof for the opt-in native snapshot and two published-field comparisons.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        }
+      ],
+      "claims_pointer": "/claims"
     }
   ],
   "evidence_applicability": [
@@ -532354,6 +532766,104 @@
       "evidence": [
         "NP.clipped-world-effect-rows.20261130",
         "NP.clipped-world-effect-rows.roster-20261130"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-controls-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-controls-20261130"
+      ],
+      "level": "headless",
+      "scope": "Release and ASan/UBSan acquisition oracle, default-off differential, positive and stale-generation stamp requests, PE32 build and launcher.",
+      "tests": [
+        "tests/light-publication-shadow-test.cpp"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-reload-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-reload-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Stock campaign Save/Load, original Illuminate stamps and byte comparisons on both consumers.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-reset-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-reset-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Original Quick Battle terrain cell reset with shadow acquisitions on both consumers.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-loss-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-loss-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Original campaign with real worker loss, PE32 fallback and normal Quit.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-reload-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-current-reload-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Stock Hermes Save/Load on the combined loading-progress and World-effect candidate with both acquisition consumers.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-reset-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-current-reset-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Real Quick Battle terrain cell reset with World and minimap checks after the admitted edit on the combined candidate.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
+      ]
+    },
+    {
+      "id": "NP.published-light-dialogue-current-loss-20261130",
+      "behaviors": [
+        "NP.published-light-worker-shadow"
+      ],
+      "evidence": [
+        "NP.published-light-dialogue-current-loss-20261130"
+      ],
+      "level": "live_observation",
+      "scope": "Real selected worker loss with both consumers unavailable and original fallback through normal Quit on the combined candidate.",
+      "tests": [
+        "tests/test-terrain-light-default-live.py"
       ]
     }
   ],

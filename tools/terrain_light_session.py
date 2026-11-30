@@ -18,7 +18,14 @@ SHADOW_MAX_RECORDS=4096
 SHADOW_ROW=struct.Struct('<13I')
 SHADOW_FIELDS=('terrain_generation','tick','width','height','layers','worker_sequence',
                'lighting_generation','worker_tick','applied_sequence','outcome','publication_serial','phase','consumer')
-SHADOW_RESULTS=('unavailable','other_tick','other_geometry','match','different')
+SHADOW_RESULTS=('unavailable','other_tick','other_geometry','match','different',
+                'dialogue_recovered','dialogue_match','dialogue_different')
+DIALOGUE_LOG=SHADOW_JOURNAL+SHADOW_MAX_RECORDS*SHADOW_ROW.size+128*128*16
+DIALOGUE_FIELDS=('worker_sequence','lighting_generation','tick','call_site','column','row','layer','outcome')
+DIALOGUE_ROW=struct.Struct('<8I')
+DIALOGUE_MAX_RECORDS=256
+DIALOGUE_SITES=(0x5670b1,0x567533,0x56760b,0x567c7f)
+DIALOGUE_OUTCOMES=('unavailable','applied','refused')
 RAW=('MNM_LIGHT_DIR','MNM_LIGHT_MODE','MNM_LIGHT_LIMIT','MNM_LIGHT_ARM_RELOAD','MNM_LIGHT_SESSION_FILE')
 STATS=['calls','applied','fallback','refused','disabled','processed','rejected','compared','mismatches','max_wait_ms','max_compute_us','last_caller','last_clock','last_changed','error','records','trace_active']
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -40,8 +47,8 @@ def selection(environment):
  return value,capture
 
 def publication_observations(mapping):
- magic, count, dropped = struct.unpack_from('<4s32x2I',mapping,SHADOW_OFFSET)
- if magic!=b'LPS1' or count>SHADOW_MAX_RECORDS:
+ magic,count,dropped,dialogues,dialogues_dropped=struct.unpack_from('<4s32x2I4x2I',mapping,SHADOW_OFFSET)
+ if magic!=b'LPS2' or count>SHADOW_MAX_RECORDS or dialogues>DIALOGUE_MAX_RECORDS:
   raise ValueError('Malformed lighting publication diagnostic')
  totals=dict.fromkeys(SHADOW_RESULTS,0)
  rows=[]
@@ -54,7 +61,15 @@ def publication_observations(mapping):
   row['consumer']='world' if row['consumer']==1 else 'minimap'
   totals[outcome]+=1
   rows.append(row)
- return dict(schema=1,count=count,dropped=dropped,totals=totals,acquisitions=rows)
+ stamps=[]
+ for index in range(dialogues):
+  stamp=dict(zip(DIALOGUE_FIELDS,DIALOGUE_ROW.unpack_from(mapping,DIALOGUE_LOG+index*DIALOGUE_ROW.size)))
+  if stamp['call_site'] not in DIALOGUE_SITES or stamp['outcome']>=len(DIALOGUE_OUTCOMES):
+   raise ValueError('Unknown lighting dialogue result or call site')
+  stamp['outcome']=DIALOGUE_OUTCOMES[stamp['outcome']]
+  stamps.append(stamp)
+ return dict(schema=2,count=count,dropped=dropped,totals=totals,acquisitions=rows,
+             dialogue_stamps=stamps,dialogue_dropped=dialogues_dropped)
 
 def stage(root,original,patched,environment):
  mode,capture=selection(environment)
@@ -73,10 +88,15 @@ def stage(root,original,patched,environment):
  if not any(nonce):nonce=b'\1'+nonce[1:]
  protocol=2 if environment.get('MNM_TERRAIN_LIGHT_DELTA')=='1' else 1
  shadow=environment.get(SHADOW_ENV)=='1'
+ if shadow:
+  for site in DIALOGUE_SITES:
+   at=exporter.image_offset(original,site,5)
+   if original[at:at+5]!=b'\xe8'+struct.pack('<i',0x4f2140-site-5):
+    raise ValueError('Dialogue lighting stamp call differs')
  header=bytearray(128);header[:8]=b'MNMLS002' if protocol==2 else b'MNMLS001';struct.pack_into('<3I',header,8,protocol,CAPACITY,7);header[36:44]=nonce;struct.pack_into('<2I',header,44,int(mode=='native'),{'none':0,'first32':1,'reload32':2}[capture])
  with channel.open('xb') as f:
   f.write(header);f.truncate(SIZE)
-  if shadow:f.seek(SHADOW_OFFSET);f.write(b'LPS1')
+  if shadow:f.seek(SHADOW_OFFSET);f.write(b'LPS2')
  channel.chmod(0o600)
  return patched,dict(terrain_light_session=dict(schema=1,protocol=protocol,mode=mode,capture=capture,publication_shadow=shadow,channel=str(channel),nonce=nonce.hex(),dll_sha256=build['dll_sha256'],worker_sha256=build['worker_sha256'],sources=build['sources'],scope='Opt-in persistent native lighting with source-bound requests, original fallback latched after refusal/timeout, fixed storage and session-owned worker lifetime; no default rollout or whole-world scheduling claim.'))
 
@@ -105,7 +125,7 @@ def validate(root,metadata,environment,phase):
   header=f.read(128)
   if shadow:
    f.seek(SHADOW_OFFSET)
-   if f.read(64)!=b'LPS1'+bytes(60):raise ValueError('Lighting publication shadow is stale')
+   if f.read(64)!=b'LPS2'+bytes(60):raise ValueError('Lighting publication shadow is stale')
   if protocol==2:
    f.seek(DELTA_STATS_OFFSET)
    if any(f.read(8*len(DELTA_STATS))):raise ValueError('Lighting delta statistics are stale')

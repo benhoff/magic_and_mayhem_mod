@@ -7,11 +7,16 @@ import mmap
 import os
 from pathlib import Path
 import struct
+import sys
 import subprocess
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from terrain_light_session import DIALOGUE_LOG, DIALOGUE_ROW, SHADOW_OFFSET
+
+DIALOGUE_FIELD = DIALOGUE_LOG - 128 * 128 * 16
 CAPACITY = 8 * 1024 * 1024
 SIZE = 128 + 3 * CAPACITY
 REPLY_OFFSET = 128 + CAPACITY
@@ -85,12 +90,16 @@ def request(seq, geometry, phase_state, field_payload, *, generation=0, base=0, 
 
 
 class Peer:
-    def __init__(self, executable, folder, version):
+    def __init__(self, executable, folder, version, *, dialogue=False):
         path = folder / f'channel-{version}'
         with path.open('w+b') as file:
             file.write(struct.pack('<8s11I', f'MNMLS00{version}'.encode(), version,
                                    CAPACITY, 7, 0, 0, 0, 0, *NONCE, 1, 0))
             file.truncate(SIZE)
+            if dialogue:
+                file.seek(SHADOW_OFFSET)
+                file.write(b'LPS2')
+                file.flush()
             self.mapping = mmap.mmap(file.fileno(), SIZE)
         self.address = ctypes.addressof(ctypes.c_char.from_buffer(self.mapping)) + 16
         self.process = subprocess.Popen([executable, '--session', path, folder / 'trace',
@@ -210,9 +219,60 @@ def exercise(executable, folder):
                 full_reply_bytes=full_reply_bytes)
 
 
+def exercise_dialogue(executable, folder):
+    worker = Peer(executable, folder, 2, dialogue=True)
+    geometry = (64, 64, 5, 64 * 64 * 3)
+    count = geometry[-1]
+    fields = bytes([129]) * (count * 5)
+    state = bytes(44)
+    events = 0
+
+    def stamp(sequence, generation, position):
+        nonlocal events
+        offset = DIALOGUE_LOG + events * DIALOGUE_ROW.size
+        DIALOGUE_ROW.pack_into(worker.mapping,offset,sequence,generation,sequence,0x567533,*position,0)
+        worker.publish(9)
+        assert worker.wait_for(10) == 10
+        result = DIALOGUE_ROW.unpack_from(worker.mapping,offset)[-1]
+        events += 1
+        struct.pack_into('<I',worker.mapping,SHADOW_OFFSET+48,events)
+        worker.publish(0)
+        return result
+
+    try:
+        assert worker.send(request(1, geometry, state, fields, generation=1)) == 2
+        reply = worker.reply()
+        raw = worker.mapping[SHADOW_OFFSET+64:SHADOW_OFFSET+64+count]
+        worker.publish(0)
+        positions = [(5, 5, 2), (40, 40, 2)]
+        samples = [DIALOGUE_FIELD + 64 * 64 + row * 64 + column
+                   for column, row, _ in positions]
+        for position in positions:
+            assert stamp(1, 1, position) == 1
+        assert [worker.mapping[at] for at in samples] == [248, 248]
+        assert worker.reply() == reply
+        assert worker.mapping[SHADOW_OFFSET+64:SHADOW_OFFSET+64+count] == raw
+
+        assert worker.send(request(2, geometry, state, fields, generation=2)) == 2
+        assert word(worker.mapping, SHADOW_OFFSET+44) == 0
+        worker.publish(0)
+        assert stamp(2, 1, positions[0]) == 2
+        assert word(worker.mapping, SHADOW_OFFSET+44) == 0
+        assert stamp(2, 2, (64, 0, 0)) == 2
+        assert word(worker.mapping, SHADOW_OFFSET+44) == 0
+        assert stamp(2, 2, positions[1]) == 1
+        assert worker.mapping[samples[0]] != 248 and worker.mapping[samples[1]] == 248
+    finally:
+        assert worker.close() == 0
+    return dict(applied_stamps=3, refused_stamps=2, checked_generations=2)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--worker', type=Path, required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='lighting-delta-', dir=ROOT / 'working') as temp:
-        print(json.dumps(exercise(args.worker.resolve(), Path(temp)), indent=2))
+        worker, folder = args.worker.resolve(), Path(temp)
+        results = exercise(worker, folder)
+        results['dialogue'] = exercise_dialogue(worker, folder)
+        print(json.dumps(results, indent=2))

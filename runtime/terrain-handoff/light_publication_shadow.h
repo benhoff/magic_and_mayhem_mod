@@ -1,4 +1,4 @@
-#include "../../protocols/include/mnm/light_publication_shadow_v1.h"
+#include "../../protocols/include/mnm/light_publication_shadow_v2.h"
 
 static u32* lighting_session_shadow;
 

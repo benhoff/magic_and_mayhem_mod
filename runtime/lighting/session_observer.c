@@ -4,8 +4,10 @@
 #include "observer.c"
 #undef DllMain
 #include "session.h"
+#include "dialogue_stamp.h"
 static void __attribute__((fastcall)) sessionEntry(void* receiver,void* unused){
  (void)unused;typedef void(__attribute__((thiscall))*Call)(void*);u32 error=GetLastError();
+ if(publication_shadow && !dialogue_thread) dialogue_thread=GetCurrentThreadId();
  if(busy)((Call)trampoline)(receiver);else sessionHook(receiver,(u32)__builtin_return_address(0));
  SetLastError(error);
 }
@@ -19,5 +21,6 @@ int WIN DllMain(void* instance,u32 reason,void* reserved){
  u8* code=VirtualAlloc(0,13,0x3000,4);if(!code)return 0;copy(code,expected,8);put(code+4,0x4f27d0-(u32)code-8);code[8]=0xe9;put(code+9,site+8-(u32)code-13);
  if(!VirtualProtect(code,13,0x20,&unused))return 0;FlushInstructionCache(GetCurrentProcess(),code,13);trampoline=code;
  if(!VirtualProtect((void*)site,8,0x40,&old))return 0;
+ if(publication_shadow && !installDialogueStamps()){VirtualProtect((void*)site,8,old,&unused);return 0;}
  u8 patch[8]={0xe9,0,0,0,0,0x90,0x90,0x90};put(patch+1,(u32)&sessionEntry-site-5);copy((void*)site,patch,8);FlushInstructionCache(GetCurrentProcess(),(void*)site,8);VirtualProtect((void*)site,8,old,&unused);return 1;
 }
