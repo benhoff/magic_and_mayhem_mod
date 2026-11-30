@@ -7,12 +7,17 @@
 
 typedef u32 (__attribute__((thiscall)) *Append)(void*,u32,u32,u32,u32,u32,u32,u32,
                                                u32,u32,u32,u32,u32,u32,u32);
+typedef struct PendingWorldPlan {
+    u32 turn, reference, start, budget;
+} PendingWorldPlan;
+
 typedef struct WorldSnapshot {
     Grid grid;
     u8* packet;
     u32 receiver, map_bytes, light_bytes, light_serial, row_count, body_count;
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
     u32 capture, plan_count, native_count;
+    PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
 static HANDLE world_trace;
@@ -138,7 +143,12 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
-    if (plan) world_plan_request(&world_snapshot,reference,light,tick,arm);
+    if (plan) {
+        /* The view-zero caller has finished the viewport and light settings
+         * here. Let original traversal begin while native prepares these rows. */
+        world_plan_submit(&world_snapshot,reference,light,tick,arm);
+        if (!world_plan_wait_at_insertion) world_plan_receive(&world_snapshot);
+    }
 }
 
 static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
@@ -182,6 +192,7 @@ static u32 __attribute__((thiscall)) world_body(void* queue,u32 sprite,u32 x,u32
     WorldSnapshot* frame=&world_snapshot;
     const int admitted=frame->packet && frame->traversing && kind==33 &&
                        (u32)queue==frame->receiver+WORLD_QUEUE && GetCurrentThreadId()==owner;
+    if (admitted && frame->pending_plan.turn) world_plan_receive(frame);
     const int observe=admitted && frame->capture && !frame->refused;
     const u32 slot=observe?word((u8*)queue+8):0;
     u32 result;

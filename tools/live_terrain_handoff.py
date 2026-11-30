@@ -57,6 +57,7 @@ BODY_SPRITES = {
 BYPASS = 'MNM_NATIVE_TERRAIN_BYPASS'
 PLAN_WIRE = 'MNM_NATIVE_TERRAIN_PLAN_CHANNEL'
 PLAN_MAP = 'MNM_NATIVE_TERRAIN_PLAN_MAP'
+PLAN_WAIT = 'MNM_NATIVE_TERRAIN_PLAN_WAIT'
 PLAN_MAP_WIRE = 'MNM_TERRAIN_PLAN_REFERENCE'
 PLAN_AUTO_WIRE = 'MNM_TERRAIN_PLAN_AUTOMATIC'
 PLAN_NAME = 'plan.bin'
@@ -132,7 +133,12 @@ def plan_options(environment, resident_world):
         options = (supported, supported, supported)
     else:
         options = (requested_bypass, environment.get(SOURCES) == '1', direct == '1')
-    planner_map(environment, options[0])
+    reference = planner_map(environment, options[0])
+    wait = environment.get(PLAN_WAIT, 'traversal')
+    if wait not in ('traversal', 'insertion'):
+        raise ValueError(f'{PLAN_WAIT} must be traversal or insertion')
+    if wait == 'insertion' and (reference != 'cache' or not options[2] or requested_bypass):
+        raise ValueError(f'{PLAN_WAIT}=insertion requires automatic direct terrain with a cached plan')
     return options
 
 

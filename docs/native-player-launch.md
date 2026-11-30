@@ -197,6 +197,13 @@ late replies, cold assets and out-of-scope draws use the regular World path.
 Automatic planning waits at most 25 ms and reserves four milliseconds of
 the original 50 ms period for the remaining World work. Automatic mode
 keeps terrain journal capture off.
+
+Set `MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion` to let original view-zero
+traversal begin after submitting a cached plan. PE32 checks the reply at the
+first eligible terrain insertion using the deadline set at submission. The
+default `traversal` setting waits at view entry. Both settings use the same
+plan, mixed sort and regular World fallback.
+
 The planner uses the committed terrain map from the read-only ring. A worker
 that supports sparse flags receives both live flag words for cells where either
 word differs from that map. The request uses the full flag array when that is
@@ -221,6 +228,37 @@ the direct bypass during a diagnostic session.
 MNM_LIVE_TERRAIN_HANDOFF=1 MNM_NATIVE_TERRAIN_BYPASS=1 \
 MNM_NATIVE_TERRAIN_SOURCES=1 MNM_NATIVE_TERRAIN_DIRECT=1 ./run-native.sh
 ```
+
+### Terrain planner wait comparison on Apple M1
+
+Two view-entry wait runs bracketed the insertion-time run in hardware
+OpenGL Celtic Forest with the standard scheduler. Each column covers
+181 advancing updates at ticks 300–480, before the scripted deployment.
+Times are median / p95 in milliseconds.
+
+| Span | View-entry A | View-entry B | First insertion |
+| --- | ---: | ---: | ---: |
+| Scene view build | 3.863 / 8.208 | 3.562 / 5.185 | 2.671 / 4.448 |
+| Animation entry to World queue | 8.355 / 17.906 | 6.283 / 8.911 | 5.239 / 7.322 |
+| Advancing update outside pacer | 21.676 / 59.532 | 15.115 / 19.196 | 12.634 / 16.719 |
+| World queue | 6.101 / 33.077 | 3.951 / 5.833 | 3.365 / 5.306 |
+
+The native renderer decoded 1,011,761, 1,097,054, 1,072,802 compact terrain placements across
+the three complete sessions. Mean World source sizes were 121.98, 105.41, 98.29 kB
+per verified World over the complete sessions, in the same column order.
+The final cached planner requests were 12.00, 12.39, 11.88 kB. Both wait policies use
+the same wire layouts. The verified viewport and light settings are
+committed in `0x4fcf50` just before the `0x4fd112` hook, which leaves
+only early terrain traversal to overlap the planner.
+
+A separate set of three runs used the World queue probe. The probe
+disables compact terrain references, and the mean World requests in
+the same warm interval were 3.108, 3.119, 3.066 MB. The insertion-time run
+verified 128 World returns across a seven-second native planner
+pause. The planner recorded a timeout, appends stopped, and native
+body appends resumed after the worker continued. The standard launcher
+keeps the view-entry wait. The captures cover one view and one map.
+[Hardware measurements and trace inputs](../research/runtime/terrain-plan-insertion-wait-20261130.json).
 
 The first launch initializes a dedicated prefix at
 `working/native-player/wineprefix`, using the existing hash-checked supplied

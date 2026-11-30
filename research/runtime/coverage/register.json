@@ -206952,7 +206952,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in pinned No-CD view 0 kind 33 terrain bodies use a portable native C++17 plan from a committed pre-traversal map revision, camera, viewport, published light and cached indexed SPR/TTD. The PE32 adapter inserts matching planned body values at the two original calls and advances the legacy queue and submission counter. Original traversal and caller own picking and flag writes. Original mixed sort, visibility and draw consumer own draw history. Checked warm indexed terrain raster calls use the admitted batch source reference and existing PE32 caller-state model. Missing, late, ambiguous and outside-domain assignments leave the existing route available. The automatic route shares the committed native plan table with the raster consumer. The guest reconciles the cell, art, anchors, packed style and recovered depth key before writing the original compatibility row. No duplicate 40-byte body reply or 4-byte source ID is generated for this layout. The explicit diagnostics keep the older reply format.",
+      "scope": "Opt-in pinned No-CD view 0 kind 33 terrain bodies use a portable native C++17 plan from a committed pre-traversal map revision, camera, viewport, published light and cached indexed SPR/TTD. The PE32 adapter inserts matching planned body values at the two original calls and advances the legacy queue and submission counter. Original traversal and caller own picking and flag writes. Original mixed sort, visibility and draw consumer own draw history. Checked warm indexed terrain raster calls use the admitted batch source reference and existing PE32 caller-state model. Missing, late, ambiguous and outside-domain assignments leave the existing route available. The automatic route shares the committed native plan table with the raster consumer. The guest reconciles the cell, art, anchors, packed style and recovered depth key before writing the original compatibility row. No duplicate 40-byte body reply or 4-byte source ID is generated for this layout. The explicit diagnostics keep the older reply format. The Apple M1 Forest insertion-wait observation verifies native terrain body insertion and checked resident World delivery, including fallback and recovery around a planner pause.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -207016,12 +207016,13 @@
         "WORLD-TERRAIN.kind33-native-plan-20261129",
         "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
         "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
-        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129",
+        "NP.terrain-plan-insertion-wait-20261130"
       ],
       "remaining_gaps": [
         "Recovered address contracts remain in RE.terrain_traversal, RS.world-cell-queue-publication, RE.world-ground-picking, RS.world-queue-sort and RS.world-raster-batch-return.",
         "Private Forest observations remain scoped to one view and guarded indexed raster sources. Other maps, rotated views, linked and child rows and pacing claims remain open.",
-        "Original queue mixed sort and raster reference are checked independently. Hardware OpenGL, a live planner-loss journey and full original-pixel A/B comparison remain pending."
+        "Apple M1 OpenGL Forest covers live appends, compact terrain consumption and checked World delivery. The planner pause control uses separate queue diagnostics. Full original-pixel A/B comparison remains pending."
       ],
       "status": {
         "understanding": "scoped",
@@ -207107,7 +207108,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
+      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow. The opt-in insertion wait overlaps the native planner with the start of original view-0 terrain traversal, using the same request and absolute wait budget. The current Forest hardware comparison includes a planner pause and recovery.",
       "original": [],
       "documents": [
         "docs/native-player-launch.md",
@@ -207157,7 +207158,8 @@
         "WORLD-TERRAIN.default-deadline-live-20261129",
         "WORLD-TERRAIN.default-deadline-final-loss-20261129",
         "HOST.forest-early-stalls-20261130",
-        "HOST.forest-lighting-prep-timings-20261130"
+        "HOST.forest-lighting-prep-timings-20261130",
+        "NP.terrain-plan-insertion-wait-20261130"
       ]
     },
     {
@@ -207645,7 +207647,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Opt-in No-CD view 0 kind 33 direct indexed continuation 0x5003c9. The native planner publishes source handles and projected anchors from the committed World terrain plan in the nonce-paired catalog. Original PE32 checks exact current sprite and palette bytes, and emits one compact context plus 16-byte plan ordinals at the original raster-call positions. Each ordinal identifies an unambiguous, visible row in the mixed World. The native consumer closes the raster from its own plan and assets before acknowledging that World. Canonical World batch validation remains exact. The existing route admits cold, unnegotiated, repeated and context-mismatched rows. Picking, flag writes, compatibility rows, draw history, sorting, visibility and original body setup retain the original World owner. The automatic version-two shared plan supports shaded, black and clipped kind-33 rows. A clipped ordinal is admitted only after its black refusal with AX=1, matching canvas, frame, clip and coordinates. The World acknowledgement verifies the reconstructed descriptor sequence.",
+      "scope": "Opt-in No-CD view 0 kind 33 direct indexed continuation 0x5003c9. The native planner publishes source handles and projected anchors from the committed World terrain plan in the nonce-paired catalog. Original PE32 checks exact current sprite and palette bytes, and emits one compact context plus 16-byte plan ordinals at the original raster-call positions. Each ordinal identifies an unambiguous, visible row in the mixed World. The native consumer closes the raster from its own plan and assets before acknowledging that World. Canonical World batch validation remains exact. The existing route admits cold, unnegotiated, repeated and context-mismatched rows. Picking, flag writes, compatibility rows, draw history, sorting, visibility and original body setup retain the original World owner. The automatic version-two shared plan supports shaded, black and clipped kind-33 rows. A clipped ordinal is admitted only after its black refusal with AX=1, matching canvas, frame, clip and coordinates. The World acknowledgement verifies the reconstructed descriptor sequence. The Apple M1 Forest timing brackets the insertion wait with compact terrain placement and checked World delivery.",
       "original": [],
       "documents": [
         "apps/scene-session/README.md",
@@ -207698,10 +207700,11 @@
         "WORLD-TERRAIN.kind33-native-plan-20261129",
         "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
         "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
-        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129"
+        "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129",
+        "NP.terrain-plan-insertion-wait-20261130"
       ],
       "remaining_gaps": [
-        "Private software Forest observation covers shaded, black and clipped branch descriptors in view 0. The World handshake and synthetic controls validate ordering and raster return state. Whole-canvas A/B and hardware coverage are separate.",
+        "Private software Forest observation covers shaded, black and clipped view-0 descriptors. Apple M1 observation verifies compact terrain placement in aggregate. The World handshake and synthetic controls validate ordering and raster return state. Whole-canvas A/B remains separate.",
         "Original per-cell producer arithmetic, the compatibility queue, per-draw asset identity checks and batch return descriptors remain. Original provenance is accounted in NP.live-terrain-raster-sources, NP.live-terrain-body-bypass and RS.world-raster-batch-return.",
         "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open. A refused black call still carries a regular descriptor so that the original caller sees AX=1. The subsequent admitted clipped draw uses the plan ordinal."
       ],
@@ -210171,14 +210174,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6c258ab3c38a0b9c184902364564c4d66762c9467ad48105f9c4bf138dba425f.json",
-    "sha256": "6c258ab3c38a0b9c184902364564c4d66762c9467ad48105f9c4bf138dba425f"
+    "path": "research/runtime/coverage/evidence-dependencies-b694aab5bcd3b5d1ff74401b34618c2ba2855cf74be1a9026a1f139c24076828.json",
+    "sha256": "b694aab5bcd3b5d1ff74401b34618c2ba2855cf74be1a9026a1f139c24076828"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-9e1b15621d7069559112f43bcc8cca818b4ee970c5b93ec7590031aaf9698ba4.json",
-    "sha256": "9e1b15621d7069559112f43bcc8cca818b4ee970c5b93ec7590031aaf9698ba4"
+    "path": "research/runtime/coverage/source-index-fe60630b627bfc1db7c85df879f03b366fd3810adbe2a95cc9276b823a14d0b1.json",
+    "sha256": "fe60630b627bfc1db7c85df879f03b366fd3810adbe2a95cc9276b823a14d0b1"
   },
   "dispatch_tables": [
     {
@@ -502129,6 +502132,60 @@
           "equals": 362
         }
       ]
+    },
+    {
+      "id": "NP.terrain-plan-insertion-wait-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/terrain-plan-insertion-wait-20261130.json",
+      "sha256": "fb6c76bd7c25d7db29a72f887c51700e32e14edc698ad02cb11521d85990da83",
+      "scope": "Apple M1 OpenGL Celtic Forest with the standard scheduler. Two view-entry controls bracket insertion-time wait over ticks 300 through 480 with compact terrain placement. Three separate runs use a queue probe that disables placement and verify World delivery during an isolated planner pause, with native body insertion after resume.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_m1_hardware",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/results/reference-a/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/results/insertion/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/results/reference-b/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/results/standard-a/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/results/standard-insertion/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/results/standard-b/samples",
+          "equals": 181
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -534950,6 +535007,23 @@
       "scope": "Two Apple M1 OpenGL Celtic Forest current-policy captures and one existing native-light shadow capture, joined by exact warm ticks 300 to 480. Timings partition V2 caller work and native service, shared-field publication, cached terrain planning and scene preparation. Renderer consumers continue using the PE32 publication in all arms.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "NP.terrain-plan-insertion-wait-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.native-terrain-planner-launch-deadline",
+        "NP.live-terrain-body-bypass",
+        "NP.live-terrain-direct-draws"
+      ],
+      "evidence": [
+        "NP.terrain-plan-insertion-wait-20261130"
+      ],
+      "scope": "Apple M1 OpenGL Celtic Forest with the standard scheduler. Two view-entry controls bracket insertion-time wait over ticks 300 through 480 with compact terrain placement. Three separate runs use a queue probe that disables placement and verify World delivery during an isolated planner pause, with native body insertion after resume.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

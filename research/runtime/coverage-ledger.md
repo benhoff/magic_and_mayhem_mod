@@ -37964,3 +37964,15 @@ terrain planning and scene preparation. The existing PE32 copy used
 362 timed acquisitions from the two consumers.
 The evidence measures the gross removal budget for the existing publication.
 [Timing breakdown and replay](terrain-light-normal-session.md#lighting-and-view-preparation-on-apple-m1-opengl-2026-11-30).
+
+## 2026-11-30 — Terrain plan pickup at first insertion
+
+The automatic cached view-0 path can submit at `0x4fd112` and pick up
+the same current-tick reply at the first eligible kind-33 insertion
+at `0x4f8bf0` or `0x4f8d27`. The single existing wait budget still
+starts at submission. PE32 retains the compatibility paths and mixed draw
+order. Apple M1 OpenGL Forest timing brackets the opt-in with two
+view-entry runs over ticks 300–480. The worker-pause control verified
+128 World returns and subsequent native body insertion recovery.
+[Timing and activation](../../docs/native-player-launch.md#terrain-planner-wait-comparison-on-apple-m1)
+· [Live report](terrain-plan-insertion-wait-20261130.json).

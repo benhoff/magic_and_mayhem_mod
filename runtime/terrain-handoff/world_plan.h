@@ -29,6 +29,7 @@ static u8* world_draws;
 static u32 world_draw_stride;
 static u32 world_plan_turn, world_plan_generation, world_plan_reference;
 static int world_automatic;
+static int world_plan_wait_at_insertion;
 static u32 world_plan_map_mode;
 static u32 native_queue, native_base, native_rows;
 static u32 native_sorted[MNM_WT_MAX_QUEUE], native_matches[MNM_WT_MAX_QUEUE];
@@ -73,7 +74,7 @@ static u32 world_reference(const Grid* grid, u32 light_payload, WorldPlanOverrid
     return committed;
 }
 
-static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 tick,u32 arm) {
+static void world_plan_submit(WorldSnapshot* frame,u32 reference,u32 light,u32 tick,u32 arm) {
     if (!world_plan || !(plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) ||
         plan_read(MNM_WP_STATE)!=MNM_WP_IDLE) return;
     if (world_plan_turn==0xffffffffu) {plan_store(MNM_WP_STATE,MNM_WP_RETIRED); return;}
@@ -123,14 +124,24 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         world_plan_reference=reference;
         return;
     }
-    if (!world_automatic) start=now();
+    frame->pending_plan=(PendingWorldPlan){world_plan_turn,reference,
+                                          world_automatic?start:now(),limit};
+}
+
+static void world_plan_receive(WorldSnapshot* frame) {
+    const PendingWorldPlan pending=frame->pending_plan;
+    frame->pending_plan.turn=0;
+    if (!pending.turn || pending.turn!=world_plan_turn ||
+        word(world_plan+MNM_WPR_TICK)!=word((void*)TICK)) return;
+    const WorldPlanClock now=world_automatic?world_plan_clock():GetTickCount;
+    if (!now) return;
     while (plan_read(MNM_WP_STATE)==MNM_WP_REQUEST) {
         if (!(plan_read(MNM_WP_READY)&MNM_WP_READY_BIT)) {
             plan_add(MNM_WP_TIMED_OUT);
             plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
             return;
         }
-        if ((u32)(now()-start)>=limit) {
+        if ((u32)(now()-pending.start)>=pending.budget) {
             plan_add(MNM_WP_TIMED_OUT);
             /* Leave the in-flight bytes alone. A later World can reclaim the
              * reply, but this traversal must use its original appender. */
@@ -140,19 +151,19 @@ static void world_plan_request(WorldSnapshot* frame,u32 reference,u32 light,u32 
         Sleep(1);
     }
     if (plan_read(MNM_WP_STATE)!=MNM_WP_REPLY) return;
-    if (world_automatic && (u32)(now()-start)>=limit) {
+    if (world_automatic && (u32)(now()-pending.start)>=pending.budget) {
         plan_add(MNM_WP_TIMED_OUT);
         return;
     }
     const u32 count=word(world_plan+MNM_WP_COUNT);
-    if (word(world_plan+MNM_WP_COMMIT)!=world_plan_turn || count>MNM_WT_MAX_QUEUE ||
-        (reference && mnm_thr_committed(ring)!=reference)) {
+    if (word(world_plan+MNM_WP_COMMIT)!=pending.turn || count>MNM_WT_MAX_QUEUE ||
+        (pending.reference && mnm_thr_committed(ring)!=pending.reference)) {
         plan_add(MNM_WP_REFUSED);
         plan_store(MNM_WP_STATE,MNM_WP_RETIRED);
         return;
     }
     if (world_draw_stride==MNM_TD_PLAN_ROW_BYTES &&
-        (__atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)!=world_plan_turn ||
+        (__atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)!=pending.turn ||
          word(world_draws+MNM_TD_COUNT)!=count)) return;
     frame->plan_count=count;
     if (!count) plan_add(MNM_WP_REFUSED);

@@ -138,6 +138,7 @@ class PlayerLaunch(unittest.TestCase):
             ({'MNM_NATIVE_TERRAIN_BYPASS': '0'}, (False, False, False)),
             ({'MNM_NATIVE_TERRAIN_DIRECT': '1'}, (True, True, True)),
             ({'MNM_NATIVE_TERRAIN_PLAN_MAP': 'compare'}, (True, True, True)),
+            ({'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}, (True, True, True)),
             ({'MNM_NATIVE_TERRAIN_BYPASS': '1'}, (True, False, False)),
             ({'MNM_LIVE_TERRAIN_HANDOFF': '0'}, (False, False, False)),
             ({'MNM_LIVE_TERRAIN_HANDOFF': '1'}, (False, False, False)),
@@ -162,6 +163,19 @@ class PlayerLaunch(unittest.TestCase):
         self.assertEqual(plan_options({'MNM_LIVE_TERRAIN_HANDOFF':'auto',
                                       'MNM_NATIVE_TERRAIN_DIRECT':'auto'},False),
                          (False,False,False))
+
+    def test_deferred_terrain_plan_wait_requires_the_automatic_cached_path(self):
+        from live_terrain_handoff import plan_options
+        automatic = {'MNM_LIVE_TERRAIN_HANDOFF': 'auto', 'MNM_NATIVE_TERRAIN_DIRECT': 'auto'}
+        for overrides in (
+            {'MNM_NATIVE_TERRAIN_PLAN_MAP': 'compare'},
+            {'MNM_NATIVE_TERRAIN_DIRECT': '0'},
+            {'MNM_NATIVE_TERRAIN_BYPASS': '1'},
+        ):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                plan_options(automatic | {'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'} | overrides, True)
+        with self.assertRaises(ValueError):
+            plan_options(automatic | {'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'unknown'}, True)
 
     def test_automatic_terrain_plan_keeps_ring_when_planner_unavailable(self):
         import hashlib

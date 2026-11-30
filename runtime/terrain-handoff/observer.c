@@ -492,6 +492,10 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         const int automatic=GetEnvironmentVariableA("MNM_TERRAIN_PLAN_AUTOMATIC",mode,sizeof(mode))==1 && mode[0]=='1';
         if ((!automatic || world_draws) && world_install(0)) {
             world_automatic=automatic;
+            char wait[10];
+            world_plan_wait_at_insertion=automatic &&
+                GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_WAIT",wait,sizeof wait)==9 &&
+                same((const u8*)wait,(const u8*)"insertion",9);
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
             if (light_size && light_size<sizeof(path) && open_published_light(path))
                 open_light_publication_shadow();
