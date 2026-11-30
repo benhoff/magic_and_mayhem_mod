@@ -37091,3 +37091,57 @@ rectangular cases, and 7,168 ping surfaces. It checked 3,033 interior
 counts across all 16 phases. Release and ASan/UBSan each matched 108
 inline-light and 109 shared-light compositions.
 [Live minimap outcomes and controls](minimap-live-layers-20261129.json).
+
+### Native World source byte attribution (2026-11-29)
+
+The timed Celtic Forest Auto sample at `0b22926b8` joined 223 complete
+advancing updates to 223 World generations. The native decoder counted the
+acquired wire bytes before expanding source references. The native counters,
+lossless replay and PE32 timing witness agreed on every sampled World. All
+223 Worlds used compact direct terrain placement, totaling 314,653 draws.
+The harness closed the private game after the timed window.
+
+| World source wire category | kB per update |
+| --- | ---: |
+| Source definitions, including their record headers | 159.64 |
+| Draw records, including compact terrain placement | 38.95 |
+| Inline raster and bitmap inputs | 0.53 |
+| Other inline inputs, primarily minimap | 19.35 |
+| State records | 2.21 |
+| Stream header | 0.06 |
+| Total | 220.74 |
+
+| Largest draw families and shared source group | kB per update |
+| --- | ---: |
+| Kind-33 terrain with shade -127, caller `0x5003b9` | 69.27 |
+| Kind-33 terrain on the regular shaded path, caller `0x5003c9` | 61.95 |
+| Kind-33 direct terrain placements | 22.63 |
+| Minimap terrain | 19.30 |
+| Direct-colour sprite rasters | 11.20 |
+| Source definitions used by more than one family | 10.12 |
+| Other indexed sprite rasters | 9.46 |
+| Additive colour rectangles | 6.86 |
+| Scaled sprites | 4.73 |
+| Kind-33 clipped fallback, caller `0x5003eb` | 2.62 |
+
+Kind-33 terrain accounts for 156.47 kB per update across these four paths.
+Original disassembly identifies the three regular raster call sites as
+variants of the same kind-33 queue consumer branch. The source definitions
+attributed to those variants took 125.29 kB per update, including 119.86 kB of
+payload that matched bytes sent in an earlier sampled World. A source
+shared by multiple families contributes only to the shared bucket.
+
+There were 29,659 raster and bitmap payload transmissions and 125 distinct
+payloads. All 125 recurred in another sampled World. The 29,502 repeat
+transmissions across Worlds accounted for 152.78 kB per update, or 69.2% of
+the source stream. This comparison checked complete payload bytes under the
+same source format. Within-World references counted as draw records.
+
+The decimal byte counts cover one 28-second software-rendered window.
+World descriptor requests, return records, acknowledgements and the separate
+terrain planning channels lie outside the measured source stream. The input
+bundle preserves the timed wire bytes, update and World witnesses, and the
+temporary probe patch. The report contains the verified caller mapping and
+replay classification changes.
+[Attribution and recurrence](world-source-attribution-families-20261129.json) ·
+[Wire samples and reproduction inputs](world-source-attribution-inputs-20261129.bin).
