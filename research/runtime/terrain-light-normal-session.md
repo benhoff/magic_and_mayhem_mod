@@ -381,3 +381,62 @@ PE32 fallback calls through normal Quit.
 [Stock Save/Load](terrain-light-dialogue-shadow-reload-current-20261130.json) ·
 [Cell reset](terrain-light-dialogue-shadow-reset-current-20261130.json) ·
 [Worker loss](terrain-light-dialogue-shadow-loss-current-20261130.json).
+
+## Lighting and view preparation on Apple M1 OpenGL (2026-11-30)
+
+Two current-policy replays surround an existing worker snapshot shadow replay
+on the same Celtic Forest save, before its deployment at tick 500. All three
+verified Apple M1 OpenGL and used the same instrumented host and PE32 binaries
+with the standard scheduler. The comparison joins ticks 300–480 to V2
+sequence, terrain plan turn and World generation. Each matched tick applied
+one native lighting reply and consumed direct terrain. The harness closed
+the private session after its measurement window.
+
+Timing cells give milliseconds for 362 baseline observations. The lighting
+total includes its caller rows. The service row is inside the lighting reply
+wait. The minimap reacquires the same field after the World queue.
+
+| Span | Mean | Median | p95 |
+| --- | ---: | ---: | ---: |
+| PE32 lighting input capture | 0.086 | 0.091 | 0.115 |
+| PE32 V2 encode and publish | 0.196 | 0.196 | 0.208 |
+| PE32 lighting reply wait | 1.007 | 1.007 | 1.010 |
+| PE32 validate and apply lighting reply | 0.011 | 0.011 | 0.012 |
+| Lighting call total | 1.302 | 1.308 | 1.343 |
+| Native lighting worker service within reply wait | 0.399 | 0.463 | 0.581 |
+| PE32 World light publication | 0.021 | 0.021 | 0.022 |
+| PE32 terrain request preparation excluding light publication | 0.265 | 0.263 | 0.277 |
+| Terrain plan submit to return | 1.797 | 2.013 | 3.019 |
+| Rest of scene view build | 0.215 | 0.212 | 0.259 |
+| Other animation and setup | 0.602 | 0.586 | 0.716 |
+| Animation entry to World queue | 4.201 | 4.376 | 5.393 |
+| Post-queue minimap light recheck | 0.014 | 0.014 | 0.015 |
+
+The native worker service includes request acquisition and validation, V2
+expansion and model execution, and reply publication. PE32 spent
+0.609 ms of its mean lighting wait
+outside that worker span. Both channels use polling. Terrain submit to return
+includes the native planner work and completion pickup. The replay verifies
+the disjoint view breakdown against the original `0x4fcf50` call markers.
+Mean sampled PE32 CPU for animation entry to World queue was
+1.602 ms. The CPU clock only supports a cohort
+mean at this resolution.
+
+The baseline sent 67.99 kB to lighting,
+received 0.276 kB and sent
+12.05 kB to the terrain planner per
+matched step. It published 76.80 kB of render light separately
+per update, or 1.54 MB/s at the observed rate.
+The current PE32 publication consumes 0.021
+ms of the animation-to-queue interval, about 0.50% of the
+mean. Including the later minimap recheck, the measured gross removal budget
+is 0.035 ms per matched update.
+
+The worker shadow matched all 362 acquisitions by the
+terrain planner and minimap in the timed window. Creating the worker snapshot
+took 0.004 ms
+on average. Both consumers still used the existing PE32 publication. The
+current copy and recheck times provide the available savings before the
+future native lease and fallback costs. The larger timing targets are the
+synchronous terrain plan round trip and the lighting reply wait.
+[Joined timing report](forest-lighting-prep-timings-20261130.json) · [Trace inputs and replay](forest-lighting-prep-timings-20261130-inputs.bin).

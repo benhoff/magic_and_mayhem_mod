@@ -155859,7 +155859,8 @@
         "TL.public-delta-paired-idle-reverse-20261130",
         "TL.public-delta-combined-reload-20261130",
         "TL.public-delta-combined-loss-20261130",
-        "TL.public-delta-paired-combined-20261130"
+        "TL.public-delta-paired-combined-20261130",
+        "HOST.forest-lighting-prep-timings-20261130"
       ],
       "id": "TL.normal-session-lighting",
       "implementation": [
@@ -155888,7 +155889,7 @@
         "For the historical dense journey, intervening Qt/World and launcher changes stale the TLQF26 installed journey source bindings. TLQM26.controls reruns twelve actual worker/channel controls only; exact incoming lighting/glyph bytes are preserved. Historical live results and source hashes remain unchanged; that journey does not cover the V2 default.",
         "Standard little-endian Linux ARM64 public launches select V2. It retains PE32 field ownership and original scheduling. The named reload, worker-loss and matched Forest pacing samples have independent current records. Native production-state ownership, x86 V2 launch acceptance and wider duration/hardware coverage remain open."
       ],
-      "scope": "Normal prepare/menu-game launch with native lighting selected with the admitted original process wait, persistent source-bound native lighting worker, original scheduling/clock and source snapshots, fixed channel, recorded actual outputs and original fallback. Supported no-CD build and bounded valid wire inputs; graphics ownership remains independent.",
+      "scope": "Normal prepare/menu-game launch with native lighting selected with the admitted original process wait, persistent source-bound native lighting worker, original scheduling/clock and source snapshots, fixed channel, recorded actual outputs and original fallback. Supported no-CD build and bounded valid wire inputs; graphics ownership remains independent. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
@@ -197631,7 +197632,8 @@
         "research/runtime/navigation-call-bodies.md",
         "research/runtime/navigation-pacer-matrix.md",
         "research/runtime/native-world-gpu-production.md",
-        "research/runtime/world-queue-attribution.md"
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/terrain-light-normal-session.md"
       ],
       "evidence": [
         "NAVPERF.controls01-20261125",
@@ -197765,7 +197767,8 @@
         "HOST.world-command-catchup-20261130",
         "HOST.world-async-overlap-20261130",
         "HOST.world-hardware-baseline-20261130",
-        "HOST.forest-early-stalls-20261130"
+        "HOST.forest-early-stalls-20261130",
+        "HOST.forest-lighting-prep-timings-20261130"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -197780,7 +197783,7 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals. One sequential Forest software-rendered trial times the World command path and the opt-in native FIFO catch-up policy. Broader cadence and renderer repeatability remain open. One sequential Celtic Forest llvmpipe pair observes native command overlap and World ACK with command catch-up active in both arms. One Apple M1 OpenGL Forest comparison records the standard scheduler and both catch-up configurations on a private virtual output. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501.",
+      "scope": "Opt-in No-CD navigation C-body and mouse callback QPC durations; accepted sequence46b45f and common tick46b496 instrumentation in all three arms. Buffered fixed-capacity trace, original stores and CPU/FX/LastError preservation. Whole engine-thread GetThreadTimes blocks include original later work and observer overhead; no individual-update CPU p99, isolated full simulation, uninstrumented overhead or live large-army success claim. Population, cohort and concurrent-group coverage are independent gates. Input-only control installs neither sequence nor tick hook; F11 provides two settled World markers. Require minimum sampled living population, sustained tracked cohort, matching sources/configuration/inputs and explicit observer overhead budgets. Kernel batches use synthetic providers only; live smoke failures and inactive cohorts earn no scale credit. The authored original-created twelve-actor/two-mover fixture binds all save companions and camera/goal calibration. Repeated alternating ground orders, measured-window original plans/fine poses, stable sampled population and sustained tracking qualify the workload separately from budgets. Controller fixtures are copied and hash-bound; recovered private X11 enumeration errors remain recorded. No scale or yielding-recovery credit from fixture qualification. A single active version3 call-body window adds a separately budgeted matched mean CPU outside the primary pacer. Complete same-counter partitions, bracketed input-only controls and matched gameplay inputs are required. The diagnostic F12 switch alone is removed from input identity. Repeated-window stage captures remain separate diagnostics. Private navigation probes select a bounded high-number Xvfb socket with the existing owner identity and displayfd protocol. The separate 18-creature temple-floor fixture binds its save, two-mover route and fixed 20-second startup warmup. The runner reports comparison against the existing 19 advancing World updates/s minimum across the entire marker window. The production-cadence probe uses the host monotonic clock and advancing gameplay counter with the normal guarded campaign AI path. Each measured Move waits for a fresh World-confirmed calibrated ground pick, and the completed trace must show the fixed sampled population, all exact original group orders and both arrivals on each leg. Selection-only controls use the separately calibrated V-camera route and no AI witness. Gameplay samples may witness each actor at its goal at different times within one leg; the completed trace still validates each exact order and its arrivals. One sequential Forest software-rendered trial times the World command path and the opt-in native FIFO catch-up policy. Broader cadence and renderer repeatability remain open. One sequential Celtic Forest llvmpipe pair observes native command overlap and World ACK with command catch-up active in both arms. One Apple M1 OpenGL Forest comparison records the standard scheduler and both catch-up configurations on a private virtual output. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -200266,13 +200269,15 @@
         "research/runtime/world-queue-attribution.md",
         "research/runtime/coverage-ledger.md",
         "research/runtime/engine-cadence.md",
-        "research/runtime/world-tick-loop.md"
+        "research/runtime/world-tick-loop.md",
+        "research/runtime/terrain-light-normal-session.md"
       ],
       "evidence": [
         "ANIMSETUP.controls-20261127",
         "ANIMSETUP.saved-battle-20261127",
         "ANIMSETUP.saved-battle-cohorts-20261127",
-        "HOST.forest-early-stalls-20261130"
+        "HOST.forest-early-stalls-20261130",
+        "HOST.forest-lighting-prep-timings-20261130"
       ],
       "id": "HOST.animation-setup-profile",
       "implementation": [
@@ -200288,7 +200293,7 @@
         "Engine-thread CPU averages are quantized. The cause of the gap between elapsed and CPU in the missile/effect loop remains open.",
         "Alternative scene branches, other maps, scale and matched performance improvements remain open."
       ],
-      "scope": "Opt-in No-CD v13 stage observer between first global ANI, scene setup and World queue entry. It joins 19 guarded new markers and existing accepted update, queue and pacer markers on the one advancing saved battle. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501.",
+      "scope": "Opt-in No-CD v13 stage observer between first global ANI, scene setup and World queue entry. It joins 19 guarded new markers and existing accepted update, queue and pacer markers on the one advancing saved battle. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -207102,14 +207107,15 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501.",
+      "scope": "Default resident No-CD World on supported hosts. Keep original drawing when an acknowledged map or planner is unavailable. Limit the original engine wait against its current 50 ms clock period, release late replies on a later World and preserve explicit bypass opt-out. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "original": [],
       "documents": [
         "docs/native-player-launch.md",
         "research/runtime/coverage-ledger.md",
         "research/runtime/world-tick-loop.md",
         "research/runtime/pacer-deadline-wait.md",
-        "research/runtime/world-queue-attribution.md"
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/terrain-light-normal-session.md"
       ],
       "implementation": [
         "runtime/terrain-handoff/world_plan_budget.h",
@@ -207150,7 +207156,8 @@
       "evidence": [
         "WORLD-TERRAIN.default-deadline-live-20261129",
         "WORLD-TERRAIN.default-deadline-final-loss-20261129",
-        "HOST.forest-early-stalls-20261130"
+        "HOST.forest-early-stalls-20261130",
+        "HOST.forest-lighting-prep-timings-20261130"
       ]
     },
     {
@@ -208709,14 +208716,15 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Pinned No-CD live cached-map World and minimap composition may use a single full paired-layer light publication per map generation and original World tick. Same-tick reuse checks the live bytes. Both native consumers bind the publication identity and decline stale input. World diagnostics and V4 inline minimap requests retain their existing wire layouts. Original lighting remains authoritative.",
+      "scope": "Pinned No-CD live cached-map World and minimap composition may use a single full paired-layer light publication per map generation and original World tick. Same-tick reuse checks the live bytes. Both native consumers bind the publication identity and decline stale input. World diagnostics and V4 inline minimap requests retain their existing wire layouts. Original lighting remains authoritative. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "original": [],
       "documents": [
         "research/formats/published-light-v1.md",
         "research/runtime/terrain-light-fields.md",
         "research/runtime/native-minimap-composition.md",
         "research/runtime/coverage-ledger.md",
-        "docs/native-player-launch.md"
+        "docs/native-player-launch.md",
+        "research/runtime/terrain-light-normal-session.md"
       ],
       "implementation": [
         "protocols/include/mnm/published_light_v1.h",
@@ -208759,7 +208767,8 @@
         "WORLD-LIGHT.shared-resident-combined-20261129",
         "WORLD-TERRAIN.flag-overrides-shared-20261129",
         "WORLD-TERRAIN.flag-overrides-shared-live-20261129",
-        "WORLD-TERRAIN.flag-overrides-promotion-controls-20261129"
+        "WORLD-TERRAIN.flag-overrides-promotion-controls-20261129",
+        "HOST.forest-lighting-prep-timings-20261130"
       ],
       "remaining_gaps": [
         "Exact World pre-traversal, signed light and minimap pixel ABI links remain under RE.terrain_lighting, NP.live-terrain-plan-map-reference and RS.minimap-pixel-passes. Original light writers still require complete accounting before any dirty-region publication.",
@@ -209220,7 +209229,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Explicit V2 diagnostic compares the first committed native field and an optional native scripted-illumination snapshot with original published bytes at separate shared World/minimap acquisitions. Checks sequence, original tick, map geometry and recorded lighting/terrain generations. PE32 continues to supply both consumers.",
+      "scope": "Explicit V2 diagnostic compares the first committed native field and an optional native scripted-illumination snapshot with original published bytes at separate shared World/minimap acquisitions. Checks sequence, original tick, map geometry and recorded lighting/terrain generations. PE32 continues to supply both consumers. The Apple M1 Forest preparation timing joins current lighting and terrain work to exact World ticks and compares a native lighting snapshot in shadow.",
       "original": [],
       "implementation": [
         "protocols/include/mnm/light_publication_shadow_v2.h",
@@ -209261,7 +209270,8 @@
         "NP.published-light-dialogue-current-reload-20261130",
         "NP.published-light-dialogue-current-reset-20261130",
         "NP.published-light-dialogue-current-loss-20261130",
-        "NP.published-light-dialogue-current-implementation-20261130"
+        "NP.published-light-dialogue-current-implementation-20261130",
+        "HOST.forest-lighting-prep-timings-20261130"
       ],
       "documents": [
         "research/runtime/terrain-light-normal-session.md",
@@ -210161,8 +210171,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8099d4d68a55c6fd4f025bb676871c86795e85b75ef698779a785e5d85c9051b.json",
-    "sha256": "8099d4d68a55c6fd4f025bb676871c86795e85b75ef698779a785e5d85c9051b"
+    "path": "research/runtime/coverage/evidence-dependencies-6c258ab3c38a0b9c184902364564c4d66762c9467ad48105f9c4bf138dba425f.json",
+    "sha256": "6c258ab3c38a0b9c184902364564c4d66762c9467ad48105f9c4bf138dba425f"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502081,6 +502091,44 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "HOST.forest-lighting-prep-timings-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-lighting-prep-timings-20261130.json",
+      "sha256": "4437ce153d3a4bc946f48749faa7c09ffc5a4b4d0019e0daaa3917f6aa893e5f",
+      "scope": "Two Apple M1 OpenGL Celtic Forest current-policy captures and one existing native-light shadow capture, joined by exact warm ticks 300 to 480. Timings partition V2 caller work and native service, shared-field publication, cached terrain planning and scene preparation. Renderer consumers continue using the PE32 publication in all arms.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_m1_hardware",
+          "equals": true
+        },
+        {
+          "pointer": "/results/shadow/shadow_matches",
+          "equals": 362
+        },
+        {
+          "pointer": "/pooled_baseline_ms/animation_to_queue/samples",
+          "equals": 362
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -534881,6 +534929,25 @@
         "HOST.forest-early-stalls-20261130"
       ],
       "scope": "Matched private Celtic Forest stock and EVENT_7-disabled probes with CPU and elapsed attribution around ticks 500 and 501. Apple M1 OpenGL; instrumented runtime.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "HOST.forest-lighting-prep-timings-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.animation-setup-profile",
+        "HOST.navigation-performance",
+        "TL.normal-session-lighting",
+        "NP.shared-published-light",
+        "NP.published-light-worker-shadow",
+        "NP.native-terrain-planner-launch-deadline"
+      ],
+      "evidence": [
+        "HOST.forest-lighting-prep-timings-20261130"
+      ],
+      "scope": "Two Apple M1 OpenGL Celtic Forest current-policy captures and one existing native-light shadow capture, joined by exact warm ticks 300 to 480. Timings partition V2 caller work and native service, shared-field publication, cached terrain planning and scene preparation. Renderer consumers continue using the PE32 publication in all arms.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
       ]

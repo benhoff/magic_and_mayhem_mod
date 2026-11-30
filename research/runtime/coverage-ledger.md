@@ -37953,3 +37953,14 @@ direct terrain. The early-probe control includes separately measured World
 ACK variation. The observations preserve existing engine behavior and
 validation scopes.
 [Attribution, controls and replay](world-queue-attribution.md#celtic-forest-deployment-stalls-on-apple-m1-opengl-2026-11-30).
+
+## 2026-11-30 — Forest lighting and scene preparation costs
+
+Two Apple M1 OpenGL Forest baseline replays and a worker-shadow replay
+partitioned the lighting caller, native service, render-light publication,
+terrain planning and scene preparation. The existing PE32 copy used
+0.021 ms before World queue entry and sent
+76.80 kB per matched update. The shadow matched
+362 timed acquisitions from the two consumers.
+The evidence measures the gross removal budget for the existing publication.
+[Timing breakdown and replay](terrain-light-normal-session.md#lighting-and-view-preparation-on-apple-m1-opengl-2026-11-30).
