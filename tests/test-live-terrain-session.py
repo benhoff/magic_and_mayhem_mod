@@ -31,7 +31,7 @@ def windows(path):
 FLYERS = (4, 6, 12, 15, 18)
 
 
-def stage_body_fixture(game, flight_fixture=False, flight_journey=None):
+def stage_body_fixture(game, flight_fixture=False, flight_journey=None, ground_motion=False):
     folder = game/'Realms/Celtic'
     script, areas = folder/'CelticScript1.CFG', folder/'Forest/CFsec50.evt'
     expected = ('0d9a867d1067e468b56a0f011327a9e922ef89d2ff220ebc2368cf117f14302f',
@@ -65,29 +65,48 @@ def stage_body_fixture(game, flight_fixture=False, flight_journey=None):
         (19, (10, 9, 4)),
     )
     # Elevated deployment and script commands let the original engine own the flight.
-    flights = ({4: (6, (11, 4, 6)), 6: (8, (15, 5, 8)), 12: (6, (6, 7, 7)),
+    destinations = ({4: (6, (11, 4, 6)), 6: (8, (15, 5, 8)), 12: (6, (6, 7, 7)),
                 15: (8, (10, 8, 8)), 18: (9, (16, 8, 9))} if flight_fixture else {})
     if flight_journey == 'climb':
-        flights = {family: (4, target) for family, (_, target) in flights.items()}
+        destinations = {family: (4, target) for family, (_, target) in destinations.items()}
     elif flight_journey == 'descent':
         ground = dict(placements)
-        flights = {family: (height, ground[family]) for family, (height, _) in flights.items()}
+        destinations = {family: (height, ground[family]) for family, (height, _) in destinations.items()}
+    if ground_motion:
+        ground = dict(placements)
+        ground[10] = (7, 6, 4)
+        placements = tuple((family, point) for family, point in ground.items() if family not in FLYERS)
+        ground_targets = {
+            1: (5, 7, 4), 2: (7, 3, 4), 3: (8, 5, 4), 5: (10, 5, 4),
+            7: (7, 1, 4), 8: (11, 3, 4), 9: (12, 5, 4), 10: (8, 6, 4),
+            11: (7, 9, 4), 14: (8, 8, 4), 16: (9, 6, 4), 17: (13, 8, 4),
+            19: (11, 9, 4), 20: (11, 6, 4), 21: (12, 7, 4),
+            23: (9, 10, 4),
+        }
+        destinations = {family: (point[2], ground_targets[family]) for family, point in placements if family in ground_targets}
     starts = {}
     for suffix, (family, point) in enumerate(placements, start=1):
-        if family in flights:
+        if family in destinations:
             starts[family] = suffix
-            point = (*point[:2], flights[family][0])
+            point = (*point[:2], destinations[family][0])
         name = f'CF50 Body {suffix:02d}'
         markers.append(struct.pack('<6i48s', *point, *point, name.encode('ascii')))
         events.append(f"[EVENT_{53+suffix}]\r\nValid = True\r\nEventType = DEPLOYMENT\r\n"
                       f"DeployedCharacter = BodyFixture{suffix}\r\nDeploymentType = LOCATION\r\n"
                       f"DeployedArmy = Wandering\r\nTemporary = True\r\n"
                       f"DeploymentLocation = {name}\r\nCreatureType = {family}\r\nInitialHealth = 30\r\n")
-    for family, (_, target) in flights.items():
+    existing_points = {entry[:6] for entry in struct.iter_unpack('<6i48s', areas.read_bytes()[16:])}
+    for marker in markers:
+        point = struct.unpack_from('<6i', marker)
+        assert point not in existing_points, point
+        existing_points.add(point)
+    for family, (_, target) in destinations.items():
         suffix = starts[family]
-        name = f'CF50 Air Target {family}'
+        name = f'CF50 Body Target {family}' if ground_motion else f'CF50 Air Target {family}'
+        assert (*target, *target) not in existing_points, target
+        existing_points.add((*target, *target))
         markers.append(struct.pack('<6i48s', *target, *target, name.encode('ascii')))
-        pause = 'PrePause = 8\r\n' if flight_journey == 'descent' else ''
+        pause = 'PrePause = 8\r\n' if flight_journey == 'descent' or ground_motion else ''
         events.append(f"[EVENT_{54+len(events)}]\r\nValid = True\r\nEventType = COMMAND\r\n"
                       f"NumberOfActions = 1\r\n{pause}Complete1 = {53+suffix}\r\nCommandCharacter = BodyFixture{suffix}\r\n"
                       f"Rating = 100\r\nDestinationType = LOCATION\r\nDestinationLocation = {name}\r\n")
@@ -204,7 +223,7 @@ def refuse_body_family(path, family):
             stream.write(struct.pack('<2I', size, checksum ^ 0xffffffff))
 
 
-def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fixture=False, flight_journey=None, wraith_fixture=False):
+def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fixture=False, flight_journey=None, wraith_fixture=False, ground_motion=False):
     game, prefix = out/'game', Path(env['WINEPREFIX'])
     run('wineserver', '-w', env={**env, 'WINEPREFIX':str(template)})
     run('cp', '-a', '--reflink=always' if prefix.parent == out else '--reflink=auto', template, prefix)
@@ -238,7 +257,7 @@ def stage(main, out, template, env, renderer=None, body_fixture=False, flight_fi
     handoff.module('capture-fade-writer-game.py').stage_preferences(game)
     (game/'Save').mkdir(exist_ok=True)
     if body_fixture:
-        metadata['ordinary_body_fixture'] = stage_body_fixture(game,flight_fixture,flight_journey)
+        metadata['ordinary_body_fixture'] = stage_body_fixture(game,flight_fixture,flight_journey,ground_motion)
     if wraith_fixture:
         metadata['wraith_fixture'] = stage_wraith_fixture(game)
     metadata.update(staged_sha256=handoff.sha(game/'Chaos.exe'),
@@ -533,6 +552,7 @@ def main():
     parser.add_argument('--body-family-fixture',action='store_true')
     parser.add_argument('--wraith-fixture', action='store_true')
     parser.add_argument('--flight-fixture',action='store_true')
+    parser.add_argument('--ground-motion',action='store_true')
     parser.add_argument('--flight-journey', choices=('climb','descent'))
     parser.add_argument('--flight-view', type=int, choices=range(4), default=0)
     parser.add_argument('--flight-first-tick', type=int, choices=range(1, 200), metavar='1..199')
@@ -553,8 +573,11 @@ def main():
         parser.error('--body-family-miss needs a body fixture, shadow capture and an enabled cache')
     if args.flight_fixture and not (args.body_family_fixture and (args.ring or (args.world and args.redcap_shadow))):
         parser.error('--flight-fixture needs the mixed fixture and resident journal or paired World capture')
-    if (args.flight_view or args.flight_first_tick is not None) and args.flight_journey is None:
-        parser.error('Flight view and first tick require --flight-journey')
+    if args.ground_motion and not (args.body_family_fixture and args.world and args.redcap_shadow and
+                                   not (args.world_renderer or args.flight_fixture)):
+        parser.error('--ground-motion requires the private World body fixture')
+    if (args.flight_view or args.flight_first_tick is not None) and not (args.flight_journey or args.ground_motion):
+        parser.error('View and first tick require --flight-journey or --ground-motion')
     if args.flight_journey and not (args.flight_fixture and args.world and not args.world_renderer):
         parser.error('--flight-journey requires the private World flight fixture')
     if args.wraith_fixture and not (args.world and args.redcap_shadow and
@@ -590,7 +613,7 @@ def main():
         env[handoff.DIRECT]='1'
     if args.redcap_shadow:
         env[handoff.REDCAP_SHADOW]='1'
-    if args.body_family_fixture and args.redcap_shadow and not args.flight_fixture:
+    if args.body_family_fixture and args.redcap_shadow and not (args.flight_fixture or args.ground_motion):
         env['MNM_TERRAIN_BODY_FIXTURE_POSE']='1'
     world_frames = 4
     if args.wraith_fixture:
@@ -598,11 +621,11 @@ def main():
         env['MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE']='1'
         env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']='1'
         env['MNM_WRAITH_FIXTURE_TRACE']=windows(out/'wraith-actors.bin')
-    if args.flight_journey:
+    if args.flight_journey or args.ground_motion:
         world_frames = 16
         env['MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE']='1'
         env['MNM_TERRAIN_FLIGHT_FIXTURE_VIEW']=str(args.flight_view)
-        env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']=str(args.flight_first_tick or (7 if args.flight_view else 2))
+        env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']=str(args.flight_first_tick or (9 if args.ground_motion else 7 if args.flight_view else 2))
     elif args.flight_fixture and args.world:
         env['MNM_LIVE_TERRAIN_WORLD_FIRST_TICK']='11'
     env[handoff.REDCAP_BODY]=args.redcap_body
@@ -610,7 +633,7 @@ def main():
     run(verify,'verify')
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
-        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture,args.flight_journey,args.wraith_fixture)
+        metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture,args.flight_journey,args.wraith_fixture,args.ground_motion)
         journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,args.body_family_miss,world_frames)
         if args.body_family_fixture and args.redcap_shadow:
             directory = out/'terrain-handoff'
@@ -618,9 +641,9 @@ def main():
             model = handoff.module('verify-redcap-body-shadow.py')
             worlds = model.compare(directory/handoff.WORLD_NAME,directory/handoff.REDCAP_NAME,game=game)
             assert len(worlds)==world_frames
-            if args.flight_journey:
+            if args.flight_journey or args.ground_motion:
                 assert {world['view'] for world in worlds} == {args.flight_view}
-            if not args.flight_fixture:
+            if not (args.flight_fixture or args.ground_motion):
                 for pair_types in ({10,14}, {2,7}):
                     assert any(pair['equal_depth'] and pair['pixels']>0 and set(pair['families'])==pair_types
                                for world in worlds for pair in world['mixed_family_overlaps']), pair_types
@@ -628,6 +651,8 @@ def main():
                         if row['family']==17} == {0,3,6,7}
             # The Wraith has a separate fixture with real owner visibility.
             families = FLYERS if args.flight_fixture else set(handoff.BODY_SPRITES)-{13}
+            if args.ground_motion:
+                families -= set(FLYERS)
             for family in families:
                 samples = [row for world in worlds for row in world['body_rows'] if row['family']==family
                            and (args.flight_journey or not args.flight_fixture or row['steady_flight'])]
@@ -635,6 +660,11 @@ def main():
                 width = 2 if family in (2,4,6,7,8,9,17,18) else 1
                 assert {row['width'] for row in samples} == {width}, (family,samples)
                 assert samples and all(bool(row['route'])==native for row in samples), (family,samples)
+                if args.ground_motion:
+                    moving = any(row['route_motion'] for row in samples)
+                    fine_positions = {tuple(row['fine'][:2]) for row in samples}
+                    assert moving == (family != 22), (family, moving)
+                    assert (len(fine_positions) > 1) == moving, (family, fine_positions)
                 if args.flight_journey == 'climb':
                     heights = [row['fine'][2] for row in samples]
                     assert heights[0] <= 80 and heights[-1] > heights[0], (family, heights)
