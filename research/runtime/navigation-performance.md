@@ -744,3 +744,63 @@ the interleaved callback sampling cohorts and clock overhead context.
 These are inclusive instrumented timings on this workload. Early
 update and animation spans include adjacent work and do not isolate
 individual simulation or animation functions.
+
+### Engine-loop timing and transfer baseline (2026-11-30)
+
+The pinned No-CD Celtic Forest save on `f63eaeb0c` used
+independent resident World delivery, cached terrain planning, direct terrain,
+lighting V2 and shared-light minimap composition under ARM64/FEX, Xvfb and
+llvmpipe with four renderer threads. The same 347 complete engine updates
+in a 27.96-second settled window support the timing and traffic tables.
+Each path exchanged data once per interval. The joins matched both the
+original tick and the PE32 performance clock.
+[Result](engine-loop-transfers-20261130.json) ·
+[Traces, instrumentation and replay](engine-loop-transfer-inputs-20261130.bin).
+
+| Engine-thread span | Mean CPU (ms) | Mean elapsed (ms) |
+| --- | ---: | ---: |
+| Early update to animation | 0.09 | 0.32 |
+| Animation and setup to World queue | 3.20 | 7.41 |
+| World queue call | 5.01 | 66.03 |
+| World return to pacing | 4.78 | 6.48 |
+| Pacer | 0.06 | 0.15 |
+| Pacer return to next update | 0.12 | 0.19 |
+| Full accepted-to-accepted interval | 13.26 | 80.59 |
+
+The game advanced at 12.41 updates/s. Median elapsed was 79.52 ms and
+p95 was 103.22 ms. Inside the 66.03 ms World queue span, traversal
+averaged 3.95 ms, packing and checksumming averaged 0.18 ms and
+request-to-ACK wait averaged 61.07 ms. The ACK records ownership of
+accepted input. GPU completion and presentation have separate lifetimes.
+The lighting call averaged 2.15 ms and minimap publication to reply took
+1.23 ms. These nested observations overlap the spans in the table.
+
+| Path | PE32 → native / update | Native → PE32 / update | Both ways at measured rate |
+| --- | ---: | ---: | ---: |
+| World | 166.92 kB | 80 B | 2.072 MB/s |
+| Terrain planner | 12.13 kB | 47.23 kB | 0.737 MB/s |
+| Shared published light | 76.80 kB | 0 B | 0.953 MB/s |
+| Lighting V2 | 67.99 kB | 276 B | 0.847 MB/s |
+| Minimap | 16.24 kB | 51.53 kB | 0.841 MB/s |
+| Total of measured paths | **340.09 kB** | **99.12 kB** | **5.45 MB/s** |
+
+The directions averaged 4.22 MB/s out and 1.23 MB/s back. At 20
+updates/s with the same workload and payload, that would be 6.80 MB/s
+out and 1.98 MB/s back.
+
+The census counts used shared-memory payloads. World includes producer
+stream chunks, descriptors and 80-byte acknowledgements. The terrain
+reply uses 1,476 rows of 32 bytes each. Shared light counts the
+76,800-byte sample plane once per publication. Lighting uses encoded
+V2 bodies. Minimap counts used request and reply fields and eight bytes
+per returned store. Minimap and terrain account for nearly all measured
+inbound bytes. The window contained no terrain ring revision.
+
+HUD/control, menu, input, audio, operating-system and GPU traffic and
+startup asset transfers are outside the byte total. The November 29
+transfer census omitted the lighting worker and dedicated minimap packets.
+The November 27 timing baseline used an 18-creature temple route.
+Closing the private window cancelled a single resident import after the
+measured window. All measured World acknowledgements completed and their
+generations preceded the last completed import. These are measurements
+from one instrumented software-renderer session.

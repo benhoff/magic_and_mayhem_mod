@@ -197750,7 +197750,8 @@
         "NR.packed-cpu-lease-unlock-20261127",
         "NR.packed-cpu-lease-unlock-combined-20261127",
         "CROWD.engine-loop-baseline-20261127",
-        "WMOVE.selection-loop-attribution-20261127"
+        "WMOVE.selection-loop-attribution-20261127",
+        "CROWD.engine-loop-transfers-20261130"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -209671,8 +209672,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633.json",
-    "sha256": "c2450863ddc12c8843535b222c396051b2d51a66fc4fc6e2501b0136bef38633"
+    "path": "research/runtime/coverage/evidence-dependencies-5f3ab7ca9ced7320fe1836c68116039085ac1abb07d2987d30abb06c2adb1c52.json",
+    "sha256": "5f3ab7ca9ced7320fe1836c68116039085ac1abb07d2987d30abb06c2adb1c52"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -500681,6 +500682,48 @@
           ]
         }
       ]
+    },
+    {
+      "id": "CROWD.engine-loop-transfers-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/engine-loop-transfers-20261130.json",
+      "sha256": "61920e8836000c4f6b74bc560edd488da0dc9d9fb4edf06b289fab679e6c4a9b",
+      "scope": "Pinned No-CD Celtic Forest on ARM64/FEX with original game-thread timing and five transfer paths joined on one settled window.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/reanalysis_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/results/updates",
+          "equals": 347
+        },
+        {
+          "pointer": "/results/world_count",
+          "equals": 347
+        },
+        {
+          "pointer": "/results/total/pe32_to_native_bytes",
+          "equals": 118010296
+        },
+        {
+          "pointer": "/results/total/native_to_pe32_bytes",
+          "equals": 34394592
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -533264,6 +533307,20 @@
       "evidence": [
         "WORLD-ACTOR.special-visuals-combined-20261130",
         "WORLD-ACTOR.special-visuals-dialogue-combined-20261130"
+      ]
+    },
+    {
+      "id": "CROWD.engine-loop-transfers-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.navigation-performance"
+      ],
+      "evidence": [
+        "CROWD.engine-loop-transfers-20261130"
+      ],
+      "scope": "Pinned No-CD Celtic Forest on ARM64/FEX with original game-thread timing and five transfer paths joined on one settled window.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

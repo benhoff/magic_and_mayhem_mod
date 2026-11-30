@@ -37730,3 +37730,14 @@ the Redcap seam crossing and Brownie layer adjustment. Earlier rotated
 special-draw, flyer and Wraith results retain their recorded compiler inputs.
 [Current ground comparison](ordinary-ground-motion-dialogue-combined-20261130.json) ·
 [Current special comparison](world-special-visuals-dialogue-combined-20261130.json).
+
+## 2026-11-30 — Engine-loop timing with PE32/native transfers
+
+`HOST.navigation-performance` records 347 settled Celtic Forest updates at
+`f63eaeb0c`. The same accepted intervals support the timing partition and
+five transfer paths. The window advanced at 12.41 updates/s with 103.22 ms
+p95 elapsed, 340.09 kB outbound and 99.12 kB inbound per update.
+Lighting V2 rows reconcile to the independent channel counters. The World
+image was resident and each measured acknowledgement carried 80 bytes.
+The retained trace reanalysis reproduced the full report.
+[Baseline and accounting](navigation-performance.md#engine-loop-timing-and-transfer-baseline-2026-11-30).
