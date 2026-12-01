@@ -38209,3 +38209,12 @@ application on later planning work. The option defaults off pending a matched
 wall and thread-CPU comparison against in-process SSE2.
 [Protocol, scopes and results](primary-ai-native-scoring.md) ·
 [Retained replay](native-primary-ai-20261201.json).
+
+
+## Matched primary AI scoring latency — 2026-12-01
+
+Two counterbalanced pairs cover the same 801 accepted World ticks in a saved
+Celtic Forest battle. The ARM64 minus SSE2 pre-animation median differences
+were +0.11 and +0.45 ms. Full-update p99 differences were
+-0.48 and +0.63 ms. The scoring worker remains opt-in.
+[Scope and matched results](primary-ai-native-scoring.md#matched-sse2-and-arm64-replay).
