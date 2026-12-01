@@ -54,3 +54,32 @@ An earlier live acquisition matched all 32 startup layers and applied 607
 native scores before its first response timeout latched the local scorer. The
 recovery change allows later original planning slices to request a fresh score.
 [Earlier cutover evidence](native-primary-ai-before-recovery-20261201.json).
+
+## Matched SSE2 and ARM64 replay
+
+Four independent Apple M1 OpenGL launches used the same saved Celtic Forest
+campaign battle, three save artifacts, dialogue-free script and ordinary
+input actions. The order was SSE2, ARM64, ARM64, SSE2. The two pairs each
+matched 801 original World ticks and accepted sequence values from 300
+through 1100. The two modes used the same staged executable, PE32 bridge,
+cadence observer, host renderer and polling pacer. They matched the observed
+actor roster and damage records and per-tick engine call counts.
+
+| Launch order | Update p95 ms | Update p99 ms | Before animation median ms | Before animation p95 ms | Before animation p99 ms | Updates over 51 ms | ARM64 scores / timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · SSE2 | 50.26 | 50.73 | 0.50 | 1.13 | 3.70 | 8/801 | — |
+| A · ARM64 | 50.01 | 50.25 | 0.60 | 1.45 | 8.01 | 2/801 | 3610 / 0 |
+| B · ARM64 | 50.29 | 50.88 | 0.87 | 2.62 | 13.49 | 5/801 | 3274 / 83 |
+| B · SSE2 | 50.01 | 50.26 | 0.42 | 0.77 | 1.42 | 2/801 | — |
+
+ARM64 changed the pre-animation median by +0.11 ms in pair A and
++0.45 ms in pair B. For ticks 502–1100 after the scripted deployment,
+it changed the pre-animation p95 by +0.17 ms and +2.01 ms.
+Full-update p99 moved by -0.48 ms and +0.63 ms. The medians of
+full updates stayed near 50 ms under the polling pacer. The matched runs leave an update-latency improvement unproven.
+The option remains opt-in. The capture measures elapsed time with observers
+and covers one saved campaign battle. Thread CPU and the initial four-owner
+Quick Battle hitch remain separate measurements.
+
+[Matched run report](native-primary-ai-matched-20261201.json) ·
+[Exact trace and replay inputs](native-primary-ai-matched-20261201-inputs.bin).

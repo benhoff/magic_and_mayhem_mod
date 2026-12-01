@@ -38222,3 +38222,13 @@ one late wake across 2,284 sleeps, with the permanent fallback latch clear.
 The scope is the Apple M1 OpenGL resident route with the private observer.
 [Gate and timing tables](pacer-deadline-wait.md#2026-12-01-forest-guarded-sleep-with-default-v5-minimap-notifications) ·
 [Replay evidence](forest-v5-pacer-20261201.json).
+
+
+
+## Matched primary AI scoring latency — 2026-12-01
+
+Two counterbalanced pairs cover the same 801 accepted World ticks in a saved
+Celtic Forest battle. The ARM64 minus SSE2 pre-animation median differences
+were +0.11 and +0.45 ms. Full-update p99 differences were
+-0.48 and +0.63 ms. The scoring worker remains opt-in.
+[Scope and matched results](primary-ai-native-scoring.md#matched-sse2-and-arm64-replay).

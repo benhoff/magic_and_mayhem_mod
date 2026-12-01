@@ -210439,7 +210439,8 @@
         "research/runtime/primary-ai-native-scoring.md"
       ],
       "evidence": [
-        "AIENERGY.primary-native-layer-20261201"
+        "AIENERGY.primary-native-layer-20261201",
+        "AIENERGY.primary-native-matched-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210460,8 +210461,8 @@
       "original": [],
       "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice.",
       "remaining_gaps": [
-        "Wall and CPU savings against the in-process SSE2 scorer need a matched comparison.",
-        "Other battles, builds, time modes and complete native planner ownership remain open."
+        "A matched Apple M1 Celtic Forest replay records original World cadence for both scorers. Thread CPU, heavier battles and transport timing at the planner boundary remain open.",
+        "Other builds, time modes and complete native planner ownership remain open."
       ],
       "status": {
         "comparison": "none",
@@ -210493,8 +210494,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b767dd5df5ac60b6b9b1b799a295b40d3b60fcb56e4481b8be2d41efad20e6c3.json",
-    "sha256": "b767dd5df5ac60b6b9b1b799a295b40d3b60fcb56e4481b8be2d41efad20e6c3"
+    "path": "research/runtime/coverage/evidence-dependencies-0b9811e0e5e804235db9e9f90749fdcaa20afe4997e6b911aae654a8ed69719c.json",
+    "sha256": "0b9811e0e5e804235db9e9f90749fdcaa20afe4997e6b911aae654a8ed69719c"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -503226,6 +503227,35 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-matched-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-matched-20261201.json",
+      "sha256": "781a01db8513a91b585a2e6751c267c2241f0c6f6d91bde9679ab71659b7055c",
+      "scope": "Two independent counterbalanced pairs from the same Celtic Forest campaign save on Apple M1 OpenGL. Each arm contains the same 801 original World counters and accepted update identities. Both modes use the same staged PE32 executable, RTS controls, engine cadence probes, input actions, renderer and pacing. Compare elapsed accepted-update intervals and accepted update to first animation. Scorer counters describe whole sessions. This records one saved route and maintains the opt-in policy.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/launch_policy_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -536328,6 +536358,21 @@
         "tests/campaign-ai-energy-test.c",
         "tests/test-campaign-ai-launch.py",
         "tests/test-early-update-profile.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-matched-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-matched-20261201"
+      ],
+      "scope": "Two independent counterbalanced pairs from the same Celtic Forest campaign save on Apple M1 OpenGL. Each arm contains the same 801 original World counters and accepted update identities. Both modes use the same staged PE32 executable, RTS controls, engine cadence probes, input actions, renderer and pacing. Compare elapsed accepted-update intervals and accepted update to first animation. Scorer counters describe whole sessions. This records one saved route and maintains the opt-in policy.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],
