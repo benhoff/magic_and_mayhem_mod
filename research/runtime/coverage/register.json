@@ -198918,7 +198918,8 @@
         "AIEVAL.saved-route-20261126",
         "AIEVAL.stage-controls-20261126",
         "WMOVE.selection-loop-attribution-20261127",
-        "HOST.forest-early-stalls-20261130"
+        "HOST.forest-early-stalls-20261130",
+        "PDEAD.early-stall-20261201"
       ],
       "id": "HOST.planner-evaluator-attribution",
       "implementation": [
@@ -198967,7 +198968,8 @@
         "EARLYUPDATE.planner-live-20261126",
         "EARLYUPDATE.planner-controls-20261126",
         "HOST.forest-early-stalls-20261130",
-        "BATTLE.four-owner-early-update-20261201"
+        "BATTLE.four-owner-early-update-20261201",
+        "PDEAD.early-stall-20261201"
       ],
       "id": "HOST.early-world-update-profile",
       "implementation": [
@@ -200471,7 +200473,8 @@
         "PDEAD.guarded-sleep-load-20261126",
         "PDEAD.short-sleep-opt-in-20261127",
         "PDEAD.current-resident-20261201",
-        "PDEAD.matched-resident-20261201"
+        "PDEAD.matched-resident-20261201",
+        "PDEAD.early-stall-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -210416,8 +210419,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a5fdc7bcef7806549c55ca5dee364d9787fae1696c3e46eb2c194f80931862c7.json",
-    "sha256": "a5fdc7bcef7806549c55ca5dee364d9787fae1696c3e46eb2c194f80931862c7"
+    "path": "research/runtime/coverage/evidence-dependencies-3e1a2c5518fead61817d4f4ff2e7035ea6f859bc1ffddb8e55f532e1b81b2156.json",
+    "sha256": "3e1a2c5518fead61817d4f4ff2e7035ea6f859bc1ffddb8e55f532e1b81b2156"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502718,6 +502721,28 @@
       ]
     },
     {
+      "id": "PDEAD.early-stall-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/pacer-early-stall-20261201.json",
+      "sha256": "72b229542c77a582a8cad6604d9fff1fd1badffd97c4be7003b061d2e907dd17",
+      "scope": "Retained reverse-order v3 Forest replay co-selects the exact original 25 slow ticks and checks pacer wake clocks. Two fresh Apple M1 OpenGL launches of the same saved route compare v7 PE32 early timing across original ticks 1001\u20131100. A separate v11 guarded-sleep launch splits the original planner's evaluator and task calls. Instrumentation and separate live runs bound attribution. No causal effect of sleep on AI cost is established.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/prior_same_tick/stats/sleep-b/interior_sleeps",
+          "equals": 0
+        },
+        {
+          "pointer": "/matched_v7/sleep-focus/updates",
+          "equals": 7
+        }
+      ]
+    },
+    {
       "id": "PDEAD.current-resident-20261201",
       "kind": "live_observation",
       "record": "research/runtime/pacer-current-resident-20261201.json",
@@ -535763,6 +535788,22 @@
         "PDEAD.matched-resident-20261201"
       ],
       "scope": "Original accepted ticks 300\u20131100 in four fresh launches of the same retained dialogue-free Celtic Forest fixture, with polling/sleep and reverse ordering. Verified common checkpoint, input actions, Apple M1 renderer, published actor witnesses and paired PE32 timing boundaries. Includes the actual guarded sleep wake clocks and a partial native World timing join.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "PDEAD.early-stall-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline",
+        "HOST.early-world-update-profile",
+        "HOST.planner-evaluator-attribution"
+      ],
+      "evidence": [
+        "PDEAD.early-stall-20261201"
+      ],
+      "scope": "Retained reverse-order v3 Forest replay co-selects the exact original 25 slow ticks and checks pacer wake clocks. Two fresh Apple M1 OpenGL launches of the same saved route compare v7 PE32 early timing across original ticks 1001\u20131100. A separate v11 guarded-sleep launch splits the original planner's evaluator and task calls. Instrumentation and separate live runs bound attribution. No causal effect of sleep on AI cost is established.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
       ]

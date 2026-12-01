@@ -279,3 +279,71 @@ The measured executable is the prior `23d9b2e32` baseline. The later opt-in
 minimap notification change is outside this measurement.
 
 [Same-tick comparison and replay inputs](pacer-matched-resident-20261201.json).
+
+## 2026-12-01 Forest p99 stall attribution
+
+In the reverse-order run, tick 1065 set the 65.51 ms guarded-sleep p99.
+It reached the pacer after 65.25 ms and spent 0.084 ms inside it. In the
+polling replay, tick 1065 took 50.36 ms. Comparing the same 25 ticks from
+1001–1100 that exceeded 51 ms in the guarded-sleep arm places the largest
+increase before animation. The wake trace has zero timed deadlines in the
+interior of that window after allowing 40 ms at each edge for the clock join.
+
+| Original reverse-order span | Polling elapsed / PE32 CPU, ms | Guarded sleep elapsed / PE32 CPU, ms |
+| --- | ---: | ---: |
+| Accepted update to animation | 26.70 / 25.60 | 39.71 / 34.00 |
+| Animation to World queue | 2.53 / 1.20 | 4.33 / 2.00 |
+| World queue | 4.08 / 1.20 | 7.37 / 3.60 |
+| Queue return to pacer | 4.13 / 2.40 | 6.31 / 4.80 |
+| Pacer | 12.37 / 14.00 | 2.27 / 2.00 |
+| Pacer return to next accepted update | 0.23 / 0.00 | 0.34 / 0.00 |
+
+A separate Apple M1 OpenGL replay used the same saved route, one-way
+terrain, original AI and v7 early-update probes. Each arm has 100 complete
+partitions for ticks 1001–1100, with the same sampled population and AI
+mode and allocation on every paired tick. The seven ticks over 51 ms
+in the sleep arm include two from the original burst, 1002 and 1023.
+
+| Mean across those same seven ticks | Polling elapsed / PE32 CPU, ms | Guarded sleep elapsed / PE32 CPU, ms |
+| --- | ---: | ---: |
+| Full update | 50.58 / 42.86 | 58.29 / 54.29 |
+| Accepted update to animation | 32.91 / 30.00 | 42.11 / 41.43 |
+| First AI call, `0x415c40` (context `0x690600`) | 31.69 / 30.00 | 41.10 / 41.43 |
+| Task planning inside first AI call | 31.57 / 30.00 | 40.91 / 41.43 |
+| Task execution inside first AI call | 0.09 / 0.00 | 0.15 / 0.00 |
+| Second AI call | 0.38 / 0.00 | 0.39 / 0.00 |
+| Pacer | 2.40 / 5.71 | 0.13 / 0.00 |
+
+Engine-thread CPU comes from 10 ms accounting samples. Means over a
+small cohort can therefore exceed the span's mean elapsed time. The whole
+100-tick v7 window registered 12 slow updates under polling and seven
+under guarded sleep. The v3 capture establishes the original pre-animation
+timing. The v7 repeat identifies the planner as the dominant early work
+on its slow ticks. The capture cannot isolate a causal effect of the wait
+policy on how much AI work the original game scheduled.
+
+The separate v11 guarded-sleep launch brackets grouped evaluation
+(`0x423590`), task selection (`0x4284e0`), and original inference
+(`0x4766b0`). Of the 100 target ticks, 87 took over 51 ms. The extra probes
+and different timing of this run make it suitable for locating work
+within the original planner. Its throughput is a separate diagnostic.
+
+| Inclusive mean on the 87 slow v11 ticks | Elapsed ms | PE32 CPU ms |
+| --- | ---: | ---: |
+| Accepted update to animation | 45.00 | 27.82 |
+| First AI call's task planning | 40.85 | 26.44 |
+| Grouped evaluator | 39.98 | 26.32 |
+| Task selector within grouped evaluator | 38.72 | 25.63 |
+| Task inference within the selector | 32.22 | 23.91 |
+| Pacer | 0.34 | 0.34 |
+
+All measured inference calls in this window entered with x87 control word
+`0x023f`. The inclusive means locate the dominant PE32 cost in the
+inference called by the original task selector. The older v3 trace
+does not expose evaluator, selector or inference boundaries at tick
+1065. The v11 run averaged 16.00 accepted updates/s in the marked
+window, and its late wakes (1 and 2 ms) occurred outside the target
+window's clock interior.
+
+[Attribution and replay inputs](pacer-early-stall-20261201.json) ·
+[Original AI call sites and inference controls](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex).

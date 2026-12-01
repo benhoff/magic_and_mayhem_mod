@@ -38130,3 +38130,17 @@ averages 2.42 ms engine CPU, the minimap 1.96 ms and surface/overlay cleanup
 two groups. The live per-callee split and the standard image-button dispatch
 remain open. The diagnostic uses the minimap sources before the opt-in reply
 wake change. [Timing and call-site review](large-battle-attribution-20261112.md#work-between-world-return-and-pacing).
+
+## Forest pacer-tail attribution — 2026-12-01
+
+In the original reverse-order comparison, the same 25 burst ticks averaged
+26.70 and 39.71 ms before animation under polling and guarded sleep,
+respectively. Original tick 1065 set the guarded-sleep p99 at 65.51 ms,
+including 0.084 ms in the pacer. In separate v7 runs on the same saved route,
+the first original AI planner's task planning accounted for 40.91 of
+42.11 ms before animation on the seven guarded-sleep updates over 51 ms.
+Polling averaged 31.57 ms of task planning at those seven ticks.
+The diagnostics locate the cost in PE32 planning and leave the cause of
+run-to-run workload variation open.
+[Span comparison](pacer-deadline-wait.md#2026-12-01-forest-p99-stall-attribution) ·
+[Replay evidence](pacer-early-stall-20261201.json).
