@@ -5,12 +5,14 @@
 API u32 WIN GetCurrentThreadId(void);
 API int WIN QueryPerformanceCounter(void*);
 API int WIN QueryPerformanceFrequency(void*);
+API HANDLE WIN GetCurrentThread(void);
+API int WIN GetThreadTimes(HANDLE,void*,void*,void*,void*);
 #define LIMIT 262144u
 #define WORDS 24u
 static u32 rows[LIMIT][WORDS],count,dropped,owner,foreign,enabled;
 static HANDLE file;
 static u32 frequency[2];
-static u32 route_enabled;
+static u32 route_enabled,cpu_enabled;
 static u32 get(u32 at){const u8* p=(void*)at;return p[0]|(u32)p[1]<<8|(u32)p[2]<<16|(u32)p[3]<<24;}
 static void put(void* out,u32 v){u8* p=out;p[0]=v;p[1]=v>>8;p[2]=v>>16;p[3]=v>>24;}
 static int same(u32 at,const u8* bytes,u32 n){while(n--)if(*(u8*)at++!=*bytes++)return 0;return 1;}
@@ -69,6 +71,10 @@ void cadence_record(u32* registers,u32 event){
    for(u32 i=0;i<9;++i)r[15+i]=get(p+i*4);
  }
  if(event==6||event==16){r[15]=get(0x6df188);r[16]=get(0x6def58+0x258);r[17]=get(0x6def58+0x25c);r[18]=get(0x6def58+0x264);}
+ if(event==2&&cpu_enabled){
+  u32 creation[2],exit[2];
+  r[19]=GetThreadTimes(GetCurrentThread(),creation,exit,r+15,r+17)!=0;
+ }
  if(event==2&&update_boundary_enabled){
   update_boundary_prepare(r);
   if(!QueryPerformanceCounter(r+3)){update_boundary_cancel();++dropped;SetLastError(error);return;}
@@ -82,6 +88,8 @@ static int install(void){
  if(n>=sizeof(path)||(u32)GetModuleHandleA(0)!=0x400000||!update_boundary_configure())return 0;
  char flag[2];SetLastError(0);u32 flag_n=GetEnvironmentVariableA("MNM_DRAW_UPDATE_ROUTES",flag,2);
  if(flag_n){if(flag_n!=1||flag[0]!='1')return 0;route_enabled=1;}else if(GetLastError()!=203)return 0;
+ SetLastError(0);flag_n=GetEnvironmentVariableA("MNM_ENGINE_CADENCE_CPU",flag,2);
+ if(flag_n){if(flag_n!=1||flag[0]!='1')return 0;cpu_enabled=1;}else if(GetLastError()!=203)return 0;
  /* Pinned .text/.data and CPUID FXSR guards precede every mutation. */
  u32 a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
  if(!(d&(1u<<24)))return 0;
@@ -108,7 +116,7 @@ static void finish(void){
  u32 header[16]={0};const u8 magic[8]={'M','N','M','C','A','D','0','1'};
  for(u32 i=0;i<8;++i)((u8*)header)[i]=magic[i];
  header[2]=route_enabled?2:1;header[3]=WORDS*4;header[4]=frequency[0];header[5]=frequency[1];
- header[6]=count;header[7]=dropped;header[8]=foreign;header[9]=owner;header[10]=LIMIT;
+ header[6]=count;header[7]=dropped;header[8]=foreign;header[9]=owner;header[10]=LIMIT;header[11]=cpu_enabled;
  u32 wrote=0;
  if(WriteFile(file,header,sizeof(header),&wrote,0)&&wrote==sizeof(header)){
   u32 n=count*sizeof(*rows),done=0;

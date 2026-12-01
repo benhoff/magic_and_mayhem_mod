@@ -38361,3 +38361,22 @@ recorded lower-raster AX. Original traversal, appends, visibility, clip
 workspace and consumer writes remain authoritative. Full SceneSession
 equivalence, native callback and trail exits, sustained cadence and
 normal Quit in the stock probe remain open.
+
+
+## Portable primary AI evaluator and guarded-sleep comparison — 2026-12-01
+
+The bounded Apple M1 Forest trace found six exact matrices across 2,357
+layer requests. Median PE32 preparation and reply wait were 49.4 and
+27.4 µs. The largest pre-animation tick spent 0.78 ms of its 131.37 ms
+before animation in measured handoff spans.
+
+The opt-in portable C++17 evaluator uses one request for all admitted
+layers and commits normalization via exact PE32 witnesses. The original
+owns task selection, RNG, actions and scratch cleanup. One complete
+Forest evaluator session applied 1,177 raw results and 1,144 normalized
+results with zero recorded disagreements. The qualified 801-tick pair
+lowered pre-animation p99 from 5.78 to 2.72 ms and full-update p99 from
+52.74 to 50.14 ms. The engine and worker CPU bound leaves the CPU result
+open. The heavier Quick Battle exercised native scoring and exposed
+divergent live workloads. SSE2 is the default.
+[Timing, ownership and exact replay](primary-ai-native-scoring.md#guarded-sleep-comparison).

@@ -17,6 +17,27 @@ sys.path.insert(0, str(ROOT/'tools'))
 import primary_ai_launch as launch
 
 
+def channel_atomics(root):
+    atomic_library = root/'channel-atomics.so'
+    subprocess.run(['clang', '-std=c11', '-shared', '-fPIC', '-x', 'c', '-',
+                    '-o', str(atomic_library)], check=True, text=True, input="""
+#include <stdint.h>
+#include <stdatomic.h>
+void publish(_Atomic uint32_t *word, uint32_t value) {
+    atomic_store_explicit(word, value, memory_order_release);
+}
+uint32_t observe(const _Atomic uint32_t *word) {
+    return atomic_load_explicit(word, memory_order_acquire);
+}
+""")
+    atomic = ctypes.CDLL(str(atomic_library))
+    atomic.publish.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    atomic.publish.restype = None
+    atomic.observe.argtypes = (ctypes.c_void_p,)
+    atomic.observe.restype = ctypes.c_uint32
+    return atomic
+
+
 class PrimaryAiScoring(unittest.TestCase):
     metadata = dict(origin='menu_action_bridge', source_sha256=launch.SOURCE,
                     resident_world=True, native_render=True, rts_controls_mode='1')
@@ -35,6 +56,11 @@ class PrimaryAiScoring(unittest.TestCase):
                     launch.policy(self.metadata, env)
             with self.assertRaises(ValueError):
                 launch.policy(dict(self.metadata, navigation_performance=True), {launch.MODE: '1'})
+            for env in ({launch.TRACE:'1'}, {launch.MODE:'shadow',launch.EVALUATOR:'1'},
+                        {launch.MODE:'1',launch.TRACE:'1',launch.EVALUATOR:'shadow'}):
+                with self.assertRaises(ValueError):
+                    launch.policy(self.metadata, env)
+            self.assertEqual(launch.policy(self.metadata,{launch.MODE:'1',launch.EVALUATOR:'shadow'}),2)
 
     def test_exact_layers_and_refusals(self):
         workdir = ROOT/'working/tests'
@@ -50,25 +76,7 @@ class PrimaryAiScoring(unittest.TestCase):
         env = {launch.MODE: 'shadow'}
         with tempfile.TemporaryDirectory(dir=workdir) as owned, patch.object(launch.platform, 'machine', return_value='aarch64'):
             root = Path(owned)
-            # Publish ordinals with the same atomic width as the PE32 guest.
-            # struct.pack_into can temporarily clear the destination while packing.
-            atomic_library = root/'channel-atomics.so'
-            subprocess.run(['clang', '-std=c11', '-shared', '-fPIC', '-x', 'c', '-',
-                            '-o', str(atomic_library)], check=True, text=True, input="""
-#include <stdint.h>
-#include <stdatomic.h>
-void publish(_Atomic uint32_t *word, uint32_t value) {
-    atomic_store_explicit(word, value, memory_order_release);
-}
-uint32_t observe(const _Atomic uint32_t *word) {
-    return atomic_load_explicit(word, memory_order_acquire);
-}
-""")
-            atomic = ctypes.CDLL(str(atomic_library))
-            atomic.publish.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-            atomic.publish.restype = None
-            atomic.observe.argtypes = (ctypes.c_void_p,)
-            atomic.observe.restype = ctypes.c_uint32
+            atomic = channel_atomics(root)
             manifest = self.metadata | launch.stage(root, self.metadata, env)
             with launch.supervise(root, manifest, env):
                 guest = dict(env)
@@ -122,6 +130,55 @@ uint32_t observe(const _Atomic uint32_t *word) {
                 with self.assertRaises(ValueError):
                     launch.authorize(root, manifest, dict(env))
             self.assertNotIn('MNM_PRIMARY_AI_READY', env)
+
+    def test_owned_model_slot(self):
+        workdir = ROOT/'working/tests'
+        workdir.mkdir(parents=True, exist_ok=True)
+        env = {launch.MODE:'1', launch.EVALUATOR:'1', 'MNM_ENGINE_CADENCE_CPU':'1'}
+        with tempfile.TemporaryDirectory(dir=workdir) as owned, patch.object(launch.platform, 'machine', return_value='aarch64'):
+            root = Path(owned)
+            atomic = channel_atomics(root)
+            manifest = self.metadata | launch.stage(root, self.metadata, env)
+            with launch.supervise(root, manifest, env):
+                guest = dict(env)
+                launch.authorize(root, manifest, guest)
+                self.assertEqual(guest[launch.EVALUATOR_ACTIVE], '1')
+                with (root/launch.FILE).open('r+b') as channel, mmap.mmap(channel.fileno(), 0) as wire:
+                    self.assertEqual(len(wire),launch.SIZE+launch.EVAL_SIZE)
+                    address = ctypes.addressof(ctypes.c_char.from_buffer(wire))
+                    base = launch.SIZE
+                    model = base + (20+6+128)*4
+                    layer_bytes = (1+128*(12+128))*4
+                    struct.pack_into('<2I',wire, model,2,2)
+                    struct.pack_into('<2i',wire,base+(20+6)*4,0,1)
+                    for layer in (0,1):
+                        start = model+8+layer*layer_bytes
+                        struct.pack_into('<f',wire,start,2.0)
+                        for node in (0,1):
+                            struct.pack_into('<12f',wire,start+4+node*48,0.0,1.0,*([1.0]*10))
+                        struct.pack_into('<4f',wire,start+4+128*48,*([1.0+layer]*4))
+
+                    def submit(ordinal):
+                        atomic.publish(address + 5*4, ordinal)
+                        deadline = time.monotonic()+2
+                        while atomic.observe(address+6*4)!=ordinal:
+                            self.assertLess(time.monotonic(),deadline)
+                            time.sleep(.0001)
+                        return struct.unpack_from('<3I',wire,base+5*4)
+
+                    self.assertEqual(submit(1),(1,0,1))
+                    self.assertEqual(struct.unpack_from('<2f',wire,base+20*4),(9.0,18.0))
+                    p,q = struct.unpack_from('<2f',wire,base+23*4)
+                    self.assertGreater(p,q)
+                    self.assertAlmostEqual(p+q,1.0)
+                    struct.pack_into('<f',wire,model+8+4+128*48,2.0)
+                    self.assertEqual(submit(2),(1,0,1))
+                    self.assertEqual(struct.unpack_from('<2f',wire,base+20*4),(10.0,18.0))
+                    struct.pack_into('<I',wire,base+4*4,4)
+                    self.assertEqual(submit(3)[0],0)
+            label,cpu = struct.unpack('<8sQ',(root/launch.CPU_FILE).read_bytes())
+            self.assertEqual(label,b'MNMCPU01')
+            self.assertGreater(cpu,0)
 
 
 if __name__ == '__main__':

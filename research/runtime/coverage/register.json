@@ -48300,7 +48300,8 @@
         "research/runtime/engine-cadence-titan-20261011.json",
         "research/runtime/rendering-low20-20261020.md",
         "research/runtime/rendering-eleventh-ten-closeouts-20261022.md",
-        "research/runtime/combat-slowdown-followup-20261112.md"
+        "research/runtime/combat-slowdown-followup-20261112.md",
+        "research/runtime/primary-ai-native-scoring.md"
       ],
       "evidence": [
         "NR.engine-cadence-observation.reservation-negative-20261011",
@@ -48318,7 +48319,8 @@
         "LOW20.component-controls-20261020",
         "NT11.source-observers-20261022",
         "COMBAT12.slowdown-stages01",
-        "COMBAT12.slowdown-stages02"
+        "COMBAT12.slowdown-stages02",
+        "AIENERGY.primary-native-evaluator-20261201"
       ],
       "id": "NR.engine-cadence-observation",
       "implementation": [
@@ -48377,7 +48379,7 @@
         "Private-observer throughput14 verifies six moving Zombies. Six stable live-memory prefixes contain up to146667events and1523complete advancing windows; they are not a DLL-detach trace or normal-Quit/lifecycle proof. Individual509e50wall calls reach229.5845ms. Action, positional-audio, pathfinding, host scheduling and translator costs within those calls still need separation. No native creature replacement or gameplay timing change.",
         "Late300private-probe updates average50.84ms after most observed Zombies stop moving; this quiet tail cannot satisfy the moving-combat target. Production state/status milestones and historical hashes remain unchanged."
       ],
-      "scope": "Opt-in pinned No-CD PE32 fifteen-site observer of primary message-loop pacing, accepted-update and world-counter stores, eight global ANI controllers, creature maintenance/scheduler and actual World queue entry. Preserve original once-only calls/stores, registers/flags/x87/SSE/LastError and queue return PC; clock, interval, simulation and draw skipping unchanged. Single-thread bounded262144x96-byte in-memory events, file writes only at process detach; overflow, foreign engine thread and malformed/incomplete records refuse. Selected counters/controller states establish observed update/queue relationships, not independent simulation timing, all animations, original pixel/driver equivalence, full pause/network/alternate caller policy or60FPS.",
+      "scope": "Opt-in pinned No-CD PE32 fifteen-site observer of primary message-loop pacing, accepted-update and world-counter stores, eight global ANI controllers, creature maintenance/scheduler and actual World queue entry. Preserve original once-only calls/stores, registers/flags/x87/SSE/LastError and queue return PC; clock, interval, simulation and draw skipping unchanged. Single-thread bounded262144x96-byte in-memory events, file writes only at process detach; overflow, foreign engine thread and malformed/incomplete records refuse. Selected counters/controller states establish observed update/queue relationships, not independent simulation timing, all animations, original pixel/driver equivalence, full pause/network/alternate caller policy or60FPS. An optional accepted-update diagnostic records the owner thread kernel and user time from GetThreadTimes in reserved event words with a header capability stamp. Timing, return paths and event widths retain their existing format.",
       "status": {
         "comparison": "none",
         "implementation": "scoped",
@@ -210440,13 +210442,16 @@
     {
       "confidence": "provisional",
       "documents": [
-        "research/runtime/primary-ai-native-scoring.md"
+        "research/runtime/primary-ai-native-scoring.md",
+        "research/runtime/navigation-call-bodies.md"
       ],
       "evidence": [
         "AIENERGY.primary-native-layer-20261201",
         "AIENERGY.primary-native-matched-20261201",
         "AIENERGY.primary-native-portable-poll-20261201",
-        "AIENERGY.primary-native-revised-vs-sse2-20261201"
+        "AIENERGY.primary-native-revised-vs-sse2-20261201",
+        "AIENERGY.primary-native-handoff-20261201",
+        "AIENERGY.primary-native-evaluator-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210465,14 +210470,21 @@
         "reconstruction/creature-ai/quadratic_layer.cpp",
         "reconstruction/creature-ai/quadratic_layer.h",
         "tools/ai_energy_poll.cpp",
-        "tools/ai_energy_poll.h"
+        "tools/ai_energy_poll.h",
+        "protocols/include/mnm/ai_energy_trace_v1.h",
+        "protocols/include/mnm/ai_evaluator_v1.h",
+        "reconstruction/creature-ai/primary_evaluator.cpp",
+        "runtime/crowd-navigation/ai_energy_eval_guest.h",
+        "tools/primary_ai_trace.py"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice. The host kernel uses portable C++17. After publishing a reply, the worker polls for a subsequent request for up to 120 microseconds and then returns to its idle sleep interval.",
+      "scope": "Opt-in No-CD ARM64 resident session under ordinary controls. The entry and return guards confine execution to the notional-budget primary planner. One mode offloads each raw quadratic layer within 0x4766b0. The optional evaluator mode copies numeric features after original model lookup at 0x4768f7, verifies four exact reusable numeric model slots, and evaluates every admitted layer in one request with portable C++17. PE32 checks the initial raw scores, minimum and sticky x87 flags against the reference PE32 path. The 0x476a99 and 0x476b15 normalization checks admit only exact original witnesses. PE32 owns both brain contexts, feature production outside the evaluator, unsupported normalization, scratch cleanup, RNG, continuations and task effects. A score disagreement latches local scoring. The ordinal handshake discards out-of-deadline answers before a later planning slice can reuse the slot.",
       "remaining_gaps": [
-        "The direct SSE2 and revised ARM64 comparison covers elapsed time in one saved Celtic Forest route with the polling pacer on Apple M1.",
-        "Whole-game CPU, the guarded-sleep pacing mode, heavier battles, the initial Quick Battle hitch and complete native planner ownership remain open."
+        "The native evaluator is opt-in. PE32 owns candidate enumeration, scheduler and task selection, RNG and task mutation.",
+        "Unseen normalization vectors use original x87 arithmetic. The exact witness cache applies only to the covered inputs and exception transitions.",
+        "Latency and CPU conclusions are limited to matched replay windows. Quick Battle uses reactive public inputs and may diverge in creature population and damage. The 131 ms Forest pre-animation spike spends under 0.8 ms in measured layer handoff.",
+        "Celtic Forest and the four-owner Quick Battle observations cover Apple M1. The default remains SSE2 pending consistent tail and total scoring-path CPU improvements on matched workloads."
       ],
       "status": {
         "comparison": "none",
@@ -210488,10 +210500,13 @@
         "tests/test-campaign-ai-launch.py",
         "tests/test-early-update-profile.py"
       ],
-      "title": "Primary planner native energy layer handoff",
+      "title": "Primary planner native layer and whole evaluator handoff",
       "validation_dependencies": [
         "tools/build-rts-controls.py",
-        "tools/rts_controls_launch.py"
+        "tools/rts_controls_launch.py",
+        "runtime/engine-cadence/observer.c",
+        "tools/engine_cadence.py",
+        "tools/pacer_deadline.py"
       ]
     },
     {
@@ -210706,14 +210721,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19.json",
-    "sha256": "214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19"
+    "path": "research/runtime/coverage/evidence-dependencies-6afa2dba348dca2f75a5c5715b9618f7aa388e48566719556f4a7b29c137dce3.json",
+    "sha256": "6afa2dba348dca2f75a5c5715b9618f7aa388e48566719556f4a7b29c137dce3"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66.json",
-    "sha256": "38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66"
+    "path": "research/runtime/coverage/source-index-2bed91464d611c96d1c9f3803b3f92040b99e3f1bfe62d608eb51ecda4ca4f10.json",
+    "sha256": "2bed91464d611c96d1c9f3803b3f92040b99e3f1bfe62d608eb51ecda4ca4f10"
   },
   "dispatch_tables": [
     {
@@ -503734,6 +503749,57 @@
       "scope": "ARM64 Wine bounded original Forest runs. Stock Quick Battle exercised one layout-derived sort and worker loss immediately following commitment. The private linked Forest fixture exercised ordinary terrain, links, empty visits, mixed ties, picks, flag writes, pan, original reset, Save, retirement and restored snapshots. The opening comparison binds independent original canvases to the same consumer entry. The stock consumer exit replay uses recorded raster AX.",
       "sha256": "064225c9625c6f594a6f3ebbe66f4fdc4707e83ea03c9821efe741056aa69455",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIENERGY.primary-native-handoff-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-handoff-20261201.json",
+      "sha256": "e1bcbb7be041f4f1d3f13cc034f3c1d52706c4237a0a81c655c907d9cd922c20",
+      "scope": "Original Celtic Forest on Apple M1 with guarded sleep. The optional layer trace measures request preparation, reply wait, first observed pickup, host layer scoring and exact model probe across World ticks 300\u20131100. Source fingerprints identify the trace-only predecessor of the whole evaluator.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/cohort/requests",
+          "equals": 2357
+        },
+        {
+          "pointer": "/ticks",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-evaluator-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-evaluator-20261201.json",
+      "sha256": "c8c2693815f0ab99d3d2f8bc933d7d3ac859a7d95e1419a8eb88cc489a88bbee",
+      "scope": "Bounded opt-in original Forest and four-owner Quick Battle on Apple M1. The exact live evidence covers raw whole-evaluator scores, minimum, six x87 sticky flags, exact normalization witnesses, model reuse, matched update timing where admitted, and independently identified pacing/workload limitations. CPU uses original engine thread samples with the owned worker process CPU through the diagnostic close as an upper bound.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_exact_shadow",
+          "equals": true
+        },
+        {
+          "pointer": "/witnessed_normalization_applied",
+          "equals": true
+        },
+        {
+          "pointer": "/default_changed",
+          "equals": false
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -536989,6 +537055,37 @@
         "tests/test-live-terrain-session.py",
         "tests/test-native-player-launcher.py",
         "tests/test-world-queue-probe.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-handoff-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-handoff-20261201"
+      ],
+      "scope": "Original Celtic Forest on Apple M1 with guarded sleep. The optional layer trace measures request preparation, reply wait, first observed pickup, host layer scoring and exact model probe across World ticks 300\u20131100. Source fingerprints identify the trace-only predecessor of the whole evaluator.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-evaluator-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer",
+        "NR.engine-cadence-observation"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-evaluator-20261201"
+      ],
+      "scope": "Bounded opt-in original Forest and four-owner Quick Battle on Apple M1. The exact live evidence covers raw whole-evaluator scores, minimum, six x87 sticky flags, exact normalization witnesses, model reuse, matched update timing where admitted, and independently identified pacing/workload limitations. CPU uses original engine thread samples with the owned worker process CPU through the diagnostic close as an upper bound.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],
