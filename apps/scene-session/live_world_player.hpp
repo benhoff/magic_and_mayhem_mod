@@ -2,8 +2,27 @@
 
 #include "live_world_source.hpp"
 #include "session.hpp"
+#include <stdexcept>
 
 namespace mnm::scene {
+
+enum class LiveSceneRefusalReason {
+    publication, unsupportedVisual, missingProfile, footprint, profileLayers,
+    ambiguousProfile, spriteCatalog, ambiguousSpriteCatalog, render, count
+};
+
+class LiveSceneRefusal : public std::invalid_argument {
+public:
+    LiveSceneRefusal(LiveSceneRefusalReason, const LiveSceneEntity&);
+    LiveSceneRefusalReason reason;
+    LiveSceneEntity entity;
+};
+
+const char* liveSceneRefusalName(LiveSceneRefusalReason);
+
+struct LiveScenePixelComparison {
+    std::uint64_t pixels=0, different=0;
+};
 
 // Owner-thread adapter. The resident producer retains its legacy frame until
 // this candidate is complete. Only the World viewport is replaced.
@@ -11,7 +30,7 @@ class LiveSceneWorldPlayer {
 public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
-    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy);
+    render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveScenePixelComparison* comparison=nullptr);
     void retire();
 private:
     using Fingerprint=std::array<std::uint32_t,2>;

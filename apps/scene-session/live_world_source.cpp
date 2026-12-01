@@ -102,7 +102,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     camera.f4d=signedWord(c+52);camera.f51=signedWord(c+56);camera.f55=signedWord(c+60);
     camera.specialLayer=word(c+64);camera.wrapColumnPriority=map.width*32;camera.wrapRowPriority=map.height*32;
     const auto* lighting=p+MNM_LSW_LIGHTING;
-    require(camera.view==0 && input.player<=7 && word(lighting+8)<=1 && signedWord(lighting+4)>0,
+    require(camera.view==0 && input.player<=3 && word(lighting+8)<=1 && signedWord(lighting+4)>0,
         "Live scene camera/light controls");
     input.light={std::move(light),signedWord(lighting),signedWord(lighting+4),word(lighting+8)!=0};
 

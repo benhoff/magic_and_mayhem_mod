@@ -64,6 +64,7 @@ struct SceneSourceSnapshot {
   std::vector<assets::ResourceId> specialCatalog;
   std::optional<assets::MapAsset> terrain;
   std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
+  std::optional<unsigned> terrainPlayer;
   std::optional<ScenePublishedLight> publishedLight;
   std::optional<reconstruction::TerrainViewport> traversalViewport;
 };

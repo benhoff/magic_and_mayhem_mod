@@ -1,8 +1,20 @@
 #include "resident_live_scene.hpp"
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
+#include <algorithm>
 
 namespace {
+using mnm::scene::LiveSceneRefusalReason;
+
+unsigned comparisonBudget() {
+    constexpr auto name="MNM_LIVE_SCENE_COMPARE_FRAMES";
+    if (!qEnvironmentVariableIsSet(name)) return 0;
+    bool valid=false;
+    const auto count=qEnvironmentVariableIntValue(name,&valid);
+    if (!valid || count<1 || count>32)
+        throw std::invalid_argument("Live SceneSession comparison requires 1 to 32 frames");
+    return unsigned(count);
+}
 mnm::assets::AssetStore assetStore(const std::string& game) {
     auto result=mnm::assets::AssetStore::create(game);
     if (const auto* error=std::get_if<mnm::assets::Error>(&result))
@@ -26,8 +38,22 @@ public:
     mnm::scene::LiveSceneWorldSource source;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> player;
     std::uint32_t map=0;
-    std::uint64_t snapshots=0, frames=0, fallbacks=0;
-    std::string refusal;
+    std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
+    std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
+    const unsigned compareBudget=comparisonBudget();
+    unsigned comparedFrames=0, differentFrames=0;
+    std::uint64_t lastComparedWorld=0;
+    std::uint64_t compareReads=0, comparedPixels=0, differentPixels=0;
+    QString refusal;
+    QJsonObject refusedEntity;
+
+    void recordRefusal(LiveSceneRefusalReason reason,const char* detail,QJsonObject entity={}) {
+        ++fallbacks;
+        ++refusalCounts.at(std::size_t(reason));
+        streak=0;
+        refusal=QString::fromUtf8(detail);
+        refusedEntity=std::move(entity);
+    }
 };
 ResidentLiveScene::ResidentLiveScene(const std::string& channel,std::uint64_t nonce,
                                     const std::string& game,const std::string& manifest)
@@ -40,23 +66,61 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
         const mnm::render::GpuFrame& legacy,mnm::render::SurfaceId legacySurface) {
     auto& state=*impl_;
+    if (!input) {
+        retire();
+        state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal scene publication unavailable");
+        return legacy;
+    }
+    ++state.snapshots;
     try {
-        if (!input) throw std::invalid_argument("Pre-traversal scene publication unavailable");
-        ++state.snapshots;
         if (!state.player)
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
-        auto frame=state.player->draw(*input,legacySurface);
+        mnm::scene::LiveScenePixelComparison comparison;
+        const bool compare=state.comparedFrames<state.compareBudget && state.compareReads+2<=2*state.compareBudget;
+        mnm::render::GpuFrame frame;
+        if (compare) {
+            const auto before=gl.stats().nativeReadbacks;
+            try {
+                frame=state.player->draw(*input,legacySurface,&comparison);
+            } catch (...) {
+                state.compareReads+=gl.stats().nativeReadbacks-before;
+                throw;
+            }
+            state.compareReads+=gl.stats().nativeReadbacks-before;
+            ++state.comparedFrames;
+            state.lastComparedWorld=input->world;
+            state.differentFrames+=comparison.different!=0;
+            state.comparedPixels+=comparison.pixels;
+            state.differentPixels+=comparison.different;
+        } else {
+            frame=state.player->draw(*input,legacySurface);
+        }
         state.map=input->terrain->generation;
         ++state.frames;
+        state.longestStreak=std::max(state.longestStreak,++state.streak);
         return frame;
     } catch (const mnm::render::GraphicsFailure&) {
         throw;
-    } catch (const std::exception& e) {
-        retire();
-        ++state.fallbacks;
-        state.refusal=e.what();
-        return legacy;
+    } catch (const mnm::scene::LiveSceneRefusal& error) {
+        const auto& entity=error.entity;
+        state.recordRefusal(error.reason,error.what(),{
+            {"world",QString::number(input->world)},
+            {"map",qint64(input->terrain->generation)},
+            {"tick",qint64(input->tick)},
+            {"family",entity.identity.family==mnm::game::Family::creature?"creature":"effect"},
+            {"type",qint64(entity.type)},
+            {"owner",entity.owner},
+            {"slot",qint64(entity.identity.slot)},
+            {"allocation",qint64(entity.identity.generation)},
+            {"width",qint64(entity.width)},
+            {"frame",qint64(entity.frame)},
+            {"sprite_revision",QString::number(entity.art,16)}
+        });
+    } catch (const std::exception& error) {
+        state.recordRefusal(LiveSceneRefusalReason::render,error.what());
     }
+    retire();
+    return legacy;
 }
 void ResidentLiveScene::pollRetirement() {
     if (impl_->map && impl_->source.mapRetired(impl_->map)) retire();
@@ -65,7 +129,21 @@ void ResidentLiveScene::retire() {
     impl_->player.reset();
     impl_->map=0;
 }
-std::uint64_t ResidentLiveScene::snapshots() const {return impl_->snapshots;}
-std::uint64_t ResidentLiveScene::frames() const {return impl_->frames;}
-std::uint64_t ResidentLiveScene::fallbacks() const {return impl_->fallbacks;}
-const std::string& ResidentLiveScene::refusal() const {return impl_->refusal;}
+QJsonObject ResidentLiveScene::report() const {
+    const auto& state=*impl_;
+    QJsonObject reasons;
+    for (std::size_t i=0;i<state.refusalCounts.size();++i) {
+        if (const auto count=state.refusalCounts[i])
+            reasons[mnm::scene::liveSceneRefusalName(LiveSceneRefusalReason(i))]=QString::number(count);
+    }
+    return {{"snapshots",QString::number(state.snapshots)},
+        {"frames",QString::number(state.frames)},{"fallbacks",QString::number(state.fallbacks)},
+        {"longest_scene_streak",QString::number(state.longestStreak)},{"fallback_reasons",reasons},
+        {"last_refusal",state.refusal},{"last_refused_entity",state.refusedEntity},
+        {"pixel_comparison",QJsonObject{{"budget",int(state.compareBudget)},
+            {"frames",int(state.comparedFrames)},{"different_frames",int(state.differentFrames)},
+            {"pixels",QString::number(state.comparedPixels)},{"different_pixels",QString::number(state.differentPixels)},
+            {"readbacks",QString::number(state.compareReads)},
+            {"last_world",QString::number(state.lastComparedWorld)}}}};
+}
+std::uint64_t ResidentLiveScene::comparisonReadbacks() const {return impl_->compareReads;}

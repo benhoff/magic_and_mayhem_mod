@@ -224,11 +224,38 @@ int main(int argc,char** argv) try {
     const auto legacy=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},{16,{0xf800,0x07e0,0x001f}});
     const auto capture=gl.allocate(384,240,{16,{0xf800,0x07e0,0x001f}});
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
-    auto pixels=[&](const scene::LiveSceneWorldInput& source) {
-        gl.importGpu565(capture,player.draw(source,legacy));
+    auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveScenePixelComparison* sample=nullptr) {
+        gl.importGpu565(capture,player.draw(source,legacy,sample));
         return gl.read(capture).pixels;
     };
-    const auto first=pixels(input);
+    const auto checkEntityRefusal=[&](scene::LiveSceneWorldInput candidate,
+                                      scene::LiveSceneRefusalReason expected) {
+        bool refused=false;
+        try {
+            player.draw(candidate,legacy);
+        } catch (const scene::LiveSceneRefusal& error) {
+            refused=error.reason==expected && error.entity.identity==candidate.entities.front().identity &&
+                error.entity.type==candidate.entities.front().type && error.entity.width==candidate.entities.front().width &&
+                error.entity.art==candidate.entities.front().art;
+        }
+        require(refused,"Live scene entity refusal lost its reason or identity");
+    };
+    auto candidate=input;
+    candidate.entities.front().width=2;
+    checkEntityRefusal(candidate,scene::LiveSceneRefusalReason::footprint);
+    candidate=input;
+    candidate.entities.front().type=11;
+    checkEntityRefusal(candidate,scene::LiveSceneRefusalReason::missingProfile);
+    candidate=input;
+    ++candidate.entities.front().art;
+    checkEntityRefusal(candidate,scene::LiveSceneRefusalReason::spriteCatalog);
+    candidate=input;
+    candidate.entities.front().display=scene::LiveSceneDisplay::unsupported;
+    checkEntityRefusal(candidate,scene::LiveSceneRefusalReason::unsupportedVisual);
+    scene::LiveScenePixelComparison sample;
+    const auto first=pixels(input,&sample);
+    require(sample.pixels==256*192 && sample.different>0 && sample.different<=sample.pixels,
+            "Live SceneSession comparison did not use the World viewport");
     require(first.back()==0x001f && std::count(first.begin(),first.end(),0xf800)>0,
             "Scene viewport crop lost original outside pixels or live body");
     input.world=4;
@@ -253,6 +280,22 @@ int main(int argc,char** argv) try {
     input.viewport={0,0,384,240};
     input.traversalViewport={32,16,416,320};
     require(pixels(input).back()!=0x001f,"Full viewport did not replace the full frame");
+    ++input.world;
+    input.camera.mode=1;
+    auto restrict=std::make_shared<scene::LiveTerrain>(*input.terrain);
+    ++restrict->generation;
+    restrict->catalog.records.front()[0x84]=1;
+    for (auto& cell:restrict->geometry.cells) cell.flags8=(cell.flags8&~3u)|2u;
+    input.terrain=std::move(restrict);
+    input.edits.clear();
+    input.player=1;
+    const auto masked=pixels(input);
+    ++input.world;
+    input.player=2;
+    const auto unmasked=pixels(input);
+    require(std::count(masked.begin(),masked.end(),0x07e0)==0 &&
+            std::count(unmasked.begin(),unmasked.end(),0x07e0)>0,
+            "The published player did not control live terrain admission");
     gl.destroy(capture);
     gl.destroy(legacy);
     std::cout<<"Live SceneSession snapshot, draw, redraw and resync passed\n";

@@ -15,6 +15,19 @@ bool sameViewport(reconstruction::TerrainViewport a,reconstruction::TerrainViewp
 }
 } // namespace
 
+const char* liveSceneRefusalName(LiveSceneRefusalReason reason) {
+    constexpr std::array names{
+        "publication_unavailable", "unsupported_visual", "missing_profile",
+        "footprint_mismatch", "profile_layers", "ambiguous_profile",
+        "sprite_catalog_unbound", "sprite_catalog_ambiguous", "scene_render"
+    };
+    static_assert(names.size()==std::size_t(LiveSceneRefusalReason::count));
+    return names.at(std::size_t(reason));
+}
+
+LiveSceneRefusal::LiveSceneRefusal(LiveSceneRefusalReason reason,const LiveSceneEntity& entity)
+    :std::invalid_argument(liveSceneRefusalName(reason)),reason(reason),entity(entity) {}
+
 LiveSceneWorldPlayer::LiveSceneWorldPlayer(render::GlBlitter& gl,assets::AssetStore store,SceneManifest profile)
     :gl_(gl),store_(std::move(store)),profile_(std::move(profile)) {}
 LiveSceneWorldPlayer::~LiveSceneWorldPlayer() {try{retire();}catch(...){}}
@@ -42,13 +55,16 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
         if (p.family!=entity.identity.family || p.type!=entity.type) continue;
         if (p.owner && *p.owner!=std::uint32_t(entity.owner)) continue;
         auto*& match=p.owner?exact:fallback;
-        if (match) throw std::invalid_argument("Ambiguous live scene asset profile");
+        if (match) throw LiveSceneRefusal(LiveSceneRefusalReason::ambiguousProfile,entity);
         match=&p;
     }
     const auto* profile=exact?exact:fallback;
-    if (!profile || profile->width!=entity.width || profile->layers.size()!=1 ||
-        profile->layers.front().attachment)
-        throw std::invalid_argument("Missing live scene body/effect profile");
+    if (!profile)
+        throw LiveSceneRefusal(LiveSceneRefusalReason::missingProfile,entity);
+    if (profile->width!=entity.width)
+        throw LiveSceneRefusal(LiveSceneRefusalReason::footprint,entity);
+    if (profile->layers.size()!=1 || profile->layers.front().attachment)
+        throw LiveSceneRefusal(LiveSceneRefusalReason::profileLayers,entity);
     auto layer=profile->layers.front();
     const auto& requested=layer.animation.resource;
     const auto matches=[&](const SceneAssetBinding& asset) {
@@ -65,12 +81,12 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     if (!binding) {
         for (const auto& asset:profile_.assets) {
             if (!matches(asset)) continue;
-            if (binding) throw std::invalid_argument("Ambiguous live scene sprite catalog revision");
+            if (binding) throw LiveSceneRefusal(LiveSceneRefusalReason::ambiguousSpriteCatalog,entity);
             binding=&asset;
         }
     }
     if (!binding)
-        throw std::invalid_argument("Unbound live scene sprite catalog for entity type "+std::to_string(entity.type));
+        throw LiveSceneRefusal(LiveSceneRefusalReason::spriteCatalog,entity);
     layer.animation=SceneAnimationSource{};
     layer.animation.resource=binding->id;
     layer.animation.fixedFrame=entity.frame;
@@ -78,13 +94,15 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     return layer;
 }
 
-render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy) {
+render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
+        LiveScenePixelComparison* comparison) {
     const auto [width,height]=input.surface;
     if (!input.terrain || !legacy || gl_.dimensions(legacy)!=QSize(width,height) || input.world<=world_)
         throw std::invalid_argument("Live scene completed World destination/order");
-    if (std::any_of(input.entities.begin(),input.entities.end(),
-            [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;}))
-        throw std::invalid_argument("Live scene entity requires unsupported visual composition");
+    const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
+        [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;});
+    if (unsupported!=input.entities.end())
+        throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,*unsupported);
     const auto& terrain=*input.terrain;
     const auto& raw=terrain.geometry;
     const auto& v=input.viewport;
@@ -148,6 +166,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         cell.flags8=std::uint16_t(edit.flags);
         cell.flags10=std::uint16_t(edit.flags>>16);
     }
+    source.terrainPlayer=input.player;
     source.publishedLight=input.light;
     for (const auto& entry:input.entities) {
         if (entry.display==LiveSceneDisplay::absent) continue;
@@ -165,6 +184,20 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     const auto epoch=source.epoch;
     scene_->setCamera(input.camera);
     scene_->render(scene_->prepare(std::move(source)));
+
+    if (comparison) {
+        const auto scenePixels=scene_->read();
+        const auto reference=gl_.read(legacy);
+        LiveScenePixelComparison sample;
+        for (int y=v.top;y<v.bottom;++y) {
+            const auto offset=std::size_t(y)*width;
+            for (int x=v.left;x<v.right;++x) {
+                ++sample.pixels;
+                sample.different+=scenePixels.pixels[offset+x]!=reference.pixels[offset+x];
+            }
+        }
+        *comparison=sample;
+    }
 
     auto result=scene_->presentGpu();
     if (partial) {
