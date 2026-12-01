@@ -38193,3 +38193,19 @@ respectively. Pre-pacer elapsed headroom and ordered native image-button
 and multi-slot publication remain open.
 [Cutover boundaries](large-battle-attribution-20261112.md#native-cutover-for-the-battle-image-button-and-spell-slots) ·
 [Observed reuse and raw replay](native-hud-cache-20261201.json).
+
+
+
+
+
+## Primary AI native layer handoff — 2026-12-01
+
+The guarded No-CD primary budgeted planning phase can submit the quadratic
+energy layer from `0x4766b0` to an ARM64 worker. The original owns candidate
+preparation, normalization, RNG, task state and task commits. The M1 Quick
+Battle matched 32 full x87 layers and applied 1,257
+results. A controlled late reply exercised local fallback and resumed native
+application on later planning work. The option defaults off pending a matched
+wall and thread-CPU comparison against in-process SSE2.
+[Protocol, scopes and results](primary-ai-native-scoring.md) ·
+[Retained replay](native-primary-ai-20261201.json).
