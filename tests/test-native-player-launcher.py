@@ -103,6 +103,28 @@ class PlayerLaunch(unittest.TestCase):
                 self.assertEqual(player.main([]), 0)
                 self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_QUEUE'],mode)
 
+    def test_live_queue_auto_keeps_normal_direct_terrain(self):
+        from live_terrain_handoff import mode, one_way_options, plan_options
+        with self.launch(environment={'MNM_LIVE_TERRAIN_QUEUE': 'auto'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env=run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], 'auto')
+            self.assertEqual(mode(env), 'auto')
+            self.assertTrue(one_way_options(env,plan_options(env,True)[2]))
+            self.assertNotIn('MNM_LIVE_TERRAIN_WORLD_CAPTURE', env)
+        with self.assertRaisesRegex(ValueError, 'requires.*=auto'):
+            mode({'MNM_LIVE_TERRAIN_QUEUE': 'auto', 'MNM_LIVE_TERRAIN_HANDOFF': '1'})
+
+    def test_live_queue_auto_can_run_without_shared_light(self):
+        from live_terrain_handoff import supervise_queue
+        with tempfile.TemporaryDirectory() as scratch, contextlib.redirect_stdout(io.StringIO()):
+            directory=Path(scratch)
+            with patch('live_terrain_handoff.subprocess.Popen') as start:
+                with self.assertRaisesRegex(OSError, 'caller failure'):
+                    with supervise_queue(directory,directory,{'world_queue':'auto'}):
+                        raise OSError('caller failure')
+                start.assert_not_called()
+
     def test_manual_shell_override_is_preserved(self):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
             self.assertEqual(player.main([]), 0)

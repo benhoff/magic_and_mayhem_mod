@@ -28,7 +28,7 @@ static HANDLE world_observation_open(const char* path,const char* suffix) {
 
 static void assembly_begin(const WorldSnapshot* frame,u32 base,u32 count,const u8* before) {
     assembly_reset();
-    if (!world_assembly_trace || !count || !frame->body_count) return;
+    if (!count || (!frame->shadow_turn && (!world_assembly_trace || !frame->body_count))) return;
     if (!assembly_record) {
         assembly_record=HeapAlloc(GetProcessHeap(),0,MNM_WA_LIMIT);
         if (!assembly_record) return;
@@ -36,8 +36,8 @@ static void assembly_begin(const WorldSnapshot* frame,u32 base,u32 count,const u
     zero(assembly_record,MNM_WA_HEADER);
     copy(assembly_record,(const u8*)MNM_WA_MAGIC,8);
     put(assembly_record+8,1);
-    put(assembly_record+MNM_WA_WORLD,world_count+1);
-    put(assembly_record+MNM_WA_TICK,word(frame->packet+MNM_WT_HEADER+MNM_TH_TICK));
+    put(assembly_record+MNM_WA_WORLD,frame->shadow_turn?frame->shadow_turn:world_count+1);
+    put(assembly_record+MNM_WA_TICK,frame->shadow_turn?frame->shadow_tick:word(frame->packet+MNM_WT_HEADER+MNM_TH_TICK));
     put(assembly_record+MNM_WA_ROWS,count);
     put(assembly_record+MNM_WA_BODIES,frame->body_count);
     put(assembly_record+MNM_WA_MOUSE_X,word((const void*)(frame->receiver+0x91)));
@@ -60,7 +60,8 @@ static void assembly_begin(const WorldSnapshot* frame,u32 base,u32 count,const u
 /* Resolve the same three terrain roles using the bound view-zero bag. */
 static u32 assembly_role(const WorldSnapshot* frame,u32 cell,u32 sprite) {
     const u32 definition=half((const void*)cell);
-    if (definition>=word(frame->packet+MNM_WT_HEADER+MNM_TH_DEFINITIONS)) return MNM_WA_ABSENT;
+    const u32 definitions=frame->shadow_turn?frame->definitions:word(frame->packet+MNM_WT_HEADER+MNM_TH_DEFINITIONS);
+    if (definition>=definitions) return MNM_WA_ABSENT;
     const u8* art=(const u8*)(frame->grid.catalog+definition*CATALOG_STRIDE);
     if (!readable((u32)art,CATALOG_STRIDE)) return MNM_WA_ABSENT;
     const u32 offsets[]={0x84,0xd0,0xe0};
@@ -149,9 +150,10 @@ static u32 __attribute__((thiscall)) assembly_visibility(void* queue) {
 static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
     const u32 incoming=GetLastError();
     if (assembly_queue==(u32)queue && GetCurrentThreadId()==owner) {
+        const u32 ordinal=world_snapshot.shadow_turn?world_snapshot.shadow_turn:world_count;
         u32 base,count;
         if (world_queue(assembly_queue,&base,&count) && base==assembly_base && count==assembly_count &&
-            word(assembly_record+MNM_WA_WORLD)==world_count &&
+            word(assembly_record+MNM_WA_WORLD)==ordinal &&
             (u32)(assembly_cursor-assembly_record)+count*MNM_WT_QUEUE_ROW+MNM_WA_TRAILER<=MNM_WA_LIMIT) {
             if (assembly_mode)
                 for (u32 i=0;i<count;++i)
@@ -161,11 +163,14 @@ static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
             const u32 size=(u32)(end-assembly_record)+MNM_WA_TRAILER;
             put(assembly_record+MNM_WA_MODE,assembly_mode);
             put(assembly_record+MNM_WA_SIZE,size);
-            put(end,world_count);
+            put(end,ordinal);
             put(end+4,size);
-            u32 written=0;
-            if (!WriteFile(world_assembly_trace,assembly_record,size,&written,0) || written!=size)
-                world_frame_limit=world_count;
+            if (world_snapshot.shadow_turn) world_shadow_finish(&world_snapshot,assembly_record,size);
+            else {
+                u32 written=0;
+                if (!WriteFile(world_assembly_trace,assembly_record,size,&written,0) || written!=size)
+                    world_frame_limit=world_count;
+            }
         }
         assembly_reset();
         world_drop();

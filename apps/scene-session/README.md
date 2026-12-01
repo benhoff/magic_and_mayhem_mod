@@ -441,6 +441,22 @@ each map generation qualifies against the original sorter. The layout
 diagnostic collects up to four Worlds per map and eight per process.
 [Wire, evidence and write ownership](../../research/formats/world-terrain-queue-v1.md)
 
+#### Automatic terrain queue shadow
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto ./run-native.sh --world-delivery independent
+```
+
+This opt-in observation runs alongside automatic direct terrain and the
+published minimap light on the supported No-CD launch. PE32 submits a compact
+map/light reference before view-zero traversal, then supplies the legacy rows
+by visit and the original ordering and visibility witnesses. It publishes
+through a bounded shared channel and continues rendering if that channel is
+busy or unavailable. The original sorter executes for every World in this mode.
+The staged `terrain-handoff/queue.log` reports snapshot and observation sizes,
+ground picks, and exact queue and visibility comparisons.
+[Compact request and observation contract](../../research/formats/world-terrain-queue-v1.md#automatic-direct-terrain-shadow)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

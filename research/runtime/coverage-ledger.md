@@ -38380,3 +38380,23 @@ lowered pre-animation p99 from 5.78 to 2.72 ms and full-update p99 from
 open. The heavier Quick Battle exercised native scoring and exposed
 divergent live workloads. SSE2 is the default.
 [Timing, ownership and exact replay](primary-ai-native-scoring.md#guarded-sleep-comparison).
+
+## Compact queue requests on the automatic terrain route — 2026-12-01
+
+`NP.world-terrain-auto-shadow` uses an acknowledged map revision and an
+even published-light serial before view-zero traversal. A separate leased
+mapping supplies the original pre-sort and sorted witnesses, packed
+absent-layer bits, legacy rows by visit, visibility inputs and consumer
+entry. The host reuses the live terrain planner, assembler, ground picker
+and recovered visibility pass. The original sorter supplies the World.
+[Wire and ownership](../formats/world-terrain-queue-v1.md#automatic-direct-terrain-shadow)
+
+The current native campaign matched 4,114 rows across four samples with
+automatic direct terrain active. It verified the original Quit callbacks
+and 21 balanced resident completions, imports and returns. The earlier
+Quick Battle matched 5,417 rows before its harness deadline. Compact replay
+of the retained linked fixture matched 7,496 rows and refused stale map,
+stale light and one altered order. It then accepted a clean request.
+The promotion covers bounded live observation. Sustained performance and
+commit qualification remain pending.
+[Compact request and live evidence](world-terrain-auto-shadow-20261201.json)

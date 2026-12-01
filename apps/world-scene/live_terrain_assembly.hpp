@@ -19,4 +19,6 @@ bool verifyTerrainWorldGround(const VerifiedTerrainWorld&, const LiveTerrainWorl
 TerrainAssemblyObservation verifyTerrainAssemblyShadow(
     const assets::Bytes& original, const assets::Bytes& assembly,
     const assets::ResourceId&, const assets::VisualResource&);
+TerrainAssemblyObservation verifyTerrainAssemblyShadow(VerifiedTerrainWorld,
+    const LiveTerrainWorldInput&,const assets::Bytes& assembly,const assets::VisualResource&);
 }

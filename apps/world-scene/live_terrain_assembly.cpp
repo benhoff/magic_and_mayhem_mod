@@ -137,8 +137,14 @@ bool verifyTerrainWorldGround(const VerifiedTerrainWorld& world, const LiveTerra
     return true;
 }
 
-TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& original, const assets::Bytes& assembly,
-        const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
+namespace {
+struct AssemblyEnvelope {
+    const Byte* header;
+    const Byte* consumer;
+    Word rows, bodies, mode, inputs;
+};
+
+AssemblyEnvelope assemblyEnvelope(const assets::Bytes& assembly, bool tagged) {
     require(assembly.size()>=MNM_WA_HEADER+MNM_WA_TRAILER && assembly.size()<=MNM_WA_LIMIT,
             "World assembly shadow extent");
     const auto* header=assembly.data();
@@ -146,22 +152,19 @@ TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& orig
             word(header+MNM_WA_SIZE)==assembly.size(), "World assembly header");
     const auto count=word(header+MNM_WA_ROWS), bodies=word(header+MNM_WA_BODIES);
     const auto inputBytes=word(header+MNM_WA_INPUT_BYTES), mode=word(header+MNM_WA_MODE);
-    require(bodies && bodies<=count && count<=MNM_WT_MAX_QUEUE && mode<=2 &&
+    require((tagged?bodies!=0:bodies==0) && count && bodies<=count && count<=MNM_WT_MAX_QUEUE && mode<=2 &&
             (mode==0)==(inputBytes==0) && std::uint64_t(MNM_WA_HEADER)+bodies*MNM_WA_BINDING+
             inputBytes+count*MNM_WT_QUEUE_ROW+MNM_WA_TRAILER==assembly.size(),
             "World assembly payload");
     const auto* consumer=header+MNM_WA_HEADER+bodies*MNM_WA_BINDING+inputBytes;
     const auto* trailer=consumer+count*MNM_WT_QUEUE_ROW;
     require(word(trailer)==word(header+MNM_WA_WORLD) && word(trailer+4)==assembly.size(), "World assembly commit");
-    std::vector<TerrainWorldBodyBinding> bindings;
-    bindings.reserve(bodies);
-    for (Word i=0; i<bodies; ++i) {
-        const auto* binding=header+MNM_WA_HEADER+i*MNM_WA_BINDING;
-        require(word(binding) && word(binding+4), "World terrain binding identity");
-        bindings.push_back({word(binding),word(binding+4),word(binding+8),word(binding+12)});
-    }
-    auto world=verifyLiveTerrainWorld(original,terrainId,resource,bindings);
-    const auto input=decodeLiveTerrainWorldInput(original);
+    return {header,consumer,count,bodies,mode,inputBytes};
+}
+
+TerrainAssemblyObservation verifyAssembly(VerifiedTerrainWorld world,const LiveTerrainWorldInput& input,
+        const assets::VisualResource& resource,const AssemblyEnvelope& envelope) {
+    const auto [header,consumer,count,bodies,mode,inputBytes]=envelope;
     require(input.frame.camera.view==0 && world.world==word(header+MNM_WA_WORLD) &&
             world.tick==word(header+MNM_WA_TICK) && world.queueSize==count, "World assembly observation identity");
     const auto& sprite=std::get<assets::Sprite>(resource.image);
@@ -199,5 +202,28 @@ TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& orig
     const auto groundHit=verifyTerrainWorldGround(world,input,sprite,signedBits(word(header+MNM_WA_MOUSE_X)),
                                                     signedBits(word(header+MNM_WA_MOUSE_Y)));
     return {std::move(world),mode,hidden,equal,writes,mixedEqual,groundHit};
+}
+}
+
+TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& original,const assets::Bytes& assembly,
+        const assets::ResourceId& terrainId,const assets::VisualResource& resource) {
+    const auto envelope=assemblyEnvelope(assembly,true);
+    const auto* header=envelope.header;
+    const auto bodies=envelope.bodies;
+    std::vector<TerrainWorldBodyBinding> bindings;
+    bindings.reserve(bodies);
+    for (Word i=0; i<bodies; ++i) {
+        const auto* binding=header+MNM_WA_HEADER+i*MNM_WA_BINDING;
+        require(word(binding) && word(binding+4), "World terrain binding identity");
+        bindings.push_back({word(binding),word(binding+4),word(binding+8),word(binding+12)});
+    }
+    auto world=verifyLiveTerrainWorld(original,terrainId,resource,bindings);
+    const auto input=decodeLiveTerrainWorldInput(original);
+    return verifyAssembly(std::move(world),input,resource,envelope);
+}
+
+TerrainAssemblyObservation verifyTerrainAssemblyShadow(VerifiedTerrainWorld world,const LiveTerrainWorldInput& input,
+        const assets::Bytes& assembly,const assets::VisualResource& resource) {
+    return verifyAssembly(std::move(world),input,resource,assemblyEnvelope(assembly,false));
 }
 }

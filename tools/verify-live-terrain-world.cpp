@@ -1,6 +1,7 @@
 #include "live_terrain_assembly.hpp"
 #include "mnm/world_terrain_assembly_v1.h"
 #include "mnm/world_terrain_queue_v1.h"
+#include "mnm/world_terrain_queue_shadow_v1.h"
 #include "mnm/live_scene_world_v1.h"
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
@@ -328,6 +329,108 @@ private:
     std::shared_ptr<const scene::LiveTerrain> map_;
     std::uint32_t sequence_=0;
 };
+void serveQueueShadow(const char* path,const char* root,const char* ring,const char* light) {
+    std::signal(SIGTERM,stop);
+    std::signal(SIGINT,stop);
+    PlanChannel channel(path,MNM_WQ_BYTES);
+    CommittedMap committed(ring);
+    mnm::protocol::PublishedLightReader published(light);
+    auto* bytes=channel.bytes;
+    const auto state=channel.atomic(MNM_WQ_STATE);
+    const auto publish=[&](unsigned offset,unsigned value) {
+        __atomic_store_n(channel.atomic(offset),value,__ATOMIC_RELEASE);
+    };
+    if (std::memcmp(bytes,MNM_WQ_MAGIC,8) || word(bytes+8)!=MNM_WQ_BYTES ||
+        word(bytes+MNM_WQ_MODE)!=MNM_WQA_AUTO || word(bytes+MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+        word(bytes+MNM_WQ_TURN) || word(bytes+MNM_WQ_READY))
+        throw std::invalid_argument("Automatic World queue channel identity");
+    assets::ResourceId id{assets::ResourceKind::terrain,{}};
+    assets::VisualResource resource;
+    std::uint32_t art=0,lastTurn=0,observed=0,refused=0;
+    std::optional<scene::LiveTerrainWorldInput> input;
+    std::optional<scene::LiveTerrainBodyPlan> plan;
+    scene::LiveTerrainLayout layout;
+    publish(MNM_WQ_READY,1);
+    while (!stopWorker) {
+        const auto phase=__atomic_load_n(state,__ATOMIC_ACQUIRE);
+        if (phase==MNM_WQ_IDLE) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+            continue;
+        }
+        if (phase!=MNM_WQA_INPUT && phase!=MNM_WQA_COMPLETE && phase!=MNM_WQA_DROP)
+            throw std::invalid_argument("Automatic World queue phase");
+        const auto turn=word(bytes+MNM_WQ_TURN);
+        const auto prefixSize=word(bytes+MNM_WQ_REQUEST_BYTES);
+        const auto* prefix=bytes+MNM_WQ_DATA;
+        if (lastTurn!=turn) {
+            if (turn!=lastTurn+1 || turn>MNM_WQA_SAMPLES)
+                throw std::invalid_argument("Automatic World queue turn");
+            lastTurn=turn;
+            input.reset();
+            plan.reset();
+            if (phase!=MNM_WQA_DROP) try {
+                if (prefixSize<MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES || prefixSize>MNM_WT_MAX_RECORD ||
+                    word(prefix+MNM_WT_WORLD)!=turn)
+                    throw std::invalid_argument("Automatic World queue prefix extent or identity");
+                const auto revision=word(prefix+MNM_WT_MAP_REVISION);
+                const auto generation=word(bytes+MNM_WQ_GENERATION);
+                const auto tick=word(bytes+MNM_WQA_TICK);
+                const auto serial=word(prefix+MNM_WPR_LIGHT_SERIAL);
+                const auto& map=committed.bind(revision,generation);
+                const auto& geometry=map.geometry;
+                const auto* lightSamples=published.bind(serial,generation,tick,geometry.width,geometry.height,geometry.layers);
+                input=scene::decodeTerrainQueueShadowInput(prefix,prefixSize,map,revision,tick,lightSamples);
+                if (!published.current(serial) || !committed.current(revision))
+                    throw std::invalid_argument("Automatic World queue revision changed during bind");
+                auto name=map.mapLabel;
+                std::replace(name.begin(),name.end(),'\\','/');
+                if (name!=id.name) {
+                    assets::Bytes encoded;
+                    auto loaded=loadTerrain(root,name,&encoded);
+                    art=terrainArtRevision(encoded,std::get<assets::Sprite>(loaded.image));
+                    resource=std::move(loaded);
+                    id.name=std::move(name);
+                }
+                if (!art || art!=word(bytes+MNM_WQ_ART))
+                    throw std::invalid_argument("Automatic World queue asset revision differs");
+                plan=scene::planLiveTerrainWorld(*input,id,resource,&layout);
+                std::cout<<"Auto plan "<<turn<<" map "<<generation<<" revision "<<revision<<" light "<<serial
+                         <<" tick "<<tick<<" prefix "<<prefixSize<<" early "<<(phase==MNM_WQA_INPUT)<<std::endl;
+            } catch (const std::exception& error) {
+                publish(MNM_WQ_REFUSED,++refused);
+                std::cerr<<"Auto plan "<<turn<<" refused: "<<error.what()<<std::endl;
+            }
+        }
+        if (phase==MNM_WQA_INPUT) {
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+            continue;
+        }
+        if (phase==MNM_WQA_COMPLETE && plan) try {
+            const auto size=word(bytes+MNM_WQA_OBSERVATION_BYTES);
+            if (std::uint64_t(prefixSize)+size>MNM_WT_MAX_RECORD)
+                throw std::invalid_argument("Automatic World queue observation extent");
+            assets::Bytes assembly;
+            auto placed=scene::assembleTerrainQueueShadow(prefix+prefixSize,size,*input,
+                                                          std::move(*plan),layout,assembly);
+            const auto witness=scene::verifyTerrainAssemblyShadow(std::move(placed.world),*input,assembly,resource);
+            publish(MNM_WQ_OBSERVED,++observed);
+            publish(MNM_WQ_OBSERVED_MAP,witness.world.mapGeneration);
+            std::cout<<"Auto shadow "<<turn<<" map "<<witness.world.mapGeneration<<" rows "<<witness.world.queueSize
+                     <<" terrain "<<placed.rows<<" linked "<<placed.linkedRows<<" hidden "<<witness.hiddenRows
+                     <<" visibility "<<witness.visibilityMode<<" cell writes "<<witness.ownerWrites
+                     <<" absent writes "<<witness.world.flagWrites.size()<<" mixed ties "<<witness.mixedEqualDepthNeighbors
+                     <<" ground "<<witness.groundHit<<" bytes "<<prefixSize+size<<std::endl;
+        } catch (const std::exception& error) {
+            publish(MNM_WQ_OBSERVATION_FAILED,1);
+            publish(MNM_WQ_REFUSED,++refused);
+            std::cerr<<"Auto shadow "<<turn<<" refused: "<<error.what()<<std::endl;
+        }
+        if (phase==MNM_WQA_DROP) std::cout<<"Auto shadow "<<turn<<" dropped by owner"<<std::endl;
+        publish(MNM_WQ_STATE,MNM_WQ_IDLE);
+    }
+    publish(MNM_WQ_READY,0);
+}
+
 
 void serveSources(const char* path, const char* root) {
     std::signal(SIGTERM, stop);
@@ -657,6 +760,10 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
+    if (argc==6 && std::string_view(argv[1])=="--serve-queue-shadow") {
+        serveQueueShadow(argv[2],argv[3],argv[4],argv[5]);
+        return 0;
+    }
     if ((argc==4 || (argc==5 && std::string_view(argv[4])=="--layout-shadow")) &&
         std::string_view(argv[1])=="--serve-queue") {
         serveQueue(argv[2],argv[3],argc==5);

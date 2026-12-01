@@ -10,7 +10,7 @@ static WorldLayoutVisit world_layout_visits[MNM_WL_MAX_VISITS];
 
 static void world_layout_begin(const WorldSnapshot* frame) {
     world_layout_base=world_layout_count=0;
-    if (!world_layout_trace || !frame->capture) return;
+    if ((!world_layout_trace || !frame->capture) && !frame->shadow_turn) return;
     const u32 queue=frame->receiver+WORLD_QUEUE;
     u32 base,count;
     if (!world_queue(queue,&base,&count)) return;
@@ -101,13 +101,13 @@ static u32 world_layout_encode(const WorldSnapshot* frame,const u8* before,u32 b
         if (world_layout_tails[i]!=word((void*)(base+i*MNM_WT_QUEUE_ROW+32))) return 0;
         put(tails+i*4,world_token(world_layout_tails[i]));
     }
-    const u32 world=word(frame->packet+MNM_WT_WORLD);
+    const u32 world=frame->shadow_turn?frame->shadow_turn:word(frame->packet+MNM_WT_WORLD);
     const u32 bytes=payload+legacy*MNM_WT_QUEUE_ROW+MNM_WL_TRAILER;
     copy(header,(const u8*)MNM_WL_MAGIC,8);
     put(header+8,1);
     put(header+MNM_WL_SIZE,bytes);
     put(header+MNM_WL_WORLD,world);
-    put(header+MNM_WL_TICK,word(frame->packet+MNM_WT_HEADER+MNM_TH_TICK));
+    put(header+MNM_WL_TICK,frame->shadow_turn?frame->shadow_tick:word(frame->packet+MNM_WT_HEADER+MNM_TH_TICK));
     put(header+MNM_WL_ROWS,count);
     put(header+MNM_WL_VISITS,world_layout_count);
     put(header+MNM_WL_FRAMES,frame->frame_count);

@@ -125,3 +125,48 @@ covered 1,060 rows, 1,243 direct raster calls and six interleaved clip calls
 using the recorded lower-call AX values. The stock launcher later reached
 its deadline, so this run covers the observed Worlds and worker-loss
 boundary. [Retained inputs](../runtime/world-terrain-layout-20261201-inputs.bin)
+
+## Automatic direct terrain shadow
+
+`MNM_LIVE_TERRAIN_QUEUE=auto` stages the shadow on the resident automatic
+one-way terrain asset route with shared published light. It uses the same
+native executable as the existing terrain planner and a separate private
+queue mapping. A missing worker or shared light leaves the direct terrain
+route available. The explicit `shadow` and `sort` diagnostic modes still use
+their bounded original journals.
+
+The owner publishes the compact `MNMWTR02/03` prefix before the guarded
+view-zero traversal. The prefix references the acknowledged terrain sequence
+and the even published-light serial. It carries the map generation, World
+ordinal, camera, viewport, shading settings, sparse live flags and definition
+deltas. A dense live-flags encoding is available when smaller. The channel
+binds the prefix to the captured tick and original terrain bag digest. The
+worker validates both references, takes owned copies of the needed inputs,
+and starts the existing terrain planner independently of the engine thread.
+
+At the sorter call PE32 records the compact layout and the normalized
+pre-sort queue. After the original sort it records the sorted witness.
+The owner packs the two absent-layer flag bits per cell at traversal return.
+At consumer entry it appends the existing visibility input and original
+consumer rows with zero legacy body bindings. The worker assembles the
+mixed queue from its plan and the legacy rows by visit, checks every
+pre-sort and sorted row, then replays visibility and ground picking.
+
+`MNMWQS01` marks the observation suffix and commits at consumer entry.
+The owner publishes a single immutable prefix per turn. It can complete
+the turn or drop it. The worker releases the mapping after either terminal
+state, and a busy worker leaves later Worlds unsampled. The owner waits
+zero times for queue work. The limits are four turns per map generation
+and eight per process. The combined traffic counter includes both the
+compact request and sampled witnesses. The original queue and raster writes
+execute through the existing production path in every automatic shadow World.
+
+The ARM64 Wine campaign matched all 4,114 rows across its four sampled
+Worlds. It completed normal Quit with 21 verified resident returns and
+16,694 direct terrain draws. The earlier stock Quick Battle matched another
+5,417 sampled rows and reached its test harness deadline after gameplay.
+The live prefix sizes ranged from 308 bytes to 11,260 bytes. Sample totals
+include the original ordering and visibility witnesses. Retained linked
+Forest replay matched 7,496 rows in eight Worlds and refused three controls
+covering stale terrain, stale light and changed sorted order. The next valid
+turn was accepted. [Compact shadow evidence](../runtime/world-terrain-auto-shadow-20261201.json)

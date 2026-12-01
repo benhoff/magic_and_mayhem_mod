@@ -30,7 +30,7 @@ QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
 QUEUE_NAME = 'queue.bin'
 QUEUE_BYTES = 128 + 10*1024*1024 + 4*12000
 QUEUE_READY_AT = 16
-QUEUE_MODES = {'shadow': 1, 'sort': 2}
+QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3}
 REDCAP_SHADOW = 'MNM_REDCAP_BODY_SHADOW'
 REDCAP_WIRE = 'MNM_REDCAP_BODY_SHADOW_JOURNAL'
 REDCAP_NAME = 'redcap-bodies.bin'
@@ -130,8 +130,12 @@ def mode(environment):
     if layout not in ('0', '1') or (layout == '1' and assembly != '1'):
         raise ValueError(f'{WORLD_LAYOUT} requires {WORLD_ASSEMBLY}=1')
     queue = environment.get(WORLD_QUEUE, '0')
-    if queue not in ('0', *QUEUE_MODES) or (queue != '0' and assembly != '1'):
-        raise ValueError(f'{WORLD_QUEUE} requires {WORLD_ASSEMBLY}=1 and accepts 0, shadow or sort')
+    if queue not in ('0', *QUEUE_MODES):
+        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, shadow or sort')
+    if queue == 'auto' and value != 'auto':
+        raise ValueError(f'{WORLD_QUEUE}=auto requires {MODE}=auto')
+    if queue in ('shadow', 'sort') and assembly != '1':
+        raise ValueError(f'{WORLD_QUEUE}={queue} requires {WORLD_ASSEMBLY}=1')
     sources = environment.get(SOURCES, '0')
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
@@ -357,10 +361,16 @@ def stage(root, original, patched, environment, *, resident_world=False):
                 else:
                     staged_build.rename(output)
         else:
-            if queue != '0':
+            if queue in ('shadow', 'sort'):
                 hashes = build(output, queue=True)
             else:
                 hashes = build(output, bypass=True) if bypass else build(output)
+        if queue == 'auto':
+            if one_way:
+                hashes['queue_worker'] = hashes['planner']
+            else:
+                print('Automatic terrain queue shadow requires the direct terrain asset route.', flush=True)
+                queue = '0'
         if queue != '0':
             with (output/QUEUE_NAME).open('xb') as channel:
                 channel.truncate(QUEUE_BYTES)
@@ -449,7 +459,9 @@ def validate(root, metadata, environment):
         raise ValueError('Terrain World assembly shadow selection differs from the staged session')
     if (environment.get(WORLD_LAYOUT) == '1') != policy.get('world_layout_shadow', False):
         raise ValueError('Terrain World layout shadow selection differs from the staged session')
-    if environment.get(WORLD_QUEUE, '0') != policy.get('world_queue', '0'):
+    requested_queue = environment.get(WORLD_QUEUE, '0')
+    actual_queue = policy.get('world_queue', '0')
+    if requested_queue != actual_queue and (requested_queue, actual_queue) != ('auto', '0'):
         raise ValueError('Live terrain queue selection differs from the staged session')
     if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
         raise ValueError('Redcap shadow selection differs from the staged session')
@@ -580,7 +592,7 @@ def authorize(root, metadata, environment):
         from minimap_host_launch import LIGHT_NAME
         environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', chr(92))
     policy = metadata['live_terrain_handoff']
-    if 'world_queue' in policy:
+    if 'world_queue' in policy and (policy['world_queue'] != 'auto' or shared_light):
         environment[QUEUE_WIRE] = window+QUEUE_NAME
     if 'planner' not in policy:
         return
@@ -713,16 +725,25 @@ def supervise_plan(root, directory, policy, environment, *, shared_light=False):
 
 
 @contextlib.contextmanager
-def supervise_queue(root, directory, policy):
+def supervise_queue(root, directory, policy, *, shared_light=False):
     if 'world_queue' not in policy:
         yield
         return
     channel = directory/QUEUE_NAME
+    if policy['world_queue'] == 'auto':
+        if not shared_light:
+            print('Automatic terrain queue shadow requires shared published light.', flush=True)
+            yield
+            return
+        from minimap_host_launch import LIGHT_NAME
+        command = [directory/PLANNER, '--serve-queue-shadow', channel, root/'game',
+                   directory/RING_NAME, root/LIGHT_NAME]
+    else:
+        command = [directory/PLANNER, '--serve-queue', channel, root/'game']
+        if policy.get('world_layout_shadow'):
+            command.append('--layout-shadow')
     with (directory/'queue.log').open('x') as log:
         try:
-            command = [directory/PLANNER, '--serve-queue', channel, root/'game']
-            if policy.get('world_layout_shadow'):
-                command.append('--layout-shadow')
             process = subprocess.Popen(command,
                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         except OSError as error:
@@ -770,7 +791,8 @@ def supervise(root, metadata, environment):
         navigation = metadata.get('ordinary_route', {}).get('slot') == AUTOMATIC_SLOT
         shared_light = metadata.get('minimap_host_terrain', {}).get('shared_light', False)
         with (supervise_ring(directory, environment, navigation=navigation),
-              supervise_plan(root, directory, policy, environment, shared_light=shared_light)):
+              supervise_plan(root, directory, policy, environment, shared_light=shared_light),
+              supervise_queue(root, directory, policy, shared_light=shared_light)):
             yield
         return
     with (supervise_plan(root, directory, policy, environment),
