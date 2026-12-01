@@ -130,6 +130,13 @@ static u32 nav_detail_end(void){
     if(nav_perf_setup)return NAV_SETUP_DETAIL_COUNT;
     return (nav_energy_live||nav_energy_trial)?NAV_DETAIL_COUNT:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;
 }
+static int nav_detail_enabled(u32 i){
+#ifdef _WIN32
+    if(nav_energy_host&&(i==NAV_EARLY_DETAIL_FIRST+9||i==NAV_EARLY_DETAIL_FIRST+10||
+                        i==NAV_EARLY_DETAIL_FIRST+15))return 1;
+#endif
+    return i>=nav_detail_begin()&&i<nav_detail_end();
+}
 static int nav_stage_guards(void){
     for(u32 i=0;i<4;++i)if(!same(nav_stage_sites[i].site,nav_stage_sites[i].bytes,5))return 0;
     for(u32 i=0;i<3;++i)if(!same(nav_stage_returns[i].site,nav_stage_returns[i].bytes,nav_stage_returns[i].size))return 0;
@@ -138,6 +145,15 @@ static int nav_stage_guards(void){
     return 1;
 }
 static void nav_stage_observe(u32 kind){
+#ifdef _WIN32
+    if(nav_energy_host){
+        if(kind==36){
+            nav_energy_host_thread=get((void*)0x6e1f64)==0?GetCurrentThreadId():0;
+            nav_energy_host_skip_slice=0;
+        }else if(kind==37||kind==42)nav_energy_host_thread=0;
+    }
+#endif
+    if(!nav_perf_file)return;
     if(nav_perf_evaluator){
         if(kind==36){
             nav_perf_primary=1;

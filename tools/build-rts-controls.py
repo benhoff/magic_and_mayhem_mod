@@ -22,7 +22,8 @@ def build(output=None, config=DEFAULT):
                'GetCurrentThreadId':0, 'GetTickCount':0, 'VirtualAlloc':16,
                'FlushInstructionCache':12, 'GetCurrentProcess':0,
                'QueryPerformanceCounter':4,'QueryPerformanceFrequency':4,'GetCurrentThread':0,'GetThreadTimes':20,
-               'CreateFileA':28, 'WriteFile':20, 'CloseHandle':4}
+               'CreateFileA':28, 'WriteFile':20, 'CloseHandle':4,
+               'CreateFileMappingA':24, 'MapViewOfFile':20, 'UnmapViewOfFile':4}
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+
                           ''.join(f'{k}@{n}\n' for k,n in imports.items()))
@@ -80,6 +81,8 @@ def build(output=None, config=DEFAULT):
                 'game/navigation/idle_yield.h','runtime/crowd-navigation/yield.h',
                 'runtime/crowd-navigation/yield_trace.h','runtime/crowd-navigation/admission.h',
                 'runtime/crowd-navigation/hold.h','runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/stages.h','runtime/crowd-navigation/ai_energy.h','runtime/crowd-navigation/performance.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
+                'runtime/crowd-navigation/ai_energy_host.h','protocols/include/mnm/ai_energy_v1.h',
+                'reconstruction/creature-ai/quadratic_energy.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({
         'sha256':hashlib.sha256(dll.read_bytes()).hexdigest(), 'settings':settings,
