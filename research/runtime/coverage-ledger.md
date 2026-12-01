@@ -38056,3 +38056,18 @@ were verified in the one-way run. The complete source stream averaged 185 kB
 per World against 101 kB in the controls, and the asynchronous catalog took
 11,152 request bytes in total. The measured scope is World batch acceptance
 and timing in this fixture. [Hardware comparison and replay inputs](world-terrain-one-way-20261201.json).
+
+## 2026-12-01 — Four-owner Quick Battle melee timing
+
+The standard resident Apple M1 OpenGL path with one-way terrain holds
+19.82 updates/s across 198 updates in the strongest
+ten seconds of observed cross-owner melee on Celtic Forest Two.
+The pacer averages 34.19 ms elapsed and
+33.89 ms PE32 CPU. The rest of the loop averages
+16.27 ms elapsed and
+11.57 ms PE32 CPU. The joined ownership
+acknowledgement wait averages 3.65 ms.
+An observer-only guard enables existing timing points for Quick Battle.
+Changing trajectories and render work limit comparisons to the older
+four-owner live run.
+[Measurement and replay](four-owner-quick-battle-20261201.json).

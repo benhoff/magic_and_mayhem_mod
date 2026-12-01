@@ -162,3 +162,56 @@ to 76.15 ms, versus 53.70 ms for the forced snapshot fallback in the same build.
 Its 43.33 ms submission time alone would have hidden that regression. The
 candidate was withdrawn in full. Final code retains the tested snapshot-based
 pixel chains; no texture-barrier capability path or new environment flag remains.
+
+## 2026-12-01 rerun on the standard resident path
+
+The Apple M1 OpenGL rerun uses the renderer and original gameplay at
+`232ff997e54552bf0fe290e7f4eac717b5d51f11`. It enables the current automatic
+view-zero one-way terrain handoff and keeps the standard scheduler. Celtic
+Forest Two has four starting owners, 200% mana, 800 wizard health and AI control
+30. The bounded acquisition ends through the diagnostic close. The trace-only
+PE32 guard admits Quick Battle to the existing stage probes. The timed native
+binary and original gameplay input policy use the production source.
+
+The profiled run reaches **19.82 updates/s** across 198
+complete updates in its strongest ten seconds. There are 27
+original damaging cross-owner melee returns in that window and
+40 in the wider tagged interval. The window samples
+38–39 living actors and
+19 distinct sampled actor slots with position changes.
+Original spell returns verify 12 player
+Zombie summons before the selected window and 13 in
+the full session. A separate capture with the stock observer records
+19.86 updates/s and 30 hits in its strongest
+ten seconds. The old run used twelve player summons and recorded 89 cross-owner
+hits across six melee periods at 8.18 Hz. Starting positions, actor trajectories
+and visible rendering work vary between runs.
+
+| PE32 span | Mean ms | Median ms | p95 ms | Mean thread CPU ms |
+| --- | ---: | ---: | ---: | ---: |
+| Accepted update to animation | 3.54 | 1.47 | 10.30 | 3.08 |
+| Animation to World queue | 3.51 | 2.97 | 5.89 | 2.42 |
+| World queue body | 4.00 | 4.02 | 4.84 | 2.37 |
+| World return to pacer | 5.10 | 4.98 | 5.89 | 3.59 |
+| Accepted update to pacer | 16.15 | 14.15 | 22.81 | 11.46 |
+| Pacer body | 34.19 | 35.77 | 38.16 | 33.89 |
+| Pacer return to next update | 0.12 | 0.09 | 0.46 | 0.10 |
+| Outside the pacer | 16.27 | 14.26 | 22.99 | 11.57 |
+| Full tick | 50.46 | 50.00 | 50.42 | 45.45 |
+
+The PE32 World queue contains a mean **3.65 ms**
+waiting for ownership acknowledgement. Native World polling averages
+**10.41 ms** and native submission
+averages **6.47 ms** in the matched turns.
+Native elapsed time can overlap PE32 work. The native intervals include driver
+time. The ownership reply precedes native rendering.
+
+The whole profiled session verified 1,275 World returns and
+1,869,945 one-way terrain draws. It averaged
+269.7 kB from PE32 per World including the
+closed source stream, request header, closing records and batch descriptors.
+The native reply was 80 bytes per World with zero pixel payload.
+Separate source prefixes total 21,316,212 bytes for the
+session. These are session-wide transfer counters. The diagnostic does not
+assign them to the peak melee slice.
+[Measured spans and replay inputs](four-owner-quick-battle-20261201.json).

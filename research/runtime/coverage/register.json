@@ -68003,7 +68003,8 @@
         "HOST.native-gui-delivery-diagnostics.merge-final-public-20261014",
         "BATTLE12.native-attribution01",
         "BATTLE12.pixel-chain-live01",
-        "HOST.native-gui-delivery-diagnostics.campaign-map-20261119"
+        "HOST.native-gui-delivery-diagnostics.campaign-map-20261119",
+        "BATTLE.four-owner-current-20261201"
       ],
       "id": "HOST.native-frame-trace",
       "implementation": [
@@ -197768,7 +197769,8 @@
         "HOST.world-async-overlap-20261130",
         "HOST.world-hardware-baseline-20261130",
         "HOST.forest-early-stalls-20261130",
-        "HOST.forest-lighting-prep-timings-20261130"
+        "HOST.forest-lighting-prep-timings-20261130",
+        "BATTLE.four-owner-current-20261201"
       ],
       "id": "HOST.navigation-performance",
       "implementation": [
@@ -210362,8 +210364,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cc0a17dd1b93b7c7f0a0f074c0d4ac990332a488727089c00ef1c2737eba2862.json",
-    "sha256": "cc0a17dd1b93b7c7f0a0f074c0d4ac990332a488727089c00ef1c2737eba2862"
+    "path": "research/runtime/coverage/evidence-dependencies-65de0136e47bd99520c5cc705c7e9e44853be96f0ad4ad811268676e09752337.json",
+    "sha256": "65de0136e47bd99520c5cc705c7e9e44853be96f0ad4ad811268676e09752337"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502607,6 +502609,32 @@
       ]
     },
     {
+      "id": "BATTLE.four-owner-current-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/four-owner-quick-battle-20261201.json",
+      "sha256": "db835d45ea98399512ecd120cbbe31407aa1152e90ef1afec8e33f3e9386ab2a",
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle on Apple M1 OpenGL with automatic one-way terrain. Original cross-owner melee events select adjacent PE32 timing spans and original/native World observations. Private benchmark-only admission unlocks existing span probes. Diagnostic observer, session-wide transport counters, different live trajectories and owned cancellation bound the comparison.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/runs/quick-h/melee_hits",
+          "equals": 27
+        },
+        {
+          "pointer": "/runs/quick-h/native/joined_updates",
+          "equals": 198
+        },
+        {
+          "pointer": "/runs/quick-h/session/world_pixel_reply_bytes",
+          "equals": 0
+        }
+      ]
+    },
+    {
       "id": "WORLD-TERRAIN.one-way-apple-m1-20261201",
       "kind": "live_observation",
       "record": "research/runtime/world-terrain-one-way-20261201.json",
@@ -535540,6 +535568,21 @@
         "tools/test-crowd-navigation-live.py",
         "tools/verify-redcap-body-shadow.py",
         "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "BATTLE.four-owner-current-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-frame-trace",
+        "HOST.navigation-performance"
+      ],
+      "evidence": [
+        "BATTLE.four-owner-current-20261201"
+      ],
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle on Apple M1 OpenGL with automatic one-way terrain. Original cross-owner melee events select adjacent PE32 timing spans and original/native World observations. Private benchmark-only admission unlocks existing span probes. Diagnostic observer, session-wide transport counters, different live trajectories and owned cancellation bound the comparison.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     },
     {
