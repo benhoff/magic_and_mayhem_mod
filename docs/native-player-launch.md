@@ -114,6 +114,17 @@ The synchronous selection preserves the previous launch behavior for comparison.
 The ARM performance target is 19–20 completed game updates per second; a mode
 selection alone does not demonstrate that rate on every map or workload.
 
+Guarded deadline sleep is an opt-in for the original 50 ms wait. Use it to
+reduce CPU spent polling during gameplay.
+
+```sh
+MNM_CAMPAIGN_PACER_DEADLINE=auto ./run-native.sh
+```
+
+The original deadline and clock comparison still determine when the next
+update starts. Repeated late wakes select polling for the session.
+[Paired CPU and cadence measurements](../research/runtime/pacer-deadline-wait.md#2026-12-01-current-resident-battle-comparison).
+
 Terrain lighting uses the persistent native worker by default, with capture
 disabled. The existing 100 ms timeout and reply checks retain original lighting
 as a fallback for the rest of a failed session. A worker failure is recorded and

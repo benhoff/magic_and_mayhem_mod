@@ -200463,7 +200463,8 @@
         "PDEAD.guarded-reverse-20261126",
         "PDEAD.guarded-poll-load-20261126",
         "PDEAD.guarded-sleep-load-20261126",
-        "PDEAD.short-sleep-opt-in-20261127"
+        "PDEAD.short-sleep-opt-in-20261127",
+        "PDEAD.current-resident-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -210364,8 +210365,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-65de0136e47bd99520c5cc705c7e9e44853be96f0ad4ad811268676e09752337.json",
-    "sha256": "65de0136e47bd99520c5cc705c7e9e44853be96f0ad4ad811268676e09752337"
+    "path": "research/runtime/coverage/evidence-dependencies-a5240bc27aa4dd5d7f38adf64d001ce61d050d3a262d1832dac1e47f20309bda.json",
+    "sha256": "a5240bc27aa4dd5d7f38adf64d001ce61d050d3a262d1832dac1e47f20309bda"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502609,6 +502610,20 @@
       ]
     },
     {
+      "id": "PDEAD.current-resident-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/pacer-current-resident-20261201.json",
+      "sha256": "7633f021e3e938048bedc7e2ce14384d35d5935c433bb8fc0002b505c00ec80e",
+      "scope": "Within-session polling and guarded sleep epochs in a four-owner Quick Battle on Apple M1 OpenGL with current resident one-way terrain, plus paired epochs in the retained dialogue-free Forest fixture. The original accepted updates, pacer, PE32 CPU and actual deadline wake clocks are measured. The private observer admits Quick Battle to existing marker sites. Live workload, instrumented windows and one host bound the conclusion.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        }
+      ]
+    },
+    {
       "id": "BATTLE.four-owner-current-20261201",
       "kind": "live_observation",
       "record": "research/runtime/four-owner-quick-battle-20261201.json",
@@ -535568,6 +535583,20 @@
         "tools/test-crowd-navigation-live.py",
         "tools/verify-redcap-body-shadow.py",
         "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "PDEAD.current-resident-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline"
+      ],
+      "evidence": [
+        "PDEAD.current-resident-20261201"
+      ],
+      "scope": "Within-session polling and guarded sleep epochs in a four-owner Quick Battle on Apple M1 OpenGL with current resident one-way terrain, plus paired epochs in the retained dialogue-free Forest fixture. The original accepted updates, pacer, PE32 CPU and actual deadline wake clocks are measured. The private observer admits Quick Battle to existing marker sites. Live workload, instrumented windows and one host bound the conclusion.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     },
     {

@@ -192,3 +192,60 @@ retained route fixture, input controller, seed, and Qt host reproduce the
 18-creature comparison. The unit fixture exercises both wait policies,
 including the inclusive short-sleep threshold, DWORD clock wrap, the actual
 wake read, and LastError forwarding.
+
+## 2026-12-01 current resident battle comparison
+
+The four-owner Celtic Forest Two Quick Battle uses Apple M1 OpenGL and the
+current standard resident scheduler with one-way terrain. The guarded wait
+and polling share the same original clock. A benchmark-only observer admits
+Quick Battle to the existing timing sites and F11 markers. The live controller
+verified original setup and switched the existing version 2 sidecar between
+two polling and two sleep windows. The campaign check uses the previously
+retained dialogue-free Celtic Forest script in an owned game copy. CPU is
+measured on the PE32 engine thread.
+
+### Four-owner Quick Battle
+
+The game sampled up to 49 living actors and 77 damaging
+cross-owner melee events across the marked phases. The epoch order was
+polling, sleep, sleep, polling. The renderer verified 1,281 World returns.
+
+| Arm | Pacer CPU ms/update | Total PE32 CPU ms/update | Updates/s | Update p95 ms | Update p99 ms | Updates over 51 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Polling | 15.30 | 34.02 | 18.42 | 72.87 | 80.39 | 138/351 |
+| Guarded sleep | 5.82 | 19.28 | 19.80 | 51.97 | 59.75 | 24/376 |
+
+The guarded arm recorded 383 timed wakes, 0 past the game deadline.
+The polling epochs differed enough that the highest sleep-window pacer CPU
+exceeded the lowest polling-window value. The cadence, wake and update-tail
+budgets passed for this crossover.
+The first polling epoch measured 28.19 ms pacer CPU at 19.80 updates/s. The final polling epoch fell to 17.04 updates/s and had only 0.43 ms of pacer CPU to save. That phase drift prevents a matched-tail conclusion from the pooled battle numbers.
+
+### Celtic Forest fixture
+
+The game sampled up to 4 living actors and 0 damaging
+cross-owner melee events across the marked phases. The epoch order was
+sleep, polling, polling, sleep. The renderer verified 1,369 World returns.
+
+| Arm | Pacer CPU ms/update | Total PE32 CPU ms/update | Updates/s | Update p95 ms | Update p99 ms | Updates over 51 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Polling | 31.50 | 45.94 | 19.71 | 50.51 | 50.69 | 4/534 |
+| Guarded sleep | 6.50 | 25.55 | 19.75 | 53.54 | 65.96 | 50/532 |
+
+The guarded arm recorded 428 timed wakes, 0 past the game deadline.
+CPU, cadence and wake checks passed. The update-tail check failed on
+p95, p99 and the share of intervals over 51 ms. These data support an
+opt-in for users prioritizing CPU use.
+
+The loaded campaign pilot paused its simulation after tick 101. The other
+pilot records cover startup and storage refusals. The active timings cover
+this hardware and these live battle phases. Input-to-display latency and
+additional machines require their own measurements.
+
+For a normal launch with the guarded deadline wait, set the existing option.
+
+```sh
+MNM_CAMPAIGN_PACER_DEADLINE=auto ./run-native.sh
+```
+
+[Paired trace, workload and replay inputs](pacer-current-resident-20261201.json).

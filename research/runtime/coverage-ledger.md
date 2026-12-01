@@ -38071,3 +38071,16 @@ An observer-only guard enables existing timing points for Quick Battle.
 Changing trajectories and render work limit comparisons to the older
 four-owner live run.
 [Measurement and replay](four-owner-quick-battle-20261201.json).
+
+## 2026-12-01 — Guarded pacer CPU on the current resident battle
+
+Paired windows on Apple M1 OpenGL compare polling and guarded sleep
+with current one-way terrain in the four-owner Quick Battle and retained
+Celtic Forest fixture. In the steady campaign fixture, mean PE32 pacer CPU is
+31.50 ms per update with polling and
+6.50 ms with guarded sleep.
+Advancing cadence is 19.71 and 19.75
+updates/s, respectively. The retained replay checks the original marker
+boundaries and actual wake clocks. The result applies to the observed
+battle and the existing opt-in policy.
+[Timing and replay](pacer-current-resident-20261201.json).
