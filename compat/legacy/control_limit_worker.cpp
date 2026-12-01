@@ -127,7 +127,9 @@ void composeCombatHud(std::uint8_t *shared, unsigned command) {
             const auto x = signedWord(word(record + 4)), y = signedWord(word(record + 8));
             const auto format = word(record + 12);
             const auto *data = record + 16;
-            const auto maxFormat = extra ? (mana ? MNM_COMBAT_MANA_BANDS : 0u) : MNM_COMBAT_FRAME_GRAYSCALE;
+            const auto maxFormat = extra
+                ? (mana ? MNM_COMBAT_MANA_BANDS : 0u)
+                : static_cast<std::uint32_t>(MNM_COMBAT_FRAME_GRAYSCALE);
             if (length < 48 || length > limit || format > maxFormat ||
                 word(data) != length || word(data + 28) ||
                 x < -4096 || x > 4096 || y < -4096 || y > 4096)

@@ -318,3 +318,63 @@ boundaries only, so the live cost of each inner step remains open.
 [Profile and replay inputs](quick-battle-post-world-20261201.json) ·
 [Retained trace, observer and replay scripts](quick-battle-post-world-20261201-inputs.bin) ·
 [Exact native host](quick-battle-post-world-pilot-20261201-host.bin).
+
+### Image-button and spell panel costs
+
+The extra caller probes identify the first interface group's two large draws
+in the same four-owner Quick Battle setup. The engine routes the child draw
+at `0x46ed96` to the original PE32 button at `0x4cb5a0`. All 255 samples use
+vtable `0x5c6bd0`, the main surface wrapper `0x6a49e0` and the PE32 direct-word
+raster at `0x596cb8`. The observed surface methods belong to the PE32
+`MnmRender.dll` bridge. Its Unlock publishes updates to the native renderer.
+The following table uses the 159 sampled updates that finished within 51 ms.
+
+| Observed call | Mean elapsed ms | Mean engine CPU ms |
+| --- | ---: | ---: |
+| Spell panel with the shared HUD worker off | 3.55 | 2.77 |
+| Image-button draw | 2.26 | 1.45 |
+| Button lock | 0.12 | Below clock resolution |
+| Button paint and workspace | 0.54 | 0.50 |
+| Button unlock | 1.29 | 0.88 |
+
+The spell panel times its original PE32 wrapper, slot updates, paint and
+surface operations. The profiling harness used the lower-level owned launcher
+with the shared HUD worker off. The public launcher requests that worker
+automatically. A strictly staged comparison initially stopped during the
+ARM64 worker build because GCC rejects the mixed enum and unsigned operands
+under `-Wextra -Werror`. Expressing the existing upper bound as an unsigned
+word restores the build. The fixed GCC worker passed the Control Limit and
+combat HUD pixel controls. A separate Clang build passed native UI
+composition controls. [GCC refusal and fixed build](battle-hud-worker-gcc-20261201.json).
+
+With the worker staged, a second Quick Battle alternated the spell-slot
+paint branch in four-tick subgroups. The native arm used the existing
+synchronous request after the original slot Lock. The PE32 arm executed
+the original sprite path. Both arms retained the worker for other HUD
+operations. There were 70 complete balanced blocks with 140 samples per
+arm and 138 native commits over 276 slot attempts.
+
+| Spell panel paint path | Mean panel elapsed ms | Mean panel engine CPU ms | Mean first interface group elapsed ms |
+| --- | ---: | ---: | ---: |
+| PE32 | 4.81 | 2.00 | 10.41 |
+| Native slot worker | 5.40 | 1.79 | 11.52 |
+
+The worker saved 0.21 ms of engine CPU inside the spell panel and added
+0.60 ms of panel elapsed time in this run. This compares the existing
+handoff, including guest preparation, the reply wait and publication.
+The full-update difference also contains changing work outside the panel.
+Both traces end by diagnostic close. Worker pixel controls are independent
+of the live timing comparison.
+
+The image-button path is the stronger candidate for a new native handoff.
+Its selected sprite can be represented as an ordered draw on the resident
+surface. Preserve the original control and input state, clip, sprite
+workspace and paint order. A focused live comparison must check the pixels
+and subsequent surface consumers before removing the button's guest surface
+lease. Another synchronous per-sprite worker reply would leave the measured
+Unlock cost on the critical path. For the spell panel, consolidating slot
+publication targets the repeated handoff while retaining original timers
+and slot state.
+
+[Image-button timing and receiver proof](battle-image-button-cost-20261201.json) ·
+[Paired spell panel timing](battle-spell-panel-comparison-20261201.json).

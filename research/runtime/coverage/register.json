@@ -200224,7 +200224,9 @@
         "WSPAN.minimap-producers-20261126",
         "CROWD.busy-battle-detail-20261127",
         "CROWD.busy-battle-attribution-20261127",
-        "BATTLE.four-owner-post-world-20261201"
+        "BATTLE.four-owner-post-world-20261201",
+        "BATTLE.image-button-cost-20261201",
+        "BATTLE.spell-panel-native-comparison-20261201"
       ],
       "id": "HOST.world-span-breakdown",
       "implementation": [
@@ -200244,7 +200246,8 @@
         "Quantized thread CPU includes nested work and observer cost. Sampled C callback elapsed time cannot establish exclusive walker CPU.",
         "Producer entry timing excludes assembler trampolines, forwarded original callbacks, return hooks and uninstrumented helpers.",
         "Whole-call minimap timing does not determine the contribution of terrain, marker updates, compositing, locking or alternate configurations. Pixel/state equivalence, scale and performance after any change require separate validation.",
-        "Quick Battle sampling preserves historical minimap source fingerprints and does not establish per-callee CPU inside the first interface group or the exact live button dispatch."
+        "Quick Battle sampling preserves historical minimap source fingerprints and does not establish per-callee CPU inside the first interface group or the exact live button dispatch.",
+        "The image-button callee and guest paint and Unlock spans are observed on one route. Native command replay, preserving the button's paint order and pixel/read-consumer behavior, remains open."
       ],
       "scope": "Opt-in No-CD resident observation only. Exact-byte guarded event stamps between the existing World queue return and primary pacer entry and around the main scene follow-up, including the optional minimap caller. Two randomized QPC sampling rates and interleaved unsampled controls estimate elapsed outer producer callback bodies for the observed route. Existing original gameplay and rendering decisions continue. A private Apple M1 Quick Battle replay additionally partitions post-World spans and joins the default minimap worker's per-update timing.",
       "status": {
@@ -207567,7 +207570,8 @@
       ],
       "evidence": [
         "NR.control-limit-default.live-20261129",
-        "NR.control-limit-default.combined-20261129"
+        "NR.control-limit-default.combined-20261129",
+        "NR.hud-worker-gcc-20261201"
       ],
       "remaining_gaps": [
         "The scoped timing comparison uses one paired traced software OpenGL Quick Battle, with no platform-wide performance inference.",
@@ -208301,13 +208305,16 @@
       "evidence": [
         "NR.hud-combat-surfaces.live-20261129",
         "NR.hud-combat-surfaces.roster-default-20261129",
-        "NR.hud-combat-surfaces.lighting-default-20261129"
+        "NR.hud-combat-surfaces.lighting-default-20261129",
+        "BATTLE.spell-panel-native-comparison-20261201",
+        "NR.hud-worker-gcc-20261201"
       ],
       "remaining_gaps": [
         "Pixel admission is limited to direct RGB565 slot artwork and immediate keyed health copies with verified ownership.",
         "Indexed spell layouts, the count badge, deferred copies, and the separate mana layers keep their compatibility routes.",
         "Live coverage includes full and non-decreasing refresh requests. A confirmed HP gain and a live loss request need separate coverage. Worker comparisons exercise both update branches.",
-        "The spell and portrait scenario covers one observed map and supplied loadout. Other layouts and timing behavior remain open."
+        "The spell and portrait scenario covers one observed map and supplied loadout. Other layouts and timing behavior remain open.",
+        "The paired Quick Battle records existing slot worker latency and CPU. Coalesced delivery, default performance across routes, and other retained validations affected by the corrected worker's source identity remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -210419,14 +210426,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3e1a2c5518fead61817d4f4ff2e7035ea6f859bc1ffddb8e55f532e1b81b2156.json",
-    "sha256": "3e1a2c5518fead61817d4f4ff2e7035ea6f859bc1ffddb8e55f532e1b81b2156"
+    "path": "research/runtime/coverage/evidence-dependencies-997a38a851b75e8c1d639d624a5ea811c879dce2108684fc34ea15690eacdca4.json",
+    "sha256": "997a38a851b75e8c1d639d624a5ea811c879dce2108684fc34ea15690eacdca4"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-abc2de0078fd763784e29b3ab2b0d0114c8c9a810adc7399cea8173cf52f56e2.json",
-    "sha256": "abc2de0078fd763784e29b3ab2b0d0114c8c9a810adc7399cea8173cf52f56e2"
+    "path": "research/runtime/coverage/source-index-f850642c80d61a68710df3039f3899202e6fe5731d045b8a467917657b020d17.json",
+    "sha256": "f850642c80d61a68710df3039f3899202e6fe5731d045b8a467917657b020d17"
   },
   "dispatch_tables": [
     {
@@ -502888,6 +502895,92 @@
           "equals": 124
         }
       ]
+    },
+    {
+      "id": "BATTLE.image-button-cost-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/battle-image-button-cost-20261201.json",
+      "sha256": "4670405832d45efb714b180606bc4bcd574b4fcca6f39b37ada0b5bd09429418",
+      "sources_pointer": "/sources",
+      "scope": "No-CD PE32 draw receiver, direct-word paint and main-surface Lock/Unlock timing from one four-owner Quick Battle. The lower-level harness left the shared HUD worker off.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/measurements/sampled_original_draws/button_targets/0x4cb5a0",
+          "equals": 255
+        },
+        {
+          "pointer": "/measurements/updates_at_most_51_ms/samples",
+          "equals": 159
+        }
+      ]
+    },
+    {
+      "id": "BATTLE.spell-panel-native-comparison-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/battle-spell-panel-comparison-20261201.json",
+      "sha256": "c142bd04613eed204edc1f11ab7ee69097c2da503cba47c99b3a6fa87ee010cb",
+      "sources_pointer": "/sources",
+      "scope": "Private hardware Quick Battle with the shared HUD worker staged in both arms. Balanced tick groups alternate the existing synchronous native spell-slot paint and PE32 paint. Captures original wrapper and guest CPU costs and observed native commits.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/measurements/paired_blocks",
+          "equals": 70
+        },
+        {
+          "pointer": "/measurements/native/commits",
+          "equals": 138
+        }
+      ]
+    },
+    {
+      "id": "NR.hud-worker-gcc-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/battle-hud-worker-gcc-20261201.json",
+      "sha256": "05fd4add5c276a7cf37934d8f471eb1c45f6b3a1721a613d0e2b3043b4f3a388",
+      "sources_pointer": "/sources",
+      "scope": "Native ARM64 GCC compile refusal from a mixed enum/unsigned expression, successful corrected worker build and retained Control Limit protocol controls. Does not change wire bounds.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/fixed_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/worker_controls_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/startup_attempt/success",
+          "equals": false
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535879,6 +535972,52 @@
       "scope": "Finite four-owner Celtic Forest Two Quick Battle on Apple M1 OpenGL under the original simulation. A private observer-only guard enables existing v6 call sites. The joined engine and default polling minimap profiles partition advancing updates and supply a conditional cohort of updates at or below 51 ms. One instrumented trajectory and diagnostic close. The host minimap sources predate the later opt-in wake change. No elapsed or CPU improvement, current-code equivalence, or render replacement is asserted.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "BATTLE.image-button-cost-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.world-span-breakdown"
+      ],
+      "evidence": [
+        "BATTLE.image-button-cost-20261201"
+      ],
+      "scope": "No-CD PE32 draw receiver, direct-word paint and main-surface Lock/Unlock timing from one four-owner Quick Battle. The lower-level harness left the shared HUD worker off.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "BATTLE.spell-panel-native-comparison-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.world-span-breakdown",
+        "NR.hud-combat-surfaces"
+      ],
+      "evidence": [
+        "BATTLE.spell-panel-native-comparison-20261201"
+      ],
+      "scope": "Private hardware Quick Battle with the shared HUD worker staged in both arms. Balanced tick groups alternate the existing synchronous native spell-slot paint and PE32 paint. Captures original wrapper and guest CPU costs and observed native commits.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tests/test-hud-combat-worker.py"
+      ]
+    },
+    {
+      "id": "NR.hud-worker-gcc-20261201",
+      "level": "headless",
+      "behaviors": [
+        "NR.control-limit-default",
+        "NR.hud-combat-surfaces"
+      ],
+      "evidence": [
+        "NR.hud-worker-gcc-20261201"
+      ],
+      "scope": "Native ARM64 GCC compile refusal from a mixed enum/unsigned expression, successful corrected worker build and retained Control Limit protocol controls. Does not change wire bounds.",
+      "tests": [
+        "tools/test-control-limit-worker.py",
+        "tests/test-hud-combat-worker.py"
       ]
     }
   ],

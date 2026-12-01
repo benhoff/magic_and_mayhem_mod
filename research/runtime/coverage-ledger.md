@@ -38144,3 +38144,16 @@ The diagnostics locate the cost in PE32 planning and leave the cause of
 run-to-run workload variation open.
 [Span comparison](pacer-deadline-wait.md#2026-12-01-forest-p99-stall-attribution) ·
 [Replay evidence](pacer-early-stall-20261201.json).
+
+
+## 2026-12-01 — First interface draw and native spell-slot timings
+
+Live No-CD markers resolve all 255 sampled image-button calls to the PE32
+`0x4cb5a0` draw and `0x596cb8` raster. The button's PE32 rendering bridge
+Unlock averages 1.29 ms elapsed in the 159 sampled updates within 51 ms.
+A GCC enum conversion restores the ARM64 HUD worker build. The fixed worker
+passes the focused pixel controls. In a separate balanced Quick Battle,
+native spell-slot paint raises panel elapsed from 4.81 to 5.40 ms while
+reducing engine CPU from 2.00 to 1.79 ms. Performance adoption and an
+ordered native button draw require their own proof.
+[Measurements and boundaries](large-battle-attribution-20261112.md#image-button-and-spell-panel-costs).
