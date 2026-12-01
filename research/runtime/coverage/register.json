@@ -210863,6 +210863,81 @@
         "tools/run-native-game.py",
         "tools/test-native-campaign.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/world-terrain-auto-ab-20261201.json"
+      ],
+      "evidence": [
+        "WQA1.forest-auto-ab-20261201"
+      ],
+      "id": "NP.world-terrain-auto-ab",
+      "implementation": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/compare-live-terrain-queue.py",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Automatic shadow executes the original sorter and provides no sorter bypass.",
+        "Timing counts QPC intervals between adjacent advancing view-zero Worlds, including engine pacing. The matching row fingerprint is a workload diagnostic.",
+        "Benchmarked stock Forest with the explicit edit fixture, independent delivery and software rendering. Additional maps and a profitable guarded sorter remain open."
+      ],
+      "scope": "Opt-in measurement of the resident one-way terrain route with queue 0 and auto on pinned No-CD view zero. The owner measures its traversal through consumer entry and adjacent advancing World update intervals. The mode-zero profile uses no host queue channel. The auto worker compares the exact original mixed order, visibility, terrain writes and picks.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
+      ],
+      "title": "Automatic terrain queue shadow versus disabled queue",
+      "validation_dependencies": [
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_layout_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/terrain-handoff/world_plan_overrides.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/campaign_storage.py",
+        "tools/engine_cadence.py",
+        "tools/menu-storage-input.py",
+        "tools/minimap_host_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -210874,14 +210949,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4a19205fe43815cef6ce2bb3c4a84d4a46141d3d76864df2ff12040fc50d1e5b.json",
-    "sha256": "4a19205fe43815cef6ce2bb3c4a84d4a46141d3d76864df2ff12040fc50d1e5b"
+    "path": "research/runtime/coverage/evidence-dependencies-f75b995e4b2a7e929b31f21dbd86af434cf6c4d5ca5b9ffac419e95c71b69f15.json",
+    "sha256": "f75b995e4b2a7e929b31f21dbd86af434cf6c4d5ca5b9ffac419e95c71b69f15"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3fd5c3cccc561776fe82e7849f9b86cebc941cb26283bd12e137c9e271025f31.json",
-    "sha256": "3fd5c3cccc561776fe82e7849f9b86cebc941cb26283bd12e137c9e271025f31"
+    "path": "research/runtime/coverage/source-index-dc6d8abc0fc9d94ce89d3400fb5d364ccafb52617e91ce31c293b5633f6cbbf7.json",
+    "sha256": "dc6d8abc0fc9d94ce89d3400fb5d364ccafb52617e91ce31c293b5633f6cbbf7"
   },
   "dispatch_tables": [
     {
@@ -504143,6 +504218,41 @@
           ]
         }
       ]
+    },
+    {
+      "id": "WQA1.forest-auto-ab-20261201",
+      "kind": "live_observation",
+      "scope": "Independent native launcher on ARM64 Wine, Celtic Forest. Both queue arms exercise the same guarded original terrain reset, Save, Load, camera pan and original Quit. The automatic shadow checks eight admitted Worlds spanning the terrain revision and reload. Sustained advancing-tick comparisons report the default-on gate result.",
+      "record": "research/runtime/world-terrain-auto-ab-20261201.json",
+      "sha256": "bfc3953b2cb056aaea065aca7abc66c21d929bf488fe1bdcd4429ff4f9040fbc",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/sustained_advancing_updates",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/sorter_bypasses",
+          "equals": 0
+        },
+        {
+          "pointer": "/default_on_gate/passed",
+          "equals": false
+        },
+        {
+          "pointer": "/exact_shadow/row_total",
+          "equals": 12106
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537521,6 +537631,23 @@
         "tests/test-primary-ai-scoring.py",
         "tests/test-native-player-launcher.py",
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "SCENE.world-terrain-auto-ab-20261201",
+      "level": "live_observation",
+      "scope": "Independent native launcher on ARM64 Wine, Celtic Forest. Both queue arms exercise the same guarded original terrain reset, Save, Load, camera pan and original Quit. The automatic shadow checks eight admitted Worlds spanning the terrain revision and reload. Sustained advancing-tick comparisons report the default-on gate result.",
+      "behaviors": [
+        "NP.world-terrain-auto-ab"
+      ],
+      "evidence": [
+        "WQA1.forest-auto-ab-20261201"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
       ]
     }
   ],

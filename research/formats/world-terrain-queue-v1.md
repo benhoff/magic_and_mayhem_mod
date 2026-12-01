@@ -236,3 +236,51 @@ normal Quit, with 907 sorter bypasses in that guarded run.
 The measured guarded sort stays opt-in. Active-tick performance across more
 maps and a new live terrain-edit and Save/Load journey remain open.
 [Guarded sort evidence](../runtime/world-terrain-auto-sort-20261201.json)
+
+## Automatic shadow versus queue off
+
+Run the normal native launcher with `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1`
+and queue mode `0` in one arm and `auto` in the other. Both use the
+one-way direct terrain route. The queue-off profile records owner timing
+without opening a host queue channel. The profiles and the resident
+retirement reports are read by:
+
+```sh
+python3 tools/compare-live-terrain-queue.py --auto <queue-off-session> <auto-session>
+```
+
+The ARM64 Wine Forest pair kept the native launcher and independent World
+delivery in both arms. Both the original reset at tick 2 and the restored
+tile at Load were checked from the acknowledged terrain ring. Cell 25,762
+changed from definition 519 to 0 and loaded as 0 in both arms. The physical
+Right pan after Load moved from camera column/row (10, 71) to (11, 70).
+Both arms used the original Save and Load callbacks, verified the saved
+bytes and retired all resident Worlds on normal Quit.
+
+The auto worker matched all 12,106 sampled rows in eight Worlds, including
+16 mixed-depth tie neighbors, with zero refusals or drops. The sampled
+Worlds covered both map generations and the edited terrain revision.
+The physical pan was witnessed by the camera profile. The shadow already
+had its opening samples for the restored generation when the pan began.
+
+| Metric | Queue `0` | Queue `auto` |
+| --- | ---: | ---: |
+| Completed Worlds | 1,442 | 1,368 |
+| Mean engine-thread CPU through consumer entry | 0.492 ms | 0.512 ms |
+| Mean queue wait per World | 0 ms | 0 ms |
+| Mean queue payload per World | 0 B | 1,835 B |
+| p95 adjacent advancing update interval | 59.55 ms (494 intervals) | 72.91 ms (454 intervals) |
+| p95 post-Load update interval | 51.05 ms (131 intervals) | 51.47 ms (137 intervals) |
+| Original sorts bypassed | 0 | 0 |
+
+Update timing measures view-zero entry to the next view-zero entry.
+It includes pacing and excludes repeated ticks, skipped ticks, and
+map or revision changes. The overall interval may include a menu dwell
+between adjacent ticks. The post-Load column uses the final generation.
+The independent runs shared six exact profile workload signatures.
+That diagnostic does not establish identical workloads across both runs.
+
+The default-on gate failed. The automatic shadow supplied exact behavior
+observations and executed the original sorter for every World. The
+measured p95 was higher in the automatic arm.
+[Live paired evidence](../runtime/world-terrain-auto-ab-20261201.json)

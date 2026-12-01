@@ -448,9 +448,12 @@ static int world_install(const char* path) {
     };
     /* The one-way route has no request or candidate to reconcile at append. */
     const int auto_shadow=world_asset_mode && world_shadow_enabled();
-    const u32 count=sizeof(calls)/sizeof(calls[0])-(auto_shadow?0:world_asset_mode?7:layout?0:assembly?2:5);
+    const int profile_only=world_asset_mode && queue_profile && !auto_shadow;
+    const u32 skipped=world_asset_mode?((1u<<5)|(1u<<6)|(profile_only?1u<<7:0)):0;
+    const u32 count=sizeof(calls)/sizeof(calls[0])-
+        (auto_shadow?0:profile_only?2:world_asset_mode?7:layout?0:assembly?2:5);
     for (u32 i=0; i<count; ++i) {
-        if (auto_shadow && (i==5 || i==6)) continue;
+        if (skipped & (1u<<i)) continue;
         const Site* call=calls+i;
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
             word((void*)(call->address+1))!=call->original-call->address-5) return 0;
@@ -481,12 +484,12 @@ static int world_install(const char* path) {
     }
     u32 prepared=0;
     for (;prepared<count;++prepared) {
-        if (auto_shadow && (prepared==5 || prepared==6)) continue;
+        if (skipped & (1u<<prepared)) continue;
         if (!VirtualProtect((void*)calls[prepared].address,5,0x40,&calls[prepared].protection)) break;
     }
     if (prepared==count) {
         for (u32 i=0; i<count; ++i) {
-            if (auto_shadow && (i==5 || i==6)) continue;
+            if (skipped & (1u<<i)) continue;
             const Site* call=calls+i;
             put((void*)(call->address+1),call->hook-call->address-5);
             FlushInstructionCache(GetCurrentProcess(),(void*)call->address,5);
@@ -494,7 +497,7 @@ static int world_install(const char* path) {
     }
     u32 unused;
     for (u32 i=prepared; i>0; --i) {
-        if (auto_shadow && (i==6 || i==7)) continue;
+        if (skipped & (1u<<(i-1))) continue;
         VirtualProtect((void*)calls[i-1].address,5,calls[i-1].protection,&unused);
     }
     if (prepared!=count) {

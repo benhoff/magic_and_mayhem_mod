@@ -3,6 +3,7 @@
 
 import argparse
 from collections import defaultdict
+from itertools import groupby
 import json
 from pathlib import Path
 import struct
@@ -34,18 +35,23 @@ def read_arm(session, mode, *, require_normal_quit=True):
             for r in rows) or any(a >= b for a, b in zip(clocks, clocks[1:]))):
         raise ValueError('Invalid queue profile World identity or timing')
 
-    with (directory/'queue.bin').open('rb') as source:
-        queue = QUEUE_HEADER.unpack(source.read(QUEUE_HEADER.size))
-    # WQT stage counters written by the owner and the supervised worker.
-    if queue[0] != b'MNMWQT01' or queue[4] != mode:
-        raise ValueError('Wrong queue mode')
-    counters = dict(requests=queue[13], qualified=queue[14], committed=queue[15],
-                    refused=queue[16], timed_out=queue[17], unavailable=queue[22],
-                    dropped=queue[28], payload_bytes=queue[20], final_ready=queue[3])
-    if (sum(bool(r[8] & COMMITTED) for r in rows) > counters['committed']
-            or counters['payload_bytes'] == 0xffffffff
-            or (mode == 3 and (counters['committed'] or any(r[13] for r in rows)))):
-        raise ValueError('Inconsistent queue profile counters')
+    if mode == 0:
+        if (directory/'queue.bin').exists() or any(r[8] or r[13] or r[14] for r in rows):
+            raise ValueError('Queue disabled arm recorded queue activity')
+        counters = dict.fromkeys(('requests','qualified','committed','refused','timed_out',
+                                  'unavailable','dropped','payload_bytes','final_ready'),0)
+    else:
+        with (directory/'queue.bin').open('rb') as source:
+            queue = QUEUE_HEADER.unpack(source.read(QUEUE_HEADER.size))
+        if queue[0] != b'MNMWQT01' or queue[4] != mode:
+            raise ValueError('Wrong queue mode')
+        counters = dict(requests=queue[13], qualified=queue[14], committed=queue[15],
+                        refused=queue[16], timed_out=queue[17], unavailable=queue[22],
+                        dropped=queue[28], payload_bytes=queue[20], final_ready=queue[3])
+        if (sum(bool(r[8] & COMMITTED) for r in rows) > counters['committed']
+                or counters['payload_bytes'] == 0xffffffff
+                or (mode == 3 and (counters['committed'] or any(r[13] for r in rows)))):
+            raise ValueError('Inconsistent queue profile counters')
     resident = json.loads((session/'resident-world-report.json').read_bytes())
     counts = {key:int(resident[key]) for key in
               ('completed', 'imports', 'verified_returns', 'native_terrain_one_way_draws')}
@@ -70,6 +76,45 @@ def samples(rows, frequency):
                 producer_wall_ms=distribution([r[11]*1000/frequency for r in rows]),
                 wait_ms=distribution([r[13]/1000 for r in rows]),
                 payload_bytes=distribution([r[14] for r in rows]))
+
+
+def advancing_intervals(rows, frequency):
+    # Held ticks, reload boundaries and skipped updates cannot supply an
+    # adjacent, single view-zero timing pair.
+    groups = [list(group) for _, group in groupby(rows, key=lambda r: (r[0], r[2]))]
+    timings = []
+    for group, following in zip(groups, groups[1:]):
+        if len(group) != 1 or len(following) != 1:
+            continue
+        first, last = group[0], following[0]
+        if first[:2] != last[:2] or (last[2]-first[2]) & 0xffffffff != 1:
+            continue
+        before = first[9] | first[10] << 32
+        after = last[9] | last[10] << 32
+        timings.append((after-before)*1000/frequency)
+    return distribution(timings)
+
+
+def compare_auto(off, auto):
+    arms = {}
+    workloads = {}
+    for name, session, mode in (('off', off, 0), ('auto', auto, 3)):
+        rows, frequency, counters, resident = read_arm(session, mode)
+        final_generation = rows[-1][0]
+        post_load = [row for row in rows if row[0] == final_generation] if final_generation != rows[0][0] else []
+        workloads[name] = index(rows)
+        arms[name] = dict(world=samples(rows,frequency), counters=counters, resident=resident,
+                          advancing_update_interval_ms=advancing_intervals(rows,frequency),
+                          post_load_update_interval_ms=advancing_intervals(post_load,frequency))
+    original, shadow = arms['off'], arms['auto']
+    a, b = original['advancing_update_interval_ms'], shadow['advancing_update_interval_ms']
+    return dict(arms=arms, sorter_bypasses=shadow['counters']['committed'],
+                matching_world_signatures=len(workloads['off'].keys() & workloads['auto'].keys()),
+                sustained_advancing_updates=bool(a and b and min(a['samples'],b['samples'])>=100),
+                p95_increase_ms=b['p95']-a['p95'] if a and b else None,
+                timing_scope='Owner CPU through consumer entry. Update intervals are between successive '
+                             'single view-zero Worlds on adjacent advancing ticks in one map and revision. '
+                             'Held ticks and gaps are excluded. Post-Load timing uses the final map generation.')
 
 
 def workload_key(row):
@@ -123,11 +168,12 @@ def main():
     parser.add_argument('original',nargs='?',type=Path)
     parser.add_argument('guarded',nargs='?',type=Path)
     parser.add_argument('--worker-loss',type=Path,metavar='SESSION')
+    parser.add_argument('--auto',action='store_true',help='Compare a queue 0 session with an auto shadow session')
     args = parser.parse_args()
-    if args.worker_loss and args.original is None and args.guarded is None:
+    if args.worker_loss and not args.auto and args.original is None and args.guarded is None:
         result = compare_worker_loss(args.worker_loss)
     elif not args.worker_loss and args.original is not None and args.guarded is not None:
-        result = compare(args.original,args.guarded)
+        result = compare_auto(args.original,args.guarded) if args.auto else compare(args.original,args.guarded)
     else:
         parser.error('provide the original and guarded session paths or one --worker-loss session')
     print(json.dumps(result,indent=2))

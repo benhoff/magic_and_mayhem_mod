@@ -39,6 +39,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
  const bool resident=qEnvironmentVariable("MNM_PUBLIC_RESIDENT_WORLD")=="1";
  const int difficulty=qEnvironmentVariableIntValue("MNM_CAMPAIGN_DIFFICULTY");
  const int loadingDwell=qEnvironmentVariableIntValue("MNM_CAMPAIGN_LOADING_MENU_SECONDS");
+ const int worldDwell=qBound(6000,qEnvironmentVariableIntValue("MNM_CAMPAIGN_STORAGE_WORLD_DWELL_MS"),60000);
  const bool recreateWorld=qEnvironmentVariableIntValue("MNM_CAMPAIGN_RECREATE_WORLD")==1;
  const int requestedTimeout=qEnvironmentVariableIntValue("MNM_CAMPAIGN_TIMEOUT_MS");
  const int deadlineMs=requestedTimeout>=25000&&requestedTimeout<=(checkpoint?895000:595000)?requestedTimeout:240000+loadingDwell*1000;
@@ -192,7 +193,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
  };
  auto battle=session.battleStarted;session.battleStarted=[r,battle,probe,fail](quint32 destination){if(battle)battle(destination);if(destination!=3||r->stage!=2){fail("Unexpected campaign handoff");return;}r->stage=3;r->frames=probe().frames;r->source=probe().sourceGeneration;r->dwell.restart();};
  auto viewport=session.originalViewportRequested;session.originalViewportRequested=[r,viewport,input,&window]{if(viewport)viewport();if(r->stage==10)QTimer::singleShot(800,&window,[input]{input("yes");});};
- auto* timer=new QTimer(&window);timer->setInterval(1500);QObject::connect(timer,&QTimer::timeout,&window,[r,probe,fail,input,resident,difficulty,checkpoint,prepareCheckpoint,probeOrders,&session,transitionCheckpoint]{
+ auto* timer=new QTimer(&window);timer->setInterval(1500);QObject::connect(timer,&QTimer::timeout,&window,[r,probe,fail,input,resident,difficulty,checkpoint,prepareCheckpoint,probeOrders,&session,transitionCheckpoint,worldDwell]{
   if(r->failed||r->helper){return;}const auto p=probe();
   if(!p.renderer.isEmpty()&&p.renderer!=r->renderer){r->renderer=p.renderer;r->renderers.append(p.renderer);}
   QFile events(QDir(session.evidenceDirectory()).filePath("events.bin"));bool originalWorld=false,returned=false;
@@ -215,7 +216,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
    probeOrders();return;
   }
   if(checkpoint&&r->stage==3&&presenting&&!r->checkpointReady){prepareCheckpoint();return;}
-  if((r->stage==3||r->stage==6||r->stage==9||r->stage==21||r->stage==23)&&presenting&&(!resident||p.sourceGeneration>r->inputSource)&&r->dwell.elapsed()>=(transitionCheckpoint?0:6000)){if(++r->attempts>(difficulty==0&&r->stage==3?24:8)){fail("Original Mini ingress timed out");return;}if(r->attempts==1&&r->stage!=21&&r->stage!=23)r->checkpoints.append(QJsonObject{{"phase",r->stage==3?"before-save":r->stage==6?"after-save":r->reloaded?"after-recreate-load":"after-load"},{"frames",qint64(p.frames)},{"source_generation",QString::number(p.sourceGeneration)},{"source_base",QString::number(r->source)},{"frame_base",qint64(r->frames)},{"native_active",p.active},{"renderer",p.renderer},{"fallback",p.fallback},{"error",p.error}});input("mini");}
+  if((r->stage==3||r->stage==6||r->stage==9||r->stage==21||r->stage==23)&&presenting&&(!resident||p.sourceGeneration>r->inputSource)&&r->dwell.elapsed()>=(transitionCheckpoint?0:worldDwell)){if(++r->attempts>(difficulty==0&&r->stage==3?24:8)){fail("Original Mini ingress timed out");return;}if(r->attempts==1&&r->stage!=21&&r->stage!=23)r->checkpoints.append(QJsonObject{{"phase",r->stage==3?"before-save":r->stage==6?"after-save":r->reloaded?"after-recreate-load":"after-load"},{"frames",qint64(p.frames)},{"source_generation",QString::number(p.sourceGeneration)},{"source_base",QString::number(r->source)},{"frame_base",qint64(r->frames)},{"native_active",p.active},{"renderer",p.renderer},{"fallback",p.fallback},{"error",p.error}});input("mini");}
  });timer->start();
  auto finished=session.finished;session.finished=[r,finished,write,&app]{if(finished)finished();const bool success=!r->failed&&r->stage==12&&!r->hash.isEmpty();app.exit(success&&write(success)?0:1);};
  if(session.winePrefix.isEmpty())session.winePrefix=QFileInfo(path).dir().filePath("wineprefix");

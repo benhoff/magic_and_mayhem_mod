@@ -139,8 +139,8 @@ def mode(environment):
     if queue in AUTOMATIC_QUEUES and value != 'auto':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {MODE}=auto')
     profile = environment.get(QUEUE_PROFILE, '0')
-    if profile not in ('0', '1') or (profile == '1' and queue not in AUTOMATIC_QUEUES):
-        raise ValueError(f'{QUEUE_PROFILE} requires an automatic queue mode')
+    if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
+        raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and queue 0, auto or auto-sort')
     if queue in ('shadow', 'sort') and assembly != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {WORLD_ASSEMBLY}=1')
     sources = environment.get(SOURCES, '0')
@@ -603,8 +603,6 @@ def authorize(root, metadata, environment):
     policy = metadata['live_terrain_handoff']
     if 'world_queue' in policy and (policy['world_queue'] not in AUTOMATIC_QUEUES or shared_light):
         environment[QUEUE_WIRE] = window+QUEUE_NAME
-        if environment.get(QUEUE_PROFILE) == '1':
-            environment[QUEUE_PROFILE_WIRE] = window+QUEUE_PROFILE_NAME
     if 'planner' not in policy:
         return
     if automatic and ready != '1':
@@ -622,6 +620,8 @@ def authorize(root, metadata, environment):
         return
     if not policy.get('native_terrain_one_way'):
         environment[PLAN_WIRE] = window+PLAN_NAME
+    elif environment.get(QUEUE_PROFILE) == '1':
+        environment[QUEUE_PROFILE_WIRE] = window+QUEUE_PROFILE_NAME
     if metadata.get('minimap_host_terrain', {}).get('shared_light'):
         from minimap_host_launch import LIGHT_NAME
         environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', '\\')

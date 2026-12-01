@@ -497,12 +497,13 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             if (queue_size && queue_size<sizeof(path) && world_open_queue(path) &&
                 (!world_shadow_enabled() || !queue_read(MNM_WQ_READY)))
                 world_close_queue();
+            const u32 profile_size=GetEnvironmentVariableA(MNM_WQA_PROFILE_WIRE,path,sizeof(path));
+            if (profile_size && profile_size<sizeof(path)) queue_profile_open(path);
             if (!world_install(0)) {
+                queue_profile_close();
                 world_close_queue();
                 if (!world_install(0)) world_close_plan();
             }
-            const u32 profile_size=GetEnvironmentVariableA(MNM_WQA_PROFILE_WIRE,path,sizeof(path));
-            if (world_shadow_enabled() && profile_size && profile_size<sizeof(path)) queue_profile_open(path);
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
             if (!published_light && light_size && light_size<sizeof(path) && open_published_light(path))
                 open_light_publication_shadow();

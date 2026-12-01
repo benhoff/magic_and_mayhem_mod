@@ -1,4 +1,4 @@
-/* Optional engine-thread measurements for both automatic queue arms. */
+/* Optional engine-thread measurements on the direct terrain route. */
 API int WIN QueryPerformanceCounter(void*);
 API int WIN QueryPerformanceFrequency(void*);
 
@@ -21,13 +21,14 @@ static void queue_profile_open(const char* path) {
     if (!queue_profile) return;
     copy((u8*)queue_profile,(const u8*)MNM_WQA_PROFILE_MAGIC,8);
     queue_profile[2]=MNM_WQA_PROFILE_ROW_BYTES;
-    queue_profile[3]=queue_read(MNM_WQ_MODE);
+    queue_profile[3]=queue_channel?queue_read(MNM_WQ_MODE):0;
     queue_profile[4]=frequency[0];
     queue_profile[5]=frequency[1];
 }
 
 static void queue_profile_close(void) {
     if (queue_profile) UnmapViewOfFile(queue_profile);
+    queue_profile=0;
 }
 
 static u32* queue_profile_next(void) {
@@ -51,9 +52,9 @@ static void queue_profile_begin(u32 receiver,u32 tick) {
     sample[4]=word((const void*)(receiver+0x3d));
     sample[5]=word((const void*)(receiver+0x11));
     sample[6]=word((const void*)(receiver+0x15));
-    sample[8]=queue_read(MNM_WQ_READY)?MNM_WQA_PROFILE_READY:0;
-    queue_profile_wait=queue_read(MNM_WQA_WAIT_US);
-    queue_profile_bytes=queue_read(MNM_WQ_TRAFFIC);
+    sample[8]=queue_channel && queue_read(MNM_WQ_READY)?MNM_WQA_PROFILE_READY:0;
+    queue_profile_wait=queue_channel?queue_read(MNM_WQA_WAIT_US):0;
+    queue_profile_bytes=queue_channel?queue_read(MNM_WQ_TRAFFIC):0;
     queue_profile_base=0;
     queue_profile_owner=receiver+WORLD_QUEUE;
 }
@@ -77,8 +78,8 @@ static void queue_profile_consume(u32 queue) {
     const u32 cpu=queue_cpu_time();
     sample[11]=now[0]-sample[9];
     sample[12]=cpu-queue_profile_cpu;
-    sample[13]=queue_read(MNM_WQA_WAIT_US)-queue_profile_wait;
-    sample[14]=queue_read(MNM_WQ_TRAFFIC)-queue_profile_bytes;
+    sample[13]=queue_channel?queue_read(MNM_WQA_WAIT_US)-queue_profile_wait:0;
+    sample[14]=queue_channel?queue_read(MNM_WQ_TRAFFIC)-queue_profile_bytes:0;
     /* Compare workload without publishing the raw pointer lanes. */
     u32 hash=2166136261u;
     const u8* row=(const u8*)base;

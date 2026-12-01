@@ -116,6 +116,19 @@ class PlayerLaunch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires.*=auto'):
             mode({'MNM_LIVE_TERRAIN_QUEUE': 'auto', 'MNM_LIVE_TERRAIN_HANDOFF': '1'})
 
+    def test_live_queue_profile_admits_disabled_queue_with_direct_terrain(self):
+        from live_terrain_handoff import mode, one_way_options, plan_options
+        selection={'MNM_LIVE_TERRAIN_QUEUE':'0','MNM_LIVE_TERRAIN_QUEUE_PROFILE':'1'}
+        with self.launch(environment=selection) as (_, _, run):
+            self.assertEqual(player.main([]),0)
+            env=run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'],'0')
+            self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE_PROFILE'],'1')
+            self.assertEqual(mode(env),'auto')
+            self.assertTrue(one_way_options(env,plan_options(env,True)[2]))
+        with self.assertRaisesRegex(ValueError,'automatic terrain handoff'):
+            mode(dict(selection,MNM_LIVE_TERRAIN_HANDOFF='0'))
+
     def test_live_queue_auto_sort_requires_automatic_terrain(self):
         from live_terrain_handoff import mode, one_way_options, plan_options
         with self.launch(environment={'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort'}) as (_, _, run):

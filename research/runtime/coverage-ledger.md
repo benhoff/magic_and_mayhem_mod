@@ -38467,3 +38467,21 @@ averaged 14.06 ms per update versus 14.94 ms with forced SSE2. The comparison
 covers one Apple M1 saved-game pair. Additional workload validation remains
 open.
 [Launch policy and replay](primary-ai-native-scoring.md#public-arm64-default).
+
+## Automatic terrain queue versus disabled on the normal launcher — 2026-12-01
+
+`NP.world-terrain-auto-ab` records a live Celtic Forest pair with the
+native direct terrain route and independent World delivery in both arms.
+Both ran the same bounded original terrain reset, proved the changed
+definition after Load, panned the restored World and retired normally
+through original Quit. The auto worker checked all 12,106 rows across
+eight Worlds and observed 16 mixed-depth tie neighbors without refusals
+or drops. A post-Load camera profile records the pan.
+
+Under queue mode `0` and `auto`, respectively, mean engine-thread CPU
+through consumer entry was 0.492 and 0.512 ms. Mean queue wait was zero
+in both arms, and diagnostic queue traffic was 0 and 1,835 bytes per
+World. Advancing view-zero p95 was 59.55 and 72.91 ms. The post-Load
+p95 was 51.05 and 51.47 ms. Both arms executed every original sort, so
+this evidence records a failed default-on performance gate.
+[Command, exact scope and evidence](../formats/world-terrain-queue-v1.md#automatic-shadow-versus-queue-off)
