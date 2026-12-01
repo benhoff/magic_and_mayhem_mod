@@ -38502,3 +38502,29 @@ held-World comparison leaves about 0.815 ms of additional wall time
 after subtracting its measured wait. This closes the optimization
 measurement gate for the standalone sorter on these workloads.
 [Measurement and scope](../formats/world-terrain-queue-v1.md#original-sort-cost-ceiling)
+
+## 2026-12-01 — SceneSession terrain draws on the resident surface
+
+`NR.live-scene-terrain-batch` checks the same World snapshot against
+the one-way terrain placements carried through the owned handoff. In
+replacement mode SceneSession supplies the checked anchors and normalized
+SPR bytes. The resident render uses the original visible subset, mixed
+order, raster clip and palette. It renders one resident surface and
+imports it through the existing UI command boundary.
+
+The authored GPU control matched all 92,160 RGB565 pixels with a
+retained canvas and an interleaved colour operation. It also verified
+that shadow leaves the source untouched and that a failed second
+placement leaves the whole batch unchanged. The focused resident
+source-admission control passed.
+[Controls](scene-resident-terrain-controls-current-20261201.json)
+
+In an ARM64 Wine Forest campaign with software OpenGL, the host used
+the SceneSession batch for 1,150,976 terrain draws across 857 of 890
+balanced, imported Worlds. Another 28 Worlds with one-way placements
+used the existing stream while the scene publication was unavailable.
+Five Worlds had no one-way placements. Original Save/Load and normal
+Quit completed. The live check compares placement and art data before
+drawing. Independent live original pixels, PE32 preparation savings
+and default activation remain pending.
+[Live run and inputs](scene-resident-terrain-forest-20261201.json)

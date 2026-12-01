@@ -19,6 +19,7 @@ struct SceneFrameEntry {
   std::int32_t key = 0, kind = 0, shade = 0;
   std::optional<SceneIdentity> actor;
   std::optional<std::size_t> cell;
+  bool ordinaryTerrainBody = false;
 };
 struct SceneFramePlan {
 private:

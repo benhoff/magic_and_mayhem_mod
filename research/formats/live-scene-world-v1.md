@@ -68,3 +68,24 @@ for picking-dependent output, attachments, visibility-dependent actors, other
 effect branches, and map-linked objects needs additional recovery and live
 comparisons. The adapter is scoped to synchronous GPU production on the owned
 V5 route. Full-scene and default-player replacement remain pending.
+
+## Resident terrain batch
+
+The optional resident terrain batch consumes the same pre-traversal snapshot
+and the acknowledged one-way terrain placements. It joins the native terrain
+body plan to the visible subset that PE32 submitted in the mixed stream. The
+host retains each placement's cell, frame, style and coordinate translation
+after decode. It checks the render extent, cell, frame, anchor relative to the
+view origin, shade and exact SPR body bytes with the palette pointer lane
+normalized. It uses the resident operation's established clip, selected
+palette, order and destination surface.
+
+The original batch and return are verified before the render owner selects
+the candidate. The host prepares every replacement before applying any.
+A refused World continues with its original native resident stream. After
+commitment the resident owner renders the stream once and uses the existing
+World import and failure path. The pilot preserves previous canvas pixels,
+later HUD operations, the wire, the PE32 queue and its caller-visible writes.
+`MNM_LIVE_SCENE_TERRAIN_BATCH=shadow` enables comparison and
+`MNM_LIVE_SCENE_TERRAIN_BATCH=1` enables substitution. See the
+[launcher instructions](../../apps/scene-session/README.md#scenesession-terrain-in-the-resident-draw-stream).

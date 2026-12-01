@@ -230,6 +230,8 @@ CanvasProducer WorldContinuousChannel::terrainDraw(const TerrainDrawContext& con
   require(word(draw.bytes().data(),0)==size && !word(draw.bytes().data(),7),
           "Invalid native terrain draw frame");
   draw.nativeSourceCrc=crc;
+  if (cells)
+    draw.oneWayTerrain=OneWayTerrainPlacement{context.cell,word(entry,2),word(entry,3),context.translation};
   auto& r=draw.fields;
   r[0]=96+size+MNM_TS_PALETTE;
   r[1]=sequence;

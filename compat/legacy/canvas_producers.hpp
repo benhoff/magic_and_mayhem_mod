@@ -9,6 +9,11 @@
 #include <optional>
 #include <stdexcept>
 namespace mnm::legacy {
+// Host-side identity retained from an already validated one-way placement.
+struct OneWayTerrainPlacement {
+  std::uint32_t cell, frame, style;
+  std::array<std::uint32_t, 2> translation;
+};
 struct CanvasProducer {
   std::array<std::uint32_t, 24> fields;
   std::vector<std::uint8_t> payload;
@@ -17,6 +22,7 @@ struct CanvasProducer {
   unsigned sourceSequence = 0;
   bool nativeTerrainSource = false;
   std::optional<std::uint32_t> nativeSourceCrc = {};
+  std::optional<OneWayTerrainPlacement> oneWayTerrain = {};
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {

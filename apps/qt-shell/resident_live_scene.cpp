@@ -1,7 +1,10 @@
 #include "resident_live_scene.hpp"
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
+#include "../../compat/legacy/canvas_producers.hpp"
+#include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 #include <algorithm>
+#include <unordered_map>
 
 namespace {
 using mnm::scene::LiveSceneRefusalReason;
@@ -29,6 +32,96 @@ mnm::scene::SceneManifest sceneManifest(const std::string& path,const mnm::asset
     return mnm::scene::decodeSceneManifest({bytes.begin(),bytes.end()},store);
 }
 }
+
+std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
+        const mnm::scene::LiveSceneWorldInput& input,mnm::legacy::CanvasProducerStream& stream,
+        bool commit) {
+    if (!stream.nativeTerrainOneWayDraws) return 0;
+    const auto plan=player.prepareTerrain(input);
+    const auto& map=input.terrain->geometry;
+    const auto origin=mnm::reconstruction::TerrainViewProjection(map.width,map.height,input.camera).origin();
+    std::unordered_multimap<std::size_t,const mnm::scene::SceneFrameEntry*> bodies;
+    for (const auto& entry:plan.queue)
+        if (entry.ordinaryTerrainBody && entry.cell)
+            bodies.emplace(*entry.cell,&entry);
+    struct Replacement {
+        mnm::legacy::CanvasProducer* operation;
+        std::uint32_t x,y;
+        std::shared_ptr<const mnm::assets::Bytes> payload;
+    };
+    std::vector<Replacement> replacements;
+    replacements.reserve(stream.nativeTerrainOneWayDraws);
+    std::unordered_map<const mnm::assets::Bytes*,std::shared_ptr<const mnm::assets::Bytes>> sources;
+    for (auto& operation:stream.operations) {
+        if (!operation.oneWayTerrain) continue;
+        const auto& placement=*operation.oneWayTerrain;
+        const auto& r=operation.fields;
+        const auto refuse=[&](const char* detail) {
+            throw std::invalid_argument(std::string(detail)+" at World "+std::to_string(input.world)+
+                ", operation "+std::to_string(r[1])+", cell "+std::to_string(placement.cell));
+        };
+        if (r[5]!=std::uint32_t(input.surface[0]) || r[6]!=std::uint32_t(input.surface[1]))
+            refuse("Scene terrain destination extent differs");
+        const auto sceneX=r[8]-placement.translation[0]+std::uint32_t(origin[0]);
+        const auto sceneY=r[9]-placement.translation[1]+std::uint32_t(origin[1]);
+        const auto [begin,end]=bodies.equal_range(placement.cell);
+        auto match=end;
+        for (auto it=begin;it!=end;++it) {
+            const auto& entry=*it->second;
+            if (entry.draw.frame!=placement.frame || std::uint32_t(entry.draw.anchorX)!=sceneX ||
+                std::uint32_t(entry.draw.anchorY)!=sceneY || std::uint16_t(entry.shade)!=(placement.style&0xffff))
+                continue;
+            if (match!=end) refuse("Ambiguous Scene terrain placement");
+            match=it;
+        }
+        if (match==end) refuse("Scene terrain frame, anchor or shade differs");
+        const auto& draw=match->second->draw;
+        bodies.erase(match);
+        const auto [frame,size]=player.terrainFrame(draw.frame);
+        const auto& original=operation.bytes();
+        if (size<32 || size!=r[19] || r[20]!=MNM_TS_PALETTE ||
+            original.size()!=size+MNM_TS_PALETTE ||
+            !std::equal(frame,frame+28,original.begin()) ||
+            !std::all_of(original.begin()+28,original.begin()+32,[](auto value){return value==0;}) ||
+            !std::equal(frame+32,frame+size,original.begin()+32))
+            refuse("Scene terrain normalized sprite bytes differ");
+        std::shared_ptr<const mnm::assets::Bytes> payload;
+        if (commit) {
+            auto& cached=sources[&original];
+            if (!cached) {
+                // The live clip and palette table still belong to the resident
+                // operation. Independently generated sprite bytes replace its art.
+                auto bytes=std::make_shared<mnm::assets::Bytes>(frame,frame+size);
+                std::fill(bytes->begin()+28,bytes->begin()+32,0);
+                bytes->insert(bytes->end(),original.begin()+r[19],original.end());
+                cached=std::move(bytes);
+            }
+            payload=cached;
+        }
+        replacements.push_back({&operation,
+            std::uint32_t(draw.anchorX)-std::uint32_t(origin[0])+placement.translation[0],
+            std::uint32_t(draw.anchorY)-std::uint32_t(origin[1])+placement.translation[1],
+            std::move(payload)});
+    }
+    if (replacements.size()!=stream.nativeTerrainOneWayDraws)
+        throw std::invalid_argument("Scene terrain placement count differs");
+    if (commit) for (auto& replacement:replacements) {
+        auto& operation=*replacement.operation;
+        operation.fields[8]=replacement.x;
+        operation.fields[9]=replacement.y;
+        operation.ownedPayload=std::move(replacement.payload);
+    }
+    return replacements.size();
+}
+
+ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
+    const auto value=qEnvironmentVariable("MNM_LIVE_SCENE_TERRAIN_BATCH");
+    if (value.isEmpty() || value=="0") return TerrainBatch::disabled;
+    if (value=="shadow") return TerrainBatch::shadow;
+    if (value=="1") return TerrainBatch::replace;
+    throw std::invalid_argument("Live scene terrain batch mode requires 0, shadow or 1");
+}
+
 class ResidentLiveScene::Impl {
 public:
     Impl(const std::string& channel,std::uint64_t nonce,const std::string& game,const std::string& manifest)
@@ -40,6 +133,8 @@ public:
     std::uint32_t map=0;
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
+    const TerrainBatch terrainBatch=terrainBatchMode();
+    std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0;
     const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
     std::uint64_t lastComparedWorld=0;
@@ -122,6 +217,36 @@ mnm::render::GpuFrame ResidentLiveScene::draw(mnm::render::GlBlitter& gl,
     retire();
     return legacy;
 }
+void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
+        const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
+        mnm::legacy::CanvasProducerStream& stream) {
+    auto& state=*impl_;
+    if (!stream.nativeTerrainOneWayDraws) return;
+    if (!input) {
+        retire();
+        state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal terrain publication unavailable");
+        return;
+    }
+    ++state.snapshots;
+    try {
+        if (!state.player)
+            state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
+        const bool commit=state.terrainBatch==TerrainBatch::replace;
+        const auto draws=stageResidentSceneTerrain(*state.player,*input,stream,commit);
+        state.map=input->terrain->generation;
+        ++state.terrainComparedWorlds;
+        if (commit) {
+            ++state.terrainAppliedWorlds;
+            state.terrainAppliedDraws+=draws;
+        }
+    } catch (const mnm::render::GraphicsFailure&) {
+        throw;
+    } catch (const std::exception& error) {
+        retire();
+        state.recordRefusal(LiveSceneRefusalReason::render,error.what());
+    }
+}
+
 void ResidentLiveScene::pollRetirement() {
     if (impl_->map && impl_->source.mapRetired(impl_->map)) retire();
 }
@@ -139,6 +264,10 @@ QJsonObject ResidentLiveScene::report() const {
     return {{"snapshots",QString::number(state.snapshots)},
         {"frames",QString::number(state.frames)},{"fallbacks",QString::number(state.fallbacks)},
         {"longest_scene_streak",QString::number(state.longestStreak)},{"fallback_reasons",reasons},
+        {"terrain_batch",QJsonObject{
+            {"compared_worlds",QString::number(state.terrainComparedWorlds)},
+            {"applied_worlds",QString::number(state.terrainAppliedWorlds)},
+            {"applied_draws",QString::number(state.terrainAppliedDraws)}}},
         {"last_refusal",state.refusal},{"last_refused_entity",state.refusedEntity},
         {"pixel_comparison",QJsonObject{{"budget",int(state.compareBudget)},
             {"frames",int(state.comparedFrames)},{"different_frames",int(state.differentFrames)},

@@ -636,7 +636,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                         manifest_.paletteOrdinal.value_or(
                             manifest_.paletteModes.size() - 1),
                         draw.shade);
-      add({command, draw.key, draw.kind, draw.shade, {}, visit.cell}, index);
+      add({command, draw.key, draw.kind, draw.shade, {}, visit.cell,
+           !draw.role && draw.kind == 33}, index);
     }
     plan.owners[index].flags8 = tile.flags8;
     plan.owners[index].flags10 = tile.flags10;

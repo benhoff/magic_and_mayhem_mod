@@ -211006,6 +211006,69 @@
         "tools/run-menu-observer.py",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "id": "NR.live-scene-terrain-batch",
+      "title": "SceneSession terrain inside the resident World draw stream",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in view-zero No-CD resident terrain substitution at the one-way draw boundary. The host compares every one-way placement with SceneSession ordinary terrain body output from the same World snapshot, then can publish the independently prepared anchors and normalized SPR bytes at the original positions in the ordered resident stream. The current raster clip, palette, visible subset, surface ownership, acknowledgement, PE32 preparation and return contract remain authoritative.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_world.cpp",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "renderer/scenes/scene_renderer.cpp",
+        "runtime/scene/world_terrain_reference.h"
+      ],
+      "evidence": [
+        "SCENE-TERRAIN.controls-20261201",
+        "SCENE-TERRAIN.controls-current-20261201",
+        "SCENE-TERRAIN.forest-20261201"
+      ],
+      "remaining_gaps": [
+        "Original sites are shared with NR.live-scene-world-v1 and NP.world-terrain-one-way-delivery. This adapter introduces no PE32 detour.",
+        "PE32 owns the original placement order, visibility, palette choice, clip, picking and gameplay writes. The pilot has no upstream bypass or measured speedup.",
+        "The live capture limits the route to view zero. Linked and special terrain, rotated views, whole-scene parity, independent live original pixel comparison, dedicated asynchronous GPU and default adoption are separate work."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211017,14 +211080,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-45018a49595e117a68e3baaac1a9f19fe8f86ac7f82873e4d44c44720a932776.json",
-    "sha256": "45018a49595e117a68e3baaac1a9f19fe8f86ac7f82873e4d44c44720a932776"
+    "path": "research/runtime/coverage/evidence-dependencies-3ad3c79a4bdfcfef2d8f5bbd947321229977ed50c8480585664fc3201a710e2e.json",
+    "sha256": "3ad3c79a4bdfcfef2d8f5bbd947321229977ed50c8480585664fc3201a710e2e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ff34454e501cda36893721b7106b8573f6b0136c84fbf287429ad70ffee51fda.json",
-    "sha256": "ff34454e501cda36893721b7106b8573f6b0136c84fbf287429ad70ffee51fda"
+    "path": "research/runtime/coverage/source-index-4d0d7b5de060244d8748a65da9e5ba7e8a934e4adf21b1ada4134f6b2389024a.json",
+    "sha256": "4d0d7b5de060244d8748a65da9e5ba7e8a934e4adf21b1ada4134f6b2389024a"
   },
   "dispatch_tables": [
     {
@@ -504356,6 +504419,63 @@
           "equals": 194
         }
       ]
+    },
+    {
+      "id": "SCENE-TERRAIN.controls-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/scene-resident-terrain-controls-20261201.json",
+      "scope": "Authored indexed terrain fixture verifies shadow and all-or-nothing selection, exact RGB565 pixels through both resident draw batches, an interleaved colour operation and retained canvas pixels. The focused source-admission fixture exercises ordered World import.",
+      "sha256": "edb5cc2c8f0d6d84e72d9a7b1ad1cb855a503b797cc6af1d2297e604c40f1d5a",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "SCENE-TERRAIN.controls-current-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/scene-resident-terrain-controls-current-20261201.json",
+      "scope": "Authored indexed terrain fixture verifies shadow and all-or-nothing selection, exact RGB565 pixels through both resident draw batches, an interleaved colour operation and retained canvas pixels. The focused source-admission fixture exercises ordered World import.",
+      "sha256": "5bb71a869136366d02a6762465cfaa909965663953fd47d6959f31653e7fd06b",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "SCENE-TERRAIN.forest-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-resident-terrain-forest-20261201.json",
+      "scope": "Opt-in ordinary view-zero terrain placement substitution on ARM64 Wine with software OpenGL in one Forest campaign. SceneSession computed checked anchors and art for the actual resident World stream. Pixel equality is separately checked in the authored GPU fixture.",
+      "sha256": "f9e0cb50d43756a7f600504eb4c875dddb3ad2149b4e1c0db26c5fc8455ac73f",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537769,6 +537889,51 @@
       ],
       "evidence": [
         "WQP2.forest-original-sort-cost-20261201"
+      ]
+    },
+    {
+      "id": "SCENE.resident-terrain-controls-20261201",
+      "scope": "Authored indexed terrain fixture verifies shadow and all-or-nothing selection, exact RGB565 pixels through both resident draw batches, an interleaved colour operation and retained canvas pixels. The focused source-admission fixture exercises ordered World import.",
+      "level": "headless",
+      "behaviors": [
+        "NR.live-scene-terrain-batch"
+      ],
+      "evidence": [
+        "SCENE-TERRAIN.controls-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.resident-terrain-controls-current-20261201",
+      "scope": "Authored indexed terrain fixture verifies shadow and all-or-nothing selection, exact RGB565 pixels through both resident draw batches, an interleaved colour operation and retained canvas pixels. The focused source-admission fixture exercises ordered World import.",
+      "level": "headless",
+      "behaviors": [
+        "NR.live-scene-terrain-batch"
+      ],
+      "evidence": [
+        "SCENE-TERRAIN.controls-current-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.resident-terrain-forest-20261201",
+      "scope": "Opt-in ordinary view-zero terrain placement substitution on ARM64 Wine with software OpenGL in one Forest campaign. SceneSession computed checked anchors and art for the actual resident World stream. Pixel equality is separately checked in the authored GPU fixture.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-terrain-batch"
+      ],
+      "evidence": [
+        "SCENE-TERRAIN.forest-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ]
     }
   ],

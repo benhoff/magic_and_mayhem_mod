@@ -90,6 +90,7 @@ private:
     double productionMs_=0,maxProductionMs_=0;
     void pollAsynchronous(bool);
     std::unique_ptr<ResidentLiveScene> liveScene_;
+    bool liveSceneTerrainBatch_=false;
     std::unique_ptr<mnm::legacy::WorldSnapshotQueue> snapshotQueue_;
     std::optional<mnm::legacy::OwnedWorldSnapshot> ownedPending_;
     mnm::render::GpuFrame ownedFrame_;

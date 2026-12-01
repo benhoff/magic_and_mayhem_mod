@@ -501,3 +501,30 @@ command. The same GPU frame retains the compatibility renderer's pixels outside
 that viewport. Later HUD and UI commands run in their existing order.
 See the [wire and lifecycle contract](../../research/formats/live-scene-world-v1.md)
 for the currently admitted paths and validation limits.
+
+#### SceneSession terrain in the resident draw stream
+
+Set `MNM_LIVE_SCENE_TERRAIN_BATCH=shadow` with the manifest to compare an
+ordinary view-zero terrain plan at the one-way placement boundary. Set it
+to `1` to use the checked plan in the production resident draw stream.
+
+```sh
+MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.json" \
+MNM_LIVE_SCENE_TERRAIN_BATCH=1 ./run-native.sh --world-delivery independent
+```
+
+This mode prepares terrain without requiring SceneSession profiles for the
+World's actors and effects. It compares cell identity, frame, projected
+anchor, resolved shade and normalized SPR bytes against every one-way
+placement before drawing. The placement supplies the mixed operation
+position, raster clip and already verified palette table. The resident
+renderer consumes the substituted terrain in its existing canvas alongside
+the remaining operations. A missing publication or a difference leaves the
+complete resident stream available. The report records compared Worlds,
+applied Worlds and applied draws under `live_scene.terrain_batch`. The first
+refusal in a World identifies the operation and cell when available.
+
+The batch still uses the existing PE32 emission, ownership acknowledgement
+and return validation. SceneSession does not run a viewport overlay in
+either batch mode. The existing opt-in viewport mode uses
+`MNM_LIVE_SCENE_TERRAIN_BATCH=0` or an unset value.

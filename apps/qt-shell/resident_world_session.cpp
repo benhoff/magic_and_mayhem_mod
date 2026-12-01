@@ -62,6 +62,9 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
     const auto manifest=qEnvironmentVariable(MNM_LSW_ENABLE);
+    liveSceneTerrainBatch_=ResidentLiveScene::terrainBatchMode()!=ResidentLiveScene::TerrainBatch::disabled;
+    if(liveSceneTerrainBatch_ && manifest.isEmpty())
+        throw std::invalid_argument("Live scene terrain batch requires a SceneSession manifest");
     if(!manifest.isEmpty()){
         if(!independent_ || asynchronous_)
             throw std::invalid_argument("Live SceneSession requires synchronous owned World production");
@@ -259,8 +262,12 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(source.generation!=completed_+1)throw std::runtime_error("Owned native source sequence gap");
         if(capture_)capture_->enqueue(source.generation,source.wireSource,source.wireRequest);
         const auto renderBefore=recordWorldProcessing_?renderer_->stats():mnm::render::RenderStats{};
-        QElapsedTimer timing;timing.start();ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
-        if(liveScene_)ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface());
+        QElapsedTimer timing;timing.start();
+        if(liveSceneTerrainBatch_)
+            liveScene_->prepareTerrain(*renderer_,source.scene,source.handoff.stream);
+        ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
+        if(liveScene_ && !liveSceneTerrainBatch_)
+            ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface());
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();

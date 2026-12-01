@@ -100,6 +100,8 @@ static RollingHandoff prepareHandoff(const CanvasProducerStream &stream,
   else {
     result.stream.version = 3;
     result.stream.queues = 1;
+    // One-way terrain is decoded only for complete, owned World batches.
+    if (!cursor) result.stream.nativeTerrainOneWayDraws=stream.nativeTerrainOneWayDraws;
     result.stream.operations = std::move(operations);
     validateRollingQueue(result.stream);
   }

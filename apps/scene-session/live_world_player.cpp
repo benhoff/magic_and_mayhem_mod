@@ -94,22 +94,19 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     return layer;
 }
 
-render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
-        LiveScenePixelComparison* comparison) {
-    const auto [width,height]=input.surface;
-    if (!input.terrain || !legacy || gl_.dimensions(legacy)!=QSize(width,height) || input.world<=world_)
-        throw std::invalid_argument("Live scene completed World destination/order");
+SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool terrainOnly) {
+    if (!input.terrain || input.world<=world_)
+        throw std::invalid_argument("Live scene World source/order");
     const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
         [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;});
-    if (unsupported!=input.entities.end())
+    if (!terrainOnly && unsupported!=input.entities.end())
         throw LiveSceneRefusal(LiveSceneRefusalReason::unsupportedVisual,*unsupported);
     const auto& terrain=*input.terrain;
     const auto& raw=terrain.geometry;
-    const auto& v=input.viewport;
-    const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
     const std::shared_ptr<const assets::TerrainCatalog> catalog(input.terrain,&terrain.catalog);
     const bool rebind=!scene_ || map_!=terrain.generation || terrainArt_!=input.terrainArt ||
-        surface_!=input.surface || !sameViewport(viewport_,input.viewport);
+        surface_!=input.surface || !sameViewport(viewport_,input.viewport) ||
+        terrainOnly!=!terrainBytes_.empty();
     if (rebind) {
         retire();
         auto manifest=profile_;
@@ -122,6 +119,13 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         const auto& art=fingerprints(binding->recipe.image);
         if (art.frames.size()!=input.terrainFrames || art.hash!=input.terrainArt)
             throw std::invalid_argument("Live scene terrain art revision differs from the original bag");
+        if (terrainOnly) {
+            terrainBytes_=decoded(assets::readWhole(*decoded(store_.open(binding->recipe.image)),32*1024*1024));
+            // The one-way consumer supplies the actual visibility and exact palette.
+            manifest.visibility=false;
+            manifest.paletteModes.clear();
+            manifest.paletteOrdinal.reset();
+        }
         manifest.map.reset();
         manifest.mps.reset();
         manifest.terrainAnimation.reset();
@@ -136,10 +140,6 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         for (auto& cell:base.cells) cell.flags10&=~8u;
         scene_=std::make_unique<SceneSession>(gl_,store_,std::move(manifest),SceneSessionLimits{},
             std::move(base),SceneMapInputKind::runtimeFrames,input.surface,catalog);
-        if (partial) {
-            candidate_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
-            combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
-        }
         map_=terrain.generation;
         terrainArt_=input.terrainArt;
         surface_=input.surface;
@@ -168,7 +168,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
     }
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
-    for (const auto& entry:input.entities) {
+    if (!terrainOnly) for (const auto& entry:input.entities) {
         if (entry.display==LiveSceneDisplay::absent) continue;
         SceneEntitySource entity;
         entity.identity=entry.identity;
@@ -181,9 +181,43 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         entity.layers.push_back(bind(entry));
         source.entities.push_back(std::move(entity));
     }
-    const auto epoch=source.epoch;
     scene_->setCamera(input.camera);
-    scene_->render(scene_->prepare(std::move(source)));
+    return scene_->prepare(std::move(source));
+}
+
+SceneFramePlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
+    if (input.camera.view)
+        throw std::invalid_argument("Scene terrain batch requires view zero");
+    auto plan=prepare(input,true);
+    epoch_=plan.epoch;
+    world_=input.world;
+    tick_=input.tick;
+    return plan;
+}
+
+std::pair<const std::uint8_t*,std::size_t> LiveSceneWorldPlayer::terrainFrame(std::size_t frame) const {
+    if (!scene_ || terrainBytes_.empty())
+        throw std::invalid_argument("Scene terrain batch is unavailable");
+    const auto& sprite=std::get<assets::Sprite>(scene_->resources().resident(profile_.terrain).image);
+    const auto& art=sprite.frames.at(frame);
+    if (art.sourceOffset>terrainBytes_.size() || art.encodedSize>terrainBytes_.size()-art.sourceOffset)
+        throw std::invalid_argument("Scene terrain frame outside encoded asset");
+    return {terrainBytes_.data()+art.sourceOffset,art.encodedSize};
+}
+
+render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,render::SurfaceId legacy,
+        LiveScenePixelComparison* comparison) {
+    const auto [width,height]=input.surface;
+    if (!legacy || gl_.dimensions(legacy)!=QSize(width,height))
+        throw std::invalid_argument("Live scene completed World destination");
+    const auto& v=input.viewport;
+    const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
+    const auto plan=prepare(input,false);
+    if (partial && !candidate_) {
+        candidate_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
+        combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
+    }
+    scene_->render(plan);
 
     if (comparison) {
         const auto scenePixels=scene_->read();
@@ -208,7 +242,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         gl_.copy(candidate_,combined_,{v.left,v.top,v.right,v.bottom},v.left,v.top);
         result=gl_.presentGpu(combined_);
     }
-    epoch_=epoch;
+    epoch_=plan.epoch;
     world_=input.world;
     tick_=input.tick;
     return result;
@@ -218,5 +252,6 @@ void LiveSceneWorldPlayer::retire() {
     if (candidate_) gl_.destroy(std::exchange(candidate_,0));
     if (combined_) gl_.destroy(std::exchange(combined_,0));
     art_.clear();
+    terrainBytes_.clear();
 }
 }

@@ -1,5 +1,8 @@
 #include "live_world_player.hpp"
 #include "resource-fixtures.hpp"
+#include "../apps/qt-shell/resident_live_scene.hpp"
+#include "../compat/legacy/canvas_world.hpp"
+#include "../protocols/include/mnm/canvas_producers_v3.h"
 #include "../protocols/include/mnm/live_scene_world_v1.h"
 #include "../protocols/include/mnm/published_light_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_ring.h"
@@ -87,6 +90,98 @@ static void testSource(const std::filesystem::path& root,Bytes packet) {
     publish(ring,MNM_THR_BYTES,map,MNM_THR_HEADER+3*MNM_THR_STRIDE);
     publish(ring,MNM_THR_BYTES,ringHeader);
     require(source.mapRetired(4) && !source.mapRetired(5),"Retirement crossed the map generation");
+}
+
+static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::path& root,
+                                scene::LiveSceneWorldInput input,const scene::SceneManifest& manifest) {
+    auto cache=std::make_shared<scene::LiveTerrain>(*input.terrain);
+    cache->mapLabel="resident-terrain";
+    cache->catalog.records.front()[0x84]=1;
+    input.terrain=cache;
+    input.edits.clear();
+    // An actor the full-scene adapter cannot reproduce is still resident-owned.
+    input.entities.front().display=scene::LiveSceneDisplay::unsupported;
+    const auto ground=sprite(true);
+    std::filesystem::create_directory(root/cache->mapLabel);
+    write(root,cache->mapLabel+"/Terrain.spr",ground);
+    auto definitions=terrain();
+    definitions[16+0x84]=1;
+    write(root,cache->mapLabel+"/Terrain.ttd",definitions);
+    input.terrainArt=2166136261u;
+    for (unsigned i=0;i<3;++i) {
+        const auto size=i<2?53u:40u;
+        input.terrainArt=(input.terrainArt^size)*16777619u;
+        input.terrainArt=(input.terrainArt^mnm_lsw_frame_hash(ground.data()+804+i*53,size))*16777619u;
+    }
+
+    const reconstruction::TerrainViewProjection projection(32,32,input.camera);
+    const auto origin=projection.origin();
+    const auto visits=reconstruction::traverseOwnedTerrain(32,32,3,input.camera,input.traversalViewport,
+        std::vector<std::array<std::uint16_t,2>>(32*32*3));
+    const auto first=std::find_if(visits.begin(),visits.end(),[](const auto& visit) {
+        return visit.anchorX>=8 && visit.anchorX<300 && visit.anchorY>=8 && visit.anchorY<210;
+    });
+    require(first!=visits.end(),"Resident terrain fixture has no visible cell");
+    const auto art=std::make_shared<Bytes>(ground.begin()+857,ground.begin()+910);
+    art->resize(53+512);
+    (*art)[57]=0xe0;(*art)[58]=0x07;
+    legacy::CanvasProducer terrainDraw{};
+    terrainDraw.fields={96+53+512,1,MNM_PRODUCER_RASTER,7,0,384,240,384,
+        std::uint32_t(first->anchorX),std::uint32_t(first->anchorY),2,2,380,236,0,2,
+        std::uint32_t(-42),1,53+512,53,512,0,0x5003c9,0};
+    terrainDraw.oneWayTerrain=legacy::OneWayTerrainPlacement{first->cell,1,
+        (2u<<16)|std::uint16_t(-42),{std::uint32_t(origin[0]),std::uint32_t(origin[1])}};
+    terrainDraw.ownedPayload=art;
+    legacy::CanvasProducer overlay{};
+    overlay.fields={98,2,MNM_PRODUCER_COLOUR_RECT,7,0,384,240,384,
+        std::uint32_t(first->anchorX)+2,std::uint32_t(first->anchorY)+1,0,0,384,240,0,0,0,0,2,1,1};
+    overlay.payload={0,0xf8};
+    legacy::CanvasProducerStream baseline{1,{terrainDraw,overlay}};
+    baseline.nativeTerrainOneWayDraws=1;
+    const auto assets=store(root);
+    scene::LiveSceneWorldPlayer player(gl,assets,manifest);
+
+    auto stream=baseline;
+    require(stageResidentSceneTerrain(player,input,stream,false)==1 &&
+            stream.operations.front().ownedPayload==art,"Shadow changed its source stream");
+    ++input.world;
+    require(stageResidentSceneTerrain(player,input,stream,true)==1 &&
+            stream.operations.front().ownedPayload!=art && stream.operations.front().bytes()==*art &&
+            stream.operations[1].payload==overlay.payload,"Resident SceneSession batch lost the checked source or order");
+
+    auto mismatch=baseline;
+    auto wrong=terrainDraw;
+    wrong.fields[1]=3;
+    ++wrong.fields[8];
+    mismatch.operations.push_back(wrong);
+    ++mismatch.nativeTerrainOneWayDraws;
+    ++input.world;
+    rejected([&]{stageResidentSceneTerrain(player,input,mismatch,true);});
+    require(mismatch.operations.front().ownedPayload==art,"Refused World partly replaced its terrain");
+
+    const auto render=[&](const auto& batch) {
+        const auto target=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},
+                                    {16,{0xf800,0x07e0,0x001f}});
+        {
+            legacy::CanvasWorld world(gl,assets);
+            legacy::CanvasProducer entry{};
+            entry.fields={96,0,MNM_PRODUCER_QUEUE_ENTRY,7,0,384,240,384};
+            entry.fields[14]=1;
+            world.beginResident(entry,target,1);
+            for (const auto& command:batch.operations) world.append(command);
+            world.completeResident();
+            entry.fields[2]=MNM_PRODUCER_QUEUE_RETURN;
+            world.end(entry);
+        }
+        const auto image=gl.read(target);
+        gl.destroy(target);
+        return image.pixels;
+    };
+    const auto reference=render(baseline);
+    require(render(stream)==reference && reference.back()==0x001f &&
+            std::count(reference.begin(),reference.end(),0x07e0)>0 &&
+            std::count(reference.begin(),reference.end(),0xf800)>0,
+            "Resident terrain substitution changed pixels, interleaved colour or retained history");
 }
 
 int main(int argc,char** argv) try {
@@ -223,6 +318,7 @@ int main(int argc,char** argv) try {
     render::GlBlitter gl;
     const auto legacy=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},{16,{0xf800,0x07e0,0x001f}});
     const auto capture=gl.allocate(384,240,{16,{0xf800,0x07e0,0x001f}});
+    testResidentTerrain(gl,root,input,manifest);
     scene::LiveSceneWorldPlayer player(gl,store(root),manifest);
     auto pixels=[&](const scene::LiveSceneWorldInput& source,scene::LiveScenePixelComparison* sample=nullptr) {
         gl.importGpu565(capture,player.draw(source,legacy,sample));
