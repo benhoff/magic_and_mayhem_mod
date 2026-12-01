@@ -210276,7 +210276,8 @@
         "tools/verify-redcap-body-shadow.py"
       ],
       "evidence": [
-        "WORLD-TERRAIN.assembly-shadow-20261130"
+        "WORLD-TERRAIN.assembly-shadow-20261130",
+        "WORLD-TERRAIN.actor-visibility-parity-20261130"
       ],
       "remaining_gaps": [
         "The observer records reference rows and caller inputs while the original renderer and gameplay producers run. Compact production transport, replacing compatibility rows, frame latency and bandwidth remain open.",
@@ -210301,8 +210302,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2f9ca2f865d640f07295c78287141a3d4efdaf4138f2b925429720707af8a8aa.json",
-    "sha256": "2f9ca2f865d640f07295c78287141a3d4efdaf4138f2b925429720707af8a8aa"
+    "path": "research/runtime/coverage/evidence-dependencies-4371fc4c854ed3b46e5bf78ff68aa161873ef4fbf6a33663e06cdcc0d65a29f3.json",
+    "sha256": "4371fc4c854ed3b46e5bf78ff68aa161873ef4fbf6a33663e06cdcc0d65a29f3"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502449,6 +502450,101 @@
         }
       ],
       "claims_pointer": "/claims"
+    },
+    {
+      "id": "WORLD-TERRAIN.actor-visibility-parity-20261130",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-actor-visibility-parity-20261130.json",
+      "sha256": "7289e8aa74b8a8eb3ee08e294d53de18a1f2f94fff311c63b5fd2682c09eb90e",
+      "scope": "Apple M1 OpenGL resident Celtic Forest view-0 Worlds using a scripted actor roster. Native terrain entries and legacy actor rows are compared field-for-field in their final mixed order at original draw-consumer entry, including Worlds running original visibility. The diagnostic observes legacy actor inputs and does not replace gameplay or rendering dispatch.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/verified_m1_hardware",
+          "equals": true
+        },
+        {
+          "pointer": "/live_replacement",
+          "equals": false
+        },
+        {
+          "pointer": "/totals/worlds",
+          "equals": 8
+        },
+        {
+          "pointer": "/totals/rows",
+          "equals": 12975
+        },
+        {
+          "pointer": "/totals/terrain_rows",
+          "equals": 12424
+        },
+        {
+          "pointer": "/totals/actor_rows",
+          "equals": 107
+        },
+        {
+          "pointer": "/totals/actor_families",
+          "equals": 22
+        },
+        {
+          "pointer": "/totals/active_visibility_worlds",
+          "equals": 5
+        },
+        {
+          "pointer": "/totals/actor_rows_in_active_worlds",
+          "equals": 38
+        },
+        {
+          "pointer": "/totals/active_worlds_changing_queue",
+          "equals": 4
+        },
+        {
+          "pointer": "/totals/hidden_rows",
+          "equals": 58
+        },
+        {
+          "pointer": "/totals/actor_rows_hidden",
+          "equals": 0
+        },
+        {
+          "pointer": "/totals/actors_at_terrain_depth",
+          "equals": 1
+        },
+        {
+          "pointer": "/totals/actors_at_terrain_depth_in_active_worlds",
+          "equals": 1
+        },
+        {
+          "pointer": "/totals/mixed_equal_depth_neighbors",
+          "equals": 70
+        },
+        {
+          "pointer": "/totals/visibility_flag_changes",
+          "equals": 7
+        },
+        {
+          "pointer": "/totals/ground_hits",
+          "equals": 8
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535320,6 +535416,22 @@
       "scope": "Bounded view-0 Celtic Forest Worlds from Apple M1 resident sessions. Native geometry and sorted rows are compared against live PE32 before sorting and at consumer entry. Native visibility and terrain owner flag words use observed inputs. Native ground pick checks XYZ, maximum depth and mixed submission slot. A separate retained mixed actor fixture is replayed through sorting. PE32 retains authoritative gameplay and rendering dispatch.",
       "tests": [
         "tools/test-crowd-navigation-live.py",
+        "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.actor-visibility-parity-20261130",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-assembly-shadow"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.actor-visibility-parity-20261130"
+      ],
+      "scope": "Apple M1 OpenGL resident Celtic Forest view-0 Worlds using a scripted actor roster. Native terrain entries and legacy actor rows are compared field-for-field in their final mixed order at original draw-consumer entry, including Worlds running original visibility. The diagnostic observes legacy actor inputs and does not replace gameplay or rendering dispatch.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/verify-redcap-body-shadow.py",
         "tests/live-terrain-plan-test.cpp"
       ]
     }

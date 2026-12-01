@@ -38028,3 +38028,13 @@ pick outcomes independently. Original gameplay and the live draw consumer
 continue to own their existing state.
 [Assembly scope and reproduction](../../apps/scene-session/README.md#view-zero-terrain-entry-assembly-shadow)
 · [Comparison report](world-terrain-assembly-shadow-20261130-final.json).
+
+The actor-rich follow-up compares eight live view-0 Forest Worlds at
+`0x5002a0` on Apple M1 OpenGL. It matches all 12,975 final entries, including
+107 rows identified by the original actor producer. Five Worlds ran visibility.
+Those Worlds cover 38 identified actor entries and one tie in depth between
+an actor and terrain. The pan hides 58 entries and changes seven terrain
+flag words. The identified actors remain visible. The same verifier rejects a
+swapped equal-depth terrain and actor pair and a changed actor visibility
+kind. The original draw consumer, producers, and gameplay remain authoritative.
+[Actor-rich parity report and paired inputs](world-terrain-actor-visibility-parity-20261130.json).

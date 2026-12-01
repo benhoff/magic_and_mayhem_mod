@@ -377,6 +377,16 @@ observed visibility flag changes matched. Ground picks matched on
 16 Worlds. Replaying four retained mixed Worlds
 matched 65 identified actor rows through sorting, including
 55 with an equal-depth neighbor.
-The new actor-rich live attempt yielded no paired observations. The mode is a read-only diagnostic.
-A compact live consumer and removal of the compatibility rows remain separate
-work. [Evidence and paired inputs](../../research/runtime/world-terrain-assembly-shadow-20261130-final.json).
+[Initial assembly evidence and paired inputs](../../research/runtime/world-terrain-assembly-shadow-20261130-final.json).
+
+Two follow-up Apple M1 runs loaded a scripted actor roster and captured the
+opening and a camera pan. All 12,975 final entries matched in order and in all
+row fields at original draw-consumer entry across eight Worlds. The captures
+included 107 identified original actor rows, 38 in Worlds that ran visibility.
+The camera pan hid 58 queue entries and changed seven linked terrain flag
+words. The identified actors stayed visible. A terrain entry tied in depth
+with an actor during an active visibility pass. Swapping those entries or
+changing an observed actor's visibility caused the replay to fail. All eight
+ground picks matched. This read-only diagnostic leaves compact delivery and
+renderer cutover for a separate change.
+[Actor-rich evidence and paired inputs](../../research/runtime/world-terrain-actor-visibility-parity-20261130.json).
