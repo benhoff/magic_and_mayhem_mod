@@ -115,10 +115,20 @@ static const struct {u32 site,size,opcode;u8 bytes[10];} nav_detail_sites[]={
     {0x43c33d,5,0xe8,{0xe8,0x6e,0xa3,0x03,0x00}},
     {0x43c342,7,0xe9,{0x8d,0x94,0x24,0x2c,0x01,0x00,0x00}},
     {0x4769f9,6,0xe9,{0x8b,0x44,0x24,0x2c,0x3b,0xc2}},
-    {0x476a15,6,0xe9,{0x83,0xc6,0x04,0x83,0xc7,0x10}}
+    {0x476a15,6,0xe9,{0x83,0xc6,0x04,0x83,0xc7,0x10}},
+#ifdef _WIN32
+    {0x4768f7,6,0xe9,{0x33,0xdb,0x33,0xff,0x3b,0xf3}},
+    {0x476a99,6,0xe9,{0xd9,0x05,0xb0,0x5b,0x5c,0x00}},
+    {0x476b15,7,0xe9,{0x8b,0x8c,0x24,0xd4,0,0,0}},
+#endif
 };
 enum { NAV_DETAIL_COUNT=sizeof(nav_detail_sites)/sizeof(nav_detail_sites[0]),
-       NAV_ENERGY_DETAIL_FIRST=NAV_DETAIL_COUNT-2,
+#ifdef _WIN32
+       NAV_ENERGY_EVALUATOR_FIRST=NAV_DETAIL_COUNT-3,
+#else
+       NAV_ENERGY_EVALUATOR_FIRST=NAV_DETAIL_COUNT,
+#endif
+       NAV_ENERGY_DETAIL_FIRST=NAV_ENERGY_EVALUATOR_FIRST-2,
        NAV_EVAL_DETAIL_FIRST=NAV_ENERGY_DETAIL_FIRST-36,
        NAV_EARLY_DETAIL_FIRST=NAV_EVAL_DETAIL_FIRST-16 };
 static u32 nav_detail_begin(void){
@@ -128,10 +138,11 @@ static u32 nav_detail_begin(void){
 }
 static u32 nav_detail_end(void){
     if(nav_perf_setup)return NAV_SETUP_DETAIL_COUNT;
-    return (nav_energy_live||nav_energy_trial)?NAV_DETAIL_COUNT:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;
+    return (nav_energy_live||nav_energy_trial)?NAV_ENERGY_EVALUATOR_FIRST:nav_perf_evaluator?NAV_ENERGY_DETAIL_FIRST:nav_perf_early?NAV_EVAL_DETAIL_FIRST:NAV_EARLY_DETAIL_FIRST;
 }
 static int nav_detail_enabled(u32 i){
 #ifdef _WIN32
+    if(i>=NAV_ENERGY_EVALUATOR_FIRST)return nav_energy_host_evaluator!=0;
     if(nav_energy_host&&(i==NAV_EARLY_DETAIL_FIRST+9||i==NAV_EARLY_DETAIL_FIRST+10||
                         i==NAV_EARLY_DETAIL_FIRST+15))return 1;
 #endif
@@ -317,7 +328,10 @@ static void(*const nav_detail_entries[NAV_DETAIL_COUNT])(void)={
     nav_entry_wizard_inference_return_4376,
     nav_entry_wizard_inference_43c3,
     nav_entry_wizard_inference_return_43c3,
-    nav_entry_energy_row,nav_entry_energy_row_end
+    nav_entry_energy_row,nav_entry_energy_row_end,
+#ifdef _WIN32
+    nav_entry_energy_eval,nav_entry_energy_eval_normalize,nav_entry_energy_eval_return,
+#endif
 };
 #undef NAV_STAGE
 #undef NAV_STAGE_INPUT

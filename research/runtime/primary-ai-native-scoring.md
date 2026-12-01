@@ -155,3 +155,86 @@ hitch remain open.
 
 [Direct comparison](native-primary-ai-rematch-20261201.json) ·
 [Exact traces and replay inputs](native-primary-ai-rematch-20261201-inputs.bin).
+
+## Portable whole-evaluator scoring
+
+Run `MNM_RTS_CONTROLS=1 MNM_PRIMARY_AI_NATIVE=1 MNM_PRIMARY_AI_EVALUATOR=1 ./run-native.sh`
+to opt in. Set the evaluator option to `shadow` with
+`MNM_PRIMARY_AI_NATIVE=1` to compare without applying evaluator responses.
+The default scorer remains the in-process SSE2 path. The evaluator and
+layer handoff tracing are separate modes.
+
+After the original model lookup in `0x4766b0`, the adapter validates the
+selected coefficient matrices, node records, activation inputs and output
+range. A bounded, versioned [channel extension](../../protocols/include/mnm/ai_evaluator_v1.h)
+holds four model slots. Exact comparison of current model words against
+the slot permits reuse across requests without recopying an unchanged
+model. The original descriptor address is a PE32-local cache hint. The
+worker receives bounded integer features and numeric model data. It
+computes all activations and quadratic layers in one request with
+[portable C++17](../../reconstruction/creature-ai/primary_evaluator.cpp)
+and supplies binary32 scores, the minimum and a candidate normalized
+output.
+
+The adapter compares the first 32 usable raw answers against PE32
+scores and x87 sticky flags before applying the native results. The
+in-process SSE2 path retains its independent original-row calibration.
+The evaluator checks
+normalization against the original on each new raw score vector. It
+commits native normalization only when a bounded witness cache records
+the same exact raw and normalized words, bounds and incoming sticky
+flags. The epilogue still runs the original scratch cleanup. A witness
+may authorize the observed precision flag transition. PE32 retains
+feature production outside the evaluator, both brain contexts, RNG,
+task decisions and all task commits. Refusals and expired requests use
+the existing local scorer. A score disagreement latches local scoring
+for the rest of the session.
+
+## Handoff timing on guarded sleep
+
+With `MNM_PRIMARY_AI_NATIVE=1 MNM_PRIMARY_AI_TRACE=1`, the
+[bounded trace extension](../../protocols/include/mnm/ai_energy_trace_v1.h)
+captures PE32 request preparation and wait, the first observed worker pickup,
+and worker computation. The guest and worker measure intervals with their
+own clocks. Six distinct exact coefficient matrices covered 2,357 requests
+in Celtic Forest World ticks 300–1100. Median preparation was 49.4 µs,
+median reply wait was 27.4 µs and median host arithmetic was 24.5 µs.
+The 131.37 ms pre-animation tick spent only 0.78 ms in measured request
+preparation and waits. The remainder of that interval is outside this
+handoff measurement. [Trace results](native-primary-ai-handoff-20261201.json) ·
+[Exact trace and launch inputs](native-primary-ai-handoff-20261201-inputs.bin).
+
+## Guarded-sleep comparison
+
+The qualified Apple M1 Forest pair covered 801 World updates from ticks
+300 through 1100. It matched accepted updates, the observed actor roster,
+damage records, input actions and per-tick engine call counts. The SSE2
+and evaluator arms recorded no late wakes. The evaluator arm's controller
+finished the window before a diagnostic close error. The recovered close
+flushed the complete cadence and gameplay traces, and the post-run
+original-file manifest verified.
+
+| Observed per-update metric | SSE2 | ARM64 evaluator |
+| --- | ---: | ---: |
+| Pre-animation p99 | 5.78 ms | 2.72 ms |
+| Full-update p99 | 52.74 ms | 50.14 ms |
+| PE32 engine-thread CPU | 21.12 ms | 14.83 ms |
+| PE32 engine thread + worker CPU upper bound | 21.12 ms | 21.42 ms |
+
+The CPU bound includes the 5.28 seconds of worker CPU through the end of the
+controller run, including time outside the measured ticks. It leaves a CPU
+win unproven. The other SSE2 launch latched polling before the scored window
+after three late wakes. The first evaluator launch applied 1,177 raw results
+and 1,144 exact normalized results. It recorded two model uploads, 1,213
+model reuses, six reply timeouts and zero scoring or normalization
+disagreements. [Scoring and timing results](native-primary-ai-evaluator-20261201.json) ·
+[Exact replay inputs](native-primary-ai-evaluator-20261201-inputs.bin).
+
+The four-owner Quick Battle used the same map, rules and initial four
+wizards. Both arms accepted 12 player summons. The sessions ended with
+75 and 59 observed cross-owner melee hits and different rosters. Creature
+maintenance call counts differed on 533 of 601 sampled ticks. The timing
+comparison measures two different resulting workloads. In that battle
+the ARM64 evaluator applied 326 raw results and 28 exact normalized
+results. It recorded 80 model uploads, 279 reuses, one reply timeout and
+zero scoring or normalization disagreements. SSE2 is the default.

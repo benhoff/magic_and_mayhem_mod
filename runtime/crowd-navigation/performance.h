@@ -76,7 +76,7 @@ static void nav_energy_start_live(void){
     u32 a,b,c,d;
     __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
     if(!(d&(1u<<26)))return;
-    for(u32 i=NAV_ENERGY_DETAIL_FIRST;i<NAV_DETAIL_COUNT;++i)
+    for(u32 i=NAV_ENERGY_DETAIL_FIRST;i<NAV_ENERGY_EVALUATOR_FIRST;++i)
         if(!same(nav_detail_sites[i].site,nav_detail_sites[i].bytes,nav_detail_sites[i].size))return;
     const u32 path=GetEnvironmentVariableA("MNM_CAMPAIGN_AI_RESULT",nav_energy_result_path,
                                           sizeof(nav_energy_result_path));
@@ -90,7 +90,15 @@ static void nav_energy_start_live(void){
             break;
         }
     }
-    /* The host enables only the three planner context thunks. No timing
+    if(nav_energy_host_evaluator){
+        for(u32 i=NAV_ENERGY_EVALUATOR_FIRST;i<NAV_DETAIL_COUNT;++i){
+            if(same(nav_detail_sites[i].site,nav_detail_sites[i].bytes,nav_detail_sites[i].size))continue;
+            nav_energy_host_close();
+            nav_energy_host=0;
+            break;
+        }
+    }
+    /* The host enables the planner context thunks. No timing
      * sites or profiling keys are installed on this launch. */
     if(nav_energy_host)nav_perf_stage_active=1;
 #endif

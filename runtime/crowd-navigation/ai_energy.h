@@ -6,6 +6,7 @@
 #ifdef _WIN32
 int _fltused=0;
 #include "ai_energy_host.h"
+#include "ai_energy_eval_guest.h"
 #endif
 
 static u32 nav_energy_live,nav_energy_trial,nav_energy_window,nav_energy_start,nav_energy_mode;

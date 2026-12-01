@@ -82,6 +82,8 @@ def build(output=None, config=DEFAULT):
                 'runtime/crowd-navigation/yield_trace.h','runtime/crowd-navigation/admission.h',
                 'runtime/crowd-navigation/hold.h','runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/stages.h','runtime/crowd-navigation/ai_energy.h','runtime/crowd-navigation/performance.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
                 'runtime/crowd-navigation/ai_energy_host.h','protocols/include/mnm/ai_energy_v1.h',
+                'protocols/include/mnm/ai_energy_trace_v1.h','protocols/include/mnm/ai_evaluator_v1.h',
+                'runtime/crowd-navigation/ai_energy_eval_guest.h',
                 'reconstruction/creature-ai/quadratic_energy.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']
     (output/'manifest.json').write_text(json.dumps({

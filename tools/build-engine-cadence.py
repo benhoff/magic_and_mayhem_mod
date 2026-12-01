@@ -12,7 +12,7 @@ def build(output):
     output.mkdir(parents=True, exist_ok=True)
     spec = importlib.util.spec_from_file_location('menu_build', ROOT/'tools/build-menu-observer.py')
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    imports = dict(module.IMPORTS, QueryPerformanceCounter=4, QueryPerformanceFrequency=4)
+    imports = dict(module.IMPORTS, QueryPerformanceCounter=4, QueryPerformanceFrequency=4, GetCurrentThread=0, GetThreadTimes=20)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+''.join(f'{n}@{s}\n' for n,s in imports.items()))
     subprocess.run(['llvm-dlltool','-m','i386','-D','KERNEL32.dll','-d',str(definition),'-l',str(output/'kernel32.lib'),'--kill-at'],check=True)
