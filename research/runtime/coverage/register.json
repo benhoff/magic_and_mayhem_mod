@@ -206459,11 +206459,11 @@
     },
     {
       "id": "NP.minimap-reply-wake",
-      "title": "Optional host minimap reply notification",
+      "title": "Host minimap reply notification",
       "subsystem": "rendering",
       "kind": "native_policy",
       "confidence": "provisional",
-      "scope": "Opt-in little-endian Linux minimap reply wake using a private per-channel World reply sidecar layout for V1, V4 and V5 host slots. The worker release-publishes the response before notification. PE32 acquires the response sequence across a 2 ms requested wait slice and polling under the original 75 ms deadline. Optional setup, notification and rearm failure retain polling. No new slot layout, original address changes, default enablement or original rendering milestone.",
+      "scope": "Little-endian Linux minimap reply wake using a private per-channel World reply sidecar layout. V5 shared published light composition defaults to notification unless explicitly disabled. V1 and V4 default to polling and allow explicit notification. The worker release-publishes the response before notification. PE32 acquires the response sequence across a 2 ms requested wait slice and polling under the original 75 ms deadline. Setup, notification and rearm failure retain polling. Original slot layouts and address bindings are unchanged.",
       "original": [],
       "documents": [
         "docs/native-player-launch.md",
@@ -206488,10 +206488,11 @@
         "tools/navigation_performance.py"
       ],
       "evidence": [
-        "MAPWAKE.quick-battle-controls-20261201"
+        "MAPWAKE.quick-battle-controls-20261201",
+        "MAPWAKE.v5-default-activation-20261201"
       ],
       "remaining_gaps": [
-        "A single paired V5 Quick Battle with changing combat and observable original thread clock granularity supports reply elapsed only. End-to-end CPU or cadence gains, injected live notification failure and normal Quit on the opt-in route remain pending."
+        "The three matched V5 Quick Battles support reply elapsed and post-World wall-clock headroom on one Apple M1 host. End-to-end CPU and cadence gains remain unestablished. Sidecar setup failure is covered by isolated staging and wait controls. Injected failure in live gameplay, explicit polling through a full battle and normal Quit on the default route remain pending."
       ],
       "status": {
         "understanding": "scoped",
@@ -210426,14 +210427,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-997a38a851b75e8c1d639d624a5ea811c879dce2108684fc34ea15690eacdca4.json",
-    "sha256": "997a38a851b75e8c1d639d624a5ea811c879dce2108684fc34ea15690eacdca4"
+    "path": "research/runtime/coverage/evidence-dependencies-01192c49c659f83fba1310acd5d7d6462156d579ebed5cfa5fc4ceb34135ab32.json",
+    "sha256": "01192c49c659f83fba1310acd5d7d6462156d579ebed5cfa5fc4ceb34135ab32"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f850642c80d61a68710df3039f3899202e6fe5731d045b8a467917657b020d17.json",
-    "sha256": "f850642c80d61a68710df3039f3899202e6fe5731d045b8a467917657b020d17"
+    "path": "research/runtime/coverage/source-index-ddf9c272e2b0570510fb309c7b878c055c97ae144dabe926c526bf6e32572f0f.json",
+    "sha256": "ddf9c272e2b0570510fb309c7b878c055c97ae144dabe926c526bf6e32572f0f"
   },
   "dispatch_tables": [
     {
@@ -502979,6 +502980,44 @@
         {
           "pointer": "/startup_attempt/success",
           "equals": false
+        }
+      ]
+    },
+    {
+      "id": "MAPWAKE.v5-default-activation-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/minimap-reply-wake-default-20261201.json",
+      "sha256": "cf005c5e34c31e939a0383d4e3499eecc479d7033ad1257dfd5c6b798e99e225",
+      "sources_pointer": "/sources",
+      "scope": "Current Linux V5 default activation in an owned four-player Quick Battle on Apple M1, with the override unset and a diagnostic close. Release and sanitizer worker controls cover V5 default and the polling override. Staging tests cover V4 default polling, V1 explicit notification, sidecar setup failure and override mismatch refusal. Historical matched trials support the elapsed-headroom decision.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/live/override_unset",
+          "equals": true
+        },
+        {
+          "pointer": "/live/minimap_commits",
+          "equals": 108
+        },
+        {
+          "pointer": "/live/local_fallbacks",
+          "equals": 0
+        },
+        {
+          "pointer": "/staging/poll/sidecar_started",
+          "equals": false
+        },
+        {
+          "pointer": "/worker_checks_equal",
+          "equals": true
         }
       ]
     }

@@ -54,8 +54,8 @@ def selection(environment):
     return value
 
 
-def reply_wake_requested(environment):
-    value = environment.get('MNM_MINIMAP_REPLY_WAKE', '0')
+def reply_wake_requested(environment, shared_light):
+    value = environment.get('MNM_MINIMAP_REPLY_WAKE', '1' if shared_light else '0')
     if value not in ('0', '1'):
         raise ValueError('MNM_MINIMAP_REPLY_WAKE must be 0 or 1')
     return value == '1'
@@ -73,7 +73,8 @@ def stage(root, original, metadata, environment):
     mode = selection(environment)
     if mode == 'off':
         return {}
-    reply_wake = reply_wake_requested(environment)
+    shared_light = shared_light_enabled(metadata, mode)
+    reply_wake = reply_wake_requested(environment, shared_light)
     if (not supported_host()
             or metadata.get('native_minimap_takeover') is not True
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
@@ -109,7 +110,7 @@ def stage(root, original, metadata, environment):
     policy = dict(mode=mode, worker_sha256=digest(worker), sources=sources)
     if reply_wake:
         policy['reply_wake'] = True
-    if shared_light_enabled(metadata, mode):
+    if shared_light:
         policy['shared_light'] = True
     return dict(minimap_host_terrain=policy)
 
@@ -124,9 +125,10 @@ def validate(root, metadata, environment):
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
             or environment.get('MNM_MINIMAP_BATCH_STORES', '1') != '1'):
         raise ValueError('Host minimap selection differs from staging')
-    if policy.get('shared_light', False) != shared_light_enabled(metadata, mode):
+    shared_light = shared_light_enabled(metadata, mode)
+    if policy.get('shared_light', False) != shared_light:
         raise ValueError('Published minimap light selection differs from staging')
-    if policy.get('reply_wake', False) != reply_wake_requested(environment):
+    if policy.get('reply_wake', False) != reply_wake_requested(environment, shared_light):
         raise ValueError('Minimap reply wake selection differs from staging')
     worker = root/WORKER
     if worker.is_symlink() or not worker.is_file() or digest(worker) != policy['worker_sha256']:
@@ -164,7 +166,7 @@ def authorize(root, metadata, environment):
     if os.path.lexists(profile):
         raise ValueError('Stale minimap terrain profile')
     environment['MNM_MINIMAP_HOST_CHANNEL'] = 'Z:' + str(path).replace('/', '\\')
-    if reply_wake_requested(environment):
+    if metadata['minimap_host_terrain'].get('reply_wake'):
         environment['MNM_MINIMAP_HOST_REPLY_WAKE'] = '1'
     if mode == 'compare':
         environment['MNM_MINIMAP_HOST_CHECK'] = '1'
@@ -190,7 +192,7 @@ def supervise(root, metadata, environment):
         stream.write(struct.pack('<8s3I', magic, version, size, 0))
         stream.truncate(size)
     arguments = [root/WORKER]
-    if reply_wake_requested(environment):
+    if metadata['minimap_host_terrain'].get('reply_wake'):
         try:
             wake = root/(NAME + WAKE_SUFFIX)
             wake.mkdir(mode=0o700)
