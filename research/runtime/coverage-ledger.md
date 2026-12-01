@@ -38071,3 +38071,16 @@ An observer-only guard enables existing timing points for Quick Battle.
 Changing trajectories and render work limit comparisons to the older
 four-owner live run.
 [Measurement and replay](four-owner-quick-battle-20261201.json).
+
+## Four-owner Quick Battle pre-animation attribution — 2026-12-01
+
+The original tick 589 used 114.12 ms before animation on its 128.14 ms
+update, with approximately 110 ms of engine-thread CPU. The new Apple M1
+replay records 1,110 complete v7 partitions. The 41 updates with at least 25 ms
+before animation average 27.10 ms in the AI planners and 13.15 ms in the
+creature upkeep/action loop. The largest measured engine-thread CPU hitch
+puts 158.02 ms elapsed and 140 ms of sampled CPU in the creature loop. The
+original tick has coarse timing, and the new run follows different live
+trajectories. The capture observes original behavior through a private guard.
+[Timing and optimization targets](large-battle-attribution-20261112.md#pre-animation-attribution) ·
+[Replay results](quick-battle-early-update-20261201.json).

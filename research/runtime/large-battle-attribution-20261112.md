@@ -215,3 +215,58 @@ Separate source prefixes total 21,316,212 bytes for the
 session. These are session-wide transfer counters. The diagnostic does not
 assign them to the peak melee slice.
 [Measured spans and replay inputs](four-owner-quick-battle-20261201.json).
+
+### Pre-animation attribution
+
+The retained setup trace places the original 128.14 ms hitch at World tick 589.
+The engine spent 114.12 ms before animation with approximately 110 ms of
+engine-thread CPU. Animation to World queue took 4.55 ms, the queue body took
+4.31 ms, and the rest of the update took 5.16 ms. The recorded setup markers
+bracket the pre-animation interval as a whole.
+[Original replay inputs](four-owner-quick-battle-20261201-inputs.bin).
+
+A new four-owner Celtic Forest Two replay used the same native renderer binary,
+Apple M1 OpenGL, one-way terrain delivery and standard pacing. The original
+engine accepted 12 player Zombie summons, and the marked interval recorded 91
+cross-owner melee damage returns. The finite diagnostic yielded 1,110 complete
+advancing partitions, with 15–32 sampled living actors. All measured updates
+used the two budgeted `0x415c40` calls in notional mode with allocation 30. The
+observer uses original AI inference on this route. The replay's own tick 589
+spent 3.43 ms before animation with 31 living actors.
+
+| Pre-animation work | Mean elapsed, all updates | Mean elapsed, 41 updates with at least 25 ms before animation | Mean thread CPU, same 41 updates |
+| --- | ---: | ---: | ---: |
+| Both AI planners, `0x415c40` | 4.78 ms | 27.10 ms | 23.90 ms |
+| Input and command dispatch, `0x4a5070` and `0x537fe0` | 0.31 ms | 2.75 ms | 0.24 ms |
+| Creature upkeep and action loop, `0x509e50` per active actor | 1.37 ms | 13.15 ms | 3.41 ms |
+| Other work and marker overhead outside those spans | 0.39 ms | 0.64 ms | 0.00 ms |
+| **Total before animation** | **6.85 ms** | **43.64 ms** | **27.56 ms** |
+
+The timings are inclusive and the thread CPU clock advanced in 10 ms steps.
+The distinct scripted scenario dispatch at `0x564b40` runs after animation
+entry. The following individual updates separate large elapsed stalls from
+coarse engine-thread CPU advances.
+
+| Replay tick | Full update | Before animation | Largest pre-animation span | Engine-thread CPU in that span |
+| --- | ---: | ---: | --- | ---: |
+| 275 | 188.42 ms | 171.59 ms | Creature loop, 158.02 ms | 140 ms |
+| 684 | 212.22 ms | 143.09 ms | Creature loop, 140.95 ms | 0 ms recorded |
+| 314 | 105.85 ms | 91.26 ms | Input dispatch, 90.22 ms | 0 ms recorded |
+| 759 | 100.07 ms | 79.42 ms | Primary planner, 78.97 ms | 70 ms |
+
+The largest CPU-heavy hitch makes the active-actor maintenance caller at
+`0x46b735` the first target for peak latency. The earlier moving-creature probe
+measured individual `0x509e50` calls up to 229.58 ms elapsed. A follow-up can
+record per-actor durations, slot, type and action, then bracket the indirect
+action callback at `0x50a8b7` against the preceding upkeep work. The original
+engine visits actors in slot order and can change health, expire effects or
+execute actions in that pass. A candidate needs matched ordered effects before
+changing that work. The primary planner accounts for 25.90 ms of the 27.10 ms
+planner mean in the slower cohort. Its grouped evaluator and the existing
+SSE2 inference path are the next targets for recurring CPU cost, with a
+production-mode comparison before estimating savings.
+[New timing results](quick-battle-early-update-20261201.json) ·
+[Capture and replay inputs](quick-battle-early-update-20261201-inputs.bin) ·
+[Earlier individual-call timing](combat-slowdown-followup-20261112.md#private-original-timing-probe) ·
+[Maintenance and action path](creature-ai-combat-spells.md#execution-and-dependency-map) ·
+[Inference benchmark](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex).
