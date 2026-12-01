@@ -1,6 +1,7 @@
 #include "live_terrain_world.hpp"
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
+#include "mnm/world_terrain_queue_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 
 #include <algorithm>
@@ -240,22 +241,24 @@ TerrainWorldMixedQueue assembleWorldTerrainQueue(std::vector<TerrainWorldQueueRo
     return {std::move(legacy), std::move(slotsInOrder)};
 }
 
-VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
+namespace {
+VerifiedTerrainWorld orderTerrainWorld(const assets::Bytes& record, const LiveTerrainWorldInput& input,
         const assets::ResourceId& terrainId, const assets::VisualResource& resource,
-        const std::vector<TerrainWorldBodyBinding>& bindings) {
+        const std::vector<TerrainWorldBodyBinding>& bindings, bool observedSort) {
     require(record.size()>=MNM_WT_HEADER+MNM_WT_TRAILER && record.size()<=MNM_WT_MAX_RECORD,
             "World terrain snapshot extent");
     const auto* header = record.data();
     require(word(header+MNM_WT_SIZE)==record.size(), "World terrain snapshot record size");
-    const auto input = decodeLiveTerrainWorldInput(record);
     const auto world = word(header+MNM_WT_WORLD), revision = word(header+MNM_WT_MAP_REVISION);
     const auto mapBytes = word(header+MNM_WT_MAP_BYTES), lightBytes = word(header+MNM_WT_LIGHT_BYTES);
     const auto flagCount = word(header+MNM_WT_FLAG_COUNT);
     const auto queueCount = word(header+MNM_WT_QUEUE_COUNT), bodyCount = word(header+MNM_WT_BODY_COUNT);
+    const auto tagBytes=observedSort?MNM_WT_BODY_ROW:MNM_WQ_TAG;
+    const auto observedRows=observedSort?2u:1u;
     require(world && revision && mapBytes>=MNM_TH_HEADER+MNM_TH_TRAILER && lightBytes && flagCount &&
             queueCount<=MNM_WT_MAX_QUEUE && bodyCount<=queueCount &&
             std::uint64_t(MNM_WT_HEADER)+mapBytes+lightBytes+std::uint64_t(flagCount)*2+
-                queueCount*MNM_WT_QUEUE_ROW*2+bodyCount*MNM_WT_BODY_ROW+MNM_WT_TRAILER==record.size(),
+                queueCount*MNM_WT_QUEUE_ROW*observedRows+bodyCount*tagBytes+MNM_WT_TRAILER==record.size(),
             "World terrain snapshot payload");
     const auto* trailer = header+record.size()-MNM_WT_TRAILER;
     require(word(trailer)==world && word(trailer+4)==record.size(), "World terrain snapshot commit");
@@ -269,14 +272,14 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
 
     const auto* before = light+lightBytes+flagCount*2;
     const auto* after = before+queueCount*MNM_WT_QUEUE_ROW;
-    const auto* tags = after+queueCount*MNM_WT_QUEUE_ROW;
+    const auto* tags = after+(observedSort?queueCount*MNM_WT_QUEUE_ROW:0);
     const auto* pick = header+MNM_WT_PICK;
     TerrainWorldPicking picking{signedWord(pick), signedWord(pick+4), signedWord(pick+8),
                                 word(pick+12), signedWord(pick+16)};
     require(picking.column==-1 || (picking.column>=0 && picking.row>=0 && picking.layer>=0 &&
             picking.submissionSlot<queueCount), "World terrain original picking state");
     VerifiedTerrainWorld result{world, map.generation, map.revision, input.tick, queueCount,
-                                {}, picking, {}, std::move(plan.flags8), {}};
+                                {}, picking, {}, std::move(plan.flags8), {}, {}};
     std::vector<QueueRow> legacy;
     legacy.reserve(queueCount);
     for (Word i=0; i<queueCount; ++i)
@@ -286,15 +289,18 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
     std::vector<TerrainWorldBodySlot> slots;
     slots.reserve(bodyCount);
     for (Word i=0; i<bodyCount; ++i) {
-        const auto* tag = tags+i*MNM_WT_BODY_ROW;
+        const auto* tag = tags+i*tagBytes;
         const auto slot = word(tag), cell = word(tag+4), art = word(tag+8);
         const auto& body = plan.bodies[i];
         require(slot<queueCount && (i==0 || slot>slots.back().slot) &&
                 cell==body.cell && art==body.draw.frame, "World terrain body tag differs");
         const auto& observed = legacy[slot];
         // Older captures have these caller-owned lanes in the queue itself.
+        const auto marker=observedSort?observed[7]:word(tag+12);
         const auto binding = bindings.empty() ? TerrainWorldBodyBinding{
-            observed[1], observed[5], observed[7], observed[8]} : bindings[i];
+            observed[1], observed[5], marker, observed[8]} : bindings[i];
+        if (!observedSort)
+            require(binding[0] && binding[1], "World terrain request binding identity");
         slots.push_back({slot,binding});
         legacy[slot]={};
         bodyAt[slot] = i;
@@ -317,12 +323,26 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
     for (Word i=0; i<queueCount; ++i) {
         const auto slot = assembled.drawOrder[i];
         const auto& row = assembled.entries[slot];
-        require(row==queueRow(after+i*MNM_WT_QUEUE_ROW), "World terrain mixed sort differs");
+        if (observedSort)
+            require(row==queueRow(after+i*MNM_WT_QUEUE_ROW), "World terrain mixed sort differs");
         if (!bindings.empty()) result.sortedQueue.push_back(row);
         if (bodyAt[slot]!=unowned)
             result.bodies[bodyAt[slot]].sortedSlot = i;
     }
+    result.drawOrder=std::move(assembled.drawOrder);
     return result;
 }
+}
 
+VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
+        const assets::ResourceId& terrainId, const assets::VisualResource& resource,
+        const std::vector<TerrainWorldBodyBinding>& bindings) {
+    return orderTerrainWorld(record,decodeLiveTerrainWorldInput(record),terrainId,resource,bindings,true);
+}
+
+VerifiedTerrainWorld prepareTerrainWorldOrder(const assets::Bytes& record, const LiveTerrainWorldInput& input,
+        const assets::ResourceId& terrainId, const assets::VisualResource& resource) {
+    require(input.frame.camera.view==0,"World queue pilot requires view zero");
+    return orderTerrainWorld(record,input,terrainId,resource,{},false);
+}
 }

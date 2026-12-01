@@ -5,6 +5,7 @@
 #include "mnm/terrain_handoff_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
+#include "mnm/world_terrain_queue_v1.h"
 
 #include <algorithm>
 #include <iostream>
@@ -171,6 +172,32 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
           placed.owners.drawHistory==Owner::originalWorldVisibilityAndDraw &&
           placed.picking.submissionSlot==5 && placed.picking.depth==45,
           "World comparison took ownership of legacy outputs");
+
+    // The live worker receives the pre-sort domain without the observed order.
+    assets::Bytes request(capture.begin(),capture.begin()+sortedAt);
+    request.resize(sortedAt+bodies*MNM_WQ_TAG+MNM_WT_TRAILER);
+    for (unsigned i=0; i<bodies; ++i) {
+        const auto row=beforeAt+slots[i]*MNM_WT_QUEUE_ROW;
+        const auto tag=sortedAt+i*MNM_WQ_TAG;
+        std::copy_n(capture.begin()+tagsAt+i*MNM_WT_BODY_ROW,MNM_WT_BODY_ROW,request.begin()+tag);
+        put(request.data()+row+20,i+17,4);
+        put(request.data()+row+28,i+33,4);
+        put(request.data()+tag+12,i+33,4);
+    }
+    put(request.data()+MNM_WT_SIZE,request.size(),4);
+    put(request.data()+request.size()-8,42,4);
+    put(request.data()+request.size()-4,request.size(),4);
+    const auto candidate=scene::prepareTerrainWorldOrder(request,scene::decodeLiveTerrainWorldInput(request),id,resource);
+    check(candidate.drawOrder==std::vector<std::uint32_t>(originalSort.begin(),originalSort.end()),
+          "Pre-sort request lost the original mixed equal-depth permutation");
+    request[sortedAt+12]^=1;
+    bool markerRefused=false;
+    try {
+        (void)scene::prepareTerrainWorldOrder(request,scene::decodeLiveTerrainWorldInput(request),id,resource);
+    } catch (const std::invalid_argument&) {
+        markerRefused=true;
+    }
+    check(markerRefused,"Pre-sort request admitted a different caller binding");
 
     const auto full = scene::decodeLiveTerrainWorldInput(capture);
     auto cached = full.map;

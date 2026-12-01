@@ -38308,3 +38308,28 @@ minus SSE2 pre-animation p95 differences were +0.36 and
 -2.18 ms. Full-update p99 differences were +0.00
 and -3.42 ms. SSE2 remains the default.
 [Matched replay](primary-ai-native-scoring.md#revised-arm64-worker-versus-sse2).
+
+### Resident terrain queue ordering pilot on 2026-12-01
+
+The opt-in view-zero worker accepts a complete pre-sort World and verifies
+native terrain bodies, absent-layer writes and ground picks. It returns only
+the mixed queue permutation. After a matching PE32 sort and a live native
+visibility and consumer-entry comparison in the same map generation, the
+adapter can commit the full ordered queue by copying the raw rows at the
+sort call site. PE32 continues to execute traversal, appends, visibility
+and the original consumer. [Write ownership and wire contract](../formats/world-terrain-queue-v1.md)
+
+In one bounded ARM64 Wine Forest run, one presort candidate matched PE32
+and the next three bypassed the sorter. All four consumer-entry queues
+matched. Across the four live requests, the producer measured 58 ms wait,
+10 ms thread CPU for preparation, validation and commit copying, and
+9,687,752 payload bytes. The mixed-order and visibility comparisons included
+five mixed equal-depth neighbors and one active visibility pass with 67 hidden
+rows and 67 owner flag writes. A separate early worker loss left four selected
+Worlds on original sorting. A fresh worker replay reproduced 12,975 rows
+from eight retained actor-rich opening and pan Worlds. [Live results](world-terrain-live-queue-20261201.json) · [Native controls](world-terrain-live-queue-controls-20261201.json)
+
+Native generation of insertion markers, complete consumer write coverage,
+independent same-input pixel comparison, live terrain edits and Save/Load
+remain open. The full-map payload and bounded run do not establish sustained
+throughput or a normal Quit.

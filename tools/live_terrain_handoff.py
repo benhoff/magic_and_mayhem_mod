@@ -23,6 +23,12 @@ WORLD_ASSEMBLY = 'MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW'
 WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
 WORLD_ASSEMBLY_NAME = WORLD_NAME + '.assembly'
+WORLD_QUEUE = 'MNM_LIVE_TERRAIN_QUEUE'
+QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
+QUEUE_NAME = 'queue.bin'
+QUEUE_BYTES = 128 + 10*1024*1024 + 4*12000
+QUEUE_READY_AT = 16
+QUEUE_MODES = {'shadow': 1, 'sort': 2}
 REDCAP_SHADOW = 'MNM_REDCAP_BODY_SHADOW'
 REDCAP_WIRE = 'MNM_REDCAP_BODY_SHADOW_JOURNAL'
 REDCAP_NAME = 'redcap-bodies.bin'
@@ -118,6 +124,9 @@ def mode(environment):
             capture != '1' or bypass != '0' or
             environment.get('MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE', '0') != '0')):
         raise ValueError(f'{WORLD_ASSEMBLY} requires the bounded original World capture')
+    queue = environment.get(WORLD_QUEUE, '0')
+    if queue not in ('0', *QUEUE_MODES) or (queue != '0' and assembly != '1'):
+        raise ValueError(f'{WORLD_QUEUE} requires {WORLD_ASSEMBLY}=1 and accepts 0, shadow or sort')
     sources = environment.get(SOURCES, '0')
     if sources not in ('0', '1') or (sources == '1' and bypass != '1'):
         raise ValueError(f'{SOURCES} requires {BYPASS}=1')
@@ -248,7 +257,7 @@ def admitted_body_families(game, proof):
     return mask
 
 
-def build(output, bypass=False):
+def build(output, bypass=False, *, queue=False):
     output.mkdir(exist_ok=False)
     observer = ROOT/'runtime/terrain-handoff/observer.c'
     native = [ROOT/path for path in (
@@ -262,7 +271,7 @@ def build(output, bypass=False):
         native_flags += ['-I', str(ROOT/directory)]
     planner = []
     qt = []
-    if bypass:
+    if bypass or queue:
         planner = [ROOT/path for path in (
             'tools/verify-live-terrain-world.cpp', 'apps/world-scene/live_terrain_world.cpp',
             'apps/world-scene/live_terrain_assembly.cpp', 'reconstruction/rendering/ground_picking.cpp',
@@ -286,7 +295,7 @@ def build(output, bypass=False):
     sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
     imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12,
                    GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4,
-                   GetTickCount=0, Sleep=4, GetProcAddress=8)
+                   GetTickCount=0, Sleep=4, GetProcAddress=8, GetThreadTimes=20)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
                           ''.join(f'{name}@{size}\n' for name, size in imports.items()))
@@ -300,10 +309,10 @@ def build(output, bypass=False):
                     f'/out:{output/DLL}', obj, library], check=True)
     subprocess.run([*native_flags, *native, '-o', output/WORKER], check=True)
     hashes = dict(sources=sources, dll=sha(output/DLL), worker=sha(output/WORKER))
-    if bypass:
+    if planner:
         libraries = shlex.split(subprocess.check_output(['pkg-config','--libs','Qt6Core'],text=True))
         subprocess.run([*native_flags, *qt, *planner, *libraries, '-o', output/PLANNER],check=True)
-        hashes['planner'] = sha(output/PLANNER)
+        hashes['planner' if bypass else 'queue_worker'] = sha(output/PLANNER)
     if any(sha(ROOT/path) != digest for path, digest in sources.items()):
         raise ValueError('Terrain handoff build sources changed during compilation')
     return hashes
@@ -313,6 +322,9 @@ def stage(root, original, patched, environment, *, resident_world=False):
     selection = mode(environment)
     bypass, sources, direct = plan_options(environment, resident_world)
     one_way = one_way_options(environment, direct)
+    queue = environment.get(WORLD_QUEUE, '0')
+    if queue != '0' and not resident_world:
+        raise ValueError('Live terrain queue observation requires the resident World')
     if selection=='0':
         return patched, {}
     if hashlib.sha256(original).hexdigest() != BUILD:
@@ -340,7 +352,15 @@ def stage(root, original, patched, environment, *, resident_world=False):
                 else:
                     staged_build.rename(output)
         else:
-            hashes = build(output, bypass=True) if bypass else build(output)
+            if queue != '0':
+                hashes = build(output, queue=True)
+            else:
+                hashes = build(output, bypass=True) if bypass else build(output)
+        if queue != '0':
+            with (output/QUEUE_NAME).open('xb') as channel:
+                channel.truncate(QUEUE_BYTES)
+                channel.write(struct.pack('<8sIIII', b'MNMWQT01', QUEUE_BYTES, 0, 0, QUEUE_MODES[queue]))
+            hashes['world_queue'] = queue
         if bypass and not one_way:
             with (output/PLAN_NAME).open('xb') as channel:
                 os.posix_fallocate(channel.fileno(),0,PLAN_BYTES)
@@ -420,6 +440,8 @@ def validate(root, metadata, environment):
     assembly = environment.get(WORLD_ASSEMBLY) == '1'
     if assembly != policy.get('world_assembly_shadow', False):
         raise ValueError('Terrain World assembly shadow selection differs from the staged session')
+    if environment.get(WORLD_QUEUE, '0') != policy.get('world_queue', '0'):
+        raise ValueError('Live terrain queue selection differs from the staged session')
     if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
         raise ValueError('Redcap shadow selection differs from the staged session')
     if not root.resolve().is_relative_to(ROOT/'working'):
@@ -429,6 +451,19 @@ def validate(root, metadata, environment):
         raise ValueError('Redirected terrain handoff directory')
     dll, worker = root/'game'/DLL, directory/WORKER
     binaries = [(dll, policy['dll']), (worker, policy['worker'])]
+    if 'world_queue' in policy:
+        binaries.append((directory/PLANNER, policy['queue_worker']))
+        channel = directory/QUEUE_NAME
+        if channel.is_symlink() or not channel.is_file() or channel.stat().st_size != QUEUE_BYTES:
+            raise ValueError('Invalid staged live terrain queue channel')
+        with channel.open('rb') as file:
+            header = file.read(28)
+        if len(header)!=28:
+            raise ValueError('Truncated staged live terrain queue channel')
+        magic, length, state, ready, channel_mode, turn = struct.unpack('<8sIIIII', header)
+        if (magic, length, state, channel_mode, turn) != (
+                b'MNMWQT01', QUEUE_BYTES, 0, QUEUE_MODES[policy['world_queue']], 0) or ready not in (0, 1):
+            raise ValueError('Stale or mismatched terrain queue channel')
     for path, expected in binaries:
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or sha(path) != expected:
             raise ValueError('Staged terrain handoff binary changed')
@@ -486,6 +521,7 @@ def plan_ready(directory, policy):
 def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
+    environment.pop(QUEUE_WIRE, None)
     environment.pop(REDCAP_WIRE, None)
     environment.pop(REDCAP_CACHE_WIRE, None)
     environment.pop(BODY_FAMILY_WIRE, None)
@@ -532,6 +568,8 @@ def authorize(root, metadata, environment):
         from minimap_host_launch import LIGHT_NAME
         environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', chr(92))
     policy = metadata['live_terrain_handoff']
+    if 'world_queue' in policy:
+        environment[QUEUE_WIRE] = window+QUEUE_NAME
     if 'planner' not in policy:
         return
     if automatic and ready != '1':
@@ -663,6 +701,49 @@ def supervise_plan(root, directory, policy, environment, *, shared_light=False):
 
 
 @contextlib.contextmanager
+def supervise_queue(root, directory, policy):
+    if 'world_queue' not in policy:
+        yield
+        return
+    channel = directory/QUEUE_NAME
+    with (directory/'queue.log').open('x') as log:
+        try:
+            process = subprocess.Popen([directory/PLANNER, '--serve-queue', channel, root/'game'],
+                                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        except OSError as error:
+            print(f'Live terrain queue worker unavailable: {error}', file=sys.stderr, flush=True)
+            yield
+            return
+        closing = threading.Event()
+
+        def watch():
+            process.wait()
+            if not closing.is_set():
+                fd = os.open(channel, os.O_WRONLY | os.O_NOFOLLOW)
+                try:
+                    os.pwrite(fd, struct.pack('<I', 0), QUEUE_READY_AT)
+                finally:
+                    os.close(fd)
+                print('Live terrain queue worker stopped. See terrain-handoff/queue.log.', file=sys.stderr, flush=True)
+
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        try:
+            deadline = time.monotonic()+3
+            with channel.open('rb', buffering=0) as mapped:
+                while process.poll() is None and time.monotonic()<deadline:
+                    mapped.seek(QUEUE_READY_AT)
+                    if mapped.read(4)==struct.pack('<I', 1):
+                        break
+                    time.sleep(.005)
+            yield
+        finally:
+            closing.set()
+            stop_planner(process)
+            watcher.join(timeout=5)
+
+
+@contextlib.contextmanager
 def supervise(root, metadata, environment):
     directory = validate(root, metadata, environment)
     if directory is None:
@@ -677,7 +758,8 @@ def supervise(root, metadata, environment):
               supervise_plan(root, directory, policy, environment, shared_light=shared_light)):
             yield
         return
-    with supervise_plan(root, directory, policy, environment), (directory/'native.log').open('x') as log:
+    with (supervise_plan(root, directory, policy, environment),
+          supervise_queue(root, directory, policy), (directory/'native.log').open('x') as log):
         process = subprocess.Popen([directory/WORKER, directory/'journal.bin', '--follow'],
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -698,6 +780,8 @@ def supervise(root, metadata, environment):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build', required=True, type=Path)
-    parser.add_argument('--bypass',action='store_true')
-    arguments=parser.parse_args()
-    print(build(arguments.build.resolve(),arguments.bypass))
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--bypass',action='store_true')
+    choice.add_argument('--queue',action='store_true')
+    arguments = parser.parse_args()
+    print(build(arguments.build.resolve(),arguments.bypass,queue=arguments.queue))

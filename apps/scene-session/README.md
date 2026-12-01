@@ -417,6 +417,23 @@ ground picks matched. This read-only diagnostic covers the mixed queue up to
 draw-consumer entry.
 [Actor-rich evidence and paired inputs](../../research/runtime/world-terrain-actor-visibility-parity-20261130.json).
 
+#### Live mixed queue pilot
+
+Run the bounded comparison through the native terrain worker.
+
+```sh
+MNM_LIVE_TERRAIN_HANDOFF=1 MNM_LIVE_TERRAIN_WORLD_CAPTURE=1 \
+MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW=1 MNM_LIVE_TERRAIN_QUEUE=shadow \
+  ./run-native.sh --world-delivery independent
+```
+
+Select `MNM_LIVE_TERRAIN_QUEUE=sort` to allow later admitted Worlds to use
+the host permutation after a matching original sort and a matching
+consumer-entry observation. The pilot keeps all terrain and drawing
+side effects at their original PE32 call sites. The staged
+`terrain-handoff/queue.log` reports the host decisions and comparisons.
+[Wire, write ownership and limits](../../research/formats/world-terrain-queue-v1.md)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

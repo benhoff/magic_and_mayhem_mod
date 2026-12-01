@@ -90,6 +90,19 @@ class PlayerLaunch(unittest.TestCase):
             prepare.assert_not_called()
             run.assert_not_called()
 
+    def test_live_queue_requires_explicit_assembly_observation(self):
+        for mode in ('shadow', 'sort'):
+            selection={'MNM_LIVE_TERRAIN_QUEUE':mode}
+            with self.subTest(mode=mode), self.launch(environment=selection) as (prepare, _, run):
+                self.assertEqual(player.main([]), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+            selection.update(MNM_LIVE_TERRAIN_HANDOFF='1',MNM_LIVE_TERRAIN_WORLD_CAPTURE='1',
+                             MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW='1')
+            with self.subTest(mode=mode), self.launch(environment=selection) as (_, _, run):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_QUEUE'],mode)
+
     def test_manual_shell_override_is_preserved(self):
         with self.launch(environment={'MNM_AUTO_LAUNCH':'0'}) as (_, _, run):
             self.assertEqual(player.main([]), 0)

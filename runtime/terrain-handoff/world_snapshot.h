@@ -282,6 +282,7 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
            (!*count || readable(*base,*count*MNM_WT_QUEUE_ROW));
 }
 #include "world_assembly_shadow.h"
+#include "world_queue_live.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
     WorldSnapshot* frame=&world_snapshot;
@@ -329,11 +330,17 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         put(pick+12,word((void*)0x6c3750));
         put(pick+16,word((void*)(frame->receiver+0x1ed)));
     }
+    const int candidate=observe && queue_prepare(frame,before,base,count);
+    const int bypassed=candidate && queue_cutover(base,count);
     SetLastError(incoming);
-    const u32 result=((Call0)0x4fff60)(queue);
+    const u32 result=bypassed?0:((Call0)0x4fff60)(queue);
     const u32 outgoing=GetLastError();
     u32 sorted_base,sorted_count;
     const int sorted_ok=world_queue((u32)queue,&sorted_base,&sorted_count);
+    if (candidate && !bypassed) {
+        if (sorted_ok && sorted_base==base && sorted_count==count) queue_observe_sort(base,count);
+        else {queue_disabled=1; queue_add(MNM_WQ_MISMATCHED,1);}
+    }
     if (frame->native_count && sorted_ok)
         world_native_sorted((u32)queue,sorted_base,sorted_count,frame->native_count);
     if (observe && sorted_ok && sorted_base==base && sorted_count==count) {

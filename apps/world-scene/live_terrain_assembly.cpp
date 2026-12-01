@@ -100,7 +100,9 @@ VisibilityInputs visibilityInputs(const Byte* bytes, const Byte* end,
     return result;
 }
 
-bool verifyGround(const VerifiedTerrainWorld& world, const LiveTerrainWorldInput& input,
+}
+
+bool verifyTerrainWorldGround(const VerifiedTerrainWorld& world, const LiveTerrainWorldInput& input,
                   const assets::Sprite& sprite, std::int32_t mouseX, std::int32_t mouseY) {
     const auto& geometry=input.map.geometry;
     std::vector<GroundTile> cells;
@@ -133,7 +135,6 @@ bool verifyGround(const VerifiedTerrainWorld& world, const LiveTerrainWorldInput
                 "World ground maximum-depth mixed slot differs");
     }
     return true;
-}
 }
 
 TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& original, const assets::Bytes& assembly,
@@ -195,7 +196,7 @@ TerrainAssemblyObservation verifyTerrainAssemblyShadow(const assets::Bytes& orig
             require(row[lane]==word(consumer+i*MNM_WT_QUEUE_ROW+4*lane),
                     "World consumer entry differs at sorted slot "+std::to_string(i)+", lane "+std::to_string(lane));
     }
-    const auto groundHit=verifyGround(world,input,sprite,signedBits(word(header+MNM_WA_MOUSE_X)),
+    const auto groundHit=verifyTerrainWorldGround(world,input,sprite,signedBits(word(header+MNM_WA_MOUSE_X)),
                                                     signedBits(word(header+MNM_WA_MOUSE_Y)));
     return {std::move(world),mode,hidden,equal,writes,mixedEqual,groundHit};
 }

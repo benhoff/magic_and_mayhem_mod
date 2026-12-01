@@ -456,7 +456,7 @@ static int open_ring(const char* path) {
 }
 int WIN DllMain(void* instance,u32 reason,void* reserved) {
     (void)instance; (void)reserved;
-    if (reason==0) world_close_plan();
+    if (reason==0) {world_close_plan(); world_close_queue();}
     if (reason==0 && lighting_session_shadow) UnmapViewOfFile(lighting_session_shadow);
     if (reason==0 && published_light) UnmapViewOfFile(published_light);
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
@@ -538,6 +538,8 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         if (redcap_trace==(HANDLE)-1) {redcap_trace=0; return 0;}
         if (!redcap_install()) {CloseHandle(redcap_trace); redcap_trace=0; return 0;}
     }
+    const u32 queue_size=GetEnvironmentVariableA(MNM_WQ_WIRE,path,sizeof(path));
+    if (queue_size && queue_size<sizeof(path)) world_open_queue(path);
     const u32 world_size=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_JOURNAL",path,sizeof(path));
     if (redcap_trace && !world_size) return 0;
     if ((world_size || world_plan) && (world_size>=sizeof(path) || !world_install(world_size?path:0))) return 0;

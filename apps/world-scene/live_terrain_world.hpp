@@ -71,7 +71,13 @@ struct VerifiedTerrainWorld {
     std::vector<PlacedTerrainBody> bodies;
     std::vector<LiveTerrainFlagChange> flagWrites;
     std::vector<TerrainWorldQueueRow> sortedQueue;
+    std::vector<std::uint32_t> drawOrder;
 };
+
+// Verifies the same bodies and traversal flag writes using the bounded
+// pre-sort request. The result describes the entire mixed queue permutation.
+VerifiedTerrainWorld prepareTerrainWorldOrder(const assets::Bytes&, const LiveTerrainWorldInput&,
+    const assets::ResourceId&, const assets::VisualResource&);
 
 // Compares a complete World observation against the native terrain plan and
 // the recovered mixed queue sort. Returns native bodies only after all checks

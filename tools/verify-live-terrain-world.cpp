@@ -1,5 +1,7 @@
 #include "live_terrain_assembly.hpp"
 #include "mnm/world_terrain_assembly_v1.h"
+#include "mnm/world_terrain_queue_v1.h"
+#include "mnm/live_scene_world_v1.h"
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
@@ -21,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace {
@@ -90,6 +93,163 @@ public:
 private:
     std::uint32_t length;
 };
+
+std::uint32_t terrainArtRevision(const assets::Bytes& data,const assets::Sprite& sprite) {
+    if (sprite.version!=4) throw std::invalid_argument("World queue requires a version 4 terrain bag");
+    std::uint32_t hash=2166136261u;
+    for (const auto& frame:sprite.frames) {
+        hash=(hash^frame.encodedSize)*16777619u;
+        hash=(hash^mnm_lsw_frame_hash(data.data()+frame.sourceOffset,frame.encodedSize))*16777619u;
+    }
+    return hash;
+}
+
+// Read only complete entries. PE32 publishes the two observations in
+// separate writes, so an incomplete tail is common while the owner is live.
+assets::Bytes queueWitness(const std::filesystem::path& path,std::size_t offset,
+                           unsigned headerBytes,unsigned limit) {
+    std::ifstream file(path,std::ios::binary);
+    if (!file) return {};
+    file.seekg(offset);
+    assets::Bytes record(headerBytes);
+    if (!file.read(reinterpret_cast<char*>(record.data()),record.size())) return {};
+    const auto size=word(record.data()+12);
+    if (size<headerBytes+8 || size>limit) throw std::invalid_argument("World queue witness extent");
+    record.resize(size);
+    if (!file.read(reinterpret_cast<char*>(record.data()+headerBytes),size-headerBytes)) return {};
+    return record;
+}
+
+class QueueWitness {
+public:
+    explicit QueueWitness(const char* channel)
+        :directory_(std::filesystem::path(channel).parent_path()) {}
+    unsigned advance(const char* assetRoot,const assets::ResourceId& currentId,
+                     const assets::VisualResource& currentResource) {
+        if (count==MNM_WT_MAX_FRAMES) return 0;
+        const auto sorted=queueWitness(directory_/"world.bin",worldOffset_,MNM_WT_HEADER,MNM_WT_MAX_RECORD);
+        if (sorted.empty()) return 0;
+        const auto consumer=queueWitness(directory_/"world.bin.assembly",consumerOffset_,MNM_WA_HEADER,MNM_WA_LIMIT);
+        if (consumer.empty()) return 0;
+        const auto input=scene::decodeLiveTerrainWorldInput(sorted);
+        auto id=currentId;
+        std::string name=input.map.mapLabel;
+        std::replace(name.begin(),name.end(),'\\','/');
+        std::optional<assets::VisualResource> older;
+        if (name!=id.name) {
+            id.name=std::move(name);
+            older=loadTerrain(assetRoot,id.name);
+        }
+        const auto observation=scene::verifyTerrainAssemblyShadow(sorted,consumer,id,older?*older:currentResource);
+        if (observation.world.world!=count+1)
+            throw std::invalid_argument("World queue witness sequence");
+        ++count;
+        worldOffset_+=sorted.size();
+        consumerOffset_+=consumer.size();
+        std::cout<<"Consumer "<<count<<" map "<<observation.world.mapGeneration
+                 <<" rows "<<observation.world.queueSize<<" hidden "<<observation.hiddenRows
+                 <<" cell writes "<<observation.ownerWrites<<" mixed ties "<<observation.mixedEqualDepthNeighbors
+                 <<" ground "<<observation.groundHit<<std::endl;
+        return observation.world.mapGeneration;
+    }
+    unsigned count=0;
+private:
+    std::filesystem::path directory_;
+    std::size_t worldOffset_=0,consumerOffset_=0;
+};
+
+void serveQueue(const char* path,const char* root) {
+    std::signal(SIGTERM,stop);
+    std::signal(SIGINT,stop);
+    PlanChannel channel(path,MNM_WQ_BYTES);
+    auto* bytes=channel.bytes;
+    const auto mode=word(bytes+MNM_WQ_MODE);
+    if (std::memcmp(bytes,MNM_WQ_MAGIC,8) || word(bytes+8)!=MNM_WQ_BYTES ||
+        (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT) || word(bytes+MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+        word(bytes+MNM_WQ_TURN) || word(bytes+MNM_WQ_READY))
+        throw std::invalid_argument("World terrain queue channel identity");
+    const auto state=channel.atomic(MNM_WQ_STATE);
+    const auto publishReady=[&](unsigned ready) {
+        __atomic_store_n(channel.atomic(MNM_WQ_READY),ready,__ATOMIC_RELEASE);
+    };
+    assets::ResourceId id{assets::ResourceKind::terrain,{}};
+    assets::VisualResource resource;
+    std::uint32_t art=0,lastTurn=0;
+    QueueWitness witness(path);
+    bool witnessFailed=false;
+    auto nextWitness=std::chrono::steady_clock::now();
+    publishReady(1);
+    while (!stopWorker) {
+        std::uint32_t expected=MNM_WQ_REQUEST;
+        if (!__atomic_compare_exchange_n(state,&expected,MNM_WQ_WORKING,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
+            if (!witnessFailed && witness.count<MNM_WT_MAX_FRAMES &&
+                std::chrono::steady_clock::now()>=nextWitness) {
+                nextWitness=std::chrono::steady_clock::now()+std::chrono::milliseconds(10);
+                try {
+                    if (const auto map=witness.advance(root,id,resource)) {
+                        __atomic_store_n(channel.atomic(MNM_WQ_OBSERVED),witness.count,__ATOMIC_RELAXED);
+                        __atomic_store_n(channel.atomic(MNM_WQ_OBSERVED_MAP),map,__ATOMIC_RELEASE);
+                    }
+                } catch (const std::exception& error) {
+                    witnessFailed=true;
+                    __atomic_store_n(channel.atomic(MNM_WQ_OBSERVATION_FAILED),1,__ATOMIC_RELEASE);
+                    std::cerr<<"World queue consumer shadow refused: "<<error.what()<<'\n';
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        const auto turn=word(bytes+MNM_WQ_TURN);
+        std::vector<std::uint32_t> order;
+        try {
+            const auto size=word(bytes+MNM_WQ_REQUEST_BYTES);
+            if (turn<=lastTurn || size<MNM_WT_HEADER+MNM_WT_TRAILER || size>MNM_WT_MAX_RECORD)
+                throw std::invalid_argument("World terrain queue turn or request extent");
+            lastTurn=turn;
+            const assets::Bytes request(bytes+MNM_WQ_DATA,bytes+MNM_WQ_DATA+size);
+            const auto input=scene::decodeLiveTerrainWorldInput(request);
+            if (input.map.generation!=word(bytes+MNM_WQ_GENERATION))
+                throw std::invalid_argument("World terrain queue map generation");
+            std::string name=input.map.mapLabel;
+            std::replace(name.begin(),name.end(),'\\','/');
+            if (name!=id.name) {
+                assets::Bytes data;
+                auto loaded=loadTerrain(root,name,&data);
+                const auto revision=terrainArtRevision(data,std::get<assets::Sprite>(loaded.image));
+                resource=std::move(loaded);
+                id.name=std::move(name);
+                art=revision;
+            }
+            if (!art || art!=word(bytes+MNM_WQ_ART))
+                throw std::invalid_argument("World terrain queue asset revision differs from the original bag");
+            auto candidate=scene::prepareTerrainWorldOrder(request,input,id,resource);
+            const auto coordinate=[&](unsigned offset) {
+                const auto raw=word(bytes+offset);
+                std::int32_t value;
+                std::memcpy(&value,&raw,sizeof value);
+                return value;
+            };
+            const auto picked=scene::verifyTerrainWorldGround(candidate,input,std::get<assets::Sprite>(resource.image),
+                coordinate(MNM_WQ_MOUSE_X),coordinate(MNM_WQ_MOUSE_Y));
+            std::cout<<"Queue "<<turn<<" world "<<candidate.world<<" map "<<candidate.mapGeneration
+                     <<" rows "<<candidate.queueSize<<" bodies "<<candidate.bodies.size()
+                     <<" flag writes "<<candidate.flagWrites.size()<<" ground "<<picked<<std::endl;
+            order=std::move(candidate.drawOrder);
+        } catch (const std::exception& error) {
+            std::cerr<<"Queue "<<turn<<" refused: "<<error.what()<<'\n';
+        }
+        // Only the worker owns these lanes while a request is working or
+        // cancelled, and the producer cannot reuse them before IDLE or REPLY.
+        for (std::size_t i=0;i<order.size();++i)
+            channel.put(MNM_WQ_REPLY_DATA+i*4,order[i]);
+        channel.put(MNM_WQ_COUNT,order.size());
+        channel.put(MNM_WQ_COMMIT,turn);
+        expected=MNM_WQ_WORKING;
+        if (!__atomic_compare_exchange_n(state,&expected,MNM_WQ_REPLY,false,__ATOMIC_RELEASE,__ATOMIC_ACQUIRE))
+            __atomic_store_n(state,MNM_WQ_IDLE,__ATOMIC_RELEASE);
+    }
+    publishReady(0);
+}
 
 class CommittedMap {
 public:
@@ -466,6 +626,10 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
+    if (argc==4 && std::string_view(argv[1])=="--serve-queue") {
+        serveQueue(argv[2],argv[3]);
+        return 0;
+    }
     if (argc==4 && std::string_view(argv[1])=="--serve-sources") {
         serveSources(argv[2],argv[3]);
         return 0;

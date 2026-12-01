@@ -13,6 +13,9 @@ struct TerrainAssemblyObservation {
 // rows and the original oracle. World body geometry is independently planned.
 // The assembly record supplies caller bindings and live visibility inputs
 // and records what the original consumer and terrain owners actually saw.
+bool verifyTerrainWorldGround(const VerifiedTerrainWorld&, const LiveTerrainWorldInput&,
+    const assets::Sprite&, std::int32_t mouseX, std::int32_t mouseY);
+
 TerrainAssemblyObservation verifyTerrainAssemblyShadow(
     const assets::Bytes& original, const assets::Bytes& assembly,
     const assets::ResourceId&, const assets::VisualResource&);

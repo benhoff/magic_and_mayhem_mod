@@ -210564,6 +210564,64 @@
         "protocols/include/mnm/terrain_handoff_ring.h",
         "tools/build-scene-observer.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/sprite-queue-order.md",
+        "research/runtime/critical-original-recovery-20261020.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "WQ1.native-controls-20261201",
+        "WQ1.forest-sort-observation-20261201"
+      ],
+      "id": "NP.world-terrain-live-order",
+      "implementation": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original sorter address coverage uses the existing RS.world-queue-sort mapping. This native policy does not broaden that original inventory scope.",
+        "Derive linked and skipped row markers and terrain bindings before retiring original traversal or appends.",
+        "Apply equivalent caller and consumer writes once before replacing visibility or the original consumer, including virtual callbacks, trails and raster results.",
+        "Independent pixel comparison, live terrain edit and Save/Load and sustained performance remain unqualified."
+      ],
+      "scope": "Pinned No-CD view-zero World pilot at 0x004fd3cc. A leased native worker verifies a pre-sort snapshot with PE32 insertion markers, terrain and bag revision, and returns the complete mixed permutation. A matching original sort and host verification of original visibility and consumer entry qualify later same-map commits. PE32 retains all traversal and draw side effects. Worker loss before commit keeps original sort.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "title": "Bounded resident view-zero terrain ordering pilot",
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/CMakeLists.txt",
+        "protocols/include/mnm/world_terrain_snapshot_v1.h",
+        "protocols/include/mnm/world_terrain_assembly_v1.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp"
+      ]
     }
   ],
   "builds": [
@@ -210575,14 +210633,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1ba60165d8cf258b870834aae4f66f2daecef359ed873a03fde9bb671a8b85fe.json",
-    "sha256": "1ba60165d8cf258b870834aae4f66f2daecef359ed873a03fde9bb671a8b85fe"
+    "path": "research/runtime/coverage/evidence-dependencies-bb03dfc56ad4bbea4ae2cdbb06b7e04acf46a6019cd51ec7a56d45b5bf7b56e1.json",
+    "sha256": "bb03dfc56ad4bbea4ae2cdbb06b7e04acf46a6019cd51ec7a56d45b5bf7b56e1"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d60219e06706b487d00e7e7561aa575b2c2373d39e9df7b292b8e2ed477d9e76.json",
-    "sha256": "d60219e06706b487d00e7e7561aa575b2c2373d39e9df7b292b8e2ed477d9e76"
+    "path": "research/runtime/coverage/source-index-79cbc5ee46d3bb0779eada1b3ea468f8bd0d6447584c0987ee11d9add41e9bd1.json",
+    "sha256": "79cbc5ee46d3bb0779eada1b3ea468f8bd0d6447584c0987ee11d9add41e9bd1"
   },
   "dispatch_tables": [
     {
@@ -503510,6 +503568,64 @@
           ]
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 12975,
+          "pointer": "/replay/exact_rows"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WQ1.native-controls-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/world-terrain-live-queue-controls-20261201.json",
+      "scope": "Native terrain and launcher controls on ARM64. The current worker reproduces exact retained original pre/post-sort rows across eight actor-rich opening and pan Worlds, rejects three invalid requests, and accepts another valid request afterward. The original game was not executed by these controls.",
+      "sha256": "1de1d73c4ae735d573a22fbf68adc2be67abcbaa64fad0e8ac8f54dc299a4f75",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": 3,
+          "pointer": "/observations/0/counters/bypassed"
+        },
+        {
+          "equals": 4,
+          "pointer": "/observations/0/counters/consumer_observations"
+        },
+        {
+          "equals": 4,
+          "pointer": "/observations/1/counters/unavailable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WQ1.forest-sort-observation-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-live-queue-20261201.json",
+      "scope": "Bounded ARM64 Wine Celtic Forest Quick Battle on the pinned No-CD original. The first World matched original sorting, four Worlds matched the native consumer-entry shadow, and three used the host order. A separate pre-request worker loss run recorded four unavailable generations with original ordering. The original consumer remained authoritative. No independent pixel or whole renderer replacement is claimed.",
+      "sha256": "0affb887a9e8981361e08dc9b11eec4556b972f5247caea2f41b8f895b35506c",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -536718,6 +536834,36 @@
       "tests": [
         "tests/test-primary-ai-scoring.py",
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.world-terrain-live-order"
+      ],
+      "evidence": [
+        "WQ1.native-controls-20261201"
+      ],
+      "id": "SCENE.world-terrain-live-order-controls-20261201",
+      "level": "headless",
+      "scope": "Native terrain and launcher controls on ARM64. The current worker reproduces exact retained original pre/post-sort rows across eight actor-rich opening and pan Worlds, rejects three invalid requests, and accepts another valid request afterward. The original game was not executed by these controls.",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.world-terrain-live-order"
+      ],
+      "evidence": [
+        "WQ1.forest-sort-observation-20261201"
+      ],
+      "id": "SCENE.world-terrain-live-order-forest-20261201",
+      "level": "live_observation",
+      "scope": "Bounded ARM64 Wine Celtic Forest Quick Battle on the pinned No-CD original. The first World matched original sorting, four Worlds matched the native consumer-entry shadow, and three used the host order. A separate pre-request worker loss run recorded four unavailable generations with original ordering. The original consumer remained authoritative. No independent pixel or whole renderer replacement is claimed.",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],
