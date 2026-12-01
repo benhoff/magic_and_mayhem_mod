@@ -1,8 +1,10 @@
 #include "world_generic_state.h"
+#include "hud_spell_cache.h"
 
 static u32 (WIN *combat_patch)(const void*,const void*,const u32*,u32*,const void*,u32*);
 static u32 (WIN *health_input)(const void*,u16*,u32*);
 static u32 spell_mode,health_mode,mana_mode;
+static struct MnmSpellPatchCache spell_cache;
 static struct CombatDraw {
  u32 alias,pixels,rect[4],lease[3],layers,variant,badge;
  MnmWorldWordState word;
@@ -30,15 +32,30 @@ static void combat_record_variant(u32 command,u32 variant,u32* stats){
  }
 }
 static int combat_send(u32 command,u32 mode,struct CombatDraw* draw,u32* stats){
- hud_meta()[MNM_HUD_COMMAND]=command;
- ++stats[MNM_COMBAT_REQUESTS];
- if(!hud_reply(stats+MNM_COMBAT_TIMEOUTS))return 5;
+ struct MnmSpellPaintKey key;
+ int cacheable=0;
+ const void* patch=0;
+ if(command==MNM_HUD_SPELL_SLOT && mode==1){
+  const struct MnmSpellPaint paint={
+   {draw->rect[0],draw->rect[1],draw->rect[2],draw->rect[3]},draw->layers,draw->badge,
+   (u8*)channel+MNM_COMBAT_SOURCE_AT,(u8*)channel+MNM_COMBAT_EXTRA_FRAMES_AT};
+  cacheable=mnm_spell_paint_key(&paint,&key);
+  if(cacheable)patch=mnm_spell_cache_find(&spell_cache,&key);
+ }
+ const int fresh=patch==0;
+ if(fresh){
+  hud_meta()[MNM_HUD_COMMAND]=command;
+  ++stats[MNM_COMBAT_REQUESTS];
+  if(!hud_reply(stats+MNM_COMBAT_TIMEOUTS))return 5;
+  patch=combat_reply();
+ }
  if(mode==2){
   bytes_copy(&combat_reference,draw,sizeof *draw);
   combat_reference_command=command;
   return 0;
  }
- if(!combat_patch((void*)draw->alias,(void*)draw->pixels,draw->rect,draw->lease,combat_reply(),0))return 6;
+ if(!combat_patch((void*)draw->alias,(void*)draw->pixels,draw->rect,draw->lease,patch,0))return 6;
+ if(cacheable && fresh)mnm_spell_cache_store(&spell_cache,&key,patch,bytes_copy);
  ++stats[MNM_COMBAT_COMMITS];
  stats[MNM_COMBAT_NATIVE_LAYERS]+=draw->layers+draw->badge;
  if(draw->badge){

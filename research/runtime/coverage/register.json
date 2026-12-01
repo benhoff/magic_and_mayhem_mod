@@ -200227,7 +200227,8 @@
         "CROWD.busy-battle-attribution-20261127",
         "BATTLE.four-owner-post-world-20261201",
         "BATTLE.image-button-cost-20261201",
-        "BATTLE.spell-panel-native-comparison-20261201"
+        "BATTLE.spell-panel-native-comparison-20261201",
+        "BATTLE.native-hud-cache-20261201"
       ],
       "id": "HOST.world-span-breakdown",
       "implementation": [
@@ -208166,11 +208167,13 @@
         "runtime/scene/control_limit.c",
         "runtime/scene/control_limit_entry.S",
         "runtime/scene/hud_combat.h",
+        "runtime/scene/hud_spell_cache.h",
         "tools/build-scene-observer.py",
         "tools/control_limit_launch.py"
       ],
       "tests": [
         "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/hud-spell-cache-test.c",
         "tests/hud-tooltip-panel-test.cpp",
         "tests/test-control-limit-launch.py",
         "tests/test-hud-combat-worker.py",
@@ -208222,15 +208225,18 @@
       "documents": [
         "docs/native-player-launch.md",
         "research/runtime/native-ui-surface-composition.md",
-        "research/runtime/coverage-ledger.md"
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/large-battle-attribution-20261112.md"
       ],
       "evidence": [
-        "NR.hud-combat-badge-mana.live-20261129"
+        "NR.hud-combat-badge-mana.live-20261129",
+        "BATTLE.native-hud-cache-20261201"
       ],
       "remaining_gaps": [
         "The independently instrumented count of 12 validates a real two-digit redraw and Unlock. The stock Quick Battle offers single-copy spell slots.",
         "Live Quick Battle covers the observed indexed backend and original mana updates. The worker fixture covers all three ordered palette bands and the 128-frame cap.",
-        "Unadmitted spell and sprite formats, deferred portrait copies, and surface loss remain on their compatibility routes."
+        "Unadmitted spell and sprite formats, deferred portrait copies, and surface loss remain on their compatibility routes.",
+        "The cache key covers ordered badge bytes. The paired live cache capture does not independently stage the two-digit fixture. Existing full-lock and mana boundaries still apply."
       ],
       "status": {
         "understanding": "scoped",
@@ -208246,7 +208252,7 @@
       "subsystem": "native_rendering",
       "kind": "native_policy",
       "confidence": "high_within_scope",
-      "scope": "Pinned No-CD resident direct RGB565 gameplay spell-slot layer batches at 0x4d4388 and immediate keyed portrait face and health redraws at 0x4d3a56 and 0x4d3b7d. Pack only selected colour and grayscale frames and source artwork in the V6 wire; a bounded C++ worker composes the covered words. Validate the spell slot inside its existing Lock and the portrait rail under a distinct fresh destination lease. Preserves original slot state, selection/timers, count drawing, health update and subsequent HUD layers. Compare the same original spell/portrait pixels in a bounded No-CD map 2 Quick Battle with supplied loadout. Refused or late requests execute compatibility. Health gain and loss also have independent worker controls.",
+      "scope": "Pinned No-CD resident direct RGB565 gameplay spell-slot layer batches at 0x4d4388 and immediate keyed portrait face and health redraws at 0x4d3a56 and 0x4d3b7d. Pack only selected colour and grayscale frames and source artwork in the V6 wire; a bounded C++ worker composes the covered words. Validate the spell slot inside its existing Lock and the portrait rail under a distinct fresh destination lease. Preserves original slot state, selection/timers, count drawing, health update and subsequent HUD layers. Compare the same original spell/portrait pixels in a bounded No-CD map 2 Quick Battle with supplied loadout. Refused or late requests execute compatibility. Health gain and loss also have independent worker controls. A four-entry guest cache can reuse a checked native spell patch for identical ordered frames and clip. Each cache hit passes the current destination lease and preserves the caller workspace.",
       "original": [],
       "implementation": [
         "compat/legacy/control_limit_worker.cpp",
@@ -208256,13 +208262,15 @@
         "runtime/scene/control_limit.c",
         "runtime/scene/control_limit_entry.S",
         "runtime/scene/hud_combat.h",
+        "runtime/scene/hud_spell_cache.h",
         "tools/control_limit_launch.py"
       ],
       "tests": [
         "apps/qt-shell/live_quick_battle_app_test.cpp",
+        "tests/hud-spell-cache-test.c",
+        "tests/test-control-limit-launch.py",
         "tests/test-hud-combat-worker.py",
         "tests/test-hud-portrait-worker.py",
-        "tests/test-control-limit-launch.py",
         "tests/test-native-player-launcher.py",
         "tests/ui-surface-composition-test.cpp",
         "tools/test-control-limit-worker.py"
@@ -208303,21 +208311,24 @@
       "documents": [
         "docs/native-player-launch.md",
         "research/runtime/native-ui-surface-composition.md",
-        "research/runtime/coverage-ledger.md"
+        "research/runtime/coverage-ledger.md",
+        "research/runtime/large-battle-attribution-20261112.md"
       ],
       "evidence": [
         "NR.hud-combat-surfaces.live-20261129",
         "NR.hud-combat-surfaces.roster-default-20261129",
         "NR.hud-combat-surfaces.lighting-default-20261129",
         "BATTLE.spell-panel-native-comparison-20261201",
-        "NR.hud-worker-gcc-20261201"
+        "NR.hud-worker-gcc-20261201",
+        "BATTLE.native-hud-cache-20261201"
       ],
       "remaining_gaps": [
         "Pixel admission is limited to direct RGB565 slot artwork and immediate keyed health copies with verified ownership.",
         "Indexed spell layouts, the count badge, deferred copies, and the separate mana layers keep their compatibility routes.",
         "Live coverage includes full and non-decreasing refresh requests. A confirmed HP gain and a live loss request need separate coverage. Worker comparisons exercise both update branches.",
         "The spell and portrait scenario covers one observed map and supplied loadout. Other layouts and timing behavior remain open.",
-        "The paired Quick Battle records existing slot worker latency and CPU. Coalesced delivery, default performance across routes, and other retained validations affected by the corrected worker's source identity remain open."
+        "The paired Quick Battle records existing slot worker latency and CPU. Coalesced delivery, default performance across routes, and other retained validations affected by the corrected worker's source identity remain open.",
+        "The paired cache capture verifies fewer worker requests and the same commit count on the tested route. Wider cached pixel comparisons, ordered batched surface publication, and recurring pre-pacer elapsed improvement remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -210429,14 +210440,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7e152b997d3fc7bcc492533311de6dfb86f42a9e168044bc4792688af55bcc56.json",
-    "sha256": "7e152b997d3fc7bcc492533311de6dfb86f42a9e168044bc4792688af55bcc56"
+    "path": "research/runtime/coverage/evidence-dependencies-6155b03365d89d7a868350bf46c13c507cf16fb724348f527f7b8ee26378047d.json",
+    "sha256": "6155b03365d89d7a868350bf46c13c507cf16fb724348f527f7b8ee26378047d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ddf9c272e2b0570510fb309c7b878c055c97ae144dabe926c526bf6e32572f0f.json",
-    "sha256": "ddf9c272e2b0570510fb309c7b878c055c97ae144dabe926c526bf6e32572f0f"
+    "path": "research/runtime/coverage/source-index-cfdbe103f8dcb4b2fc91b85c31ce77fdca14404b333bbaa613d7bb79dbf0df26.json",
+    "sha256": "cfdbe103f8dcb4b2fc91b85c31ce77fdca14404b333bbaa613d7bb79dbf0df26"
   },
   "dispatch_tables": [
     {
@@ -503056,6 +503067,44 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "BATTLE.native-hud-cache-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-hud-cache-20261201.json",
+      "sha256": "923a82ac2efaef3cc43fbd41a298d567a7535b27a1c0ef493a3af8796eec101d",
+      "sources_pointer": "/sources",
+      "scope": "One sampled four-owner No-CD Quick Battle on Apple M1 under FEX. A private observer alternates production spell patch reuse and fresh requests to the same ARM64 worker. Raw replay checks request and commit deltas and timed panel calls across paired blocks.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/measurements/paired_blocks",
+          "equals": 57
+        },
+        {
+          "pointer": "/measurements/uncached/commits",
+          "equals": 113
+        },
+        {
+          "pointer": "/measurements/cached/commits",
+          "equals": 113
+        },
+        {
+          "pointer": "/measurements/cached/minimum_reused_replies",
+          "equals": 40
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -536108,6 +536157,23 @@
       "tests": [
         "tools/test-control-limit-worker.py",
         "tests/test-hud-combat-worker.py"
+      ]
+    },
+    {
+      "id": "BATTLE.native-hud-cache-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.world-span-breakdown",
+        "NR.hud-combat-badge-mana",
+        "NR.hud-combat-surfaces"
+      ],
+      "evidence": [
+        "BATTLE.native-hud-cache-20261201"
+      ],
+      "scope": "One sampled four-owner No-CD Quick Battle on Apple M1 under FEX. A private observer alternates production spell patch reuse and fresh requests to the same ARM64 worker. Raw replay checks request and commit deltas and timed panel calls across paired blocks.",
+      "tests": [
+        "tests/hud-spell-cache-test.c",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

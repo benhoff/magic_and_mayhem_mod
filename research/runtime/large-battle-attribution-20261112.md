@@ -378,3 +378,70 @@ and slot state.
 
 [Image-button timing and receiver proof](battle-image-button-cost-20261201.json) ·
 [Paired spell panel timing](battle-spell-panel-comparison-20261201.json).
+
+### Native cutover for the battle image button and spell slots
+
+The image button currently pays for a CPU surface lease on the main canvas.
+The measured branch at `0x4cb64d` uses the direct-word raster at `0x596cb8`.
+The original object supplies the selected frame, origin and clip. Its
+bridge Unlock turns the painted CPU bytes into resident surface commands.
+The current `MASKED_UPDATE` command carries those completed pixels and
+coverage. The World raster channel consumes ordered source records under
+its World admission. A post-World button draw needs its own ordered
+resident command before the next UI consumer.
+
+The first image-button cutover can submit the selected immutable frame,
+signed origin, clip, raster mode and destination surface identity to the
+native render owner. That owner can execute the command in the same order
+as surface copies, minimap writes and presentation. A PE32 adapter still
+needs the original selection and clip state and the affected raster
+workspace. Start with the observed direct RGB565 branch and a current,
+unborrowed resident surface. The indexed, blend, grayscale, alternate
+surface and failed-admission paths require their own controls. Compare
+the covered words, transparent holes, clipping, caller workspace and the
+first subsequent copy or CPU reader. A safe native draw could retire the
+button's guest lock and unlock on admitted turns, which is the main
+performance opportunity measured for this button.
+
+For spell slots, the host already builds the selected layers and count
+digits into an RGB565 patch. A substantial cutover needs to combine
+eligible post-update slot descriptors into one ordered publication to
+owned surfaces. The command should bind the slot surface generation and
+keep the native canvas current for following copies. Before deferring a
+draw, observe intervening reads, locks and writes in the original slot
+loop. Each such dependency must see the same intermediate pixels and
+original lifecycle. Preserve both grayscale clip branches and the
+spell-count badge order. Keep slot selection, timer advancement and input
+state in the engine through this rendering milestone. Moving those
+decisions later requires an original state and timer comparison.
+
+The immediate optimization reuses completed native spell patches in a
+four-entry, process-local cache. The key covers the exact ordered
+artwork and badge records, including their logical byte ranges,
+positions, formats and clip. The native worker computes misses. Each
+reused patch still goes through the current surface lease check and
+the engine still restores its raster workspace for that call.
+The existing comparison mode requests fresh worker output.
+
+A four-owner Quick Battle on Apple M1 alternated reuse and fresh native
+composition within 57 balanced tick blocks, with 114 sampled panel calls
+per arm. Both arms used the same ARM64 worker and checked guest surface
+publication.
+
+| Spell-panel measure | Fresh native replies | Cache enabled |
+| --- | ---: | ---: |
+| Posted worker requests | 113 | 73 |
+| Successful slot commits | 113 | 113 |
+| Mean PE32 CPU per panel call | 3.07 ms | 2.89 ms |
+| Mean panel elapsed | 7.71 ms | 7.65 ms |
+| Median panel elapsed | 7.43 ms | 6.68 ms |
+| p95 panel elapsed | 10.99 ms | 11.94 ms |
+| Mean first interface group elapsed | 16.25 ms | 16.55 ms |
+
+The cache avoided 35% of the worker round trips in these sampled calls.
+The panel's mean elapsed time changed by 0.06 ms and the first interface
+group's mean rose by 0.30 ms. This run verifies less worker traffic.
+It leaves recurring pre-pacer elapsed headroom and tail latency open.
+The engine-thread CPU timer is quantized. Focused cache controls cover
+key identity, output ownership and bounded eviction.
+[Measured calls and replay inputs](native-hud-cache-20261201.json).
