@@ -249,3 +249,33 @@ MNM_CAMPAIGN_PACER_DEADLINE=auto ./run-native.sh
 ```
 
 [Paired trace, workload and replay inputs](pacer-current-resident-20261201.json).
+
+## 2026-12-01 same-tick replay in both orders
+
+Four fresh Apple M1 OpenGL launches use the same player executable, three
+save artifacts, dialogue-free Celtic Forest script and ordinary input actions.
+Pair A starts with polling. Pair B starts with guarded sleep. The same
+801 accepted updates per arm cover ticks 300 through 1100, including the
+scripted deployment at ticks 500 and 501. Each measured update has a complete
+six-span PE32 timing partition. All pairs match the observed actor roster, sampled population and accepted sequence.
+
+| Arm | Pacer CPU ms/update | Total PE32 CPU ms/update | Updates/s | p95 ms | p99 ms | Updates over 51 ms | Late wakes / sleeps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A polling | 31.70 | 45.21 | 19.73 | 50.43 | 55.14 | 14/801 | 0/0 |
+| A guarded sleep | 4.86 | 21.51 | 19.78 | 50.63 | 51.57 | 14/801 | 0/1143 |
+| B guarded sleep | 6.83 | 26.88 | 19.63 | 51.23 | 65.51 | 45/801 | 0/1049 |
+| B polling | 25.99 | 42.87 | 19.63 | 50.76 | 61.22 | 29/801 | 0/0 |
+
+Pair A passed all checks. Its p95 and p99 differences were +0.21 and -3.58 ms. Pair B missed p99. Its p95 and p99 differences were +0.47 and +4.29 ms. The timing and workload checks do not qualify automatic selection for this fixture.
+The checked budgets allow 2% lower cadence, 1 ms more at p95, 2 ms more at
+p99 and 2 percentage points more above 51 ms. The native trace joins a subset of the accepted ticks. The table uses the complete PE32 cohort.
+
+The sleep sessions recorded 0 late wakes across 2,192 timed waits.
+Of the 59 sleep-mode intervals over 51 ms, 39 had already
+used at least 50 ms before entering the pacer. The scripted deployment remains visible in all four runs. Tick 500 took 223–348 ms and tick 501 took 157–232 ms.
+As a sensitivity check, omitting those two deployment ticks puts the
+reverse-order p99 difference at +5.59 ms.
+The measured executable is the prior `23d9b2e32` baseline. The later opt-in
+minimap notification change is outside this measurement.
+
+[Same-tick comparison and replay inputs](pacer-matched-resident-20261201.json).

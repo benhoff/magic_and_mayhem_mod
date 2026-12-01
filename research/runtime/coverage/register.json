@@ -200467,7 +200467,8 @@
         "PDEAD.guarded-poll-load-20261126",
         "PDEAD.guarded-sleep-load-20261126",
         "PDEAD.short-sleep-opt-in-20261127",
-        "PDEAD.current-resident-20261201"
+        "PDEAD.current-resident-20261201",
+        "PDEAD.matched-resident-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -210412,8 +210413,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c6fedbbe3f77d5ddb7fa59cb7c1d89ddc5f96a00632b4259f31e92bfad1fd642.json",
-    "sha256": "c6fedbbe3f77d5ddb7fa59cb7c1d89ddc5f96a00632b4259f31e92bfad1fd642"
+    "path": "research/runtime/coverage/evidence-dependencies-a62fb0a200276194cb8f12d4c4ce9e79c2783a0710467add3b6638f5c1624843.json",
+    "sha256": "a62fb0a200276194cb8f12d4c4ce9e79c2783a0710467add3b6638f5c1624843"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502696,6 +502697,24 @@
       ]
     },
     {
+      "id": "PDEAD.matched-resident-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/pacer-matched-resident-20261201.json",
+      "sha256": "cb8ccac45d3599b182f5d1bff4da7dead768ca6ad5208dde9a6bf8e07675870c",
+      "scope": "Original accepted ticks 300\u20131100 in four fresh launches of the same retained dialogue-free Celtic Forest fixture, with polling/sleep and reverse ordering. Verified common checkpoint, input actions, Apple M1 renderer, published actor witnesses and paired PE32 timing boundaries. Includes the actual guarded sleep wake clocks and a partial native World timing join.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/timely_default_gate",
+          "equals": false
+        }
+      ]
+    },
+    {
       "id": "PDEAD.current-resident-20261201",
       "kind": "live_observation",
       "record": "research/runtime/pacer-current-resident-20261201.json",
@@ -535695,6 +535714,20 @@
         "tools/test-crowd-navigation-live.py",
         "tools/verify-redcap-body-shadow.py",
         "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "PDEAD.matched-resident-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline"
+      ],
+      "evidence": [
+        "PDEAD.matched-resident-20261201"
+      ],
+      "scope": "Original accepted ticks 300\u20131100 in four fresh launches of the same retained dialogue-free Celtic Forest fixture, with polling/sleep and reverse ordering. Verified common checkpoint, input actions, Apple M1 renderer, published actor witnesses and paired PE32 timing boundaries. Includes the actual guarded sleep wake clocks and a partial native World timing join.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
       ]
     },
     {

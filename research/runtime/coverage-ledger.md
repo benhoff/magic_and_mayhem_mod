@@ -38109,3 +38109,12 @@ original tick has coarse timing, and the new run follows different live
 trajectories. The capture observes original behavior through a private guard.
 [Timing and optimization targets](large-battle-attribution-20261112.md#pre-animation-attribution) ·
 [Replay results](quick-battle-early-update-20261201.json).
+
+## 2026-12-01 — Matched resident pacer replay
+
+Four fresh Apple M1 OpenGL launches use the same executable, save and input
+script. Both pairs cover original ticks 300–1100 with 801 complete PE32
+partitions per arm and opposite launch order. Total PE32 CPU saved by guarded
+sleep is 23.70 and 15.99 ms per update across the two pairs.
+Pair A passed all checks. Its p95 and p99 differences were +0.21 and -3.58 ms. Pair B missed p99. Its p95 and p99 differences were +0.47 and +4.29 ms. The timing and workload checks do not qualify automatic selection for this fixture.
+[Matched spans and replay evidence](pacer-matched-resident-20261201.json).
