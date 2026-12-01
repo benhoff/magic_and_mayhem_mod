@@ -238,3 +238,30 @@ comparison measures two different resulting workloads. In that battle
 the ARM64 evaluator applied 326 raw results and 28 exact normalized
 results. It recorded 80 model uploads, 279 reuses, one reply timeout and
 zero scoring or normalization disagreements. SSE2 is the default.
+
+## Tick-aligned engine and worker CPU
+
+The fresh Apple M1 Forest pair matched 801 accepted World updates from
+ticks 300 through 1100. Both arms used guarded sleep without latching
+polling. The controller inputs, observed roster and damage records, and
+counts of engine calls matched across the measured updates.
+
+A private cadence observer wrote a marker immediately before and after
+each engine CPU sample at the two window boundaries. Linux worker process
+CPU readings on either side of those markers bound the worker's CPU over
+the same engine window. The marker brackets took 2.07 and
+2.06 ms of host elapsed time. The native worker binary was
+identical to the one in the earlier evaluator replay.
+
+| Per-update metric | SSE2 | ARM64 evaluator |
+| --- | ---: | ---: |
+| Engine and worker CPU | 14.22 ms | 16.984–16.985 ms |
+| Pre-animation p99 | 2.11 ms | 1.79 ms |
+| Full-update p99 | 50.07 ms | 50.07 ms |
+| Updates over 51 ms | 2/801 | 2/801 |
+
+The ARM64 worker consumed 2.244–2.245 seconds of CPU
+inside the measured window. The engine and worker CPU sum was
+higher for this pair. SSE2 is the default.
+[CPU comparison](native-primary-ai-cpu-window-20261201.json) ·
+[Exact replay inputs](native-primary-ai-cpu-window-20261201-inputs.bin).

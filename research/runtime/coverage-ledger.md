@@ -38400,3 +38400,15 @@ stale light and one altered order. It then accepted a clean request.
 The promotion covers bounded live observation. Sustained performance and
 commit qualification remain pending.
 [Compact request and live evidence](world-terrain-auto-shadow-20261201.json)
+
+
+## Tick-aligned primary AI worker CPU — 2026-12-01
+
+The saved Forest comparison brackets worker CPU at the same accepted-update
+boundaries as PE32 engine CPU. In 801 matched guarded-sleep updates, combined
+CPU was 14.22 ms per SSE2 update and
+16.984–16.985 ms per ARM64 update. This measurement covers the
+engine thread and owned score worker in the recorded execution window.
+The four-owner Quick Battle qualification and repeated default-route
+latency comparison remain open.
+[Timing, scope and replay](primary-ai-native-scoring.md#tick-aligned-engine-and-worker-cpu).
