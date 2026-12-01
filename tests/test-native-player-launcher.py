@@ -164,6 +164,20 @@ class PlayerLaunch(unittest.TestCase):
                                       'MNM_NATIVE_TERRAIN_DIRECT':'auto'},False),
                          (False,False,False))
 
+    def test_one_way_terrain_uses_the_standard_resident_route(self):
+        from live_terrain_handoff import one_way_options, plan_options
+        standard = {'MNM_LIVE_TERRAIN_HANDOFF': 'auto', 'MNM_NATIVE_TERRAIN_DIRECT': 'auto'}
+        self.assertTrue(one_way_options(standard, plan_options(standard, True)[2]))
+        for overrides in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '0'},
+                          {'MNM_NATIVE_TERRAIN_DIRECT': '0'},
+                          {'MNM_NATIVE_TERRAIN_PLAN_MAP': 'compare'},
+                          {'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}):
+            with self.subTest(overrides=overrides):
+                environment = standard | overrides
+                self.assertFalse(one_way_options(environment, plan_options(environment, True)[2]))
+        with self.assertRaises(ValueError):
+            plan_options(standard | {'MNM_NATIVE_TERRAIN_ONE_WAY': '1'}, False)
+
     def test_deferred_terrain_plan_wait_requires_the_automatic_cached_path(self):
         from live_terrain_handoff import plan_options
         automatic = {'MNM_LIVE_TERRAIN_HANDOFF': 'auto', 'MNM_NATIVE_TERRAIN_DIRECT': 'auto'}

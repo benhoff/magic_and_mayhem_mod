@@ -1,6 +1,7 @@
 #include "../../protocols/include/mnm/world_effect_raster_v1.h"
 #include "canvas_producers.hpp"
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../../protocols/include/mnm/world_terrain_assets_v1.h"
 #include "../../protocols/include/mnm/world_body_assets_v2.h"
 #include "../../assets/jpeg.hpp"
 #include "../../assets/pcx.hpp"
@@ -156,13 +157,14 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     if(ended)throw std::invalid_argument("Producer data after update closure");
     const auto kind=terrainDraw ? word(b,at+8) : 0;
     if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
-        kind==MNM_TD_BLUE_PLACEMENT) {
+        kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
         throw std::invalid_argument("Unnegotiated or misplaced native terrain draw");
-      if (kind==MNM_TD_CONTEXT) {
-        if (direct.turn || b.size()-at<MNM_TD_CONTEXT_BYTES ||
-            word(b,at)!=MNM_TD_CONTEXT_BYTES || word(b,at+4))
+      if (kind==MNM_TD_CONTEXT || kind==MNM_TA_CONTEXT) {
+        const bool cells=kind==MNM_TA_CONTEXT;
+        const auto extent=cells?MNM_TA_CONTEXT_BYTES:MNM_TD_CONTEXT_BYTES;
+        if (direct.turn || b.size()-at<extent || word(b,at)!=extent || word(b,at+4))
           throw std::invalid_argument("Invalid native terrain draw context");
         direct={word(b,at+12),word(b,at+16),
                 {word(b,at+20),word(b,at+24),word(b,at+28)},
@@ -174,11 +176,31 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
             height>2048 || stride<width || stride>4096 ||
             left>=right || right>width || top>=bottom || bottom>height)
           throw std::invalid_argument("Invalid native terrain clip or extent");
-        placed.emplace();
-        result.nativeTerrainDirectBytes+=MNM_TD_CONTEXT_BYTES;
-        at+=MNM_TD_CONTEXT_BYTES;
+        if (cells) {
+          direct.grid=direct.turn;
+          direct.start=word(b,at+56);
+          std::int32_t x,y;
+          if (!mnm_ta_project(direct.grid,direct.start,0,&x,&y))
+            throw std::invalid_argument("Invalid one-way terrain projection");
+        } else {
+          placed.emplace();
+        }
+        result.nativeTerrainDirectBytes+=extent;
+        at+=extent;
+      } else if (kind==MNM_TA_PLACEMENT) {
+        if (!direct.grid || b.size()-at<MNM_TA_PLACEMENT_BYTES || word(b,at)!=MNM_TA_PLACEMENT_BYTES ||
+            word(b,at+4)!=result.operations.size()+1)
+          throw std::invalid_argument("Invalid one-way terrain placement");
+        direct.cell=word(b,at+16);
+        auto draw=terrainDraw(direct,word(b,at+12),word(b,at+4),TerrainPlacement::ordinary);
+        result.operations.push_back(std::move(draw));
+        ++result.nativeTerrainDraws;
+        ++result.nativeTerrainDirectDraws;
+        ++result.nativeTerrainOneWayDraws;
+        result.nativeTerrainDirectBytes+=MNM_TA_PLACEMENT_BYTES;
+        at+=MNM_TA_PLACEMENT_BYTES;
       } else {
-        if (!direct.turn || b.size()-at<MNM_TD_PLACEMENT_BYTES ||
+        if (!placed || b.size()-at<MNM_TD_PLACEMENT_BYTES ||
             word(b,at)!=MNM_TD_PLACEMENT_BYTES || word(b,at+4)!=result.operations.size()+1)
           throw std::invalid_argument("Invalid native terrain placement extent or sequence");
         const auto id=word(b,at+12);

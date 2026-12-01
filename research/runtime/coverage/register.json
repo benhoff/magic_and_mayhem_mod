@@ -210280,13 +210280,73 @@
         "WORLD-TERRAIN.actor-visibility-parity-20261130"
       ],
       "remaining_gaps": [
-        "The observer records reference rows and caller inputs while the original renderer and gameplay producers run. Compact production transport, replacing compatibility rows, frame latency and bandwidth remain open.",
+        "The observer records reference rows and caller inputs while the original gameplay producers run. NP.world-terrain-one-way-delivery accounts for the distinct production consumer and measurements. The original compatibility rows remain authoritative.",
         "Evidence stops at the original consumer entry. Visibility owner comparisons cover observed linked terrain cells. Rotated views, other maps and full pixel equality remain open.",
         "Reuses No-CD terrain/picking 0x4f8960, sort 0x4fff60, visibility 0x5015f0 and dispatch 0x5002a0 mappings. The existing original links are RS.world-cell-terrain-production, RS.world-cell-creature-production, RS.world-cell-queue-publication, RS.world-queue-sort, RE.sprite_visibility, RE.world-ground-picking and RS.world-dispatch-routing."
       ],
       "status": {
         "understanding": "scoped",
         "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "NP.world-terrain-one-way-delivery",
+      "title": "One-way view-zero terrain placements in the resident World",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Standard resident Apple M1 OpenGL Celtic Forest view-zero Worlds. The original queue owns insertion, picking, order and visibility. The native renderer consumes cell and immutable source references in that order and reconstructs placements. Old planner controls bracket a one-way run of the same release build and profile over game ticks 300 to 480.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/world-scene/terrain_raster_sources.cpp",
+        "apps/world-scene/terrain_raster_sources.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "validation_dependencies": [
+        "protocols/include/mnm/world_terrain_sources_v2.h",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "runtime/crowd-navigation/performance.h",
+        "tools/navigation_performance.py",
+        "tools/navigation_baseline.py",
+        "tools/animation_setup_profile.py",
+        "reconstruction/rendering/terrain_traversal.cpp"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.one-way-apple-m1-20261201"
+      ],
+      "remaining_gaps": [
+        "Applies the existing No-CD terrain producer, sort, visibility, picking and dispatch mappings. See RS.world-cell-terrain-production, RS.world-queue-sort, RE.sprite_visibility, RE.world-ground-picking and RS.world-dispatch-routing. The original game still runs those stages.",
+        "Special black and clipped terrain, cold styles, incompatible bases, and rotated views use regular draws.",
+        "Current evidence binds accepted owned-v5 producer batches and the matched timing fixture. Independent hardware pixel equivalence and timing in other maps are outside this comparison."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
         "comparison": "none",
         "integration": "live_observation",
         "replacement": "none"
@@ -210302,14 +210362,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4371fc4c854ed3b46e5bf78ff68aa161873ef4fbf6a33663e06cdcc0d65a29f3.json",
-    "sha256": "4371fc4c854ed3b46e5bf78ff68aa161873ef4fbf6a33663e06cdcc0d65a29f3"
+    "path": "research/runtime/coverage/evidence-dependencies-cc0a17dd1b93b7c7f0a0f074c0d4ac990332a488727089c00ef1c2737eba2862.json",
+    "sha256": "cc0a17dd1b93b7c7f0a0f074c0d4ac990332a488727089c00ef1c2737eba2862"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-379ea49b96c88e3a9c601e15550b94cd01ab7e5eb9e37e18eabd822cb47ca784.json",
-    "sha256": "379ea49b96c88e3a9c601e15550b94cd01ab7e5eb9e37e18eabd822cb47ca784"
+    "path": "research/runtime/coverage/source-index-b1d6e43d513481dbc5bf81909f40200d865ef6620aee6d45996cb5a0b123fcad.json",
+    "sha256": "b1d6e43d513481dbc5bf81909f40200d865ef6620aee6d45996cb5a0b123fcad"
   },
   "dispatch_tables": [
     {
@@ -502545,6 +502605,53 @@
           "equals": 8
         }
       ]
+    },
+    {
+      "id": "WORLD-TERRAIN.one-way-apple-m1-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-one-way-20261201.json",
+      "sha256": "17a6042434e1c7aca195bba3ab4512afc7ae126eb54981f030adc5176091b0ac",
+      "scope": "Standard resident Apple M1 OpenGL Celtic Forest view-zero Worlds. The original queue owns insertion, picking, order and visibility. The native renderer consumes cell and immutable source references in that order and reconstructs placements. Old planner controls bracket a one-way run of the same release build and profile over game ticks 300 to 480.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/default_one_way",
+          "equals": true
+        },
+        {
+          "pointer": "/runs/control-a/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/runs/cells-b/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/runs/control-b/samples",
+          "equals": 181
+        },
+        {
+          "pointer": "/runs/cells-b/flow/one_way_draws",
+          "equals": 1038534
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535433,6 +535540,22 @@
         "tools/test-crowd-navigation-live.py",
         "tools/verify-redcap-body-shadow.py",
         "tests/live-terrain-plan-test.cpp"
+      ]
+    },
+    {
+      "id": "WORLD-TERRAIN.one-way-apple-m1-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-one-way-delivery"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.one-way-apple-m1-20261201"
+      ],
+      "scope": "Standard resident Apple M1 OpenGL Celtic Forest view-zero Worlds. The original queue owns insertion, picking, order and visibility. The native renderer consumes cell and immutable source references in that order and reconstructs placements. Old planner controls bracket a one-way run of the same release build and profile over game ticks 300 to 480.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/world-continuous-channel-test.cpp",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

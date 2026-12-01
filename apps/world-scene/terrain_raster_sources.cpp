@@ -30,7 +30,7 @@ TerrainRasterSources::TerrainRasterSources(std::uint8_t* shared, assets::Bytes e
                                            const assets::Sprite& sprite)
     :encoded_(std::move(encoded)),sprite_(sprite),shared_(shared) {}
 
-void TerrainRasterSources::settings() {
+bool TerrainRasterSources::settings() {
     const auto* bytes=shared_+MNM_TS_SETTINGS;
     std::optional<std::array<double,3>> tint;
     if (word(shared_+MNM_TS_BLUE_TAG)==MNM_TS_BLUE_MAGIC) {
@@ -40,11 +40,12 @@ void TerrainRasterSources::settings() {
             return std::isfinite(value) && std::abs(value)<=1000.;
         })) tint=values;
     }
-    if (std::equal(settings_.begin(),settings_.end(),bytes) && tint==blueTint_) return;
+    if (std::equal(settings_.begin(),settings_.end(),bytes) && tint==blueTint_) return false;
     blueTint_=tint;
     std::copy_n(bytes,settings_.size(),settings_.begin());
     palettes_.clear();
     handles_.clear();
+    return true;
 }
 
 std::uint32_t TerrainRasterSources::known(const LiveTerrainBodyRow& body, bool clipped, bool refreshed) const {
@@ -59,6 +60,21 @@ void TerrainRasterSources::prepare(const LiveTerrainBodyRow& body, bool blackDra
     prepareVariant(body,false);
     if (body.draw.shade==-127) prepareVariant(body,true);
     else if (body.palette==1 && blueTint_) prepareVariant(body,false,true);
+}
+
+std::uint32_t TerrainRasterSources::prepareStyle(std::uint32_t frame, std::uint32_t style) {
+    const auto ordinal=(style&~MNM_TS_BLUE_STYLE)>>16;
+    const bool refreshed=style&MNM_TS_BLUE_STYLE;
+    const auto shade=std::uint16_t(style);
+    if ((ordinal!=2 && ordinal!=3) || shade==MNM_TD_BLACK_SHADE ||
+        (refreshed && (ordinal!=3 || !blueTint_)))
+        return 0;
+    LiveTerrainBodyRow row{};
+    row.draw.frame=frame;
+    row.draw.shade=shade<=0x7fffu?shade:int(shade)-0x10000;
+    row.palette=ordinal-2;
+    prepareVariant(row,false,refreshed);
+    return known(row,false,refreshed);
 }
 
 void TerrainRasterSources::prepareVariant(const LiveTerrainBodyRow& body, bool clipped, bool refreshed) {

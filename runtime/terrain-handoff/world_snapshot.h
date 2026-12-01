@@ -45,10 +45,13 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!admit()) {
         if (GetCurrentThreadId()==owner) {
             native_rows=0;
+            world_assets.queue=world_assets.count=0;
             body_asset_queue=body_asset_count=0;
         }
         return;
     }
+    world_assets_finish();
+    world_assets.queue=world_assets.count=0;
     redcap_count=redcap_loss=0;
     native_rows=0;
     assembly_reset();
@@ -63,7 +66,8 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
         (!world_automatic || (world_sources && __atomic_load_n(
             (u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)));
-    if (!capture && !plan) return;
+    const int assets=world_asset_mode && view==0 && assets_load(MNM_TS_READY);
+    if (!capture && !plan && !assets) return;
     if (world_automatic) {
         const WorldPlanClock now=world_plan_clock();
         if (!now || !world_plan_time_left(now())) return;
@@ -78,11 +82,13 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     }
     const u32 light_bytes=g.plane*((g.layers+1)/2), light=word((void*)WORLD_PUBLISHED_LIGHT);
     const u32 bag=word((void*)(receiver+0x2d));
-    if (!readable(light,light_bytes) || !readable(bag,16)) return;
+    if (!readable(bag,16)) return;
     const u32 bag_header=word((void*)bag), table=word((void*)(bag+8)), images=word((void*)(bag+12));
     if (!readable(bag_header,16)) return;
     const u32 frame_count=word((void*)(bag_header+12));
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
+    if (assets) world_assets_begin(&g,receiver,receiver+WORLD_QUEUE,frame_count,table,images);
+    if ((!capture && !plan) || !readable(light,light_bytes)) return;
     const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
     WorldPlanOverrides overrides={0};
@@ -277,6 +283,15 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
     WorldSnapshot* frame=&world_snapshot;
+    if (world_asset_mode && (u32)queue==world_assets.queue && GetCurrentThreadId()==owner) {
+        const u32 incoming=GetLastError();
+        SetLastError(incoming);
+        const u32 result=((Call0)0x4fff60)(queue);
+        const u32 outgoing=GetLastError();
+        if (!world_queue((u32)queue,&world_assets.base,&world_assets.count)) world_assets.count=0;
+        SetLastError(outgoing);
+        return result;
+    }
     if (!frame->packet || (u32)queue!=frame->receiver+WORLD_QUEUE) return ((Call0)0x4fff60)(queue);
     const u32 incoming=GetLastError();
     if (GetCurrentThreadId()!=owner) {
@@ -353,14 +368,15 @@ static int world_install(const char* path) {
         {0x4fd120,0x4fbe00,(u32)world_view1,0},
         {0x4fd12e,0x4fc3f0,(u32)world_view2,0},
         {0x4fd13c,0x4fc930,(u32)world_view3,0},
+        {0x4fd3cc,0x4fff60,(u32)world_sort,0},
         {0x4f8bf0,0x4ffd30,(u32)world_body,0},
         {0x4f8d27,0x4ffd30,(u32)world_body,0},
-        {0x4fd3cc,0x4fff60,(u32)world_sort,0},
         {0x4fd413,0x5015f0,(u32)assembly_visibility,0},
         {0x4fd4ab,0x5002a0,(u32)assembly_consumer,0},
         {0x4fd554,0x5002a0,(u32)assembly_consumer,0},
     };
-    const u32 count=sizeof(calls)/sizeof(calls[0])-(assembly?0:3);
+    /* The one-way route has no request or candidate to reconcile at append. */
+    const u32 count=sizeof(calls)/sizeof(calls[0])-(world_asset_mode?5:assembly?0:3);
     for (u32 i=0; i<count; ++i) {
         const Site* call=calls+i;
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||

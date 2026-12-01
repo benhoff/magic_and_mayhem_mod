@@ -5,6 +5,7 @@
 #include "mnm/world_terrain_plan_v1.h"
 #include "mnm/terrain_handoff_ring.h"
 #include "mnm/world_terrain_draws_v1.h"
+#include "mnm/world_terrain_assets_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/published_light_reader.hpp"
 
@@ -147,6 +148,72 @@ private:
     std::uint32_t sequence_=0;
 };
 
+void serveSources(const char* path, const char* root) {
+    std::signal(SIGTERM, stop);
+    std::signal(SIGINT, stop);
+    PlanChannel channel(path,MNM_TA_BYTES);
+    auto* bytes=channel.bytes;
+    if (std::memcmp(bytes,MNM_TS_MAGIC,8) || word(bytes+8)!=MNM_TA_BYTES ||
+        std::memcmp(bytes+MNM_TS_BYTES,MNM_TA_MAGIC,8) || word(bytes+MNM_TS_USED)!=MNM_TS_DATA ||
+        word(bytes+MNM_TA_STATE))
+        throw std::runtime_error("Invalid one-way terrain source catalog");
+    const auto set=[&](unsigned offset, std::uint32_t value) {
+        __atomic_store_n(channel.atomic(offset),value,__ATOMIC_RELEASE);
+    };
+    set(MNM_TA_READY,1);
+    assets::VisualResource resource;
+    std::unique_ptr<scene::TerrainRasterSources> sources;
+    std::string current;
+    while (!stopWorker) {
+        if (__atomic_load_n(channel.atomic(MNM_TA_STATE),__ATOMIC_ACQUIRE)!=MNM_TA_REQUEST) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        const auto count=word(bytes+MNM_TA_COUNT), size=word(bytes+MNM_TA_LABEL_SIZE);
+        const auto generation=word(bytes+MNM_TA_REQUEST_GENERATION);
+        if (!generation || !size || size>=MNM_TA_MAX_LABEL || count>MNM_TA_MAX_MISSES)
+            throw std::runtime_error("Invalid one-way terrain source request");
+        std::string name(reinterpret_cast<const char*>(bytes+MNM_TA_LABEL),size);
+        std::replace(name.begin(),name.end(),'\\','/');
+        try {
+            const bool changed=name!=current;
+            if (changed) {
+                set(MNM_TA_GENERATION,0);
+                for (unsigned i=0;i<MNM_TA_SLOTS;++i) set(MNM_TA_INDEX+i*4,0);
+                sources.reset();
+                current.clear();
+                assets::Bytes encoded;
+                resource=loadTerrain(root,name,&encoded);
+                sources=std::make_unique<scene::TerrainRasterSources>(
+                    bytes,std::move(encoded),std::get<assets::Sprite>(resource.image));
+                current=std::move(name);
+            }
+            if (sources->settings() && !changed) {
+                set(MNM_TA_GENERATION,0);
+                for (unsigned i=0;i<MNM_TA_SLOTS;++i) set(MNM_TA_INDEX+i*4,0);
+            }
+            for (unsigned i=0;i<count;++i) {
+                const auto* miss=bytes+MNM_TA_MISSES+i*8;
+                const auto frame=word(miss), style=word(miss+4);
+                const auto handle=sources->prepareStyle(frame,style);
+                if (!handle) continue;
+                auto slot=mnm_ta_bucket(frame,style);
+                for (unsigned probe=0;probe<MNM_TA_PROBES;++probe,slot=(slot+1)&(MNM_TA_SLOTS-1)) {
+                    const auto existing=word(bytes+MNM_TA_INDEX+slot*4);
+                    if (!existing || existing==handle) {
+                        set(MNM_TA_INDEX+slot*4,handle);
+                        break;
+                    }
+                }
+            }
+            set(MNM_TA_GENERATION,generation);
+        } catch (const std::exception& error) {
+            std::cerr << "One-way terrain sources: " << error.what() << '\n';
+        }
+        set(MNM_TA_STATE,0);
+    }
+    set(MNM_TA_READY,0);
+}
 void serve(const char* path, const char* root, const char* sources, const char* ring, bool compare,
            const char* light) {
     std::signal(SIGTERM, stop);
@@ -399,6 +466,10 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
 }
 
 int main(int argc, char** argv) try {
+    if (argc==4 && std::string_view(argv[1])=="--serve-sources") {
+        serveSources(argv[2],argv[3]);
+        return 0;
+    }
     if (argc>=4 && std::string_view(argv[1])=="--serve") {
         const char* ring=nullptr;
         const char* sources=nullptr;

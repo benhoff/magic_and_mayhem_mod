@@ -478,6 +478,15 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             return 1;
         }
         ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
+        const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
+        if (source_size && source_size<sizeof(path)) world_open_sources(path);
+        if (world_asset_mode) {
+            if (!world_install(0)) world_close_plan();
+            const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
+            if (light_size && light_size<sizeof(path) && open_published_light(path))
+                open_light_publication_shadow();
+            return 1;
+        }
         const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
         if (!plan_size || plan_size>=sizeof(path) || !world_open_plan(path)) return 1;
         char mode[2];
@@ -487,8 +496,6 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             return 1;
         }
         world_plan_map_mode=mode[0]-'0';
-        const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
-        if (source_size && source_size<sizeof(path)) world_open_sources(path);
         const int automatic=GetEnvironmentVariableA("MNM_TERRAIN_PLAN_AUTOMATIC",mode,sizeof(mode))==1 && mode[0]=='1';
         if ((!automatic || world_draws) && world_install(0)) {
             world_automatic=automatic;

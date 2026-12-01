@@ -1,6 +1,7 @@
 #include "../compat/legacy/world_continuous.hpp"
 #include "../protocols/include/mnm/world_continuous_checksum.h"
 #include "../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../protocols/include/mnm/world_terrain_assets_v1.h"
 #include "../reconstruction/rendering/blue_palette_refresh.hpp"
 #include "../protocols/include/mnm/world_body_assets_v2.h"
 #include "resource-fixtures.hpp"
@@ -492,6 +493,77 @@ void refreshedTerrainPalette() {
   assert((observed==std::array<std::uint16_t,3>{2179,2114,33}));
 }
 
+void oneWayTerrain(const QTemporaryDir& dir) {
+  const auto root=dir.filePath("cells");
+  assert(QDir().mkpath(root+"/terrain-handoff"));
+  QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
+  assert(catalog.open(QIODevice::ReadWrite|QIODevice::NewOnly) && catalog.resize(MNM_TA_BYTES));
+  auto* map=catalog.map(0,MNM_TA_BYTES);
+  assert(map);
+  std::memcpy(map,MNM_TS_MAGIC,8);
+  std::memcpy(map+MNM_TS_BYTES,MNM_TA_MAGIC,8);
+  put(map,2,MNM_TA_BYTES);
+  put(map,MNM_TS_USED/4,MNM_TS_DATA);
+  const auto path=root+"/world";
+  WorldContinuousChannel::create(path,109,0);
+  WorldContinuousChannel native(path);
+  assert(load(map+MNM_TS_READY)==1);
+
+  constexpr unsigned frameSize=40,payloadSize=frameSize+MNM_TS_PALETTE;
+  auto* entry=map+MNM_TS_DATA;
+  auto* payload=entry+MNM_TS_ENTRY;
+  put(payload,0,frameSize);
+  payload[frameSize]=42;
+  const auto crc=fnv(payload,payloadSize);
+  put(entry,0,frameSize);
+  put(entry,1,crc);
+  put(entry,2,4);
+  put(entry,3,0x2fffdu);
+  state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize);
+
+  WorldContinuousChannel::Block block{1,std::vector<std::uint8_t>(
+      64+96+MNM_TA_CONTEXT_BYTES+MNM_TA_PLACEMENT_BYTES+96+MNM_TA_PLACEMENT_BYTES),{}};
+  auto* header=block.source.data();
+  std::memcpy(header,MNM_PRODUCER_V3_MAGIC,8);
+  put(header,2,3);
+  put(header,3,64);
+  put(header,4,0x40209ca7);
+  put(header,5,MNM_PRODUCER_V3_MAX_RECORDS);
+  put(header,6,MNM_PRODUCER_V3_QUEUES);
+  auto* begin=header+64;
+  put(begin,0,96); put(begin,1,1); put(begin,2,MNM_PRODUCER_QUEUE_ENTRY); put(begin,14,1);
+  auto* context=begin+96;
+  constexpr unsigned grid=8|(6<<8)|(3<<16);
+  const unsigned ctx[]={MNM_TA_CONTEXT_BYTES,0,MNM_TA_CONTEXT,grid,9,800,600,800,
+                        0,0,800,600,100,50,7|(5<<8)};
+  for (unsigned i=0;i<std::size(ctx);++i) put(context,i,ctx[i]);
+  auto* first=context+MNM_TA_CONTEXT_BYTES;
+  auto* mixed=first+MNM_TA_PLACEMENT_BYTES;
+  auto* last=mixed+96;
+  put(first,0,MNM_TA_PLACEMENT_BYTES); put(first,1,2); put(first,2,MNM_TA_PLACEMENT);
+  put(first,3,MNM_TS_DATA); put(first,4,8*6); // Wrap both axes and subtract one layer.
+  put(mixed,0,96); put(mixed,1,3); put(mixed,2,MNM_PRODUCER_FILL);
+  put(last,0,MNM_TA_PLACEMENT_BYTES); put(last,1,4); put(last,2,MNM_TA_PLACEMENT);
+  put(last,3,MNM_TS_DATA); put(last,4,7+8*5);
+  for (bool owned:{false,true}) {
+    const auto stream=native.decode(block,owned,4);
+    assert(stream.operations.size()==4 && stream.nativeTerrainOneWayDraws==2 &&
+           stream.nativeTerrainDirectBytes==MNM_TA_CONTEXT_BYTES+2*MNM_TA_PLACEMENT_BYTES);
+    const auto& draw=stream.operations[1];
+    assert(draw.fields[8]==100 && draw.fields[9]==66 && draw.fields[15]==2 &&
+           draw.fields[16]==0xfffffffdu && draw.nativeSourceCrc==crc);
+    assert(stream.operations[2].fields[2]==MNM_PRODUCER_FILL &&
+           stream.operations[3].fields[8]==100 && stream.operations[3].fields[9]==50);
+  }
+  assert(native.oneWayTerrainDraws()==4);
+  refuses([&]{decodeCanvasProducers(block.source,false);});
+  put(last,4,8*6*3);
+  refuses([&]{native.decode(block);});
+  put(last,4,7+8*5);
+  put(context,14,8|(5<<8));
+  refuses([&]{native.decode(block);});
+}
+
 void directTerrain(const QTemporaryDir& dir, bool planReferences) {
   const auto root=dir.filePath(planReferences?"terrain-plan-references":"direct-terrain");
   assert(QDir().mkpath(root+"/terrain-handoff"));
@@ -785,6 +857,7 @@ int main() {
   bodyCatalog(dir);
   refreshedTerrainPalette();
   terrainCatalog(dir);
+  oneWayTerrain(dir);
   directTerrain(dir,false);
   directTerrain(dir,true);
   const auto path = dir.filePath("channel");

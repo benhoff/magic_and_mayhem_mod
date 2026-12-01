@@ -37,6 +37,9 @@ public:
   std::uint64_t directTerrainDraws() const {
     return directTerrainDraws_.load(std::memory_order_relaxed);
   }
+  std::uint64_t oneWayTerrainDraws() const {
+    return oneWayTerrainDraws_.load(std::memory_order_relaxed);
+  }
   std::uint64_t directTerrainBlackDraws() const { return directTerrainBlackDraws_.load(std::memory_order_relaxed); }
   std::uint64_t directTerrainClippedDraws() const { return directTerrainClippedDraws_.load(std::memory_order_relaxed); }
   std::uint64_t directTerrainBlueRefreshDraws() const {
@@ -59,6 +62,7 @@ private:
   QFile file_, replyWake_, terrainCatalog_;
   std::uint8_t* terrainMap_ = nullptr;
   const std::uint8_t* terrainDraws_ = nullptr;
+  bool terrainCells_ = false;
   unsigned terrainDrawStride_ = 0;
   struct TerrainEntry {
     std::uint32_t crc, size;
@@ -67,7 +71,7 @@ private:
   std::map<std::uint32_t,TerrainEntry> terrainEntries_;
   std::size_t terrainCacheHits_=0;
   std::atomic<std::uint64_t> directTerrainDraws_{0},directTerrainBlackDraws_{0},directTerrainClippedDraws_{0};
-  std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0};
+  std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0},oneWayTerrainDraws_{0};
   QFile bodyCatalog_;
   std::uint8_t* bodyMap_ = nullptr;
   std::map<unsigned,BodyRasterAsset> bodyEntries_;

@@ -320,7 +320,7 @@ See the [matched Forest results](../../research/runtime/coverage-ledger.md#nativ
 
 #### Direct native terrain rows
 
-The direct path uses the native plan's cached row and source handle as
+The planner-backed direct path uses the native plan's cached row and source handle as
 the renderer input. The PE32 queue walk issues a placement token at the actual
 kind 33 raster call, which preserves mixed sorting and the original visibility
 decision. One context per World binds the plan turn, destination, clipping and
@@ -333,9 +333,35 @@ definition. The same batch acknowledgement verifies the reconstructed raster.
 PE32 retains its compatibility rows, live asset checks, ground picking, cell
 flag writes, draw history and caller-visible raster state. The regular path
 covers cold or mismatched sources, repeated rows and changed clipping. The
-normal resident launcher selects direct terrain automatically on little-endian
-Linux. It keeps the terrain cache active when the planner fails to start.
-Each new map takes the regular path while the planner warms its assets.
+resident launcher can select this route with `MNM_NATIVE_TERRAIN_ONE_WAY=0`.
+Planner comparison and insertion-time wait diagnostics also use this route.
+
+#### One-way view-zero terrain delivery
+
+The standard resident launcher on little-endian Linux selects cell placements
+for eligible view-0 terrain draws. PE32 runs the original appender, picking,
+mixed sort and visibility, then issues a placement in draw-consumer order.
+The placement takes 20 bytes and identifies a cell and an immutable source.
+A 60-byte context supplies the view origin, grid, and raster clipping. Native
+code reconstructs the screen position and raster command from those inputs.
+PE32 checks the live frame, palette and coordinates before emitting a placement.
+The batch acknowledgement verifies the reconstructed command in sequence.
+
+A native worker prepares missing frame and palette combinations from the
+installed terrain files. The engine publishes those misses asynchronously and
+can draw with the regular path while the worker is busy. The session needs no
+per-World terrain planner request or reply. Cold or incompatible sources,
+rotated views, and special black or clipped terrain use the regular draw
+handling. The resident World acknowledgement still transfers ownership in
+80 bytes.
+
+On Apple M1 OpenGL, 181 matched Forest updates per run gave 10.36 → 8.13 ms
+mean elapsed time outside the pacer and 5.41 → 4.81 ms mean PE32 CPU time
+outside the pacer. The view build saved 2.07 ms elapsed per update. The one-way
+run warmed its catalog with four requests totaling 11,152 bytes and delivered
+1,038,534 cell placements. The mean World source packet over the complete
+sessions increased from 101 to 185 kB with regular draws included. The sampled
+update interval stayed at 50 ms. [Hardware comparison and replay inputs](../../research/runtime/world-terrain-one-way-20261201.json).
 
 #### View-zero terrain entry assembly shadow
 
@@ -387,6 +413,6 @@ The camera pan hid 58 queue entries and changed seven linked terrain flag
 words. The identified actors stayed visible. A terrain entry tied in depth
 with an actor during an active visibility pass. Swapping those entries or
 changing an observed actor's visibility caused the replay to fail. All eight
-ground picks matched. This read-only diagnostic leaves compact delivery and
-renderer cutover for a separate change.
+ground picks matched. This read-only diagnostic covers the mixed queue up to
+draw-consumer entry.
 [Actor-rich evidence and paired inputs](../../research/runtime/world-terrain-actor-visibility-parity-20261130.json).

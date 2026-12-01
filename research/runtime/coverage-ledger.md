@@ -38038,3 +38038,21 @@ flag words. The identified actors remain visible. The same verifier rejects a
 swapped equal-depth terrain and actor pair and a changed actor visibility
 kind. The original draw consumer, producers, and gameplay remain authoritative.
 [Actor-rich parity report and paired inputs](world-terrain-actor-visibility-parity-20261130.json).
+
+## 2026-12-01 — One-way view-zero terrain delivery
+
+The standard resident path publishes eligible kind-33 draws as cell and
+immutable source placements after the original mixed sort and visibility.
+PE32 retains the compatibility rows and ground pick and publishes missing
+frame/style requests without waiting. The native consumer projects the cell,
+reconstructs the raster command and accepts it in the ordered World batch.
+The old planner remains selectable through `MNM_NATIVE_TERRAIN_ONE_WAY=0`.
+
+Two planner controls bracket the Apple M1 OpenGL run at Forest ticks 300–480.
+The mean elapsed time outside the pacer fell by 2.24 ms per update, from 10.36
+to 8.13 ms. Mean PE32 CPU outside the pacer fell by 0.61 ms, from 5.41 to
+4.81 ms. The paced interval stayed at 50 ms. All 751 resident World returns
+were verified in the one-way run. The complete source stream averaged 185 kB
+per World against 101 kB in the controls, and the asynchronous catalog took
+11,152 request bytes in total. The measured scope is World batch acceptance
+and timing in this fixture. [Hardware comparison and replay inputs](world-terrain-one-way-20261201.json).

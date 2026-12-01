@@ -105,7 +105,7 @@ def main(argv=None, root=ROOT):
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
         'Native minimap composition is the default on little-endian Linux with normal batch stores. '
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
-        'Direct native terrain is automatic; set MNM_NATIVE_TERRAIN_DIRECT=0 to opt out. '
+        'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
         'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
         'Use ./run-x86.sh --original-renderer for the original game renderer.'))

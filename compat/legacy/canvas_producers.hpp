@@ -27,6 +27,7 @@ struct CanvasProducerStream {
   std::size_t ownedPayloadBytes = 0;
   std::size_t nativeTerrainDraws = 0, nativeTerrainDefinitions = 0, inlineRasterSourceBytes = 0;
   std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
+  std::size_t nativeTerrainOneWayDraws = 0;
   std::size_t nativeTerrainBlueRefreshDraws = 0;
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
   std::size_t nativeBodyAssetDraws = 0;
@@ -41,6 +42,7 @@ struct TerrainDrawContext {
   std::array<std::uint32_t,3> extent;
   std::array<std::uint32_t,4> clip;
   std::array<std::uint32_t,2> translation;
+  unsigned grid=0, start=0, cell=0;
 };
 enum class TerrainPlacement { ordinary, clipped, blueRefresh };
 using TerrainDrawResolver = std::function<CanvasProducer(const TerrainDrawContext&,

@@ -1,4 +1,5 @@
 #include "../../protocols/include/mnm/world_terrain_draws_v1.h"
+#include "../../protocols/include/mnm/world_terrain_assets_v1.h"
 /* A warm compatible body uses the source definition already committed to
  * this WRITING World. Only a descriptor is emitted. */
 #define TERRAIN_STYLE_SLOTS 1024u
@@ -9,7 +10,7 @@ static struct TerrainStyle {
 static int (*terrain_native_row)(u32,u32,u32,u32,u32);
 static const u8* (*terrain_native_source)(u32,u32,u32,u32,u32,u32,u32,u32*);
 static const u8* (*terrain_native_source_v2)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*);
-static u32 terrain_direct_context[MNM_TD_CONTEXT_BYTES/4];
+static u32 terrain_direct_context[MNM_TA_CONTEXT_BYTES/4];
 static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
 static u32 terrain_queue;
 static int terrain_binding_checked;
@@ -57,7 +58,8 @@ static void terrain_references_begin(u32 receiver) {
         terrain_binding_checked=1;
         terrain_profile_open();
         char path[2];
-        if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof path)>sizeof path) {
+        if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof path)>sizeof path ||
+            GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof path)>sizeof path) {
             void* observer=GetModuleHandleA("MnmTerrainHandoff.dll");
             if (observer) {
                 terrain_native_row=(int(*)(u32,u32,u32,u32,u32))GetProcAddress(observer,"MnmTerrainNativeRow");
@@ -191,6 +193,35 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
     return 1;
 }
 
+static int terrain_cell_placement_emit(u32 r[24],const u32 cell[4],u32 handle,u32 thread) {
+    if (r[15]!=2 || r[21] || (u32)(i32)(short)r[16]!=r[16] ||
+        !r[3] || !r[5] || r[5]>2048 || !r[6] || r[6]>2048 || r[7]<r[5] || r[7]>4096 ||
+        r[10]>=r[12] || r[12]>r[5] || r[11]>=r[13] || r[13]>r[6]) return 0;
+    i32 x,y;
+    if (!mnm_ta_project(cell[2],cell[3],cell[1],&x,&y)) return 0;
+    const u32 context[]={MNM_TA_CONTEXT_BYTES,0,MNM_TA_CONTEXT,cell[2],r[3],r[5],r[6],r[7],
+        r[10],r[11],r[12],r[13],r[8]-(u32)x,r[9]-(u32)y,cell[3]};
+    const int start=terrain_direct_context[3]==0;
+    if (!start && !continuous_equal((const u8*)terrain_direct_context,(const u8*)context,sizeof context))
+        return 0;
+    const u32 needed=MNM_TA_PLACEMENT_BYTES+(start?MNM_TA_CONTEXT_BYTES:0);
+    if (stopped || !raster_world_open || !batch_guard_open || thread!=batch_owner ||
+        continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING || bytes!=continuous_written ||
+        sequence>=producer_record_budget() || bytes>producer_byte_budget()-needed ||
+        bytes>MNM_CONT_SOURCE_BYTES-needed) return 0;
+    if (start) {
+        if (!continuous_write(context,sizeof context)) return 0;
+        copy(terrain_direct_context,context,sizeof context);
+    }
+    const u32 placement[]={MNM_TA_PLACEMENT_BYTES,sequence+1,MNM_TA_PLACEMENT,handle,cell[1]};
+    if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
+    r[1]=++sequence;
+    r[18]=r[19]+r[20];
+    r[0]=96+r[18];
+    bytes+=needed;
+    return 1;
+}
+
 static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame* f,
                                   u32* regs,u8* fx,u32 thread) {
     u32 handle=0;
@@ -268,7 +299,8 @@ static int terrain_reference_emit(struct TerrainStyle* style,const struct Frame*
     r[21]=clipped?0:state.eax;
     while (__sync_lock_test_and_set(&continuous_emit_lock,1)) {}
     int emitted=handle && prepared_runs &&
-        terrain_placement_emit(r,placement,thread,refreshed);
+        (placement[0]?terrain_placement_emit(r,placement,thread,refreshed):
+         placement[2]?terrain_cell_placement_emit(r,placement,handle,thread):0);
     if (!emitted) {
         const u32 definition=handle?terrain_definition(style,handle,crc,size):source->sequence;
         emitted=definition && continuous_append_raster_reference(r,definition,size+MNM_TS_PALETTE,thread);

@@ -26,6 +26,7 @@ static u32 world_plan_time_left(u32 now) {
 static u8* world_plan;
 static u8* world_sources;
 static u8* world_draws;
+#include "world_terrain_assets.h"
 static u32 world_draw_stride;
 static u32 world_plan_turn, world_plan_generation, world_plan_reference;
 static int world_automatic;
@@ -104,14 +105,7 @@ static void world_plan_submit(WorldSnapshot* frame,u32 reference,u32 light,u32 t
     put(world_plan+MNM_WPR_TICK,tick);
     put(world_plan+MNM_WPR_ARM,arm);
     if (world_sources && __atomic_load_n((u32*)(world_sources+MNM_TS_READY),__ATOMIC_ACQUIRE)) {
-        u8* settings=world_sources+MNM_TS_SETTINGS;
-        put(settings,word((void*)0x6de6e5));
-        put(settings+4,word((void*)0x6e1f88)!=0);
-        copy(settings+8,(const u8*)0x5f18d0,24);
-        copy(settings+32,(const u8*)0x5f18f8,24);
-        copy(world_sources+MNM_TS_BLUE_RED_GREEN,(const u8*)0x5e15d8,16);
-        copy(world_sources+MNM_TS_BLUE_BLUE,(const u8*)0x5e15e8,8);
-        put(world_sources+MNM_TS_BLUE_TAG,MNM_TS_BLUE_MAGIC);
+        world_source_settings();
         put(world_sources+MNM_TS_REQUEST,world_plan_turn);
     }
     plan_store(MNM_WP_STATE,MNM_WP_REQUEST);
@@ -294,6 +288,7 @@ static u32 world_native_row(u32 thread,u32 queue,u32 row,u32 sprite) {
 }
 
 __declspec(dllexport) int MnmTerrainNativeRow(u32 thread,u32 queue,u32 row,u32 sprite,u32 reused) {
+    if (world_asset_mode) return world_asset_row(thread,queue,row,sprite);
     if (!world_native_row(thread,queue,row,sprite)) return 0;
     if (reused) plan_add(MNM_WP_REFERENCED);
     if (reused==MNM_TS_ACCEPT_PREPARED && world_sources)
@@ -305,26 +300,33 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
         u32 nonce_low,u32 nonce_high,u32 style,u32* handle,u32 placement[4]) {
     if (!world_sources || word(world_sources+MNM_TS_NONCE)!=nonce_low ||
         word(world_sources+MNM_TS_NONCE+4)!=nonce_high) return 0;
-    const u32 id=world_native_row(thread,queue,row,sprite);
-    if (!id) return 0;
-    const int refreshed=style!=MNM_TD_BLACK_STYLE && (style&MNM_TS_BLUE_STYLE);
-    if (refreshed && (world_draw_stride!=MNM_TD_PLAN_ROW_BYTES ||
-                     ((style&~MNM_TS_BLUE_STYLE)>>16)!=3 ||
-                     (style&0xffff)==MNM_TD_BLACK_SHADE)) return 0;
-    const int clipped=world_draw_stride==MNM_TD_PLAN_ROW_BYTES && (style>>16)<2;
+    u32 at=0, id=0, cell=0;
+    int clipped=0, refreshed=0;
     const u8* native=0;
-    if (world_draws && __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
-        const u32 count=word(world_draws+MNM_TD_COUNT);
-        if (count<=MNM_TD_MAX_ROWS && id<=count)
-            native=world_draws+MNM_TD_ROWS+(id-1)*world_draw_stride;
+    if (world_asset_mode) {
+        if (!world_asset_row(thread,queue,row,sprite)) return 0;
+        at=world_asset_handle(row,style,sprite,&cell);
+    } else {
+        id=world_native_row(thread,queue,row,sprite);
+        if (!id) return 0;
+        refreshed=style!=MNM_TD_BLACK_STYLE && (style&MNM_TS_BLUE_STYLE);
+        if (refreshed && (world_draw_stride!=MNM_TD_PLAN_ROW_BYTES ||
+                         ((style&~MNM_TS_BLUE_STYLE)>>16)!=3 ||
+                         (style&0xffff)==MNM_TD_BLACK_SHADE)) return 0;
+        clipped=world_draw_stride==MNM_TD_PLAN_ROW_BYTES && (style>>16)<2;
+        if (world_draws && __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)==world_plan_turn) {
+            const u32 count=word(world_draws+MNM_TD_COUNT);
+            if (count<=MNM_TD_MAX_ROWS && id<=count)
+                native=world_draws+MNM_TD_ROWS+(id-1)*world_draw_stride;
+        }
+        if (clipped || refreshed) {
+            if (!native) return 0;
+            const u32 row_style=word(native+MNM_TD_PLAN_STYLE);
+            if (clipped ? (row_style&0xffff)!=MNM_TD_BLACK_SHADE
+                        : row_style!=((1u<<16)|(style&0xffff))) return 0;
+        }
+        at=clipped || refreshed?word(native+MNM_TD_PLAN_CLIPPED):native_sources[id-1];
     }
-    if (clipped || refreshed) {
-        if (!native) return 0;
-        const u32 row_style=word(native+MNM_TD_PLAN_STYLE);
-        if (clipped ? (row_style&0xffff)!=MNM_TD_BLACK_SHADE
-                    : row_style!=((1u<<16)|(style&0xffff))) return 0;
-    }
-    const u32 at=clipped || refreshed?word(native+MNM_TD_PLAN_CLIPPED):native_sources[id-1];
     const u32 used=__atomic_load_n((u32*)(world_sources+MNM_TS_USED),__ATOMIC_ACQUIRE);
     if (at<MNM_TS_DATA || (at&3) || used>MNM_TS_BYTES || at>used || used-at<MNM_TS_ENTRY) return 0;
     const u8* entry=world_sources+at;
@@ -335,7 +337,12 @@ static const u8* world_native_source(u32 thread,u32 queue,u32 row,u32 sprite,
     if (rows && (rows>MNM_TS_MAX_ROWS || rows!=word(entry+MNM_TS_ENTRY+8) ||
         rows*MNM_TS_RUN_BYTES>used-at-MNM_TS_ENTRY-size-MNM_TS_PALETTE)) return 0;
     *handle=at;
-    if (placement && native && (clipped || refreshed || word(native)==at)) {
+    if (placement && world_asset_mode) {
+        placement[0]=0;
+        placement[1]=cell;
+        placement[2]=world_assets.extent;
+        placement[3]=world_assets.start;
+    } else if (placement && native && (clipped || refreshed || word(native)==at)) {
         placement[0]=world_plan_turn;
         placement[1]=id;
         placement[2]=word(native+4);
@@ -359,19 +366,23 @@ static void world_open_sources(const char* path) {
     if (file==(HANDLE)-1) return;
     const u32 size=GetFileSize(file,0);
     const int plan_reference=size==MNM_TD_PLAN_BYTES;
-    HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference)?CreateFileMappingA(file,0,4,0,0,0):0;
+    const int asset_reference=size==MNM_TA_BYTES;
+    HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference || asset_reference)
+        ?CreateFileMappingA(file,0,4,0,0,0):0;
     CloseHandle(file);
     if (!mapping) return;
     u8* channel=MapViewOfFile(mapping,2,0,0,size);
     CloseHandle(mapping);
     if (!channel) return;
     if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
+        (asset_reference && !same(channel+MNM_TS_BYTES,(const u8*)MNM_TA_MAGIC,8)) ||
         ((size==MNM_TD_BYTES || plan_reference) && !same(channel+MNM_TD_OFFSET,
              (const u8*)(plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
         UnmapViewOfFile(channel);
         return;
     }
     world_sources=channel;
+    world_asset_mode=asset_reference;
     if (size==MNM_TD_BYTES || plan_reference) {
         world_draws=channel+MNM_TD_OFFSET;
         world_draw_stride=plan_reference?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
@@ -406,5 +417,6 @@ static void world_close_plan(void) {
         UnmapViewOfFile(world_sources);
         world_sources=0;
         world_draws=0;
+        world_asset_mode=0;
     }
 }
