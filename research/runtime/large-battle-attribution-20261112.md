@@ -270,3 +270,51 @@ production-mode comparison before estimating savings.
 [Earlier individual-call timing](combat-slowdown-followup-20261112.md#private-original-timing-probe) ·
 [Maintenance and action path](creature-ai-combat-spells.md#execution-and-dependency-map) ·
 [Inference benchmark](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex).
+
+### Work between World return and pacing
+
+A private Apple M1 OpenGL Quick Battle with the same four-owner Celtic Forest
+Two settings used the original No-CD update and standard resident scheduler.
+The guarded observer enabled the existing post-World and scene-follow-up
+markers. Output from the default polling minimap compositor joins the
+corresponding engine tick. The run verified 1,009 World returns and recorded
+48 cross-owner melee hits in the marked interval. All 910 complete advancing
+updates in that interval had one ordered set of post-World markers and one
+committed minimap reply. The 124-update melee window maximizes damaging
+cross-owner returns in ten seconds after the recorded player summons. It
+contains 13 hits and 26–27 sampled living actors. A separate cohort contains
+the 591 marked updates that took at most 51 ms overall.
+
+| Span | All marked, elapsed / CPU ms | At most 51 ms, elapsed / CPU ms | Melee window, elapsed / CPU ms |
+| --- | ---: | ---: | ---: |
+| World return to pacer entry | 10.53 / 6.77 | 7.70 / 5.72 | 14.46 / 9.19 |
+| First interface group | 3.93 / 2.89 | 2.97 / 2.42 | 5.64 / 4.35 |
+| Minimap call at `0x555990` | 3.61 / 2.12 | 2.91 / 1.96 | 4.87 / 2.42 |
+| Queue return through surface and overlay cleanup | 1.23 / 1.07 | 0.92 / 0.76 | 1.81 / 1.69 |
+
+The first interface group accounts for 42% of aggregate engine CPU after World
+return in the at-most-51-ms cohort. The minimap round trip averages 1.12 ms
+elapsed there and 1.43 ms in the melee window, including native raster work.
+Its checked surface commit averages 0.64 ms elapsed in the melee window.
+The stock-stage measurement averaged 5.10 ms elapsed after World return in its
+own melee window. The new marked interval advances at 15.82 updates/s and
+contains different trajectories and additional timing stamps. Use these
+details for attribution within the replay. They establish no speedup or
+observer-overhead estimate against the 19.82 updates/s capture.
+
+The first interface window runs from `0x46ece0` to `0x46ed99`. An earlier
+[per-call profile](navigation-performance.md#first-interface-group) puts most of
+that group's CPU in the virtual draw at `0x46ed96` and the spell panel at
+`0x4d69e0` on a separate saved battle. Pinned No-CD disassembly follows the
+standard child installed at gameplay offset `+0x100b3`. The constructor at
+`0x4cb4b0` writes final vtable `0x5c6bd0`, whose `+0x10` entry is the
+standard image-button draw at `0x4cb5a0`. The initialization at `0x471124`
+passes the main surface wrapper `0x6a49e0`. The draw acquires its surface at
+`0x4cb5df`, runs the selected sprite path and unlocks via the slot at
+`0x4cb74f`. The next comparison can verify that receiver on the battle loop and
+time surface acquire, raster and unlock separately. This trace has group
+boundaries only, so the live cost of each inner step remains open.
+
+[Profile and replay inputs](quick-battle-post-world-20261201.json) ·
+[Retained trace, observer and replay scripts](quick-battle-post-world-20261201-inputs.bin) ·
+[Exact native host](quick-battle-post-world-pilot-20261201-host.bin).

@@ -200212,7 +200212,8 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/world-queue-attribution.md",
-        "research/runtime/native-minimap-live.md"
+        "research/runtime/native-minimap-live.md",
+        "research/runtime/large-battle-attribution-20261112.md"
       ],
       "evidence": [
         "WSPAN.first-20261126",
@@ -200220,7 +200221,8 @@
         "WSPAN.final-20261126",
         "WSPAN.minimap-producers-20261126",
         "CROWD.busy-battle-detail-20261127",
-        "CROWD.busy-battle-attribution-20261127"
+        "CROWD.busy-battle-attribution-20261127",
+        "BATTLE.four-owner-post-world-20261201"
       ],
       "id": "HOST.world-span-breakdown",
       "implementation": [
@@ -200239,9 +200241,10 @@
       "remaining_gaps": [
         "Quantized thread CPU includes nested work and observer cost. Sampled C callback elapsed time cannot establish exclusive walker CPU.",
         "Producer entry timing excludes assembler trampolines, forwarded original callbacks, return hooks and uninstrumented helpers.",
-        "Whole-call minimap timing does not determine the contribution of terrain, marker updates, compositing, locking or alternate configurations. Pixel/state equivalence, scale and performance after any change require separate validation."
+        "Whole-call minimap timing does not determine the contribution of terrain, marker updates, compositing, locking or alternate configurations. Pixel/state equivalence, scale and performance after any change require separate validation.",
+        "Quick Battle sampling preserves historical minimap source fingerprints and does not establish per-callee CPU inside the first interface group or the exact live button dispatch."
       ],
-      "scope": "Opt-in No-CD resident observation only. Exact-byte guarded event stamps between the existing World queue return and primary pacer entry and around the main scene follow-up, including the optional minimap caller. Two randomized QPC sampling rates and interleaved unsampled controls estimate elapsed outer producer callback bodies for the observed route. Existing original gameplay and rendering decisions continue.",
+      "scope": "Opt-in No-CD resident observation only. Exact-byte guarded event stamps between the existing World queue return and primary pacer entry and around the main scene follow-up, including the optional minimap caller. Two randomized QPC sampling rates and interleaved unsampled controls estimate elapsed outer producer callback bodies for the observed route. Existing original gameplay and rendering decisions continue. A private Apple M1 Quick Battle replay additionally partitions post-World spans and joins the default minimap worker's per-update timing.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -210413,8 +210416,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a62fb0a200276194cb8f12d4c4ce9e79c2783a0710467add3b6638f5c1624843.json",
-    "sha256": "a62fb0a200276194cb8f12d4c4ce9e79c2783a0710467add3b6638f5c1624843"
+    "path": "research/runtime/coverage/evidence-dependencies-a5fdc7bcef7806549c55ca5dee364d9787fae1696c3e46eb2c194f80931862c7.json",
+    "sha256": "a5fdc7bcef7806549c55ca5dee364d9787fae1696c3e46eb2c194f80931862c7"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502826,6 +502829,40 @@
           "equals": 1110
         }
       ]
+    },
+    {
+      "id": "BATTLE.four-owner-post-world-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/quick-battle-post-world-20261201.json",
+      "sha256": "5847ea22b46b0c14e4143a357a6893bb00ba4acaf45fe34c8103d9123ad1fe99",
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle on Apple M1 OpenGL under the original simulation. A private observer-only guard enables existing v6 call sites. The joined engine and default polling minimap profiles partition advancing updates and supply a conditional cohort of updates at or below 51 ms. One instrumented trajectory and diagnostic close. The host minimap sources predate the later opt-in wake change. No elapsed or CPU improvement, current-code equivalence, or render replacement is asserted.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/original_manifest_verified",
+          "equals": true
+        },
+        {
+          "pointer": "/results/marked/samples",
+          "equals": 910
+        },
+        {
+          "pointer": "/results/on_cadence/samples",
+          "equals": 591
+        },
+        {
+          "pointer": "/results/melee/minimap_commits_joined",
+          "equals": 124
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535785,6 +535822,20 @@
         "BATTLE.four-owner-early-update-20261201"
       ],
       "scope": "Finite four-owner Celtic Forest Two Quick Battle diagnostic on Apple M1 OpenGL with the original simulation. A private Quick Battle guard enables existing v7 markers before animation. Adjacent advancing updates partition input and command dispatch, both budgeted planners, creature maintenance, and other work. The retained v13 capture brackets the original tick 589; the new live trajectory gives component measurements for the replay. Timing includes the observer and uses original AI inference.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "BATTLE.four-owner-post-world-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.world-span-breakdown"
+      ],
+      "evidence": [
+        "BATTLE.four-owner-post-world-20261201"
+      ],
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle on Apple M1 OpenGL under the original simulation. A private observer-only guard enables existing v6 call sites. The joined engine and default polling minimap profiles partition advancing updates and supply a conditional cohort of updates at or below 51 ms. One instrumented trajectory and diagnostic close. The host minimap sources predate the later opt-in wake change. No elapsed or CPU improvement, current-code equivalence, or render replacement is asserted.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
       ]

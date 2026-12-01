@@ -38118,3 +38118,15 @@ partitions per arm and opposite launch order. Total PE32 CPU saved by guarded
 sleep is 23.70 and 15.99 ms per update across the two pairs.
 Pair A passed all checks. Its p95 and p99 differences were +0.21 and -3.58 ms. Pair B missed p99. Its p95 and p99 differences were +0.47 and +4.29 ms. The timing and workload checks do not qualify automatic selection for this fixture.
 [Matched spans and replay evidence](pacer-matched-resident-20261201.json).
+
+
+## 2026-12-01 — Four-owner Quick Battle post-World timing
+
+Existing guarded stage markers split the span after World return on Apple M1
+OpenGL. All 910 marked advancing updates join a committed polling minimap
+reply. Across the 591 updates at or below 51 ms, the first interface group
+averages 2.42 ms engine CPU, the minimap 1.96 ms and surface/overlay cleanup
+0.76 ms. The instrumented melee window averages 4.35 and 2.42 ms for the first
+two groups. The live per-callee split and the standard image-button dispatch
+remain open. The diagnostic uses the minimap sources before the opt-in reply
+wake change. [Timing and call-site review](large-battle-attribution-20261112.md#work-between-world-return-and-pacing).
