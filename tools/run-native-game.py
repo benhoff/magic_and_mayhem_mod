@@ -105,6 +105,7 @@ def main(argv=None, root=ROOT):
         'Native terrain lighting is the default; set MNM_TERRAIN_LIGHTING=original to override. '
         'Native minimap composition is the default on little-endian Linux with normal batch stores. '
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
+        'Linux ARM64 independent World delivery defaults to guarded sleep; set MNM_CAMPAIGN_PACER_DEADLINE=0 for polling. '
         'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
         'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
@@ -146,6 +147,7 @@ def main(argv=None, root=ROOT):
             # Use the same owned-working-directory rules as the player prefix.
             environment['MNM_MENU_SAVE_STORE'] = str(prefix_path(root, Path(settings['save_store'])))
         if linux_arm and '--independent-world' in extra:
+            environment.setdefault('MNM_CAMPAIGN_PACER_DEADLINE', 'auto')
             # Replay lists omit native surface writes between World subqueues.
             # Preserve the completed World for presentations between updates.
             environment.setdefault('MNM_WORLD_IMAGE_REUSE', '1')

@@ -38257,3 +38257,13 @@ an actor or effect lacked a suitable bound visual profile. The bounded run
 ended at its timeout. Pixel equivalence and a complete normal-quit journey
 remain pending. [Native controls](live-scene-world-controls-lease-20261201.json).
 [Forest observation](live-scene-world-forest-20261201.json).
+
+## Guarded pacer default for Linux ARM64 resident play — 2026-12-01
+
+The public player selects guarded `auto` for Linux ARM64 independent World
+delivery, with an explicit `0` override for polling. The fresh Apple M1
+Forest check verified the installed callbacks and 706 resident Worlds in
+each mode. Both modes used V5 notifications and standard SSE2. The launcher
+matrix and PE32 fallback controls passed. The two live sessions verify
+activation through a read-only observation and bounded diagnostic close.
+[Default and opt-out verification](guarded-pacer-default-activation-20261201.json).

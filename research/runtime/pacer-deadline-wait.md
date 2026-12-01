@@ -459,3 +459,22 @@ the retained private observer patch. It used the standard in-process
 SSE2 scorer and predates the later spell-slot reply cache and opt-in
 native scoring worker.
 [Attribution, exact replay and private observer patch](forest-v5-pacer-20261201.json).
+
+## 2026-12-01 Linux ARM64 resident default
+
+The public Linux ARM64 player selects the existing guarded `auto` policy
+for independent World delivery. Explicit `MNM_CAMPAIGN_PACER_DEADLINE=0`
+selects polling. The launcher keeps explicit overrides, and automatic
+admission uses the existing original instruction, precise-clock and
+resident-route checks. The original 50 ms deadline and the late-wake
+polling fallback govern the wait.
+
+Two isolated public-launch Forest sessions on Apple M1 OpenGL delivered
+706 verified Worlds each with standard SSE2 and V5 notifications. A
+read-only witness matched the installed PE32 clock callback to the
+staged renderer's guarded entry when the override was unset and to the
+poll entry with `=0`. The sessions used a bounded diagnostic close.
+The 59 launcher controls and the PE32 deadline and fallback fixture passed.
+The earlier V5 paired comparison remains the performance measurement.
+
+[Default activation and replay evidence](guarded-pacer-default-activation-20261201.json).

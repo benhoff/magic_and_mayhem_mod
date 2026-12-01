@@ -61,6 +61,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_NATIVE_TERRAIN_DIRECT'], 'auto')
             self.assertEqual(environment['MNM_REDCAP_BODY'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
+            self.assertNotIn('MNM_CAMPAIGN_PACER_DEADLINE', environment)
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
             self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
             self.assertEqual(environment['MNM_PERFORMANCE_DATABASE'], str(ROOT / 'working/performance/incidents.sqlite3'))
@@ -116,10 +117,34 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(prepare.call_args.args[-1]['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_CAMPAIGN_PACER_DEADLINE'], 'auto')
             self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertNotIn('MNM_MINIMAP_HOST', os.environ)
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', os.environ)
+
+    def test_pacer_default_follows_host_and_effective_world_delivery(self):
+        cases = (
+            ('aarch64', 'linux', ['--world-delivery', 'synchronous'], None),
+            ('aarch64', 'linux', ['--', '--independent-world'], 'auto'),
+            ('aarch64', 'darwin', ['--world-delivery', 'independent'], None),
+            ('x86_64', 'linux', ['--world-delivery', 'independent'], None),
+        )
+        for machine, system, options, expected in cases:
+            with (self.subTest(machine=machine, system=system, options=options),
+                  self.launch() as (_, _, run),
+                  patch.object(player.platform, 'machine', return_value=machine),
+                  patch.object(player.sys, 'platform', system)):
+                self.assertEqual(player.main(options), 0)
+                self.assertEqual(run.call_args.kwargs['env'].get('MNM_CAMPAIGN_PACER_DEADLINE'), expected)
+
+    def test_pacer_override_is_preserved_on_linux_arm(self):
+        for value in ('0', '1', 'auto', 'compare', 'short', 'short-compare'):
+            with (self.subTest(value=value),
+                  self.launch(environment={'MNM_CAMPAIGN_PACER_DEADLINE': value}) as (_, _, run),
+                  patch.object(player.platform, 'machine', return_value='aarch64')):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_CAMPAIGN_PACER_DEADLINE'], value)
 
     def test_terrain_handoff_overrides_are_preserved_on_supported_architectures(self):
         for machine in ('x86_64', 'i686', 'aarch64'):

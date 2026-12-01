@@ -157931,7 +157931,8 @@
         "TL.public-delta-paired-idle-reverse-20261130",
         "TL.public-delta-combined-reload-20261130",
         "TL.public-delta-combined-loss-20261130",
-        "TL.public-delta-paired-combined-20261130"
+        "TL.public-delta-paired-combined-20261130",
+        "PDEAD.arm64-default-activation-20261201"
       ],
       "id": "NP.native-player-launch",
       "implementation": [
@@ -200482,7 +200483,8 @@
         "PDEAD.matched-resident-20261201",
         "PDEAD.early-stall-20261201",
         "PDEAD.forest-fast-path-20261201",
-        "PDEAD.forest-v5-fast-path-20261201"
+        "PDEAD.forest-v5-fast-path-20261201",
+        "PDEAD.arm64-default-activation-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -200491,17 +200493,18 @@
         "runtime/render/bridge.c",
         "protocols/include/mnm/pacer_deadline_v2.h",
         "tools/menu-game-runner.py",
+        "tools/run-native-game.py",
         "tools/pacer_deadline.py"
       ],
       "kind": "native_policy",
       "original": [],
       "remaining_gaps": [
-        "Repeated timing comparisons saw a heavier update tail in some sleep windows despite timely wakes. Default selection remains polling.",
+        "Some earlier sample windows showed a heavier tail. Default activation is verified on one ARM64 independent resident Forest route with V5 minimap notifications and standard SSE2.",
         "The ordinary route and dense spell-effect load are bounded observations on one host. Broader workloads and machines remain unqualified.",
         "Other periods and original pacer branches are outside sleep admission.",
         "The capped prototype failed the timing gate in both window orders on the 18-creature route."
       ],
-      "scope": "Byte-guarded resident No-CD timing policy. Make at most one sleep attempt per update when more than 5 ms remain, return the real clock, and latch polling after three late wakes within 32 sleeps. Startup and repeated late arrivals also defer sleeps temporarily. A bounded v2 diagnostic records actual wakes and separate late-entry counts. Uses the existing nocd-40209ca7 pacer mapping from HOST.native-pacer-yield at 0x4e3e40. The capped opt-in requests one 4 ms sleep with at least 15 ms remaining. Polling is the default.",
+      "scope": "Byte-guarded resident No-CD timing policy. Make at most one sleep attempt per update when more than 5 ms remain, return the real clock, and latch polling after three late wakes within 32 sleeps. Startup and repeated late arrivals also defer sleeps temporarily. A bounded v2 diagnostic records actual wakes and separate late-entry counts. Uses the existing nocd-40209ca7 pacer mapping from HOST.native-pacer-yield at 0x4e3e40. The capped opt-in requests one 4 ms sleep with at least 15 ms remaining. The public Linux ARM64 independent resident launcher selects guarded auto by default. Explicit opt-out and other launch modes retain their established selection rules.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -200512,6 +200515,7 @@
       "subsystem": "rendering",
       "tests": [
         "tests/campaign-pacer-reference.c",
+        "tests/test-native-player-launcher.py",
         "tools/test-native-pacer.py",
         "tools/test-crowd-navigation-live.py",
         "tools/world-queue-controller.py"
@@ -210562,14 +210566,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297.json",
-    "sha256": "5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297"
+    "path": "research/runtime/coverage/evidence-dependencies-21086e786f787226f85f4571a08fec71ae0e65d529a9f86e96cf0a8a18d35efa.json",
+    "sha256": "21086e786f787226f85f4571a08fec71ae0e65d529a9f86e96cf0a8a18d35efa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9.json",
-    "sha256": "5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9"
+    "path": "research/runtime/coverage/source-index-b2f0c816a29e0fdf72b0aa835f587c8210bb643182c515163d47e2c437d60c8f.json",
+    "sha256": "b2f0c816a29e0fdf72b0aa835f587c8210bb643182c515163d47e2c437d60c8f"
   },
   "dispatch_tables": [
     {
@@ -502958,6 +502962,40 @@
       ]
     },
     {
+      "id": "PDEAD.arm64-default-activation-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/guarded-pacer-default-activation-20261201.json",
+      "sha256": "348be9acdec0925e278e2dff53ef0f69c0b6291fcebdd522f209206a9d0ac6c4",
+      "sources_pointer": "/sources",
+      "scope": "Public Linux ARM64 independent World launcher default and explicit polling override. Both reached settled Celtic Forest on Apple M1 OpenGL with standard SSE2 inference and V5 minimap notifications. A private read-only witness matches the installed clock callback to the staged PE32 DLL. Mocked launcher controls exercise host scope and overrides. Bounded diagnostic close. Comparative timing remains attached to the separately retained V5 study.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/launcher_tests",
+          "equals": 59
+        },
+        {
+          "pointer": "/pacer_fixture/success",
+          "equals": true
+        },
+        {
+          "pointer": "/modes/default/mode",
+          "equals": "auto"
+        },
+        {
+          "pointer": "/modes/poll/mode",
+          "equals": "0"
+        }
+      ]
+    },
+    {
       "id": "PDEAD.current-resident-20261201",
       "kind": "live_observation",
       "record": "research/runtime/pacer-current-resident-20261201.json",
@@ -536291,6 +536329,22 @@
       ],
       "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. All launches use V5 shared light and default reply notification, with advancing replies and terminal sidecar validation. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
       "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "PDEAD.arm64-default-activation-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline",
+        "NP.native-player-launch"
+      ],
+      "evidence": [
+        "PDEAD.arm64-default-activation-20261201"
+      ],
+      "scope": "Public Linux ARM64 independent World launcher default and explicit polling override. Both reached settled Celtic Forest on Apple M1 OpenGL with standard SSE2 inference and V5 minimap notifications. A private read-only witness matches the installed clock callback to the staged PE32 DLL. Mocked launcher controls exercise host scope and overrides. Bounded diagnostic close. Comparative timing remains attached to the separately retained V5 study.",
+      "tests": [
+        "tests/test-native-player-launcher.py",
         "tools/test-crowd-navigation-live.py"
       ]
     },
