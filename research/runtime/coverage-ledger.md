@@ -38166,3 +38166,16 @@ native spell-slot paint raises panel elapsed from 4.81 to 5.40 ms while
 reducing engine CPU from 2.00 to 1.79 ms. Performance adoption and an
 ordered native button draw require their own proof.
 [Measurements and boundaries](large-battle-attribution-20261112.md#image-button-and-spell-panel-costs).
+
+## Forest guarded sleep with SSE2 inference — 2026-12-01
+
+Two reversed launch orders met the existing timing gate on the same Apple
+M1 OpenGL Forest save. At ticks 300–1100, guarded sleep saved 14.36 and
+18.80 ms of PE32 CPU per update. Both pairs also pass after the first
+observed SSE2 applications at tick 504. The two sleep arms recorded two
+late wakes across 2,182 sleeps, with one in the scored window and no
+fallback latch. The exact v3 accepted-update trace uses a private
+co-admission of the ordinary inference path with the timing observer.
+The measured build predates the default V5 minimap notifications.
+[Timing and gate results](pacer-deadline-wait.md#2026-12-01-forest-timing-with-guarded-sse2-inference) ·
+[Exact replay](forest-fast-pacer-20261201.json).

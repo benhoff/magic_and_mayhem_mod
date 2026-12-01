@@ -1442,7 +1442,8 @@
         "NAVPROD.settled-20261127",
         "NAVPROD.current-20261127",
         "NAVPROD.current-repeat-20261127",
-        "WMOVE.selection-ai-cadence-pair-20261127"
+        "WMOVE.selection-ai-cadence-pair-20261127",
+        "PDEAD.forest-fast-path-20261201"
       ],
       "id": "HOST.campaign-ai-energy",
       "implementation": [
@@ -200477,7 +200478,8 @@
         "PDEAD.short-sleep-opt-in-20261127",
         "PDEAD.current-resident-20261201",
         "PDEAD.matched-resident-20261201",
-        "PDEAD.early-stall-20261201"
+        "PDEAD.early-stall-20261201",
+        "PDEAD.forest-fast-path-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -210427,8 +210429,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-01192c49c659f83fba1310acd5d7d6462156d579ebed5cfa5fc4ceb34135ab32.json",
-    "sha256": "01192c49c659f83fba1310acd5d7d6462156d579ebed5cfa5fc4ceb34135ab32"
+    "path": "research/runtime/coverage/evidence-dependencies-7e152b997d3fc7bcc492533311de6dfb86f42a9e168044bc4792688af55bcc56.json",
+    "sha256": "7e152b997d3fc7bcc492533311de6dfb86f42a9e168044bc4792688af55bcc56"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502751,6 +502753,40 @@
       ]
     },
     {
+      "id": "PDEAD.forest-fast-path-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-fast-pacer-20261201.json",
+      "sha256": "171ab968e78500ec5d7b119131f8d0c84970b905dd96baffdefb8b00091a2995",
+      "sources_pointer": "/sources",
+      "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/forest_timing_gate",
+          "equals": true
+        },
+        {
+          "pointer": "/runs/poll-a/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/sleep-a/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/sleep-b/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/poll-b/fast_path/shadow_rows",
+          "equals": 1000
+        }
+      ]
+    },
+    {
       "id": "PDEAD.current-resident-20261201",
       "kind": "live_observation",
       "record": "research/runtime/pacer-current-resident-20261201.json",
@@ -535936,6 +535972,21 @@
         "PDEAD.early-stall-20261201"
       ],
       "scope": "Retained reverse-order v3 Forest replay co-selects the exact original 25 slow ticks and checks pacer wake clocks. Two fresh Apple M1 OpenGL launches of the same saved route compare v7 PE32 early timing across original ticks 1001\u20131100. A separate v11 guarded-sleep launch splits the original planner's evaluator and task calls. Instrumentation and separate live runs bound attribution. No causal effect of sleep on AI cost is established.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "PDEAD.forest-fast-path-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline",
+        "HOST.campaign-ai-energy"
+      ],
+      "evidence": [
+        "PDEAD.forest-fast-path-20261201"
+      ],
+      "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
       ]

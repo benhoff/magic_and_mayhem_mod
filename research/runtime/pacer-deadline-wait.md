@@ -347,3 +347,56 @@ window's clock interior.
 
 [Attribution and replay inputs](pacer-early-stall-20261201.json) ·
 [Original AI call sites and inference controls](navigation-call-bodies.md#campaign-inference-acceleration-on-arm64-fex).
+
+## 2026-12-01 Forest timing with guarded SSE2 inference
+
+Four fresh Apple M1 OpenGL launches replayed the same Celtic Forest save,
+script and input actions in polling, sleep, sleep, polling order. The standard
+resident scheduler used one-way terrain. Each launch measured original
+accepted ticks 300–1100, including the scripted deployment at ticks 500 and
+501. Both modes used the existing guarded pacer code with a telemetry sidecar.
+
+The launch guard normally suppresses guarded SSE2 inference whenever the
+navigation profiler is enabled. A private diagnostic variant allows both and
+records the applied-row counter at each accepted tick. The original
+arithmetic, shadow check, pacer and render DLL retain their existing behavior.
+Replay decodes the extra counter separately and checks the remaining trace
+against the standard v3 parser.
+All four runs completed the 1,000-row shadow check and reported zero
+disagreements. The measurements include the v3 observer and use full RTS
+controls to expose the timing markers.
+
+| Arm | PE32 CPU ms/update | Pacer CPU ms/update | Updates/s | p95 ms | p99 ms | Over 51 ms | Late wakes / sleeps | SSE2 rows in window | First fast tick |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A polling | 35.69 | 21.00 | 19.21 | 56.99 | 85.59 | 111/801 | 0/0 | 155,147 | 504 |
+| A guarded sleep | 21.34 | 4.92 | 19.62 | 51.52 | 53.19 | 73/801 | 0/1122 | 163,688 | 504 |
+| B guarded sleep | 22.17 | 6.75 | 19.48 | 50.83 | 63.95 | 31/801 | 2/1060 | 156,461 | 504 |
+| B polling | 40.97 | 30.30 | 19.56 | 51.16 | 83.43 | 47/801 | 0/0 | 156,461 | 504 |
+
+The warm window uses ticks 505–1100, starting after all four launches
+recorded fast rows. The fixed full window remains the primary gate.
+The same thresholds allow up to 2% lower update cadence, 1 ms higher p95,
+2 ms higher p99 and 2 percentage points more over 51 ms. They require at least
+1 ms less pacer CPU per update, actual timed sleeps without a fallback latch,
+and matching sampled actor identities, population and accepted sequences.
+
+| Polling to guarded sleep | p95 change | p99 change | Share over 51 ms change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Full A | -5.47 ms | -32.39 ms | -4.74 pp | Pass |
+| Full B | -0.33 ms | -19.48 ms | -2.00 pp | Pass |
+| Warm A | -10.56 ms | -35.00 ms | -6.71 pp | Pass |
+| Warm B | -0.93 ms | -22.34 ms | -3.69 pp | Pass |
+
+Both full-window comparisons met the timing gate on this Forest fixture.
+Total PE32 CPU saved was 14.36 and 18.80 ms per update. The two late wakes
+were 5 and 2 ms past their deadlines. Only the 5 ms wake fell in the
+conservative interior of the scored window. The fallback latch stayed clear.
+
+World queue p99 changed from 51.93 to 22.02 ms in pair A and from 56.20 to
+25.05 ms in pair B. The paired full-tick p99 results include this native
+delivery variability. The comparison qualifies the tested Forest fixture
+on this host and uses the standard SSE2 arithmetic from `615767b03` with
+the retained private observer patch. The measured sessions used polling
+minimap replies. The default V5 notifications integrated later in
+`78d298186` are outside this measurement.
+[Attribution, exact replay and private observer patch](forest-fast-pacer-20261201.json).
