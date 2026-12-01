@@ -65,6 +65,17 @@ TerrainCatalog decodeCatalog(const std::uint8_t* bytes,std::size_t count) {
 }
 
 TerrainHandoffResult LiveTerrainCache::apply(const assets::Bytes& record) {
+    return decode(record,false);
+}
+std::shared_ptr<const LiveTerrain> LiveTerrainCache::readPublished(const assets::Bytes& record,
+                                                                    std::uint32_t sequence) {
+    LiveTerrainCache reader;
+    if (!sequence || record.size()<MNM_TH_HEADER || word(record.data()+MNM_TH_SEQUENCE)!=sequence)
+        throw std::invalid_argument("Published terrain sequence");
+    reader.decode(record,true);
+    return reader.current();
+}
+TerrainHandoffResult LiveTerrainCache::decode(const assets::Bytes& record,bool published) {
     require(record.size()>=MNM_TH_HEADER+MNM_TH_TRAILER &&
             record.size()<=MNM_TH_MAX_BYTES,"Live terrain record length");
     const auto* data=record.data();
@@ -73,13 +84,13 @@ TerrainHandoffResult LiveTerrainCache::apply(const assets::Bytes& record) {
             "Live terrain header");
     const auto sequence=word(data+MNM_TH_SEQUENCE), generation=word(data+MNM_TH_GENERATION);
     const auto kind=word(data+MNM_TH_KIND), labelLength=word(data+MNM_TH_LABEL_LENGTH);
-    require(sequence && sequence==sequence_+1 && generation &&
+    require(sequence && (published || sequence==sequence_+1) && generation &&
             kind>=MNM_TH_DERIVE && kind<=MNM_TH_RELEASED && labelLength<=MNM_TH_LABEL,
             "Live terrain sequence, generation or kind");
     const auto* trailer=data+record.size()-MNM_TH_TRAILER;
     require(word(trailer)==sequence && word(trailer+4)==record.size(),"Live terrain commit trailer");
     if (kind==MNM_TH_RELEASED) {
-        require(current_ && generation==current_->generation &&
+        require(!published && current_ && generation==current_->generation &&
                 record.size()==MNM_TH_HEADER+MNM_TH_TRAILER &&
                 std::all_of(data+MNM_TH_WIDTH,data+MNM_TH_TICK,[](auto value){return value==0;}) &&
                 word(data+MNM_TH_BEFORE_BYTES)==0,"Live terrain release identity");
@@ -132,6 +143,12 @@ TerrainHandoffResult LiveTerrainCache::apply(const assets::Bytes& record) {
         decodeCells(before,cursor,count,definitions);
     }
 
+    if (published) {
+        require(kind!=MNM_TH_DERIVE,"Published terrain requires a completed map");
+        next->revision=sequence;
+        current_=std::move(next);
+        return {};
+    }
     TerrainHandoffResult result{kind,sequence,generation,0,word(data+MNM_TH_TICK),
                                 count,0,0,next->mapLabel};
     if (kind==MNM_TH_DERIVE) {

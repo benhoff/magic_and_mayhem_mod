@@ -416,3 +416,21 @@ changing an observed actor's visibility caused the replay to fail. All eight
 ground picks matched. This read-only diagnostic covers the mixed queue up to
 draw-consumer entry.
 [Actor-rich evidence and paired inputs](../../research/runtime/world-terrain-actor-visibility-parity-20261130.json).
+
+### Resident live player
+
+Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use
+`./run-native.sh --world-delivery independent` with the standard automatic
+terrain cache and shared minimap light publication. The host uses the
+manifest's one-layer creature and effect profiles to bind installed SPR/ANI
+resources. The snapshot selects the current display frame. The terrain binding
+is resolved from the committed map label, and the original camera and viewport
+supply the frame geometry. The resident report under the staged game directory
+records decoded snapshots, SceneSession frames, compatibility fallbacks and
+the last refusal under `live_scene`.
+
+The SceneSession image supplies the World viewport to the resident import
+command. The same GPU frame retains the compatibility renderer's pixels outside
+that viewport. Later HUD and UI commands run in their existing order.
+See the [wire and lifecycle contract](../../research/formats/live-scene-world-v1.md)
+for the currently admitted paths and validation limits.

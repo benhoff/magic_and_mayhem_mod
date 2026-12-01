@@ -203,9 +203,12 @@ render::GpuFrame WorldRollingSession::replayPrepared(){
   if(failed_ || !completed_)throw std::logic_error("Prepared replay after failed/incomplete source update");
   try{return world_.replayPrepared();}catch(...){failed_=true;throw;}
 }
+render::SurfaceId WorldRollingSession::residentSurface() const {
+  if(!resident_ || failed_ || !completed_)throw std::logic_error("No completed resident surface");
+  return mirror_->surface(world_.canvas());
+}
 render::Image WorldRollingSession::diagnosticReadResident(render::GlBlitter &renderer) {
-  if(!resident_ || failed_ || !completed_)throw std::logic_error("No resident diagnostic frame");
-  return renderer.read(mirror_->surface(world_.canvas()));
+  return renderer.read(residentSurface());
 }
 WorldRollingSession::PacketCacheStats
 WorldRollingSession::packetCacheStats() const {

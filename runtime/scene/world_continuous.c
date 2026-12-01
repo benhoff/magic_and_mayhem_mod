@@ -179,6 +179,8 @@ static int descriptor_crc_offered(const char *channel, u32 length) {
   return valid;
 }
 
+#include "live_scene_world.h"
+
 static int continuous_init(void) {
   char name[260];
   u32 n = GetEnvironmentVariableA("MNM_WORLD_CONTINUOUS", name, sizeof(name));
@@ -245,6 +247,10 @@ static int continuous_init(void) {
   if (continuous_resident && continuous_public_bind)
     world_body_assets_open(name,n,sizeof name,continuous_nonce_low,continuous_nonce_high);
   reply_wake_open(name);
+  char live_scene_flag[2];
+  if (continuous_snapshot && continuous_public_bind &&
+      GetEnvironmentVariableA(MNM_LSW_ENABLE,live_scene_flag,sizeof live_scene_flag))
+    live_scene_open(name,n,sizeof name);
   return continuous_clock_install() && continuous_next();
 }
 static int continuous_write(const void *p, u32 n) {

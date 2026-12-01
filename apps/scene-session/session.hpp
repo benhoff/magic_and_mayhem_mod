@@ -83,7 +83,9 @@ public:
   SceneSession(render::GlBlitter &, assets::AssetStore, SceneManifest,
                SceneSessionLimits = {},
                std::optional<assets::MapAsset> runtimeMap = {},
-               SceneMapInputKind = SceneMapInputKind::runtimeFrames);
+               SceneMapInputKind = SceneMapInputKind::runtimeFrames,
+               std::optional<std::array<int, 2>> canvasExtent = {},
+               std::shared_ptr<const assets::TerrainCatalog> runtimeCatalog = {});
   SceneSession(const SceneSession &) = delete;
   SceneSession &operator=(const SceneSession &) = delete;
   SceneFramePlan prepare(SceneSourceSnapshot, SceneFrameOptions = {});

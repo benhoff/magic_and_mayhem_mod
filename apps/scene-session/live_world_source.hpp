@@ -1,0 +1,50 @@
+#pragma once
+
+#include "source_snapshot.hpp"
+#include "../world-scene/live_terrain_cache.hpp"
+#include <memory>
+
+namespace mnm::scene {
+
+enum class LiveSceneDisplay { frame, absent, unsupported };
+
+struct LiveSceneEntity {
+    SceneIdentity identity;
+    std::uint32_t type, health;
+    int owner;
+    game::Point cell, fine;
+    unsigned width;
+    std::uint32_t frame, bytes, hash, art, frames;
+    reconstruction::AnimationOffset offset;
+    LiveSceneDisplay display;
+};
+
+struct LiveSceneWorldInput {
+    std::uint64_t world;
+    std::uint32_t tick, terrainFrames, terrainArt;
+    std::shared_ptr<const LiveTerrain> terrain;
+    std::vector<LiveSceneEntity> entities;
+    std::array<int,2> surface;
+    reconstruction::TerrainViewport viewport, traversalViewport;
+    reconstruction::TerrainCamera camera;
+    unsigned player;
+    ScenePublishedLight light;
+    struct Edit {std::uint32_t cell, definition, flags;};
+    std::vector<Edit> edits;
+};
+
+class LiveSceneWorldSource {
+public:
+    LiveSceneWorldSource(const std::string& path,std::uint64_t session);
+    ~LiveSceneWorldSource();
+    // The V5 source owner takes this lease before acknowledging the World.
+    std::shared_ptr<const LiveSceneWorldInput> capture(std::uint64_t world);
+    bool mapRetired(std::uint32_t generation) const;
+private:
+    class Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes&,std::uint64_t session,
+    std::uint64_t world,std::shared_ptr<const LiveTerrain>,std::vector<std::int8_t> light);
+}

@@ -26,6 +26,8 @@ public:
   render::GpuFrame consumeResident(std::uint64_t, const CanvasProducerStream &);
   void consumeSource(const CanvasProducerStream &);
   render::GpuFrame replayPrepared();
+  // Borrowed by the same GL owner until the next resident update.
+  render::SurfaceId residentSurface() const;
   std::uint64_t preparedReplays() const { return world_.preparedReplays(); }
   std::uint64_t retainedImageCaptures() const { return world_.retainedImageCaptures(); }
   render::Image diagnosticReadResident(render::GlBlitter &);

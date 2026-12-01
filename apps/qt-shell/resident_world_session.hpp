@@ -17,6 +17,7 @@
 class GlViewport;
 class ResidentProfileCapture;
 struct ResidentWorldGpuBackend;
+class ResidentLiveScene;
 // Application service: strictly pairs a completed native World with an ordered
 // command import and an independently verified original return before reuse.
 class ResidentWorldSession final {
@@ -88,6 +89,7 @@ private:
     std::uint64_t submittedWorlds_=0,producerReadbacks_=0,producerCaptures_=0;
     double productionMs_=0,maxProductionMs_=0;
     void pollAsynchronous(bool);
+    std::unique_ptr<ResidentLiveScene> liveScene_;
     std::unique_ptr<mnm::legacy::WorldSnapshotQueue> snapshotQueue_;
     std::optional<mnm::legacy::OwnedWorldSnapshot> ownedPending_;
     mnm::render::GpuFrame ownedFrame_;

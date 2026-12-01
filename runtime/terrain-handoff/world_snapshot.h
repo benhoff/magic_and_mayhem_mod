@@ -29,6 +29,7 @@ static u32 world_frame_limit=MNM_WT_MAX_FRAMES;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
+#include "live_scene_world.h"
 #include "redcap_body_shadow.h"
 static u8 reference_header[MNM_WT_HEADER];
 
@@ -163,6 +164,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
 
 static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     const u32 incoming=GetLastError();
+    live_scene_publish((u32)receiver,(u32)viewport,view);
     world_begin((u32)receiver,(u32)viewport,view);
     SetLastError(incoming);
     const u32 result=((Call1)original)(receiver,(u32)viewport);

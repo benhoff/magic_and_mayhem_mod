@@ -478,17 +478,28 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             return 1;
         }
         ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
+        char live_flag[2];
+        live_scene_enabled=GetEnvironmentVariableA(MNM_LSW_ENABLE,live_flag,sizeof live_flag)
+            && live_scene_install();
+        if (live_scene_enabled) {
+            const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof path);
+            if (light_size && light_size<sizeof path && open_published_light(path))
+                open_light_publication_shadow();
+        }
         const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
         if (source_size && source_size<sizeof(path)) world_open_sources(path);
         if (world_asset_mode) {
             if (!world_install(0)) world_close_plan();
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
-            if (light_size && light_size<sizeof(path) && open_published_light(path))
+            if (!published_light && light_size && light_size<sizeof(path) && open_published_light(path))
                 open_light_publication_shadow();
             return 1;
         }
         const u32 plan_size=GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_CHANNEL",path,sizeof(path));
-        if (!plan_size || plan_size>=sizeof(path) || !world_open_plan(path)) return 1;
+        if (!plan_size || plan_size>=sizeof(path) || !world_open_plan(path)) {
+            if (live_scene_enabled && !world_install(0)) live_scene_enabled=0;
+            return 1;
+        }
         char mode[2];
         if (GetEnvironmentVariableA("MNM_TERRAIN_PLAN_REFERENCE",mode,sizeof(mode))!=1 ||
             (mode[0]!='1' && mode[0]!='2')) {
@@ -504,7 +515,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
                 GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_PLAN_WAIT",wait,sizeof wait)==9 &&
                 same((const u8*)wait,(const u8*)"insertion",9);
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
-            if (light_size && light_size<sizeof(path) && open_published_light(path))
+            if (!published_light && light_size && light_size<sizeof(path) && open_published_light(path))
                 open_light_publication_shadow();
         } else world_close_plan();
         return 1;
