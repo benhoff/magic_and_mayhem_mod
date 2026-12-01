@@ -198960,12 +198960,14 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/navigation-call-bodies.md",
-        "research/runtime/world-queue-attribution.md"
+        "research/runtime/world-queue-attribution.md",
+        "research/runtime/large-battle-attribution-20261112.md"
       ],
       "evidence": [
         "EARLYUPDATE.planner-live-20261126",
         "EARLYUPDATE.planner-controls-20261126",
-        "HOST.forest-early-stalls-20261130"
+        "HOST.forest-early-stalls-20261130",
+        "BATTLE.four-owner-early-update-20261201"
       ],
       "id": "HOST.early-world-update-profile",
       "implementation": [
@@ -198981,9 +198983,10 @@
       "remaining_gaps": [
         "Quantized engine CPU is valid in groups, while elapsed includes nested calls and observer costs.",
         "One twelve-actor saved route and one notional allocation establish a scoped diagnostic. Matched observer-off stability, timing-mode and campaign breadth are open.",
-        "Live-native planning needs matched ordered context state, budgets, RNG and task/order effects. No measured optimization or gameplay replacement from this diagnostic."
+        "Live-native planning needs matched ordered context state, budgets, RNG and task/order effects. No measured optimization or gameplay replacement from this diagnostic.",
+        "The original Quick Battle tick 589 has coarse timing only. Repeat live and match inference mode before applying campaign optimizer results to this route."
       ],
-      "scope": "Explicit No-CD PE32 stage v7 diagnostic for the advancing saved-campaign route. Measure accepted sequence, World counter, original command and creature loop, both ordered budgeted 0x415c40 calls at 0x46b5ce and 0x46b5e3, and AI perception, planning and execution inside the original call. Read time system and allocation from the original caller. Original continuations and state transitions are replayed. Only complete ordered advancing windows and budgeted-call partitions receive credit. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501.",
+      "scope": "Explicit No-CD PE32 stage v7 diagnostic for the advancing saved-campaign route. Measure accepted sequence, World counter, original command and creature loop, both ordered budgeted 0x415c40 calls at 0x46b5ce and 0x46b5e3, and AI perception, planning and execution inside the original call. Read time system and allocation from the original caller. Original continuations and state transitions are replayed. Only complete ordered advancing windows and budgeted-call partitions receive credit. The Apple M1 Forest deployment probe compares the stock scenario against its single-event private control at ticks 500 and 501. A private Apple M1 four-owner Quick Battle replay also partitions advancing updates when the actor population varies.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -210365,8 +210368,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-a5240bc27aa4dd5d7f38adf64d001ce61d050d3a262d1832dac1e47f20309bda.json",
-    "sha256": "a5240bc27aa4dd5d7f38adf64d001ce61d050d3a262d1832dac1e47f20309bda"
+    "path": "research/runtime/coverage/evidence-dependencies-6a061cf60a2801bc41e63a8fd1e3d36643d4f67302edd807634f8a7e2e117b20.json",
+    "sha256": "6a061cf60a2801bc41e63a8fd1e3d36643d4f67302edd807634f8a7e2e117b20"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502695,6 +502698,32 @@
           "equals": 1038534
         }
       ]
+    },
+    {
+      "id": "BATTLE.four-owner-early-update-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/quick-battle-early-update-20261201.json",
+      "sha256": "9947b6ed8a141ca0259e0bf26acef078f94cdbc7f6817fcf8bd58c68533e178a",
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle diagnostic on Apple M1 OpenGL with the original simulation. A private Quick Battle guard enables existing v7 markers before animation. Adjacent advancing updates partition input and command dispatch, both budgeted planners, creature maintenance, and other work. The retained v13 capture brackets the original tick 589; the new live trajectory gives component measurements for the replay. Timing includes the observer and uses original AI inference.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/diagnostic/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/results/marked/samples",
+          "equals": 1110
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535627,6 +535656,20 @@
       "tests": [
         "tests/test-native-player-launcher.py",
         "tests/world-continuous-channel-test.cpp",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "BATTLE.four-owner-early-update-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.early-world-update-profile"
+      ],
+      "evidence": [
+        "BATTLE.four-owner-early-update-20261201"
+      ],
+      "scope": "Finite four-owner Celtic Forest Two Quick Battle diagnostic on Apple M1 OpenGL with the original simulation. A private Quick Battle guard enables existing v7 markers before animation. Adjacent advancing updates partition input and command dispatch, both budgeted planners, creature maintenance, and other work. The retained v13 capture brackets the original tick 589; the new live trajectory gives component measurements for the replay. Timing includes the observer and uses original AI inference.",
+      "tests": [
         "tools/test-crowd-navigation-live.py"
       ]
     }
