@@ -68,6 +68,13 @@ and rendering runs separately from the Qt input thread. The existing two-snapsho
 limit and ordered validation/return rules remain in force. Game speed and
 simulation timing are unchanged. Other hosts retain synchronous delivery.
 
+On supported Linux ARM64 independent-World sessions, the public player
+defaults to the native primary AI score evaluator with blocking request
+notification. The scorer is portable C++17. The notification transport uses
+Linux and Wine APIs. Set `MNM_PRIMARY_AI_NATIVE=0 ./run-native.sh` to use the
+in-process SSE2 scorer.
+[Eligibility and live replay](../research/runtime/primary-ai-native-scoring.md#public-arm64-default)
+
 With normal batch stores, the public player selects native minimap composition
 on little-endian Linux. One update sends terrain, the outer diamond border,
 camera corners, cell and creature markers, and active pings to the host worker.

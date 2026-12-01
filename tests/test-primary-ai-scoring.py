@@ -46,8 +46,8 @@ class PrimaryAiScoring(unittest.TestCase):
     def test_policy(self):
         with patch.object(launch.platform, 'machine', return_value='aarch64'):
             self.assertIsNone(launch.policy(self.metadata, {}))
-            self.assertEqual(launch.policy(self.metadata, {launch.MODE: 'shadow'}), 1)
-            self.assertEqual(launch.policy(self.metadata, {launch.MODE: '1'}), 2)
+            self.assertEqual(launch.policy(self.metadata, {launch.MODE: 'shadow'}).mode, 1)
+            self.assertEqual(launch.policy(self.metadata, {launch.MODE: '1'}).mode, 2)
             for field in ('resident_world', 'native_render', 'rts_controls_mode', 'source_sha256'):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     launch.policy(dict(self.metadata, **{field: None}), {launch.MODE: '1'})
@@ -62,7 +62,28 @@ class PrimaryAiScoring(unittest.TestCase):
                         {launch.MODE:'1',launch.WAKE:'1'}, {launch.WAKE_ACTIVE:'1'}):
                 with self.assertRaises(ValueError):
                     launch.policy(self.metadata, env)
-            self.assertEqual(launch.policy(self.metadata,{launch.MODE:'1',launch.EVALUATOR:'shadow'}),2)
+            self.assertEqual(launch.policy(self.metadata,{launch.MODE:'1',launch.EVALUATOR:'shadow'}).mode,2)
+
+    def test_automatic_policy_and_overrides(self):
+        with patch.object(launch.platform, 'machine', return_value='aarch64'):
+            for overrides, expected in (
+                    ({}, (2, False, '1', True)),
+                    ({launch.WAKE: '0'}, (2, False, '1', False)),
+                    ({launch.EVALUATOR: '0'}, (2, False, '0', False)),
+                    ({launch.EVALUATOR: 'shadow'}, (2, False, 'shadow', True)),
+                    ({launch.TRACE: '1'}, (2, True, '0', False)),
+                    ({launch.MODE: '0'}, None),
+                    ({launch.MODE: '1'}, (2, False, '0', False)),
+                    ({launch.MODE: 'shadow'}, (1, False, '0', False))):
+                with self.subTest(overrides=overrides):
+                    self.assertEqual(launch.policy(self.metadata, {launch.MODE: 'auto', **overrides}), expected)
+            for ineligible in (dict(resident_world=False), dict(rts_controls_mode='0'),
+                               dict(navigation_performance=True), dict(source_sha256='other')):
+                with self.subTest(ineligible=ineligible):
+                    self.assertIsNone(launch.policy({**self.metadata, **ineligible}, {launch.MODE: 'auto'}))
+            self.assertIsNone(launch.policy(self.metadata, {launch.MODE: 'auto', 'MNM_CAMPAIGN_AI_SSE2': '0'}))
+        with patch.object(launch.platform, 'machine', return_value='x86_64'):
+            self.assertIsNone(launch.policy(self.metadata, {launch.MODE: 'auto'}))
 
     def test_exact_layers_and_refusals(self):
         workdir = ROOT/'working/tests'
@@ -186,7 +207,7 @@ class PrimaryAiScoring(unittest.TestCase):
     def test_request_notification_and_missing_hint(self):
         workdir = ROOT/'working/tests'
         workdir.mkdir(parents=True, exist_ok=True)
-        env = {launch.MODE: '1', launch.EVALUATOR: '1', launch.WAKE: '1'}
+        env = {launch.MODE: 'auto'}
         with tempfile.TemporaryDirectory(dir=workdir) as owned, patch.object(launch.platform, 'machine', return_value='aarch64'):
             root = Path(owned)
             atomic = channel_atomics(root)
@@ -195,9 +216,17 @@ class PrimaryAiScoring(unittest.TestCase):
             self.assertEqual(wake.read_bytes(), launch.WAKE_HEADER)
             with self.assertRaises(ValueError):
                 launch.validate(root, manifest, {**env, launch.WAKE: '0'}, 0)
+            with patch.object(launch.subprocess, 'Popen', side_effect=OSError('test failure')):
+                with launch.supervise(root, manifest, env):
+                    guest = dict(env)
+                    launch.authorize(root, manifest, guest)
+                    self.assertNotIn(launch.CHANNEL, guest)
+                    self.assertNotIn(launch.EVALUATOR_ACTIVE, guest)
+                    self.assertNotIn(launch.WAKE_ACTIVE, guest)
             with launch.supervise(root, manifest, env):
                 guest = dict(env)
                 launch.authorize(root, manifest, guest)
+                self.assertEqual(guest[launch.EVALUATOR_ACTIVE], '1')
                 self.assertEqual(guest[launch.WAKE_ACTIVE], '1')
                 with ((root/launch.FILE).open('r+b') as channel,
                       mmap.mmap(channel.fileno(), 0) as wire, wake.open('r+b', buffering=0) as hints):

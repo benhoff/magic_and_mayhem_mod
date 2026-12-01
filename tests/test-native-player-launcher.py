@@ -62,6 +62,7 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(environment['MNM_REDCAP_BODY'], 'auto')
             self.assertEqual(environment['MNM_RTS_CONTROLS'], 'selection')
             self.assertNotIn('MNM_CAMPAIGN_PACER_DEADLINE', environment)
+            self.assertNotIn('MNM_PRIMARY_AI_NATIVE', environment)
             self.assertEqual(environment['MNM_PERFORMANCE_RECORDING'], '1')
             self.assertEqual(environment['MNM_PERFORMANCE_LAUNCH_REVISION'], 'fixture-revision')
             self.assertEqual(environment['MNM_PERFORMANCE_DATABASE'], str(ROOT / 'working/performance/incidents.sqlite3'))
@@ -164,10 +165,19 @@ class PlayerLaunch(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_IMAGE_REUSE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_WORLD_FIRST_SEAL_BASELINE'], '1')
             self.assertEqual(run.call_args.kwargs['env']['MNM_CAMPAIGN_PACER_DEADLINE'], 'auto')
+            self.assertEqual(run.call_args.kwargs['env']['MNM_PRIMARY_AI_NATIVE'], 'auto')
             self.assertEqual(run.call_args.kwargs['env']['MNM_MINIMAP_HOST'], 'compose')
             self.assertEqual(run.call_args.kwargs['env']['MNM_LIVE_TERRAIN_HANDOFF'], 'auto')
             self.assertNotIn('MNM_MINIMAP_HOST', os.environ)
             self.assertNotIn('MNM_WORLD_IMAGE_REUSE', os.environ)
+
+    def test_primary_ai_override_is_preserved_on_linux_arm(self):
+        for value in ('0', '1', 'shadow'):
+            with (self.subTest(value=value),
+                  self.launch(environment={'MNM_PRIMARY_AI_NATIVE': value}) as (_, _, run),
+                  patch.object(player.platform, 'machine', return_value='aarch64')):
+                self.assertEqual(player.main([]), 0)
+                self.assertEqual(run.call_args.kwargs['env']['MNM_PRIMARY_AI_NATIVE'], value)
 
     def test_pacer_default_follows_host_and_effective_world_delivery(self):
         cases = (

@@ -38454,3 +38454,16 @@ CPU fell from 2259.6 to 56.3 ms. The replay
 also includes its matched SSE2 CPU and latency baseline. The local
 scorer retains fallback on the original deadline.
 [Scope and original replay](primary-ai-native-scoring.md#blocking-request-notification).
+
+## Primary AI public ARM64 default — 2026-12-01
+
+The public Linux ARM64 independent-World launcher selects the portable C++17
+whole evaluator with request notification for eligible pinned No-CD sessions.
+The PE32 scoring guards, timeout fallback and task ownership remain active.
+The selection replay applied 1,317 native replies with zero scoring
+disagreements and one timeout. The SSE2 override passed a separate matched
+run. Across 801 accepted Celtic Forest updates, engine plus worker CPU
+averaged 14.06 ms per update versus 14.94 ms with forced SSE2. The comparison
+covers one Apple M1 saved-game pair. Additional workload validation remains
+open.
+[Launch policy and replay](primary-ai-native-scoring.md#public-arm64-default).

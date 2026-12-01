@@ -210455,7 +210455,8 @@
         "AIENERGY.primary-native-evaluator-20261201",
         "AIENERGY.primary-native-window-cpu-20261201",
         "AIENERGY.primary-native-worker-phases-20261201",
-        "AIENERGY.primary-native-request-wake-20261201"
+        "AIENERGY.primary-native-request-wake-20261201",
+        "AIENERGY.primary-native-default-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210468,6 +210469,7 @@
         "runtime/rts-controls/bridge.c",
         "tools/ai-energy-worker.c",
         "tools/primary_ai_launch.py",
+        "tools/run-native-game.py",
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
         "tools/menu-game-runner.py",
@@ -210485,12 +210487,12 @@
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD ARM64 resident session under ordinary controls. The entry and return guards confine execution to the notional-budget primary planner. One mode offloads each raw quadratic layer within 0x4766b0. The optional evaluator mode copies numeric features after original model lookup at 0x4768f7, verifies four exact reusable numeric model slots, and evaluates every admitted layer in one request with portable C++17. PE32 checks the initial raw scores, minimum and sticky x87 flags against the reference PE32 path. The 0x476a99 and 0x476b15 normalization checks admit only exact original witnesses. PE32 owns both brain contexts, feature production outside the evaluator, unsupported normalization, scratch cleanup, RNG, continuations and task effects. A score disagreement latches local scoring. The ordinal handshake discards out-of-deadline answers before a later planning slice can reuse the slot. The optional request sidecar wakes the owned worker after the existing ordinal is published.",
+      "scope": "Public Linux ARM64 independent-World default for the pinned No-CD build with normal selection or full controls, native rendering, resident World and in-process SSE2 available. The entry and return guards confine execution to the notional-budget primary planner. One mode offloads each raw quadratic layer within 0x4766b0. The default whole evaluator copies numeric features after original model lookup at 0x4768f7, verifies four exact reusable numeric model slots, and evaluates every admitted layer in one request with portable C++17. PE32 checks the initial raw scores, minimum and sticky x87 flags against the reference PE32 path. The 0x476a99 and 0x476b15 normalization checks admit only exact original witnesses. PE32 owns both brain contexts, feature production outside the evaluator, unsupported normalization, scratch cleanup, RNG, continuations and task effects. A score disagreement latches local scoring. The ordinal handshake discards out-of-deadline answers before a later planning slice can reuse the slot. The request sidecar wakes the owned worker after the existing ordinal is published. Explicit zero forces SSE2, which also handles scoring when the native worker is unavailable or an answer misses its deadline.",
       "remaining_gaps": [
-        "The native evaluator is opt-in. PE32 owns candidate enumeration, scheduler and task selection, RNG and task mutation.",
+        "PE32 owns candidate enumeration, scheduler and task selection, RNG and task mutation.",
         "Unseen normalization vectors use original x87 arithmetic. The exact witness cache applies only to the covered inputs and exception transitions.",
         "Latency and CPU conclusions are limited to matched replay windows. Quick Battle uses reactive public inputs and may diverge in creature population and damage. The 131 ms Forest pre-animation spike spends under 0.8 ms in measured layer handoff.",
-        "Celtic Forest and the four-owner Quick Battle observations cover Apple M1. The default remains SSE2 pending consistent tail and total scoring-path CPU improvements on matched workloads."
+        "Celtic Forest and the four-owner Quick Battle observations cover Apple M1. The default activation check covers one saved Celtic Forest run and an explicit SSE2 control. Repeated and heavier matched measurements remain open."
       ],
       "status": {
         "comparison": "none",
@@ -210502,6 +210504,7 @@
       "subsystem": "navigation",
       "tests": [
         "tests/test-primary-ai-scoring.py",
+        "tests/test-native-player-launcher.py",
         "tests/campaign-ai-energy-test.c",
         "tests/test-campaign-ai-launch.py",
         "tests/test-early-update-profile.py"
@@ -210871,14 +210874,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7d0aa9ccce4117785a4c2b9445e347dd5242e0de1c10315556efe45f25357024.json",
-    "sha256": "7d0aa9ccce4117785a4c2b9445e347dd5242e0de1c10315556efe45f25357024"
+    "path": "research/runtime/coverage/evidence-dependencies-4a19205fe43815cef6ce2bb3c4a84d4a46141d3d76864df2ff12040fc50d1e5b.json",
+    "sha256": "4a19205fe43815cef6ce2bb3c4a84d4a46141d3d76864df2ff12040fc50d1e5b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-46b1b6849c57ff5bbcd46639f6cfcc68182a2933b8bb5d75fa587cc19aabeb75.json",
-    "sha256": "46b1b6849c57ff5bbcd46639f6cfcc68182a2933b8bb5d75fa587cc19aabeb75"
+    "path": "research/runtime/coverage/source-index-3fd5c3cccc561776fe82e7849f9b86cebc941cb26283bd12e137c9e271025f31.json",
+    "sha256": "3fd5c3cccc561776fe82e7849f9b86cebc941cb26283bd12e137c9e271025f31"
   },
   "dispatch_tables": [
     {
@@ -504111,6 +504114,35 @@
           ]
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-default-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-arm64-default-20261201.json",
+      "sha256": "2a9f1697e36f00e9e01860c3767bea52f5cd73ff587159f49d648249fe7e3e08",
+      "scope": "The pinned No-CD public Linux ARM64 independent-World launcher started the portable whole primary AI evaluator with request notification with primary AI flags unset. An explicit zero selected local SSE2. Original saved Celtic Forest play on Apple M1 provides one matched 801-update comparison with a private CPU bracket observer.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/default_activated",
+          "equals": true
+        },
+        {
+          "pointer": "/sse2_override_activated",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537472,6 +537504,22 @@
       "scope": "Owned opt-in worker request notification through an alternate, versioned hint sidecar on the pinned No-CD ARM64 Forest route. The score channel still owns request and reply ordinals. Fresh Apple M1 original-game pacing and CPU windows compare notification, polling and local SSE2 execution. Focused worker tests cover an unrelated and a lost notification.",
       "tests": [
         "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-default-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-default-20261201"
+      ],
+      "scope": "The pinned No-CD public Linux ARM64 independent-World launcher started the portable whole primary AI evaluator with request notification with primary AI flags unset. An explicit zero selected local SSE2. Original saved Celtic Forest play on Apple M1 provides one matched 801-update comparison with a private CPU bracket observer.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tests/test-native-player-launcher.py",
         "tools/test-crowd-navigation-live.py"
       ]
     }

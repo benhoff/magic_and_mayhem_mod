@@ -18,6 +18,7 @@ from control_limit_launch import SELECTION as CONTROL_LIMIT_HOST, selection as c
 from minimap_host_launch import selection as minimap_selection, supported_host as minimap_supported_host
 from native_only_contract import configure
 from native_prefix_template import clone
+from primary_ai_launch import MODE as PRIMARY_AI_MODE
 from terrain_light_session import selection as lighting_selection
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,6 +107,7 @@ def main(argv=None, root=ROOT):
         'Native minimap composition is the default on little-endian Linux with normal batch stores. '
         'Set MNM_MINIMAP_HOST=off for the PE32 writer. '
         'Linux ARM64 independent World delivery defaults to guarded sleep; set MNM_CAMPAIGN_PACER_DEADLINE=0 for polling. '
+        'Eligible Linux ARM64 sessions use the native primary AI evaluator; set MNM_PRIMARY_AI_NATIVE=0 for in-process SSE2. '
         'Eligible view-zero Worlds use one-way native terrain; set MNM_NATIVE_TERRAIN_ONE_WAY=0 to use the original planner path. '
         'Set MNM_LIVE_TERRAIN_HANDOFF=0 to disable the terrain handoff. '
         'Wine still runs the original simulation. Full-game rendering equivalence remains pending. '
@@ -148,6 +150,7 @@ def main(argv=None, root=ROOT):
             environment['MNM_MENU_SAVE_STORE'] = str(prefix_path(root, Path(settings['save_store'])))
         if linux_arm and '--independent-world' in extra:
             environment.setdefault('MNM_CAMPAIGN_PACER_DEADLINE', 'auto')
+            environment.setdefault(PRIMARY_AI_MODE, 'auto')
             # Replay lists omit native surface writes between World subqueues.
             # Preserve the completed World for presentations between updates.
             environment.setdefault('MNM_WORLD_IMAGE_REUSE', '1')

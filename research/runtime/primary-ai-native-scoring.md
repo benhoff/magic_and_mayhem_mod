@@ -121,7 +121,7 @@ Every run applied native scores with zero recorded disagreements. The
 retained worker recorded 10 and 162 timeouts. The revised worker recorded
 15 and 7. The size of the pre-animation difference varied, and full-update
 p99 moved in opposite directions. Pacing kept the full-update median near
-50 ms. The worker remains opt-in, with SSE2 as the default. Whole-game CPU and the earlier Quick Battle hitch remain open.
+50 ms. At the time of this comparison the worker was opt-in, with SSE2 as the default. Whole-game CPU and the earlier Quick Battle hitch remain open.
 
 [Scorer controls and paired replay](native-primary-ai-opt-20261201.json) ·
 [Exact traces and inputs](native-primary-ai-opt-20261201-inputs.bin).
@@ -149,7 +149,7 @@ pair A and -0.18 ms in pair B. Pre-animation p95 changed by
 deployment, the p95 differences were +0.43 ms and −1.68 ms.
 SSE2 had the lower pre-animation p99 in both pairs by 6.22 ms and 1.86 ms.
 Full-update p99 was within 0.01 ms in A and 3.42 ms lower with ARM64 in B.
-Worker counts cover the complete launches. SSE2 remains the default.
+Worker counts cover the complete launches. SSE2 was the default for this comparison.
 The guarded-sleep pacing mode, whole-game CPU and the original Quick Battle
 hitch remain open.
 
@@ -159,10 +159,10 @@ hitch remain open.
 ## Portable whole-evaluator scoring
 
 Run `MNM_RTS_CONTROLS=1 MNM_PRIMARY_AI_NATIVE=1 MNM_PRIMARY_AI_EVALUATOR=1 ./run-native.sh`
-to opt in. Set the evaluator option to `shadow` with
+to select the evaluator explicitly. Set the evaluator option to `shadow` with
 `MNM_PRIMARY_AI_NATIVE=1` to compare without applying evaluator responses.
-The default scorer remains the in-process SSE2 path. The evaluator and
-layer handoff tracing are separate modes.
+The evaluator and layer handoff tracing are separate modes. See the
+[public ARM64 default](#public-arm64-default) for automatic selection.
 
 After the original model lookup in `0x4766b0`, the adapter validates the
 selected coefficient matrices, node records, activation inputs and output
@@ -237,7 +237,7 @@ maintenance call counts differed on 533 of 601 sampled ticks. The timing
 comparison measures two different resulting workloads. In that battle
 the ARM64 evaluator applied 326 raw results and 28 exact normalized
 results. It recorded 80 model uploads, 279 reuses, one reply timeout and
-zero scoring or normalization disagreements. SSE2 is the default.
+zero scoring or normalization disagreements. SSE2 was the default for this comparison.
 
 ## Tick-aligned engine and worker CPU
 
@@ -262,7 +262,7 @@ identical to the one in the earlier evaluator replay.
 
 The ARM64 worker consumed 2.244–2.245 seconds of CPU
 inside the measured window. The engine and worker CPU sum was
-higher for this pair. SSE2 is the default.
+higher for this pair. SSE2 was the default for this comparison.
 [CPU comparison](native-primary-ai-cpu-window-20261201.json) ·
 [Exact replay inputs](native-primary-ai-cpu-window-20261201-inputs.bin).
 
@@ -294,14 +294,14 @@ features and synthetic inputs and refusals.
 The table uses medians of nine blocks per arm with alternating order and
 1,800 evaluations per block. Assembler output confirms packed binary64
 arithmetic in both NEON variants and scalar arithmetic in the plain C++17
-variants. The paired implementations remain replay experiments. SSE2 is
-the default.
+variants. The paired implementations remain replay experiments.
 [Profile and controls](native-primary-ai-worker-profile-20261201.json) ·
 [Exact traces and prototype source](native-primary-ai-worker-profile-20261201-inputs.bin).
 
 ## Blocking request notification
 
-Set `MNM_PRIMARY_AI_WAKE=1` with the whole evaluator option to opt in.
+For an explicitly selected whole evaluator, set `MNM_PRIMARY_AI_WAKE=1`
+to enable request notification.
 The PE32 adapter publishes the request ordinal, then overwrites the
 four-byte hint in the owned [sidecar](../../protocols/include/mnm/ai_request_wake_v1.h).
 The native worker blocks on a file-change notification and reads requests
@@ -325,7 +325,40 @@ ran the same worker executable.
 
 The notification arm recorded 1,355 file-change notifications
 for 1,355 requests, with zero missed hints. The worker CPU numbers here
-use the tick window. Request counters cover the full sessions. SSE2 is
-the default. Repeated and heavier matched replays remain open.
+use the tick window. Request counters cover the full sessions. Repeated
+and heavier matched replays remain open.
 [Measurements and recovery scope](native-primary-ai-request-wake-20261201.json) ·
 [Exact replay inputs](native-primary-ai-request-wake-20261201-inputs.bin).
+
+## Public ARM64 default
+
+The public launcher automatically selects the portable C++17 whole evaluator
+with blocking request notification on little-endian Linux ARM64 with independent
+World delivery. The route requires the pinned No-CD build, the menu-action
+bridge, native rendering, resident World, selection or full RTS controls, and an
+available local SSE2 fallback. Sessions with navigation profiling use their
+existing path. Linux and Wine APIs are confined to the transport, outside the
+portable score arithmetic.
+
+Set `MNM_PRIMARY_AI_NATIVE=0` to force the in-process SSE2 scorer. Set
+`MNM_PRIMARY_AI_WAKE=0` to use polling with the automatically selected
+evaluator. Explicit scoring selections retain their existing meanings.
+SSE2 stays active when the worker cannot start. PE32 keeps the score
+acceptance guards and the original deadline.
+
+The public-launch replay started the worker with all primary AI options unset.
+It observed all 1,350 request notifications, applied 1,317 evaluator responses
+and 1,284 normalization responses, and recorded zero scoring or normalization
+disagreements. The original fallback handled one timed-out request. Explicit
+zero ran the SSE2 control without a worker. Both runs quit normally.
+
+| Apple M1 Celtic Forest, 801 updates | Combined CPU per update | Pre-animation p99 | Full-update p99 | Updates over 51 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Forced SSE2 | 14.94 ms | 5.03 ms | 52.61 ms | 14 |
+| ARM64 default | 14.06 ms | 1.85 ms | 50.07 ms | 2 |
+
+The two runs matched actor roster, actions, damage and per-tick engine calls
+with guarded sleep. CPU covers the PE32 engine thread and score worker. This
+single saved-game pair leaves repeated and heavier workload comparisons open.
+[Public launch replay](native-primary-ai-arm64-default-20261201.json) ·
+[Exact inputs and measurements](native-primary-ai-arm64-default-20261201-inputs.bin).
