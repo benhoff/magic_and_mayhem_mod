@@ -38080,8 +38080,17 @@ the requested wait after a missed signal and preserves polling under the
 existing 75 ms deadline. Two polling and two notification windows in a
 single Apple M1 Quick Battle measured 1.09 and 0.64 ms mean minimap reply
 elapsed. All 948 Worlds and minimap commits completed before the diagnostic
-close. Polling remains the default. The live case covers one V5 battle.
+close. This opt-in trial covered one V5 battle.
 [Notification controls and live timing](minimap-reply-wake-20261201-checks.json).
+
+The launch policy now defaults to notification for V5 shared-light composition
+on little-endian Linux. `MNM_MINIMAP_REPLY_WAKE=0` forces polling. The other
+minimap layouts keep the polling default. Three within-battle comparisons with
+888 updates per arm saved 0.53 ms in the typical matched block from World return
+to pacer entry. The result supports elapsed headroom. Full-tick and engine CPU
+gains remain unestablished. Current staging, supervision and guest authorization
+checks cover the unset override, explicit polling and sidecar setup failure.
+[Default activation and matched timing](minimap-reply-wake-default-20261201.json).
 
 ## 2026-12-01 — Guarded pacer CPU on the current resident battle
 

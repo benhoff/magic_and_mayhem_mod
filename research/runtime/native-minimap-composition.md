@@ -1,26 +1,38 @@
 # Native minimap composition
 
-## Optional minimap reply notifications
+## Minimap reply notifications
 
-On little-endian Linux, `MNM_MINIMAP_REPLY_WAKE=1` gives the minimap its own
-instance of the resident World reply sidecar layout. The native worker publishes
+On little-endian Linux, V5 shared-light composition uses notifications by
+default. Set `MNM_MINIMAP_REPLY_WAKE=0` to force polling. V1 and V4 use polling
+by default and accept `MNM_MINIMAP_REPLY_WAKE=1` to enable the same sidecar.
+The native worker publishes
 the response sequence before writing to the private notification file. PE32
 rearms the directory notification and checks the shared response sequence.
 A missing notification costs at most one requested 2 ms wait before polling
 resumes for that reply. Setup, notification and rearm failures retain the polling
 route under the same 75 ms deadline. The existing timeout handling retains the
 immutable outstanding slot and forwards to the PE32 minimap fallback.
-The default player selection remains polling. All three existing minimap slot
-layouts use the same optional sidecar lifecycle.
 
-Four alternating windows in one Apple M1 Celtic Forest Two Quick Battle
+In three matched Apple M1 Quick Battles, 888 updates per mode showed mean
+reply elapsed of 1.35 ms with polling and 0.79 ms with notifications. The
+typical matched block saved 0.53 ms from World return to pacer entry.
+Median full ticks stayed near 50 ms. Engine-thread CPU after World return
+averaged 5.85 and 6.15 ms, with uncertainty spanning zero. The default is
+based on the recurring elapsed time after World return.
+
+A fresh V5 Quick Battle with the override unset completed 108 World returns
+and 108 minimap commits with the sidecar active. The run ended at diagnostic
+close. Release and sanitizer controls matched the same ordered writes and
+refusals with the default and with explicit polling.
+[Matched timing and default activation checks](minimap-reply-wake-default-20261201.json).
+
+The earlier opt-in trial used four alternating windows in one Apple M1 Celtic Forest Two Quick Battle
 matched 174 polling replies and 170 notification replies to the original
 engine tick. Mean reply elapsed time fell from 1.09 to 0.64 ms and p95 from
 2.04 to 1.27 ms. The original queue-return-to-pacer span averaged 8.09 and
 7.81 ms elapsed, with 5.80 and 6.12 ms of engine-thread CPU, respectively.
 The arms saw different live combat and rendering work. The comparison
-supports a reply-latency improvement in this run. Whole-tick and CPU
-measurements did not qualify a default change.
+supports a reply-latency improvement in that run.
 
 The original cast 12 player summons and recorded 60 cross-owner melee hits.
 All 948 Worlds and minimap commits returned before the diagnostic close.
