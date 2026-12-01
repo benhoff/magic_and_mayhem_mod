@@ -44,7 +44,8 @@ static void plan_add(u32 at) { __atomic_add_fetch(plan_atomic(at),1,__ATOMIC_REL
 static void plan_store(u32 at,u32 value) { __atomic_store_n(plan_atomic(at),value,__ATOMIC_RELEASE); }
 
 /* Compare view-0 art and capture changes against this exact map record. */
-static u32 world_reference(const Grid* grid, u32 light_payload, WorldPlanOverrides* overrides) {
+static u32 world_reference(const Grid* grid,u32 light_payload,u8* flags,
+                           int sparse,WorldPlanOverrides* overrides) {
     const u32 committed=mnm_thr_committed(ring);
     if (!committed || committed!=sequence) return 0;
     const u8* record=ring+MNM_THR_HEADER+((committed-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
@@ -69,9 +70,8 @@ static u32 world_reference(const Grid* grid, u32 light_payload, WorldPlanOverrid
             word(live+0xe0)!=word(cached+64)) return 0;
     }
     const u8* cached_cells=catalog+count*MNM_TH_CATALOG+before;
-    u8* flags=world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_payload;
     if (!world_plan_collect_overrides((const u8*)grid->cells,cached_cells,cells,count,
-            plan_read(MNM_WP_READY)&MNM_WP_READY_SPARSE_FLAGS,flags,overrides)) return 0;
+            sparse,flags,overrides)) return 0;
     return committed;
 }
 

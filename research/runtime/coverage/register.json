@@ -210695,6 +210695,75 @@
         "tools/inspect-startup-queues.py",
         "tools/inspect-canvas-producers.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/world-terrain-auto-shadow-20261201.json"
+      ],
+      "evidence": [
+        "WQA1.forest-auto-shadow-20261201"
+      ],
+      "id": "NP.world-terrain-auto-shadow",
+      "implementation": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original provenance stays in RS.world-cell-terrain-production, RS.world-cell-queue-publication, RS.world-queue-sort, RE.sprite_visibility, and RE.world-ground-picking.",
+        "Automatic admission is bounded to four view-zero turns per map and eight per process. The worker produces comparisons. The original sorter executes each World.",
+        "The compact linked exercise uses exact retained inputs. Broader live map and camera coverage, live requalification after Load, worker-loss controls and takeover are later work.",
+        "Engine-thread CPU, sustained display cadence and production profitability require a matched longer comparison. The actual byte count includes sampled witnesses."
+      ],
+      "scope": "The pinned No-CD resident automatic direct terrain path can publish a compact acknowledged terrain and light reference before the view-zero traversal. The host plans from an owned snapshot and reconciles per-visit legacy rows, original order, absent-layer flag bits, visibility, consumer entry and picks. The bounded automatic shadow performs no engine wait and the original sorter supplies the production World.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "title": "Automatic direct-terrain mixed queue shadow",
+      "validation_dependencies": [
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/world_terrain_layout_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "runtime/terrain-handoff/world_plan_overrides.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "tools/run-native-game.py",
+        "tools/minimap_host_launch.py",
+        "tools/run-menu-observer.py"
+      ]
     }
   ],
   "builds": [
@@ -210706,14 +210775,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19.json",
-    "sha256": "214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19"
+    "path": "research/runtime/coverage/evidence-dependencies-5f044917f52746e8fbe7023a2d9df3cc8241afaa5e132d28bd8e60f7e92be1d7.json",
+    "sha256": "5f044917f52746e8fbe7023a2d9df3cc8241afaa5e132d28bd8e60f7e92be1d7"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66.json",
-    "sha256": "38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66"
+    "path": "research/runtime/coverage/source-index-19ca157b85040d9f58dfe37fc6d51c1fbec281463bd78839698a68966b9958a1.json",
+    "sha256": "19ca157b85040d9f58dfe37fc6d51c1fbec281463bd78839698a68966b9958a1"
   },
   "dispatch_tables": [
     {
@@ -503734,6 +503803,45 @@
       "scope": "ARM64 Wine bounded original Forest runs. Stock Quick Battle exercised one layout-derived sort and worker loss immediately following commitment. The private linked Forest fixture exercised ordinary terrain, links, empty visits, mixed ties, picks, flag writes, pan, original reset, Save, retirement and restored snapshots. The opening comparison binds independent original canvases to the same consumer entry. The stock consumer exit replay uses recorded raster AX.",
       "sha256": "064225c9625c6f594a6f3ebbe66f4fdc4707e83ea03c9821efe741056aa69455",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 4,
+          "pointer": "/campaign/counters/observed"
+        },
+        {
+          "equals": true,
+          "pointer": "/normal_quit"
+        },
+        {
+          "equals": 0,
+          "pointer": "/campaign/counters/bypassed"
+        },
+        {
+          "equals": 7496,
+          "pointer": "/retained_replay/exact_rows"
+        },
+        {
+          "equals": 3,
+          "pointer": "/retained_replay/stale_or_corrupt_refusals"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WQA1.forest-auto-shadow-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-auto-shadow-20261201.json",
+      "scope": "ARM64 Wine native player with automatic direct terrain and shared published light. Bounded Celtic Forest opening queue cohorts compare the compact host layout with the original order, writes, picks and consumer entry. Retained linked Forest inputs cover exact compact replay, stale revisions and an altered sorted witness.",
+      "sha256": "be81a54e1ddb782fb966fb146ac6caf31b8472ebc6575878f2b118563a4318c2",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -536989,6 +537097,21 @@
         "tests/test-live-terrain-session.py",
         "tests/test-native-player-launcher.py",
         "tests/test-world-queue-probe.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.world-terrain-auto-shadow"
+      ],
+      "evidence": [
+        "WQA1.forest-auto-shadow-20261201"
+      ],
+      "id": "SCENE.world-terrain-auto-shadow-20261201",
+      "level": "live_observation",
+      "scope": "ARM64 Wine native player with automatic direct terrain and shared published light. Bounded Celtic Forest opening queue cohorts compare the compact host layout with the original order, writes, picks and consumer entry. Retained linked Forest inputs cover exact compact replay, stale revisions and an altered sorted witness.",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

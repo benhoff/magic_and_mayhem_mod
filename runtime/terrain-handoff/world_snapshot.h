@@ -3,6 +3,7 @@
 #include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
 #include "../../protocols/include/mnm/world_terrain_assembly_v1.h"
 #include "../../protocols/include/mnm/world_terrain_layout_v1.h"
+#include "../../protocols/include/mnm/world_terrain_queue_shadow_v1.h"
 
 #define WORLD_QUEUE 0x229u
 #define WORLD_TOKEN_CAP 65536u
@@ -18,13 +19,18 @@ typedef struct WorldSnapshot {
     u8* packet;
     u32 receiver, map_bytes, light_bytes, light_serial, row_count, body_count;
     u32 frame_count, sprite_table, sprite_base, traversing, refused;
-    u32 capture, plan_count, native_count;
+    u32 capture, plan_count, native_count, shadow_turn, shadow_tick, definitions;
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
 static HANDLE world_trace, world_assembly_trace, world_layout_trace;
 static void assembly_reset(void);
 static void world_layout_begin(const WorldSnapshot*);
+static int world_shadow_enabled(void);
+static void world_shadow_drop(const WorldSnapshot*);
+static void world_shadow_flags(const WorldSnapshot*);
+static void world_shadow_finish(const WorldSnapshot*,const u8*,u32);
+static void world_shadow_begin(const Grid*,u32,u32,u32,u32,u32,u32,u32,u32);
 static u32 world_body_markers[MNM_WT_MAX_QUEUE];
 static u32 world_count, world_attempts, world_tick, world_map_generation, world_first_tick;
 static u32 world_frame_limit=MNM_WT_MAX_FRAMES, world_capture_base;
@@ -38,10 +44,32 @@ static u8 reference_header[MNM_WT_HEADER];
 static u32 world_token_keys[WORLD_TOKEN_CAP], world_token_ids[WORLD_TOKEN_CAP], world_next_token;
 
 static void world_drop(void) {
+    world_shadow_drop(&world_snapshot);
     if (world_snapshot.packet && world_snapshot.packet!=reference_header)
         HeapFree(GetProcessHeap(),0,world_snapshot.packet);
     if (world_plan && plan_read(MNM_WP_STATE)==MNM_WP_REPLY) plan_store(MNM_WP_STATE,MNM_WP_IDLE);
     zero((u8*)&world_snapshot,sizeof world_snapshot);
+}
+
+static void world_camera(u8* packet,u32 receiver,u32 viewport,u32 frames) {
+    static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
+                                     0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
+    for (u32 i=0; i<sizeof(camera_offsets); ++i)
+        put(packet+MNM_WT_CAMERA+4*i,word((void*)(receiver+camera_offsets[i])));
+    put(packet+MNM_WT_CAMERA+64,word((void*)(MAP+0x7f0)));
+    put(packet+MNM_WT_LIGHTING,word((void*)(receiver+0x71)));
+    put(packet+MNM_WT_LIGHTING+4,word((void*)0x5e41ac));
+    put(packet+MNM_WT_LIGHTING+8,word((void*)0x5e41b0)!=0);
+    copy(packet+MNM_WT_VIEWPORT,(const u8*)viewport,16);
+    put(packet+MNM_WT_FRAME_COUNT,frames);
+}
+
+static void world_pick(u8* pick,u32 receiver) {
+    put(pick,word((void*)0x6c5488));
+    put(pick+4,word((void*)0x6c5484));
+    put(pick+8,word((void*)0x6cbb64));
+    put(pick+12,word((void*)0x6c3750));
+    put(pick+16,word((void*)(receiver+0x1ed)));
 }
 
 static void world_begin(u32 receiver,u32 viewport,u32 view) {
@@ -93,7 +121,10 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!readable(bag_header,16)) return;
     const u32 frame_count=word((void*)(bag_header+12));
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
-    if (assets) world_assets_begin(&g,receiver,receiver+WORLD_QUEUE,frame_count,table,images);
+    if (assets) {
+        world_assets_begin(&g,receiver,receiver+WORLD_QUEUE,frame_count,table,images);
+        world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
+    }
     if ((!capture && !plan) || !readable(light,light_bytes)) return;
     const int wants_reference=plan && !capture && (world_plan_map_mode==1 ||
         (world_plan_map_mode==2 && (((tick>>3)^(tick>>4))&1)));
@@ -102,7 +133,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (wants_reference && published_light)
         observe_light_publication(&g,tick,light_serial,(const u8*)light,MNM_PL_WORLD);
     const u32 light_payload=light_serial?MNM_WPR_LIGHT_REFERENCE_BYTES:light_bytes;
-    const u32 reference=wants_reference?world_reference(&g,light_payload,&overrides):0;
+    const u32 reference=wants_reference?world_reference(&g,light_payload,
+        world_plan+MNM_WP_HEADER+MNM_WT_HEADER+light_payload,
+        plan_read(MNM_WP_READY)&MNM_WP_READY_SPARSE_FLAGS,&overrides):0;
     if (world_automatic && !reference) return;
     const u32 arm=reference?MNM_WPR_CACHED:wants_reference?MNM_WPR_FULL_FALLBACK:MNM_WPR_FULL;
     u8* packet;
@@ -146,16 +179,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     put(packet+MNM_WT_LIGHT_BYTES,reference && light_serial?0:light_bytes);
     put(packet+MNM_WT_FLAG_COUNT,g.bytes/MNM_TH_CELL);
     put(packet+MNM_WT_MAP_REVISION,reference?reference:capture?world_count+1:world_plan_turn+1);
-    static const u8 camera_offsets[]={0x31,0x59,0x5d,0x61,0x6d,0x65,0x39,0x3d,
-                                     0x11,0x15,0x41,0x45,0x49,0x4d,0x51,0x55};
-    for (u32 i=0; i<sizeof(camera_offsets); ++i)
-        put(packet+MNM_WT_CAMERA+4*i,word((void*)(receiver+camera_offsets[i])));
-    put(packet+MNM_WT_CAMERA+64,word((void*)(MAP+0x7f0)));
-    put(packet+MNM_WT_LIGHTING,word((void*)(receiver+0x71)));
-    put(packet+MNM_WT_LIGHTING+4,word((void*)0x5e41ac));
-    put(packet+MNM_WT_LIGHTING+8,word((void*)0x5e41b0)!=0);
-    copy(packet+MNM_WT_VIEWPORT,(const u8*)viewport,16);
-    put(packet+MNM_WT_FRAME_COUNT,frame_count);
+    world_camera(packet,receiver,viewport,frame_count);
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
@@ -176,8 +200,13 @@ static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     const u32 result=((Call1)original)(receiver,(u32)viewport);
     const u32 outgoing=GetLastError();
     WorldSnapshot* frame=&world_snapshot;
-    if (frame->packet && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
+    if ((frame->packet || frame->shadow_turn) && frame->receiver==(u32)receiver && GetCurrentThreadId()==owner) {
         frame->traversing=0;
+        if (frame->shadow_turn) {
+            Grid g;
+            if (grid(&g) && same_grid(&g,&frame->grid)) world_shadow_flags(frame);
+            else frame->refused=1;
+        }
         if (frame->plan_count && frame->native_count!=frame->plan_count) plan_add(MNM_WP_REFUSED);
         if (frame->capture) {
             Grid g;
@@ -290,15 +319,23 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
 #include "world_assembly_shadow.h"
 #include "world_layout_shadow.h"
 #include "world_queue_live.h"
+#include "world_queue_shadow.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
     WorldSnapshot* frame=&world_snapshot;
     if (world_asset_mode && (u32)queue==world_assets.queue && GetCurrentThreadId()==owner) {
         const u32 incoming=GetLastError();
+        u32 base,count;
+        if (frame->shadow_turn && world_queue((u32)queue,&base,&count))
+            world_shadow_before_sort(frame,base,count);
         SetLastError(incoming);
         const u32 result=((Call0)0x4fff60)(queue);
         const u32 outgoing=GetLastError();
         if (!world_queue((u32)queue,&world_assets.base,&world_assets.count)) world_assets.count=0;
+        if (frame->shadow_turn) {
+            world_shadow_sorted(frame,world_assets.base,world_assets.count);
+            if (!assembly_queue) world_drop();
+        }
         SetLastError(outgoing);
         return result;
     }
@@ -332,12 +369,7 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         world_rows(before,(const u8*)base,count);
         if (world_assembly_trace) assembly_begin(frame,base,count,before);
         if (world_layout_trace) layout_bytes=world_layout_encode(frame,before,base,count);
-        u8* pick=frame->packet+MNM_WT_PICK;
-        put(pick,word((void*)0x6c5488));
-        put(pick+4,word((void*)0x6c5484));
-        put(pick+8,word((void*)0x6cbb64));
-        put(pick+12,word((void*)0x6c3750));
-        put(pick+16,word((void*)(frame->receiver+0x1ed)));
+        world_pick(frame->packet+MNM_WT_PICK,frame->receiver);
     }
     const int candidate=observe && queue_prepare(frame,before,base,count,layout_bytes);
     const int bypassed=candidate && queue_cutover(base,count);
@@ -403,8 +435,10 @@ static int world_install(const char* path) {
         {0x4f87ce,0x4f8960,(u32)world_layout_visit,0},
     };
     /* The one-way route has no request or candidate to reconcile at append. */
-    const u32 count=sizeof(calls)/sizeof(calls[0])-(world_asset_mode?7:layout?0:assembly?2:5);
+    const int auto_shadow=world_asset_mode && world_shadow_enabled();
+    const u32 count=sizeof(calls)/sizeof(calls[0])-(auto_shadow?0:world_asset_mode?7:layout?0:assembly?2:5);
     for (u32 i=0; i<count; ++i) {
+        if (auto_shadow && (i==5 || i==6)) continue;
         const Site* call=calls+i;
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
             word((void*)(call->address+1))!=call->original-call->address-5) return 0;
@@ -434,18 +468,23 @@ static int world_install(const char* path) {
         if (!layout_file) {CloseHandle(file); CloseHandle(shadow); return 0;}
     }
     u32 prepared=0;
-    while (prepared<count && VirtualProtect((void*)calls[prepared].address,5,0x40,
-                                             &calls[prepared].protection)) ++prepared;
+    for (;prepared<count;++prepared) {
+        if (auto_shadow && (prepared==5 || prepared==6)) continue;
+        if (!VirtualProtect((void*)calls[prepared].address,5,0x40,&calls[prepared].protection)) break;
+    }
     if (prepared==count) {
         for (u32 i=0; i<count; ++i) {
+            if (auto_shadow && (i==5 || i==6)) continue;
             const Site* call=calls+i;
             put((void*)(call->address+1),call->hook-call->address-5);
             FlushInstructionCache(GetCurrentProcess(),(void*)call->address,5);
         }
     }
     u32 unused;
-    for (u32 i=prepared; i>0; --i)
+    for (u32 i=prepared; i>0; --i) {
+        if (auto_shadow && (i==6 || i==7)) continue;
         VirtualProtect((void*)calls[i-1].address,5,calls[i-1].protection,&unused);
+    }
     if (prepared!=count) {
         if (file) CloseHandle(file);
         if (shadow) CloseHandle(shadow);

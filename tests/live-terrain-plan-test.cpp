@@ -7,6 +7,7 @@
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_queue_v1.h"
 #include "mnm/world_terrain_layout_v1.h"
+#include "mnm/world_terrain_queue_shadow_v1.h"
 
 #include <algorithm>
 #include <iostream>
@@ -157,6 +158,58 @@ unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
     check(live.world.drawOrder==result.world.drawOrder && live.world.bodies.size()==4 &&
           live.world.bodies[1].submissionSlot==4 && live.world.bodies[1].body.draw.kind==31,
           "Untagged layout request lost a ground body or mixed ordering");
+    const auto full=scene::decodeLiveTerrainWorldInput(capture);
+    const auto cells=full.map.geometry.cells.size();
+    auto committed=full.map;
+    committed.geometry.cells[0].flags8^=0x8004;
+    assets::Bytes compact(MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES+MNM_WPR_SPARSE_FLAG_BYTES);
+    std::copy_n(capture.begin(),MNM_WT_HEADER,compact.begin());
+    std::copy_n(MNM_WPR_SPARSE_MAGIC,8,compact.begin());
+    for (const auto [offset,value] : std::array<std::array<unsigned,2>,9>{{
+        {8,MNM_WPR_SPARSE_VERSION},{MNM_WT_SIZE,unsigned(compact.size())},{MNM_WT_MAP_BYTES,0},
+        {MNM_WT_LIGHT_BYTES,0},{MNM_WPR_GENERATION,committed.generation},{MNM_WPR_SPARSE_FLAG_COUNT,1},
+        {MNM_WPR_LIGHT_SERIAL,2},{MNM_WPR_OVERRIDES,0},{MNM_WT_BODY_COUNT,0}}})
+        put(compact.data()+offset,value,4);
+    put(compact.data()+MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES+4,
+        full.map.geometry.cells[0].flags8|(unsigned(full.map.geometry.cells[0].flags10)<<16),4);
+    const auto* light=reinterpret_cast<const std::uint8_t*>(full.frame.publishedLight.data());
+    const auto reference=scene::decodeTerrainQueueShadowInput(compact.data(),compact.size(),committed,19,0,light);
+    check(reference.map.geometry.cells[0].flags8==full.map.geometry.cells[0].flags8 &&
+          committed.geometry.cells[0].flags8!=reference.map.geometry.cells[0].flags8,
+          "Compact queue failed to materialize the live flag override");
+    const auto flagBytes=(cells+3)/4;
+    assets::Bytes suffix(MNM_WQA_HEADER+flagBytes);
+    std::copy_n(MNM_WQA_MAGIC,8,suffix.begin());
+    put(suffix.data()+8,1,4);
+    put(suffix.data()+MNM_WQA_ROWS,entries.size(),4);
+    put(suffix.data()+MNM_WQA_LAYOUT_BYTES,layout.size(),4);
+    std::copy_n(capture.begin()+MNM_WT_PICK,20,suffix.begin()+MNM_WQA_PICK);
+    for (std::size_t i=0;i<cells;++i) {
+        const auto flags=capture[beforeAt-cells*2+i*2] | (unsigned(capture[beforeAt-cells*2+i*2+1])<<8);
+        suffix[MNM_WQA_HEADER+i/4]|=(((flags>>2)&1)|((flags>>14)&2))<<(i%4*2);
+    }
+    for (const auto& row : entries) appendRow(suffix,row);
+    for (const auto& slot : order) appendRow(suffix,entries[slot.payload]);
+    suffix.insert(suffix.end(),layout.begin(),layout.end());
+    put(suffix.data()+MNM_WQA_SIZE,suffix.size(),4);
+    scene::LiveTerrainLayout planned;
+    auto plan=scene::planLiveTerrainWorld(reference,id,resource,&planned);
+    assets::Bytes assembly;
+    const auto observed=scene::assembleTerrainQueueShadow(suffix.data(),suffix.size(),reference,plan,planned,assembly);
+    check(observed.world.drawOrder==result.world.drawOrder && observed.world.sortedQueue==result.world.sortedQueue,
+          "Compact queue produced a different diagnostic permutation");
+    unsigned compactRefusals=0;
+    for (const auto offset : {std::size_t(MNM_WQA_HEADER),MNM_WQA_HEADER+flagBytes,
+                             MNM_WQA_HEADER+flagBytes+entries.size()*MNM_WT_QUEUE_ROW}) {
+        auto changed=suffix;
+        changed[offset]^=1;
+        try {
+            (void)scene::assembleTerrainQueueShadow(changed.data(),changed.size(),reference,plan,planned,assembly);
+        } catch (const std::invalid_argument&) {
+            ++compactRefusals;
+        }
+    }
+    check(compactRefusals==3,"Compact queue accepted a different write or queue order");
     unsigned refusals=0;
     for (auto offset : {std::size_t(MNM_WL_TICK),std::size_t(MNM_WL_HEADER+8),
                         MNM_WL_HEADER+visits.size()*4+8,
@@ -167,7 +220,7 @@ unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
         catch (const std::invalid_argument&) {++refusals;}
     }
     check(refusals==4,"Layout admitted a stale identity, shifted row, wrong art, or wrong tail");
-    return refusals;
+    return refusals+compactRefusals;
 }
 
 unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& terrain,

@@ -3,6 +3,8 @@
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_layout_v1.h"
 #include "mnm/world_terrain_queue_v1.h"
+#include "mnm/world_terrain_queue_shadow_v1.h"
+#include "mnm/world_terrain_assembly_v1.h"
 #include "mnm/world_terrain_plan_reference_v1.h"
 
 #include <algorithm>
@@ -95,8 +97,7 @@ QueueRow queueRow(const Byte* p) {
     return result;
 }
 
-TerrainWorldPicking pickingAt(const Byte* header,Word queueCount) {
-    const auto* pick=header+MNM_WT_PICK;
+TerrainWorldPicking pickingAt(const Byte* pick,Word queueCount) {
     TerrainWorldPicking picking{signedWord(pick),signedWord(pick+4),signedWord(pick+8),
                                 word(pick+12),signedWord(pick+16)};
     require(picking.column==-1 || (picking.column>=0 && picking.row>=0 && picking.layer>=0 &&
@@ -104,8 +105,9 @@ TerrainWorldPicking pickingAt(const Byte* header,Word queueCount) {
     return picking;
 }
 
+template<class Observe>
 void verifyFlagWrites(const LiveTerrain& map, const std::vector<LiveTerrainFlagChange>& writes,
-                      const Byte* observed) {
+                      Observe observe) {
     constexpr Word absent = 0x8004;
     std::vector<std::uint16_t> flags;
     flags.reserve(map.geometry.cells.size());
@@ -117,7 +119,7 @@ void verifyFlagWrites(const LiveTerrain& map, const std::vector<LiveTerrainFlagC
         flags[write.cell] = write.after;
     }
     for (std::size_t i=0; i<flags.size(); ++i)
-        require(((flags[i]^half(observed+i*2))&absent)==0,
+        require(((flags[i]^observe(i))&absent)==0,
                 "Original terrain absent-layer writes differ");
 }
 }
@@ -280,13 +282,13 @@ VerifiedTerrainWorld orderTerrainWorld(const assets::Bytes& record, const LiveTe
     auto plan = planLiveTerrainWorld(input, terrainId, resource);
     require(plan.bodies.size()==bodyCount, "Original terrain body count differs");
     require(bindings.empty() || bindings.size()==bodyCount, "World terrain assembly binding count differs");
-    verifyFlagWrites(map, plan.flags8, light+lightBytes);
+    verifyFlagWrites(map,plan.flags8,[&](auto i) {return half(light+lightBytes+i*2);});
 
     const auto* before = light+lightBytes+flagCount*2;
     const auto* after = before+queueCount*MNM_WT_QUEUE_ROW;
     const auto* tags = after+(observedSort?queueCount*MNM_WT_QUEUE_ROW:0);
     VerifiedTerrainWorld result{world,map.generation,map.revision,input.tick,queueCount,
-                                {},pickingAt(header,queueCount),{},std::move(plan.flags8),{}, {}};
+                                {},pickingAt(header+MNM_WT_PICK,queueCount),{},std::move(plan.flags8),{}, {}};
     std::vector<QueueRow> legacy;
     legacy.reserve(queueCount);
     for (Word i=0; i<queueCount; ++i)
@@ -348,46 +350,27 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
 }
 
 namespace {
-VerifiedTerrainLayout orderTerrainLayout(const assets::Bytes& original,
-        const LiveTerrainWorldInput& input,const assets::Bytes& layout,
-        const assets::ResourceId& id,const assets::VisualResource& resource,bool observedSort) {
-    require(original.size()>=MNM_WT_HEADER+MNM_WT_TRAILER && original.size()<=MNM_WT_MAX_RECORD &&
-            layout.size()>=MNM_WL_HEADER+MNM_WL_TRAILER && layout.size()<=MNM_WL_LIMIT,
+VerifiedTerrainLayout assembleTerrainLayout(const Byte* header,std::size_t layoutBytes,
+        const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
+        Word queueCount,TerrainWorldPicking picking,const Byte* before,const Byte* after) {
+    require(layoutBytes>=MNM_WL_HEADER+MNM_WL_TRAILER && layoutBytes<=MNM_WL_LIMIT,
             "World terrain layout extent");
-    const auto* header=layout.data();
     const auto rows=word(header+MNM_WL_ROWS), visits=word(header+MNM_WL_VISITS);
     const auto frames=word(header+MNM_WL_FRAMES), legacyCount=word(header+MNM_WL_LEGACY);
     const auto prefix=word(header+MNM_WL_PREFIX), world=word(header+MNM_WL_WORLD);
     require(!std::memcmp(header,MNM_WL_MAGIC,8) && word(header+8)==1 &&
-            word(header+MNM_WL_SIZE)==layout.size() && world && visits && visits<=MNM_WL_MAX_VISITS &&
+            word(header+MNM_WL_SIZE)==layoutBytes && world && visits && visits<=MNM_WL_MAX_VISITS &&
             rows<=MNM_WT_MAX_QUEUE && legacyCount<=rows && prefix<=legacyCount &&
             MNM_WL_HEADER+std::uint64_t(visits)*MNM_WL_VISIT+
-                (std::uint64_t(frames)+rows)*4+legacyCount*MNM_WT_QUEUE_ROW+MNM_WL_TRAILER==layout.size(),
+                (std::uint64_t(frames)+rows)*4+legacyCount*MNM_WT_QUEUE_ROW+MNM_WL_TRAILER==layoutBytes,
             "World terrain layout header");
-    const auto* trailer=header+layout.size()-MNM_WL_TRAILER;
-    require(word(trailer)==world && word(trailer+4)==layout.size(), "World terrain layout commit");
+    const auto* trailer=header+layoutBytes-MNM_WL_TRAILER;
+    require(word(trailer)==world && word(trailer+4)==layoutBytes, "World terrain layout commit");
 
-    const auto* observation=original.data();
-    const auto flagCount=word(observation+MNM_WT_FLAG_COUNT);
-    const auto bodyCount=word(observation+MNM_WT_BODY_COUNT);
-    const auto beforeOffset=MNM_WT_HEADER+std::uint64_t(word(observation+MNM_WT_MAP_BYTES))+
-        word(observation+MNM_WT_LIGHT_BYTES)+std::uint64_t(flagCount)*2;
-    require(word(observation+MNM_WT_SIZE)==original.size() &&
-            input.frame.camera.view==0 && input.frame.worldGeneration==world &&
-            input.tick==word(header+MNM_WL_TICK) && input.frameCount==frames &&
-            rows==word(observation+MNM_WT_QUEUE_COUNT) && bodyCount<=(observedSort?rows:0) &&
-            flagCount==input.map.geometry.cells.size() &&
-            beforeOffset+rows*(observedSort?2:1)*MNM_WT_QUEUE_ROW+
-                bodyCount*MNM_WT_BODY_ROW+MNM_WT_TRAILER==original.size(),
+    require(input.frame.camera.view==0 && input.frame.worldGeneration==world &&
+            input.tick==word(header+MNM_WL_TICK) && input.frameCount==frames && rows==queueCount,
             "World terrain layout observation identity");
-    const auto* originalTrailer=observation+original.size()-MNM_WT_TRAILER;
-    require(word(originalTrailer)==world && word(originalTrailer+4)==original.size(),
-            "World terrain layout observation commit");
 
-    LiveTerrainLayout planned;
-    auto plan=planLiveTerrainWorld(input,id,resource,&planned);
-    const auto* before=observation+beforeOffset;
-    verifyFlagWrites(input.map,plan.flags8,before-flagCount*2);
     if (plan.terrainRows!=rows-legacyCount || planned.visits.size()!=visits)
         throw std::invalid_argument("World terrain layout plan extent (native visits "+
             std::to_string(planned.visits.size())+", original "+std::to_string(visits)+
@@ -408,7 +391,7 @@ VerifiedTerrainLayout orderTerrainLayout(const assets::Bytes& original,
     };
     appendLegacy(prefix);
     VerifiedTerrainWorld result{world,input.map.generation,input.map.revision,input.tick,rows,
-        {},pickingAt(observation,rows),{},std::move(plan.flags8),{}, {}};
+        {},picking,{},std::move(plan.flags8),{}, {}};
     constexpr Word unowned=0xffffffffu;
     std::vector<Word> bodyAt(rows,unowned);
     Word terrain=0,linked=0,kind31=0,empty=0;
@@ -439,19 +422,49 @@ VerifiedTerrainLayout orderTerrainLayout(const assets::Bytes& original,
     }
     appendLegacy(legacyCount);
     auto assembled=assembleWorldTerrainQueue(std::move(mixed),planned.rows,slots);
-    const auto* after=before+rows*MNM_WT_QUEUE_ROW;
     require(assembled.entries.size()==rows, "World terrain layout assembled extent");
+    result.sortedQueue.reserve(rows);
     for (Word i=0;i<rows;++i) {
         if (assembled.entries[i]!=queueRow(before+i*MNM_WT_QUEUE_ROW))
             throw std::invalid_argument("World terrain layout pre-sort row differs at slot "+std::to_string(i));
         const auto slot=assembled.drawOrder[i];
-        if (observedSort && assembled.entries[slot]!=queueRow(after+i*MNM_WT_QUEUE_ROW))
+        if (after && assembled.entries[slot]!=queueRow(after+i*MNM_WT_QUEUE_ROW))
             throw std::invalid_argument("World terrain layout sorted row differs at slot "+std::to_string(i));
+        result.sortedQueue.push_back(assembled.entries[slot]);
         if (bodyAt[slot]!=unowned)
             result.bodies[bodyAt[slot]].sortedSlot=i;
     }
     result.drawOrder=std::move(assembled.drawOrder);
     return {std::move(result),visits,plan.terrainRows,linked,kind31,empty};
+}
+
+VerifiedTerrainLayout orderTerrainLayout(const assets::Bytes& original,
+        const LiveTerrainWorldInput& input,const assets::Bytes& layout,
+        const assets::ResourceId& id,const assets::VisualResource& resource,bool observedSort) {
+    require(original.size()>=MNM_WT_HEADER+MNM_WT_TRAILER && original.size()<=MNM_WT_MAX_RECORD,
+            "World terrain snapshot extent");
+    const auto* observation=original.data();
+    const auto world=word(observation+MNM_WT_WORLD), rows=word(observation+MNM_WT_QUEUE_COUNT);
+    const auto flagCount=word(observation+MNM_WT_FLAG_COUNT);
+    const auto bodyCount=word(observation+MNM_WT_BODY_COUNT);
+    const auto beforeOffset=MNM_WT_HEADER+std::uint64_t(word(observation+MNM_WT_MAP_BYTES))+
+        word(observation+MNM_WT_LIGHT_BYTES)+std::uint64_t(flagCount)*2;
+    require(word(observation+MNM_WT_SIZE)==original.size() &&
+            rows<=MNM_WT_MAX_QUEUE && bodyCount<=(observedSort?rows:0) &&
+            flagCount==input.map.geometry.cells.size() &&
+            beforeOffset+rows*(observedSort?2:1)*MNM_WT_QUEUE_ROW+
+                bodyCount*MNM_WT_BODY_ROW+MNM_WT_TRAILER==original.size(),
+            "World terrain layout observation identity");
+    const auto* originalTrailer=observation+original.size()-MNM_WT_TRAILER;
+    require(word(originalTrailer)==world && word(originalTrailer+4)==original.size(),
+            "World terrain layout observation commit");
+
+    LiveTerrainLayout planned;
+    auto plan=planLiveTerrainWorld(input,id,resource,&planned);
+    const auto* before=observation+beforeOffset;
+    verifyFlagWrites(input.map,plan.flags8,[&](auto i) {return half(before-flagCount*2+i*2);});
+    return assembleTerrainLayout(layout.data(),layout.size(),input,std::move(plan),planned,
+        rows,pickingAt(observation+MNM_WT_PICK,rows),before,observedSort?before+rows*MNM_WT_QUEUE_ROW:nullptr);
 }
 }
 
@@ -464,6 +477,59 @@ VerifiedTerrainLayout prepareTerrainWorldLayoutOrder(const assets::Bytes& reques
         const LiveTerrainWorldInput& input,const assets::Bytes& layout,
         const assets::ResourceId& id,const assets::VisualResource& resource) {
     return orderTerrainLayout(request,input,layout,id,resource,false);
+}
+
+LiveTerrainWorldInput decodeTerrainQueueShadowInput(const Byte* prefix,std::size_t bytes,
+        const LiveTerrain& committed,Word revision,Word tick,const Byte* light) {
+    require(bytes>=MNM_WT_HEADER+MNM_WPR_LIGHT_REFERENCE_BYTES && light &&
+            (!std::memcmp(prefix,MNM_WPR_LIGHT_MAGIC,8) || !std::memcmp(prefix,MNM_WPR_SPARSE_MAGIC,8)) &&
+            !word(prefix+MNM_WT_LIGHT_BYTES), "World queue requires a published light reference");
+    auto map=committed;
+    map.revision=revision;
+    auto frame=decodeLiveTerrainWorldReference(prefix,bytes,map,revision,light);
+    // Give traversal, absence-write comparison and the ground picker the
+    // same owned cells. The shared terrain cache retains its committed image.
+    for (std::size_t i=0;i<frame.liveFlags.size();++i) {
+        map.geometry.cells[i].flags8=frame.liveFlags[i][0];
+        map.geometry.cells[i].flags10=frame.liveFlags[i][1];
+    }
+    for (const auto& flags : frame.liveFlagOverrides) {
+        map.geometry.cells[flags.cell].flags8=flags.flags[0];
+        map.geometry.cells[flags.cell].flags10=flags.flags[1];
+    }
+    for (const auto& definition : frame.liveDefinitions)
+        map.geometry.cells[definition.cell].definition=definition.definition;
+    frame.liveFlags.clear();
+    frame.liveFlagOverrides.clear();
+    frame.liveDefinitions.clear();
+    return {std::move(map),std::move(frame),tick,word(prefix+MNM_WT_FRAME_COUNT)};
+}
+
+VerifiedTerrainLayout assembleTerrainQueueShadow(const Byte* suffix,std::size_t bytes,
+        const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
+        assets::Bytes& assembly) {
+    require(bytes>=MNM_WQA_HEADER && bytes<=MNM_WT_MAX_RECORD &&
+            !std::memcmp(suffix,MNM_WQA_MAGIC,8) && word(suffix+8)==1 &&
+            word(suffix+MNM_WQA_SIZE)==bytes, "World queue observation header");
+    const auto rows=word(suffix+MNM_WQA_ROWS);
+    const auto layoutBytes=word(suffix+MNM_WQA_LAYOUT_BYTES);
+    const auto assemblyBytes=word(suffix+MNM_WQA_ASSEMBLY_BYTES);
+    const auto flagBytes=(input.map.geometry.cells.size()+3)/4;
+    require(rows && rows<=MNM_WT_MAX_QUEUE && layoutBytes<=MNM_WL_LIMIT &&
+            assemblyBytes<=MNM_WA_LIMIT && MNM_WQA_HEADER+flagBytes+rows*2*MNM_WT_QUEUE_ROW+
+                std::uint64_t(layoutBytes)+assemblyBytes==bytes, "World queue observation extent");
+    const auto* flags=suffix+MNM_WQA_HEADER;
+    verifyFlagWrites(input.map,plan.flags8,[&](auto i) {
+        const auto bits=flags[i/4]>>(i%4*2);
+        return ((bits&1)<<2)|((bits&2)<<14);
+    });
+    const auto* before=flags+flagBytes;
+    const auto* after=before+rows*MNM_WT_QUEUE_ROW;
+    const auto* layout=after+rows*MNM_WT_QUEUE_ROW;
+    auto result=assembleTerrainLayout(layout,layoutBytes,input,std::move(plan),planned,rows,
+                                      pickingAt(suffix+MNM_WQA_PICK,rows),before,after);
+    assembly.assign(layout+layoutBytes,suffix+bytes);
+    return result;
 }
 
 VerifiedTerrainWorld prepareTerrainWorldOrder(const assets::Bytes& record, const LiveTerrainWorldInput& input,

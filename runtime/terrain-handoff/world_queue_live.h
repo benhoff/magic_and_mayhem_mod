@@ -39,11 +39,12 @@ static int world_open_queue(const char* path) {
     if (!queue_channel) return 0;
     const u32 mode=word(queue_channel+MNM_WQ_MODE);
     if (!same(queue_channel,(const u8*)MNM_WQ_MAGIC,8) || word(queue_channel+8)!=MNM_WQ_BYTES ||
-        (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+        (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT && mode!=MNM_WQA_AUTO) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
         queue_read(MNM_WQ_TURN)) {
         world_close_queue();
         return 0;
     }
+    if (mode==MNM_WQA_AUTO) return 1;
     queue_candidate=HeapAlloc(GetProcessHeap(),0,MNM_WT_MAX_QUEUE*MNM_WT_QUEUE_ROW);
     if (!queue_candidate) {world_close_queue(); return 0;}
     return 1;

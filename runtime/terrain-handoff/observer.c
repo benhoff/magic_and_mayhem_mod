@@ -493,7 +493,14 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         const u32 source_size=GetEnvironmentVariableA(MNM_TS_WIRE,path,sizeof(path));
         if (source_size && source_size<sizeof(path)) world_open_sources(path);
         if (world_asset_mode) {
-            if (!world_install(0)) world_close_plan();
+            const u32 queue_size=GetEnvironmentVariableA(MNM_WQ_WIRE,path,sizeof(path));
+            if (queue_size && queue_size<sizeof(path) && world_open_queue(path) &&
+                (!world_shadow_enabled() || !queue_read(MNM_WQ_READY)))
+                world_close_queue();
+            if (!world_install(0)) {
+                world_close_queue();
+                if (!world_install(0)) world_close_plan();
+            }
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof(path));
             if (!published_light && light_size && light_size<sizeof(path) && open_published_light(path))
                 open_light_publication_shadow();
