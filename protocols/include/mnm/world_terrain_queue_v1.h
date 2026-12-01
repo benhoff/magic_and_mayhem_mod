@@ -4,6 +4,8 @@
 /* One owner publishes a complete pre-sort World. Its request is the snapshot
  * prefix, post-traversal flags8, normalized pre-sort rows, then 16-byte tags
  * (slot, cell, frame, caller markers) and the usual World/extent trailer.
+ * For a host-derived layout request the tag count is zero, and a separate
+ * committed MNMWTL01 layout immediately follows the snapshot trailer.
  * The separate reply area contains only a permutation of submission slots.
  * A cancelled working request keeps its lease until the worker releases it. */
 #define MNM_WQ_MAGIC "MNMWQT01"
@@ -37,6 +39,7 @@
 #define MNM_WQ_OBSERVED_MAP 96u
 #define MNM_WQ_OBSERVED 100u
 #define MNM_WQ_OBSERVATION_FAILED 104u
+#define MNM_WQ_LAYOUT_BYTES 108u
 
 #define MNM_WQ_IDLE 0u
 #define MNM_WQ_REQUEST 1u

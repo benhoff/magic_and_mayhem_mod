@@ -20,7 +20,7 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
 
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         const LiveTerrainFrame& frame, const assets::ResourceId& terrainId,
-        const assets::VisualResource& resource) {
+        const assets::VisualResource& resource, LiveTerrainLayout* layout) {
     if (!frame.worldGeneration || frame.generation != terrain.generation ||
         frame.revision != terrain.revision)
         throw std::invalid_argument("Live terrain frame does not match the committed map revision");
@@ -63,6 +63,11 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
     const auto highestFrame = static_cast<std::uint32_t>(sprite->frames.size()-1);
     LiveTerrainBodyPlan plan{terrain.generation, terrain.revision, terrainId,
                             frame.worldGeneration, resource.revision, 0, {}, {}};
+    if (layout) {
+        layout->visits.clear();
+        layout->rows.clear();
+        layout->visits.reserve(visits.size());
+    }
     std::vector<std::optional<reconstruction::TerrainDefinition>> definitions(terrain.catalog.records.size());
     std::unordered_map<std::uint32_t, std::uint16_t> changedFlags;
     for (std::uint32_t i = 0; i < visits.size(); ++i) {
@@ -110,13 +115,17 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
             admission.lightBias = std::max(0, bias);
         }
         auto draws = reconstruction::submitTerrain(*definition, tile, admission, highestFrame);
-        if (!draws.empty() && draws.front().kind == 33) {
-            auto& body = draws.front();
-            if (body.shade != -127)
-                body.shade = (body.shade/frame.shadeQuantum)*frame.shadeQuantum;
-            plan.bodies.push_back({visit.cell, i, plan.terrainRows, body, palette});
+        for (auto draw : draws) {
+            if (draw.shade != -127)
+                draw.shade = (draw.shade/frame.shadeQuantum)*frame.shadeQuantum;
+            const LiveTerrainBodyRow row{visit.cell, i, plan.terrainRows++, draw, palette};
+            if (!draw.role && draw.kind == 33)
+                plan.bodies.push_back(row);
+            if (layout)
+                layout->rows.push_back(row);
         }
-        plan.terrainRows += static_cast<std::uint32_t>(draws.size());
+        if (layout)
+            layout->visits.push_back({visit.cell, plan.terrainRows});
         if (tile.flags8 != flags8) {
             changedFlags[visit.cell] = tile.flags8;
             plan.flags8.push_back({visit.cell, flags8, tile.flags8});

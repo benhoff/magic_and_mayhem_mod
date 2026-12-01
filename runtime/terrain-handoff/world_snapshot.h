@@ -2,6 +2,7 @@
  * records and writes the commit trailer only after the original sorter. */
 #include "../../protocols/include/mnm/world_terrain_snapshot_v1.h"
 #include "../../protocols/include/mnm/world_terrain_assembly_v1.h"
+#include "../../protocols/include/mnm/world_terrain_layout_v1.h"
 
 #define WORLD_QUEUE 0x229u
 #define WORLD_TOKEN_CAP 65536u
@@ -21,11 +22,12 @@ typedef struct WorldSnapshot {
     PendingWorldPlan pending_plan;
 } WorldSnapshot;
 
-static HANDLE world_trace, world_assembly_trace;
+static HANDLE world_trace, world_assembly_trace, world_layout_trace;
 static void assembly_reset(void);
+static void world_layout_begin(const WorldSnapshot*);
 static u32 world_body_markers[MNM_WT_MAX_QUEUE];
 static u32 world_count, world_attempts, world_tick, world_map_generation, world_first_tick;
-static u32 world_frame_limit=MNM_WT_MAX_FRAMES;
+static u32 world_frame_limit=MNM_WT_MAX_FRAMES, world_capture_base;
 static WorldSnapshot world_snapshot;
 static u32 world_tags[MNM_WT_MAX_QUEUE][3];
 #include "world_plan.h"
@@ -61,8 +63,10 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!active || edit_depth) return;
     if (redcap_cache && view<4) body_asset_queue=receiver+WORLD_QUEUE;
     const u32 tick=word((void*)TICK);
-    const int capture=world_trace && (!world_assembly_trace || view==0) && tick>=world_first_tick && world_count<world_frame_limit &&
-        world_attempts<world_frame_limit*4 && (world_map_generation!=generation || world_tick!=tick);
+    const int new_map=world_map_generation!=generation;
+    const int capture=world_trace && (!world_assembly_trace || view==0) && tick>=world_first_tick &&
+        world_count<world_frame_limit && world_attempts<world_frame_limit*4 &&
+        (new_map || (world_tick!=tick && (!world_layout_trace || world_count-world_capture_base<MNM_WT_MAX_FRAMES)));
     const int plan=world_plan && view==0 && (plan_read(MNM_WP_READY)&MNM_WP_READY_BIT) &&
         plan_read(MNM_WP_STATE)==MNM_WP_IDLE &&
         (!world_automatic || (world_sources && __atomic_load_n(
@@ -77,6 +81,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     if (!grid(&g) || g.cells!=owned_cells || word((void*)(receiver+0x21))!=MAP ||
         word((void*)(receiver+0x31))!=view || !readable(viewport,16)) return;
     if (capture) {
+        if (new_map) world_capture_base=world_count;
         world_map_generation=generation;
         world_tick=tick;
         ++world_attempts;
@@ -154,6 +159,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
+    world_layout_begin(&world_snapshot);
     if (plan) {
         /* The view-zero caller has finished the viewport and light settings
          * here. Let original traversal begin while native prepares these rows. */
@@ -282,6 +288,7 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
            (!*count || readable(*base,*count*MNM_WT_QUEUE_ROW));
 }
 #include "world_assembly_shadow.h"
+#include "world_layout_shadow.h"
 #include "world_queue_live.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
@@ -318,11 +325,13 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
     u8* before=flags+frame->grid.bytes/MNM_TH_CELL*2;
     const int observe=!frame->refused && !frame->traversing && grid(&g) &&
                       same_grid(&g,&frame->grid) && world_queue((u32)queue,&base,&count);
+    u32 layout_bytes=0;
     if (observe) {
         zero((u8*)world_token_keys,sizeof world_token_keys);
         world_next_token=0;
         world_rows(before,(const u8*)base,count);
         if (world_assembly_trace) assembly_begin(frame,base,count,before);
+        if (world_layout_trace) layout_bytes=world_layout_encode(frame,before,base,count);
         u8* pick=frame->packet+MNM_WT_PICK;
         put(pick,word((void*)0x6c5488));
         put(pick+4,word((void*)0x6c5484));
@@ -330,7 +339,7 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         put(pick+12,word((void*)0x6c3750));
         put(pick+16,word((void*)(frame->receiver+0x1ed)));
     }
-    const int candidate=observe && queue_prepare(frame,before,base,count);
+    const int candidate=observe && queue_prepare(frame,before,base,count,layout_bytes);
     const int bypassed=candidate && queue_cutover(base,count);
     SetLastError(incoming);
     const u32 result=bypassed?0:((Call0)0x4fff60)(queue);
@@ -360,7 +369,12 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         if (!frame->refused) {
             if (!WriteFile(world_trace,frame->packet,size,&written,0) || written!=size)
                 world_count=world_frame_limit;
-            else redcap_write(frame->packet,++world_count);
+            else {
+                redcap_write(frame->packet,++world_count);
+                if (layout_bytes && (!WriteFile(world_layout_trace,world_layout_packet,
+                    layout_bytes,&written,0) || written!=layout_bytes))
+                    world_frame_limit=world_count;
+            }
         }
     }
     if (!assembly_queue) world_drop();
@@ -371,6 +385,8 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
 static int world_install(const char* path) {
     char selection[2];
     const int assembly=path && GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW",
+            selection,sizeof selection)==1 && selection[0]=='1';
+    const int layout=assembly && GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_LAYOUT_SHADOW",
             selection,sizeof selection)==1 && selection[0]=='1';
     static Site calls[]={
         {0x4fd112,0x4f83f0,(u32)world_view0,0},
@@ -383,15 +399,17 @@ static int world_install(const char* path) {
         {0x4fd413,0x5015f0,(u32)assembly_visibility,0},
         {0x4fd4ab,0x5002a0,(u32)assembly_consumer,0},
         {0x4fd554,0x5002a0,(u32)assembly_consumer,0},
+        {0x4f8741,0x4f8960,(u32)world_layout_visit,0},
+        {0x4f87ce,0x4f8960,(u32)world_layout_visit,0},
     };
     /* The one-way route has no request or candidate to reconcile at append. */
-    const u32 count=sizeof(calls)/sizeof(calls[0])-(world_asset_mode?5:assembly?0:3);
+    const u32 count=sizeof(calls)/sizeof(calls[0])-(world_asset_mode?7:layout?0:assembly?2:5);
     for (u32 i=0; i<count; ++i) {
         const Site* call=calls+i;
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
             word((void*)(call->address+1))!=call->original-call->address-5) return 0;
     }
-    HANDLE file=0, shadow=0;
+    HANDLE file=0, shadow=0, layout_file=0;
     if (path) {
         char first_tick[6];
         const u32 length=GetEnvironmentVariableA("MNM_LIVE_TERRAIN_WORLD_FIRST_TICK",first_tick,sizeof first_tick);
@@ -407,9 +425,13 @@ static int world_install(const char* path) {
         file=CreateFileA(path,0x40000000,1,0,1,0x80,0);
         if (file==(HANDLE)-1) return 0;
         if (assembly) {
-            shadow=assembly_open(path);
+            shadow=world_observation_open(path,".assembly");
             if (!shadow) {CloseHandle(file); return 0;}
         }
+    }
+    if (layout) {
+        layout_file=world_observation_open(path,".layout");
+        if (!layout_file) {CloseHandle(file); CloseHandle(shadow); return 0;}
     }
     u32 prepared=0;
     while (prepared<count && VirtualProtect((void*)calls[prepared].address,5,0x40,
@@ -427,9 +449,12 @@ static int world_install(const char* path) {
     if (prepared!=count) {
         if (file) CloseHandle(file);
         if (shadow) CloseHandle(shadow);
+        if (layout_file) CloseHandle(layout_file);
         return 0;
     }
     world_trace=file;
     world_assembly_trace=shadow;
+    world_layout_trace=layout_file;
+    if (layout) world_frame_limit=MNM_WL_MAX_FRAMES;
     return 1;
 }

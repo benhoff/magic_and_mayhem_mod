@@ -38333,3 +38333,31 @@ Native generation of insertion markers, complete consumer write coverage,
 independent same-input pixel comparison, live terrain edits and Save/Load
 remain open. The full-map payload and bounded run do not establish sustained
 throughput or a normal Quit.
+
+## View-zero host-derived terrain layout — 2026-12-01
+
+`NP.world-terrain-live-layout` derives terrain placement and caller marker
+words from the committed view-zero plan and legacy rows grouped by original
+cell visit. The observed queue supplies a pre-sort witness. The host-derived
+permutation can commit at the existing sorter call after independent
+observation in the same map generation. Original provenance remains in
+`RS.world-cell-terrain-production`, `RS.world-cell-queue-publication`,
+`RS.world-queue-sort`, `RE.sprite_visibility`, `RE.world-ground-picking`
+and `RS.world-mutable-consumer`.
+[Wire and original write dependencies](../formats/world-terrain-queue-v1.md)
+
+The linked fixture matches all 7,496 rows across eight Worlds, including
+344 linked terrain submissions. It includes camera movement, the original
+terrain reset, Save, retirement and a restored generation. Four opening
+consumer queues join their independently captured original return canvases
+to native producer replay with no differences in 1,228,800 RGB565 pixels.
+Kind-31 terrain and malformed layout inputs use headless controls.
+[Layout and lifecycle evidence](world-terrain-layout-20261201.json)
+
+The stock resident run recorded one matching original sort, one host-derived
+sort and two subsequent original sorts after worker loss. The selected
+consumer exit joins 1,243 direct raster calls and six clip calls using
+recorded lower-raster AX. Original traversal, appends, visibility, clip
+workspace and consumer writes remain authoritative. Full SceneSession
+equivalence, native callback and trail exits, sustained cadence and
+normal Quit in the stock probe remain open.

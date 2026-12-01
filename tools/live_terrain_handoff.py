@@ -23,6 +23,8 @@ WORLD_ASSEMBLY = 'MNM_LIVE_TERRAIN_WORLD_ASSEMBLY_SHADOW'
 WORLD_WIRE = 'MNM_LIVE_TERRAIN_WORLD_JOURNAL'
 WORLD_NAME = 'world.bin'
 WORLD_ASSEMBLY_NAME = WORLD_NAME + '.assembly'
+WORLD_LAYOUT = 'MNM_LIVE_TERRAIN_WORLD_LAYOUT_SHADOW'
+WORLD_LAYOUT_NAME = WORLD_NAME + '.layout'
 WORLD_QUEUE = 'MNM_LIVE_TERRAIN_QUEUE'
 QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
 QUEUE_NAME = 'queue.bin'
@@ -124,6 +126,9 @@ def mode(environment):
             capture != '1' or bypass != '0' or
             environment.get('MNM_LIVE_TERRAIN_WORLD_FLIGHT_CAPTURE', '0') != '0')):
         raise ValueError(f'{WORLD_ASSEMBLY} requires the bounded original World capture')
+    layout = environment.get(WORLD_LAYOUT, '0')
+    if layout not in ('0', '1') or (layout == '1' and assembly != '1'):
+        raise ValueError(f'{WORLD_LAYOUT} requires {WORLD_ASSEMBLY}=1')
     queue = environment.get(WORLD_QUEUE, '0')
     if queue not in ('0', *QUEUE_MODES) or (queue != '0' and assembly != '1'):
         raise ValueError(f'{WORLD_QUEUE} requires {WORLD_ASSEMBLY}=1 and accepts 0, shadow or sort')
@@ -402,6 +407,8 @@ def stage(root, original, patched, environment, *, resident_world=False):
                   redcap_shadow=environment.get(REDCAP_SHADOW)=='1', **hashes)
     if environment.get(WORLD_ASSEMBLY) == '1':
         policy['world_assembly_shadow'] = True
+    if environment.get(WORLD_LAYOUT) == '1':
+        policy['world_layout_shadow'] = True
     redcap = redcap_mode(environment)
     if redcap != '0':
         try:
@@ -440,6 +447,8 @@ def validate(root, metadata, environment):
     assembly = environment.get(WORLD_ASSEMBLY) == '1'
     if assembly != policy.get('world_assembly_shadow', False):
         raise ValueError('Terrain World assembly shadow selection differs from the staged session')
+    if (environment.get(WORLD_LAYOUT) == '1') != policy.get('world_layout_shadow', False):
+        raise ValueError('Terrain World layout shadow selection differs from the staged session')
     if environment.get(WORLD_QUEUE, '0') != policy.get('world_queue', '0'):
         raise ValueError('Live terrain queue selection differs from the staged session')
     if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
@@ -479,6 +488,9 @@ def validate(root, metadata, environment):
     shadow = directory/WORLD_ASSEMBLY_NAME
     if assembly and (shadow.exists() or shadow.is_symlink()):
         raise ValueError('Stale or redirected terrain World assembly journal')
+    layout = directory/WORLD_LAYOUT_NAME
+    if policy.get('world_layout_shadow') and (layout.exists() or layout.is_symlink()):
+        raise ValueError('Stale or redirected terrain World layout journal')
     redcap = directory/REDCAP_NAME
     if policy.get('redcap_shadow') and (redcap.exists() or redcap.is_symlink()):
         raise ValueError('Stale or redirected Redcap shadow journal')
@@ -708,7 +720,10 @@ def supervise_queue(root, directory, policy):
     channel = directory/QUEUE_NAME
     with (directory/'queue.log').open('x') as log:
         try:
-            process = subprocess.Popen([directory/PLANNER, '--serve-queue', channel, root/'game'],
+            command = [directory/PLANNER, '--serve-queue', channel, root/'game']
+            if policy.get('world_layout_shadow'):
+                command.append('--layout-shadow')
+            process = subprocess.Popen(command,
                                        stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         except OSError as error:
             print(f'Live terrain queue worker unavailable: {error}', file=sys.stderr, flush=True)

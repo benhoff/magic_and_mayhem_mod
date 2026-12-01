@@ -12,16 +12,16 @@ static void assembly_reset(void) {
     assembly_cursor=0;
 }
 
-static HANDLE assembly_open(const char* path) {
+static HANDLE world_observation_open(const char* path,const char* suffix) {
     char name[1024];
-    static const char suffix[]=".assembly";
     u32 at=0;
-    while (path[at] && at<sizeof(name)-sizeof(suffix)) {
+    while (path[at] && at<sizeof(name)-16) {
         name[at]=path[at];
         ++at;
     }
     if (path[at]) return 0;
-    copy((u8*)name+at,(const u8*)suffix,sizeof suffix);
+    while (*suffix) name[at++]=*suffix++;
+    name[at]=0;
     HANDLE file=CreateFileA(name,0x40000000,1,0,1,0x80,0);
     return file==(HANDLE)-1?0:file;
 }
@@ -171,5 +171,6 @@ static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
         world_drop();
     }
     SetLastError(incoming);
-    return ((Call0)0x5002a0)(queue);
+    /* Keep the original return address for the resident consumer-entry probe. */
+    __attribute__((musttail)) return ((Call0)0x5002a0)(queue);
 }

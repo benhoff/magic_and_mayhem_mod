@@ -240,6 +240,15 @@ class PlayerLaunch(unittest.TestCase):
             with self.subTest(control=control), self.assertRaises(ValueError):
                 mode(environment | control)
 
+    def test_world_layout_shadow_requires_assembly_capture(self):
+        from live_terrain_handoff import MODE, WORLD_ASSEMBLY, WORLD_CAPTURE, WORLD_LAYOUT, mode
+        environment = {MODE: '1', WORLD_CAPTURE: '1', WORLD_LAYOUT: '1'}
+        with self.assertRaisesRegex(ValueError, WORLD_ASSEMBLY):
+            mode(environment)
+        self.assertEqual(mode(environment | {WORLD_ASSEMBLY: '1'}), '1')
+        with self.assertRaisesRegex(ValueError, WORLD_LAYOUT):
+            mode(environment | {WORLD_ASSEMBLY: '1', WORLD_LAYOUT: '2'})
+
     def test_automatic_terrain_plan_keeps_ring_when_planner_unavailable(self):
         import hashlib
         import struct

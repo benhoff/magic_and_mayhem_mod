@@ -42,6 +42,15 @@ struct LiveTerrainBodyRow {
     std::uint16_t palette = 0;
 };
 
+struct LiveTerrainVisitLayout {
+    std::uint32_t cell, terrainEnd;
+};
+
+struct LiveTerrainLayout {
+    std::vector<LiveTerrainVisitLayout> visits;
+    std::vector<LiveTerrainBodyRow> rows;
+};
+
 struct LiveTerrainFlagChange {
     std::uint32_t cell;
     std::uint16_t before, after;
@@ -63,5 +72,6 @@ struct LiveTerrainBodyPlan {
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache&,
     const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&);
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain&,
-    const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&);
+    const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&,
+    LiveTerrainLayout* layout = nullptr);
 }

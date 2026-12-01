@@ -432,7 +432,14 @@ the host permutation after a matching original sort and a matching
 consumer-entry observation. The pilot keeps all terrain and drawing
 side effects at their original PE32 call sites. The staged
 `terrain-handoff/queue.log` reports the host decisions and comparisons.
-[Wire, write ownership and limits](../../research/formats/world-terrain-queue-v1.md)
+Add `MNM_LIVE_TERRAIN_WORLD_LAYOUT_SHADOW=1` to derive terrain positions
+and bindings in the worker. The request groups compact legacy rows by
+cell visit. The worker derives ordinary, linked, and kind-31 terrain rows
+from the committed inputs and compares its complete order. In `sort` mode
+this derived permutation supplies the admitted queue. The first World of
+each map generation qualifies against the original sorter. The layout
+diagnostic collects up to four Worlds per map and eight per process.
+[Wire, evidence and write ownership](../../research/formats/world-terrain-queue-v1.md)
 
 ### Resident live player
 

@@ -57,13 +57,14 @@ static u32 queue_cpu_time(void) {
 
 /* The normalized input is immutable until the worker publishes or releases
  * cancellation. PE32 never exports or accepts stored pointer lanes. */
-static int queue_prepare(const WorldSnapshot* frame,const u8* before,u32 base,u32 count) {
+static int queue_prepare(const WorldSnapshot* frame,const u8* before,u32 base,u32 count,u32 layout_bytes) {
     if (!queue_channel) return 0;
     if (queue_disabled || !queue_read(MNM_WQ_READY) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE) {
         queue_add(MNM_WQ_UNAVAILABLE,1);
         return 0;
     }
-    if (!frame->body_count || !count || world_asset_mode || world_plan) {
+    if (!frame->body_count || !count || world_asset_mode || world_plan ||
+        (world_layout_trace && !layout_bytes)) {
         queue_add(MNM_WQ_REFUSED,1);
         return 0;
     }
@@ -72,29 +73,32 @@ static int queue_prepare(const WorldSnapshot* frame,const u8* before,u32 base,u3
     const u32 art=readable(bag,16)?live_scene_art(bag,frame->frame_count):0;
     if (!art) {queue_add(MNM_WQ_REFUSED,1); return 0;}
     const u32 prefix=(u32)(before-frame->packet)+count*MNM_WT_QUEUE_ROW;
-    const u32 bytes=prefix+frame->body_count*MNM_WQ_TAG+MNM_WT_TRAILER;
-    if (bytes>MNM_WT_MAX_RECORD) {queue_add(MNM_WQ_REFUSED,1); return 0;}
+    const u32 tags=layout_bytes?0:frame->body_count;
+    const u32 bytes=prefix+tags*MNM_WQ_TAG+MNM_WT_TRAILER;
+    if (bytes+layout_bytes>MNM_WT_MAX_RECORD) {queue_add(MNM_WQ_REFUSED,1); return 0;}
     u8* data=queue_channel+MNM_WQ_DATA;
     copy(data,frame->packet,prefix);
     put(data+MNM_WT_SIZE,bytes);
     put(data+MNM_WT_QUEUE_COUNT,count);
-    put(data+MNM_WT_BODY_COUNT,frame->body_count);
+    put(data+MNM_WT_BODY_COUNT,tags);
     u8* tag=data+prefix;
-    for (u32 i=0;i<frame->body_count;++i,tag+=MNM_WQ_TAG) {
+    for (u32 i=0;i<tags;++i,tag+=MNM_WQ_TAG) {
         for (u32 n=0;n<3;++n) put(tag+n*4,world_tags[i][n]);
         put(tag+12,world_body_markers[i]);
     }
     put(tag,word(data+MNM_WT_WORLD));
     put(tag+4,bytes);
+    if (layout_bytes) copy(data+bytes,world_layout_packet,layout_bytes);
     const u32 turn=queue_read(MNM_WQ_TURN)+1;
     put(queue_channel+MNM_WQ_TURN,turn);
     put(queue_channel+MNM_WQ_ART,art);
     put(queue_channel+MNM_WQ_REQUEST_BYTES,bytes);
+    put(queue_channel+MNM_WQ_LAYOUT_BYTES,layout_bytes);
     put(queue_channel+MNM_WQ_MOUSE_X,word((void*)(frame->receiver+0x91)));
     put(queue_channel+MNM_WQ_MOUSE_Y,word((void*)(frame->receiver+0x95)));
     put(queue_channel+MNM_WQ_GENERATION,generation);
     queue_add(MNM_WQ_REQUESTS,1);
-    queue_add(MNM_WQ_TRAFFIC,bytes);
+    queue_add(MNM_WQ_TRAFFIC,bytes+layout_bytes);
     const u32 wait=GetTickCount();
     queue_write(MNM_WQ_STATE,MNM_WQ_REQUEST);
     while (queue_read(MNM_WQ_STATE)!=MNM_WQ_REPLY && queue_read(MNM_WQ_READY) &&

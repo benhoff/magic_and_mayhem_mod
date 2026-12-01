@@ -6,6 +6,7 @@
 #include "mnm/world_terrain_plan_reference_v1.h"
 #include "mnm/world_terrain_snapshot_v1.h"
 #include "mnm/world_terrain_queue_v1.h"
+#include "mnm/world_terrain_layout_v1.h"
 
 #include <algorithm>
 #include <iostream>
@@ -82,6 +83,91 @@ assets::Bytes record(unsigned sequence, unsigned generation, const Cells& after,
     put(cursor, sequence, 4);
     put(cursor+4, bytes.size(), 4);
     return bytes;
+}
+
+unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
+                      const assets::ResourceId& id,const assets::VisualResource& resource) {
+    using Row=scene::TerrainWorldQueueRow;
+    constexpr auto marker=0x8ad08ad0u;
+    // The mixed owner emits in this order: outer prefix, first cell and its
+    // child and creature, kind 31, next cell and effect, elevated body and
+    // child, then an outer suffix. Physical tails differ at every slot.
+    const std::vector<Row> entries{
+        {22,200,0,0,0,0,8,0,101},
+        {32,11,64,64,0x1fff4,50,33,marker,102},
+        {32,12,64,64,0x1fff4,50,33,marker,103},
+        {32,201,4,3,0,0,1,0,104},
+        {64,13,96,80,0x1fff4,51,31,marker,105},
+        {64,10,32,80,0x1ff81,52,33,marker,106},
+        {std::uint32_t(-2),202,0,0,0,0,8,0,107},
+        {45,11,64,48,0xfff8,53,33,marker,108},
+        {45,12,64,48,0xfff8,53,33,marker,109},
+        {45,203,0,0,0,0,9,0,110}
+    };
+    std::vector<reconstruction::SpriteQueueEntry> order;
+    for (std::uint32_t i=0;i<entries.size();++i)
+        order.push_back({i==6?-2:static_cast<std::int32_t>(entries[i][0]),i});
+    reconstruction::sortSpriteQueue(order);
+    const auto appendRow=[](assets::Bytes& bytes,const Row& row) {
+        const auto at=bytes.size();
+        bytes.resize(at+MNM_WT_QUEUE_ROW);
+        for (std::size_t i=0;i<row.size();++i) put(bytes.data()+at+i*4,row[i],4);
+    };
+    assets::Bytes capture(prefix.begin(),prefix.begin()+beforeAt);
+    put(capture.data()+MNM_WT_BODY_COUNT,0,4);
+    put(capture.data()+MNM_WT_QUEUE_COUNT,entries.size(),4);
+    for (const auto& row : entries) appendRow(capture,row);
+    for (const auto& entry : order) appendRow(capture,entries[entry.payload]);
+    capture.resize(capture.size()+MNM_WT_TRAILER);
+    put(capture.data()+MNM_WT_SIZE,capture.size(),4);
+    put(capture.data()+capture.size()-8,42,4);
+    put(capture.data()+capture.size()-4,capture.size(),4);
+
+    const std::array<std::uint32_t,12> visits{0,50,2, 1,51,2, 4,52,3, 16,53,3};
+    const std::array<std::uint32_t,5> sprites{10,11,12,13,14};
+    assets::Bytes layout(MNM_WL_HEADER+(visits.size()+sprites.size()+entries.size())*4);
+    auto* header=layout.data();
+    std::copy_n(MNM_WL_MAGIC,8,header);
+    put(header+8,1,4);
+    put(header+MNM_WL_WORLD,42,4);
+    put(header+MNM_WL_ROWS,entries.size(),4);
+    put(header+MNM_WL_VISITS,visits.size()/3,4);
+    put(header+MNM_WL_FRAMES,sprites.size(),4);
+    put(header+MNM_WL_LEGACY,4,4);
+    put(header+MNM_WL_PREFIX,1,4);
+    auto* payload=header+MNM_WL_HEADER;
+    for (auto value : visits) {put(payload,value,4);payload+=4;}
+    for (auto value : sprites) {put(payload,value,4);payload+=4;}
+    for (const auto& row : entries) {put(payload,row[8],4);payload+=4;}
+    for (auto slot : {0u,3u,6u,9u}) appendRow(layout,entries[slot]);
+    layout.resize(layout.size()+MNM_WL_TRAILER);
+    put(layout.data()+MNM_WL_SIZE,layout.size(),4);
+    put(layout.data()+layout.size()-8,42,4);
+    put(layout.data()+layout.size()-4,layout.size(),4);
+    const auto result=scene::verifyTerrainWorldLayout(capture,layout,id,resource);
+    check(result.visits==4 && result.rows==6 && result.linkedRows==2 && result.kind31Rows==1,
+          "Layout missed a terrain role");
+    auto request=capture;
+    request.erase(request.begin()+beforeAt+entries.size()*MNM_WT_QUEUE_ROW,
+                  request.end()-MNM_WT_TRAILER);
+    put(request.data()+MNM_WT_SIZE,request.size(),4);
+    put(request.data()+request.size()-4,request.size(),4);
+    const auto live=scene::prepareTerrainWorldLayoutOrder(request,scene::decodeLiveTerrainWorldInput(request),
+        layout,id,resource);
+    check(live.world.drawOrder==result.world.drawOrder && live.world.bodies.size()==4 &&
+          live.world.bodies[1].submissionSlot==4 && live.world.bodies[1].body.draw.kind==31,
+          "Untagged layout request lost a ground body or mixed ordering");
+    unsigned refusals=0;
+    for (auto offset : {std::size_t(MNM_WL_TICK),std::size_t(MNM_WL_HEADER+8),
+                        MNM_WL_HEADER+visits.size()*4+8,
+                        MNM_WL_HEADER+(visits.size()+sprites.size())*4+8}) {
+        auto damaged=layout;
+        damaged[offset]^=1;
+        try { (void)scene::verifyTerrainWorldLayout(capture,damaged,id,resource); }
+        catch (const std::invalid_argument&) {++refusals;}
+    }
+    check(refusals==4,"Layout admitted a stale identity, shifted row, wrong art, or wrong tail");
+    return refusals;
 }
 
 unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& terrain,
@@ -200,6 +286,7 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
     check(markerRefused,"Pre-sort request admitted a different caller binding");
 
     const auto full = scene::decodeLiveTerrainWorldInput(capture);
+    const auto layoutRefusals = verifyLayout(capture,beforeAt,id,resource);
     auto cached = full.map;
     for (auto& cell : cached.geometry.cells) {
         cell.flags8 ^= 0x8004;
@@ -392,7 +479,7 @@ unsigned verifyWorld(const Cells& original, const scene::LiveTerrainBodyPlan& te
         }
     }
     check(rejected==mutations.size(), "A mixed World mismatch was admitted");
-    return rejected;
+    return rejected+layoutRefusals;
 }
 }
 

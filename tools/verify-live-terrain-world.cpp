@@ -4,6 +4,7 @@
 #include "mnm/live_scene_world_v1.h"
 #include "terrain_raster_sources.hpp"
 #include "mnm/world_terrain_snapshot_v1.h"
+#include "mnm/world_terrain_layout_v1.h"
 #include "mnm/world_terrain_plan_v1.h"
 #include "mnm/terrain_handoff_ring.h"
 #include "mnm/world_terrain_draws_v1.h"
@@ -104,7 +105,7 @@ std::uint32_t terrainArtRevision(const assets::Bytes& data,const assets::Sprite&
     return hash;
 }
 
-// Read only complete entries. PE32 publishes the two observations in
+// Read only complete entries. PE32 publishes the observations in
 // separate writes, so an incomplete tail is common while the owner is live.
 assets::Bytes queueWitness(const std::filesystem::path& path,std::size_t offset,
                            unsigned headerBytes,unsigned limit) {
@@ -120,13 +121,19 @@ assets::Bytes queueWitness(const std::filesystem::path& path,std::size_t offset,
     return record;
 }
 
+void printLayout(const scene::VerifiedTerrainLayout& layout,unsigned world) {
+    std::cout<<"Layout "<<world<<" visits "<<layout.visits<<" terrain "<<layout.rows
+             <<" linked "<<layout.linkedRows<<" kind31 "<<layout.kind31Rows
+             <<" without terrain "<<layout.emptyVisits<<std::endl;
+}
+
 class QueueWitness {
 public:
-    explicit QueueWitness(const char* channel)
-        :directory_(std::filesystem::path(channel).parent_path()) {}
+    QueueWitness(const char* channel,bool layout)
+        :directory_(std::filesystem::path(channel).parent_path()),layout_(layout) {}
     unsigned advance(const char* assetRoot,const assets::ResourceId& currentId,
                      const assets::VisualResource& currentResource) {
-        if (count==MNM_WT_MAX_FRAMES) return 0;
+        if (count==limit()) return 0;
         const auto sorted=queueWitness(directory_/"world.bin",worldOffset_,MNM_WT_HEADER,MNM_WT_MAX_RECORD);
         if (sorted.empty()) return 0;
         const auto consumer=queueWitness(directory_/"world.bin.assembly",consumerOffset_,MNM_WA_HEADER,MNM_WA_LIMIT);
@@ -140,7 +147,14 @@ public:
             id.name=std::move(name);
             older=loadTerrain(assetRoot,id.name);
         }
-        const auto observation=scene::verifyTerrainAssemblyShadow(sorted,consumer,id,older?*older:currentResource);
+        const auto& terrain=older?*older:currentResource;
+        if (layout_) {
+            const auto layout=queueWitness(directory_/"world.bin.layout",layoutOffset_,MNM_WL_HEADER,MNM_WL_LIMIT);
+            if (layout.empty()) return 0;
+            printLayout(scene::verifyTerrainWorldLayout(sorted,layout,id,terrain),count+1);
+            layoutOffset_+=layout.size();
+        }
+        const auto observation=scene::verifyTerrainAssemblyShadow(sorted,consumer,id,terrain);
         if (observation.world.world!=count+1)
             throw std::invalid_argument("World queue witness sequence");
         ++count;
@@ -152,13 +166,15 @@ public:
                  <<" ground "<<observation.groundHit<<std::endl;
         return observation.world.mapGeneration;
     }
+    unsigned limit() const {return layout_?MNM_WL_MAX_FRAMES:MNM_WT_MAX_FRAMES;}
     unsigned count=0;
 private:
     std::filesystem::path directory_;
-    std::size_t worldOffset_=0,consumerOffset_=0;
+    bool layout_;
+    std::size_t worldOffset_=0,consumerOffset_=0,layoutOffset_=0;
 };
 
-void serveQueue(const char* path,const char* root) {
+void serveQueue(const char* path,const char* root,bool layout) {
     std::signal(SIGTERM,stop);
     std::signal(SIGINT,stop);
     PlanChannel channel(path,MNM_WQ_BYTES);
@@ -175,14 +191,14 @@ void serveQueue(const char* path,const char* root) {
     assets::ResourceId id{assets::ResourceKind::terrain,{}};
     assets::VisualResource resource;
     std::uint32_t art=0,lastTurn=0;
-    QueueWitness witness(path);
+    QueueWitness witness(path,layout);
     bool witnessFailed=false;
     auto nextWitness=std::chrono::steady_clock::now();
     publishReady(1);
     while (!stopWorker) {
         std::uint32_t expected=MNM_WQ_REQUEST;
         if (!__atomic_compare_exchange_n(state,&expected,MNM_WQ_WORKING,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
-            if (!witnessFailed && witness.count<MNM_WT_MAX_FRAMES &&
+            if (!witnessFailed && witness.count<witness.limit() &&
                 std::chrono::steady_clock::now()>=nextWitness) {
                 nextWitness=std::chrono::steady_clock::now()+std::chrono::milliseconds(10);
                 try {
@@ -203,7 +219,10 @@ void serveQueue(const char* path,const char* root) {
         std::vector<std::uint32_t> order;
         try {
             const auto size=word(bytes+MNM_WQ_REQUEST_BYTES);
-            if (turn<=lastTurn || size<MNM_WT_HEADER+MNM_WT_TRAILER || size>MNM_WT_MAX_RECORD)
+            const auto layoutSize=word(bytes+MNM_WQ_LAYOUT_BYTES);
+            if (turn<=lastTurn || size<MNM_WT_HEADER+MNM_WT_TRAILER ||
+                std::uint64_t(size)+layoutSize>MNM_WT_MAX_RECORD || layout!=(layoutSize!=0) ||
+                layoutSize>MNM_WL_LIMIT)
                 throw std::invalid_argument("World terrain queue turn or request extent");
             lastTurn=turn;
             const assets::Bytes request(bytes+MNM_WQ_DATA,bytes+MNM_WQ_DATA+size);
@@ -222,7 +241,9 @@ void serveQueue(const char* path,const char* root) {
             }
             if (!art || art!=word(bytes+MNM_WQ_ART))
                 throw std::invalid_argument("World terrain queue asset revision differs from the original bag");
-            auto candidate=scene::prepareTerrainWorldOrder(request,input,id,resource);
+            auto candidate=layout ? scene::prepareTerrainWorldLayoutOrder(request,input,
+                assets::Bytes(bytes+MNM_WQ_DATA+size,bytes+MNM_WQ_DATA+size+layoutSize),id,resource).world :
+                scene::prepareTerrainWorldOrder(request,input,id,resource);
             const auto coordinate=[&](unsigned offset) {
                 const auto raw=word(bytes+offset);
                 std::int32_t value;
@@ -233,7 +254,7 @@ void serveQueue(const char* path,const char* root) {
                 coordinate(MNM_WQ_MOUSE_X),coordinate(MNM_WQ_MOUSE_Y));
             std::cout<<"Queue "<<turn<<" world "<<candidate.world<<" map "<<candidate.mapGeneration
                      <<" rows "<<candidate.queueSize<<" bodies "<<candidate.bodies.size()
-                     <<" flag writes "<<candidate.flagWrites.size()<<" ground "<<picked<<std::endl;
+                     <<" flag writes "<<candidate.flagWrites.size()<<" ground "<<picked<<" layout "<<layout<<std::endl;
             order=std::move(candidate.drawOrder);
         } catch (const std::exception& error) {
             std::cerr<<"Queue "<<turn<<" refused: "<<error.what()<<'\n';
@@ -554,28 +575,32 @@ void serve(const char* path, const char* root, const char* sources, const char* 
     }
 }
 
-assets::Bytes readAssembly(std::istream& input) {
-    assets::Bytes record(MNM_WA_HEADER);
-    if (!input.read(reinterpret_cast<char*>(record.data()), record.size()))
-        throw std::runtime_error("Missing World terrain assembly record");
-    const auto size=word(record.data()+MNM_WA_SIZE);
-    if (size<MNM_WA_HEADER+MNM_WA_TRAILER || size>MNM_WA_LIMIT)
-        throw std::runtime_error("World terrain assembly journal record extent");
+assets::Bytes readObservation(std::istream& input,unsigned header,unsigned limit) {
+    assets::Bytes record(header);
+    if (!input.read(reinterpret_cast<char*>(record.data()),record.size()))
+        throw std::runtime_error("Missing World terrain shadow record");
+    const auto size=word(record.data()+12);
+    if (size<header+8 || size>limit)
+        throw std::runtime_error("World terrain shadow record extent");
     record.resize(size);
-    if (!input.read(reinterpret_cast<char*>(record.data()+MNM_WA_HEADER), size-MNM_WA_HEADER))
-        throw std::runtime_error("Truncated World terrain assembly record");
+    if (!input.read(reinterpret_cast<char*>(record.data()+header),size-header))
+        throw std::runtime_error("Truncated World terrain shadow record");
     return record;
 }
 
 void verify(const char* path, const assets::ResourceId& id, const assets::VisualResource& resource,
-            const char* assemblyPath=nullptr) {
+            const char* assemblyPath,const char* layoutPath) {
     std::ifstream input(path,std::ios::binary);
     if (!input)
         throw std::runtime_error("Cannot open World terrain journal");
-    std::ifstream assembly;
+    std::ifstream assembly,layout;
     if (assemblyPath) {
         assembly.open(assemblyPath,std::ios::binary);
         if (!assembly) throw std::runtime_error("Cannot open World terrain assembly journal");
+    }
+    if (layoutPath) {
+        layout.open(layoutPath,std::ios::binary);
+        if (!layout) throw std::runtime_error("Cannot open World terrain layout journal");
     }
     std::size_t count=0, bodies=0;
     std::uint32_t generation=0, revision=0;
@@ -584,7 +609,7 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
         input.read(reinterpret_cast<char*>(record.data()), record.size());
         if (input.eof() && !input.gcount())
             break;
-        if (!input || ++count>MNM_WT_MAX_FRAMES)
+        if (!input || ++count>(layoutPath?MNM_WL_MAX_FRAMES:MNM_WT_MAX_FRAMES))
             throw std::runtime_error("Truncated or over-limit World terrain journal");
         const auto size=word(record.data()+MNM_WT_SIZE);
         if (size<MNM_WT_HEADER+MNM_WT_TRAILER || size>MNM_WT_MAX_RECORD)
@@ -592,9 +617,13 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
         record.resize(size);
         if (!input.read(reinterpret_cast<char*>(record.data()+MNM_WT_HEADER), size-MNM_WT_HEADER))
             throw std::runtime_error("Truncated World terrain journal payload");
+        if (layoutPath)
+            printLayout(scene::verifyTerrainWorldLayout(record,readObservation(layout,MNM_WL_HEADER,MNM_WL_LIMIT),
+                id,resource),count);
         scene::VerifiedTerrainWorld result;
         if (assemblyPath) {
-            auto shadow=scene::verifyTerrainAssemblyShadow(record,readAssembly(assembly),id,resource);
+            auto shadow=scene::verifyTerrainAssemblyShadow(record,
+                readObservation(assembly,MNM_WA_HEADER,MNM_WA_LIMIT),id,resource);
             std::cout << "Assembly " << shadow.world.world << " visibility " << shadow.visibilityMode
                       << " hidden " << shadow.hiddenRows << " owner changes " << shadow.ownerWrites
                       << " equal neighbors " << shadow.equalDepthNeighbors
@@ -620,14 +649,17 @@ void verify(const char* path, const assets::ResourceId& id, const assets::Visual
     }
     if (assemblyPath && assembly.peek()!=std::char_traits<char>::eof())
         throw std::runtime_error("Extra World terrain assembly records");
+    if (layoutPath && layout.peek()!=std::char_traits<char>::eof())
+        throw std::runtime_error("Extra World terrain layout records");
     if (!input.eof() || !bodies)
         throw std::runtime_error("No verified indexed terrain bodies");
 }
 }
 
 int main(int argc, char** argv) try {
-    if (argc==4 && std::string_view(argv[1])=="--serve-queue") {
-        serveQueue(argv[2],argv[3]);
+    if ((argc==4 || (argc==5 && std::string_view(argv[4])=="--layout-shadow")) &&
+        std::string_view(argv[1])=="--serve-queue") {
+        serveQueue(argv[2],argv[3],argc==5);
         return 0;
     }
     if (argc==4 && std::string_view(argv[1])=="--serve-sources") {
@@ -652,11 +684,18 @@ int main(int argc, char** argv) try {
         serve(argv[2], argv[3], sources, ring, compare, light);
         return 0;
     }
-    const bool shadow=argc==6 && std::string_view(argv[4])=="--assembly-shadow";
-    if (argc!=4 && !shadow)
-        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY [--assembly-shadow OBSERVATION] or --serve CHANNEL ASSET_ROOT [SOURCE_CATALOG]");
+    const char* assembly=nullptr;
+    const char* layout=nullptr;
+    if (argc<4 || argc%2)
+        throw std::invalid_argument("Usage: mnm-verify-live-terrain-world JOURNAL ASSET_ROOT TERRAIN_DIRECTORY [--assembly-shadow OBSERVATION] [--layout-shadow OBSERVATION]");
+    for (int i=4;i<argc;i+=2) {
+        const std::string_view option=argv[i];
+        if (option=="--assembly-shadow" && !assembly) assembly=argv[i+1];
+        else if (option=="--layout-shadow" && !layout) layout=argv[i+1];
+        else throw std::invalid_argument("Unsupported terrain World observation option");
+    }
     const mnm::assets::ResourceId id{mnm::assets::ResourceKind::terrain, argv[3]};
-    verify(argv[1], id, loadTerrain(argv[2], id.name), shadow?argv[5]:nullptr);
+    verify(argv[1],id,loadTerrain(argv[2],id.name),assembly,layout);
     return 0;
 } catch (const std::exception& failure) {
     std::cerr << failure.what() << '\n';

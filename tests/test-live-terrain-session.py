@@ -408,7 +408,7 @@ def open_mini(menu, display_name):
 
 
 @contextlib.contextmanager
-def native_world(out, env, renderer):
+def native_world(out, env, renderer, original_pixels=False):
     if not renderer:
         yield None
         return
@@ -416,18 +416,22 @@ def native_world(out, env, renderer):
     report=out/'native-world'
     capture.mkdir()
     with (out/'world-renderer.log').open('xb') as log:
+        options = ['--world-handoff'] if original_pixels else ['8','--verify']
         viewer=subprocess.Popen([str(renderer),str(capture/'canvas-producers.bin'),str(out/'game'),
-                                 str(report),'8','--verify'],env=env,stdout=log,stderr=subprocess.STDOUT)
+                                 str(report),*options],env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
             until=time.monotonic()+25
             while not (report/'ready').is_file():
                 if viewer.poll() is not None or time.monotonic()>until:
                     raise RuntimeError('Native World consumer did not open')
                 time.sleep(.025)
-            env.update(MNM_SCENE_DIR=windows(capture),MNM_CANVAS_PRODUCERS='1',
-                       MNM_TERRAIN_SOURCE_PROFILE=windows(out/'terrain-producer-times.bin'),
-                       MNM_SCENE_SAMPLES='32',MNM_WORLD_RASTER_PREFIX='32',MNM_WORLD_RASTER_BATCH='1',
-                       MNM_WORLD_CONTINUOUS=windows(out/'world-continuous.bin'))
+            env.update(MNM_SCENE_DIR=windows(capture),MNM_CANVAS_PRODUCERS='1')
+            if original_pixels:
+                env.update(MNM_SCENE_SAMPLES='8',MNM_STARTUP_QUEUES='8',MNM_CANVAS_ORACLE_MIB='256')
+            else:
+                env.update(MNM_TERRAIN_SOURCE_PROFILE=windows(out/'terrain-producer-times.bin'),
+                           MNM_SCENE_SAMPLES='32',MNM_WORLD_RASTER_PREFIX='32',MNM_WORLD_RASTER_BATCH='1',
+                           MNM_WORLD_CONTINUOUS=windows(out/'world-continuous.bin'))
             yield viewer
         finally:
             if viewer.poll() is None:
@@ -440,7 +444,7 @@ def native_world(out, env, renderer):
 
 
 def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=False,
-            body_family_miss=None, world_frames=4):
+            body_family_miss=None, world_frames=4, layout_lifecycle=False):
     channel = out/'channel.bin'
     block = bytearray(589824)
     block[:16] = b'MNMMCM23'+struct.pack('<II',23,len(block))
@@ -474,7 +478,7 @@ def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=Fa
 
     with channel.open('r+b') as handle, mmap.mmap(handle.fileno(),0) as wire, \
             (out/'launch.log').open('x') as log, handoff.supervise(out,metadata,env), \
-            native_world(out,env,renderer) as viewer:
+            native_world(out,env,renderer,original_pixels=layout_lifecycle) as viewer:
         command = [main/'tools/run-game.sh','launch','--no-gamescope',
                    '--runner',runner,'--prefix',env['WINEPREFIX']]
         if Path(env['WINEPREFIX']).parent != out:
@@ -527,6 +531,26 @@ def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=Fa
                 print(json.dumps(dict(success=True, world_frames=world_frames, edit_ordinal=ordinal,
                                       edit_tick=tick, before=before, after=after)),flush=True)
                 return
+            if layout_lifecycle and viewer:
+                menu.wait(lambda:viewer.poll() is not None,'independent original RGB565 comparison',seconds=35)
+                result=json.loads((out/'native-world/live-report.json').read_text())
+                assert viewer.returncode==0 and result['success'] and result['queues']==8, result.get('error')
+                assert not (result['native_bypass_count'] or result['original_oracles_read'] or
+                            result['original_pixels_used_as_native_inputs']), result
+                comparisons=[]
+                for row in result['checkpoints']:
+                    original_pixels=(out/'capture'/f"producer-oracle-{row['oracle']:04d}.565").read_bytes()
+                    native_pixels=(out/'native-world'/row['path']).read_bytes()
+                    assert len(original_pixels)==len(native_pixels) and len(native_pixels)%2==0
+                    differences=0
+                    if original_pixels!=native_pixels:
+                        differences=sum(a!=b for a,b in zip(struct.iter_unpack('<H',original_pixels),
+                                                            struct.iter_unpack('<H',native_pixels),strict=True))
+                    menu.beat()
+                    comparisons.append(dict(sequence=row['sequence'],canvas=row['canvas'],
+                                            pixels=len(native_pixels)//2,differences=differences))
+                assert comparisons
+                print(json.dumps(dict(original_pixel_comparison=comparisons)),flush=True)
             menu.hold(3)
             open_mini(menu,env['DISPLAY'])
             menu.send(17,29)
@@ -544,6 +568,25 @@ def journey(main, out, metadata, env, world=False, renderer=None, redcap_miss=Fa
             restored = menu.wait(lambda:event(3),'restored original map')
             assert restored['map_label']==original['map_label'] and restored['cells']==original['cells']
             assert restored['generation']>original['generation'] and handoff.sha(save)==saved_sha
+            if layout_lifecycle:
+                def restored_layout():
+                    trace = out/'terrain-handoff'/handoff.WORLD_NAME
+                    if not trace.is_file():
+                        return False
+                    observed = set()
+                    with trace.open('rb') as stream:
+                        while header := stream.read(16):
+                            if len(header)!=16 or header[:8]!=b'MNMWT001':
+                                return False
+                            size = struct.unpack_from('<I',header,12)[0]
+                            if size<184 or size>10*1024*1024:
+                                raise ValueError('Malformed World terrain snapshot')
+                            packet = stream.read(size-16)
+                            if len(packet)!=size-16:
+                                return False
+                            observed.add(struct.unpack_from('<I',packet,176-16+20)[0])
+                    return {original['generation'],restored['generation']}<=observed
+                menu.wait(restored_layout,'view-zero snapshot after original Save and Load')
             menu.hold(.25)
         finally:
             subprocess.run(['wineserver','-k'],env=env,timeout=10,check=False)
@@ -565,7 +608,10 @@ def main():
     observation.add_argument('--ring',action='store_true')
     observation.add_argument('--world',action='store_true')
     observation.add_argument('--bypass',action='store_true')
+    observation.add_argument('--layout-lifecycle',action='store_true')
     parser.add_argument('--world-renderer',type=Path)
+    parser.add_argument('--layout-linked-fixture',action='store_true',
+                        help='Give a visible Forest definition two existing linked frames in the private copy')
     parser.add_argument('--native-sources',action='store_true')
     parser.add_argument('--native-direct',action='store_true')
     parser.add_argument('--redcap-shadow',action='store_true')
@@ -581,8 +627,10 @@ def main():
     parser.add_argument('--flight-first-tick', type=int, choices=range(1, 200), metavar='1..199')
     parser.add_argument('--body-family-miss',type=int,choices=handoff.BODY_SPRITES)
     args = parser.parse_args()
-    if args.world_renderer and not (args.world or args.bypass):
-        parser.error('--world-renderer requires --world or --bypass')
+    if args.layout_linked_fixture and not args.layout_lifecycle:
+        parser.error('--layout-linked-fixture requires --layout-lifecycle')
+    if args.world_renderer and not (args.world or args.bypass or args.layout_lifecycle):
+        parser.error('--world-renderer requires --world, --bypass or --layout-lifecycle')
     if args.native_sources and not (args.bypass and args.world_renderer):
         parser.error('--native-sources requires --bypass and --world-renderer')
     if args.native_direct and not args.native_sources:
@@ -628,8 +676,11 @@ def main():
                LIBGL_ALWAYS_SOFTWARE='1',MNM_LIVE_TERRAIN_HANDOFF='auto' if args.ring else '1')
     if args.ring:
         env['MNM_LIVE_TERRAIN_CAPTURE']='1'
-    if args.world or args.bypass:
+    if args.world or args.bypass or args.layout_lifecycle:
         env[handoff.WORLD_CAPTURE]='1'
+    if args.layout_lifecycle:
+        env[handoff.WORLD_ASSEMBLY]='1'
+        env[handoff.WORLD_LAYOUT]='1'
     if args.bypass:
         env[handoff.BYPASS]='1'
     if args.native_sources:
@@ -663,7 +714,20 @@ def main():
     try:
         template = args.prefix_template or main_root/'working/wineprefix-x86_64'
         metadata = stage(main_root,out,template.resolve(),env,renderer,args.body_family_fixture,args.flight_fixture,args.flight_journey,args.wraith_fixture,args.ground_motion,args.wraith_motion)
-        journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,args.body_family_miss,world_frames)
+        if args.layout_linked_fixture:
+            terrain = out/'game/Realms/Celtic/Forest/Terrain.ttd'
+            original_hash=handoff.sha(terrain)
+            data=bytearray(terrain.read_bytes())
+            definition=16+893*356
+            assert data[:4]==b'TTD\0' and struct.unpack_from('<I',data,definition+0x84)==(893,)
+            assert all(struct.unpack_from('<I',data,definition+offset)==(0,) for offset in (0xd0,0xe0))
+            struct.pack_into('<I',data,definition+0xd0,894)
+            struct.pack_into('<I',data,definition+0xe0,895)
+            terrain.write_bytes(data)
+            print(json.dumps(dict(linked_fixture=dict(original_sha256=original_hash,
+                staged_sha256=handoff.sha(terrain),definition=893,linked_frames=[894,895]))),flush=True)
+        journey(main_root,out,metadata,env,args.world or args.bypass,renderer,args.redcap_miss,
+                args.body_family_miss,world_frames,layout_lifecycle=args.layout_lifecycle)
         if args.body_family_fixture and args.redcap_shadow:
             directory = out/'terrain-handoff'
             game = out/'game'

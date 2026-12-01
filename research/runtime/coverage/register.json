@@ -210622,6 +210622,79 @@
         "reconstruction/rendering/sprite_queue.cpp",
         "reconstruction/rendering/sprite_visibility.cpp"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/world-terrain-layout-20261201.json",
+        "research/runtime/world-queue-attribution.md"
+      ],
+      "evidence": [
+        "WL1.forest-layout-observation-20261201"
+      ],
+      "id": "NP.world-terrain-live-layout",
+      "implementation": [
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_layout_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original provenance stays within RS.world-cell-terrain-production, RS.world-cell-queue-publication, RS.world-queue-sort, RE.sprite_visibility, RE.world-ground-picking and RS.world-mutable-consumer.",
+        "The normalized producer input groups legacy emissions observed in original traversal. Compact terrain cache, light revisions and fully committed origin-independent legacy emission batches are needed for sustained use.",
+        "Kind-31 terrain, invalid layout ranges, changed tails and stale identity have headless controls. The selected live Forest catalogs did not produce kind-31 terrain.",
+        "Original traversal and appends, reverse visibility, clip/workspace and the consumer continue to execute. Apply recovered writes at the original read boundaries before bypassing these stages.",
+        "Live consumer exit uses recorded raster AX. Virtual callbacks, live trails, native lower-raster return values and finalizer effects need independent validation.",
+        "The source-only producer comparison binds four opening canvases before Load. Direct SceneSession versus original complete World parity, normal Quit in the stock native launcher probe and sustained timing remain pending."
+      ],
+      "scope": "Pinned No-CD view-zero World. The two guarded cell calls supply compact legacy rows by visit, art and cell identities, and physical tail preimages. Native planning derives skipped, linked and kind-31 terrain rows, placements and caller marker words. Stock Forest enables the layout-derived sorter only after original order and entry parity in the map generation. Independent linked Forest acquisition covers original edit, camera pan, Save, Load and producer RGB565 comparisons. Original traversal, visibility and consumer retain their write ownership.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-world-queue-probe.py"
+      ],
+      "title": "View-zero layout-derived terrain queue ordering",
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/world_mutable_consumer.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "runtime/scene/world_queue_probe.h",
+        "tools/world_queue_probe.py",
+        "tools/replay-world-queue.py",
+        "tests/live-terrain-edit-driver.c",
+        "apps/world-queue-replay/main.cpp",
+        "apps/qt-shell/canvas_producer_session.cpp",
+        "tools/inspect-startup-queues.py",
+        "tools/inspect-canvas-producers.py"
+      ]
     }
   ],
   "builds": [
@@ -210633,14 +210706,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-bb03dfc56ad4bbea4ae2cdbb06b7e04acf46a6019cd51ec7a56d45b5bf7b56e1.json",
-    "sha256": "bb03dfc56ad4bbea4ae2cdbb06b7e04acf46a6019cd51ec7a56d45b5bf7b56e1"
+    "path": "research/runtime/coverage/evidence-dependencies-214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19.json",
+    "sha256": "214672847a28152234936e1c0674e49b22f63b837f11accc40e0c1bc71d03c19"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-79cbc5ee46d3bb0779eada1b3ea468f8bd0d6447584c0987ee11d9add41e9bd1.json",
-    "sha256": "79cbc5ee46d3bb0779eada1b3ea468f8bd0d6447584c0987ee11d9add41e9bd1"
+    "path": "research/runtime/coverage/source-index-38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66.json",
+    "sha256": "38f79b29233e736d98c3b76d4374a29cbbaa26254632c74a15dce6881e9edb66"
   },
   "dispatch_tables": [
     {
@@ -503626,6 +503699,41 @@
       "scope": "Bounded ARM64 Wine Celtic Forest Quick Battle on the pinned No-CD original. The first World matched original sorting, four Worlds matched the native consumer-entry shadow, and three used the host order. A separate pre-request worker loss run recorded four unavailable generations with original ordering. The original consumer remained authoritative. No independent pixel or whole renderer replacement is claimed.",
       "sha256": "0affb887a9e8981361e08dc9b11eec4556b972f5247caea2f41b8f895b35506c",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": 344,
+          "pointer": "/linked/linked_rows"
+        },
+        {
+          "equals": 0,
+          "pointer": "/linked/changed_pixels"
+        },
+        {
+          "equals": 1,
+          "pointer": "/resident/counters/bypassed"
+        },
+        {
+          "equals": 2,
+          "pointer": "/resident/counters/unavailable"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "WL1.forest-layout-observation-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-layout-20261201.json",
+      "scope": "ARM64 Wine bounded original Forest runs. Stock Quick Battle exercised one layout-derived sort and worker loss immediately following commitment. The private linked Forest fixture exercised ordinary terrain, links, empty visits, mixed ties, picks, flag writes, pan, original reset, Save, retirement and restored snapshots. The opening comparison binds independent original canvases to the same consumer entry. The stock consumer exit replay uses recorded raster AX.",
+      "sha256": "064225c9625c6f594a6f3ebbe66f4fdc4707e83ea03c9821efe741056aa69455",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -536864,6 +536972,23 @@
       "tests": [
         "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NP.world-terrain-live-layout"
+      ],
+      "evidence": [
+        "WL1.forest-layout-observation-20261201"
+      ],
+      "id": "SCENE.world-terrain-live-layout-forest-20261201",
+      "level": "live_observation",
+      "scope": "ARM64 Wine bounded original Forest runs. Stock Quick Battle exercised one layout-derived sort and worker loss immediately following commitment. The private linked Forest fixture exercised ordinary terrain, links, empty visits, mixed ties, picks, flag writes, pan, original reset, Save, retirement and restored snapshots. The opening comparison binds independent original canvases to the same consumer entry. The stock consumer exit replay uses recorded raster AX.",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-world-queue-probe.py"
       ]
     }
   ],

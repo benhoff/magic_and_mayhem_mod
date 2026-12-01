@@ -462,6 +462,10 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
     if (reason==0 && redcap_cache) UnmapViewOfFile(redcap_cache);
     if (reason==0 && redcap_trace) CloseHandle(redcap_trace);
     if (reason==0 && world_trace) CloseHandle(world_trace);
+    if (reason==0 && world_assembly_trace) CloseHandle(world_assembly_trace);
+    if (reason==0 && world_layout_trace) CloseHandle(world_layout_trace);
+    if (reason==0 && assembly_record) HeapFree(GetProcessHeap(),0,assembly_record);
+    if (reason==0 && world_layout_packet) HeapFree(GetProcessHeap(),0,world_layout_packet);
     if (reason==0 && journal) CloseHandle(journal);
     if (reason==0 && pending_cells) HeapFree(GetProcessHeap(),0,pending_cells);
     if (reason==0 && ring) UnmapViewOfFile(ring);

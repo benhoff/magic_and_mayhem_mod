@@ -17,9 +17,9 @@ LiveTerrainFrame decodeLiveTerrainWorldReference(const std::uint8_t*, std::size_
     const LiveTerrain&, std::uint32_t sequence,
         const std::uint8_t* sharedLight = nullptr);
 LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrainWorldInput&,
-    const assets::ResourceId&, const assets::VisualResource&);
+    const assets::ResourceId&, const assets::VisualResource&, LiveTerrainLayout* layout = nullptr);
 LiveTerrainBodyPlan planLiveTerrainWorld(const LiveTerrain&, LiveTerrainFrame, std::uint32_t frameCount,
-    const assets::ResourceId&, const assets::VisualResource&);
+    const assets::ResourceId&, const assets::VisualResource&, LiveTerrainLayout* layout = nullptr);
 
 enum class TerrainWorldOwner {
     nativePlanner,
@@ -73,6 +73,22 @@ struct VerifiedTerrainWorld {
     std::vector<TerrainWorldQueueRow> sortedQueue;
     std::vector<std::uint32_t> drawOrder;
 };
+
+struct VerifiedTerrainLayout {
+    VerifiedTerrainWorld world;
+    std::uint32_t visits, rows, linkedRows, kind31Rows, emptyVisits;
+};
+
+// Rebuilds pre-sort slots from committed traversal and compact legacy rows
+// grouped by visit. The original rows are used only for comparison.
+VerifiedTerrainLayout verifyTerrainWorldLayout(const assets::Bytes& original,
+    const assets::Bytes& layout, const assets::ResourceId&, const assets::VisualResource&);
+
+// Live layout requests carry the same pre-sort row witness and post-traversal
+// flags. Submission positions, row bindings and order come from the layout.
+VerifiedTerrainLayout prepareTerrainWorldLayoutOrder(const assets::Bytes& request,
+    const LiveTerrainWorldInput&, const assets::Bytes& layout, const assets::ResourceId&,
+    const assets::VisualResource&);
 
 // Verifies the same bodies and traversal flag writes using the bounded
 // pre-sort request. The result describes the entire mixed queue permutation.
