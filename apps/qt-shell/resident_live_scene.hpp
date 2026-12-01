@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../renderer/blit.hpp"
+#include <QJsonObject>
 
 namespace mnm::scene {struct LiveSceneWorldInput;}
 
@@ -18,10 +19,8 @@ public:
         const mnm::render::GpuFrame&,mnm::render::SurfaceId);
     void pollRetirement();
     void retire();
-    std::uint64_t snapshots() const;
-    std::uint64_t frames() const;
-    std::uint64_t fallbacks() const;
-    const std::string& refusal() const;
+    QJsonObject report() const;
+    std::uint64_t comparisonReadbacks() const;
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

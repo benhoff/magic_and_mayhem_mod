@@ -38267,3 +38267,21 @@ each mode. Both modes used V5 notifications and standard SSE2. The launcher
 matrix and PE32 fallback controls passed. The two live sessions verify
 activation through a read-only observation and bounded diagnostic close.
 [Default and opt-out verification](guarded-pacer-default-activation-20261201.json).
+
+### Forest SceneSession coverage and paired output on 2026-12-01
+
+The opt-in Forest Quick Battle manifest now binds the stock creature footprints
+and installed palette settings. Each snapshot supplies the player for terrain
+admission. The resident report counts refusal reasons and includes the entity
+identity and sprite revision on visual refusal. The optional paired-pixel
+diagnostic compares RGB565 viewport pixels for the same World generation.
+The focused tests cover terrain player changes, viewport comparison, admission
+diagnostics and the existing resident import ordering. [Native controls](live-scene-forest-coverage-controls-20261201.json)
+
+The bounded ARM64 Wine Forest run used SceneSession for 440 of 448 imported
+Worlds at the last balanced checkpoint, with a longest streak of 149.
+The eight fallbacks lacked a usable scene publication. All twelve sampled
+Worlds differed from resident compatibility, across 246,200 of 3,686,400
+viewport pixels. The test reached its time limit. Whole-scene pixel parity,
+picking, Save/Load and normal Quit remain pending. Earlier frames containing
+special effect bags still required compatibility. [Live run and paired pixels](live-scene-forest-coverage-pixels-20261201.json)

@@ -426,8 +426,23 @@ manifest's one-layer creature and effect profiles to bind installed SPR/ANI
 resources. The snapshot selects the current display frame. The terrain binding
 is resolved from the committed map label, and the original camera and viewport
 supply the frame geometry. The resident report under the staged game directory
-records decoded snapshots, SceneSession frames, compatibility fallbacks and
-the last refusal under `live_scene`.
+records decoded snapshots, SceneSession frames, the longest run of consecutive
+SceneSession frames and counts by fallback reason under `live_scene`. An entity
+refusal reports its type, owner, footprint and sprite revision.
+
+To try the Forest Quick Battle roster, run from the repository root.
+
+```sh
+MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.json" \
+  ./run-native.sh --world-delivery independent
+```
+
+The Forest manifest uses the stock creature footprints and installed palette
+settings. The live footprint, complete normalized sprite catalog and selected
+display frame must match the configured binding. Set `MNM_LIVE_SCENE_COMPARE_FRAMES`
+to a number from 1 through 32 for a diagnostic run. The resident report
+compares RGB565 pixels inside the viewport against the compatibility output
+from the same World generation. Comparison adds two GPU readbacks per sample.
 
 The SceneSession image supplies the World viewport to the resident import
 command. The same GPU frame retains the compatibility renderer's pixels outside

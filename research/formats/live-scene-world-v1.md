@@ -23,7 +23,11 @@ The camera fields come from the pinned World receiver and the viewport from
 the current traversal call. The source binds the resident target size as well
 as the viewport. The original caller adds 32, 16, 32 and 80 to the four edges
 at `0x004fcfcc` before traversal. The host retains that box for scene traversal
-and derives the render clip used for the GPU import. The host resolves the terrain SPR/TTD using the map label.
+and derives the render clip used for the GPU import. The published player
+selects terrain admission for each snapshot. In camera mode one, a cell whose
+low two flag bits exceed that player is excluded. The World terrain policy
+covers player values 0 through 3. The host resolves the terrain SPR/TTD using
+the map label.
 The terrain SPR revision covers the ordered normalized frame bytes of the
 active bag. The bounded entity rows carry a logical type and owner, fixed
 display frame and offsets, fine and cell positions, a normalized frame

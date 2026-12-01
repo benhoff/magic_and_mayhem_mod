@@ -210496,7 +210496,9 @@
         "apps/scene-session/README.md"
       ],
       "evidence": [
-        "LSW1.native-controls-lease-20261201"
+        "LSW1.native-controls-lease-20261201",
+        "LSW1.forest-coverage-controls-20261201",
+        "LSW1.forest-coverage-pixels-20261201"
       ],
       "id": "NR.live-scene-world-v1",
       "implementation": [
@@ -210506,6 +210508,7 @@
         "apps/qt-shell/resident_world_session.hpp",
         "apps/qt-shell/CMakeLists.txt",
         "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
         "apps/scene-session/live_world_player.hpp",
         "apps/scene-session/live_world_source.cpp",
         "apps/scene-session/live_world_source.hpp",
@@ -210535,7 +210538,7 @@
         "Original run acceptance for the complete view-zero input and resident import, including natural same-slot actor/effect reuse, Save/Load and map retirement.",
         "Full visible-scene comparison, attachment and map-linked producers, visibility-dependent actors, remaining effect branches, nonzero camera views and dedicated asynchronous GPU production."
       ],
-      "scope": "Opt-in pinned No-CD pre-traversal view-zero capture and software-tested native SceneSession viewport import in the ordered V5 resident stream. Session/World identity, acknowledged terrain with sparse cell changes, shared paired-layer light, published camera and viewport, frame-bound resource recipes, and original actor/effect allocation stores. Scene-local presentation epochs restore from imported poses after gaps. Existing compatibility World produces the fallback and outside-viewport pixels.",
+      "scope": "Opt-in pinned No-CD pre-traversal view-zero capture and software-tested native SceneSession viewport import in the ordered V5 resident stream. Session/World identity, acknowledged terrain with sparse cell changes, shared paired-layer light, published camera and viewport, frame-bound resource recipes, and original actor/effect allocation stores. Scene-local presentation epochs restore from imported poses after gaps. The live World player supplies terrain player admission. The Forest roster binds the observed two-cell footprints. The resident report counts refusal reasons and consecutive scene output and supports bounded same-generation viewport pixel comparisons. Existing compatibility World produces the fallback and outside-viewport pixels.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -210566,14 +210569,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-21086e786f787226f85f4571a08fec71ae0e65d529a9f86e96cf0a8a18d35efa.json",
-    "sha256": "21086e786f787226f85f4571a08fec71ae0e65d529a9f86e96cf0a8a18d35efa"
+    "path": "research/runtime/coverage/evidence-dependencies-c800b0abc20b6044dfb79f91b84ff9bce00809470a126fa7ed70ede1c3552f57.json",
+    "sha256": "c800b0abc20b6044dfb79f91b84ff9bce00809470a126fa7ed70ede1c3552f57"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b2f0c816a29e0fdf72b0aa835f587c8210bb643182c515163d47e2c437d60c8f.json",
-    "sha256": "b2f0c816a29e0fdf72b0aa835f587c8210bb643182c515163d47e2c437d60c8f"
+    "path": "research/runtime/coverage/source-index-4d05148af5ececf2441f89988ed74f14a121ace56f4725cb3cfe581358425b0f.json",
+    "sha256": "4d05148af5ececf2441f89988ed74f14a121ace56f4725cb3cfe581358425b0f"
   },
   "dispatch_tables": [
     {
@@ -503381,6 +503384,60 @@
       "scope": "Fixture-driven V5 scene source identity, committed terrain and light copying, resource revisions, software GPU viewport import, repeated tick and camera recomposition, map retirement, skipped-tick resync, and ordinary resident import-order/credit checks. Each input is authored. Partial viewports preserve the completed native surface outside the clip without consuming a shared presentation lease. Full-size viewports publish the SceneSession frame directly.",
       "sha256": "bf206666a24d906133c29446792af7430632084ee84773fed7cd1c37e7315b95",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW1.forest-coverage-controls-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/live-scene-forest-coverage-controls-20261201.json",
+      "scope": "Fixture-driven SceneSession and resident import checks on ARM64 Mesa software OpenGL, including typed entity refusals, paired RGB565 viewport counting, player-specific terrain admission changes on the same map, ordered World import and presentation lifecycle.",
+      "sha256": "c863fd5107e77dc6c4d9a085fe08ed197865f5ed9a9aee956a9100cddab0ce86",
+      "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_game_executed"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_bookends"
+        },
+        {
+          "equals": false,
+          "pointer": "/pixel_equivalent"
+        },
+        {
+          "equals": false,
+          "pointer": "/live_replacement"
+        },
+        {
+          "equals": "440",
+          "pointer": "/checkpoint/live_scene/frames"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW1.forest-coverage-pixels-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/live-scene-forest-coverage-pixels-20261201.json",
+      "scope": "A bounded opt-in original No-CD Celtic Forest One Quick Battle on ARM64 Wine and Mesa software OpenGL. Counts SceneSession and compatibility output, the longest success interval, and sampled same-generation RGB565 pixels. The comparison is against the resident compatibility renderer. Visual parity, picking, Save/Load and normal Quit have no acceptance here.",
+      "sha256": "6f108e8d3dc9080e90b860835f4fabe7ff41358d313b74a3d221c9ce8be25f7f",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -536526,6 +536583,36 @@
       "id": "SCENE.live-world-controls-20261201",
       "level": "headless",
       "scope": "Fixture-driven V5 scene source identity, committed terrain and light copying, resource revisions, software GPU viewport import, repeated tick and camera recomposition, map retirement, skipped-tick resync, and ordinary resident import-order/credit checks. Each input is authored. Partial viewports preserve the completed native surface outside the clip without consuming a shared presentation lease. Full-size viewports publish the SceneSession frame directly.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-world-v1"
+      ],
+      "evidence": [
+        "LSW1.forest-coverage-controls-20261201"
+      ],
+      "id": "SCENE.forest-coverage-controls-20261201",
+      "level": "headless",
+      "scope": "Fixture-driven SceneSession and resident import checks on ARM64 Mesa software OpenGL, including typed entity refusals, paired RGB565 viewport counting, player-specific terrain admission changes on the same map, ordered World import and presentation lifecycle.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-world-v1"
+      ],
+      "evidence": [
+        "LSW1.forest-coverage-pixels-20261201"
+      ],
+      "id": "SCENE.forest-coverage-pixels-20261201",
+      "level": "live_observation",
+      "scope": "A bounded opt-in original No-CD Celtic Forest One Quick Battle on ARM64 Wine and Mesa software OpenGL. Counts SceneSession and compatibility output, the longest success interval, and sampled same-generation RGB565 pixels. The comparison is against the resident compatibility renderer. Visual parity, picking, Save/Load and normal Quit have no acceptance here.",
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp"

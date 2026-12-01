@@ -236,10 +236,12 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
             world_=std::make_unique<WorldRollingSession>(*renderer_,std::get<mnm::assets::AssetStore>(std::move(store)),false,true,true,retainCompletedImage_);
         }};
         OwnedSourceChunk prefix;
+        const auto comparisonReads=[this] {return liveScene_?liveScene_->comparisonReadbacks():0;};
         if(snapshotQueue_->takeSource(prefix)){
             mnm::render::DiagnosticCall delivery("source_delivery",{prefix.generation,prefix.ordinal});
             ensureWorld();world_->consumeSource(prefix.stream);
-            if(world_->completed()!=completed_ || world_->worldReadbacks() || renderer_->stats().rgbaReadbacks || renderer_->stats().nativeReadbacks!=world_->cpuReaderSnapshots())
+            if(world_->completed()!=completed_ || world_->worldReadbacks() || renderer_->stats().rgbaReadbacks ||
+                renderer_->stats().nativeReadbacks!=world_->cpuReaderSnapshots()+comparisonReads())
                 throw std::runtime_error("Owned source chunk changed World/readback contract");
             if(capture_)capture_->enqueueSource(prefix.generation,prefix.wireSource);
             ++sourceChunks_;sourceRecords_+=prefix.stream.operations.size();sourceBytes_+=prefix.sourceBytes;
@@ -273,7 +275,8 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(frameTrace_){
             lastSourceTiming_={std::chrono::duration<double,std::milli>(sourceTakenAt-source.readyAt).count(),std::chrono::duration<double,std::milli>(source.readyAt-source.acquiredAt).count(),source.decodeMs,source.prepareMs,world_->producerWorkMs(),world_->profile().prepareMs,world_->profile().submitMs,source.ticks};
         }
-        if(world_->completed()!=source.generation || world_->worldReadbacks() || renderer_->stats().nativeReadbacks!=world_->cpuReaderSnapshots() || renderer_->stats().rgbaReadbacks)
+        if(world_->completed()!=source.generation || world_->worldReadbacks() || renderer_->stats().nativeReadbacks!=world_->cpuReaderSnapshots()+comparisonReads() ||
+            renderer_->stats().rgbaReadbacks)
             throw std::runtime_error("Owned native completion/readback contract");
         decodeMs_+=source.decodeMs;handoffMs_+=source.prepareMs;producerMs_+=world_->producerWorkMs();prepareMs_+=world_->profile().prepareMs;submitMs_+=world_->profile().submitMs;++profiled_;
         if(source.generation==64)firstTick_=source.ticks[0];
@@ -399,6 +402,7 @@ QJsonObject ResidentWorldSession::report() const {
     const auto stats=asynchronous_?producerStats_:renderer_?renderer_->stats():mnm::render::RenderStats{};
     const auto alternate=asynchronous_?producerAlternate_:world_?world_->alternateStats():CanvasWorld::AlternateStats{};
     const auto cpuSnapshots=!asynchronous_&&world_?world_->cpuReaderSnapshots():0;
+    const auto comparisonReads=liveScene_?liveScene_->comparisonReadbacks():0;
     const auto owned=snapshotQueue_?snapshotQueue_->stats():WorldSnapshotQueue::Stats{};
     QJsonObject result{{"completed",QString::number(completed_)},{"imports",QString::number(imports_)},{"verified_returns",QString::number(returns_)},{"rasters",QString::number(rasters_)},
         {"native_alternate_canvas",QJsonObject{{"enabled",alternate.enabled},{"publications",QString::number(alternate.publications)},{"frames",QString::number(alternate.frames)},{"copy_backs",QString::number(alternate.copies)},{"prepared_replays",QString::number(alternate.replays)},{"padding",int(alternate.xPadding)},{"padding_y",int(alternate.yPadding)},{"policy","Native GPU visible World with exclusive generation lease and optional centered padded backing; native history copied at entry and completed World copied back before UI. Original pointer slots are untouched."}}},
@@ -420,7 +424,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"source_chunk_max_interval_records",QString::number(maxSourceIntervalRecords_)},
         {"source_chunk_records",QString::number(sourceRecords_)},{"source_chunk_bytes",QString::number(sourceBytes_)},{"source_chunk_max_records",QString::number(maxSourceRecords_)},
         {"source_copy_rect_refusals",QString::number(world_?world_->copyRectRefusals():0)},
-        {"world_readbacks",double(asynchronous_?producerReadbacks_:world_?world_->worldReadbacks():0)},{"native_readbacks",double(stats.nativeReadbacks-cpuSnapshots)},{"explicit_producer_cpu_readbacks",double(cpuSnapshots)},{"total_native_readbacks",double(stats.nativeReadbacks)},{"rgba_readbacks",double(stats.rgbaReadbacks)},
+        {"world_readbacks",double(asynchronous_?producerReadbacks_:world_?world_->worldReadbacks():0)},{"native_readbacks",double(stats.nativeReadbacks-cpuSnapshots-comparisonReads)},{"explicit_producer_cpu_readbacks",double(cpuSnapshots)},{"total_native_readbacks",double(stats.nativeReadbacks)},{"rgba_readbacks",double(stats.rgbaReadbacks)},
         {"nonce",QString::number(channel_.nonce())},{"error",error_},{"pending",bool(pending_)||bool(ownedPending_)||(independent_&&owned.outstanding!=0)},{"normal_quit_retired",normalQuitRetired_},{"renderer",asynchronous_?producerDriver_:renderer_?QString::fromStdString(renderer_->driver().renderer):QString()},
         {"draw_calls",QString::number(stats.drawCalls)},{"draw_instances",QString::number(stats.drawInstances)},
         {"texture_upload_calls",QString::number(stats.textureUploadCalls)},{"texture_upload_bytes",QString::number(stats.textureUploadBytes)},
@@ -430,11 +434,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"handoff_ms_per_world",profiled_?handoffMs_/profiled_:0.},{"native_ms_per_world",profiled_?nativeMs_/profiled_:0.},
         {"producer_ms_per_world",profiled_?producerMs_/profiled_:0.},{"prepare_ms_per_world",profiled_?prepareMs_/profiled_:0.},{"submit_ms_per_world",profiled_?submitMs_/profiled_:0.},{"max_native_ms",maxNativeMs_},
         {"engine_fps",returns_>64 && lastTick_!=firstTick_?double(returns_-64)*1000/double(std::uint32_t(lastTick_-firstTick_)):0.}};
-    if(liveScene_)
-        result["live_scene"]=QJsonObject{{"snapshots",QString::number(liveScene_->snapshots())},
-            {"frames",QString::number(liveScene_->frames())},
-            {"fallbacks",QString::number(liveScene_->fallbacks())},
-            {"last_refusal",QString::fromStdString(liveScene_->refusal())}};
+    if(liveScene_) result["live_scene"]=liveScene_->report();
     if(independent_){
         result["pending_world_display"]=QJsonObject{{"enabled",displayWhilePending_},{"policy","last-imported-native-world"},{"generation",QString::number(imports_)},{"redraws",QString::number(pendingRedraws_)},{"scope","Redraw only last imported immutable World with matching sealed UI while newer completed generation awaits command import. No source credit/import/return/order or simulation advance."}};
         if(asynchronous_){const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};

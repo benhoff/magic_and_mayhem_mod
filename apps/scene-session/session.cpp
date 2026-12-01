@@ -586,6 +586,7 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
         catalog.records[cell.definition]);
     auto admission = manifest_.admission;
     admission.view = camera.view;
+    admission.player = source.terrainPlayer.value_or(admission.player);
     admission.cutLevel = camera.cutLevel;
     admission.mode = camera.mode;
     if (published) {
