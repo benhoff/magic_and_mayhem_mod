@@ -38380,3 +38380,14 @@ lowered pre-animation p99 from 5.78 to 2.72 ms and full-update p99 from
 open. The heavier Quick Battle exercised native scoring and exposed
 divergent live workloads. SSE2 is the default.
 [Timing, ownership and exact replay](primary-ai-native-scoring.md#guarded-sleep-comparison).
+
+## Tick-aligned primary AI worker CPU — 2026-12-01
+
+The saved Forest comparison brackets worker CPU at the same accepted-update
+boundaries as PE32 engine CPU. In 801 matched guarded-sleep updates, combined
+CPU was 14.22 ms per SSE2 update and
+16.984–16.985 ms per ARM64 update. This measurement covers the
+engine thread and owned score worker in the recorded execution window.
+The four-owner Quick Battle qualification and repeated default-route
+latency comparison remain open.
+[Timing, scope and replay](primary-ai-native-scoring.md#tick-aligned-engine-and-worker-cpu).

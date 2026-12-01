@@ -48320,7 +48320,8 @@
         "NT11.source-observers-20261022",
         "COMBAT12.slowdown-stages01",
         "COMBAT12.slowdown-stages02",
-        "AIENERGY.primary-native-evaluator-20261201"
+        "AIENERGY.primary-native-evaluator-20261201",
+        "AIENERGY.primary-native-window-cpu-20261201"
       ],
       "id": "NR.engine-cadence-observation",
       "implementation": [
@@ -210451,7 +210452,8 @@
         "AIENERGY.primary-native-portable-poll-20261201",
         "AIENERGY.primary-native-revised-vs-sse2-20261201",
         "AIENERGY.primary-native-handoff-20261201",
-        "AIENERGY.primary-native-evaluator-20261201"
+        "AIENERGY.primary-native-evaluator-20261201",
+        "AIENERGY.primary-native-window-cpu-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210721,8 +210723,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6afa2dba348dca2f75a5c5715b9618f7aa388e48566719556f4a7b29c137dce3.json",
-    "sha256": "6afa2dba348dca2f75a5c5715b9618f7aa388e48566719556f4a7b29c137dce3"
+    "path": "research/runtime/coverage/evidence-dependencies-536f250918d999d29ce8533e500480f5c5ad36c8c21c4e5c3bf45d4f254ffe08.json",
+    "sha256": "536f250918d999d29ce8533e500480f5c5ad36c8c21c4e5c3bf45d4f254ffe08"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -503800,6 +503802,31 @@
           "equals": false
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-window-cpu-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-cpu-window-20261201.json",
+      "sha256": "770baad7feb474a7dc266674a8555375d9d362784e1c29a76b88e33952f82c50",
+      "scope": "Recorded original saved Celtic Forest on Apple M1 and pinned No-CD. The exact private observer and Linux process-clock bracket bind the worker CPU interval to the same accepted-update window as the engine thread. Identical roster, damage, calls and selected pacing are required for a qualified pair. This is scoped performance evidence for the opt-in evaluator.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        },
+        {
+          "pointer": "/qualified_pairs",
+          "equals": 1
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537083,6 +537110,22 @@
         "AIENERGY.primary-native-evaluator-20261201"
       ],
       "scope": "Bounded opt-in original Forest and four-owner Quick Battle on Apple M1. The exact live evidence covers raw whole-evaluator scores, minimum, six x87 sticky flags, exact normalization witnesses, model reuse, matched update timing where admitted, and independently identified pacing/workload limitations. CPU uses original engine thread samples with the owned worker process CPU through the diagnostic close as an upper bound.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-window-cpu-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer",
+        "NR.engine-cadence-observation"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-window-cpu-20261201"
+      ],
+      "scope": "Recorded original saved Celtic Forest on Apple M1 and pinned No-CD. The exact private observer and Linux process-clock bracket bind the worker CPU interval to the same accepted-update window as the engine thread. Identical roster, damage, calls and selected pacing are required for a qualified pair. This is scoped performance evidence for the opt-in evaluator.",
       "tests": [
         "tests/test-primary-ai-scoring.py",
         "tools/test-crowd-navigation-live.py"
