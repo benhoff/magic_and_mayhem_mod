@@ -210440,7 +210440,8 @@
       ],
       "evidence": [
         "AIENERGY.primary-native-layer-20261201",
-        "AIENERGY.primary-native-matched-20261201"
+        "AIENERGY.primary-native-matched-20261201",
+        "AIENERGY.primary-native-portable-poll-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210455,13 +210456,17 @@
         "tools/primary_ai_launch.py",
         "tools/prepare-menu-observer.py",
         "tools/run-menu-observer.py",
-        "tools/menu-game-runner.py"
+        "tools/menu-game-runner.py",
+        "reconstruction/creature-ai/quadratic_layer.cpp",
+        "reconstruction/creature-ai/quadratic_layer.h",
+        "tools/ai_energy_poll.cpp",
+        "tools/ai_energy_poll.h"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice.",
+      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice. The host kernel uses portable C++17. After publishing a reply, the worker polls for a subsequent request for up to 120 microseconds and then returns to its idle sleep interval.",
       "remaining_gaps": [
-        "A matched Apple M1 Celtic Forest replay records original World cadence for both scorers. Thread CPU, heavier battles and transport timing at the planner boundary remain open.",
+        "Matched elapsed-time and local transport observations cover one saved Celtic Forest route on Apple M1. Whole-game CPU, heavier battles and the first Quick Battle hitch remain open.",
         "Other builds, time modes and complete native planner ownership remain open."
       ],
       "status": {
@@ -210562,14 +210567,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297.json",
-    "sha256": "5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297"
+    "path": "research/runtime/coverage/evidence-dependencies-e1d7637be9dfb645fbd5a0b3966ccb4267483b7082c8371064480b581cda5a33.json",
+    "sha256": "e1d7637be9dfb645fbd5a0b3966ccb4267483b7082c8371064480b581cda5a33"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9.json",
-    "sha256": "5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9"
+    "path": "research/runtime/coverage/source-index-b0839f4621c695c3866b85ed34c8303d0689ca7d3bf132b87e4a24e636d50d42.json",
+    "sha256": "b0839f4621c695c3866b85ed34c8303d0689ca7d3bf132b87e4a24e636d50d42"
   },
   "dispatch_tables": [
     {
@@ -503343,6 +503348,39 @@
       "scope": "Fixture-driven V5 scene source identity, committed terrain and light copying, resource revisions, software GPU viewport import, repeated tick and camera recomposition, map retirement, skipped-tick resync, and ordinary resident import-order/credit checks. Each input is authored. Partial viewports preserve the completed native surface outside the clip without consuming a shared presentation lease. Full-size viewports publish the SceneSession frame directly.",
       "sha256": "bf206666a24d906133c29446792af7430632084ee84773fed7cd1c37e7315b95",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIENERGY.primary-native-portable-poll-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-opt-20261201.json",
+      "sha256": "d91a3176429fd1cbf79ecc24a41b2c84414e48079d0aeec818a8a42f40801600",
+      "scope": "Portable C++17 quadratic score kernel and bounded 120 microsecond poll window after each ARM64 worker reply. The original accumulation order, binary64 operations, binary32 rounding per term and refusal domain remain intact. Four Apple M1 saved Celtic Forest runs match 801 World ticks per arm and change only the worker executable. The synthetic localhost burst measures request/reply elapsed time and worker CPU under a separate workload.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/portable_cpp17",
+          "equals": true
+        },
+        {
+          "pointer": "/differential_layers_per_compiler",
+          "equals": 14000
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -536475,6 +536513,21 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-portable-poll-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-portable-poll-20261201"
+      ],
+      "scope": "Portable C++17 quadratic score kernel and bounded 120 microsecond poll window after each ARM64 worker reply. The original accumulation order, binary64 operations, binary32 rounding per term and refusal domain remain intact. Four Apple M1 saved Celtic Forest runs match 801 World ticks per arm and change only the worker executable. The synthetic localhost burst measures request/reply elapsed time and worker CPU under a separate workload.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

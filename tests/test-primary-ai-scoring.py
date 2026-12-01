@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Exercise the owned scoring launch and the native worker's exact wire results."""
+import ctypes
 import mmap
 from pathlib import Path
 import random
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -48,12 +50,32 @@ class PrimaryAiScoring(unittest.TestCase):
         env = {launch.MODE: 'shadow'}
         with tempfile.TemporaryDirectory(dir=workdir) as owned, patch.object(launch.platform, 'machine', return_value='aarch64'):
             root = Path(owned)
+            # Publish ordinals with the same atomic width as the PE32 guest.
+            # struct.pack_into can temporarily clear the destination while packing.
+            atomic_library = root/'channel-atomics.so'
+            subprocess.run(['clang', '-std=c11', '-shared', '-fPIC', '-x', 'c', '-',
+                            '-o', str(atomic_library)], check=True, text=True, input="""
+#include <stdint.h>
+#include <stdatomic.h>
+void publish(_Atomic uint32_t *word, uint32_t value) {
+    atomic_store_explicit(word, value, memory_order_release);
+}
+uint32_t observe(const _Atomic uint32_t *word) {
+    return atomic_load_explicit(word, memory_order_acquire);
+}
+""")
+            atomic = ctypes.CDLL(str(atomic_library))
+            atomic.publish.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+            atomic.publish.restype = None
+            atomic.observe.argtypes = (ctypes.c_void_p,)
+            atomic.observe.restype = ctypes.c_uint32
             manifest = self.metadata | launch.stage(root, self.metadata, env)
             with launch.supervise(root, manifest, env):
                 guest = dict(env)
                 launch.authorize(root, manifest, guest)
                 self.assertIn(launch.CHANNEL, guest)
                 with (root/launch.FILE).open('r+b') as channel, mmap.mmap(channel.fileno(), launch.SIZE) as wire:
+                    address = ctypes.addressof(ctypes.c_char.from_buffer(wire))
                     sequence = 0
 
                     def submit(count, inputs=(), matrix=()):
@@ -63,9 +85,9 @@ class PrimaryAiScoring(unittest.TestCase):
                         wire[64:64+4*len(inputs)] = floats(inputs)
                         matrix_start = 64 + 128*4
                         wire[matrix_start:matrix_start+4*len(matrix)] = floats(matrix)
-                        struct.pack_into('<I', wire, 5*4, sequence)
+                        atomic.publish(address + 5*4, sequence)
                         deadline = time.monotonic() + 2
-                        while struct.unpack_from('<I', wire, 6*4)[0] != sequence:
+                        while atomic.observe(address + 6*4) != sequence:
                             self.assertLess(time.monotonic(), deadline)
                             time.sleep(.0001)
                         return struct.unpack_from('<3I', wire, 8*4)
@@ -86,6 +108,16 @@ class PrimaryAiScoring(unittest.TestCase):
                     self.assertEqual(submit(129)[0], 0)
                     for special in (0.0, float('nan'), float('inf'), 2**-149):
                         self.assertEqual(submit(1, [1], [special])[0], 0)
+                    # An earlier rounding must stay inexact. Invalid or
+                    # cancelled intermediate scores must refuse the layer.
+                    rounded = 1.0 + 2**-23
+                    self.assertEqual(submit(1, [rounded], [rounded]), (1, 0x3f800003, 1))
+                    self.assertEqual(submit(2, [1, 0], [1, 1, 1, 1]), (1, 0x3f800000, 0))
+                    self.assertEqual(submit(1, [2], [-3]), (1, 0xc1400000, 0))
+                    self.assertEqual(submit(2, [1, 1], [1, -1, 3, 4])[0], 0)
+                    self.assertEqual(submit(2, [1, 1], [1, 1, float('nan'), 1])[0], 0)
+                    self.assertEqual(submit(1, [2**-63], [1])[0], 0)
+                    self.assertEqual(submit(1, [2**90], [2**90])[0], 0)
                     self.assertEqual(submit(1, [2], [3]), (1, 0x41400000, 0))
                 with self.assertRaises(ValueError):
                     launch.authorize(root, manifest, dict(env))
