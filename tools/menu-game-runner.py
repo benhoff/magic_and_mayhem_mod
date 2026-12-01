@@ -51,6 +51,8 @@ from rts_controls_launch import (authorize as authorize_rts, authorize_campaign_
                                  authorize_owner_snapshot)
 authorize_rts(root,metadata,os.environ)
 authorize_campaign_ai(root,metadata,os.environ,platform.machine())
+from primary_ai_launch import authorize as authorize_primary_ai
+authorize_primary_ai(root,metadata,os.environ)
 authorize_enemy_task_selection(root,metadata,os.environ)
 authorize_hostile_candidate(root,metadata,os.environ)
 authorize_hostile_features(root,metadata,os.environ)

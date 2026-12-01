@@ -488,14 +488,17 @@ static int install(void) {
 #undef WIZARD_ACTOR_ADDRESS
 #undef WIZARD_ACTOR_SIZE
 #undef WIZARD_ACTOR_ACTIVE
-    const u32 detail_begin=nav_detail_begin(),detail_end=nav_detail_end();
-    total+=detail_end-detail_begin;
+    _Static_assert(NAV_DETAIL_COUNT <= 256, "detail hook indices fit in a byte");
+    static u8 details[NAV_DETAIL_COUNT];
+    u32 detail_count=0;
+    for(u32 i=0;i<NAV_DETAIL_COUNT;++i)if(nav_detail_enabled(i))details[detail_count++]=i;
+    total+=detail_count;
     for(u32 i=0;i<total;++i){
-        u32 address=i<base_sites?sites[i]:nav_detail_sites[detail_begin+i-base_sites].site;
-        u32 extent=i<base_sites?sizes[i]:nav_detail_sites[detail_begin+i-base_sites].size;
+        u32 address=i<base_sites?sites[i]:nav_detail_sites[details[i-base_sites]].site;
+        u32 extent=i<base_sites?sizes[i]:nav_detail_sites[details[i-base_sites]].size;
         if((i>=base_sites||active[i])&&!VirtualProtect((void*)address,extent,0x40,old+i)){
             for(u32 j=i;j--;){
-                if(j>=base_sites)VirtualProtect((void*)nav_detail_sites[detail_begin+j-base_sites].site,nav_detail_sites[detail_begin+j-base_sites].size,old[j],&restore);
+                if(j>=base_sites)VirtualProtect((void*)nav_detail_sites[details[j-base_sites]].site,nav_detail_sites[details[j-base_sites]].size,old[j],&restore);
                 else if(active[j])VirtualProtect((void*)sites[j],sizes[j],old[j],&restore);
             }
             return 0;
@@ -674,7 +677,8 @@ static int install(void) {
     if(active[5]){*(u8*)sites[5]=0xe9;put((void*)(sites[5]+1),(u32)&nav_perf_sequence_entry-sites[5]-5);*(u8*)(sites[5]+5)=0x90;}
     void(*stage_entries[])(void)={nav_entry_animation,nav_entry_queue,nav_entry_queue,nav_entry_pacer,nav_entry_queue_return,nav_entry_queue_alternate_return,nav_entry_pacer_return};
     if(nav_perf_stages)for(u32 i=0;i<7;++i){*(u8*)sites[6+i]=i<4?0xe8:0xe9;put((void*)(sites[6+i]+1),(u32)stage_entries[i]-sites[6+i]-5);if(sizes[6+i]==6)*(u8*)(sites[6+i]+5)=0x90;}
-    for(u32 i=detail_begin;i<detail_end;++i){
+    for(u32 index=0;index<detail_count;++index){
+        const u32 i=details[index];
         u32 site=nav_detail_sites[i].site;
         *(u8*)site=nav_detail_sites[i].opcode;
         put((void*)(site+1),(u32)nav_detail_entries[i]-site-5);
@@ -718,8 +722,10 @@ static int install(void) {
     if(creature_memory_enabled)for(u32 i=0;i<CREATURE_MEMORY_SITES;++i)
         if(!FlushInstructionCache(GetCurrentProcess(),(void*)creature_memory_sites[i].address,creature_memory_sites[i].size))ok=0;
     if(nav_perf_stages)for(u32 i=0;i<7;++i)if(!FlushInstructionCache(GetCurrentProcess(),(void*)sites[6+i],sizes[6+i]))ok=0;
-    for(u32 i=detail_begin;i<detail_end;++i)
+    for(u32 index=0;index<detail_count;++index){
+        const u32 i=details[index];
         if(!FlushInstructionCache(GetCurrentProcess(),(void*)nav_detail_sites[i].site,nav_detail_sites[i].size))ok=0;
+    }
     for(u32 i=0;i<WIZARD_CANDIDATE_SITES;++i)
         if(wizard_candidate_site_enabled(i)&&!FlushInstructionCache(GetCurrentProcess(),
             (void*)wizard_candidate_sites[i].address,wizard_candidate_sites[i].size))ok=0;
@@ -894,7 +900,8 @@ static int install(void) {
             copy((void*)HOSTILE_CANDIDATE_SITE,hostile_candidate_bytes,sizeof(hostile_candidate_bytes));
             FlushInstructionCache(GetCurrentProcess(),(void*)HOSTILE_CANDIDATE_SITE,5);
         }
-        for(u32 i=detail_begin;i<detail_end;++i){
+        for(u32 index=0;index<detail_count;++index){
+        const u32 i=details[index];
             const u32 site=nav_detail_sites[i].site,size=nav_detail_sites[i].size;
             copy((void*)site,nav_detail_sites[i].bytes,size);FlushInstructionCache(GetCurrentProcess(),(void*)site,size);
         }
@@ -913,7 +920,7 @@ static int install(void) {
     /* Overlapping sites can share a page: unwind nested protections in reverse. */
     for(u32 i=total;i--;){
         if(i>=base_sites){
-            if(!VirtualProtect((void*)nav_detail_sites[detail_begin+i-base_sites].site,nav_detail_sites[detail_begin+i-base_sites].size,old[i],&restore))restored=0;
+            if(!VirtualProtect((void*)nav_detail_sites[details[i-base_sites]].site,nav_detail_sites[details[i-base_sites]].size,old[i],&restore))restored=0;
         }else if(active[i]&&!VirtualProtect((void*)sites[i],sizes[i],old[i],&restore))restored=0;
     }
     enabled=ok&&restored;
@@ -966,6 +973,10 @@ __declspec(dllexport) u32 WIN RtsCombatSubmitOwnerV1(void) {
 __declspec(dllexport) void RtsControlsAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved) {
     (void)dll;(void)reserved;u32 error=GetLastError();
-    if(reason==0){crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
+    if(reason==0){
+#ifdef _WIN32
+        nav_energy_host_close();
+#endif
+        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }
