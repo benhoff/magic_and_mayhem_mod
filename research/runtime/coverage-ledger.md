@@ -38166,3 +38166,16 @@ native spell-slot paint raises panel elapsed from 4.81 to 5.40 ms while
 reducing engine CPU from 2.00 to 1.79 ms. Performance adoption and an
 ordered native button draw require their own proof.
 [Measurements and boundaries](large-battle-attribution-20261112.md#image-button-and-spell-panel-costs).
+
+## 2026-12-01 — Reuse of completed native spell-slot patches
+
+The PE32 adapter reuses a completed ARM64 spell patch when the ordered
+frame and badge bytes and clip match. Each application passes the current
+surface lease check. In 57 balanced Quick Battle blocks, both arms record
+113 successful commits. The cached arm posts 73 worker requests, versus
+113 with fresh replies. Mean panel engine CPU is 2.89 ms with reuse and
+3.07 ms with fresh replies. Mean panel elapsed is 7.65 and 7.71 ms,
+respectively. Pre-pacer elapsed headroom and ordered native image-button
+and multi-slot publication remain open.
+[Cutover boundaries](large-battle-attribution-20261112.md#native-cutover-for-the-battle-image-button-and-spell-slots) ·
+[Observed reuse and raw replay](native-hud-cache-20261201.json).
