@@ -4,7 +4,7 @@ API int WIN QueryPerformanceFrequency(void*);
 
 static u32* queue_profile;
 #define QUEUE_PROFILE_HEADER_WORDS 8u
-#define QUEUE_PROFILE_ROW_WORDS 16u
+#define QUEUE_PROFILE_ROW_WORDS (MNM_WQA_PROFILE_ROW_BYTES/4)
 static u32 queue_profile_owner,queue_profile_base,queue_profile_wait,queue_profile_bytes,queue_profile_cpu;
 
 static void queue_profile_open(const char* path) {
@@ -59,12 +59,25 @@ static void queue_profile_begin(u32 receiver,u32 tick) {
     queue_profile_owner=receiver+WORLD_QUEUE;
 }
 
-static void queue_profile_sorted(u32 queue,u32 base,u32 count,int requested,int sorted) {
+static void queue_profile_sorted(u32 queue,u32 base,u32 count,int requested,int sorted,u32 sort_ticks) {
     if (queue_profile_owner!=queue) return;
     u32* sample=queue_profile_next();
     sample[7]=count;
     if (requested) sample[8]|=MNM_WQA_PROFILE_REQUESTED;
     if (sorted) sample[8]|=MNM_WQA_PROFILE_COMMITTED;
+    sample[16]=sort_ticks;
+    sample[17]=sample[18]=0;
+    const u8* row=(const u8*)base;
+    u32 previous_key=0;
+    int previous_terrain=0;
+    for (u32 i=0;i<count;++i,row+=MNM_WT_QUEUE_ROW) {
+        const u32 kind=word(row+24),key=word(row);
+        const int terrain=(kind==31 || kind==33) && word(row+20)!=0;
+        sample[17]+=!terrain;
+        sample[18]+=i && key==previous_key && terrain!=previous_terrain;
+        previous_key=key;
+        previous_terrain=terrain;
+    }
     queue_profile_base=base;
 }
 

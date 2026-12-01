@@ -38485,3 +38485,20 @@ World. Advancing view-zero p95 was 59.55 and 72.91 ms. The post-Load
 p95 was 51.05 and 51.47 ms. Both arms executed every original sort, so
 this evidence records a failed default-on performance gate.
 [Command, exact scope and evidence](../formats/world-terrain-queue-v1.md#automatic-shadow-versus-queue-off)
+
+## Original World sorter cost ceiling — 2026-12-01
+
+`NP.world-terrain-sort-cost` profiles the original sort at `0x004fff60`
+from the view-zero caller at `0x004fd3cc`. The original call bracket is
+elapsed engine-thread wall time, which bounds removable CPU. Version 2
+also counts mixed-depth neighbors before original visibility.
+
+In the native player with queue mode `0`, 462 advancing stock Forest
+Worlds averaged 0.095 ms for the original sort. The 194 Worlds with the
+actor fixture averaged 0.082 ms and carried an average of 378 nonterrain
+rows. The original sort p95 was 0.153 and 0.108 ms. Both admitted runs
+completed original Save/Load and normal Quit. The earlier guarded
+held-World comparison leaves about 0.815 ms of additional wall time
+after subtracting its measured wait. This closes the optimization
+measurement gate for the standalone sorter on these workloads.
+[Measurement and scope](../formats/world-terrain-queue-v1.md#original-sort-cost-ceiling)

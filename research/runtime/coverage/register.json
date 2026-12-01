@@ -210938,6 +210938,74 @@
         "tools/run-menu-observer.py",
         "tools/run-native-game.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/world-terrain-sort-cost-20261201.json",
+        "research/runtime/sprite-queue-order.md"
+      ],
+      "evidence": [
+        "WQP2.forest-original-sort-cost-20261201"
+      ],
+      "id": "NP.world-terrain-sort-cost",
+      "implementation": [
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/compare-live-terrain-queue.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original code link remains RS.world-queue-sort, with complete original rows and signed ties.",
+        "QPC brackets elapsed wall time and provides a conservative CPU ceiling rather than microsecond CPU attribution.",
+        "The earlier guarded remainder is an arithmetic comparison on its own workload and not a measurement of a redesigned handoff.",
+        "No standalone handoff optimization or further replacement validation is claimed."
+      ],
+      "scope": "Opt-in QPC measurement of the pinned No-CD original sort 0x004fff60 at view-zero caller 0x004fd3cc. Profiles time the call with surrounding error preservation and classify equal-key terrain/legacy neighbors before reverse visibility. Timing limits the CPU savings available from removing the standalone sorter in the observed Worlds.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
+      ],
+      "title": "View-zero original sorter cost ceiling",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_layout_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_plan_overrides.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/campaign_storage.py",
+        "tools/engine_cadence.py",
+        "tools/live_terrain_handoff.py",
+        "tools/menu-storage-input.py",
+        "tools/minimap_host_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py"
+      ]
     }
   ],
   "builds": [
@@ -210949,14 +211017,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f75b995e4b2a7e929b31f21dbd86af434cf6c4d5ca5b9ffac419e95c71b69f15.json",
-    "sha256": "f75b995e4b2a7e929b31f21dbd86af434cf6c4d5ca5b9ffac419e95c71b69f15"
+    "path": "research/runtime/coverage/evidence-dependencies-45018a49595e117a68e3baaac1a9f19fe8f86ac7f82873e4d44c44720a932776.json",
+    "sha256": "45018a49595e117a68e3baaac1a9f19fe8f86ac7f82873e4d44c44720a932776"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-dc6d8abc0fc9d94ce89d3400fb5d364ccafb52617e91ce31c293b5633f6cbbf7.json",
-    "sha256": "dc6d8abc0fc9d94ce89d3400fb5d364ccafb52617e91ce31c293b5633f6cbbf7"
+    "path": "research/runtime/coverage/source-index-ff34454e501cda36893721b7106b8573f6b0136c84fbf287429ad70ffee51fda.json",
+    "sha256": "ff34454e501cda36893721b7106b8573f6b0136c84fbf287429ad70ffee51fda"
   },
   "dispatch_tables": [
     {
@@ -504253,6 +504321,41 @@
           "equals": 12106
         }
       ]
+    },
+    {
+      "id": "WQP2.forest-original-sort-cost-20261201",
+      "kind": "live_observation",
+      "scope": "ARM64 Wine native player with queue disabled and automatic direct terrain. Stock and actor-fixture Celtic Forest advancing Worlds on Initiate and Adept include mixed-depth ties, original Save/Load and normal Quit. The scope does not extend to unmeasured worlds.",
+      "record": "research/runtime/world-terrain-sort-cost-20261201.json",
+      "sha256": "d7a6a73a8db9f5b9b905404d628ec83b94ffb856af08132b6e33e498a48c0f4e",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/decision/prototype",
+          "equals": false
+        },
+        {
+          "pointer": "/stock/advancing_worlds",
+          "equals": 462
+        },
+        {
+          "pointer": "/actors/advancing_worlds",
+          "equals": 194
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537648,6 +537751,24 @@
         "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py",
         "tests/test-native-terrain-default.py"
+      ]
+    },
+    {
+      "id": "SCENE.world-terrain-sort-cost-20261201",
+      "level": "live_observation",
+      "scope": "ARM64 Wine native player with queue disabled and automatic direct terrain. Stock and actor-fixture Celtic Forest advancing Worlds on Initiate and Adept include mixed-depth ties, original Save/Load and normal Quit. The scope does not extend to unmeasured worlds.",
+      "behaviors": [
+        "NP.world-terrain-sort-cost"
+      ],
+      "tests": [
+        "tests/live-terrain-edit-driver.c",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-live-terrain-session.py",
+        "tests/test-native-player-launcher.py",
+        "tests/test-native-terrain-default.py"
+      ],
+      "evidence": [
+        "WQP2.forest-original-sort-cost-20261201"
       ]
     }
   ],

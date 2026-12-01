@@ -339,15 +339,20 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
             const u32 done=queue_cpu_time();
             if (done) queue_add(MNM_WQ_CPU_100NS,done-start);
         }
+        u32 sort_start[2],sort_end[2];
+        const int measure_sort=!bypassed && queue_profile_owner==(u32)queue &&
+            QueryPerformanceCounter(sort_start);
         SetLastError(incoming);
         const u32 result=bypassed?0:((Call0)0x4fff60)(queue);
         const u32 outgoing=GetLastError();
+        const u32 sort_ticks=measure_sort && QueryPerformanceCounter(sort_end)?
+            sort_end[0]-sort_start[0]:0;
         if (!world_queue((u32)queue,&world_assets.base,&world_assets.count)) world_assets.count=0;
         if (frame->shadow_turn) {
             world_shadow_sorted(frame,world_assets.base,world_assets.count);
             if (!assembly_queue) world_drop();
         }
-        queue_profile_sorted((u32)queue,world_assets.base,world_assets.count,request,bypassed);
+        queue_profile_sorted((u32)queue,world_assets.base,world_assets.count,request,bypassed,sort_ticks);
         SetLastError(outgoing);
         return result;
     }

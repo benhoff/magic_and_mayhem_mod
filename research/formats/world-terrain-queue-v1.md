@@ -196,7 +196,7 @@ remaining writes and return values. The current resident World import still
 owns output delivery through Quit.
 
 Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in each comparison arm. The optional
-`terrain-handoff/queue-profile.bin` is a bounded `MNMWQP01` journal with a
+`terrain-handoff/queue-profile.bin` is a bounded World journal with a
 committed row count. It measures original engine-thread CPU and wall time
 from the admitted view-zero traversal through consumer entry, plus wait,
 traffic and sort outcome. It also records camera and a pointer-free consumer
@@ -284,3 +284,42 @@ The default-on gate failed. The automatic shadow supplied exact behavior
 observations and executed the original sorter for every World. The
 measured p95 was higher in the automatic arm.
 [Live paired evidence](../runtime/world-terrain-auto-ab-20261201.json)
+
+## Original sort cost ceiling
+
+With queue mode `0` and `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1`, the
+`MNMWQP02` profile also brackets the original sort at `0x004fff60`
+through the view-zero caller at `0x004fd3cc`. The elapsed bracket includes
+the adjacent error-preservation calls, timer uncertainty and any scheduling
+delay. It therefore bounds the PE32 CPU available to remove in this call.
+The profile counts nonterrain rows and adjacent equal-depth terrain and
+legacy pairs at sort return, before the original visibility pass.
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=0 MNM_LIVE_TERRAIN_QUEUE_PROFILE=1 ./run-native.sh --world-delivery independent
+python3 tools/compare-live-terrain-queue.py --sort-cost <queue-off-session>
+```
+
+The analyzer admits single view-zero Worlds on adjacent ticks in the same
+map generation and revision. Existing `MNMWQP01` profiles remain readable
+for their previous comparisons.
+
+The ARM64 Wine native player measured stock Forest on Initiate and the
+existing actor fixture on Adept. Both runs completed original Save/Load
+and normal Quit. The actor fixture increased mean nonterrain queue rows
+from 64 to 378. Those counts include actors and other legacy rows.
+
+| Advancing World cohort | Stock | Actor fixture |
+| --- | ---: | ---: |
+| Sort samples | 462 | 194 |
+| Worlds with mixed-depth ties | 462 | 160 |
+| Mean original sort bracket | 0.095 ms | 0.082 ms |
+| p95 original sort bracket | 0.153 ms | 0.108 ms |
+
+The earlier matched held-World comparison measured 5.165 ms guarded and
+0.439 ms original wall time through consumer entry. Subtracting the
+measured 3.911 ms mean wait still leaves a 0.815 ms wall-time difference
+on that workload. That arithmetic estimates the effect of removing the
+wait alone. A standalone sorter bypass can recover at most the original
+sort bracket, so the current handoff does not justify a zero-wait
+prototype for this slice. [Measured sorter cost](../runtime/world-terrain-sort-cost-20261201.json)

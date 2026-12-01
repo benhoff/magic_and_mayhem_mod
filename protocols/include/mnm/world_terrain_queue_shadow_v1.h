@@ -46,10 +46,13 @@
  * frequency (64 bit), row count and overflow count. Each row consists of
  * generation, revision, tick, four camera coordinates, count, outcome bits,
  * entry QPC (64 bit), elapsed QPC ticks and CPU (100 ns) through consumer
- * entry, wait microseconds, traffic bytes and a pointer-free order hash. */
+ * entry, wait microseconds, traffic bytes and a pointer-free order hash.
+ * Version 2 appends QPC ticks around the original sort call (zero when
+ * bypassed), nonterrain rows, and adjacent equal-key terrain/legacy pairs
+ * at sort return, before original visibility mutates the row kinds. */
 #define MNM_WQA_PROFILE_WIRE "MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL"
-#define MNM_WQA_PROFILE_MAGIC "MNMWQP01"
-#define MNM_WQA_PROFILE_ROW_BYTES 64u
+#define MNM_WQA_PROFILE_MAGIC "MNMWQP02"
+#define MNM_WQA_PROFILE_ROW_BYTES 76u
 #define MNM_WQA_PROFILE_LIMIT 8192u
 #define MNM_WQA_PROFILE_COMMITTED 1u
 #define MNM_WQA_PROFILE_REQUESTED 2u

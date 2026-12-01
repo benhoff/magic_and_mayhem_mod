@@ -12,7 +12,8 @@ from engine_cadence import distribution
 
 
 PROFILE_HEADER = struct.Struct('<8sIIQII')
-PROFILE_ROW = struct.Struct('<16I')
+PROFILE_ROWS = {b'MNMWQP01':struct.Struct('<16I'), b'MNMWQP02':struct.Struct('<19I')}
+PROFILE_LIMIT = 8192
 QUEUE_HEADER = struct.Struct('<8s30I')
 COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
 
@@ -20,15 +21,20 @@ COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
 def read_arm(session, mode, *, require_normal_quit=True):
     directory = session/'terrain-handoff'
     with (directory/'queue-profile.bin').open('rb') as source:
-        data = source.read(PROFILE_HEADER.size + PROFILE_ROW.size*8192 + 1)
+        data = source.read(PROFILE_HEADER.size + max(row.size for row in PROFILE_ROWS.values())*PROFILE_LIMIT + 1)
     if len(data) < PROFILE_HEADER.size:
         raise ValueError('Missing queue profile header')
     magic, row_bytes, profile_mode, frequency, count, overflow = PROFILE_HEADER.unpack_from(data)
-    if (magic != b'MNMWQP01' or row_bytes != PROFILE_ROW.size or profile_mode != mode
-            or not frequency or not 0 < count <= 8192 or overflow
-            or len(data) != PROFILE_HEADER.size + 8192*row_bytes):
+    row = PROFILE_ROWS.get(magic)
+    if (row is None or row_bytes != row.size or profile_mode != mode
+            or not frequency or not 0 < count <= PROFILE_LIMIT or overflow
+            or len(data) != PROFILE_HEADER.size + PROFILE_LIMIT*row_bytes):
         raise ValueError('Invalid queue profile header or extent')
-    rows = list(PROFILE_ROW.iter_unpack(data[PROFILE_HEADER.size:PROFILE_HEADER.size+count*row_bytes]))
+    rows = list(row.iter_unpack(data[PROFILE_HEADER.size:PROFILE_HEADER.size+count*row_bytes]))
+    if magic == b'MNMWQP02' and any(
+            r[16]>r[11] or (r[8] & COMMITTED and r[16]) or r[17]>r[7] or r[18]>max(r[7]-1,0)
+            for r in rows):
+        raise ValueError('Invalid original sorter sample or row classification')
     clocks = [r[9] | r[10] << 32 for r in rows]
     if (any(not r[0] or not r[11] or r[7] > 12000 or r[8] & ~7
             or r[8] & COMMITTED and r[8] & (REQUESTED|WORKER_READY) != REQUESTED|WORKER_READY
@@ -78,21 +84,49 @@ def samples(rows, frequency):
                 payload_bytes=distribution([r[14] for r in rows]))
 
 
-def advancing_intervals(rows, frequency):
+def advancing_pairs(rows):
     # Held ticks, reload boundaries and skipped updates cannot supply an
     # adjacent, single view-zero timing pair.
     groups = [list(group) for _, group in groupby(rows, key=lambda r: (r[0], r[2]))]
-    timings = []
     for group, following in zip(groups, groups[1:]):
         if len(group) != 1 or len(following) != 1:
             continue
         first, last = group[0], following[0]
-        if first[:2] != last[:2] or (last[2]-first[2]) & 0xffffffff != 1:
-            continue
+        if first[:2] == last[:2] and (last[2]-first[2]) & 0xffffffff == 1:
+            yield first, last
+
+
+def advancing_intervals(rows, frequency):
+    timings = []
+    for first, last in advancing_pairs(rows):
         before = first[9] | first[10] << 32
         after = last[9] | last[10] << 32
         timings.append((after-before)*1000/frequency)
     return distribution(timings)
+
+
+def original_sort_cost(session):
+    rows, frequency, counters, resident = read_arm(session,0)
+    if any(len(row)!=19 for row in rows):
+        raise ValueError('Original sort timing requires an MNMWQP02 profile')
+    active = [first for first, _ in advancing_pairs(rows)]
+    if not active or any(not row[16] for row in active):
+        raise ValueError('Missing original sort timing on advancing Worlds')
+    tied = [row for row in active if row[18]]
+    def sort_times(cohort):
+        return distribution([row[16]*1000/frequency for row in cohort])
+    return dict(worlds=len(rows), advancing_worlds=len(active), original_sort_ms=sort_times(active),
+                mixed_tie_sort_ms=sort_times(tied), mixed_tie_worlds=len(tied),
+                max_mixed_tie_neighbors=max(row[18] for row in active),
+                queue_rows=distribution([row[7] for row in active]),
+                nonterrain_rows=distribution([row[17] for row in active]),
+                producer_ms=distribution([row[11]*1000/frequency for row in active]),
+                producer_cpu_ms=distribution([row[12]/10000 for row in active]),
+                advancing_update_interval_ms=advancing_intervals(rows,frequency),
+                resident=resident,
+                timing_scope='Elapsed original sort call bracket on the engine thread. This includes the '
+                             'nearby error-preservation calls and timer uncertainty. It bounds removable '
+                             'engine-thread CPU rather than measuring that CPU directly.')
 
 
 def compare_auto(off, auto):
@@ -169,13 +203,16 @@ def main():
     parser.add_argument('guarded',nargs='?',type=Path)
     parser.add_argument('--worker-loss',type=Path,metavar='SESSION')
     parser.add_argument('--auto',action='store_true',help='Compare a queue 0 session with an auto shadow session')
+    parser.add_argument('--sort-cost',type=Path,metavar='SESSION',help='Time the original sorter in a queue 0 session')
     args = parser.parse_args()
-    if args.worker_loss and not args.auto and args.original is None and args.guarded is None:
+    if args.sort_cost and not any((args.original,args.guarded,args.worker_loss,args.auto)):
+        result = original_sort_cost(args.sort_cost)
+    elif args.worker_loss and not any((args.original,args.guarded,args.sort_cost,args.auto)):
         result = compare_worker_loss(args.worker_loss)
-    elif not args.worker_loss and args.original is not None and args.guarded is not None:
+    elif not (args.worker_loss or args.sort_cost) and args.original is not None and args.guarded is not None:
         result = compare_auto(args.original,args.guarded) if args.auto else compare(args.original,args.guarded)
     else:
-        parser.error('provide the original and guarded session paths or one --worker-loss session')
+        parser.error('provide both comparison sessions, one --worker-loss session, or one --sort-cost session')
     print(json.dumps(result,indent=2))
 
 
