@@ -210453,7 +210453,8 @@
         "AIENERGY.primary-native-revised-vs-sse2-20261201",
         "AIENERGY.primary-native-handoff-20261201",
         "AIENERGY.primary-native-evaluator-20261201",
-        "AIENERGY.primary-native-window-cpu-20261201"
+        "AIENERGY.primary-native-window-cpu-20261201",
+        "AIENERGY.primary-native-worker-phases-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210792,8 +210793,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-4abe35223181af4bd48dc966b1e3c59c3024404ccaf1611c3144a0593438e4c3.json",
-    "sha256": "4abe35223181af4bd48dc966b1e3c59c3024404ccaf1611c3144a0593438e4c3"
+    "path": "research/runtime/coverage/evidence-dependencies-785c45f296c97e0dd24a669f64d305328d9bde0953fe4748ef935275f7409310.json",
+    "sha256": "785c45f296c97e0dd24a669f64d305328d9bde0953fe4748ef935275f7409310"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -503935,6 +503936,27 @@
           "equals": 1
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-worker-phases-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-worker-profile-20261201.json",
+      "sha256": "be32ae04c332d25fe480bfe4d406251877fd5a8e92f5c97eab4734c6cee41117",
+      "scope": "One original saved Celtic Forest on Apple M1 under guarded sleep and private bounded instrumentation of the existing whole evaluator. The host worker CPU split covers the same accepted updates as the engine probe. Offline strict Clang and GCC paired scalar and NEON comparisons use retained numeric inputs and synthetic cases. No candidate is enabled live.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537249,6 +537271,21 @@
         "AIENERGY.primary-native-window-cpu-20261201"
       ],
       "scope": "Recorded original saved Celtic Forest on Apple M1 and pinned No-CD. The exact private observer and Linux process-clock bracket bind the worker CPU interval to the same accepted-update window as the engine thread. Identical roster, damage, calls and selected pacing are required for a qualified pair. This is scoped performance evidence for the opt-in evaluator.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-worker-phases-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-worker-phases-20261201"
+      ],
+      "scope": "One original saved Celtic Forest on Apple M1 under guarded sleep and private bounded instrumentation of the existing whole evaluator. The host worker CPU split covers the same accepted updates as the engine probe. Offline strict Clang and GCC paired scalar and NEON comparisons use retained numeric inputs and synthetic cases. No candidate is enabled live.",
       "tests": [
         "tests/test-primary-ai-scoring.py",
         "tools/test-crowd-navigation-live.py"

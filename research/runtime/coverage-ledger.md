@@ -38412,3 +38412,14 @@ engine thread and owned score worker in the recorded execution window.
 The four-owner Quick Battle qualification and repeated default-route
 latency comparison remain open.
 [Timing, scope and replay](primary-ai-native-scoring.md#tick-aligned-engine-and-worker-cpu).
+
+## Primary AI worker CPU attribution and portable pairing — 2026-12-01
+
+The worker used 2.258 s of CPU over 801 accepted saved-Forest updates.
+The scalar evaluator accounted for 46.4 ms, about 2.06%. The remaining CPU
+includes waiting, dispatch and the probes. Offline plain C++17 pairing ran
+about 33% faster with Clang and GCC. Clang's NEON build ran about 5% faster
+than its reference, and GCC's NEON build performed about the same as its
+plain paired build. All four builds matched their reference in 1,347 cases
+per build. Both paired approaches remain experiments.
+[Scope, results and replay](primary-ai-native-scoring.md#worker-cpu-attribution-and-paired-arithmetic).

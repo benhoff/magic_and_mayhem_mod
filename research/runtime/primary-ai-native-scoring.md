@@ -265,3 +265,36 @@ inside the measured window. The engine and worker CPU sum was
 higher for this pair. SSE2 is the default.
 [CPU comparison](native-primary-ai-cpu-window-20261201.json) ·
 [Exact replay inputs](native-primary-ai-cpu-window-20261201-inputs.bin).
+
+## Worker CPU attribution and paired arithmetic
+
+A fresh Apple M1 Forest replay with the existing scalar evaluator and an
+isolated CPU probe covered the same 801 accepted updates. The worker used
+2.258 s of CPU. The evaluator body used 46.4 ms across 667–668 calls, or
+2.05–2.06% of worker CPU. The remaining 2.212 s includes request polling,
+sleep and wake overhead, dispatch, and the measurement probes. Eliminating
+the whole evaluator body would save at most 0.058 ms of worker CPU per
+update in this window.
+
+The offline control compared two independent score accumulators built as
+plain C++17 and as explicit two-lane SIMD using the experimental standard
+library interface. Clang and GCC used strict floating-point build flags.
+Each compiler and variant matched the reference in 1,347 comparisons of
+acceptance, energy words, minimum, aggregate inexact status, and normalized
+words. This covers retained Forest and Quick Battle model slots, perturbed
+features and synthetic inputs and refusals.
+
+| Toolchain and paired implementation | Forest evaluator CPU | Quick Battle evaluator CPU |
+| --- | ---: | ---: |
+| Clang plain C++17 | 50.10 → 33.62 µs | 48.76 → 32.71 µs |
+| Clang NEON | 50.09 → 47.67 µs | 48.76 → 46.39 µs |
+| GCC plain C++17 | 49.10 → 33.17 µs | 47.80 → 32.28 µs |
+| GCC NEON | 49.09 → 32.99 µs | 47.79 → 32.10 µs |
+
+The table uses medians of nine blocks per arm with alternating order and
+1,800 evaluations per block. Assembler output confirms packed binary64
+arithmetic in both NEON variants and scalar arithmetic in the plain C++17
+variants. The paired implementations remain replay experiments. SSE2 is
+the default.
+[Profile and controls](native-primary-ai-worker-profile-20261201.json) ·
+[Exact traces and prototype source](native-primary-ai-worker-profile-20261201-inputs.bin).
