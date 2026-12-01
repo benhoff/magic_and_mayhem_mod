@@ -17,8 +17,12 @@ TRACE = 'MNM_PRIMARY_AI_TRACE'
 TRACE_ACTIVE = 'MNM_PRIMARY_AI_TRACE_ACTIVE'
 EVALUATOR = 'MNM_PRIMARY_AI_EVALUATOR'
 EVALUATOR_ACTIVE = 'MNM_PRIMARY_AI_EVALUATOR_ACTIVE'
+WAKE = 'MNM_PRIMARY_AI_WAKE'
+WAKE_ACTIVE = 'MNM_PRIMARY_AI_WAKE_ACTIVE'
 WORKER = 'mnm-ai-energy-worker'
 FILE = 'ai-energy-v1.bin'
+WAKE_FILE = FILE + '.request-wake-v1'
+WAKE_HEADER = struct.pack('<6I', 0x3157414d, 1, 0, 0, 0, 0)
 CPU_FILE = 'ai-energy-worker-cpu.bin'
 MAGIC = 0x3145414d
 SIZE = 4 * (16 + 128 + 128 * 128)
@@ -41,7 +45,7 @@ SOURCE = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
 
 
 def policy(metadata, env):
-    if CHANNEL in env or TRACE_ACTIVE in env or EVALUATOR_ACTIVE in env:
+    if any(key in env for key in (CHANNEL, TRACE_ACTIVE, EVALUATOR_ACTIVE, WAKE_ACTIVE)):
         raise ValueError('The launcher owns the primary AI channel path')
     request = env.get(MODE, '0')
     trace = env.get(TRACE, '0')
@@ -50,6 +54,9 @@ def policy(metadata, env):
     evaluator = env.get(EVALUATOR, '0')
     if evaluator not in ('0', '1', 'shadow') or evaluator != '0' and (request != '1' or trace == '1'):
         raise ValueError('The primary AI evaluator needs apply mode without layer tracing')
+    wake = env.get(WAKE, '0')
+    if wake not in ('0', '1') or wake == '1' and evaluator == '0':
+        raise ValueError('Primary AI request notification needs the whole evaluator')
     if request == '0':
         return None
     if request not in ('1', 'shadow'):
@@ -100,7 +107,13 @@ def stage(root, metadata, env):
             out.seek(SIZE)
             out.write(tail)
         out.truncate(SIZE + size)
-    return {'primary_ai_scoring': dict(mode=mode, tail_bytes=size, worker_sha256=digest(worker))}
+    staged = dict(mode=mode, tail_bytes=size, worker_sha256=digest(worker))
+    if env.get(WAKE) == '1':
+        fd = os.open(root/WAKE_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output:
+            output.write(WAKE_HEADER)
+        staged['request_wake'] = True
+    return {'primary_ai_scoring': staged}
 
 
 def validate(root, metadata, env, ready):
@@ -109,11 +122,15 @@ def validate(root, metadata, env, ready):
     if staged is None:
         return None
     channel, worker = root/FILE, root/WORKER
+    wake = root/WAKE_FILE if env.get(WAKE) == '1' else None
     tail, size = auxiliary(env)
     if (mode != staged['mode'] or size != staged.get('tail_bytes', 0) or not root.is_relative_to(ROOT/'working')
             or channel.is_symlink() or worker.is_symlink() or channel.stat().st_size != SIZE + size
             or digest(worker) != staged['worker_sha256']):
         raise ValueError('Primary AI staging differs from its admitted policy')
+    if bool(wake) != staged.get('request_wake', False) or (
+            wake is not None and (wake.is_symlink() or wake.read_bytes() != WAKE_HEADER)):
+        raise ValueError('Primary AI request notification differs from its admitted policy')
     with channel.open('rb', buffering=0) as source:
         if source.read(HEADER.size) != header(mode, ready):
             raise ValueError('Primary AI scoring channel is incompatible or already used')
@@ -121,7 +138,7 @@ def validate(root, metadata, env, ready):
             source.seek(SIZE)
             if source.read(len(tail)) != tail:
                 raise ValueError('Primary AI channel tail is incompatible or already used')
-    return worker, channel
+    return worker, channel, wake
 
 
 def authorize(root, metadata, env):
@@ -136,6 +153,8 @@ def authorize(root, metadata, env):
         env[TRACE_ACTIVE] = '1'
     if env.get(EVALUATOR, '0') != '0':
         env[EVALUATOR_ACTIVE] = '1'
+    if paths[2] is not None:
+        env[WAKE_ACTIVE] = '1'
 
 
 def worker_cpu_ns(pid):
@@ -162,11 +181,14 @@ def supervise(root, metadata, env):
     if paths is None:
         yield
         return
-    worker, channel = paths
+    worker, channel, wake = paths
     child = None
     try:
         try:
-            child = subprocess.Popen([str(worker), str(channel), str(os.getpid())], stdin=subprocess.DEVNULL)
+            command = [str(worker), str(channel), str(os.getpid())]
+            if wake is not None:
+                command.append(str(wake))
+            child = subprocess.Popen(command, stdin=subprocess.DEVNULL)
             deadline = time.monotonic() + 2
             with channel.open('rb', buffering=0) as stream:
                 while child.poll() is None and time.monotonic() < deadline:

@@ -16,6 +16,7 @@
 #include "../protocols/include/mnm/ai_evaluator_v1.h"
 #include "../reconstruction/creature-ai/quadratic_layer.h"
 #include "ai_energy_poll.h"
+#include "ai-energy-request-wake.h"
 
 _Static_assert(MNM_AI_ENERGY_MAX == MNM_AI_LAYER_MAX, "wire and scorer dimension");
 
@@ -55,7 +56,7 @@ static int score_layer(MnmAiEnergyV1 *wire) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     char *end = NULL;
     errno = 0;
     const long parent = strtol(argv[2], &end, 10);
@@ -93,13 +94,27 @@ int main(int argc, char **argv) {
             trace->model_capacity != MNM_AI_TRACE_MODELS || trace->host_count || trace->models)
             return 2;
     }
+    RequestWake wake = {.fd = -1, .state = NULL};
+    if (argc == 4 && (!evaluator || !open_request_wake(&wake, argv[3])))
+        return 2;
     int64_t poll_until = 0;
     unsigned last = 0;
     __atomic_store_n(&wire->ready, 1, __ATOMIC_RELEASE);
     for (;;) {
         const unsigned request = __atomic_load_n(&wire->request, __ATOMIC_ACQUIRE);
         if (request == last) {
-            mnm_ai_energy_wait(poll_until);
+            if (wake.fd >= 0) {
+                int received = wait_request_wake(&wake, 20);
+                const int pending = !received && __atomic_load_n(&wire->request, __ATOMIC_ACQUIRE) != last;
+                /* Publication precedes the hint. Give an in-flight writer a
+                 * chance before switching this session to polling. */
+                if (pending)
+                    received = wait_request_wake(&wake, 1);
+                if (received < 0 || (pending && !received))
+                    disable_request_wake(&wake, pending && !received);
+            } else {
+                mnm_ai_energy_wait(poll_until);
+            }
             continue;
         }
         if (request != last + 1 || !request) return 2;
@@ -121,6 +136,7 @@ int main(int argc, char **argv) {
         }
         __atomic_store_n(&wire->reply, request, __ATOMIC_RELEASE);
         last = request;
-        poll_until = mnm_ai_energy_poll_until();
+        if (wake.fd < 0)
+            poll_until = mnm_ai_energy_poll_until();
     }
 }

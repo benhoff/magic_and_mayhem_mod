@@ -1,12 +1,33 @@
 /* No-CD primary count-mode planner layer transport. */
 #include "../../protocols/include/mnm/ai_energy_trace_v1.h"
 #include "../../protocols/include/mnm/ai_evaluator_v1.h"
+#include "../../protocols/include/mnm/ai_request_wake_v1.h"
 
 API HANDLE WIN CreateFileMappingA(HANDLE,void*,u32,u32,u32,const char*);
 API void* WIN MapViewOfFile(HANDLE,u32,u32,u32,u32);
 API int WIN UnmapViewOfFile(const void*);
+API u32 WIN SetFilePointer(HANDLE,i32,i32*,u32);
 
 static MnmAiEnergyV1* nav_energy_host;
+static HANDLE nav_energy_request_wake;
+static int nav_energy_request_wake_open(char* path,u32 length,u32 capacity) {
+    static const char suffix[]=MNM_AI_WAKE_SUFFIX;
+    if(length+sizeof(suffix)>capacity)return 0;
+    for(u32 i=0;i<sizeof(suffix);++i)path[length+i]=suffix[i];
+    HANDLE handle=CreateFileA(path,0x40000000,3,0,3,0x80,0);
+    if(handle==(HANDLE)-1)return 0;
+    nav_energy_request_wake=handle;
+    return 1;
+}
+
+static int nav_energy_request_notify(u32 request) {
+    const u32 error=GetLastError();
+    u32 written=0;
+    const int notified=SetFilePointer(nav_energy_request_wake,MNM_AI_WAKE_HINT_OFFSET,0,0)==MNM_AI_WAKE_HINT_OFFSET &&
+        WriteFile(nav_energy_request_wake,&request,sizeof(request),&written,0) && written==sizeof(request);
+    SetLastError(error);
+    return notified;
+}
 static MnmAiEnergyTraceV1* nav_energy_host_trace;
 static MnmAiEvaluatorV1* nav_energy_host_evaluator;
 static u32 nav_energy_host_thread, nav_energy_host_failed, nav_energy_host_sequence;
@@ -66,11 +87,20 @@ static void __attribute__((noinline)) nav_energy_host_open(void) {
         }
         nav_energy_host_evaluator=evaluator;
     }
+    char wake_flag[2];
+    if(GetEnvironmentVariableA("MNM_PRIMARY_AI_WAKE_ACTIVE",wake_flag,sizeof(wake_flag))==1&&wake_flag[0]=='1'&&
+       (!evaluating||!nav_energy_request_wake_open(path,length,sizeof(path)))){
+        UnmapViewOfFile(wire);
+        nav_energy_host_evaluator=0;
+        return;
+    }
     nav_energy_host=wire;
 }
 
 static void nav_energy_host_close(void) {
     if(nav_energy_host)UnmapViewOfFile(nav_energy_host);
+    if(nav_energy_request_wake)CloseHandle(nav_energy_request_wake);
+    nav_energy_request_wake=0;
     nav_energy_host_trace=0;
     nav_energy_host_evaluator=0;
 }
@@ -121,6 +151,10 @@ static int nav_energy_host_exchange(MnmAiEnergyV1* wire, MnmAiEnergyTraceV1* tra
         trace->guest_count=request;
     }
     __atomic_store_n(&wire->request,request,__ATOMIC_RELEASE);
+    if(nav_energy_request_wake&&!nav_energy_request_notify(request)){
+        nav_energy_host_failed=1;
+        return 0;
+    }
     while(__atomic_load_n(&wire->reply,__ATOMIC_ACQUIRE)!=request){
         if(!QueryPerformanceCounter(now)){
             if(sample)sample->outcome=MNM_AI_TRACE_CLOCK_ERROR;

@@ -298,3 +298,34 @@ variants. The paired implementations remain replay experiments. SSE2 is
 the default.
 [Profile and controls](native-primary-ai-worker-profile-20261201.json) ·
 [Exact traces and prototype source](native-primary-ai-worker-profile-20261201-inputs.bin).
+
+## Blocking request notification
+
+Set `MNM_PRIMARY_AI_WAKE=1` with the whole evaluator option to opt in.
+The PE32 adapter publishes the request ordinal, then overwrites the
+four-byte hint in the owned [sidecar](../../protocols/include/mnm/ai_request_wake_v1.h).
+The native worker blocks on a file-change notification and reads requests
+from the score channel. The ordinals still govern buffer ownership.
+The scored CPU path includes the engine thread that sends the hint and the
+worker that consumes it. The PE32 reply deadline is 500 µs. A watchdog
+checks for missing signals every 20 ms and resumes polling when a
+published request lacks a notification. Headless controls exercised an
+unrelated hint, a missed hint, and a subsequent valid polling reply.
+
+The Apple M1 replay used the same saved Forest inputs, original game,
+adapter, renderer, guarded sleep, actor roster, damage and per-tick calls.
+The three arms matched accepted World ticks 300–1100. Both ARM64 arms
+ran the same worker executable.
+
+| Arm | Worker CPU in window | Combined CPU per update | Pre-animation p99 | Full-update p99 | Updates over 51 ms | Session timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PE32 SSE2 | 0.0 ms | 14.29 ms | 2.26 ms | 50.07 ms | 2/801 | — |
+| ARM64 polling | 2259.2 ms | 17.49 ms | 2.01 ms | 50.08 ms | 2/801 | 0 |
+| ARM64 notification | 56.2 ms | 14.19 ms | 1.76 ms | 50.07 ms | 2/801 | 0 |
+
+The notification arm recorded 1,355 file-change notifications
+for 1,355 requests, with zero missed hints. The worker CPU numbers here
+use the tick window. Request counters cover the full sessions. SSE2 is
+the default. Repeated and heavier matched replays remain open.
+[Measurements and recovery scope](native-primary-ai-request-wake-20261201.json) ·
+[Exact replay inputs](native-primary-ai-request-wake-20261201-inputs.bin).

@@ -23,7 +23,7 @@ def build(output=None, config=DEFAULT):
                'FlushInstructionCache':12, 'GetCurrentProcess':0,
                'QueryPerformanceCounter':4,'QueryPerformanceFrequency':4,'GetCurrentThread':0,'GetThreadTimes':20,
                'CreateFileA':28, 'WriteFile':20, 'CloseHandle':4,
-               'CreateFileMappingA':24, 'MapViewOfFile':20, 'UnmapViewOfFile':4}
+               'CreateFileMappingA':24, 'SetFilePointer':16, 'MapViewOfFile':20, 'UnmapViewOfFile':4}
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'+
                           ''.join(f'{k}@{n}\n' for k,n in imports.items()))
@@ -83,6 +83,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/crowd-navigation/hold.h','runtime/crowd-navigation/adapter.h','runtime/crowd-navigation/stages.h','runtime/crowd-navigation/ai_energy.h','runtime/crowd-navigation/performance.h','runtime/crowd-navigation/tick.h','runtime/shadow/win32_min.h',
                 'runtime/crowd-navigation/ai_energy_host.h','protocols/include/mnm/ai_energy_v1.h',
                 'protocols/include/mnm/ai_energy_trace_v1.h','protocols/include/mnm/ai_evaluator_v1.h',
+                'protocols/include/mnm/ai_request_wake_v1.h',
                 'runtime/crowd-navigation/ai_energy_eval_guest.h',
                 'reconstruction/creature-ai/quadratic_energy.h',
                 'tools/build-rts-controls.py','tools/rts_controls_config.py']

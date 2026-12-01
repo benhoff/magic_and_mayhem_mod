@@ -210454,7 +210454,8 @@
         "AIENERGY.primary-native-handoff-20261201",
         "AIENERGY.primary-native-evaluator-20261201",
         "AIENERGY.primary-native-window-cpu-20261201",
-        "AIENERGY.primary-native-worker-phases-20261201"
+        "AIENERGY.primary-native-worker-phases-20261201",
+        "AIENERGY.primary-native-request-wake-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210478,11 +210479,13 @@
         "protocols/include/mnm/ai_evaluator_v1.h",
         "reconstruction/creature-ai/primary_evaluator.cpp",
         "runtime/crowd-navigation/ai_energy_eval_guest.h",
-        "tools/primary_ai_trace.py"
+        "tools/primary_ai_trace.py",
+        "protocols/include/mnm/ai_request_wake_v1.h",
+        "tools/ai-energy-request-wake.h"
       ],
       "kind": "native_policy",
       "original": [],
-      "scope": "Opt-in No-CD ARM64 resident session under ordinary controls. The entry and return guards confine execution to the notional-budget primary planner. One mode offloads each raw quadratic layer within 0x4766b0. The optional evaluator mode copies numeric features after original model lookup at 0x4768f7, verifies four exact reusable numeric model slots, and evaluates every admitted layer in one request with portable C++17. PE32 checks the initial raw scores, minimum and sticky x87 flags against the reference PE32 path. The 0x476a99 and 0x476b15 normalization checks admit only exact original witnesses. PE32 owns both brain contexts, feature production outside the evaluator, unsupported normalization, scratch cleanup, RNG, continuations and task effects. A score disagreement latches local scoring. The ordinal handshake discards out-of-deadline answers before a later planning slice can reuse the slot.",
+      "scope": "Opt-in No-CD ARM64 resident session under ordinary controls. The entry and return guards confine execution to the notional-budget primary planner. One mode offloads each raw quadratic layer within 0x4766b0. The optional evaluator mode copies numeric features after original model lookup at 0x4768f7, verifies four exact reusable numeric model slots, and evaluates every admitted layer in one request with portable C++17. PE32 checks the initial raw scores, minimum and sticky x87 flags against the reference PE32 path. The 0x476a99 and 0x476b15 normalization checks admit only exact original witnesses. PE32 owns both brain contexts, feature production outside the evaluator, unsupported normalization, scratch cleanup, RNG, continuations and task effects. A score disagreement latches local scoring. The ordinal handshake discards out-of-deadline answers before a later planning slice can reuse the slot. The optional request sidecar wakes the owned worker after the existing ordinal is published.",
       "remaining_gaps": [
         "The native evaluator is opt-in. PE32 owns candidate enumeration, scheduler and task selection, RNG and task mutation.",
         "Unseen normalization vectors use original x87 arithmetic. The exact witness cache applies only to the covered inputs and exception transitions.",
@@ -210868,14 +210871,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e55367801c6b3994238af91e2483096672c801314b8d8ca81bf8e2bb73aefa21.json",
-    "sha256": "e55367801c6b3994238af91e2483096672c801314b8d8ca81bf8e2bb73aefa21"
+    "path": "research/runtime/coverage/evidence-dependencies-7d0aa9ccce4117785a4c2b9445e347dd5242e0de1c10315556efe45f25357024.json",
+    "sha256": "7d0aa9ccce4117785a4c2b9445e347dd5242e0de1c10315556efe45f25357024"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c56536562ecc9cad42b9d4fb0443d22a6db59794107e12362b176e9353adc1aa.json",
-    "sha256": "c56536562ecc9cad42b9d4fb0443d22a6db59794107e12362b176e9353adc1aa"
+    "path": "research/runtime/coverage/source-index-46b1b6849c57ff5bbcd46639f6cfcc68182a2933b8bb5d75fa587cc19aabeb75.json",
+    "sha256": "46b1b6849c57ff5bbcd46639f6cfcc68182a2933b8bb5d75fa587cc19aabeb75"
   },
   "dispatch_tables": [
     {
@@ -504083,6 +504086,31 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-request-wake-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-request-wake-20261201.json",
+      "sha256": "0ca28b1972154edc585ccbffe2a420d2461d509f3ad0085a30b4138a8b044278",
+      "scope": "Owned opt-in worker request notification through an alternate, versioned hint sidecar on the pinned No-CD ARM64 Forest route. The score channel still owns request and reply ordinals. Fresh Apple M1 original-game pacing and CPU windows compare notification, polling and local SSE2 execution. Focused worker tests cover an unrelated and a lost notification.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/notification_worked",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537430,6 +537458,21 @@
       "tests": [
         "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-request-wake-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-request-wake-20261201"
+      ],
+      "scope": "Owned opt-in worker request notification through an alternate, versioned hint sidecar on the pinned No-CD ARM64 Forest route. The score channel still owns request and reply ordinals. Fresh Apple M1 original-game pacing and CPU windows compare notification, polling and local SSE2 execution. Focused worker tests cover an unrelated and a lost notification.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

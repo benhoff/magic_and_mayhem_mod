@@ -2,6 +2,7 @@
 """Exercise the owned scoring launch and the native worker's exact wire results."""
 import ctypes
 import mmap
+import os
 from pathlib import Path
 import random
 import struct
@@ -57,7 +58,8 @@ class PrimaryAiScoring(unittest.TestCase):
             with self.assertRaises(ValueError):
                 launch.policy(dict(self.metadata, navigation_performance=True), {launch.MODE: '1'})
             for env in ({launch.TRACE:'1'}, {launch.MODE:'shadow',launch.EVALUATOR:'1'},
-                        {launch.MODE:'1',launch.TRACE:'1',launch.EVALUATOR:'shadow'}):
+                        {launch.MODE:'1',launch.TRACE:'1',launch.EVALUATOR:'shadow'},
+                        {launch.MODE:'1',launch.WAKE:'1'}, {launch.WAKE_ACTIVE:'1'}):
                 with self.assertRaises(ValueError):
                     launch.policy(self.metadata, env)
             self.assertEqual(launch.policy(self.metadata,{launch.MODE:'1',launch.EVALUATOR:'shadow'}),2)
@@ -179,6 +181,57 @@ class PrimaryAiScoring(unittest.TestCase):
             label,cpu = struct.unpack('<8sQ',(root/launch.CPU_FILE).read_bytes())
             self.assertEqual(label,b'MNMCPU01')
             self.assertGreater(cpu,0)
+
+
+    def test_request_notification_and_missing_hint(self):
+        workdir = ROOT/'working/tests'
+        workdir.mkdir(parents=True, exist_ok=True)
+        env = {launch.MODE: '1', launch.EVALUATOR: '1', launch.WAKE: '1'}
+        with tempfile.TemporaryDirectory(dir=workdir) as owned, patch.object(launch.platform, 'machine', return_value='aarch64'):
+            root = Path(owned)
+            atomic = channel_atomics(root)
+            manifest = self.metadata | launch.stage(root, self.metadata, env)
+            wake = root/launch.WAKE_FILE
+            self.assertEqual(wake.read_bytes(), launch.WAKE_HEADER)
+            with self.assertRaises(ValueError):
+                launch.validate(root, manifest, {**env, launch.WAKE: '0'}, 0)
+            with launch.supervise(root, manifest, env):
+                guest = dict(env)
+                launch.authorize(root, manifest, guest)
+                self.assertEqual(guest[launch.WAKE_ACTIVE], '1')
+                with ((root/launch.FILE).open('r+b') as channel,
+                      mmap.mmap(channel.fileno(), 0) as wire, wake.open('r+b', buffering=0) as hints):
+                    address = ctypes.addressof(ctypes.c_char.from_buffer(wire))
+
+                    def await_reply(request):
+                        deadline = time.monotonic() + 1
+                        while atomic.observe(address+6*4) != request:
+                            self.assertLess(time.monotonic(), deadline)
+                            time.sleep(.0002)
+
+                    # A hint without a published request has no ownership.
+                    os.pwrite(hints.fileno(), struct.pack('<I', 19), 8)
+                    deadline = time.monotonic() + 1
+                    while not struct.unpack('<6I', wake.read_bytes())[3]:
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(.0002)
+                    self.assertEqual(atomic.observe(address+6*4), 0)
+                    atomic.publish(address+5*4, 1)
+                    self.assertEqual(os.pwrite(hints.fileno(), struct.pack('<I', 1), 8), 4)
+                    await_reply(1)
+
+                    # Omit the hint. The worker must acknowledge the request
+                    # and continue in polling mode even without another hint.
+                    request = 2
+                    for request in range(2, 6):
+                        time.sleep(.008)
+                        atomic.publish(address+5*4, request)
+                        await_reply(request)
+                        if struct.unpack('<6I', wake.read_bytes())[5]:
+                            break
+                    self.assertEqual(struct.unpack('<6I', wake.read_bytes())[4:], (1, 1))
+                    atomic.publish(address+5*4, request+1)
+                    await_reply(request+1)
 
 
 if __name__ == '__main__':

@@ -38443,3 +38443,14 @@ matched all 7,496 rows from the linked original edit, camera and Save/Load
 inputs and rejected stale light, unqualified revision, changed flags and
 changed rows. The bounded opt-in result covers only the sorter call.
 [Wire and measured scope](../formats/world-terrain-queue-v1.md#guarded-sort-on-the-direct-terrain-route)
+
+## Primary AI blocking request notification — 2026-12-01
+
+The opt-in whole evaluator can block between work requests. An owned
+sidecar hints after ordinal publication. The worker recorded
+1,355 notifications with zero missed hints in the
+Apple M1 Forest session. Across the same 801 accepted updates, worker
+CPU fell from 2259.6 to 56.3 ms. The replay
+also includes its matched SSE2 CPU and latency baseline. The local
+scorer retains fallback on the original deadline.
+[Scope and original replay](primary-ai-native-scoring.md#blocking-request-notification).
