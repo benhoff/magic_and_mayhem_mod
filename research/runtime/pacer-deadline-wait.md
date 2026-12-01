@@ -400,3 +400,62 @@ the retained private observer patch. The measured sessions used polling
 minimap replies. The default V5 notifications integrated later in
 `78d298186` are outside this measurement.
 [Attribution, exact replay and private observer patch](forest-fast-pacer-20261201.json).
+
+## 2026-12-01 Forest guarded sleep with default V5 minimap notifications
+
+Four fresh Apple M1 OpenGL launches replayed the same Celtic Forest save,
+script and input actions in polling, sleep, sleep, polling order. The standard
+resident scheduler used one-way terrain. Each launch measured original
+accepted ticks 300–1100, including the scripted deployment at ticks 500 and
+501. Both modes used the existing guarded pacer code with a telemetry sidecar.
+
+The launch guard normally suppresses guarded SSE2 inference whenever the
+navigation profiler is enabled. A private diagnostic variant allows both and
+records the applied-row counter at each accepted tick. The original
+arithmetic, shadow check, pacer and render DLL retain their existing behavior.
+Replay decodes the extra counter separately and checks the remaining trace
+against the standard v3 parser.
+All four runs completed the 1,000-row shadow check and reported zero
+disagreements. The measurements include the v3 observer and use full RTS
+controls to expose the timing markers.
+
+All arms staged V5 shared light with the notification override unset. The
+live sidecar and advancing reply counts bracket the measured window.
+The terminal notification byte agrees with the final V5 response sequence.
+These counters verify notification publication by the worker.
+
+| Arm | PE32 CPU ms/update | Pacer CPU ms/update | Updates/s | p95 ms | p99 ms | Over 51 ms | Late wakes / sleeps | SSE2 rows in window | First fast tick | V5 marked replies |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A polling | 45.53 | 37.53 | 19.86 | 50.54 | 50.81 | 2/801 | 0/0 | 150,110 | 504 | 1,145 |
+| A guarded sleep | 18.83 | 5.56 | 19.83 | 50.63 | 50.80 | 3/801 | 0/1022 | 144,197 | 504 | 1,119 |
+| B guarded sleep | 19.10 | 6.43 | 19.74 | 50.74 | 62.48 | 16/801 | 1/1262 | 144,416 | 504 | 1,141 |
+| B polling | 44.00 | 33.83 | 19.54 | 50.81 | 81.98 | 24/801 | 0/0 | 155,147 | 504 | 1,131 |
+
+The warm window uses ticks 505–1100, starting after all four launches
+recorded fast rows. The fixed full window remains the primary gate.
+The same thresholds allow up to 2% lower update cadence, 1 ms higher p95,
+2 ms higher p99 and 2 percentage points more over 51 ms. They require at least
+1 ms less pacer CPU per update, actual timed sleeps without a fallback latch,
+and matching sampled actor identities, population and accepted sequences.
+
+| Polling to guarded sleep | p95 change | p99 change | Share over 51 ms change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| Full A | +0.09 ms | -0.01 ms | +0.12 pp | Pass |
+| Full B | -0.07 ms | -19.50 ms | -1.00 pp | Pass |
+| Warm A | -0.05 ms | -0.03 ms | +0.17 pp | Pass |
+| Warm B | -0.07 ms | -19.50 ms | -1.17 pp | Pass |
+
+Both full-window pairs and both warm comparisons passed. Total PE32 CPU
+saved was 26.70 and 24.89 ms per update. The two guarded arms recorded one
+2 ms late wake across 2,284 sleeps. It fell in the scored window, and
+the permanent fallback latch stayed clear.
+
+Both reverse-order launches had slow clusters before the pacer. Tick 908
+set guarded sleep p99 at 62.48 ms after 61.17 ms before the pacer and
+0.45 ms inside it. Tick 890 set polling p99 at 81.98 ms after 79.80 ms
+before the pacer and 0.10 ms inside it. These timings describe the
+observed clusters on the fixed route. The build was `b36b7ce33` with
+the retained private observer patch. It used the standard in-process
+SSE2 scorer and predates the later spell-slot reply cache and opt-in
+native scoring worker.
+[Attribution, exact replay and private observer patch](forest-v5-pacer-20261201.json).

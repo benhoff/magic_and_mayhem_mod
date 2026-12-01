@@ -1443,7 +1443,8 @@
         "NAVPROD.current-20261127",
         "NAVPROD.current-repeat-20261127",
         "WMOVE.selection-ai-cadence-pair-20261127",
-        "PDEAD.forest-fast-path-20261201"
+        "PDEAD.forest-fast-path-20261201",
+        "PDEAD.forest-v5-fast-path-20261201"
       ],
       "id": "HOST.campaign-ai-energy",
       "implementation": [
@@ -200480,7 +200481,8 @@
         "PDEAD.current-resident-20261201",
         "PDEAD.matched-resident-20261201",
         "PDEAD.early-stall-20261201",
-        "PDEAD.forest-fast-path-20261201"
+        "PDEAD.forest-fast-path-20261201",
+        "PDEAD.forest-v5-fast-path-20261201"
       ],
       "id": "HOST.native-pacer-deadline",
       "implementation": [
@@ -206492,7 +206494,8 @@
       ],
       "evidence": [
         "MAPWAKE.quick-battle-controls-20261201",
-        "MAPWAKE.v5-default-activation-20261201"
+        "MAPWAKE.v5-default-activation-20261201",
+        "PDEAD.forest-v5-fast-path-20261201"
       ],
       "remaining_gaps": [
         "The three matched V5 Quick Battles support reply elapsed and post-World wall-clock headroom on one Apple M1 host. End-to-end CPU and cadence gains remain unestablished. Sidecar setup failure is covered by isolated staging and wait controls. Injected failure in live gameplay, explicit polling through a full battle and normal Quit on the default route remain pending."
@@ -210490,8 +210493,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d366919b671d28c761fbb3721a1617bc396f2f91edd3643a9b329ea9d28d200c.json",
-    "sha256": "d366919b671d28c761fbb3721a1617bc396f2f91edd3643a9b329ea9d28d200c"
+    "path": "research/runtime/coverage/evidence-dependencies-b767dd5df5ac60b6b9b1b799a295b40d3b60fcb56e4481b8be2d41efad20e6c3.json",
+    "sha256": "b767dd5df5ac60b6b9b1b799a295b40d3b60fcb56e4481b8be2d41efad20e6c3"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -502848,6 +502851,44 @@
       ]
     },
     {
+      "id": "PDEAD.forest-v5-fast-path-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-v5-pacer-20261201.json",
+      "sha256": "9f9ba2daea9154ef0b1447a43a5c6f194aac800ba25cf83396d209bd60052f14",
+      "sources_pointer": "/sources",
+      "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. All launches use V5 shared light and default reply notification, with advancing replies and terminal sidecar validation. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/default_v5_notifications",
+          "equals": true
+        },
+        {
+          "pointer": "/forest_timing_gate",
+          "equals": true
+        },
+        {
+          "pointer": "/runs/poll-a/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/sleep-a/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/sleep-b/fast_path/shadow_rows",
+          "equals": 1000
+        },
+        {
+          "pointer": "/runs/poll-b/fast_path/shadow_rows",
+          "equals": 1000
+        }
+      ]
+    },
+    {
       "id": "PDEAD.current-resident-20261201",
       "kind": "live_observation",
       "record": "research/runtime/pacer-current-resident-20261201.json",
@@ -536116,6 +536157,22 @@
         "PDEAD.forest-fast-path-20261201"
       ],
       "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "PDEAD.forest-v5-fast-path-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.native-pacer-deadline",
+        "HOST.campaign-ai-energy",
+        "NP.minimap-reply-wake"
+      ],
+      "evidence": [
+        "PDEAD.forest-v5-fast-path-20261201"
+      ],
+      "scope": "Four sequential launches of the same saved Celtic Forest route on Apple M1 hardware OpenGL. The private v3 observer and normal guarded SSE2 inference are co-active, with positive applied-row counts in the measured updates. All launches use V5 shared light and default reply notification, with advancing replies and terminal sidecar validation. Fixed accepted ticks 300\u20131100 cover two reversed launch orders. Timing includes instrumentation and bounds the verdict to this saved workload and host.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
       ]

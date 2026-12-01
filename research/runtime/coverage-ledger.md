@@ -38209,3 +38209,16 @@ application on later planning work. The option defaults off pending a matched
 wall and thread-CPU comparison against in-process SSE2.
 [Protocol, scopes and results](primary-ai-native-scoring.md) ·
 [Retained replay](native-primary-ai-20261201.json).
+
+## Forest guarded sleep with default V5 notifications — 2026-12-01
+
+Both reversed launch pairs passed the existing Forest timing gate with
+guarded SSE2 inference active and V5 shared-light minimap notifications
+selected by default. The live reply counter advanced in every measurement
+window, and the terminal notification matched the V5 response. Guarded
+sleep saved 26.70 and 24.89 ms of PE32 CPU per update across the 801 fixed
+ticks per arm. The warmed comparisons also passed. The sleep arms recorded
+one late wake across 2,284 sleeps, with the permanent fallback latch clear.
+The scope is the Apple M1 OpenGL resident route with the private observer.
+[Gate and timing tables](pacer-deadline-wait.md#2026-12-01-forest-guarded-sleep-with-default-v5-minimap-notifications) ·
+[Replay evidence](forest-v5-pacer-20261201.json).
