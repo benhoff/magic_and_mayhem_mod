@@ -210357,6 +210357,56 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/primary-ai-native-scoring.md"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-layer-20261201"
+      ],
+      "id": "HOST.primary-ai-native-layer",
+      "implementation": [
+        "protocols/include/mnm/ai_energy_v1.h",
+        "reconstruction/creature-ai/quadratic_energy.h",
+        "runtime/crowd-navigation/ai_energy_host.h",
+        "runtime/crowd-navigation/ai_energy.h",
+        "runtime/crowd-navigation/performance.h",
+        "runtime/crowd-navigation/stages.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/ai-energy-worker.c",
+        "tools/primary_ai_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice.",
+      "remaining_gaps": [
+        "Wall and CPU savings against the in-process SSE2 scorer need a matched comparison.",
+        "Other battles, builds, time modes and complete native planner ownership remain open."
+      ],
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "navigation",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tests/campaign-ai-energy-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tests/test-early-update-profile.py"
+      ],
+      "title": "Primary planner native energy layer handoff",
+      "validation_dependencies": [
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py"
+      ]
     }
   ],
   "builds": [
@@ -210368,14 +210418,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6a061cf60a2801bc41e63a8fd1e3d36643d4f67302edd807634f8a7e2e117b20.json",
-    "sha256": "6a061cf60a2801bc41e63a8fd1e3d36643d4f67302edd807634f8a7e2e117b20"
+    "path": "research/runtime/coverage/evidence-dependencies-ec74c330afaacac8b1020e48faa6b954c2d33c4372576037871a5485df03a716.json",
+    "sha256": "ec74c330afaacac8b1020e48faa6b954c2d33c4372576037871a5485df03a716"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b1d6e43d513481dbc5bf81909f40200d865ef6620aee6d45996cb5a0b123fcad.json",
-    "sha256": "b1d6e43d513481dbc5bf81909f40200d865ef6620aee6d45996cb5a0b123fcad"
+    "path": "research/runtime/coverage/source-index-a6226d72def4a04b641b59d636bfcfee24c41f222a04cc344c3f08c51c352575.json",
+    "sha256": "a6226d72def4a04b641b59d636bfcfee24c41f222a04cc344c3f08c51c352575"
   },
   "dispatch_tables": [
     {
@@ -502724,6 +502774,36 @@
           "equals": 1110
         }
       ]
+    },
+    {
+      "id": "AIENERGY.primary-native-layer-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-20261201.json",
+      "sha256": "5744e5061f13a445988da77e860da4b049b6e2e0db67f359c6d7735f6ede6d8e",
+      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/cutover_witnessed",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_recovery_witnessed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/scoring/applied",
+          "equals": 1257
+        },
+        {
+          "pointer": "/scoring/disagreed",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -535671,6 +535751,23 @@
       "scope": "Finite four-owner Celtic Forest Two Quick Battle diagnostic on Apple M1 OpenGL with the original simulation. A private Quick Battle guard enables existing v7 markers before animation. Adjacent advancing updates partition input and command dispatch, both budgeted planners, creature maintenance, and other work. The retained v13 capture brackets the original tick 589; the new live trajectory gives component measurements for the replay. Timing includes the observer and uses original AI inference.",
       "tests": [
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-layer-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-layer-20261201"
+      ],
+      "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tests/campaign-ai-energy-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tests/test-early-update-profile.py"
       ]
     }
   ],

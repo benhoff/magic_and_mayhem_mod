@@ -81,6 +81,19 @@ static void nav_energy_start_live(void){
     const u32 path=GetEnvironmentVariableA("MNM_CAMPAIGN_AI_RESULT",nav_energy_result_path,
                                           sizeof(nav_energy_result_path));
     if(path>=sizeof(nav_energy_result_path))nav_energy_result_path[0]=0;
+#ifdef _WIN32
+    nav_energy_host_open();
+    for(u32 i=NAV_EARLY_DETAIL_FIRST;i<NAV_EVAL_DETAIL_FIRST;++i){
+        if(nav_detail_enabled(i)&&!same(nav_detail_sites[i].site,nav_detail_sites[i].bytes,nav_detail_sites[i].size)){
+            nav_energy_host_close();
+            nav_energy_host=0;
+            break;
+        }
+    }
+    /* The host enables only the three planner context thunks. No timing
+     * sites or profiling keys are installed on this launch. */
+    if(nav_energy_host)nav_perf_stage_active=1;
+#endif
     nav_energy_live=1;
     nav_energy_mode=1;
     nav_energy_arm=1;

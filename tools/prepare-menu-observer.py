@@ -200,6 +200,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(stage_combat_approach(root,metadata,combat_approach_slot(os.environ, metadata)))
     from ordinary_route_launch import stage as stage_ordinary_route
     metadata.update(stage_ordinary_route(root,metadata,os.environ))
+    from primary_ai_launch import stage as stage_primary_ai
+    metadata.update(stage_primary_ai(root,metadata,os.environ))
     metadata.update(budget_metadata)
     metadata.update(lighting_metadata)
     metadata.update(terrain_handoff_metadata)

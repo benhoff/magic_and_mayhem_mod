@@ -2,8 +2,10 @@
  * stores one binary32 score per term. The admitted x87 and SSE2 arithmetic
  * both use RN binary64 precision for the two multiplies and addition. */
 /* clang's PE32 linker marker. This DLL has no CRT dependency. */
+#include "../../reconstruction/creature-ai/quadratic_energy.h"
 #ifdef _WIN32
 int _fltused=0;
+#include "ai_energy_host.h"
 #endif
 
 static u32 nav_energy_live,nav_energy_trial,nav_energy_window,nav_energy_start,nav_energy_mode;
@@ -29,25 +31,12 @@ static void nav_energy_begin_update(u32 tick){
 static __attribute__((target("sse2"))) int nav_energy_compute(
         u32 initial,const float* weights,const float* values,u32 count,u32 row_bits,u32* result){
 #pragma clang fp contract(off)
-    const u32 row_abs=row_bits&0x7fffffffu;
-    const u32 score_abs=initial&0x7fffffffu;
-    if((row_abs&&row_abs<0x00800000u)||row_abs>=0x7f800000u||
-       (score_abs&&score_abs<0x00800000u)||score_abs>=0x7f800000u)return 0;
-    float row,score;
-    put(&row,row_bits);
-    put(&score,initial);
-    const double factor=row;
+    if(!mnm_energy_operand(row_bits)||!mnm_energy_operand(initial))return 0;
+    float score=mnm_energy_value(initial);
+    const double factor=mnm_energy_value(row_bits);
     for(u32 i=0;i<count;++i){
-        const u32 coefficient=get(weights+i)&0x7fffffffu;
-        const u32 activation=get(values+i)&0x7fffffffu;
-        if((coefficient&&coefficient<0x00800000u)||coefficient>=0x7f800000u||
-           (activation&&activation<0x00800000u)||activation>=0x7f800000u)return 0;
-        const double product=(double)weights[i]*(double)values[i];
-        score=(float)(product*factor+(double)score);
-        const u32 absolute=get(&score)&0x7fffffffu;
-        /* The smallest and largest normal bins are outside the guarded range
-         * so an x87 underflow or overflow can never be suppressed. */
-        if(absolute<0x01000000u||absolute>=0x7f000000u)return 0;
+        if(!mnm_energy_operand(get(weights+i))||!mnm_energy_operand(get(values+i))||
+           !mnm_energy_term(&score,weights[i],values[i],factor))return 0;
     }
     *result=get(&score);
     return 1;
@@ -67,6 +56,15 @@ static u32 nav_energy_row(u32* saved){
         return 0;
     }
     const u32 count=difference/4+1;
+#ifdef _WIN32
+    if(nav_energy_host_pending)return 0;
+    if(nav_energy_host_thread&&saved[1]==first){
+        const u32 error=GetLastError();
+        const int host=nav_energy_host_layer(saved,count,sw);
+        SetLastError(error);
+        if(host)return host>0;
+    }
+#endif
     u32 score_bits;
     const u32 clean_mxcsr=mxcsr&~0x3fu;
     __asm__ volatile("ldmxcsr %0"::"m"(clean_mxcsr):"memory");
@@ -131,7 +129,13 @@ static void nav_energy_compare(u32 score){
 
 static void __attribute__((naked)) nav_entry_energy_row_end(void){
     __asm__ volatile(
-        "pushfl\n cmpl $0,mnm_energy_shadow_pending\n je 1f\n"
+        "pushfl\n"
+#ifdef _WIN32
+        "cmpl $0,mnm_energy_host_pending\n je 2f\n cmpl %edx,%esi\n jne 2f\n"
+        "pushal\n pushl (%ebx)\n call mnm_energy_host_compare\n addl $4,%esp\n popal\n"
+        "2:\n"
+#endif
+        "cmpl $0,mnm_energy_shadow_pending\n je 1f\n"
         "pushal\n pushl (%ebx)\n call mnm_energy_compare\n addl $4,%esp\n popal\n"
         "1: popfl\n addl $4,%esi\n addl $16,%edi\n jmp *mnm_energy_result\n");
 }
