@@ -38298,3 +38298,13 @@ Worlds differed from resident compatibility, across 246,200 of 3,686,400
 viewport pixels. The test reached its time limit. Whole-scene pixel parity,
 picking, Save/Load and normal Quit remain pending. Earlier frames containing
 special effect bags still required compatibility. [Live run and paired pixels](live-scene-forest-coverage-pixels-20261201.json)
+
+
+## Revised ARM64 primary AI versus SSE2 — 2026-12-01
+
+Two counterbalanced Apple M1 pairs compared the latest ARM64 worker and SSE2
+across the same 801 saved Celtic Forest ticks with the polling pacer. ARM64
+minus SSE2 pre-animation p95 differences were +0.36 and
+-2.18 ms. Full-update p99 differences were +0.00
+and -3.42 ms. SSE2 remains the default.
+[Matched replay](primary-ai-native-scoring.md#revised-arm64-worker-versus-sse2).

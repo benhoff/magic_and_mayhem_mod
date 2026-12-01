@@ -210445,7 +210445,8 @@
       "evidence": [
         "AIENERGY.primary-native-layer-20261201",
         "AIENERGY.primary-native-matched-20261201",
-        "AIENERGY.primary-native-portable-poll-20261201"
+        "AIENERGY.primary-native-portable-poll-20261201",
+        "AIENERGY.primary-native-revised-vs-sse2-20261201"
       ],
       "id": "HOST.primary-ai-native-layer",
       "implementation": [
@@ -210470,8 +210471,8 @@
       "original": [],
       "scope": "Opt-in No-CD ARM64 resident session with ordinary controls. The notional-budget primary planner uses one bounded host request per quadratic energy layer inside 0x4766b0, after original activation generation. PE32 owns both brain contexts, feature generation, normalization, continuations, RNG and all task effects. The original layer supplies exact shadow score bits and sticky x87 flags. A mismatch retains the local scorer, and deadline fallback discards the late reply before buffer reuse in a later slice. The host kernel uses portable C++17. After publishing a reply, the worker polls for a subsequent request for up to 120 microseconds and then returns to its idle sleep interval.",
       "remaining_gaps": [
-        "Matched elapsed-time and local transport observations cover one saved Celtic Forest route on Apple M1. Whole-game CPU, heavier battles and the first Quick Battle hitch remain open.",
-        "Other builds, time modes and complete native planner ownership remain open."
+        "The direct SSE2 and revised ARM64 comparison covers elapsed time in one saved Celtic Forest route with the polling pacer on Apple M1.",
+        "Whole-game CPU, the guarded-sleep pacing mode, heavier battles, the initial Quick Battle hitch and complete native planner ownership remain open."
       ],
       "status": {
         "comparison": "none",
@@ -210574,8 +210575,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-5cc2a60e5b20e651eb6317d17cac47a7fddeecd7b6e493b2df1deba9c601724d.json",
-    "sha256": "5cc2a60e5b20e651eb6317d17cac47a7fddeecd7b6e493b2df1deba9c601724d"
+    "path": "research/runtime/coverage/evidence-dependencies-1ba60165d8cf258b870834aae4f66f2daecef359ed873a03fde9bb671a8b85fe.json",
+    "sha256": "1ba60165d8cf258b870834aae4f66f2daecef359ed873a03fde9bb671a8b85fe"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -503476,6 +503477,39 @@
       "scope": "A bounded opt-in original No-CD Celtic Forest One Quick Battle on ARM64 Wine and Mesa software OpenGL. Counts SceneSession and compatibility output, the longest success interval, and sampled same-generation RGB565 pixels. The comparison is against the resident compatibility renderer. Visual parity, picking, Save/Load and normal Quit have no acceptance here.",
       "sha256": "6f108e8d3dc9080e90b860835f4fabe7ff41358d313b74a3d221c9ce8be25f7f",
       "sources_pointer": "/sources"
+    },
+    {
+      "id": "AIENERGY.primary-native-revised-vs-sse2-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-primary-ai-rematch-20261201.json",
+      "sha256": "539947befea3905098fd569343bbc82c27642c6a5ad9122c29ee161f07120432",
+      "scope": "Four counterbalanced Celtic Forest campaign launches on Apple M1 with the same save, input sequence, renderer, PE32 executable and cadence probe. Both scorers use the polling pacer. Match 801 original World ticks and accepted sequence values per arm, including known scripted deployment ticks. The revised ARM64 worker uses the exact C++17 scorer and 120 microsecond polling window executable from the retained portable scorer observation. The result covers elapsed time; counters cover whole sessions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/raw_replay_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/launch_policy_matched",
+          "equals": true
+        },
+        {
+          "pointer": "/revised_worker_replayed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/tick_range",
+          "equals": [
+            300,
+            1100
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -536669,6 +536703,21 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "AIENERGY.primary-native-revised-vs-sse2-20261201",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.primary-ai-native-layer"
+      ],
+      "evidence": [
+        "AIENERGY.primary-native-revised-vs-sse2-20261201"
+      ],
+      "scope": "Four counterbalanced Celtic Forest campaign launches on Apple M1 with the same save, input sequence, renderer, PE32 executable and cadence probe. Both scorers use the polling pacer. Match 801 original World ticks and accepted sequence values per arm, including known scripted deployment ticks. The revised ARM64 worker uses the exact C++17 scorer and 120 microsecond polling window executable from the retained portable scorer observation. The result covers elapsed time; counters cover whole sessions.",
+      "tests": [
+        "tests/test-primary-ai-scoring.py",
+        "tools/test-crowd-navigation-live.py"
       ]
     }
   ],

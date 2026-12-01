@@ -125,3 +125,33 @@ p99 moved in opposite directions. Pacing kept the full-update median near
 
 [Scorer controls and paired replay](native-primary-ai-opt-20261201.json) ·
 [Exact traces and inputs](native-primary-ai-opt-20261201-inputs.bin).
+
+## Revised ARM64 worker versus SSE2
+
+Four fresh Apple M1 OpenGL launches used the same saved Celtic Forest battle,
+original executable, controller actions, renderer build, cadence probes and
+polling pacer. The order was SSE2, revised ARM64, revised ARM64, SSE2. Each
+run covered the same 801 accepted updates, World ticks 300–1100. The two pairs
+matched the observed actor roster, damage records and per-tick engine call
+counts. The ARM64 binary digest matched the retained C++17 worker with bounded
+request polling.
+
+| Run | Before animation median ms | Before animation p95 ms | Before animation p99 ms | Full update p95 ms | Full update p99 ms | Updates over 51 ms | ARM64 timeouts / requests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · SSE2 | 0.44 | 0.97 | 1.80 | 50.01 | 50.01 | 2/801 | — |
+| A · revised ARM64 | 0.59 | 1.34 | 8.02 | 50.01 | 50.01 | 2/801 | 6/3618 |
+| B · revised ARM64 | 0.57 | 1.38 | 7.99 | 50.01 | 51.04 | 9/801 | 0/3645 |
+| B · SSE2 | 0.75 | 3.56 | 6.13 | 50.49 | 54.46 | 28/801 | — |
+
+Revised ARM64 minus SSE2 pre-animation median was +0.14 ms in
+pair A and -0.18 ms in pair B. Pre-animation p95 changed by
++0.36 ms and -2.18 ms. For ticks 502–1100 after
+deployment, the p95 differences were +0.43 ms and −1.68 ms.
+SSE2 had the lower pre-animation p99 in both pairs by 6.22 ms and 1.86 ms.
+Full-update p99 was within 0.01 ms in A and 3.42 ms lower with ARM64 in B.
+Worker counts cover the complete launches. SSE2 remains the default.
+The guarded-sleep pacing mode, whole-game CPU and the original Quick Battle
+hitch remain open.
+
+[Direct comparison](native-primary-ai-rematch-20261201.json) ·
+[Exact traces and replay inputs](native-primary-ai-rematch-20261201-inputs.bin).
