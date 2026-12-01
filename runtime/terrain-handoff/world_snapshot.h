@@ -25,6 +25,8 @@ typedef struct WorldSnapshot {
 
 static HANDLE world_trace, world_assembly_trace, world_layout_trace;
 static void assembly_reset(void);
+static void queue_profile_begin(u32,u32);
+static void queue_profile_consume(u32);
 static void world_layout_begin(const WorldSnapshot*);
 static int world_shadow_enabled(void);
 static void world_shadow_drop(const WorldSnapshot*);
@@ -122,6 +124,7 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     const u32 frame_count=word((void*)(bag_header+12));
     if (!frame_count || frame_count>4096 || !images || !readable(table,frame_count*4)) return;
     if (assets) {
+        queue_profile_begin(receiver,tick);
         world_assets_begin(&g,receiver,receiver+WORLD_QUEUE,frame_count,table,images);
         world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
     }
@@ -319,6 +322,7 @@ static int world_queue(u32 receiver,u32* base,u32* count) {
 #include "world_assembly_shadow.h"
 #include "world_layout_shadow.h"
 #include "world_queue_live.h"
+#include "world_queue_profile.h"
 #include "world_queue_shadow.h"
 
 static u32 __attribute__((thiscall)) world_sort(void* queue) {
@@ -326,16 +330,24 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
     if (world_asset_mode && (u32)queue==world_assets.queue && GetCurrentThreadId()==owner) {
         const u32 incoming=GetLastError();
         u32 base,count;
-        if (frame->shadow_turn && world_queue((u32)queue,&base,&count))
-            world_shadow_before_sort(frame,base,count);
+        const u32 start=world_shadow_can_sort()?queue_cpu_time():0;
+        const int request=frame->shadow_turn && world_queue((u32)queue,&base,&count) &&
+                          world_shadow_before_sort(frame,base,count);
+        const int bypassed=request && world_shadow_commit_sort(frame,base,count);
+        if (request) world_drop();
+        if (start) {
+            const u32 done=queue_cpu_time();
+            if (done) queue_add(MNM_WQ_CPU_100NS,done-start);
+        }
         SetLastError(incoming);
-        const u32 result=((Call0)0x4fff60)(queue);
+        const u32 result=bypassed?0:((Call0)0x4fff60)(queue);
         const u32 outgoing=GetLastError();
         if (!world_queue((u32)queue,&world_assets.base,&world_assets.count)) world_assets.count=0;
         if (frame->shadow_turn) {
             world_shadow_sorted(frame,world_assets.base,world_assets.count);
             if (!assembly_queue) world_drop();
         }
+        queue_profile_sorted((u32)queue,world_assets.base,world_assets.count,request,bypassed);
         SetLastError(outgoing);
         return result;
     }

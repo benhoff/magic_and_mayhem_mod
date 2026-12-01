@@ -38423,3 +38423,23 @@ than its reference, and GCC's NEON build performed about the same as its
 plain paired build. All four builds matched their reference in 1,347 cases
 per build. Both paired approaches remain experiments.
 [Scope, results and replay](primary-ai-native-scoring.md#worker-cpu-attribution-and-paired-arithmetic).
+
+## Guarded automatic terrain sort and matched cost — 2026-12-01
+
+`NP.world-terrain-auto-sort` qualifies the current map generation and
+acknowledged terrain revision against original order and consumer entry.
+The host then checks the compact pre-sort layout, flags and ground pick
+and returns a permutation. PE32 stages all original row bytes before
+one local copy bypasses the sort call at `0x004fd3cc`. Original traversal,
+appends, reverse visibility and consumer writes retain their owners.
+
+On a held Forest World, 340 guarded draws averaged 5.12 ms engine-thread
+CPU through consumer entry versus 0.28 ms for the 422 original draws
+after worker withdrawal. Wait and traffic averaged 3.91 ms and 153,412
+bytes per guarded World. The independently observed native viewport
+differed in four minimap pixels. A separate worker-loss journey finished
+968 balanced resident Worlds and normal Quit. Retained new-worker replay
+matched all 7,496 rows from the linked original edit, camera and Save/Load
+inputs and rejected stale light, unqualified revision, changed flags and
+changed rows. The bounded opt-in result covers only the sorter call.
+[Wire and measured scope](../formats/world-terrain-queue-v1.md#guarded-sort-on-the-direct-terrain-route)

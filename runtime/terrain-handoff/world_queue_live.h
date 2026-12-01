@@ -39,7 +39,7 @@ static int world_open_queue(const char* path) {
     if (!queue_channel) return 0;
     const u32 mode=word(queue_channel+MNM_WQ_MODE);
     if (!same(queue_channel,(const u8*)MNM_WQ_MAGIC,8) || word(queue_channel+8)!=MNM_WQ_BYTES ||
-        (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT && mode!=MNM_WQA_AUTO) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
+        (mode!=MNM_WQ_SHADOW && mode!=MNM_WQ_SORT && mode!=MNM_WQA_AUTO && mode!=MNM_WQA_AUTO_SORT) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE ||
         queue_read(MNM_WQ_TURN)) {
         world_close_queue();
         return 0;
@@ -54,6 +54,23 @@ static u32 queue_cpu_time(void) {
     QueueFileTime created,exited,kernel={0},user={0};
     if (!GetThreadTimes((HANDLE)-2,&created,&exited,&kernel,&user)) return 0;
     return kernel.low+user.low;
+}
+
+/* Stage only local raw rows. The reply cannot supply any of their lanes. */
+static int queue_stage_permutation(u32 base,u32 count) {
+    zero(queue_seen,count);
+    int previous=0;
+    for (u32 i=0;i<count;++i) {
+        const u32 slot=word(queue_channel+MNM_WQ_REPLY_DATA+i*4);
+        if (slot>=count || queue_seen[slot]) return 0;
+        const u8* row=(const u8*)(base+slot*MNM_WT_QUEUE_ROW);
+        const int key=(int)word(row);
+        if (i && previous>key) return 0;
+        previous=key;
+        queue_seen[slot]=1;
+        copy(queue_candidate+i*MNM_WT_QUEUE_ROW,row,MNM_WT_QUEUE_ROW);
+    }
+    return 1;
 }
 
 /* The normalized input is immutable until the worker publishes or releases
@@ -115,19 +132,7 @@ static int queue_prepare(const WorldSnapshot* frame,const u8* before,u32 base,u3
             world_queue(frame->receiver+WORLD_QUEUE,&current_base,&current_count) &&
             current_base==base && current_count==count) {
             queue_add(MNM_WQ_TRAFFIC,count*4);
-            zero(queue_seen,count);
-            admitted=1;
-            int previous=0;
-            for (u32 i=0;i<count;++i) {
-                const u32 slot=word(queue_channel+MNM_WQ_REPLY_DATA+i*4);
-                if (slot>=count || queue_seen[slot]) {admitted=0; break;}
-                const u8* row=(const u8*)(base+slot*MNM_WT_QUEUE_ROW);
-                const int key=(int)word(row);
-                if (i && previous>key) {admitted=0; break;}
-                previous=key;
-                queue_seen[slot]=1;
-                copy(queue_candidate+i*MNM_WT_QUEUE_ROW,row,MNM_WT_QUEUE_ROW);
-            }
+            admitted=queue_stage_permutation(base,count);
         }
         queue_write(MNM_WQ_STATE,MNM_WQ_IDLE);
     } else {

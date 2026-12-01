@@ -210782,6 +210782,81 @@
         "tools/minimap_host_launch.py",
         "tools/run-menu-observer.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/sprite-queue-order.md",
+        "research/runtime/world-terrain-auto-sort-20261201.json"
+      ],
+      "evidence": [
+        "WQC1.forest-guarded-sort-20261201"
+      ],
+      "id": "NP.world-terrain-auto-sort",
+      "implementation": [
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "apps/world-scene/live_terrain_assembly.hpp",
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_world.hpp",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/compare-live-terrain-queue.py",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "Original behavior links remain RS.world-queue-sort, RS.world-cell-queue-publication, RS.world-cell-terrain-production, RE.sprite_visibility, RE.world-ground-picking and RS.world-mutable-consumer.",
+        "Only the admitted sorter call is bypassed. Original traversal, appends, reverse visibility, consumer, clip state, workspace, callbacks, trails and raster return ownership remain original.",
+        "Linked terrain edits and requalification across map retirement are exercised by exact retained replay. Same-input producer pixels use the earlier source-only raster capture. New complete SceneSession output and broader map performance are unqualified.",
+        "Launch remains opt-in. Wait, traffic, CPU and sustained profitability require review of the measured cohort before any default policy change."
+      ],
+      "scope": "Opt-in automatic one-way No-CD view-zero route at original sort call 0x004fd3cc. Host planning uses acknowledged terrain and published light. A complete original comparison qualifies each map generation and committed terrain revision. Later requests rebuild and check the mixed pre-sort queue and pick, then commit only a complete permutation of original raw rows. Original traversal, append, visibility, writes and consumer remain resident on the engine thread.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "title": "Guarded automatic direct-terrain mixed queue sort",
+      "validation_dependencies": [
+        "apps/qt-shell/campaign_smoke_test.cpp",
+        "apps/world-scene/CMakeLists.txt",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_layout_v1.h",
+        "protocols/include/mnm/world_terrain_plan_reference_v1.h",
+        "protocols/include/mnm/world_terrain_queue_v1.h",
+        "reconstruction/rendering/ground_picking.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "reconstruction/rendering/sprite_visibility.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/terrain-handoff/world_plan_overrides.h",
+        "runtime/terrain-handoff/world_terrain_assets.h",
+        "tools/engine_cadence.py",
+        "tools/minimap_host_launch.py",
+        "tools/run-menu-observer.py",
+        "tools/run-native-game.py",
+        "tools/test-native-campaign.py"
+      ]
     }
   ],
   "builds": [
@@ -210793,14 +210868,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-785c45f296c97e0dd24a669f64d305328d9bde0953fe4748ef935275f7409310.json",
-    "sha256": "785c45f296c97e0dd24a669f64d305328d9bde0953fe4748ef935275f7409310"
+    "path": "research/runtime/coverage/evidence-dependencies-e55367801c6b3994238af91e2483096672c801314b8d8ca81bf8e2bb73aefa21.json",
+    "sha256": "e55367801c6b3994238af91e2483096672c801314b8d8ca81bf8e2bb73aefa21"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ef5f1883dd27f42c7a50904280f0120618a260a69ef0740e7e85196207a09705.json",
-    "sha256": "ef5f1883dd27f42c7a50904280f0120618a260a69ef0740e7e85196207a09705"
+    "path": "research/runtime/coverage/source-index-c56536562ecc9cad42b9d4fb0443d22a6db59794107e12362b176e9353adc1aa.json",
+    "sha256": "c56536562ecc9cad42b9d4fb0443d22a6db59794107e12362b176e9353adc1aa"
   },
   "dispatch_tables": [
     {
@@ -503957,6 +504032,57 @@
           ]
         }
       ]
+    },
+    {
+      "id": "WQC1.forest-guarded-sort-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/world-terrain-auto-sort-20261201.json",
+      "sha256": "665bf3bc453538f3316bb42aef6d959210437460a79398d5dc742523c37537db",
+      "scope": "ARM64 Wine Celtic Forest campaign on independent resident delivery. Measured original-sort and guarded-sort Worlds, including a single-session comparison at a held World tick across worker withdrawal. Checked original Quit and independently sampled both native viewport outputs. Replayed linked Forest edit, camera and Load inputs against exact original ordered rows with stale revision, stale light, altered row and altered flag controls.",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_quit",
+          "equals": true
+        },
+        {
+          "pointer": "/measurements/original/full/committed",
+          "equals": 0
+        },
+        {
+          "pointer": "/measurements/guarded/full/committed",
+          "equals": 907
+        },
+        {
+          "pointer": "/worker_loss/post_loss/committed",
+          "equals": 0
+        },
+        {
+          "pointer": "/same_session_comparison/matched_workloads",
+          "equals": 1
+        },
+        {
+          "pointer": "/same_session_viewport_pixels/differences",
+          "equals": 4
+        },
+        {
+          "pointer": "/retained_order/rows",
+          "equals": 7496
+        },
+        {
+          "pointer": "/retained_order/late_light_refused",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537289,6 +537415,21 @@
       "tests": [
         "tests/test-primary-ai-scoring.py",
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "id": "SCENE.world-terrain-auto-sort-20261201",
+      "scope": "ARM64 Wine Celtic Forest campaign on independent resident delivery. Measured original-sort and guarded-sort Worlds, including a single-session comparison at a held World tick across worker withdrawal. Checked original Quit and independently sampled both native viewport outputs. Replayed linked Forest edit, camera and Load inputs against exact original ordered rows with stale revision, stale light, altered row and altered flag controls.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-auto-sort"
+      ],
+      "evidence": [
+        "WQC1.forest-guarded-sort-20261201"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

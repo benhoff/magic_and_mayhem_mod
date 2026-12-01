@@ -170,3 +170,69 @@ include the original ordering and visibility witnesses. Retained linked
 Forest replay matched 7,496 rows in eight Worlds and refused three controls
 covering stale terrain, stale light and changed sorted order. The next valid
 turn was accepted. [Compact shadow evidence](../runtime/world-terrain-auto-shadow-20261201.json)
+
+## Guarded sort on the direct terrain route
+
+`MNM_LIVE_TERRAIN_QUEUE=auto-sort` applies the host permutation in the
+ordinary native player. Each map generation and acknowledged terrain revision
+first runs the original sorter, visibility and consumer-entry comparison.
+Qualification is published only after the host verifies that witness.
+
+A qualified frame publishes the same early terrain and light reference.
+The sorter call adds the `MNMWQC01` suffix with packed traversal flags,
+normalized pre-sort rows, the original pick and the compact visit layout.
+The worker reuses the layout assembler, exact mixed sort and ground picker.
+It checks the current light and terrain revision again before publishing
+submission indices and a release-stamped turn. The owner verifies the turn,
+row count, queue address, unique indices, signed key order and current map,
+tick and light references. It stages the original raw rows in private
+memory before one copy replaces the original sorter call.
+
+The owner gives the worker up to eight milliseconds from the pre-sort
+publication. Unqualified, busy, stale or refused turns use the original sort.
+Once copied, the full permutation is local. The original traversal, appends,
+terrain flags, ground picks, visibility, clip workspace and consumer own all
+remaining writes and return values. The current resident World import still
+owns output delivery through Quit.
+
+Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in each comparison arm. The optional
+`terrain-handoff/queue-profile.bin` is a bounded `MNMWQP01` journal with a
+committed row count. It measures original engine-thread CPU and wall time
+from the admitted view-zero traversal through consumer entry, plus wait,
+traffic and sort outcome. It also records camera and a pointer-free consumer
+order fingerprint for workload pairing. Use the `auto` arm for the original
+sorter. The analyzer excludes the first 16 measured Worlds from the steady
+window so the bounded opening comparisons in that arm do not enter the
+timing comparison.
+
+```sh
+python3 tools/compare-live-terrain-queue.py <original-session> <guarded-session>
+```
+
+Use `--worker-loss <session>` to compare committed and subsequent original
+sorts in one profiled process. This comparison requires the same map
+generation, revision, tick, camera, row count and consumer-order fingerprint.
+
+### Forest comparison
+
+The matched ARM64 Wine capture held one Forest tick and camera. It measured
+340 owner Worlds with a committed guarded sort over 16.95 seconds, followed
+by 422 original-sort Worlds over 21.05 seconds after the worker stopped.
+Both groups shared the map revision, camera, row count and consumer-order
+fingerprint. Mean engine-thread CPU through consumer entry was 5.12 ms with
+guarded sorting and 0.28 ms with original sorting. Mean wall time was 5.17 ms
+and 0.44 ms respectively. Guarded sorting waited 3.91 ms and sent 153,412
+bytes per World on average. In the original arm both measurements were zero.
+
+The independently taken native viewport captures differed in four of 811,200
+pixels, all inside the minimap. Exact retained-input replay matched 7,496
+original sorted rows across eight Worlds, including the linked edit, pan and
+Save/Load inputs. A separate live worker-loss journey committed 12 sorts
+before withdrawal and used original sorting for the next 955 Worlds before
+normal Quit. The matched timing run reached its tutorial/menu deadline after
+both measurement windows. Separate original and guarded runs completed
+normal Quit, with 907 sorter bypasses in that guarded run.
+
+The measured guarded sort stays opt-in. Active-tick performance across more
+maps and a new live terrain-edit and Save/Load journey remain open.
+[Guarded sort evidence](../runtime/world-terrain-auto-sort-20261201.json)

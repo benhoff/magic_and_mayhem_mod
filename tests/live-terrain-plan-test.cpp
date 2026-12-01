@@ -210,6 +210,26 @@ unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
         }
     }
     check(compactRefusals==3,"Compact queue accepted a different write or queue order");
+    auto sortRequest=suffix;
+    const auto sortedStart=sortRequest.begin()+MNM_WQA_HEADER+flagBytes+entries.size()*MNM_WT_QUEUE_ROW;
+    sortRequest.erase(sortedStart,sortedStart+entries.size()*MNM_WT_QUEUE_ROW);
+    std::copy_n(MNM_WQA_SORT_MAGIC,8,sortRequest.begin());
+    put(sortRequest.data()+MNM_WQA_SIZE,sortRequest.size(),4);
+    const auto prepared=scene::assembleTerrainQueueOrder(sortRequest.data(),sortRequest.size(),reference,plan,planned);
+    check(prepared.world.drawOrder==observed.world.drawOrder && prepared.world.sortedQueue==observed.world.sortedQueue,
+          "Compact sort request changed the original mixed permutation");
+    unsigned sortRefusals=0;
+    for (const auto offset : {std::size_t(MNM_WQA_ASSEMBLY_BYTES),std::size_t(MNM_WQA_HEADER),
+                            MNM_WQA_HEADER+flagBytes}) {
+        auto changed=sortRequest;
+        changed[offset]^=1;
+        try {
+            (void)scene::assembleTerrainQueueOrder(changed.data(),changed.size(),reference,plan,planned);
+        } catch (const std::invalid_argument&) {
+            ++sortRefusals;
+        }
+    }
+    check(sortRefusals==3,"Compact sort request accepted an invalid lane");
     unsigned refusals=0;
     for (auto offset : {std::size_t(MNM_WL_TICK),std::size_t(MNM_WL_HEADER+8),
                         MNM_WL_HEADER+visits.size()*4+8,

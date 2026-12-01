@@ -1,16 +1,26 @@
-/* The owner samples a bounded number of complete view-zero Worlds. Host
- * work runs under a read lease. No phase waits on the engine thread. */
+/* A turn leases the private channel until the worker observes completion.
+ * Only the guarded sorter mode waits, and only after original qualification. */
 static u32 shadow_samples,shadow_generation,shadow_map_samples,shadow_tick;
 static u32 shadow_layout_bytes;
 
 static int world_shadow_enabled(void) {
-    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO;
+    return queue_channel && (word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO ||
+                             word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_SORT);
+}
+
+static int world_shadow_can_sort(void) {
+    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_SORT;
+}
+
+static void world_shadow_traffic(u32 bytes) {
+    const u32 previous=queue_read(MNM_WQ_TRAFFIC);
+    queue_write(MNM_WQ_TRAFFIC,bytes>~previous?0xffffffffu:previous+bytes);
 }
 
 static void world_shadow_drop(const WorldSnapshot* frame) {
     if (!frame->shadow_turn) return;
     const u32 state=queue_read(MNM_WQ_STATE);
-    if (state!=MNM_WQA_INPUT) return;
+    if (state!=MNM_WQA_INPUT && state!=MNM_WQA_SORT_INPUT) return;
     queue_add(MNM_WQA_DROPPED,1);
     queue_write(MNM_WQ_STATE,MNM_WQA_DROP);
 }
@@ -25,9 +35,13 @@ static u32 world_shadow_flag_bytes(const WorldSnapshot* frame) {
 
 static void world_shadow_begin(const Grid* grid,u32 receiver,u32 viewport,u32 tick,
         u32 bag,u32 frames,u32 table,u32 images,u32 light) {
-    if (!world_shadow_enabled() || !published_light || shadow_samples==MNM_WQA_SAMPLES ||
-        (generation==shadow_generation && (shadow_map_samples==MNM_WQA_MAP_SAMPLES || tick==shadow_tick)) ||
-        !queue_read(MNM_WQ_READY) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE) return;
+    if (!world_shadow_enabled() || !published_light) return;
+    if (!world_shadow_can_sort() && (shadow_samples==MNM_WQA_SAMPLES ||
+        (generation==shadow_generation && (shadow_map_samples==MNM_WQA_MAP_SAMPLES || tick==shadow_tick)))) return;
+    if (!queue_read(MNM_WQ_READY) || queue_read(MNM_WQ_STATE)!=MNM_WQ_IDLE) {
+        if (world_shadow_can_sort()) queue_add(MNM_WQ_UNAVAILABLE,1);
+        return;
+    }
     const u32 light_bytes=grid->plane*((grid->layers+1)/2);
     if (!readable(light,light_bytes)) return;
     u8* prefix=queue_channel+MNM_WQ_DATA;
@@ -77,7 +91,7 @@ static void world_shadow_begin(const Grid* grid,u32 receiver,u32 viewport,u32 ti
     put(queue_channel+MNM_WQ_GENERATION,generation);
     put(queue_channel+MNM_WQA_TICK,tick);
     queue_add(MNM_WQ_REQUESTS,1);
-    queue_add(MNM_WQ_TRAFFIC,bytes);
+    world_shadow_traffic(bytes);
     queue_write(MNM_WQ_STATE,MNM_WQA_INPUT);
 }
 
@@ -91,22 +105,85 @@ static void world_shadow_flags(const WorldSnapshot* frame) {
     }
 }
 
-static void world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 count) {
-    if (frame->refused || frame->traversing || !count) return;
+/* Qualification binds to the original map generation and exact ring
+ * revision. A new revision must supply its own original consumer witness. */
+static int world_shadow_qualified(const u8* prefix) {
+    return world_shadow_can_sort() && !queue_read(MNM_WQ_OBSERVATION_FAILED) &&
+        queue_read(MNM_WQ_OBSERVED_MAP)==generation &&
+        queue_read(MNM_WQA_QUALIFIED_REVISION)==word(prefix+MNM_WT_MAP_REVISION);
+}
+
+static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 count) {
+    if (frame->refused || frame->traversing || !count) return 0;
     u8* suffix=world_shadow_suffix();
     u8* before=suffix+MNM_WQA_HEADER+world_shadow_flag_bytes(frame);
     zero((u8*)world_token_keys,sizeof world_token_keys);
     world_next_token=0;
     world_rows(before,(const u8*)base,count);
     shadow_layout_bytes=world_layout_encode(frame,before,base,count);
-    if (!shadow_layout_bytes || frame->refused) return;
+    if (!shadow_layout_bytes || frame->refused) return 0;
     zero(suffix,MNM_WQA_HEADER);
-    copy(suffix,(const u8*)MNM_WQA_MAGIC,8);
     put(suffix+8,1);
     put(suffix+MNM_WQA_ROWS,count);
     put(suffix+MNM_WQA_LAYOUT_BYTES,shadow_layout_bytes);
     world_pick(suffix+MNM_WQA_PICK,frame->receiver);
-    assembly_begin(frame,base,count,before);
+    if (!world_shadow_qualified(queue_channel+MNM_WQ_DATA)) {
+        copy(suffix,(const u8*)MNM_WQA_MAGIC,8);
+        assembly_begin(frame,base,count,before);
+        return 0;
+    }
+
+    const u32 extent=(u32)(before-suffix)+count*MNM_WT_QUEUE_ROW+shadow_layout_bytes;
+    if (extent+word(queue_channel+MNM_WQ_REQUEST_BYTES)>MNM_WT_MAX_RECORD) return 0;
+    copy(suffix,(const u8*)MNM_WQA_SORT_MAGIC,8);
+    copy(before+count*MNM_WT_QUEUE_ROW,world_layout_packet,shadow_layout_bytes);
+    put(suffix+MNM_WQA_SIZE,extent);
+    put(queue_channel+MNM_WQA_OBSERVATION_BYTES,extent);
+    put(queue_channel+MNM_WQ_MOUSE_X,word((void*)(frame->receiver+0x91)));
+    put(queue_channel+MNM_WQ_MOUSE_Y,word((void*)(frame->receiver+0x95)));
+    world_shadow_traffic(extent);
+    return 1;
+}
+
+static int world_shadow_commit_sort(const WorldSnapshot* frame,u32 base,u32 count) {
+    u32 frequency[2],start[2],now[2];
+    if (!queue_read(MNM_WQ_READY) || !QueryPerformanceFrequency(frequency) ||
+        frequency[1] || frequency[0]<1000000 || !QueryPerformanceCounter(start)) return 0;
+    const u32 ticks_per_us=frequency[0]/1000000;
+    const u32 budget=ticks_per_us*MNM_WQA_SORT_WAIT_US;
+    queue_write(MNM_WQ_STATE,MNM_WQA_SORT_INPUT);
+    do {
+        if (!QueryPerformanceCounter(now)) return 0;
+        if (now[0]-start[0]>=budget) break;
+        if (queue_read(MNM_WQ_COMMIT)==frame->shadow_turn) break;
+        if (!queue_read(MNM_WQ_READY)) break;
+        Sleep(0);
+    } while (1);
+    const u32 elapsed=now[0]-start[0];
+    queue_add(MNM_WQA_WAIT_US,elapsed/ticks_per_us);
+    if (elapsed>=budget) {
+        queue_add(MNM_WQ_TIMED_OUT,1);
+        return 0;
+    }
+    if (queue_read(MNM_WQ_COMMIT)!=frame->shadow_turn || queue_read(MNM_WQ_COUNT)!=count) return 0;
+    world_shadow_traffic(count*4);
+    u32 current_base,current_count;
+    const u8* prefix=queue_channel+MNM_WQ_DATA;
+    if (!world_queue(frame->receiver+WORLD_QUEUE,&current_base,&current_count) ||
+        current_base!=base || current_count!=count || !queue_stage_permutation(base,count) ||
+        !queue_read(MNM_WQ_READY) || !world_shadow_qualified(prefix) ||
+        word(queue_channel+MNM_WQ_GENERATION)!=generation ||
+        frame->shadow_tick!=word((const void*)TICK) ||
+        word(prefix+MNM_WT_MAP_REVISION)!=mnm_thr_committed(ring) ||
+        word(prefix+MNM_WPR_LIGHT_SERIAL)!=__atomic_load_n(published_light+MNM_PL_SERIAL,__ATOMIC_ACQUIRE) ||
+        !QueryPerformanceCounter(now) || now[0]-start[0]>=budget) return 0;
+
+    /* This is the complete commit. The original visibility and consumer
+     * follow through the caller with the same raw rows and original writes. */
+    copy((u8*)base,queue_candidate,count*MNM_WT_QUEUE_ROW);
+    queue_add(MNM_WQ_BYPASSED,1);
+    queue_write(MNM_WQ_STATE,MNM_WQA_SORTED);
+    return 1;
 }
 
 static void world_shadow_sorted(const WorldSnapshot* frame,u32 base,u32 count) {
@@ -133,6 +210,6 @@ static void world_shadow_finish(const WorldSnapshot* frame,const u8* assembly,u3
     put(suffix+MNM_WQA_SIZE,extent+bytes);
     put(suffix+MNM_WQA_ASSEMBLY_BYTES,bytes);
     put(queue_channel+MNM_WQA_OBSERVATION_BYTES,extent+bytes);
-    queue_add(MNM_WQ_TRAFFIC,extent+bytes);
+    world_shadow_traffic(extent+bytes);
     queue_write(MNM_WQ_STATE,MNM_WQA_COMPLETE);
 }

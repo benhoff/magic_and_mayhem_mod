@@ -505,18 +505,21 @@ LiveTerrainWorldInput decodeTerrainQueueShadowInput(const Byte* prefix,std::size
     return {std::move(map),std::move(frame),tick,word(prefix+MNM_WT_FRAME_COUNT)};
 }
 
-VerifiedTerrainLayout assembleTerrainQueueShadow(const Byte* suffix,std::size_t bytes,
+namespace {
+VerifiedTerrainLayout assembleTerrainQueue(const Byte* suffix,std::size_t bytes,
         const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
-        assets::Bytes& assembly) {
+        assets::Bytes* assembly) {
+    const auto* magic=assembly?MNM_WQA_MAGIC:MNM_WQA_SORT_MAGIC;
     require(bytes>=MNM_WQA_HEADER && bytes<=MNM_WT_MAX_RECORD &&
-            !std::memcmp(suffix,MNM_WQA_MAGIC,8) && word(suffix+8)==1 &&
+            !std::memcmp(suffix,magic,8) && word(suffix+8)==1 &&
             word(suffix+MNM_WQA_SIZE)==bytes, "World queue observation header");
     const auto rows=word(suffix+MNM_WQA_ROWS);
     const auto layoutBytes=word(suffix+MNM_WQA_LAYOUT_BYTES);
     const auto assemblyBytes=word(suffix+MNM_WQA_ASSEMBLY_BYTES);
     const auto flagBytes=(input.map.geometry.cells.size()+3)/4;
     require(rows && rows<=MNM_WT_MAX_QUEUE && layoutBytes<=MNM_WL_LIMIT &&
-            assemblyBytes<=MNM_WA_LIMIT && MNM_WQA_HEADER+flagBytes+rows*2*MNM_WT_QUEUE_ROW+
+            (assembly?assemblyBytes<=MNM_WA_LIMIT:assemblyBytes==0) &&
+            MNM_WQA_HEADER+flagBytes+rows*(assembly?2:1)*MNM_WT_QUEUE_ROW+
                 std::uint64_t(layoutBytes)+assemblyBytes==bytes, "World queue observation extent");
     const auto* flags=suffix+MNM_WQA_HEADER;
     verifyFlagWrites(input.map,plan.flags8,[&](auto i) {
@@ -524,12 +527,24 @@ VerifiedTerrainLayout assembleTerrainQueueShadow(const Byte* suffix,std::size_t 
         return ((bits&1)<<2)|((bits&2)<<14);
     });
     const auto* before=flags+flagBytes;
-    const auto* after=before+rows*MNM_WT_QUEUE_ROW;
-    const auto* layout=after+rows*MNM_WT_QUEUE_ROW;
+    const auto* sorted=before+rows*MNM_WT_QUEUE_ROW;
+    const auto* layout=assembly?sorted+rows*MNM_WT_QUEUE_ROW:sorted;
     auto result=assembleTerrainLayout(layout,layoutBytes,input,std::move(plan),planned,rows,
-                                      pickingAt(suffix+MNM_WQA_PICK,rows),before,after);
-    assembly.assign(layout+layoutBytes,suffix+bytes);
+                                      pickingAt(suffix+MNM_WQA_PICK,rows),before,assembly?sorted:nullptr);
+    if (assembly) assembly->assign(layout+layoutBytes,suffix+bytes);
     return result;
+}
+}
+
+VerifiedTerrainLayout assembleTerrainQueueShadow(const Byte* suffix,std::size_t bytes,
+        const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
+        assets::Bytes& assembly) {
+    return assembleTerrainQueue(suffix,bytes,input,std::move(plan),planned,&assembly);
+}
+
+VerifiedTerrainLayout assembleTerrainQueueOrder(const Byte* suffix,std::size_t bytes,
+        const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned) {
+    return assembleTerrainQueue(suffix,bytes,input,std::move(plan),planned,nullptr);
 }
 
 VerifiedTerrainWorld prepareTerrainWorldOrder(const assets::Bytes& record, const LiveTerrainWorldInput& input,

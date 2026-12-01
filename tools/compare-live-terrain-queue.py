@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Compare completed view-zero Worlds from profiled original and guarded queues."""
+
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+import struct
+
+from engine_cadence import distribution
+
+
+PROFILE_HEADER = struct.Struct('<8sIIQII')
+PROFILE_ROW = struct.Struct('<16I')
+QUEUE_HEADER = struct.Struct('<8s30I')
+COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
+
+
+def read_arm(session, mode, *, require_normal_quit=True):
+    directory = session/'terrain-handoff'
+    with (directory/'queue-profile.bin').open('rb') as source:
+        data = source.read(PROFILE_HEADER.size + PROFILE_ROW.size*8192 + 1)
+    if len(data) < PROFILE_HEADER.size:
+        raise ValueError('Missing queue profile header')
+    magic, row_bytes, profile_mode, frequency, count, overflow = PROFILE_HEADER.unpack_from(data)
+    if (magic != b'MNMWQP01' or row_bytes != PROFILE_ROW.size or profile_mode != mode
+            or not frequency or not 0 < count <= 8192 or overflow
+            or len(data) != PROFILE_HEADER.size + 8192*row_bytes):
+        raise ValueError('Invalid queue profile header or extent')
+    rows = list(PROFILE_ROW.iter_unpack(data[PROFILE_HEADER.size:PROFILE_HEADER.size+count*row_bytes]))
+    clocks = [r[9] | r[10] << 32 for r in rows]
+    if (any(not r[0] or not r[11] or r[7] > 12000 or r[8] & ~7
+            or r[8] & COMMITTED and r[8] & (REQUESTED|WORKER_READY) != REQUESTED|WORKER_READY
+            for r in rows) or any(a >= b for a, b in zip(clocks, clocks[1:]))):
+        raise ValueError('Invalid queue profile World identity or timing')
+
+    with (directory/'queue.bin').open('rb') as source:
+        queue = QUEUE_HEADER.unpack(source.read(QUEUE_HEADER.size))
+    # WQT stage counters written by the owner and the supervised worker.
+    if queue[0] != b'MNMWQT01' or queue[4] != mode:
+        raise ValueError('Wrong queue mode')
+    counters = dict(requests=queue[13], qualified=queue[14], committed=queue[15],
+                    refused=queue[16], timed_out=queue[17], unavailable=queue[22],
+                    dropped=queue[28], payload_bytes=queue[20], final_ready=queue[3])
+    if (sum(bool(r[8] & COMMITTED) for r in rows) > counters['committed']
+            or counters['payload_bytes'] == 0xffffffff
+            or (mode == 3 and (counters['committed'] or any(r[13] for r in rows)))):
+        raise ValueError('Inconsistent queue profile counters')
+    resident = json.loads((session/'resident-world-report.json').read_bytes())
+    counts = {key:int(resident[key]) for key in
+              ('completed', 'imports', 'verified_returns', 'native_terrain_one_way_draws')}
+    counts['normal_quit_retired']=resident['normal_quit_retired']
+    counts['pending']=resident['pending']
+    if not counts['native_terrain_one_way_draws'] or resident['error']:
+        raise ValueError('Resident direct terrain unavailable')
+    if require_normal_quit and (not counts['normal_quit_retired'] or counts['pending']
+            or not counts['completed'] == counts['imports'] == counts['verified_returns']):
+        raise ValueError('Unbalanced resident World retirement')
+    return rows, frequency, counters, counts
+
+
+def samples(rows, frequency):
+    time = [r[9] | r[10] << 32 for r in rows]
+    return dict(worlds=len(rows), span_seconds=(time[-1]-time[0])/frequency if time else 0,
+                committed=sum(bool(r[8] & COMMITTED) for r in rows),
+                original_sort=sum(not r[8] & COMMITTED for r in rows),
+                camera_positions=len({r[3:7] for r in rows}),
+                mixed_rows=sum(r[7] for r in rows),
+                producer_cpu_ms=distribution([r[12]/10000 for r in rows]),
+                producer_wall_ms=distribution([r[11]*1000/frequency for r in rows]),
+                wait_ms=distribution([r[13]/1000 for r in rows]),
+                payload_bytes=distribution([r[14] for r in rows]))
+
+
+def workload_key(row):
+    return (*row[:8], row[15])
+
+
+def index(rows):
+    by_key = defaultdict(list)
+    for row in rows:
+        by_key[workload_key(row)].append(row)
+    return {key: same[0] for key, same in by_key.items() if len(same)==1}
+
+
+def compare(original, guarded):
+    a, af, ac, ar = read_arm(original, 3)
+    b, bf, bc, br = read_arm(guarded, 4)
+    # Exclude the first 16 starts, which include queue qualification and
+    # bounded opening diagnostics. Keep all completed Worlds in the totals.
+    a_index, b_index = index(a[16:]), index(b[16:])
+    common = sorted(a_index.keys() & b_index.keys())
+    pa = [a_index[key] for key in common]
+    pb = [b_index[key] for key in common]
+    return dict(original=dict(full=samples(a,af), steady=samples(a[16:],af), counters=ac,resident=ar),
+                guarded=dict(full=samples(b,bf), steady=samples(b[16:],bf), counters=bc,resident=br),
+                paired_workload=dict(worlds=len(common), original=samples(pa,af), guarded=samples(pb,bf)),
+                timing_scope='The original engine thread from view-zero entry through consumer entry. '
+                             'Pairing requires unique map generation, revision, game tick, camera, '
+                             'row count and pointer-free consumer-order hash in both arms.')
+
+
+def compare_worker_loss(session):
+    rows, frequency, counters, resident = read_arm(session, 4, require_normal_quit=False)
+    boundary = next((i for i, row in enumerate(rows) if not row[8] & WORKER_READY), len(rows))
+    before, after = rows[:boundary], rows[boundary:]
+    if (not any(row[8] & COMMITTED for row in before) or not after
+            or any(row[8] & (COMMITTED|WORKER_READY) for row in after)):
+        raise ValueError('Missing sustained original sort after worker loss')
+    guarded = [row for row in before if row[8] & COMMITTED]
+    common = {workload_key(row) for row in guarded} & {workload_key(row) for row in after}
+    return dict(before_loss=samples(before,frequency), after_loss=samples(after,frequency),
+                matched_workloads=len(common),
+                guarded=samples([row for row in guarded if workload_key(row) in common],frequency),
+                original=samples([row for row in after if workload_key(row) in common],frequency),
+                counters=counters, resident=resident,
+                timing_scope='One process, paired by map generation, revision, tick, camera, row count '
+                             'and pointer-free consumer-order hash before and after worker loss.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('original',nargs='?',type=Path)
+    parser.add_argument('guarded',nargs='?',type=Path)
+    parser.add_argument('--worker-loss',type=Path,metavar='SESSION')
+    args = parser.parse_args()
+    if args.worker_loss and args.original is None and args.guarded is None:
+        result = compare_worker_loss(args.worker_loss)
+    elif not args.worker_loss and args.original is not None and args.guarded is not None:
+        result = compare(args.original,args.guarded)
+    else:
+        parser.error('provide the original and guarded session paths or one --worker-loss session')
+    print(json.dumps(result,indent=2))
+
+
+if __name__ == '__main__':
+    main()

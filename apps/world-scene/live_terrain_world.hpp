@@ -95,6 +95,9 @@ LiveTerrainWorldInput decodeTerrainQueueShadowInput(const std::uint8_t* prefix,s
 VerifiedTerrainLayout assembleTerrainQueueShadow(const std::uint8_t* suffix,std::size_t bytes,
     const LiveTerrainWorldInput&,LiveTerrainBodyPlan,const LiveTerrainLayout&,assets::Bytes& assembly);
 
+VerifiedTerrainLayout assembleTerrainQueueOrder(const std::uint8_t* suffix,std::size_t bytes,
+    const LiveTerrainWorldInput&,LiveTerrainBodyPlan,const LiveTerrainLayout&);
+
 // Verifies the same bodies and traversal flag writes using the bounded
 // pre-sort request. The result describes the entire mixed queue permutation.
 VerifiedTerrainWorld prepareTerrainWorldOrder(const assets::Bytes&, const LiveTerrainWorldInput&,

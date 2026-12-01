@@ -457,6 +457,18 @@ The staged `terrain-handoff/queue.log` reports snapshot and observation sizes,
 ground picks, and exact queue and visibility comparisons.
 [Compact request and observation contract](../../research/formats/world-terrain-queue-v1.md#automatic-direct-terrain-shadow)
 
+#### Guarded terrain queue sort
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-sort ./run-native.sh --world-delivery independent
+```
+
+Each admitted terrain revision starts with the original sort and an exact
+consumer-entry comparison. Subsequent Worlds can commit the validated host
+permutation. Original traversal and rendering consume those same raw rows.
+Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in both arms to compare engine cost,
+wait and payload. [Qualification and measurement](../../research/formats/world-terrain-queue-v1.md#guarded-sort-on-the-direct-terrain-route)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

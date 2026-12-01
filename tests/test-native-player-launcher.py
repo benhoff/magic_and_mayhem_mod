@@ -115,6 +115,17 @@ class PlayerLaunch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires.*=auto'):
             mode({'MNM_LIVE_TERRAIN_QUEUE': 'auto', 'MNM_LIVE_TERRAIN_HANDOFF': '1'})
 
+    def test_live_queue_auto_sort_requires_automatic_terrain(self):
+        from live_terrain_handoff import mode, one_way_options, plan_options
+        with self.launch(environment={'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env=run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], 'auto-sort')
+            self.assertEqual(mode(env), 'auto')
+            self.assertTrue(one_way_options(env,plan_options(env,True)[2]))
+        with self.assertRaisesRegex(ValueError, 'requires.*=auto'):
+            mode({'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort', 'MNM_LIVE_TERRAIN_HANDOFF': '1'})
+
     def test_live_queue_auto_can_run_without_shared_light(self):
         from live_terrain_handoff import supervise_queue
         with tempfile.TemporaryDirectory() as scratch, contextlib.redirect_stdout(io.StringIO()):

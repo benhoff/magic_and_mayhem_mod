@@ -30,7 +30,11 @@ QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
 QUEUE_NAME = 'queue.bin'
 QUEUE_BYTES = 128 + 10*1024*1024 + 4*12000
 QUEUE_READY_AT = 16
-QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3}
+QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3, 'auto-sort': 4}
+AUTOMATIC_QUEUES = ('auto', 'auto-sort')
+QUEUE_PROFILE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE'
+QUEUE_PROFILE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL'
+QUEUE_PROFILE_NAME = 'queue-profile.bin'
 REDCAP_SHADOW = 'MNM_REDCAP_BODY_SHADOW'
 REDCAP_WIRE = 'MNM_REDCAP_BODY_SHADOW_JOURNAL'
 REDCAP_NAME = 'redcap-bodies.bin'
@@ -131,9 +135,12 @@ def mode(environment):
         raise ValueError(f'{WORLD_LAYOUT} requires {WORLD_ASSEMBLY}=1')
     queue = environment.get(WORLD_QUEUE, '0')
     if queue not in ('0', *QUEUE_MODES):
-        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, shadow or sort')
-    if queue == 'auto' and value != 'auto':
-        raise ValueError(f'{WORLD_QUEUE}=auto requires {MODE}=auto')
+        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, auto-sort, shadow or sort')
+    if queue in AUTOMATIC_QUEUES and value != 'auto':
+        raise ValueError(f'{WORLD_QUEUE}={queue} requires {MODE}=auto')
+    profile = environment.get(QUEUE_PROFILE, '0')
+    if profile not in ('0', '1') or (profile == '1' and queue not in AUTOMATIC_QUEUES):
+        raise ValueError(f'{QUEUE_PROFILE} requires an automatic queue mode')
     if queue in ('shadow', 'sort') and assembly != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {WORLD_ASSEMBLY}=1')
     sources = environment.get(SOURCES, '0')
@@ -304,7 +311,8 @@ def build(output, bypass=False, *, queue=False):
     sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
     imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12,
                    GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4,
-                   GetTickCount=0, Sleep=4, GetProcAddress=8, GetThreadTimes=20)
+                   GetTickCount=0, Sleep=4, GetProcAddress=8, GetThreadTimes=20,
+                   QueryPerformanceCounter=4, QueryPerformanceFrequency=4)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
                           ''.join(f'{name}@{size}\n' for name, size in imports.items()))
@@ -365,7 +373,7 @@ def stage(root, original, patched, environment, *, resident_world=False):
                 hashes = build(output, queue=True)
             else:
                 hashes = build(output, bypass=True) if bypass else build(output)
-        if queue == 'auto':
+        if queue in AUTOMATIC_QUEUES:
             if one_way:
                 hashes['queue_worker'] = hashes['planner']
             else:
@@ -461,7 +469,7 @@ def validate(root, metadata, environment):
         raise ValueError('Terrain World layout shadow selection differs from the staged session')
     requested_queue = environment.get(WORLD_QUEUE, '0')
     actual_queue = policy.get('world_queue', '0')
-    if requested_queue != actual_queue and (requested_queue, actual_queue) != ('auto', '0'):
+    if requested_queue != actual_queue and not (requested_queue in AUTOMATIC_QUEUES and actual_queue == '0'):
         raise ValueError('Live terrain queue selection differs from the staged session')
     if (environment.get(REDCAP_SHADOW)=='1') != policy.get('redcap_shadow', False):
         raise ValueError('Redcap shadow selection differs from the staged session')
@@ -546,6 +554,7 @@ def authorize(root, metadata, environment):
     environment.pop(WIRE, None)
     environment.pop(WORLD_WIRE, None)
     environment.pop(QUEUE_WIRE, None)
+    environment.pop(QUEUE_PROFILE_WIRE, None)
     environment.pop(REDCAP_WIRE, None)
     environment.pop(REDCAP_CACHE_WIRE, None)
     environment.pop(BODY_FAMILY_WIRE, None)
@@ -592,8 +601,10 @@ def authorize(root, metadata, environment):
         from minimap_host_launch import LIGHT_NAME
         environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', chr(92))
     policy = metadata['live_terrain_handoff']
-    if 'world_queue' in policy and (policy['world_queue'] != 'auto' or shared_light):
+    if 'world_queue' in policy and (policy['world_queue'] not in AUTOMATIC_QUEUES or shared_light):
         environment[QUEUE_WIRE] = window+QUEUE_NAME
+        if environment.get(QUEUE_PROFILE) == '1':
+            environment[QUEUE_PROFILE_WIRE] = window+QUEUE_PROFILE_NAME
     if 'planner' not in policy:
         return
     if automatic and ready != '1':
@@ -730,7 +741,7 @@ def supervise_queue(root, directory, policy, *, shared_light=False):
         yield
         return
     channel = directory/QUEUE_NAME
-    if policy['world_queue'] == 'auto':
+    if policy['world_queue'] in AUTOMATIC_QUEUES:
         if not shared_light:
             print('Automatic terrain queue shadow requires shared published light.', flush=True)
             yield

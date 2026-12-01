@@ -1,0 +1,92 @@
+/* Optional engine-thread measurements for both automatic queue arms. */
+API int WIN QueryPerformanceCounter(void*);
+API int WIN QueryPerformanceFrequency(void*);
+
+static u32* queue_profile;
+#define QUEUE_PROFILE_HEADER_WORDS 8u
+#define QUEUE_PROFILE_ROW_WORDS 16u
+static u32 queue_profile_owner,queue_profile_base,queue_profile_wait,queue_profile_bytes,queue_profile_cpu;
+
+static void queue_profile_open(const char* path) {
+    u32 frequency[2];
+    if (!QueryPerformanceFrequency(frequency)) return;
+    HANDLE file=CreateFileA(path,0xc0000000,1,0,1,0x80,0);
+    if (file==(HANDLE)-1) return;
+    const u32 extent=QUEUE_PROFILE_HEADER_WORDS*4+MNM_WQA_PROFILE_LIMIT*MNM_WQA_PROFILE_ROW_BYTES;
+    HANDLE mapping=CreateFileMappingA(file,0,4,0,extent,0);
+    CloseHandle(file);
+    if (!mapping) return;
+    queue_profile=MapViewOfFile(mapping,2,0,0,extent);
+    CloseHandle(mapping);
+    if (!queue_profile) return;
+    copy((u8*)queue_profile,(const u8*)MNM_WQA_PROFILE_MAGIC,8);
+    queue_profile[2]=MNM_WQA_PROFILE_ROW_BYTES;
+    queue_profile[3]=queue_read(MNM_WQ_MODE);
+    queue_profile[4]=frequency[0];
+    queue_profile[5]=frequency[1];
+}
+
+static void queue_profile_close(void) {
+    if (queue_profile) UnmapViewOfFile(queue_profile);
+}
+
+static u32* queue_profile_next(void) {
+    return queue_profile+QUEUE_PROFILE_HEADER_WORDS+queue_profile[6]*QUEUE_PROFILE_ROW_WORDS;
+}
+
+static void queue_profile_begin(u32 receiver,u32 tick) {
+    queue_profile_owner=0;
+    if (!queue_profile) return;
+    if (queue_profile[6]==MNM_WQA_PROFILE_LIMIT) {
+        ++queue_profile[7];
+        return;
+    }
+    u32* sample=queue_profile_next();
+    if (!QueryPerformanceCounter(sample+9)) return;
+    queue_profile_cpu=queue_cpu_time();
+    sample[0]=generation;
+    sample[1]=mnm_thr_committed(ring);
+    sample[2]=tick;
+    sample[3]=word((const void*)(receiver+0x39));
+    sample[4]=word((const void*)(receiver+0x3d));
+    sample[5]=word((const void*)(receiver+0x11));
+    sample[6]=word((const void*)(receiver+0x15));
+    sample[8]=queue_read(MNM_WQ_READY)?MNM_WQA_PROFILE_READY:0;
+    queue_profile_wait=queue_read(MNM_WQA_WAIT_US);
+    queue_profile_bytes=queue_read(MNM_WQ_TRAFFIC);
+    queue_profile_base=0;
+    queue_profile_owner=receiver+WORLD_QUEUE;
+}
+
+static void queue_profile_sorted(u32 queue,u32 base,u32 count,int requested,int sorted) {
+    if (queue_profile_owner!=queue) return;
+    u32* sample=queue_profile_next();
+    sample[7]=count;
+    if (requested) sample[8]|=MNM_WQA_PROFILE_REQUESTED;
+    if (sorted) sample[8]|=MNM_WQA_PROFILE_COMMITTED;
+    queue_profile_base=base;
+}
+
+static void queue_profile_consume(u32 queue) {
+    if (queue_profile_owner!=queue || GetCurrentThreadId()!=owner) return;
+    queue_profile_owner=0;
+    u32 base,count,now[2];
+    u32* sample=queue_profile_next();
+    if (!queue_profile_base || !world_queue(queue,&base,&count) || base!=queue_profile_base ||
+        count!=sample[7] || !QueryPerformanceCounter(now)) return;
+    const u32 cpu=queue_cpu_time();
+    sample[11]=now[0]-sample[9];
+    sample[12]=cpu-queue_profile_cpu;
+    sample[13]=queue_read(MNM_WQA_WAIT_US)-queue_profile_wait;
+    sample[14]=queue_read(MNM_WQ_TRAFFIC)-queue_profile_bytes;
+    /* Compare workload without publishing the raw pointer lanes. */
+    u32 hash=2166136261u;
+    const u8* row=(const u8*)base;
+    for (u32 i=0;i<count;++i,row+=MNM_WT_QUEUE_ROW) {
+        hash=(hash^word(row))*16777619u;
+        hash=(hash^word(row+24))*16777619u;
+        hash=(hash^word(row+28))*16777619u;
+    }
+    sample[15]=hash;
+    __atomic_store_n(queue_profile+6,queue_profile[6]+1,__ATOMIC_RELEASE);
+}
