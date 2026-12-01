@@ -1,16 +1,19 @@
 #include "../../protocols/include/mnm/minimap_visibility_v4.h"
 #include "../../protocols/include/mnm/published_light_reader.hpp"
+#include "../../protocols/include/mnm/world_reply_wake_v1.h"
 #include "../../renderer/minimap/overlays.hpp"
 #include "../../reconstruction/rendering/minimap_ping.h"
 #include "../../reconstruction/rendering/published_visibility.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstring>
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 #include <fcntl.h>
@@ -23,6 +26,53 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using mnm::render::MinimapPlane;
 using mnm::render::MinimapTerrain;
+
+class ReplyWake {
+public:
+    explicit ReplyWake(const char* channel) {
+        if (!channel) return;
+        const auto path = std::string(channel) + MNM_REPLY_WAKE_SUFFIX "/" MNM_REPLY_WAKE_FILE;
+        fd_ = open(path.c_str(), O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        if (fd_ < 0) return;
+        struct stat info{};
+        if (fstat(fd_, &info) || !S_ISREG(info.st_mode) || info.st_size != MNM_REPLY_WAKE_BYTES) return;
+        void* view = mmap(nullptr, MNM_REPLY_WAKE_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, 0);
+        if (view == MAP_FAILED) return;
+        view_ = static_cast<std::uint8_t*>(view);
+        if (std::memcmp(view_, MNM_REPLY_WAKE_MAGIC, 8)) return;
+        mode_ = reinterpret_cast<std::uint32_t*>(view_ + MNM_REPLY_WAKE_MODE);
+        if (__atomic_load_n(mode_, __ATOMIC_ACQUIRE) != MNM_REPLY_WAKE_POLL) {
+            mode_ = nullptr;
+            return;
+        }
+        __atomic_store_n(mode_, MNM_REPLY_WAKE_BLOCK, __ATOMIC_RELEASE);
+    }
+
+    ~ReplyWake() {
+        if (view_) munmap(view_, MNM_REPLY_WAKE_BYTES);
+        if (fd_ >= 0) close(fd_);
+    }
+    ReplyWake(const ReplyWake&) = delete;
+    ReplyWake& operator=(const ReplyWake&) = delete;
+
+    void signal(std::uint32_t sequence) {
+        if (!mode_) return;
+        const auto notification = static_cast<std::uint8_t>(sequence);
+        ssize_t written;
+        do {
+            written = pwrite(fd_, &notification, 1, MNM_REPLY_WAKE_BYTE);
+        } while (written < 0 && errno == EINTR);
+        if (written != 1) {
+            __atomic_store_n(mode_, MNM_REPLY_WAKE_POLL, __ATOMIC_RELEASE);
+            mode_ = nullptr;
+        }
+    }
+
+private:
+    int fd_ = -1;
+    std::uint8_t* view_ = nullptr;
+    std::uint32_t* mode_ = nullptr;
+};
 
 class TerrainWorker {
 public:
@@ -241,6 +291,11 @@ private:
 
 int main(int argc, char** argv) try {
     static_assert(__atomic_always_lock_free(sizeof(std::uint32_t), nullptr));
+    const bool replyWake = argc > 1 && std::strcmp(argv[1], "--reply-wake") == 0;
+    if (replyWake) {
+        --argc;
+        ++argv;
+    }
     // Also retire the worker if the launcher is killed before its cleanup.
     const auto parent = getppid();
     if ((argc != 2 && argc != 3) || parent == 1 || prctl(PR_SET_PDEATHSIG, SIGTERM) ||
@@ -274,6 +329,7 @@ int main(int argc, char** argv) try {
         return 1;
 
     TerrainWorker worker;
+    ReplyWake wake(replyWake ? argv[1] : nullptr);
     std::uint32_t completed = 0;
     __atomic_store_n(header + MNM_MAP_READY, 1, __ATOMIC_RELEASE);
     while (true) {
@@ -294,6 +350,7 @@ int main(int argc, char** argv) try {
         }
         completed = request;
         __atomic_store_n(header + MNM_MAP_RESPONSE, completed, __ATOMIC_RELEASE);
+        wake.signal(completed);
     }
 } catch (const std::exception&) {
     return 1;

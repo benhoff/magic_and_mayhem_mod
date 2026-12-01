@@ -14,7 +14,8 @@ import time
 
 from coverage_evidence import write_report
 from minimap_host_launch import (COMPOSITION_BORDER, COMPOSITION_CREATURES, COMPOSITION_SIZE,
-                                 ROOT, SIZE, SOURCES, WORKER, LIGHT_NAME, LIGHT_SIZE, supervise)
+                                 ROOT, SIZE, SOURCES, WORKER, LIGHT_NAME, LIGHT_SIZE, NAME,
+                                 WAKE_FILE, WAKE_SUFFIX, supervise)
 
 MODEL = ('reconstruction/rendering/minimap_pixels.c', 'reconstruction/rendering/pixel_kernel.c')
 DEPENDENCIES = (*SOURCES, *MODEL, 'reconstruction/rendering/minimap_pixels.h',
@@ -333,6 +334,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--reply-wake', action='store_true')
     args = parser.parse_args()
     out, record = args.output.resolve(), args.report.resolve()
     if out.exists() or record.exists() or not out.is_relative_to(ROOT/'working') or not record.is_relative_to(ROOT/'research/runtime'):
@@ -341,7 +343,21 @@ def main():
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
     sources = {name: sha(ROOT/name) for name in DEPENDENCIES}
-    report = dict(schema=1, success=False, sources=sources, commands=[], artifacts={})
+    report = dict(schema=1, success=False, sources=sources, commands=[], artifacts={},
+                  reply_wake=args.reply_wake)
+
+    def verify_wake(directory, channel):
+        if not args.reply_wake:
+            return
+        notify = directory/(NAME + WAKE_SUFFIX)/WAKE_FILE
+        sequence = struct.unpack_from('<I', channel, 24)[0]
+        assert sequence > 0
+        expected = (b'MNMACK01', 1, sequence & 255)
+        deadline = time.monotonic() + 2
+        while struct.unpack('<8sIB3x', notify.read_bytes()) != expected:
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Missing minimap reply notification')
+            time.sleep(.001)
 
     def run(command):
         report['commands'].append(list(map(str, command)))
@@ -363,31 +379,37 @@ def main():
             policy = dict(native_minimap_takeover=True, resident_world=True, directplay_dx6={},
                           minimap_host_terrain=dict(mode='native', worker_sha256=sha(worker),
                                                     sources={name: sources[name] for name in SOURCES}))
-            with supervise(place, policy, {'MNM_MINIMAP_HOST': 'native'}):
+            wake = {'MNM_MINIMAP_REPLY_WAKE': '1'} if args.reply_wake else {}
+            if args.reply_wake:
+                policy['minimap_host_terrain']['reply_wake'] = True
+            with supervise(place, policy, {'MNM_MINIMAP_HOST': 'native', **wake}):
                 with (place/'minimap-terrain.bin').open('r+b') as stream:
                     with mmap.mmap(stream.fileno(), SIZE) as channel:
                         report[mode] = exercise(channel, planner)
+                        verify_wake(place, channel)
             if (place/'minimap-terrain-worker.log').stat().st_size:
                 raise RuntimeError('Terrain worker diagnostic or sanitizer error')
             composed = out/('composition-'+mode)
             composed.mkdir()
             os.link(worker, composed/WORKER)
             policy['minimap_host_terrain']['mode'] = 'compose'
-            with supervise(composed, policy, {'MNM_MINIMAP_HOST': 'compose'}):
+            with supervise(composed, policy, {'MNM_MINIMAP_HOST': 'compose', **wake}):
                 with (composed/'minimap-terrain.bin').open('r+b') as stream:
                     with mmap.mmap(stream.fileno(), COMPOSITION_SIZE) as channel:
                         report['composition_'+mode] = compare_composition(channel, library)
                         if mode == 'release':
                             report['synthetic_worker_timing'] = time_composition(channel)
+                        verify_wake(composed, channel)
             shared = out/('published-light-'+mode)
             shared.mkdir()
             os.link(worker, shared/WORKER)
             policy['live_terrain_handoff'] = {'plan_map': 'cache'}
             policy['minimap_host_terrain']['shared_light'] = True
-            with supervise(shared, policy, {'MNM_MINIMAP_HOST': 'compose'}):
+            with supervise(shared, policy, {'MNM_MINIMAP_HOST': 'compose', **wake}):
                 with (shared/'minimap-terrain.bin').open('r+b') as slot, (shared/LIGHT_NAME).open('r+b') as field:
                     with mmap.mmap(slot.fileno(), COMPOSITION_SIZE + 16) as channel, mmap.mmap(field.fileno(), LIGHT_SIZE) as light:
                         report['shared_light_'+mode] = compare_composition(channel, library, light)
+                        verify_wake(shared, channel)
             for directory in (composed, shared):
                 if (directory/'minimap-terrain-worker.log').stat().st_size:
                     raise RuntimeError('Composition worker diagnostic or sanitizer error')

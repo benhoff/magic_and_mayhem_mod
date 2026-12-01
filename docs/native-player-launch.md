@@ -85,6 +85,12 @@ A timeout stops worker submissions for the rest of the session.
 Set `MNM_MINIMAP_HOST=native` for the terrain-only worker or
 `MNM_MINIMAP_HOST=off` for the PE32 minimap writer.
 [Composition channel and scope](../research/formats/minimap-visibility-v4.md)
+
+Set `MNM_MINIMAP_REPLY_WAKE=1` to opt in to blocking for host minimap replies.
+The shared reply sequence controls completion. A short notification wait and
+polling fallback share the existing 75 ms deadline. Use
+`MNM_MINIMAP_REPLY_WAKE=0` to select the default polling path.
+[Notification scope and checks](../research/runtime/native-minimap-composition.md#optional-minimap-reply-notifications)
 [Shared published light](../research/formats/published-light-v1.md)
 
 In Linux ARM64 independent mode, extra presentations reuse the completed native

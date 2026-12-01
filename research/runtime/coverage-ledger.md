@@ -38072,6 +38072,17 @@ Changing trajectories and render work limit comparisons to the older
 four-owner live run.
 [Measurement and replay](four-owner-quick-battle-20261201.json).
 
+### Optional minimap reply notifications (2026-12-01)
+
+`NP.minimap-reply-wake` uses the shared reply sequence and a per-session file
+notification on the existing owned Linux route. A 2 ms wait slice limits
+the requested wait after a missed signal and preserves polling under the
+existing 75 ms deadline. Two polling and two notification windows in a
+single Apple M1 Quick Battle measured 1.09 and 0.64 ms mean minimap reply
+elapsed. All 948 Worlds and minimap commits completed before the diagnostic
+close. Polling remains the default. The live case covers one V5 battle.
+[Notification controls and live timing](minimap-reply-wake-20261201-checks.json).
+
 ## 2026-12-01 — Guarded pacer CPU on the current resident battle
 
 Paired windows on Apple M1 OpenGL compare polling and guarded sleep

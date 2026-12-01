@@ -12,6 +12,8 @@ API int WIN QueryPerformanceFrequency(void*);
 API u32 WIN GetTickCount(void);
 API void WIN Sleep(u32);
 
+#include "minimap_reply_wake.h"
+
 extern void mnm_map_composition_compare_end(void);
 uintptr_t mnm_map_composition_compare_resume=0x555d1a;
 static const u8 map_composition_compare_bytes[]={0x39,0xae,0xe6,0x61,0,0};
@@ -167,7 +169,10 @@ static int minimap_host_open(void){
  if(map_compare)map_reference=HeapAlloc(GetProcessHeap(),0,capacity);
  if(map_compose_compare)
   map_snapshot=(MapSnapshot)GetProcAddress(GetModuleHandleA("MnmDraw.dll"),"NativeDrawCpuLeaseSnapshotV1");
- return (map_store_wire || map_stores) && (!map_compare || map_reference) && (!map_compose_compare || map_snapshot);
+ if((!map_store_wire && !map_stores) || (map_compare && !map_reference) ||
+    (map_compose_compare && !map_snapshot))return 0;
+ minimap_wake_open(path,n,sizeof(path));
+ return 1;
 }
 static int minimap_acquire_light(u32 width,u32 height){
  if(!map_shared_light)return 0;
@@ -181,6 +186,7 @@ static int minimap_acquire_light(u32 width,u32 height){
 }
 static void minimap_host_close(void){
  if(!map_channel)return;
+ minimap_wake_close();
  HANDLE file=CreateFileA("minimap-host-profile.bin",0x40000000,0,0,2,0x80,0);
  if(file!=(HANDLE)-1){
   u32 header[8]={0x4d4d4e4d,0x31304d48,MAP_HOST_FIELDS,map_row_count,map_dropped,
@@ -259,10 +265,7 @@ static int minimap_host_write(const struct MnmPixelPlane* p,const struct MnmPixe
  published=map_clock();
  const u32 sequence=++map_sequence;
  __atomic_store_n(channel+MNM_MAP_REQUEST,sequence,__ATOMIC_RELEASE);
- while(__atomic_load_n(channel+MNM_MAP_RESPONSE,__ATOMIC_ACQUIRE)!=sequence){
-  if(GetTickCount()-deadline>=75){map_disabled=1;goto done;}
-  Sleep(1);
- }
+ if(!minimap_wait_for_reply(channel+MNM_MAP_RESPONSE,sequence,deadline)){map_disabled=1;goto done;}
  received=map_clock();
  replies=map_request_object?map_request_writes:count;
  if(channel[MNM_MAP_RESULT]!=MNM_MAP_REPLY_OK)goto done;

@@ -1,5 +1,34 @@
 # Native minimap composition
 
+## Optional minimap reply notifications
+
+On little-endian Linux, `MNM_MINIMAP_REPLY_WAKE=1` gives the minimap its own
+instance of the resident World reply sidecar layout. The native worker publishes
+the response sequence before writing to the private notification file. PE32
+rearms the directory notification and checks the shared response sequence.
+A missing notification costs at most one requested 2 ms wait before polling
+resumes for that reply. Setup, notification and rearm failures retain the polling
+route under the same 75 ms deadline. The existing timeout handling retains the
+immutable outstanding slot and forwards to the PE32 minimap fallback.
+The default player selection remains polling. All three existing minimap slot
+layouts use the same optional sidecar lifecycle.
+
+Four alternating windows in one Apple M1 Celtic Forest Two Quick Battle
+matched 174 polling replies and 170 notification replies to the original
+engine tick. Mean reply elapsed time fell from 1.09 to 0.64 ms and p95 from
+2.04 to 1.27 ms. The original queue-return-to-pacer span averaged 8.09 and
+7.81 ms elapsed, with 5.80 and 6.12 ms of engine-thread CPU, respectively.
+The arms saw different live combat and rendering work. The comparison
+supports a reply-latency improvement in this run. Whole-tick and CPU
+measurements did not qualify a default change.
+
+The original cast 12 player summons and recorded 60 cross-owner melee hits.
+All 948 Worlds and minimap commits returned before the diagnostic close.
+Release and sanitizer worker controls matched ordered words and refusals
+in both modes. The focused wait model covers early and unrelated wakes,
+notification failure, rearm failure, missing notification and deadline wrap.
+[Timings, controls and replay](minimap-reply-wake-20261201-checks.json).
+
 ## V4 portable visibility
 
 The [V4 channel](../formats/minimap-visibility-v4.md) sends the published light

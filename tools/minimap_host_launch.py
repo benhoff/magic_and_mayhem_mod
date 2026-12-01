@@ -11,6 +11,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'minimap-terrain.bin'
 WORKER = 'minimap-terrain-worker'
+WAKE_SUFFIX = '.reply-wake-v1'
+WAKE_FILE = 'notify'
+WAKE_HEADER = struct.pack('<8s8x', b'MNMACK01')
 LIGHT_NAME = 'published-light.bin'
 LIGHT_SIZE = 64 + 128**2 * 16
 LIGHT_HEADER = struct.pack('<8sI52x', b'MNMLIT01', LIGHT_SIZE)
@@ -19,6 +22,7 @@ SOURCES = ('compat/legacy/minimap_terrain_worker.cpp', 'renderer/minimap/minimap
            'renderer/minimap/overlays.hpp', 'protocols/include/mnm/minimap_terrain_v1.h',
            'protocols/include/mnm/minimap_composition_v3.h',
            'protocols/include/mnm/minimap_visibility_v4.h',
+           'protocols/include/mnm/world_reply_wake_v1.h',
            'protocols/include/mnm/published_light_v1.h',
            'protocols/include/mnm/published_light_reader.hpp',
            'protocols/include/mnm/terrain_handoff_v1.h',
@@ -50,6 +54,13 @@ def selection(environment):
     return value
 
 
+def reply_wake_requested(environment):
+    value = environment.get('MNM_MINIMAP_REPLY_WAKE', '0')
+    if value not in ('0', '1'):
+        raise ValueError('MNM_MINIMAP_REPLY_WAKE must be 0 or 1')
+    return value == '1'
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -62,6 +73,7 @@ def stage(root, original, metadata, environment):
     mode = selection(environment)
     if mode == 'off':
         return {}
+    reply_wake = reply_wake_requested(environment)
     if (not supported_host()
             or metadata.get('native_minimap_takeover') is not True
             or metadata.get('resident_world') is not True or metadata.get('directplay_dx6') is None
@@ -95,6 +107,8 @@ def stage(root, original, metadata, environment):
     if any(digest(ROOT/name) != sha for name, sha in sources.items()):
         raise ValueError('Host minimap source changed during build')
     policy = dict(mode=mode, worker_sha256=digest(worker), sources=sources)
+    if reply_wake:
+        policy['reply_wake'] = True
     if shared_light_enabled(metadata, mode):
         policy['shared_light'] = True
     return dict(minimap_host_terrain=policy)
@@ -112,6 +126,8 @@ def validate(root, metadata, environment):
         raise ValueError('Host minimap selection differs from staging')
     if policy.get('shared_light', False) != shared_light_enabled(metadata, mode):
         raise ValueError('Published minimap light selection differs from staging')
+    if policy.get('reply_wake', False) != reply_wake_requested(environment):
+        raise ValueError('Minimap reply wake selection differs from staging')
     worker = root/WORKER
     if worker.is_symlink() or not worker.is_file() or digest(worker) != policy['worker_sha256']:
         raise ValueError('Host minimap worker changed after staging')
@@ -124,6 +140,7 @@ def authorize(root, metadata, environment):
     environment.pop('MNM_MINIMAP_HOST_CHANNEL', None)
     environment.pop('MNM_MINIMAP_HOST_CHECK', None)
     environment.pop('MNM_MINIMAP_HOST_TIMING', None)
+    environment.pop('MNM_MINIMAP_HOST_REPLY_WAKE', None)
     mode = validate(root, metadata, environment)
     if mode is None:
         return
@@ -147,6 +164,8 @@ def authorize(root, metadata, environment):
     if os.path.lexists(profile):
         raise ValueError('Stale minimap terrain profile')
     environment['MNM_MINIMAP_HOST_CHANNEL'] = 'Z:' + str(path).replace('/', '\\')
+    if reply_wake_requested(environment):
+        environment['MNM_MINIMAP_HOST_REPLY_WAKE'] = '1'
     if mode == 'compare':
         environment['MNM_MINIMAP_HOST_CHECK'] = '1'
     elif mode == 'compose-compare':
@@ -170,7 +189,19 @@ def supervise(root, metadata, environment):
     with os.fdopen(fd, 'wb') as stream:
         stream.write(struct.pack('<8s3I', magic, version, size, 0))
         stream.truncate(size)
-    arguments = [root/WORKER, path]
+    arguments = [root/WORKER]
+    if reply_wake_requested(environment):
+        try:
+            wake = root/(NAME + WAKE_SUFFIX)
+            wake.mkdir(mode=0o700)
+            fd = os.open(wake/WAKE_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(WAKE_HEADER)
+            arguments.append('--reply-wake')
+        except OSError:
+            # Optional signalling can fail without preventing the polling route.
+            pass
+    arguments.append(path)
     if shared_light:
         light = root/LIGHT_NAME
         fd = os.open(light, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)

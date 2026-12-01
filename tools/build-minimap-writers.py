@@ -23,7 +23,8 @@ def build(output=None, selftest=False):
         {**imports.IMPORTS,'GetCurrentThreadId':0,'GetProcAddress':8,
          'CreateFileMappingA':24,'MapViewOfFile':20,'UnmapViewOfFile':4,
          'GetFileSize':8,'QueryPerformanceCounter':4,'QueryPerformanceFrequency':4,
-         'GetTickCount':0,'Sleep':4}.items()))
+         'GetTickCount':0,'Sleep':4,'FindFirstChangeNotificationA':12,'FindNextChangeNotification':4,
+         'FindCloseChangeNotification':4,'WaitForSingleObject':8}.items()))
     subprocess.run(['llvm-dlltool','-m','i386','-D','KERNEL32.dll','-d',definition,'-l',out/'kernel32.lib','--kill-at'],check=True)
     objects,closure = [],set(SOURCES+['tools/build-minimap-writers.py','tools/build-shadow-bridge.py'])
     for name in SOURCES:
