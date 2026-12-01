@@ -7,6 +7,7 @@ import platform
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,8 +54,15 @@ def stage(root, metadata, env):
         return {}
     worker = root / WORKER
     try:
-        subprocess.run(['clang', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
-                        str(ROOT/'tools/ai-energy-worker.c'), '-o', str(worker), '-lm'], check=True)
+        with TemporaryDirectory(dir=root) as directory:
+            transport = str(Path(directory)/'worker.o')
+            kernel = ROOT/'reconstruction/creature-ai/quadratic_layer.cpp'
+            poll = ROOT/'tools/ai_energy_poll.cpp'
+            opts = ['-O2', '-Wall', '-Wextra', '-Werror']
+            subprocess.run(['clang', '-std=c11', *opts, '-c', str(ROOT/'tools/ai-energy-worker.c'),
+                            '-o', transport], check=True)
+            subprocess.run(['clang++', '-std=c++17', *opts, '-ffp-contract=off', '-fno-fast-math',
+                            transport, str(kernel), str(poll), '-o', str(worker), '-lm'], check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f'Primary AI worker unavailable. Using in-process scoring. {error}', file=sys.stderr)
         return {}

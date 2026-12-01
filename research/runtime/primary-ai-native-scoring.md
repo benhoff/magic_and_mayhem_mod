@@ -83,3 +83,45 @@ Quick Battle hitch remain separate measurements.
 
 [Matched run report](native-primary-ai-matched-20261201.json) ·
 [Exact trace and replay inputs](native-primary-ai-matched-20261201-inputs.bin).
+
+## Portable scorer and worker polling
+
+The scorer and polling policy use C++17 and build with Clang and GCC. The
+Linux worker keeps ownership of the mapped channel. The scorer converts the
+activation vector once per layer, keeps the original addition order and rounds
+to binary32 after each term. Compile the scorer with floating-point contraction
+and fast math disabled, using binary64 intermediate precision. The checks
+include 14,000 comparisons per compiler against the earlier scorer, plus wire
+requests that exercise exact scoring, inexact scoring and refusals.
+
+After replying, the worker polls for up to 120 µs for the next layer in a
+planning slice. It returns to its 20 µs sleep interval after that window.
+The guest still owns the response deadline and stale-reply recovery.
+
+In a local shared-memory control with the client and worker on separate
+cores, four requests per burst and a 20 µs gap within each burst, median
+follow-up latency went from 64.8 to 17.4 µs. Follow-up p95 went from 76.1 to 97.5 µs.
+The first request median went from 48.7 to 57.3 µs.
+Worker CPU per request went from 29.4 to 90.7 µs, including
+the 2 ms idle period between bursts. Isolated kernel medians were 17.59 µs
+for the retained scorer and 17.43 µs for the revised scorer. The two
+73-input layers came from the earlier matched run archive.
+
+Four saved Celtic Forest runs used the same Apple M1 renderer, inputs,
+accepted update identities and 801 World ticks per arm. The retained
+worker ran first in A, and the revised worker ran first in B.
+
+| Revised worker minus retained worker | Pair A | Pair B |
+| --- | ---: | ---: |
+| Before animation median | -0.05 ms | -1.66 ms |
+| Before animation p95 | -0.03 ms | -6.96 ms |
+| Full update p99 | +0.75 ms | -47.26 ms |
+
+Every run applied native scores with zero recorded disagreements. The
+retained worker recorded 10 and 162 timeouts. The revised worker recorded
+15 and 7. The size of the pre-animation difference varied, and full-update
+p99 moved in opposite directions. Pacing kept the full-update median near
+50 ms. The worker remains opt-in, with SSE2 as the default. Whole-game CPU and the earlier Quick Battle hitch remain open.
+
+[Scorer controls and paired replay](native-primary-ai-opt-20261201.json) ·
+[Exact traces and inputs](native-primary-ai-opt-20261201-inputs.bin).

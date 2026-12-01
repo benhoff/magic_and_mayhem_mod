@@ -38267,3 +38267,14 @@ each mode. Both modes used V5 notifications and standard SSE2. The launcher
 matrix and PE32 fallback controls passed. The two live sessions verify
 activation through a read-only observation and bounded diagnostic close.
 [Default and opt-out verification](guarded-pacer-default-activation-20261201.json).
+
+
+
+## Portable primary AI scorer and request polling — 2026-12-01
+
+The opt-in worker uses a portable C++17 kernel and a bounded poll window
+for consecutive requests. A local shared-memory control changed median
+follow-up latency from 64.8 µs to 17.4 µs. Two
+counterbalanced game pairs changed pre-animation medians by -0.05
+and -1.66 ms. SSE2 remains the default.
+[Controls and matched runs](primary-ai-native-scoring.md#portable-scorer-and-worker-polling).
