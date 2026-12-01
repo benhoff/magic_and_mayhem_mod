@@ -14,8 +14,8 @@ CanvasProducer closing(const std::array<std::uint8_t,192>& bytes,unsigned offset
  return c;
 }
 }
-WorldSnapshotQueue::WorldSnapshotQueue(WorldContinuousChannel& channel,bool retainWire,bool trace,AckMode ackMode)
- :channel_(channel),retainWire_(retainWire),trace_(trace),ackMode_(ackMode){
+WorldSnapshotQueue::WorldSnapshotQueue(WorldContinuousChannel& channel,bool retainWire,bool trace,AckMode ackMode,CaptureScene captureScene)
+ :channel_(channel),retainWire_(retainWire),trace_(trace),ackMode_(ackMode),captureScene_(std::move(captureScene)){
  if(!channel.snapshot())throw std::invalid_argument("Snapshot queue requires explicit owned delivery");
  if(ackMode_!=AckMode::Normal)ackTimings_.reserve(4096);
  owner_=std::thread([this]{capture();});
@@ -127,6 +127,7 @@ void WorldSnapshotQueue::capture(){
    snapshot.handoff=optimized?prepareOwnedRollingHandoff(std::move(stream),block.request,indexSourceChecksums)
                              :prepareRollingHandoff(stream,0,block.request,1,0,WorldBatchSourcePolicy::ownedV5,false);
    snapshot.prepareMs=ms(start);
+   if (captureScene_) snapshot.scene=captureScene_(block.generation);
    const auto publishStart=compareAck?Clock::now():Clock::time_point{};
    std::vector<std::uint8_t> ack(MNM_CONT_ACK_BYTES);
    mnm_snapshot_ack_encode(ack.data(),block.request.data(),unsigned(block.generation),unsigned(block.generation>>32),unsigned(channel_.nonce()),unsigned(channel_.nonce()>>32));

@@ -8,12 +8,15 @@
 #include <thread>
 #include <chrono>
 #include <optional>
+#include <functional>
+namespace mnm::scene {struct LiveSceneWorldInput;}
 namespace mnm::legacy {
 // A source receipt, not a GPU frame. No original pointers or GL/widget objects
 // enter this queue. The handoff owns its source payloads through immutable refs.
 struct OwnedWorldSnapshot {
   std::uint64_t generation=0;
   RollingHandoff handoff;
+  std::shared_ptr<const scene::LiveSceneWorldInput> scene;
   std::array<std::uint32_t,10> ticks{};
   std::size_t sourceBytes=0;
   double decodeMs=0,prepareMs=0;
@@ -42,8 +45,9 @@ public:
     bool optimized;
     double acquireMs,decodeMs,prepareMs,publishMs;
   };
+  using CaptureScene=std::function<std::shared_ptr<const scene::LiveSceneWorldInput>(std::uint64_t)>;
   explicit WorldSnapshotQueue(WorldContinuousChannel&,bool retainWire=false,bool trace=false,
-                              AckMode ackMode=AckMode::Normal);
+                              AckMode ackMode=AckMode::Normal,CaptureScene captureScene={});
   ~WorldSnapshotQueue();
   WorldSnapshotQueue(const WorldSnapshotQueue&)=delete;
   bool take(OwnedWorldSnapshot&);
@@ -60,6 +64,7 @@ private:
   bool retainWire_=false;
   bool trace_=false;
   AckMode ackMode_;
+  CaptureScene captureScene_;
   std::vector<AckTiming> ackTimings_;
   mutable std::mutex mutex_;
   std::condition_variable progress_;

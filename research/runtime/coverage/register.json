@@ -210483,6 +210483,74 @@
         "tools/build-rts-controls.py",
         "tools/rts_controls_launch.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/entity-lifetimes.md",
+        "apps/scene-session/README.md"
+      ],
+      "evidence": [
+        "LSW1.native-controls-lease-20261201"
+      ],
+      "id": "NR.live-scene-world-v1",
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/resident_world_session.hpp",
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_cache.hpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "compat/legacy/world_rolling_session.cpp",
+        "compat/legacy/world_rolling_session.hpp"
+      ],
+      "kind": "native_policy",
+      "original": [],
+      "remaining_gaps": [
+        "The wire contract cites the verified No-CD call and active-store addresses. New inventory links await the pinned No-CD inventory payload.",
+        "Original run acceptance for the complete view-zero input and resident import, including natural same-slot actor/effect reuse, Save/Load and map retirement.",
+        "Full visible-scene comparison, attachment and map-linked producers, visibility-dependent actors, remaining effect branches, nonzero camera views and dedicated asynchronous GPU production."
+      ],
+      "scope": "Opt-in pinned No-CD pre-traversal view-zero capture and software-tested native SceneSession viewport import in the ordered V5 resident stream. Session/World identity, acknowledged terrain with sparse cell changes, shared paired-layer light, published camera and viewport, frame-bound resource recipes, and original actor/effect allocation stores. Scene-local presentation epochs restore from imported poses after gaps. Existing compatibility World produces the fallback and outside-viewport pixels.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "headless",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "native_rendering",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ],
+      "title": "View-zero World publication and resident SceneSession import",
+      "validation_dependencies": [
+        "renderer/command_consumer.cpp",
+        "protocols/include/mnm/published_light_reader.hpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "tools/build-scene-observer.py"
+      ]
     }
   ],
   "builds": [
@@ -210494,14 +210562,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0b9811e0e5e804235db9e9f90749fdcaa20afe4997e6b911aae654a8ed69719c.json",
-    "sha256": "0b9811e0e5e804235db9e9f90749fdcaa20afe4997e6b911aae654a8ed69719c"
+    "path": "research/runtime/coverage/evidence-dependencies-5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297.json",
+    "sha256": "5ca4d4d8b784aaf7b1c9189dc47623d82045d20591a83f2982d9f2c262832297"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4ec0cf1070085f195bf29e249c3e870e3b91717eb4a6a34638de30e477cc5dfc.json",
-    "sha256": "4ec0cf1070085f195bf29e249c3e870e3b91717eb4a6a34638de30e477cc5dfc"
+    "path": "research/runtime/coverage/source-index-5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9.json",
+    "sha256": "5ac465c9f36a555dcd87c301a9f530cdf57a93aa1c9b1cacd02a1930b2b90ba9"
   },
   "dispatch_tables": [
     {
@@ -503256,6 +503324,25 @@
           ]
         }
       ]
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": false,
+          "pointer": "/original_game_executed"
+        }
+      ],
+      "claims_pointer": "/claims",
+      "id": "LSW1.native-controls-lease-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/live-scene-world-controls-lease-20261201.json",
+      "scope": "Fixture-driven V5 scene source identity, committed terrain and light copying, resource revisions, software GPU viewport import, repeated tick and camera recomposition, map retirement, skipped-tick resync, and ordinary resident import-order/credit checks. Each input is authored. Partial viewports preserve the completed native surface outside the clip without consuming a shared presentation lease. Full-size viewports publish the SceneSession frame directly.",
+      "sha256": "bf206666a24d906133c29446792af7430632084ee84773fed7cd1c37e7315b95",
+      "sources_pointer": "/sources"
     }
   ],
   "evidence_applicability": [
@@ -536373,6 +536460,21 @@
       "tests": [
         "tests/test-primary-ai-scoring.py",
         "tools/test-crowd-navigation-live.py"
+      ]
+    },
+    {
+      "behaviors": [
+        "NR.live-scene-world-v1"
+      ],
+      "evidence": [
+        "LSW1.native-controls-lease-20261201"
+      ],
+      "id": "SCENE.live-world-controls-20261201",
+      "level": "headless",
+      "scope": "Fixture-driven V5 scene source identity, committed terrain and light copying, resource revisions, software GPU viewport import, repeated tick and camera recomposition, map retirement, skipped-tick resync, and ordinary resident import-order/credit checks. Each input is authored. Partial viewports preserve the completed native surface outside the clip without consuming a shared presentation lease. Full-size viewports publish the SceneSession frame directly.",
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ]
     }
   ],

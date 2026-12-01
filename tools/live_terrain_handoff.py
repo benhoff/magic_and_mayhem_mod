@@ -286,7 +286,7 @@ def build(output, bypass=False):
     sources = {path.relative_to(ROOT).as_posix(): sha(path) for path in sorted(inputs)}
     imports = dict(module('build-shadow-bridge.py').IMPORTS, GetCurrentThreadId=0, VirtualFree=12,
                    GetFileSize=8, CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4,
-                   GetTickCount=0, Sleep=4)
+                   GetTickCount=0, Sleep=4, GetProcAddress=8)
     definition = output/'kernel32.def'
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n' +
                           ''.join(f'{name}@{size}\n' for name, size in imports.items()))
@@ -527,6 +527,10 @@ def authorize(root, metadata, environment):
         if environment.get(REDCAP_SHADOW) == '1':
             environment[REDCAP_WIRE] = window+REDCAP_NAME
             environment[BODY_SHADOW_FAMILY_WIRE] = f'{sum(1 << family for family in BODY_SPRITES):08x}'
+    shared_light = metadata.get('minimap_host_terrain', {}).get('shared_light')
+    if automatic and shared_light and environment.get('MNM_LIVE_SCENE_MANIFEST'):
+        from minimap_host_launch import LIGHT_NAME
+        environment[LIGHT_WIRE] = 'Z:' + str(root/LIGHT_NAME).replace('/', chr(92))
     policy = metadata['live_terrain_handoff']
     if 'planner' not in policy:
         return

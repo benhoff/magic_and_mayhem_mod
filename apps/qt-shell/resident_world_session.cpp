@@ -1,4 +1,6 @@
 #include "native_frame_cadence.hpp"
+#include "resident_live_scene.hpp"
+#include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include "../../renderer/failure_diagnostics.hpp"
 #include "resident_world_session.hpp"
 #include "resident_capture_path.hpp"
@@ -59,6 +61,12 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         throw std::invalid_argument("Async World requires independent retained images and a dedicated platform target; stage capture profiling is separate");
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
+    const auto manifest=qEnvironmentVariable(MNM_LSW_ENABLE);
+    if(!manifest.isEmpty()){
+        if(!independent_ || asynchronous_)
+            throw std::invalid_argument("Live SceneSession requires synchronous owned World production");
+        liveScene_=std::make_unique<ResidentLiveScene>(path.toStdString(),channel_.nonce(),game_.toStdString(),manifest.toStdString());
+    }
     if(independent_){
         using AckMode=WorldSnapshotQueue::AckMode;
         auto ackMode=AckMode::Normal;
@@ -67,7 +75,10 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
         case 2: ackMode=AckMode::CompareSourceChecksums; break;
         case 3: ackMode=AckMode::CompareDescriptorCrc; break;
         }
-        snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode);
+        WorldSnapshotQueue::CaptureScene captureScene;
+        if(liveScene_)
+            captureScene=[this](auto generation){return liveScene_->capture(generation);};
+        snapshotQueue_=std::make_unique<WorldSnapshotQueue>(channel_,bool(capture_),frameTrace_,ackMode,std::move(captureScene));
     }
 }
 void ResidentWorldSession::collectGpuTimings(){
@@ -213,11 +224,12 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(channel_.cancelled()){
             const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};
             if(acceptedNormalQuit && productionRetired(asynchronous_,completed_,p) && !ownedPending_ && !queue.outstanding && !queue.sourcePending && completed_==imports_ && completed_==queue.returned && queue.accepted==queue.returned){
-                returns_=queue.returned;normalQuitRetired_=true;if(capture_)capture_->finish();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
+                returns_=queue.returned;normalQuitRetired_=true;if(liveScene_)liveScene_->retire();if(capture_)capture_->finish();saveReport(QFileInfo(game_).dir().filePath("resident-world-report.json"));return;
             }
             throw std::runtime_error("Owned World producer cancelled before normal Quit (accepted="+std::to_string(queue.accepted)+", returned="+std::to_string(queue.returned)+", imports="+std::to_string(imports_)+", outstanding="+std::to_string(queue.outstanding)+", source_pending="+std::to_string(queue.sourcePending)+")");
         }
         if(!target_.ready() || ownedPending_)return;
+        if(liveScene_)liveScene_->pollRetirement();
         const auto ensureWorld=[&]{if(!world_){
             renderer_=std::make_unique<mnm::render::GlBlitter>(target_.context(),target_.offscreen);auto store=mnm::assets::AssetStore::create(game_.toStdString());
             if(auto* e=std::get_if<mnm::assets::Error>(&store))throw std::runtime_error(e->detail);
@@ -246,6 +258,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(capture_)capture_->enqueue(source.generation,source.wireSource,source.wireRequest);
         const auto renderBefore=recordWorldProcessing_?renderer_->stats():mnm::render::RenderStats{};
         QElapsedTimer timing;timing.start();ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
+        if(liveScene_)ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface());
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
         if(recordWorldProcessing_){
             const auto& profile=world_->profile();const auto renderAfter=renderer_->stats();
@@ -336,7 +349,7 @@ mnm::render::GpuFrame ResidentWorldSession::drawIndependent(std::uint64_t genera
     if(!independent_ || normalQuitRetired_ || !error_.isEmpty() || (ownedPending_&&!displayWhilePending_) || (!world_&&!asynchronous_) || generation!=(displayWhilePending_?imports_:completed_) || (displayWhilePending_&&!displayedFrame_.valid()) || channel_.cancelled())return {};
     const auto now=std::chrono::steady_clock::now();if(now<nextFrame_)return {};
     advanceNativeFrameDeadline(nextFrame_,now,frameMisses_);
-    try{QElapsedTimer timing;timing.start();auto frame=displayWhilePending_?displayedFrame_:asynchronous_?ownedFrame_:world_->replayPrepared();if(displayWhilePending_&&ownedPending_)++pendingRedraws_;extraWorldMs_+=timing.nsecsElapsed()/1000000.0;++extraFrames_;return frame;}
+    try{QElapsedTimer timing;timing.start();auto frame=displayWhilePending_?displayedFrame_:(asynchronous_||liveScene_)?ownedFrame_:world_->replayPrepared();if(displayWhilePending_&&ownedPending_)++pendingRedraws_;extraWorldMs_+=timing.nsecsElapsed()/1000000.0;++extraFrames_;return frame;}
     catch(const std::exception& e){error_=e.what();channel_.cancel();snapshotQueue_->stop();throw;}
 }
 void ResidentWorldSession::noteIndependentPresentation(double milliseconds){
@@ -417,6 +430,11 @@ QJsonObject ResidentWorldSession::report() const {
         {"handoff_ms_per_world",profiled_?handoffMs_/profiled_:0.},{"native_ms_per_world",profiled_?nativeMs_/profiled_:0.},
         {"producer_ms_per_world",profiled_?producerMs_/profiled_:0.},{"prepare_ms_per_world",profiled_?prepareMs_/profiled_:0.},{"submit_ms_per_world",profiled_?submitMs_/profiled_:0.},{"max_native_ms",maxNativeMs_},
         {"engine_fps",returns_>64 && lastTick_!=firstTick_?double(returns_-64)*1000/double(std::uint32_t(lastTick_-firstTick_)):0.}};
+    if(liveScene_)
+        result["live_scene"]=QJsonObject{{"snapshots",QString::number(liveScene_->snapshots())},
+            {"frames",QString::number(liveScene_->frames())},
+            {"fallbacks",QString::number(liveScene_->fallbacks())},
+            {"last_refusal",QString::fromStdString(liveScene_->refusal())}};
     if(independent_){
         result["pending_world_display"]=QJsonObject{{"enabled",displayWhilePending_},{"policy","last-imported-native-world"},{"generation",QString::number(imports_)},{"redraws",QString::number(pendingRedraws_)},{"scope","Redraw only last imported immutable World with matching sealed UI while newer completed generation awaits command import. No source credit/import/return/order or simulation advance."}};
         if(asynchronous_){const auto p=gpuProduction_?gpuProduction_->stats():mnm::render::GpuProductionQueue::Stats{};

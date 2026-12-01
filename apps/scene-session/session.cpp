@@ -2,6 +2,7 @@
 #include "../../reconstruction/animation/attachment.hpp"
 #include "../../reconstruction/rendering/terrain_traversal.hpp"
 #include <algorithm>
+#include <cstring>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -81,7 +82,9 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
 SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
                            SceneManifest manifest, SceneSessionLimits limits,
                            std::optional<assets::MapAsset> runtimeMap,
-                           SceneMapInputKind mapInputKind)
+                           SceneMapInputKind mapInputKind,
+                           std::optional<std::array<int, 2>> canvasExtent,
+                           std::shared_ptr<const assets::TerrainCatalog> runtimeCatalog)
     : store_(std::move(store)), manifest_(std::move(manifest)), limits_(limits),
       resources_(store_, limits.resources),
       animations_(resources_, limits.animations), palettes_(resources_),
@@ -132,7 +135,8 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
     auto file = open(store_, *manifest_.terrainAnimation);
     terrainAnimation = decoded(assets::loadAnimation(*file));
   }
-  map_ = std::make_unique<EntityMap>(std::move(source), *terrain.terrainCatalog,
+  const auto &catalog = runtimeCatalog ? *runtimeCatalog : *terrain.terrainCatalog;
+  map_ = std::make_unique<EntityMap>(std::move(source), catalog,
                                      std::move(terrainAnimation),
                                      std::move(placements));
   initialMap_ = std::make_unique<const EntityMap>(*map_);
@@ -149,11 +153,13 @@ SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
   state_.lighting = std::make_unique<EntityLighting>(
       map_->map().width, map_->map().height, map_->map().layers,
       manifest_.effectLights, manifest_.objectLights, manifest_.lighting);
-  render::Image background{
-      manifest_.viewport.right, manifest_.viewport.bottom,
-      std::vector<std::uint32_t>(std::size_t(manifest_.viewport.right) *
-                                     manifest_.viewport.bottom,
-                                 0x2124)};
+  const auto [width, height] = canvasExtent.value_or(
+      std::array<int, 2>{manifest_.viewport.right, manifest_.viewport.bottom});
+  if (width < manifest_.viewport.right || height < manifest_.viewport.bottom ||
+      width > 2048 || height > 2048)
+    throw std::invalid_argument("Scene canvas extent");
+  render::Image background{width,height,
+      std::vector<std::uint32_t>(std::size_t(width)*height,0x2124)};
   limits_.rendering.draws = limits_.draws;
   limits_.rendering.cache.preparedOnly = true;
   limits_.rendering.cache.residentOnly = true;
@@ -409,7 +415,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
     descriptor.z = entity.cell.z;
   }
   candidate.lights.restore(std::move(lightState));
-  if (manifest_.useLighting && (state_.epoch != source.epoch || delta)) {
+  if (!source.publishedLight && manifest_.useLighting && (state_.epoch != source.epoch || delta)) {
     light.changed = state_.epoch != source.epoch || delta > 1 ? 1 : 0;
     candidate.lighting->stepSources(candidate.lights.state(), health, light);
   }
@@ -487,8 +493,19 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       map.layers != owner.map().layers ||
       map.cells.size() != owner.map().cells.size())
     throw std::invalid_argument("Scene runtime geometry dimensions");
+  const auto &catalog = source.terrainCatalog ? *source.terrainCatalog : owner.catalog();
+  const auto *published = source.publishedLight ? &*source.publishedLight : nullptr;
+  if (published &&
+      (published->samples.size()!=std::size_t(map.width)*map.height*((map.layers+1)/2) ||
+       published->quantum<=0 || published->layerRamp<-0x10000 || published->layerRamp>0x10000))
+    throw std::invalid_argument("Scene published light extent or controls");
+  const auto lightAt = [&](unsigned x,unsigned y,unsigned z) -> int {
+    if (published)
+      return published->samples[(std::size_t(z/2)*map.height+y)*map.width+x];
+    return manifest_.useLighting ? state.lighting->cycle().field().at(x,y,z) : 0;
+  };
   for (const auto &c : map.cells)
-    if (c.definition >= owner.catalog().records.size())
+    if (c.definition >= catalog.records.size())
       throw std::out_of_range("Scene runtime TTD frame");
   auto &creatures = state.creatures;
   auto &effects = state.effects;
@@ -552,7 +569,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   const auto &terrain = load(manifest_.terrain);
   const auto &terrainSprite = std::get<assets::Sprite>(terrain.image);
   const auto visits = reconstruction::traverseTerrain(
-      map.width, map.height, map.layers, camera, manifest_.viewport,
+      map.width, map.height, map.layers, camera,
+      source.traversalViewport.value_or(manifest_.viewport),
       [&](unsigned x, unsigned y, unsigned z) {
         const auto &c =
             map.cells[(std::size_t(z) * map.height + y) * map.width + x];
@@ -565,16 +583,20 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
   for (const auto &visit : visits) {
     const auto &cell = map.cells[visit.cell];
     auto definition = reconstruction::decodeTerrainDefinition(
-        owner.catalog().records[cell.definition]);
+        catalog.records[cell.definition]);
     auto admission = manifest_.admission;
     admission.view = camera.view;
     admission.cutLevel = camera.cutLevel;
     admission.mode = camera.mode;
-    const int shade =
-        manifest_.useLighting
-            ? state.lighting->cycle().field().at(
-                  visit.column % map.width, visit.row % map.height, visit.layer)
-            : 0;
+    if (published) {
+      admission.forceVisible = published->forceVisible;
+      // The recovered multiply keeps the low 32 bits before the signed clamp.
+      const auto bits = (camera.specialLayer-visit.layer)*std::uint32_t(published->layerRamp);
+      std::int32_t bias;
+      std::memcpy(&bias,&bits,sizeof bias);
+      admission.lightBias = std::max(0,bias);
+    }
+    const int shade = lightAt(visit.column % map.width, visit.row % map.height, visit.layer);
     reconstruction::TerrainTile tile{
         int(visit.row), int(visit.column), int(visit.layer),
         visit.anchorX,  visit.anchorY,     visit.priority,
@@ -598,9 +620,11 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
       tile.flags8 = plan.owners[index].flags8;
       tile.flags10 = plan.owners[index].flags10;
     }
-    for (const auto &draw : reconstruction::submitTerrain(
+    for (auto draw : reconstruction::submitTerrain(
              definition, tile, admission,
              std::uint32_t(terrain.frameCount() - 1))) {
+      if (published && draw.kind==33 && draw.shade!=-127)
+        draw.shade = draw.shade/published->quantum*published->quantum;
       render::SceneDraw command{manifest_.terrain, draw.frame, draw.anchorX,
                                 draw.anchorY};
       command.viewport = viewport;
@@ -663,12 +687,9 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                              narrow(std::int64_t(anchorY) + offset.y)};
       draw.viewport = viewport;
       draw.composite = layer.composite;
-      const auto shade =
-          manifest_.useLighting && layer.lit
-              ? int(state.lighting->cycle().field().at(unsigned(entity.cell.x),
-                                                       unsigned(entity.cell.y),
-                                                       unsigned(entity.cell.z)))
-              : 0;
+      const auto shade = layer.lit ? lightAt(unsigned(entity.cell.x),
+                                           unsigned(entity.cell.y),
+                                           unsigned(entity.cell.z)) : 0;
       if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
           sprite && sprite->storage == assets::SpriteStorage::indexed8 &&
           !sprite->frames[frame].empty() && !manifest_.paletteModes.empty())

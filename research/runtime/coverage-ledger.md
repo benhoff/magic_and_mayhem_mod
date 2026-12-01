@@ -38232,3 +38232,28 @@ Celtic Forest battle. The ARM64 minus SSE2 pre-animation median differences
 were +0.11 and +0.45 ms. Full-update p99 differences were
 -0.48 and +0.63 ms. The scoring worker remains opt-in.
 [Scope and matched results](primary-ai-native-scoring.md#matched-sse2-and-arm64-replay).
+
+
+
+### Live SceneSession World input and resident import
+
+`NR.live-scene-world-v1` binds view-zero pre-traversal input to the owned
+resident World request. It reuses acknowledged terrain and shared published
+light, assigns actor and effect allocation generations at the No-CD active
+stores, and imports the SceneSession viewport through the existing resident
+command boundary. A skipped tick starts a fresh presentation epoch using
+complete imported poses and light. Terrain restoration and retirement release
+the map-owned session. The compatibility World remains the fallback for
+unavailable or unbound frames. See the
+[wire contract](../formats/live-scene-world-v1.md) for the opt-in scope,
+implementation links and outstanding original comparisons.
+
+The focused software GPU fixture checks committed terrain and light, asset
+catalog matching, pause, camera redraw, tick gaps, retirement and partial and
+full viewport output. An isolated Forest Quick Battle reached a report
+checkpoint with 320 completed and imported Worlds, 314 decoded snapshots and
+one SceneSession import. The fixture profile used compatibility frames when
+an actor or effect lacked a suitable bound visual profile. The bounded run
+ended at its timeout. Pixel equivalence and a complete normal-quit journey
+remain pending. [Native controls](live-scene-world-controls-lease-20261201.json).
+[Forest observation](live-scene-world-forest-20261201.json).

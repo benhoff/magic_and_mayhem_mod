@@ -1,0 +1,75 @@
+#pragma once
+
+/* One PE32 owner publishes before view-zero traversal. The resident source
+ * owner copies the exact generation before acknowledging its World request.
+ * All fields and rows are little-endian words. No process addresses cross.
+ */
+#define MNM_LSW_MAGIC "MNMLSW01"
+#define MNM_LSW_SUFFIX ".scene"
+#define MNM_LSW_ENABLE "MNM_LIVE_SCENE_MANIFEST"
+#define MNM_LSW_VERSION 1u
+#define MNM_LSW_BUILD 0x40209ca7u
+#define MNM_LSW_HEADER 180u
+#define MNM_LSW_BYTES_AT 12u
+#define MNM_LSW_BUILD_AT 16u
+#define MNM_LSW_SERIAL 20u
+#define MNM_LSW_SESSION 24u
+#define MNM_LSW_WORLD 32u
+#define MNM_LSW_MAP 40u
+#define MNM_LSW_TERRAIN 44u /* acknowledged terrain-ring sequence */
+#define MNM_LSW_TICK 48u
+#define MNM_LSW_LIGHT 52u
+#define MNM_LSW_SURFACE 56u /* width and height */
+#define MNM_LSW_VIEWPORT 64u /* signed edges */
+#define MNM_LSW_CAMERA 80u /* same 17 words as MNM_WT_CAMERA */
+#define MNM_LSW_ENTITIES 148u
+#define MNM_LSW_EDITS 152u
+#define MNM_LSW_TERRAIN_FRAMES 156u
+#define MNM_LSW_LIGHTING 160u /* layer ramp, shade quantum, force visibility */
+#define MNM_LSW_TERRAIN_ART 172u /* revision of the normalized terrain frame catalog */
+#define MNM_LSW_STATUS 176u /* zero on complete publication */
+#define MNM_LSW_INACTIVE 1u
+#define MNM_LSW_CAMERA_UNAVAILABLE 2u
+#define MNM_LSW_TERRAIN_UNAVAILABLE 3u
+#define MNM_LSW_ART_UNAVAILABLE 4u
+#define MNM_LSW_LIGHT_UNAVAILABLE 5u
+#define MNM_LSW_ENTITIES_UNAVAILABLE 6u
+#define MNM_LSW_EDIT_UNAVAILABLE 7u
+#define MNM_LSW_QUEUE_MISMATCH 8u
+
+#define MNM_LSW_ACTORS 256u
+#define MNM_LSW_EFFECTS 2048u
+#define MNM_LSW_MAX_ENTITIES (MNM_LSW_ACTORS + MNM_LSW_EFFECTS)
+#define MNM_LSW_ENTITY_BYTES 84u
+#define MNM_LSW_ENTITY_FAMILY 0u /* 0 creature, 1 missile/effect */
+#define MNM_LSW_ENTITY_SLOT 4u
+#define MNM_LSW_ENTITY_ALLOCATION 8u
+#define MNM_LSW_ENTITY_TYPE 12u /* stable asset profile key with family and owner */
+#define MNM_LSW_ENTITY_OWNER 16u
+#define MNM_LSW_ENTITY_HEALTH 20u
+#define MNM_LSW_ENTITY_CELL 24u
+#define MNM_LSW_ENTITY_FINE 36u
+#define MNM_LSW_ENTITY_WIDTH 48u
+#define MNM_LSW_ENTITY_FRAME 52u
+#define MNM_LSW_ENTITY_OFFSET 56u
+#define MNM_LSW_ENTITY_FRAME_BYTES 64u
+#define MNM_LSW_ENTITY_FRAME_HASH 68u /* FNV-1a, excluding the SPR palette pointer */
+
+#define MNM_LSW_ENTITY_VISUAL 72u
+#define MNM_LSW_ENTITY_ART 76u /* complete normalized frame catalog revision */
+#define MNM_LSW_ENTITY_FRAMES 80u
+#define MNM_LSW_DISPLAY_FRAME 0u
+#define MNM_LSW_DISPLAY_ABSENT 1u
+#define MNM_LSW_DISPLAY_UNSUPPORTED 2u
+
+#define MNM_LSW_MAX_EDITS 16384u
+#define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */
+#define MNM_LSW_BYTES (MNM_LSW_HEADER + MNM_LSW_MAX_ENTITIES * MNM_LSW_ENTITY_BYTES + \
+                       MNM_LSW_MAX_EDITS * MNM_LSW_EDIT_BYTES)
+
+static inline unsigned mnm_lsw_frame_hash(const unsigned char* data, unsigned size) {
+    unsigned hash=2166136261u;
+    for (unsigned i=0; i<size; ++i)
+        hash=(hash^(i>=28 && i<32?0:data[i]))*16777619u;
+    return hash;
+}

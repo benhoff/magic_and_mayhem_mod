@@ -47,6 +47,12 @@ struct SceneEntitySource {
   bool requiresLightAdmission = false;
   std::array<std::uint32_t, 8> visible{{1, 1, 1, 1, 1, 1, 1, 1}};
 };
+// An immutable published light plane from an external simulation owner.
+struct ScenePublishedLight {
+  std::vector<std::int8_t> samples;
+  int layerRamp = 0, quantum = 1;
+  bool forceVisible = false;
+};
 struct SceneSourceSnapshot {
   std::uint64_t epoch = 1, revision = 1;
   std::uint32_t tick = 0;
@@ -57,6 +63,9 @@ struct SceneSourceSnapshot {
   reconstruction::EffectViewInputs effectViews;
   std::vector<assets::ResourceId> specialCatalog;
   std::optional<assets::MapAsset> terrain;
+  std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
+  std::optional<ScenePublishedLight> publishedLight;
+  std::optional<reconstruction::TerrainViewport> traversalViewport;
 };
 struct SceneTypeProfile {
   game::Family family = game::Family::creature;

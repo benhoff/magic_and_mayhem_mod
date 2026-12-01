@@ -24,9 +24,12 @@ struct TerrainHandoffResult {
 class LiveTerrainCache {
 public:
     TerrainHandoffResult apply(const assets::Bytes& record);
+    // For read-only consumers borrowing a sequence already admitted by the ring owner.
+    static std::shared_ptr<const LiveTerrain> readPublished(const assets::Bytes&, std::uint32_t sequence);
     std::shared_ptr<const LiveTerrain> current() const { return current_; }
 
 private:
+    TerrainHandoffResult decode(const assets::Bytes&, bool published);
     std::uint32_t sequence_ = 0;
     std::uint32_t lastGeneration_ = 0;
     std::uint32_t pendingGeneration_ = 0;
