@@ -39249,3 +39249,17 @@ Hardware repeatability and independent live pixel comparisons remain open.
 
 [Hardware timing report](forest-hardware-cadence-20261202.json) ·
 [Raw cadence traces and reproduction inputs](forest-hardware-cadence-20261202-inputs.bin)
+
+## 2026-12-02 — Portable Excalibur and Haste planner methods
+
+Added ten C++17 evaluator methods for Excalibur (kind 47) and Haste
+(kind 53), bringing the series to ninety. Excalibur installs the saved
+actor into the existing cast routine. Haste uses wrapped travel distance,
+the live order snapshot and a self-cast latch.
+
+Nine portable suites passed 1,033 native checks, including 233 for this
+batch. The isolated No-CD fixture executed all ten entries and passed 229
+assertions with controlled World and scoring endpoints. Full scoring, spell
+effects and live planner binding remain open.
+
+[Method mappings and validation scope](portable-campaign-task-methods.md)

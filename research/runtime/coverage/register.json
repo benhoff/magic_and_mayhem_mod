@@ -11427,11 +11427,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.082",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11440,16 +11444,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "AI.portable-campaign-movement-kind53 owns the portable Haste evaluator and self-cast intent. The original effect delivery, stacking, expiry and live binding remain pending.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-movement-test.cpp",
+        "tests/owner-campaign-movement-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 82: Haste"
     },
     {
@@ -11479,7 +11487,7 @@
           "scope": "Spell83 wizard task execution body only, with explicit lower services; complete spell effects and lifecycle are not implied. Comparison evidence belongs to the linked AI task component."
         }
       ],
-      "scope": "Spell83 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
+      "scope": "AI.wizard-target-task owns Excalibur execution gates and cast intent. AI.portable-campaign-movement-kind47 adds portable factory, preparation, candidate, winner-save and mode-3 lifetime. Complete scoring, spell effects, other lifetime modes and live binding remain pending.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -212690,6 +212698,120 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-movement-kind47",
+      "title": "Portable kind 47 spell 83 Excalibur evaluator",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c5608 at method entries 0x41e2c0, 0x44faf0, 0x44fbb0, 0x450040, 0x450050. Slots 0 through 4 use singleton ally admission, target-motion and status gates, independent target and area feature passes, saved actor and mode-3 height lifetime. Installs the existing portable actor-target execution state.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-movement-test.cpp",
+        "tests/owner-campaign-movement-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-movement-native-20261202",
+        "AI.portable-campaign-movement-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Original method bytes and slot identities have scoped evidence. The whole-image inventory is unavailable locally for formal range and dispatch additions.",
+        "Other lifetime modes add the original evaluator address to the wait. The portable API accepts mode 3.",
+        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-movement-kind53",
+      "title": "Portable kind 53 spell 82 Haste evaluator",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD vtable 0x5c581c at method entries 0x421480, 0x45d3e0, 0x45d4d0, 0x45d790, 0x45d880. Slots 0, 1, 2, 4 and 5 read the source first member and queued order, score a long move once, compute the two defined delay modes, and recheck the current order before a self-cast. Slot 3 shares the return-only 0x4181c0.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_movement_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-movement-test.cpp",
+        "tests/owner-campaign-movement-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-movement-native-20261202",
+        "AI.portable-campaign-movement-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Original method bytes and slot identities have scoped evidence. The whole-image inventory is unavailable locally for formal range and dispatch additions.",
+        "Modes 0 and 3 have defined inputs. Other original lifetime modes read indeterminate scratch. The provider binds order, the two urgency flags, propagation and self-cast.",
+        "Complete lower scoring, descriptor flag provenance and live planner wiring remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212701,14 +212823,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b094acffb153a799b6f61f7762b815611e4badad2aa9941cb53b2f5be9ecaa9e.json",
-    "sha256": "b094acffb153a799b6f61f7762b815611e4badad2aa9941cb53b2f5be9ecaa9e"
+    "path": "research/runtime/coverage/evidence-dependencies-ee91b07ef89e13a2b5813cb96d459dcb5e19ef77fafa5146daab2c28fb94e670.json",
+    "sha256": "ee91b07ef89e13a2b5813cb96d459dcb5e19ef77fafa5146daab2c28fb94e670"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3c6e49f26e355087b6e3f067995ed7267a45e894e0f36313f94ee3bfb1d9b212.json",
-    "sha256": "3c6e49f26e355087b6e3f067995ed7267a45e894e0f36313f94ee3bfb1d9b212"
+    "path": "research/runtime/coverage/source-index-506c34a816a1ea82d2feb0f179805ce694f7a9f54324583e17445ee29a317593.json",
+    "sha256": "506c34a816a1ea82d2feb0f179805ce694f7a9f54324583e17445ee29a317593"
   },
   "dispatch_tables": [
     {
@@ -507475,6 +507597,71 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-movement-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-movement-check-20261202.json",
+      "sha256": "d79546fd3da4691e89bb5a5866763b4e41c4a247ec60c5a2418f05d4fb5fbd7b",
+      "sources_pointer": "/sources",
+      "scope": "Native Excalibur and Haste creation, admission, weighted feature inputs, lifetime and existing actor-target or Haste self-cast handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 233
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-movement-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-movement-check-20261202.json",
+      "sha256": "d79546fd3da4691e89bb5a5866763b4e41c4a247ec60c5a2418f05d4fb5fbd7b",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned No-CD method bodies with controlled World endpoints. Checks Excalibur candidate gating, both feature passes and winner retention, and Haste move scoring, both delay modes, mana and self-cast state.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 229
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41e2c0",
+            "0x44faf0",
+            "0x44fbb0",
+            "0x450040",
+            "0x450050",
+            "0x421480",
+            "0x45d3e0",
+            "0x45d4d0",
+            "0x45d790",
+            "0x45d880"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

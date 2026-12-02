@@ -204,6 +204,40 @@ score inputs. The original scoring services, temporary descriptor flag
 producer, arbitrary x87 inputs and live binding remain open.
 [Scoped comparison](portable-campaign-enchant-check-20261202.json)
 
+## Portable Excalibur and Haste evaluators
+
+Excalibur is spell 83 and kind 47. No-CD vtable `0x5c5608` precedes
+the existing actor-target execution with preparation, factory, candidate,
+winner save and lifetime. The evaluator checks the target's motion status
+before treatment flags and cast positioning. A populated target context
+enables the local feature pass and seeds a wizard target. The area pass
+uses the maximum of the three configured observation ranges and runs for
+a positive opponent count. Either list may be empty. Mode 3 uses readiness,
+five ticks and the saved target's height estimate. The other original modes
+add the evaluator address to the wait, so the portable lifetime accepts
+mode 3.
+
+Haste is spell 82 and kind 53. No-CD vtable `0x5c581c` has a shared
+return-only winner slot at `0x4181c0`. The port covers its five substantive
+entries. Preparation reads the first source member and snapshots its move
+order before checking the singleton root and finite spell wait. The candidate
+uses active kinds 1 and 12 and the two urgency flags for score bonuses. It
+consumes the prepared visit when it tests travel distance. Wrapped XY and raw
+Z feed the stock distance metric. Travel must exceed the maximum observation
+range. The candidate contributes a quarter of the excess as an integer to
+feature 128 and optionally applies the ordered area pass.
+
+Haste lifetime adds five ticks and propagation in mode 0 or a height estimate
+in mode 3. Execution continues while waiting or after requesting mana
+inventory. When ready and funded, it reloads the order, casts on the wizard
+if the current order is a move to a different cell, and sets the issued
+latch. A nonzero active status makes the next execution visit retire.
+
+The isolated comparison checks method returns, ordered inputs and saved
+state with supplied World, scoring and cast endpoints. Live planner wiring,
+the Excalibur descriptor flag producer, complete scoring and spell effects
+remain open. [Scoped comparison](portable-campaign-movement-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

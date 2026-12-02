@@ -7,6 +7,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_interaction.cpp owner_campaign_general_queue.cpp
     owner_campaign_wizard.cpp owner_campaign_status.cpp owner_campaign_ally_effect.cpp
     owner_campaign_enchant.cpp
+    owner_campaign_movement_spells.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_planner_features.cpp owner_memory_groups.cpp owner_task_lifecycle.cpp
@@ -56,3 +57,8 @@ add_executable(owner-campaign-enchant-test ../../tests/owner-campaign-enchant-te
 target_link_libraries(owner-campaign-enchant-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-enchant-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-enchant COMMAND owner-campaign-enchant-test)
+
+add_executable(owner-campaign-movement-test ../../tests/owner-campaign-movement-test.cpp)
+target_link_libraries(owner-campaign-movement-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-movement-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-movement COMMAND owner-campaign-movement-test)
