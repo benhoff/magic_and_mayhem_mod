@@ -45,6 +45,7 @@ SOURCES = (
         'owner_campaign_interaction.cpp', 'owner_campaign_interaction.hpp',
         'owner_campaign_general_queue.cpp', 'owner_campaign_general_queue.hpp',
         'owner_campaign_numeric.hpp', 'owner_campaign_summon.cpp', 'owner_campaign_summon.hpp',
+        'owner_campaign_summon_score.hpp',
         'owner_planner.cpp', 'owner_planner.hpp', 'owner_planner_features.hpp',
         'regional_navigation.cpp', 'regional_navigation.hpp', 'actor_route_request.hpp',
         'actor_routing.hpp', 'action_callbacks.hpp', 'death_behavior.hpp', 'execution.hpp',

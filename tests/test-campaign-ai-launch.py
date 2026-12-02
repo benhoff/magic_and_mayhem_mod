@@ -3,8 +3,10 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import summon_score_launch as summon_score
 from rts_controls_launch import (authorize_campaign_ai, authorize_enemy_task_selection,
                                  authorize_hostile_candidate, authorize_hostile_features, authorize_hostile_grouping,
                                  authorize_hostile_preparation, authorize_hostile_task_replacement,
@@ -646,6 +648,42 @@ class SummonCandidateLaunch(unittest.TestCase):
             authorize_summon_candidate(root, metadata, environment)
             self.assertNotIn(option + '_ACTIVE', environment)
             self.assertNotIn(option + '_RESULT', environment)
+
+
+class SummonScoreHostLaunch(unittest.TestCase):
+    metadata = dict(source_sha256=summon_score.SOURCE, origin='menu_action_bridge',
+                    resident_world=True, native_render=True, rts_controls_mode='1')
+    enabled = {summon_score.MODE: '1', 'MNM_SUMMON_CANDIDATE': '1'}
+
+    def test_explicit_candidate_and_platform(self):
+        with patch.object(summon_score.platform, 'machine', return_value='aarch64'):
+            self.assertEqual(summon_score.stage(Path('/unused'), self.metadata, {}), {})
+            self.assertTrue(summon_score.selected(self.metadata, self.enabled))
+            with self.assertRaises(ValueError):
+                summon_score.selected(self.metadata, {summon_score.MODE: '1'})
+            with self.assertRaises(ValueError):
+                summon_score.selected(self.metadata, self.enabled | {summon_score.CHANNEL: 'foreign'})
+
+    def test_ready_file_and_guest_adapter_required(self):
+        with TemporaryDirectory() as directory, \
+             patch.object(summon_score.platform, 'machine', return_value='aarch64'), \
+             patch.object(summon_score, 'ROOT', Path(directory)):
+            root = Path(directory) / 'working'
+            root.mkdir()
+            worker, channel = root / summon_score.WORKER, root / summon_score.FILE
+            worker.write_bytes(b'worker')
+            (root / summon_score.WAKE).write_bytes(bytes(4))
+            metadata = self.metadata | {'summon_score_host': summon_score.digest(worker)}
+            channel.write_bytes(summon_score.header(0))
+            active = self.enabled | {'MNM_SUMMON_CANDIDATE_ACTIVE': '1', summon_score.READY: '1'}
+            with self.assertRaises(ValueError):
+                summon_score.authorize(root, metadata, active.copy())
+            channel.write_bytes(summon_score.header(1))
+            with self.assertRaises(ValueError):
+                summon_score.authorize(root, metadata, self.enabled | {summon_score.READY: '1'})
+            summon_score.authorize(root, metadata, active)
+            self.assertEqual(active[summon_score.CHANNEL], 'Z:' + str(channel).replace('/', chr(92)))
+            self.assertNotIn(summon_score.READY, active)
 
 
 class TaskValuationLaunch(unittest.TestCase):

@@ -280,7 +280,7 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def wine_fixture(run, stage, output, prefix, executable, expected, sources):
+def wine_fixture(run, stage, output, prefix, executable, expected, sources, host_score=False):
     _, fields, results = WINE_FIXTURES[stage]
     dll = Path(run('wine-release', ['python3', '-B', 'tools/build-rts-controls.py',
                                    '--output', output]).strip())
@@ -297,6 +297,9 @@ def wine_fixture(run, stage, output, prefix, executable, expected, sources):
                'HeapFree': 12, 'GetEnvironmentVariableA': 12, 'GetLastError': 0, 'SetLastError': 4,
                'GetCurrentProcess': 0, 'FlushInstructionCache': 12, 'CreateFileA': 28,
                'ReadFile': 20, 'WriteFile': 20, 'CloseHandle': 4, 'ExitProcess': 4}
+    if stage == 'summon-candidate':
+        imports.update(QueryPerformanceCounter=4, QueryPerformanceFrequency=4,
+                       CreateFileMappingA=24, MapViewOfFile=20, UnmapViewOfFile=4, SetFilePointer=16)
     definition.write_text('LIBRARY KERNEL32.dll\nEXPORTS\n'
                           + ''.join(f'{key}@{size}\n' for key, size in imports.items()))
     library, obj, program = (output / name for name in ('fixture-kernel32.lib', 'fixture.obj', 'fixture.exe'))
@@ -317,15 +320,47 @@ def wine_fixture(run, stage, output, prefix, executable, expected, sources):
     for option, filename, _, _ in results:
         options[option + '_ACTIVE'] = '1'
         options[option + '_RESULT'] = filename
-    script.write_text('cd ' + shlex.quote(str(output)) + ' || exit 2\nunset DISPLAY WAYLAND_DISPLAY\n'
-                      + ''.join('export ' + shlex.quote(f'{key}={value}') + '\n'
-                                for key, value in options.items())
-                      + 'code=0\ntimeout 60 wine ./fixture.exe > wine-guest.log 2>&1 || code=$?\n'
-                        'wineserver -k || true\nwineserver -w\ncat wine-guest.log\nexit "$code"\n')
-    command = ['/bin/sh', script]
-    if platform.machine() == 'aarch64':
-        command = ['muvm', '--', *command]
-    run('wine-execute', command)
+    def execute():
+        script.write_text('cd ' + shlex.quote(str(output)) + ' || exit 2\nunset DISPLAY WAYLAND_DISPLAY\n'
+                          + ''.join('export ' + shlex.quote(f'{key}={value}') + '\n'
+                                    for key, value in options.items())
+                          + 'code=0\ntimeout 60 wine ./fixture.exe > wine-guest.log 2>&1 || code=$?\n'
+                            'wineserver -k || true\nwineserver -w\ncat wine-guest.log\nexit "$code"\n')
+        command = ['/bin/sh', script]
+        if platform.machine() == 'aarch64':
+            # The host-score campaign route needs Wine and the native worker
+            # to share the same kernel's channel mapping.
+            use_vm = True
+            if host_score:
+                import shutil
+                wine = shutil.which('wine')
+                if wine is None:
+                    raise ValueError('Wine is unavailable for the host-score comparison')
+                wine_image = run('wine-runtime-architecture', ['file', '-L', '-b', wine])
+                use_vm = 'ARM aarch64' not in wine_image
+            if use_vm:
+                command = ['muvm', '--', *command]
+        run('wine-execute', command)
+    score_result = {}
+    if host_score:
+        from summon_score_launch import FILE, SIZE, stage as stage_score, supervise, authorize
+        score_metadata = dict(source_sha256=HASH, origin='menu_action_bridge', resident_world=True,
+                              native_render=True, rts_controls_mode='1')
+        options.update(MNM_SUMMON_SCORE_HOST='1', MNM_SUMMON_CANDIDATE='1')
+        score_metadata.update(stage_score(output, score_metadata, options))
+        with supervise(output, score_metadata, options):
+            authorize(output, score_metadata, options)
+            execute()
+        wire = struct.unpack(f'<{SIZE // 4}I', (output / FILE).read_bytes())
+        requests, replies = wire[4:6]
+        applied, timed_out, refused, disagreed, species = wire[16:]
+        score_result = dict(requests=requests, replies=replies, applied=applied, timed_out=timed_out,
+                            refused=refused, disagreed=disagreed, last_applied_species=species,
+                            worker_sha256=score_metadata.get('summon_score_host'))
+        if not applied or refused or disagreed or applied + timed_out != requests:
+            raise ValueError(f'Host score failed the released summon fixture: {score_result}')
+    else:
+        execute()
     values = struct.unpack(f'<{len(fields)}I', (output / 'compared.bin').read_bytes())
     result = dict(zip(fields, values))
     for _, filename, signature, keys in results:
@@ -337,7 +372,8 @@ def wine_fixture(run, stage, output, prefix, executable, expected, sources):
         raise ValueError('Wine wizard task forwarding disagrees with the fixture guard schedule')
     if result != expected:
         raise ValueError(f'Wine release counters disagree with isolated comparison: {result}')
-    return {'result': result, 'dll_sha256': build['sha256'], 'fixture_sha256': digest(program)}
+    return {'result': result, 'dll_sha256': build['sha256'], 'fixture_sha256': digest(program),
+            **({'host_score': score_result} if host_score else {})}
 
 
 def wine_fixture_bundle(stage, output, report_path):
@@ -345,7 +381,8 @@ def wine_fixture_bundle(stage, output, report_path):
     payload = io.BytesIO()
     members = ('MnmRtsControls.dll', 'manifest.json', 'fixture.exe', 'fixture-kernel32.def',
                'wine.sh', 'wine-execute.log', 'wine-guest.log', 'compared.bin',
-               'original-before.log', 'original-after.log', 'difference.bin',
+               'original-before.log', 'original-after.log', 'difference.bin', 'summon-score-v1.bin',
+               'mnm-summon-score-worker',
                *(filename for _, filename, _, _ in WINE_FIXTURES[stage][2]))
     with tarfile.open(fileobj=payload, mode='w:gz') as archive:
         for name in members:
@@ -429,6 +466,8 @@ def main():
                         help='Compare owner snapshot refresh, swap and occupancy command order')
     choice.add_argument('--actor-regional-support', action='store_true',
                         help='Compare per-actor regional support and its movement-scoring caller')
+    parser.add_argument('--summon-score-host', action='store_true',
+                        help='Exercise the host handoff in the released summon candidate fixture')
     args = parser.parse_args()
     stage = next((name for name in ('owner-snapshot', 'actor-regional-support', 'group-task-execution', 'task-valuation', 'summon-candidate', 'candidate-scoring', 'regional-threat-support', 'wizard-task-execution', 'general-queue-candidates', 'wizard-candidate-features', 'wizard-spell-availability', 'general-queue-evaluator', 'friendly-source-proposals', 'friendly-source-formation', 'grouped-selector', 'wizard-probed-candidates', 'friendly-source-commit', 'source-queue', 'kind13-candidate', 'spell-readiness', 'task-target-refresh', 'owner-scheduler', 'creature-memory', 'task-retirement', 'task-execution', 'initial-groups', 'task-install', 'target-probes', 'task-replacement', 'winner-save', 'features', 'grouping', 'preparation') if getattr(args, name.replace('-', '_'))),
                  'candidate')
@@ -436,6 +475,8 @@ def main():
     if prefix and (stage not in WINE_FIXTURES or not prefix.is_relative_to(ROOT / 'working')
                    or not (prefix / 'system.reg').is_file()):
         parser.error('Release comparison requires a supported stage and an owned, initialized working/ prefix')
+    if args.summon_score_host and (stage != 'summon-candidate' or not prefix):
+        parser.error('Host score comparison requires --summon-candidate and --wine-prefix')
     behavior_ids, scope = STAGES[stage]
     ids = (behavior_ids,) if isinstance(behavior_ids, str) else behavior_ids
     output = args.output.resolve()
@@ -444,12 +485,23 @@ def main():
             or report_path.exists() or (prefix and report_path.with_suffix('.tar.gz').exists())):
         parser.error('Use fresh owned output and report paths')
     register = json.loads((ROOT / 'research/runtime/coverage/register.json').read_bytes())
+    if args.summon_score_host:
+        ids += ('AI.host-summon-score',)
     behaviors = [next(row for row in register['behaviors'] if row['id'] == bid) for bid in ids]
     builds = {row['id']: row for row in register['builds']}
     scenario = next(row for row in register['scenarios'] if row['id'] == WINE_FIXTURES[stage][0]) if prefix else None
     names = set().union(*(required_sources(row) for row in behaviors))
     if scenario:
         names.update(scenario['tests'])
+    host_scenario = next(row for row in register['scenarios']
+                         if row['id'] == 'ai.summon-score-host-wine-fixture') if args.summon_score_host else None
+    if host_scenario:
+        names.update(host_scenario['tests'])
+    if stage == 'summon-candidate':
+        names.update(('runtime/rts-controls/summon_score_guest.h', 'protocols/include/mnm/summon_score_v1.h'))
+    if args.summon_score_host:
+        names.update(('tools/summon_score_launch.py', 'tools/summon-score-worker.cpp',
+                      'tools/primary_ai_launch.py', 'reconstruction/creature-ai/owner_campaign_summon_score.hpp'))
     sources = {path: digest(ROOT / path) for path in sorted(names)}
     report = dict(success=False, sources=sources, original_sha256=HASH, commands=[],
                   claims=[dict(behavior=row['id'], scenarios={},
@@ -592,9 +644,11 @@ def main():
             result = run('execute', [binary])
         report['comparison'] = json.loads(result)
         if prefix:
-            report['wine_release'] = wine_fixture(run, stage, output, prefix, executable, report['comparison'], sources)
+            report['wine_release'] = wine_fixture(run, stage, output, prefix, executable, report['comparison'], sources,
+                                                  args.summon_score_host)
             for claim in report['claims']:
-                claim['scenarios'][scenario['id']] = scenario_contract(scenario)
+                relevant = host_scenario if claim['behavior'] == 'AI.host-summon-score' else scenario
+                claim['scenarios'][relevant['id']] = scenario_contract(relevant)
         report['success'] = True
     except (OSError, ValueError, struct.error, subprocess.SubprocessError) as error:
         report['error'] = str(error)

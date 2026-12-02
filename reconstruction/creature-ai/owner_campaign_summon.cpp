@@ -1,5 +1,6 @@
 #include "owner_campaign_summon.hpp"
 #include "owner_campaign_numeric.hpp"
+#include "owner_campaign_summon_score.hpp"
 
 #include <algorithm>
 
@@ -12,21 +13,6 @@ constexpr unsigned owners = 8;
 
 bool visibleTo(const CampaignSummonActor &actor, unsigned owner) {
   return owner < owners && (actor.visibleTo & (1u << owner)) != 0;
-}
-
-float clampedScore(double score) {
-  if (score > 1.0)
-    return 1.f;
-  const auto stored = float(score);
-  // The original lower bound compares after storing to binary32, with the
-  // unordered case taking the lower clamp as well.
-  return stored >= -1.f ? stored : -1.f;
-}
-
-double product(double left, double right) {
-  // Preserve the scalar rounding before a later addition on FMA hosts.
-  volatile double result = left * right;
-  return result;
 }
 
 bool seenEnemy(const CampaignSummonTask &task, unsigned spell,
@@ -163,21 +149,14 @@ std::optional<float> nextCampaignSummonCandidate(
   const double base = s.baseScore(task, temporary);
   const auto &caster = s.caster(*task.caster);
   constexpr double capacityWeight = 0x1.999999999999ap-3;
-  auto score = clampedScore(base +
-      (capacityWeight - product(caster.occupied, capacityWeight) / caster.capacity));
+  auto score = campaign_summon::clampScore(base + (capacityWeight -
+      campaign_summon::scoreProduct(caster.occupied, capacityWeight) / caster.capacity));
 
   const auto friendly = s.friendlySpecies(task.friendly);
-  if (!friendly.empty()) {
-    const auto ideal = friendly.size() / task.choices.size();
-    const auto matching = std::size_t(std::count(friendly.begin(), friendly.end(), temporary.species));
-    const auto larger = std::max(matching, ideal);
-    const unsigned imbalance = larger ? 100 - unsigned(100 * std::min(matching, ideal) / larger)
-                                      : 100;
-    constexpr double balanceWeight = 0x1.89374bc6a7efap-10;
-    score = clampedScore(score + product(imbalance, matching > ideal ? -balanceWeight : balanceWeight));
-  }
+  const auto matching = std::size_t(std::count(friendly.begin(), friendly.end(), temporary.species));
+  score = campaign_summon::groupScore(score, friendly.size(), matching, task.choices.size());
   if (seenEnemy(task, choice.spell, s))
-    score = clampedScore(double(score) - 0x1p-2);
+    score = campaign_summon::enemyPenalty(score);
 
   score = s.finalScore(*task.caster, choice.spell, 1, 55.f, score);
   ++task.cursor;
