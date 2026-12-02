@@ -103,3 +103,6 @@ add_test(NAME owner-campaign-bombardment COMMAND owner-campaign-bombardment-test
 add_executable(owner-campaign-summon-effects-test ../../tests/owner-campaign-summon-effects-test.cpp)
 target_link_libraries(owner-campaign-summon-effects-test PRIVATE mnm-original-creature-ai)
 add_test(NAME owner-campaign-summon-effects COMMAND owner-campaign-summon-effects-test)
+add_executable(owner-campaign-totem-lorelei-test ../../tests/owner-campaign-totem-lorelei-test.cpp)
+target_link_libraries(owner-campaign-totem-lorelei-test PRIVATE mnm-original-creature-ai)
+add_test(NAME owner-campaign-totem-lorelei COMMAND owner-campaign-totem-lorelei-test)

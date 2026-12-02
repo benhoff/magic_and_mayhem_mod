@@ -86,6 +86,12 @@ SUMMON_EFFECT_RANGES = {
     0x45f160: 0x45f22b, 0x45f230: 0x45fab7, 0x45fac0: 0x45fad8,
     0x45fae0: 0x45fbc5, 0x45fbd0: 0x45fe0c,
 }
+TOTEM_LORELEI_RANGES = {
+    0x45fe10: 0x45ff4a, 0x45ff50: 0x4605d0, 0x4605d0: 0x4605e8,
+    0x4605f0: 0x4606d5, 0x4606e0: 0x46091c,
+    0x460920: 0x460a81, 0x460ad0: 0x461549, 0x4615a0: 0x4615b8,
+    0x4615c0: 0x4616a5, 0x4616b0: 0x4618ec,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -138,6 +144,8 @@ def main():
                          help='Compare Storm Lightning and Meteor Shower')
     choices.add_argument('--summon-effects', dest='family', action='store_const', const='summon-effects',
                          help='Compare Guardian and Totem of Life')
+    choices.add_argument('--totem-lorelei', dest='family', action='store_const', const='totem-lorelei',
+                         help='Compare Totem of Fear and Lorelei')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -214,6 +222,16 @@ def main():
             0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x466870: 0x4668b0,
             0x5c53b0: 0x5c53b4, 0x5c5b90: 0x5c5b98, 0x5c5be0: 0x5c5be8,
             0x5c5854: 0x5c5870, 0x5c5870: 0x5c588c,
+        }, ('owner_campaign_summon_effects.cpp', 'owner_campaign_summon_effects.hpp',
+            'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+            'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'totem-lorelei': (TOTEM_LORELEI_RANGES, STATUS_SUPPORT | {
+            0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x419920: 0x419984,
+            0x40a6b0: 0x40a704, 0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d,
+            0x442090: 0x442099, 0x4420a0: 0x4420a9, 0x466870: 0x4668b0,
+            0x460a84: 0x460ac3, 0x5c53b0: 0x5c53b4, 0x5c5bb8: 0x5c5bc0,
+            0x5c5be0: 0x5c5be8, 0x5c588c: 0x5c58a8, 0x5c58a8: 0x5c58c4,
         }, ('owner_campaign_summon_effects.cpp', 'owner_campaign_summon_effects.hpp',
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
             'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),

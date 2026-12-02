@@ -488,9 +488,52 @@ runs all ten pinned original bodies and the original range and wrapping
 helpers. The fixture supplies observation, placement, stand search,
 scoring and cast services. The
 [earlier comparison](portable-campaign-summon-effects-radius-diagnostic-20261202.json)
-caught Totem of Life’s exclusion margin. The factories, lower placement
+caught Totem of Life’s exclusion margin. The
+[shared-code regression comparison](portable-campaign-summon-effects-extended-check-20261202.json)
+repeats the fixture with the Totem of Fear and Lorelei additions.
+The factories, lower placement
 and path search, complete scoring, spell effects and live planner
 binding remain open.
+
+## Portable Totem of Fear and Lorelei evaluators
+
+Totem of Fear is spell 91 and kind 55 (No-CD vtable `0x5c588c`).
+Lorelei is spell 92 and kind 56 (vtable `0x5c58a8`). The C++17
+evaluator maps preparation, candidate iteration, winner save,
+lifetime installation and execution for each spell.
+
+Totem of Fear scans regional observations before owned observations
+and advances immediately after scoring. It rejects a site within
+twice the spell radius of another Totem of Fear, regardless of
+allegiance. Either an ally or an opponent inside the effect area can
+admit a score. The observation source selects the feature weights,
+and the score applies low mana before the caster-pressure bonus.
+
+Lorelei uses regional observations and advances on the following
+visit. The first nearby start site can move the proposed origin
+through wrapped cells. An owner-specific metric of 60 or more
+leaves the origin in place. Otherwise the related owner determines
+the clearance radius. Lorelei requires placement beyond its own
+effect radius from the caster and within casting range. An overlapping
+Lorelei or opposing Guardian rules out a placement. Allied Guardian,
+Pestilence, the caster’s follow-up spell list and caster pressure
+contribute bonuses before the low-mana metric. Lorelei queries the
+allied list after finding an opponent.
+
+Both spells preserve the current observation and search grant when the
+time budget expires. The saved plan contains the aim, stand and travel
+time. Lifetime adds 50 ticks to the greater of readiness and movement
+time, including rotation. Execution waits for arrival and cast
+admission, casts once at the terrain-adjusted aim and restores the
+caster’s previous order.
+
+The [isolated comparison](portable-campaign-totem-lorelei-check-20261202.json)
+runs the ten pinned task bodies, their range and wrapping helpers,
+and the Lorelei preparation switch table. The fixture provides the
+observation and start-site inputs, lower placement and stand search,
+list and scoring services and cast delivery. The foreign-site walk,
+the coincident-site fallback, full scoring, factories, spell effects
+and live World binding still need broader execution evidence.
 
 ## Native decision-to-effect admission (NS87)
 
