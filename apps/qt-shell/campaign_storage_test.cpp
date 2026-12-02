@@ -44,6 +44,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
  const int requestedTimeout=qEnvironmentVariableIntValue("MNM_CAMPAIGN_TIMEOUT_MS");
  const int deadlineMs=requestedTimeout>=25000&&requestedTimeout<=(checkpoint?895000:595000)?requestedTimeout:240000+loadingDwell*1000;
  const int miniCaptureDelay=qBound(0,qEnvironmentVariableIntValue("MNM_CAMPAIGN_MINI_CAPTURE_DELAY_MS"),1000);
+ const bool captureViewport=qEnvironmentVariableIntValue("MNM_CAMPAIGN_STORAGE_VIEWPORT_CAPTURE")==1;
  struct Run {int stage=0,attempts=0,input=0,rebuilds=0,initialResolution=-1,cancelDraft=-1;quint32 journalBase=0,difficultyAck=0;bool orderProbed=false,checkpointSeedLoaded=false,checkpointReady=false,helper=false,failed=false,reloaded=false,cancelVerified=false;std::array<int,7> cancelValues{};QByteArray cancelProfile;quint32 thread=0;quint64 frames=0,source=0,inputSource=0;QString name,checkpointName,hash,error,renderer;QJsonArray states,checkpoints,renderers;QElapsedTimer dwell,loadingDwell;int loadingDwellMs=0;};auto r=std::make_shared<Run>();r->checkpointName=qEnvironmentVariable("MNM_CAMPAIGN_STORAGE_NAME","native-menu-live");r->name=checkpointSeed.isEmpty()?r->checkpointName:checkpointSeed;r->dwell.start();
  auto write=[r,path,probe,resident,recreateWorld,loadingDwell,deadlineMs](bool success){const auto p=probe();if(!p.renderer.isEmpty()&&p.renderer!=r->renderer){r->renderer=p.renderer;r->renderers.append(p.renderer);}QFile f(path);return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(QJsonObject{{"success",success},{"deadline_ms",deadlineMs},{"stage",r->stage},{"error",r->error},{"states",r->states},{"checkpoints",r->checkpoints},{"saved_sha256",r->hash},{"saved_name",r->name},{"preferences_cancel_verified",r->cancelVerified},{"preferences_cancel_original_dialogue",r->cancelValues[4]},{"preferences_cancel_draft_dialogue",r->cancelDraft},{"save_load",true},{"recreate_world",recreateWorld},{"loading_menu_seconds",loadingDwell},{"loading_menu_elapsed_ms",r->loadingDwellMs},{"display_rebuilds",r->rebuilds},{"initial_resolution",r->initialResolution},{"reloaded_from_main",r->reloaded},{"normal_quit",success&&r->stage==12},{"steps",QJsonArray{}},{"native_command_frames",qint64(p.frames)},{"native_painted_frames",qint64(p.paints)},{"native_command_fallback",p.fallback},{"native_recoveries",int(p.recoveries)},{"native_error",p.error},{"renderer",r->renderer},{"renderer_observations",r->renderers},{"resident_world_requested",resident},{"scope","Native campaign Save/Load, fresh post-action World sources and normal Quit; independent restored World raster comparison is a separate recorded check"}}).toJson())>0&&f.flush();};
  auto fail=[r,write,&app](const QString& why){if(r->failed)return;r->failed=true;r->error=why;std::fprintf(stderr,"Campaign storage failed: %s\n",qPrintable(why));write(false);app.exit(1);};
@@ -60,7 +61,7 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
   if(!accepted)fail("Native storage action rejected: "+why);
  };
  auto click=[&window,fail](const QString& name){auto* b=window.findChild<QAbstractButton*>(name);if(!b||!b->isVisible()||!b->isEnabled()){fail("Native control unavailable: "+name);return;}b->click();};
- auto input=[r,fail,probe,resident,difficulty,&session,&window,path](const QString& mode){
+ auto input=[r,fail,probe,resident,difficulty,captureViewport,&session,&window,path](const QString& mode){
   auto* gl=dynamic_cast<GlViewport*>(window.findChild<QWidget*>("nativeGameViewport"));QWidget* v=gl&&gl->isVisible()?static_cast<QWidget*>(gl):window.findChild<QWidget*>("legacyGameContainer");if(!v||!v->isVisible()){fail("Game viewport unavailable");return;}window.activateWindow();window.raise();v->setFocus();const QRectF rect=gl&&gl->isVisible()?gl->imageRect():QRectF((v->width()-800)/2,(v->height()-600)/2,800,600);const auto origin=v->mapToGlobal(rect.topLeft().toPoint());auto* p=new QProcess(&window);r->helper=true;
   QObject::connect(p,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&window,[r,p,fail](int code,QProcess::ExitStatus status){r->helper=false;if(code||status!=QProcess::NormalExit)fail("Physical storage input failed: "+QString::fromLocal8Bit(p->readAllStandardError()));p->deleteLater();});
   const auto record=QString("storage-input-%1.json").arg(r->input++);if(mode=="mini"){r->inputSource=probe().sourceGeneration;r->states.append(QJsonObject{{"event","mini-input"},{"record",record},{"source_generation",QString::number(r->inputSource)},{"stage",r->stage}});}
@@ -72,6 +73,18 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
   if(mode=="mini"&&difficulty==0)args<<"--initiate-tutorial";
   if(mode=="mini"&&difficulty!=0)args<<"--dismiss-dialogue";
   if(mode=="mini"&&difficulty==0&&r->stage==3)args<<"--complete-opening";
+  if(captureViewport && mode=="mini"){
+   if(!gl || !gl->isVisible() || rect.isEmpty()){fail("Native viewport capture unavailable");p->deleteLater();return;}
+   const auto ratio=gl->devicePixelRatioF();
+   const QRect pixels(qRound(rect.x()*ratio),qRound(rect.y()*ratio),
+                      qRound(rect.width()*ratio),qRound(rect.height()*ratio));
+   const auto frame=gl->grabFramebuffer();
+   const auto capture=QFileInfo(path).dir().filePath(QFileInfo(record).completeBaseName()+"-viewport.png");
+   if(frame.isNull() || !frame.rect().contains(pixels) || !frame.copy(pixels).save(capture)){
+    fail("Cannot capture native storage input viewport");p->deleteLater();return;
+   }
+   args<<"--viewport-image"<<capture;
+  }
   p->start("python3",args);
  };
  auto prepareCheckpoint=[r,fail,&session,&window,path,transitionCheckpoint]{
@@ -205,7 +218,12 @@ void installCampaignStorageTest(QApplication& app,QMainWindow& window,LiveMenuSe
     r->states.append(QJsonObject{{"event","checkpoint-seed-loaded"},{"name",r->name},{"sha256",hash}});
     r->checkpointSeedLoaded=true;r->checkpointReady=!transitionCheckpoint;r->name=r->checkpointName;r->hash.clear();
     r->stage=3;r->frames=p.frames;r->source=p.sourceGeneration;r->dwell.restart();
-   }else r->stage=r->stage==5?6:9;
+   }else if(r->stage==5){
+    r->stage=6;
+   }else{
+    r->stage=9;
+    r->dwell.restart();
+   }
    r->attempts=0;
   }
   if(r->stage==9&&presenting&&!r->orderProbed&&!qEnvironmentVariable("MNM_CAMPAIGN_CHECKPOINT_PROBE").isEmpty()){

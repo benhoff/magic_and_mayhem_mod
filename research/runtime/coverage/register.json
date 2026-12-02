@@ -212220,7 +212220,8 @@
         "replacement": "none"
       },
       "evidence": [
-        "HOST.world-import-retry-forest-20261202"
+        "HOST.world-import-retry-forest-20261202",
+        "HOST.world-import-forest-hardware-20261202"
       ],
       "remaining_gaps": [
         "Related original command and resident delivery contracts remain mapped under NR.command-ring-adapter and HOST.native-render-owner.",
@@ -212648,6 +212649,47 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "HOST.campaign-storage-viewport-capture",
+      "title": "Owned OpenGL viewport capture for campaign storage input",
+      "kind": "native_policy",
+      "subsystem": "campaign",
+      "confidence": "high_within_scope",
+      "scope": "Opt-in storage-test capture of the native viewport image from the OpenGL widget with device-pixel-ratio crop. The dialogue recognizer consumes the supplied viewport image and issues the established physical input. The gameplay dwell starts at verified Load and resumed updates. This exercises original normal Quit on an accelerated Xwayland host.",
+      "documents": [
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/qt-shell/campaign_storage_test.cpp",
+        "tools/menu-storage-input.py"
+      ],
+      "tests": [
+        "tools/test-live-campaign-storage.py",
+        "tools/run-native-game.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/gl_viewport.cpp",
+        "apps/qt-shell/gl_viewport.hpp",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py",
+        "tools/run-native-owned.py",
+        "tools/run-game.sh"
+      ],
+      "evidence": [
+        "HOST.world-import-forest-hardware-20261202"
+      ],
+      "remaining_gaps": [
+        "One retained Forest checkpoint with observed dialogue and Quit. Other hardware/compositor configurations and fresh save writing remain separate."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212659,14 +212701,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2bd7fb83f924ba000285df9d26e476c84a9880d7cace44858d230ff526ea7bf4.json",
-    "sha256": "2bd7fb83f924ba000285df9d26e476c84a9880d7cace44858d230ff526ea7bf4"
+    "path": "research/runtime/coverage/evidence-dependencies-b094acffb153a799b6f61f7762b815611e4badad2aa9941cb53b2f5be9ecaa9e.json",
+    "sha256": "b094acffb153a799b6f61f7762b815611e4badad2aa9941cb53b2f5be9ecaa9e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3c892c521c150b3215574bd5481bc1ad6191fa9607c6636bbdb7cc40dd83a0cf.json",
-    "sha256": "3c892c521c150b3215574bd5481bc1ad6191fa9607c6636bbdb7cc40dd83a0cf"
+    "path": "research/runtime/coverage/source-index-3c6e49f26e355087b6e3f067995ed7267a45e894e0f36313f94ee3bfb1d9b212.json",
+    "sha256": "3c6e49f26e355087b6e3f067995ed7267a45e894e0f36313f94ee3bfb1d9b212"
   },
   "dispatch_tables": [
     {
@@ -507414,6 +507456,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "HOST.world-import-forest-hardware-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-hardware-cadence-20261202.json",
+      "scope": "Open the same retained Celtic Forest save through native independent World delivery, canonical SceneSession terrain and a 50 ms polling pacer. Verify Apple M1 hardware OpenGL and the original normal Quit trace. Time accepted advancing updates through elapsed time to pacer entry, inside the pacer and to the next accepted update. Restrict timing to the warm World window before the storage helper captures a viewport. Compare the ordinary scheduler and bounded immediate retries on matching ticks.",
+      "sha256": "a15e714e66de17a86846a1883419b9d38886ed57daec410664bed1e4801e3ca9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -541243,6 +541304,24 @@
       ],
       "evidence": [
         "AISH.summon-score-griffin-20261202"
+      ]
+    },
+    {
+      "id": "SCENE.world-import-forest-hardware-20261202",
+      "scope": "Open the same retained Celtic Forest save through native independent World delivery, canonical SceneSession terrain and a 50 ms polling pacer. Verify Apple M1 hardware OpenGL and the original normal Quit trace. Time accepted advancing updates through elapsed time to pacer entry, inside the pacer and to the next accepted update. Restrict timing to the warm World window before the storage helper captures a viewport. Compare the ordinary scheduler and bounded immediate retries on matching ticks.",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.campaign-storage-viewport-capture",
+        "HOST.ready-world-import-retry"
+      ],
+      "evidence": [
+        "HOST.world-import-forest-hardware-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
       ]
     }
   ],

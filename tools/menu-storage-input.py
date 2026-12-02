@@ -35,7 +35,7 @@ def recognize_title(crop,mode=7):
         return dict(text='',ocr_returncode=None,ocr_error='Title recognition deadline expired')
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--rect',nargs=4,type=int,required=True);p.add_argument('--mode',choices=['mini','yes','no'],required=True);p.add_argument('--skip-click',action='store_true');p.add_argument('--initiate-tutorial',action='store_true');p.add_argument('--dismiss-dialogue',action='store_true');p.add_argument('--complete-opening',action='store_true');p.add_argument('--input-channel',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args();x0,y0,w,h=a.rect
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--rect',nargs=4,type=int,required=True);p.add_argument('--mode',choices=['mini','yes','no'],required=True);p.add_argument('--skip-click',action='store_true');p.add_argument('--initiate-tutorial',action='store_true');p.add_argument('--dismiss-dialogue',action='store_true');p.add_argument('--complete-opening',action='store_true');p.add_argument('--input-channel',type=Path);p.add_argument('--viewport-image',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args();x0,y0,w,h=a.rect
     if w<320 or h<240:p.error('Viewport too small')
     x=c.CDLL('libX11.so.6');xt=c.CDLL('libXtst.so.6');x.XOpenDisplay.argtypes=[c.c_char_p];x.XOpenDisplay.restype=c.c_void_p;x.XFlush.argtypes=x.XCloseDisplay.argtypes=[c.c_void_p];x.XKeysymToKeycode.argtypes=[c.c_void_p,c.c_ulong];x.XKeysymToKeycode.restype=c.c_uint
     xt.XTestFakeMotionEvent.argtypes=[c.c_void_p,c.c_int,c.c_int,c.c_int,c.c_ulong];xt.XTestFakeButtonEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong];xt.XTestFakeKeyEvent.argtypes=[c.c_void_p,c.c_uint,c.c_int,c.c_ulong];d=x.XOpenDisplay(os.environ['DISPLAY'].encode())
@@ -61,9 +61,14 @@ def main():
             else:buttons_down.discard(button)
             x.XFlush(d);event('button',button=button,down=bool(down),point=point);time.sleep(.1)
     def observe(label):
-        from PIL import ImageGrab
+        from PIL import Image, ImageGrab
         screenshot=a.output.with_name(a.output.stem+'-'+label+'.png')
-        image=ImageGrab.grab(xdisplay=os.environ['DISPLAY']).crop((x0,y0,x0+w,y0+h)).resize((800,600));image.save(screenshot)
+        if a.viewport_image:
+            with Image.open(a.viewport_image) as viewport:
+                image=viewport.convert('RGB').resize((800,600))
+        else:
+            image=ImageGrab.grab(xdisplay=os.environ['DISPLAY']).crop((x0,y0,x0+w,y0+h)).resize((800,600))
+        image.save(screenshot)
         calibrations=[('select-spell',(360,257,590,292)),('summon',(340,82,560,123)),('hermes',(340,220,530,260)),('hermes-power-title',HERMES_POWER_TITLE_RECT),('hermes-card',HERMES_CARD_RECT)]
         if (w,h)==(640,480):calibrations.insert(3,('hermes-low-power-title',HERMES_LOW_POWER_TITLE_RECT))
         for name,rect in calibrations:

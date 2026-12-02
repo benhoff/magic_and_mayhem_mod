@@ -39215,3 +39215,37 @@ passed 285 assertions over scan and cast gates, scoring inputs, saved
 targets and lifetime. Complete scoring and live World binding remain open.
 
 [Method mappings and validation scope](portable-campaign-task-methods.md)
+
+## Live Forest update timing on Apple M1
+
+The normal native launcher loaded the same retained Celtic Forest save with
+canonical SceneSession terrain and a 50 ms polling pacer. Both arms reported
+accelerated Apple M1 (G13G B1) OpenGL and completed original Quit. The storage
+test obtained the dialogue image from its OpenGL viewport, preserving the
+existing input route. The dwell started after Load was verified and gameplay
+resumed. The existing Forest save and OCR wrapper came from the earlier
+[World import retry comparison](scene-world-import-retry-20261202-inputs.bin).
+
+The ordinary arm ran first. The timing cohort contains 79 matched advancing
+ticks from 355 through 433, after warmup and before viewport readback. Time
+to pacer runs from accepted update entry through the following pacer entry
+on the same engine thread. Inside-pacer time ends at its matched return.
+Whole-update wall time ends at the next accepted update entry.
+
+| Timing | Ordinary median / p95 (ms) | Immediate retry median / p95 (ms) |
+| --- | ---: | ---: |
+| Whole update | 50.00 / 76.76 | 50.00 / 50.33 |
+| Time to pacer | 23.55 / 76.50 | 19.95 / 29.51 |
+| Inside pacer | 26.36 / 33.73 | 29.74 / 33.24 |
+
+PE32 CPU before the pacer averaged 13.04 ms with ordinary scheduling and
+11.27 ms with retries. Mean Qt and terrain-catalog CPU per update was
+42.40 ms and 39.49 ms respectively. Snapshot ACK wait p95 moved from 48 ms
+to 8 ms. The runs verified 449 and 593 original returns and ordered imports,
+including 438 and 577 canonical terrain admissions and ten replaced creature
+draws in each arm. The retry arm recorded 197 extra command polls and 92
+immediate turns across the run. The results cover one ordered hardware pair.
+Hardware repeatability and independent live pixel comparisons remain open.
+
+[Hardware timing report](forest-hardware-cadence-20261202.json) ·
+[Raw cadence traces and reproduction inputs](forest-hardware-cadence-20261202-inputs.bin)
