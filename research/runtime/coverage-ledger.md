@@ -38759,3 +38759,62 @@ Campaign World bindings, timed budgeting, broader x87 parity and whole-method
 original comparison beyond the isolated controls remain pending.
 
 [Method mappings and tests](portable-campaign-task-methods.md)
+
+## Committed terrain qualification and native plan admission
+
+The same-World SceneSession terrain shadow compared the acknowledged map with
+the rich live-cell inputs under the same original camera, viewport and light.
+Both plans matched all 480 comparable Worlds in a fresh Celtic Forest run. A
+separate run loaded the saved Forest fixture that previously refused compact
+terrain. Its acknowledged-map plan missed placements in all 53 comparable
+Worlds. Applying the live definition and flag deltas matched every World.
+The last disagreement identified cell 30979, where the original emitted
+frame 719 at anchor (816, 381) with shade −58 and the acknowledged-map plan
+had no matching body. This attributes these recorded refusals to the input
+delta. The most recent live shadow and the stale-definition control both
+keep the resident stream intact.
+
+The current native verifier replayed the eight retained actor-rich opening
+and pan Worlds. It matched 12,975 ordered rows at original consumer entry,
+70 mixed equal-depth neighbors, 58 hidden entries, seven visibility owner
+flag changes, and all eight ground picks. The PE32 actor rows and caller
+inputs come from those same captures.
+
+The opt-in automatic direct plan now enables compact raster placements only
+after every predicted body matches the two original appender call sites.
+Each substituted appender still writes the checked compatibility slot and
+advances its counters at the same point. If the plan is incomplete, the
+World continues with normal raster delivery. The original traversal,
+sort, visibility and consumer keep the required picking, flags, history,
+clip, workspace and raster return writes. The resident import still precedes
+the HUD. The resident World acknowledgement and failure handling cover
+post-admission delivery.
+
+Both timing arms started fresh Forest at difficulty 1 on ARM64 Wine with
+software OpenGL and completed Save/Load and normal Quit. The pair holds the
+view-zero consumer caller and 50 ms polling target fixed for 60 advancing
+updates (ticks 11–70). The planned launch used
+`MNM_NATIVE_TERRAIN_ONE_WAY=0 MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion`.
+
+| Measurement | Native one-way terrain | Automatic complete plan |
+| --- | ---: | ---: |
+| Mean PE32 CPU before pacer per update | 9.17 ms | 9.83 ms |
+| Mean Qt process CPU per update | 158.27 ms | 160.73 ms |
+| Mean wall time before pacer per update | 59.62 ms | 50.81 ms |
+| p95 accepted-update wall time | 103.91 ms | 66.88 ms |
+| Mean resident source bytes per completed World | 189,976 B | 116,232 B |
+
+The planned arm bypassed 657,139 original appender calls. Its resident decoder
+consumed 650,221 compact plan placements across 587 of 594 completed Worlds.
+The planner produced 591 replies and the PE32 adapter recorded two timeouts
+and zero plan refusals. Both arms executed the PE32 traversal, sort,
+visibility, and consumer. The timing reports cover Qt process CPU across its
+threads plus PE32 engine-owner CPU. The terrain planner has a separate
+process clock and request/reply channel. Their resource costs remain to be
+measured. Source-byte averages span the full sessions.
+
+The route stays opt-in. The measured reduction in update latency and
+resident source bytes accompanies higher PE32 and Qt CPU. Independent pixels
+on the live planned route, repeated performance pairs, and fresh
+incomplete-plan and worker-loss cases remain open.
+[Captured comparison and reproduction inputs](scene-terrain-plan-cutover-20261201.json)

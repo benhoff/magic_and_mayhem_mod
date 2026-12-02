@@ -37,6 +37,9 @@ public:
   std::uint64_t directTerrainDraws() const {
     return directTerrainDraws_.load(std::memory_order_relaxed);
   }
+  std::uint64_t plannedTerrainWorlds() const {
+    return plannedTerrainWorlds_.load(std::memory_order_relaxed);
+  }
   std::uint64_t oneWayTerrainDraws() const {
     return oneWayTerrainDraws_.load(std::memory_order_relaxed);
   }
@@ -71,7 +74,7 @@ private:
   std::map<std::uint32_t,TerrainEntry> terrainEntries_;
   std::size_t terrainCacheHits_=0;
   std::atomic<std::uint64_t> directTerrainDraws_{0},directTerrainBlackDraws_{0},directTerrainClippedDraws_{0};
-  std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0},oneWayTerrainDraws_{0};
+  std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0},oneWayTerrainDraws_{0},plannedTerrainWorlds_{0};
   QFile bodyCatalog_;
   std::uint8_t* bodyMap_ = nullptr;
   std::map<unsigned,BodyRasterAsset> bodyEntries_;

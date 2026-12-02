@@ -1,6 +1,7 @@
 #include "resident_live_scene.hpp"
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
+#include <QJsonArray>
 #include "../../compat/legacy/canvas_producers.hpp"
 #include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
@@ -11,7 +12,10 @@ namespace {
 using mnm::scene::LiveSceneRefusalReason;
 
 class TerrainPlacementRefusal : public std::invalid_argument {
-    using std::invalid_argument::invalid_argument;
+public:
+    explicit TerrainPlacementRefusal(const std::string& message,QJsonObject witness={})
+        :std::invalid_argument(message),witness(std::move(witness)) {}
+    QJsonObject witness;
 };
 
 unsigned comparisonBudget() {
@@ -65,9 +69,15 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
         if (!operation.oneWayTerrain) continue;
         const auto& placement=*operation.oneWayTerrain;
         const auto& r=operation.fields;
-        const auto refuse=[&](const char* detail) {
+        const auto refuse=[&](const char* detail,QJsonObject witness={}) {
+            witness.insert("world",QString::number(input.world));
+            witness.insert("tick",qint64(input.tick));
+            witness.insert("map",qint64(input.terrain->generation));
+            witness.insert("terrain_revision",qint64(input.terrain->revision));
+            witness.insert("operation",qint64(r[1]));
+            witness.insert("cell",qint64(placement.cell));
             throw TerrainPlacementRefusal(std::string(detail)+" at World "+std::to_string(input.world)+
-                ", operation "+std::to_string(r[1])+", cell "+std::to_string(placement.cell));
+                ", operation "+std::to_string(r[1])+", cell "+std::to_string(placement.cell),std::move(witness));
         };
         if (r[5]!=std::uint32_t(input.surface[0]) || r[6]!=std::uint32_t(input.surface[1]))
             refuse("Scene terrain destination extent differs");
@@ -83,7 +93,18 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
             if (match!=end) refuse("Ambiguous Scene terrain placement");
             match=it;
         }
-        if (match==end) refuse("Scene terrain frame, anchor or shade differs");
+        if (match==end) {
+            QJsonArray planned;
+            for (auto it=begin;it!=end && planned.size()<8;++it) {
+                const auto& entry=*it->second;
+                planned.append(QJsonObject{{"frame",qint64(entry.draw.frame)},
+                    {"x_bits",qint64(std::uint32_t(entry.draw.anchorX))},
+                    {"y_bits",qint64(std::uint32_t(entry.draw.anchorY))},{"shade",entry.shade}});
+            }
+            refuse("Scene terrain frame, anchor or shade differs",{
+                {"frame",qint64(placement.frame)},{"x_bits",qint64(sceneX)},{"y_bits",qint64(sceneY)},
+                {"shade",int(std::int16_t(placement.style&0xffff))},{"planned",planned}});
+        }
         const auto& draw=match->second->draw;
         bodies.erase(match);
         const auto& original=operation.bytes();
@@ -208,6 +229,7 @@ public:
     mnm::scene::SceneManifest profile;
     mnm::scene::LiveSceneWorldSource source;
     std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> player;
+    std::unique_ptr<mnm::scene::LiveSceneWorldPlayer> committedShadow;
     std::uint32_t map=0;
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
@@ -243,7 +265,41 @@ public:
     std::uint64_t lastComparedWorld=0;
     std::uint64_t compareReads=0, comparedPixels=0, differentPixels=0;
     QString refusal;
-    QJsonObject refusedEntity;
+    QJsonObject refusedEntity, terrainPlacementRefusal, lastStaleTerrain, lastUnresolvedTerrain;
+    std::uint64_t terrainBothMatch=0, terrainFixedByLiveEdits=0, terrainLiveOnlyMismatch=0,
+                  terrainBothMismatch=0, terrainCommittedOnlyMismatch=0, terrainQualificationUnavailable=0;
+
+    void qualifyTerrain(mnm::render::GlBlitter& gl,const mnm::scene::LiveSceneWorldInput& input,
+                        mnm::legacy::CanvasProducerStream& stream,bool liveMatched) {
+        if (!committedShadow)
+            committedShadow=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,store,profile);
+        auto committed=input;
+        committed.committedTerrainOnly=true;
+        committed.terrainArt=0;
+        committed.edits.clear();
+        committed.entities.clear();
+        try {
+            stageResidentSceneTerrain(*committedShadow,committed,stream,false);
+            if (liveMatched) ++terrainBothMatch;
+            else ++terrainLiveOnlyMismatch;
+        } catch (const TerrainPlacementRefusal& error) {
+            // Both evaluations use the same World, light, camera and original
+            // placements. Only the rich plan consumes the live cell edits.
+            if (liveMatched && !input.edits.empty() && error.witness.contains("planned")) {
+                ++terrainFixedByLiveEdits;
+                lastStaleTerrain=error.witness;
+            } else {
+                if (liveMatched) ++terrainCommittedOnlyMismatch;
+                else ++terrainBothMismatch;
+                lastUnresolvedTerrain=error.witness;
+            }
+        } catch (const mnm::render::GraphicsFailure&) {
+            throw;
+        } catch (const std::exception&) {
+            committedShadow.reset();
+            ++terrainQualificationUnavailable;
+        }
+    }
 
     void recordRefusal(LiveSceneRefusalReason reason,const char* detail,QJsonObject entity={}) {
         ++fallbacks;
@@ -333,10 +389,10 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         return;
     }
     ++state.snapshots;
+    const bool commit=state.terrainBatch!=TerrainBatch::shadow;
     try {
         if (!state.player)
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
-        const bool commit=state.terrainBatch!=TerrainBatch::shadow;
         if (input->committedTerrainOnly!=compact)
             throw std::invalid_argument("Scene terrain publication version differs from the requested mode");
         const auto draws=stageResidentSceneTerrain(*state.player,*input,stream,commit);
@@ -346,14 +402,18 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         if (commit) {
             ++state.terrainAppliedWorlds;
             state.terrainAppliedDraws+=draws;
+        } else {
+            state.qualifyTerrain(gl,*input,stream,true);
         }
     } catch (const mnm::render::GraphicsFailure&) {
         throw;
     } catch (const TerrainPlacementRefusal& error) {
         // The plan was prepared successfully. Keep its owned assets warm for
         // the next committed inputs even if this World used the resident draws.
-        if (compact) state.map=input->terrain->generation;
-        else retire();
+        state.map=input->terrain->generation;
+        if (!commit) state.qualifyTerrain(gl,*input,stream,false);
+        else if (!compact) retire();
+        state.terrainPlacementRefusal=error.witness;
         state.recordRefusal(LiveSceneRefusalReason::render,error.what());
     } catch (const std::exception& error) {
         retire();
@@ -366,6 +426,7 @@ void ResidentLiveScene::pollRetirement() {
 }
 void ResidentLiveScene::retire() {
     impl_->player.reset();
+    impl_->committedShadow.reset();
     impl_->map=0;
 }
 QJsonObject ResidentLiveScene::report() const {
@@ -390,7 +451,17 @@ QJsonObject ResidentLiveScene::report() const {
             {"compared_worlds",QString::number(state.terrainComparedWorlds)},
             {"compact_worlds",QString::number(state.compactWorlds)},
             {"applied_worlds",QString::number(state.terrainAppliedWorlds)},
-            {"applied_draws",QString::number(state.terrainAppliedDraws)}}},
+            {"applied_draws",QString::number(state.terrainAppliedDraws)},
+            {"last_placement_refusal",state.terrainPlacementRefusal},
+            {"input_qualification",QJsonObject{
+                {"both_match",QString::number(state.terrainBothMatch)},
+                {"fixed_by_live_edits",QString::number(state.terrainFixedByLiveEdits)},
+                {"live_only_mismatch",QString::number(state.terrainLiveOnlyMismatch)},
+                {"both_mismatch",QString::number(state.terrainBothMismatch)},
+                {"committed_only_mismatch",QString::number(state.terrainCommittedOnlyMismatch)},
+                {"unavailable",QString::number(state.terrainQualificationUnavailable)},
+                {"last_fixed_by_live_edits",state.lastStaleTerrain},
+                {"last_unresolved",state.lastUnresolvedTerrain}}}}},
         {"last_refusal",state.refusal},{"last_refused_entity",state.refusedEntity},
         {"pixel_comparison",QJsonObject{{"budget",int(state.compareBudget)},
             {"frames",int(state.comparedFrames)},{"different_frames",int(state.differentFrames)},

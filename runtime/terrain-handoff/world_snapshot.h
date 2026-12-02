@@ -371,7 +371,12 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         const u32 result=((Call0)0x4fff60)(queue);
         const u32 error=GetLastError();
         u32 base,count;
-        if (frame->native_count && world_queue((u32)queue,&base,&count))
+        // Compatibility slots are already exact at each guarded insertion.
+        // Publish compact raster references only after the entire automatic
+        // World body plan has matched. An incomplete plan keeps the ordinary
+        // raster route for the whole World.
+        const int complete=!world_automatic || frame->native_count==frame->plan_count;
+        if (complete && frame->native_count && world_queue((u32)queue,&base,&count))
             world_native_sorted((u32)queue,base,count,frame->native_count);
         world_drop();
         SetLastError(error);

@@ -115,6 +115,7 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
         input.terrainArt=(input.terrainArt^mnm_lsw_frame_hash(ground.data()+804+i*53,size))*16777619u;
     }
 
+    const auto terrainArt=input.terrainArt;
     const reconstruction::TerrainViewProjection projection(32,32,input.camera);
     const auto origin=projection.origin();
     const auto visits=reconstruction::traverseOwnedTerrain(32,32,3,input.camera,input.traversalViewport,
@@ -177,6 +178,25 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
     ++input.world;
     require(stageResidentSceneTerrain(player,input,compact,true)==1,
             "A rejected placement prevented the next committed World");
+
+    // Evaluate the same World twice. Only the observed live definition delta
+    // supplies the body that the original placement names.
+    auto stale=std::make_shared<scene::LiveTerrain>(*cache);
+    const auto repairedDefinition=stale->catalog.records.size();
+    stale->catalog.records.push_back(stale->catalog.records.front());
+    stale->catalog.records.front()[0x84]=0;
+    ++stale->revision;
+    ++input.world;
+    input.terrain=stale;
+    scene::LiveSceneWorldPlayer committedPlayer(gl,assets,manifest);
+    rejected([&]{stageResidentSceneTerrain(committedPlayer,input,compact,false);});
+    auto repaired=input;
+    repaired.committedTerrainOnly=false;
+    repaired.terrainArt=terrainArt;
+    repaired.edits.push_back({std::uint32_t(first->cell),std::uint32_t(repairedDefinition),0});
+    require(stageResidentSceneTerrain(player,repaired,compact,false)==1 &&
+            compact.operations.front().ownedPayload==art,
+            "Same-World live terrain definition did not resolve the committed placement mismatch");
 
     const auto render=[&](const auto& batch) {
         const auto target=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},

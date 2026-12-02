@@ -421,6 +421,7 @@ QJsonObject ResidentWorldSession::report() const {
         {"world_context_changes",QString::number(world_?world_->worldContextChanges():0)},
         {"native_terrain_direct_draws",QString::number(channel_.directTerrainDraws())},
         {"native_terrain_one_way_draws",QString::number(channel_.oneWayTerrainDraws())},
+        {"native_terrain_planned_worlds",QString::number(channel_.plannedTerrainWorlds())},
         {"native_terrain_direct_black_draws",QString::number(channel_.directTerrainBlackDraws())},
         {"native_terrain_direct_clipped_draws",QString::number(channel_.directTerrainClippedDraws())},
         {"native_terrain_direct_blue_refresh_draws",QString::number(channel_.directTerrainBlueRefreshDraws())},

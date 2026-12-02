@@ -549,6 +549,31 @@ The profile measures PE32 from before scene publication through consumer
 entry and includes a separate scene-publication bracket. It measures
 adjacent advancing updates independently of those brackets.
 
+#### Qualifying committed terrain and committing a complete native plan
+
+The `shadow` mode evaluates the same World's visible one-way placements with
+the rich live-cell snapshot and with the acknowledged map alone. Both passes
+use the same camera, viewport and light publication. A placement that fails
+with the acknowledged map and matches when live edits are applied counts as
+`fixed_by_live_edits`. The report keeps the first failed operation and cell,
+the expected frame, anchor and shade, and up to eight planned entries for that
+cell. A difference that persists is recorded for further planner or input
+review. Shadow evaluation leaves the live stream's operation order intact.
+
+The opt-in automatic direct planner uses the same recovered view-zero terrain
+planner as the assembly verifier. Select it with
+`MNM_NATIVE_TERRAIN_ONE_WAY=0 MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion` on the
+normal resident launcher. The PE32 adapter writes checked compatibility
+slots at the original appender sites. It enables plan-backed raster
+references only when all planned body insertions match. An incomplete plan
+uses the regular raster route for that World. The original traversal, mixed
+sort, visibility, ground-pick and consumer write sites retain ownership.
+The resident World import and later HUD commands consume the same ordered
+stream. The live report counts Worlds that carry at least one plan-backed
+terrain placement.
+
+[Forest measurements and qualification](../../research/runtime/coverage-ledger.md#committed-terrain-qualification-and-native-plan-admission)
+
 #### Creature bodies in the same resident stream
 
 Set `MNM_LIVE_SCENE_CREATURE_BATCH=shadow` with compact terrain mode `1` to

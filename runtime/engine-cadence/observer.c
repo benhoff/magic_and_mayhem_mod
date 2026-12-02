@@ -71,7 +71,7 @@ void cadence_record(u32* registers,u32 event){
    for(u32 i=0;i<9;++i)r[15+i]=get(p+i*4);
  }
  if(event==6||event==16){r[15]=get(0x6df188);r[16]=get(0x6def58+0x258);r[17]=get(0x6def58+0x25c);r[18]=get(0x6def58+0x264);}
- if(event==2&&cpu_enabled){
+ if((event==2&&cpu_enabled)||(event==1&&cpu_enabled==2)){
   u32 creation[2],exit[2];
   r[19]=GetThreadTimes(GetCurrentThread(),creation,exit,r+15,r+17)!=0;
  }
@@ -89,7 +89,7 @@ static int install(void){
  char flag[2];SetLastError(0);u32 flag_n=GetEnvironmentVariableA("MNM_DRAW_UPDATE_ROUTES",flag,2);
  if(flag_n){if(flag_n!=1||flag[0]!='1')return 0;route_enabled=1;}else if(GetLastError()!=203)return 0;
  SetLastError(0);flag_n=GetEnvironmentVariableA("MNM_ENGINE_CADENCE_CPU",flag,2);
- if(flag_n){if(flag_n!=1||flag[0]!='1')return 0;cpu_enabled=1;}else if(GetLastError()!=203)return 0;
+ if(flag_n){if(flag_n!=1||(flag[0]!='1'&&flag[0]!='2'))return 0;cpu_enabled=flag[0]-'0';}else if(GetLastError()!=203)return 0;
  /* Pinned .text/.data and CPUID FXSR guards precede every mutation. */
  u32 a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1));
  if(!(d&(1u<<24)))return 0;

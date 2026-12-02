@@ -48384,7 +48384,8 @@
         "COMBAT12.slowdown-stages01",
         "COMBAT12.slowdown-stages02",
         "AIENERGY.primary-native-evaluator-20261201",
-        "AIENERGY.primary-native-window-cpu-20261201"
+        "AIENERGY.primary-native-window-cpu-20261201",
+        "SCENE-TERRAIN.plan-cutover-forest-20261201"
       ],
       "id": "NR.engine-cadence-observation",
       "implementation": [
@@ -48441,7 +48442,8 @@
         "NT11 supplies fresh bounded diagnostic implementation evidence only. Historical original captures and source fingerprints remain unchanged; original-game comparison, complete backing/writer/lifetime/presentation-route ownership, semantic journeys, normal shutdown quiescence and live replacement remain independent pending work. Shared-source edits may stale older comparison/integration evidence.",
         "Default engine-cadence preservation fixture fails on this Asahi Wine route at exit3: GPR/flags/LastError match but x87 saved register slots differ. The separately retained legacy-x87-restore private thunk passes the13-path PE32 fixture; no production observer or other hook workaround is shipped, no single FXRSTOR defect or actual player FPU corruption is established.",
         "Private-observer throughput14 verifies six moving Zombies. Six stable live-memory prefixes contain up to146667events and1523complete advancing windows; they are not a DLL-detach trace or normal-Quit/lifecycle proof. Individual509e50wall calls reach229.5845ms. Action, positional-audio, pathfinding, host scheduling and translator costs within those calls still need separation. No native creature replacement or gameplay timing change.",
-        "Late300private-probe updates average50.84ms after most observed Zombies stop moving; this quiet tail cannot satisfy the moving-combat target. Production state/status milestones and historical hashes remain unchanged."
+        "Late300private-probe updates average50.84ms after most observed Zombies stop moving; this quiet tail cannot satisfy the moving-combat target. Production state/status milestones and historical hashes remain unchanged.",
+        "CPU diagnostic mode 2 supplies sampled owner-thread CPU at pacer entrance as well as accepted update. It is exercised by the view-zero Forest benchmark and adds no independent engine-time or rendering parity claim."
       ],
       "scope": "Opt-in pinned No-CD PE32 fifteen-site observer of primary message-loop pacing, accepted-update and world-counter stores, eight global ANI controllers, creature maintenance/scheduler and actual World queue entry. Preserve original once-only calls/stores, registers/flags/x87/SSE/LastError and queue return PC; clock, interval, simulation and draw skipping unchanged. Single-thread bounded262144x96-byte in-memory events, file writes only at process detach; overflow, foreign engine thread and malformed/incomplete records refuse. Selected counters/controller states establish observed update/queue relationships, not independent simulation timing, all animations, original pixel/driver equivalence, full pause/network/alternate caller policy or60FPS. An optional accepted-update diagnostic records the owner thread kernel and user time from GetThreadTimes in reserved event words with a header capability stamp. Timing, return paths and event widths retain their existing format.",
       "status": {
@@ -207843,12 +207845,14 @@
         "WORLD-TERRAIN.kind33-native-plan-final-auto-20261129",
         "WORLD-TERRAIN.kind33-native-plan-display-auto-20261129",
         "WORLD-TERRAIN.kind33-native-plan-lighting-auto-20261129",
-        "NP.terrain-plan-insertion-wait-20261130"
+        "NP.terrain-plan-insertion-wait-20261130",
+        "SCENE-TERRAIN.plan-cutover-forest-20261201"
       ],
       "remaining_gaps": [
         "Private software Forest observation covers shaded, black and clipped view-0 descriptors. Apple M1 observation verifies compact terrain placement in aggregate. The World handshake and synthetic controls validate ordering and raster return state. Whole-canvas A/B remains separate.",
         "Original per-cell producer arithmetic, the compatibility queue, per-draw asset identity checks and batch return descriptors remain. Original provenance is accounted in NP.live-terrain-raster-sources, NP.live-terrain-body-bypass and RS.world-raster-batch-return.",
-        "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open. A refused black call still carries a regular descriptor so that the original caller sees AX=1. The subsequent admitted clipped draw uses the plan ordinal."
+        "The measured saving counts compact placements and contexts compared with full descriptors for the same accepted draws. It excludes eliminated definitions and any performance inference. Sustained pacing, other maps and further producer replacement remain open. A refused black call still carries a regular descriptor so that the original caller sees AX=1. The subsequent admitted clipped draw uses the plan ordinal.",
+        "The automatic shared plan now enables references only after a full body match. The live pair measures this opt-in route against one-way delivery. Independent final pixel, incomplete-plan and worker-loss coverage for the exact current build remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -210431,7 +210435,8 @@
       ],
       "evidence": [
         "WORLD-TERRAIN.assembly-shadow-20261130",
-        "WORLD-TERRAIN.actor-visibility-parity-20261130"
+        "WORLD-TERRAIN.actor-visibility-parity-20261130",
+        "SCENE-TERRAIN.plan-cutover-forest-20261201"
       ],
       "remaining_gaps": [
         "The observer records reference rows and caller inputs while the original gameplay producers run. NP.world-terrain-one-way-delivery accounts for the distinct production consumer and measurements. The original compatibility rows remain authoritative.",
@@ -211186,12 +211191,14 @@
       "evidence": [
         "LSWP2.controls-20261201",
         "LSWP2.controls-current-20261201",
-        "LSWP2.forest-20261201"
+        "LSWP2.forest-20261201",
+        "SCENE-TERRAIN.plan-cutover-forest-20261201"
       ],
       "remaining_gaps": [
         "Original No-CD capture, sort and draw mappings come from NR.live-scene-world-v1 and NP.world-terrain-one-way-delivery.",
         "The original per-placement appends, picking, flags, sort, visibility, caller workspace and placement publication remain. No full PE32 traversal or raster consumer cutover.",
-        "Version 2 may refuse when committed map state differs from a visible placement. Hardware and alternate fixtures, independent live pixel comparison and default activation remain open."
+        "Version 2 may refuse when committed map state differs from a visible placement. Hardware and alternate fixtures, independent live pixel comparison and default activation remain open.",
+        "Same-World shadow evaluates the rich and acknowledged terrain placement plans separately. Historical placement refusals are only attributable where the retained live edit witness repairs the matching cohort."
       ],
       "status": {
         "understanding": "partial",
@@ -211612,14 +211619,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-d8f2324d574670682410de524157084f27539529c4420cacffbb8dbedb553c1e.json",
-    "sha256": "d8f2324d574670682410de524157084f27539529c4420cacffbb8dbedb553c1e"
+    "path": "research/runtime/coverage/evidence-dependencies-f8a454955f9cce3f9c8be312d1d7c91f215c8a612fd770c562461d2227e89adf.json",
+    "sha256": "f8a454955f9cce3f9c8be312d1d7c91f215c8a612fd770c562461d2227e89adf"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1359981f93bdc09ea0ff35c4b6252a30c547d7f17eb2dc1736727eea75212b6f.json",
-    "sha256": "1359981f93bdc09ea0ff35c4b6252a30c547d7f17eb2dc1736727eea75212b6f"
+    "path": "research/runtime/coverage/source-index-e8b2eed517ce9e349057b91095ec85d4ea607f434f6568ca5343bb2c1e26e43b.json",
+    "sha256": "e8b2eed517ce9e349057b91095ec85d4ea607f434f6568ca5343bb2c1e26e43b"
   },
   "dispatch_tables": [
     {
@@ -505420,6 +505427,25 @@
           ]
         }
       ]
+    },
+    {
+      "id": "SCENE-TERRAIN.plan-cutover-forest-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-terrain-plan-cutover-20261201.json",
+      "scope": "Opt-in same-World view-zero terrain shadow with current map edits versus the acknowledged map. Field-for-field retained actor-rich open and pan captures at consumer entry. Fresh No-CD Forest difficulty 1 native paired timing with complete automatic plan admission, exact resident returns, original Save/Load and normal Quit. The timed opening cohort holds the raster caller and polling target fixed and measures PE32 pre-pacer CPU, Qt process CPU, p95 accepted-update wall time, and resident World source bytes.",
+      "sha256": "46ab2a0ce8d8b2c7dc44d90635251e5cc1fda0bc87be38754b846545235f2bf7",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -539047,6 +539073,25 @@
         "tests/owner-campaign-candidates-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
         "tools/test-owner-campaign-tasks.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-plan-cutover-forest-20261201",
+      "scope": "Opt-in same-World view-zero terrain shadow with current map edits versus the acknowledged map. Field-for-field retained actor-rich open and pan captures at consumer entry. Fresh No-CD Forest difficulty 1 native paired timing with complete automatic plan admission, exact resident returns, original Save/Load and normal Quit. The timed opening cohort holds the raster caller and polling target fixed and measures PE32 pre-pacer CPU, Qt process CPU, p95 accepted-update wall time, and resident World source bytes.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-terrain-preparation",
+        "NP.live-terrain-direct-draws",
+        "NP.world-terrain-assembly-shadow"
+      ],
+      "evidence": [
+        "SCENE-TERRAIN.plan-cutover-forest-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

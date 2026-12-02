@@ -24,7 +24,7 @@ def decode_bytes(raw):
     if len(raw)>64+262144*96:raise ValueError('Engine trace size limit')
     if len(raw)<64 or raw[:8]!=b'MNMCAD01':raise ValueError('Engine trace header')
     h=struct.unpack_from('<16I',raw)
-    if h[2] not in (1,2) or h[3]!=96 or h[10]!=262144 or h[11] not in (0,1) or any(h[12:]):raise ValueError('Engine trace version/bounds')
+    if h[2] not in (1,2) or h[3]!=96 or h[10]!=262144 or h[11] not in (0,1,2) or any(h[12:]):raise ValueError('Engine trace version/bounds')
     frequency=h[4]|h[5]<<32
     if not frequency or not 1<=h[6]<=h[10] or h[7] or h[8] or not h[9]:raise ValueError('Engine trace incomplete/foreign-thread')
     if len(raw)!=64+h[6]*96:raise ValueError('Engine trace length')
@@ -32,7 +32,7 @@ def decode_bytes(raw):
     for index,r in enumerate(rows):
         qpc=r[3]|r[4]<<32
         if r[0]!=index+1 or r[1] not in EVENTS or h[2]==1 and r[1] in ROUTE_EVENTS or r[2]!=h[9] or r[10]>255 or qpc<previous:raise ValueError('Engine trace identity/time')
-        if r[1]==2 and h[11] and r[19]!=1:raise ValueError('Incomplete engine CPU sample')
+        if (r[1]==2 and h[11] or r[1]==1 and h[11]==2) and r[19]!=1:raise ValueError('Incomplete engine CPU sample')
         previous=qpc
     return frequency,rows
 

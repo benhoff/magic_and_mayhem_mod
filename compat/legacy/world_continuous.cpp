@@ -400,6 +400,8 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
                        :decodeCanvasProducers(block.source,false,resolver,draw,body);
   if (result.nativeTerrainDirectDraws)
     directTerrainDraws_.fetch_add(result.nativeTerrainDirectDraws,std::memory_order_relaxed);
+  if (result.nativeTerrainDirectDraws > result.nativeTerrainOneWayDraws)
+    plannedTerrainWorlds_.fetch_add(1,std::memory_order_relaxed);
   if (result.nativeTerrainOneWayDraws)
     oneWayTerrainDraws_.fetch_add(result.nativeTerrainOneWayDraws,std::memory_order_relaxed);
   if (result.nativeTerrainBlueRefreshDraws)
