@@ -124,6 +124,11 @@ static void finish(void){
  }
  CloseHandle(file);file=0;
 }
+/* The terrain owner may chain this exact installed tail thunk. The
+ * call-site return address still belongs to the original consumer caller. */
+__declspec(dllexport) u32 EngineCadenceQueueEntryV1(void){
+ return enabled?(u32)cadence_queue:0;
+}
 __declspec(dllexport) void EngineCadenceAnchor(void){}
 int WIN DllMain(void* dll,u32 reason,void* reserved){
  (void)dll;(void)reserved;u32 error=GetLastError();int ok=1;

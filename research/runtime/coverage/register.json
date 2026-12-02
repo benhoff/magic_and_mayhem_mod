@@ -214052,6 +214052,62 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-host-mixed-assembly",
+      "title": "Host-owned mixed terrain queue for plan-backed view zero",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Use committed map, camera and light inputs and legacy cell-visit rows to assemble the complete mixed World queue after a matching original consumer witness. Validate all signed pre-sort depth keys and the ground and flag witnesses, then apply the native permutation before original visibility. Use the existing guarded plan-backed terrain appends, render runs, original writes and resident World import before HUD. Exercise Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/engine-cadence/observer.c",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/terrain-handoff/world_layout_shadow.h",
+        "runtime/terrain-handoff/world_assembly_shadow.h",
+        "runtime/terrain-handoff/world_queue_live.h",
+        "runtime/terrain-handoff/world_queue_shadow.h",
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "tests": [
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "runtime/engine-cadence/entry.S",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "apps/world-scene/live_terrain_assembly.cpp",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "tools/run-native-game.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
+      ],
+      "evidence": [
+        "WQD1.forest-host-mixed-assembly-20261202"
+      ],
+      "remaining_gaps": [
+        "Original visibility, picking, caller arguments, and clip/history/raster writes keep prior ownership.",
+        "The pair covers one Forest checkpoint and a polling pacer. Independent World/HUD pixels and default performance qualification remain open.",
+        "Earlier guarded-sort worker loss proof has a separate mode. The new route witnesses timeouts through Quit."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214063,14 +214119,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-54b4f6e58fac62f9693221c86db1642cbe3061f307f89c7e11cbc7a5489cd36b.json",
-    "sha256": "54b4f6e58fac62f9693221c86db1642cbe3061f307f89c7e11cbc7a5489cd36b"
+    "path": "research/runtime/coverage/evidence-dependencies-8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05.json",
+    "sha256": "8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7891dfa816e112134316d39342cae39cfcd87d55b643cedd37cc7bfd30e08421.json",
-    "sha256": "7891dfa816e112134316d39342cae39cfcd87d55b643cedd37cc7bfd30e08421"
+    "path": "research/runtime/coverage/source-index-c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3.json",
+    "sha256": "c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3"
   },
   "dispatch_tables": [
     {
@@ -510523,6 +510579,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "WQD1.forest-host-mixed-assembly-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/world-host-mixed-assembly-20261202.json",
+      "scope": "Use committed map, camera and light inputs and legacy cell-visit rows to assemble the complete mixed World queue after a matching original consumer witness. Validate all signed pre-sort depth keys and the ground and flag witnesses, then apply the native permutation before original visibility. Use the existing guarded plan-backed terrain appends, render runs, original writes and resident World import before HUD. Exercise Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "sha256": "e25ee00e0b55a2515bcc6a6730d36f9b24d9c2188c869ba34322a9ea5d481498",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -544544,6 +544619,24 @@
       "evidence": [
         "AIHSR.quick-host-20261202",
         "AIHSR.quick-host-combined-99cf0fdfc-20261202"
+      ]
+    },
+    {
+      "id": "SCENE.forest-host-mixed-assembly-20261202",
+      "scope": "Use committed map, camera and light inputs and legacy cell-visit rows to assemble the complete mixed World queue after a matching original consumer witness. Validate all signed pre-sort depth keys and the ground and flag witnesses, then apply the native permutation before original visibility. Use the existing guarded plan-backed terrain appends, render runs, original writes and resident World import before HUD. Exercise Forest Save/Load and normal Quit on Apple M1 hardware OpenGL with cadence tracing.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-host-mixed-assembly"
+      ],
+      "evidence": [
+        "WQD1.forest-host-mixed-assembly-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
       ]
     }
   ],

@@ -31,6 +31,7 @@ static void queue_profile_scene_end(int,u32);
 static void queue_profile_consume(u32);
 static void world_layout_begin(const WorldSnapshot*);
 static int world_shadow_enabled(void);
+static int world_shadow_can_assemble(void);
 static void world_shadow_drop(const WorldSnapshot*);
 static void world_shadow_flags(const WorldSnapshot*);
 static void world_shadow_finish(const WorldSnapshot*,const u8*,u32);
@@ -188,8 +189,11 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
     world_snapshot=(WorldSnapshot){.grid=g,.packet=packet,.receiver=receiver,.map_bytes=map_bytes,
         .light_bytes=light_bytes,.light_serial=reference?light_serial:0,.frame_count=frame_count,.sprite_table=table,.sprite_base=images,
         .traversing=1,.capture=capture};
-    world_layout_begin(&world_snapshot);
+    if (world_shadow_can_assemble())
+        world_shadow_begin(&g,receiver,viewport,tick,bag,frame_count,table,images,light);
+    else world_layout_begin(&world_snapshot);
     if (plan) {
+        queue_profile_begin(receiver,tick);
         /* The view-zero caller has finished the viewport and light settings
          * here. Let original traversal begin while native prepares these rows. */
         world_plan_submit(&world_snapshot,reference,light,tick,arm);
@@ -367,18 +371,33 @@ static u32 __attribute__((thiscall)) world_sort(void* queue) {
         return ((Call0)0x4fff60)(queue);
     }
     if (!frame->capture) {
-        SetLastError(incoming);
-        const u32 result=((Call0)0x4fff60)(queue);
-        const u32 error=GetLastError();
         u32 base,count;
-        // Compatibility slots are already exact at each guarded insertion.
-        // Publish compact raster references only after the entire automatic
-        // World body plan has matched. An incomplete plan keeps the ordinary
-        // raster route for the whole World.
+        const u32 start=frame->shadow_turn?queue_cpu_time():0;
+        const int requested=frame->shadow_turn && world_queue((u32)queue,&base,&count) &&
+            world_shadow_before_sort(frame,base,count);
+        const int bypassed=requested && world_shadow_commit_sort(frame,base,count);
+        if (requested) world_shadow_drop(frame);
+        if (start) {
+            const u32 done=queue_cpu_time();
+            if (done) queue_add(MNM_WQ_CPU_100NS,done-start);
+        }
+        u32 sort_start[2],sort_end[2];
+        const int measure_sort=!bypassed && queue_profile_owner==(u32)queue &&
+            QueryPerformanceCounter(sort_start);
+        SetLastError(incoming);
+        const u32 result=bypassed?0:((Call0)0x4fff60)(queue);
+        const u32 error=GetLastError();
+        const u32 sort_ticks=measure_sort && QueryPerformanceCounter(sort_end)?
+            sort_end[0]-sort_start[0]:0;
+        // A complete plan enables the existing plan-backed raster stream.
         const int complete=!world_automatic || frame->native_count==frame->plan_count;
-        if (complete && frame->native_count && world_queue((u32)queue,&base,&count))
-            world_native_sorted((u32)queue,base,count,frame->native_count);
-        world_drop();
+        if ((frame->native_count || frame->shadow_turn || queue_profile_owner==(u32)queue) &&
+            world_queue((u32)queue,&base,&count)) {
+            if (complete && frame->native_count) world_native_sorted((u32)queue,base,count,frame->native_count);
+            if (!requested && frame->shadow_turn) world_shadow_sorted(frame,base,count);
+            queue_profile_sorted((u32)queue,base,count,requested,bypassed,sort_ticks);
+        } else assembly_reset();
+        if (!assembly_queue) world_drop();
         SetLastError(error);
         return result;
     }
@@ -461,16 +480,24 @@ static int world_install(const char* path) {
         {0x4f87ce,0x4f8960,(u32)world_layout_visit,0},
     };
     /* The one-way route has no request or candidate to reconcile at append. */
-    const int auto_shadow=world_asset_mode && world_shadow_enabled();
-    const int profile_only=world_asset_mode && queue_profile && !auto_shadow;
-    const u32 skipped=world_asset_mode?((1u<<5)|(1u<<6)|(profile_only?1u<<7:0)):0;
+    const int auto_shadow=(world_asset_mode && world_shadow_enabled()) || world_shadow_can_assemble();
+    const int profile_only=queue_profile && !auto_shadow;
+    const u32 skipped=(world_asset_mode?((1u<<5)|(1u<<6)):0)|(profile_only?1u<<7:0);
     const u32 count=sizeof(calls)/sizeof(calls[0])-
         (auto_shadow?0:profile_only?2:world_asset_mode?7:layout?0:assembly?2:5);
+    u32 consumer=0x5002a0;
+    if (world_draws_assembled && (auto_shadow || profile_only)) {
+        void* cadence=GetModuleHandleA("MnmEngineCadence.dll");
+        u32 (*entry)(void)=cadence?(u32(*)(void))GetProcAddress(cadence,"EngineCadenceQueueEntryV1"):0;
+        const u32 observed=entry?entry():0;
+        if (observed) consumer=observed;
+    }
     for (u32 i=0; i<count; ++i) {
         if (skipped & (1u<<i)) continue;
         const Site* call=calls+i;
+        const u32 target=call->hook==(u32)assembly_consumer?consumer:call->original;
         if (!readable(call->address,5) || *(u8*)call->address!=0xe8 ||
-            word((void*)(call->address+1))!=call->original-call->address-5) return 0;
+            word((void*)(call->address+1))!=target-call->address-5) return 0;
     }
     HANDLE file=0, shadow=0, layout_file=0;
     if (path) {
@@ -502,6 +529,7 @@ static int world_install(const char* path) {
         if (!VirtualProtect((void*)calls[prepared].address,5,0x40,&calls[prepared].protection)) break;
     }
     if (prepared==count) {
+        assembly_consumer_entry=consumer;
         for (u32 i=0; i<count; ++i) {
             if (skipped & (1u<<i)) continue;
             const Site* call=calls+i;

@@ -5,6 +5,7 @@ static u32 assembly_queue, assembly_count, assembly_base;
 static u32 assembly_owners[MNM_WT_MAX_QUEUE];
 static u8* assembly_owner_rows[MNM_WT_MAX_QUEUE];
 static u32 assembly_mode;
+static u32 assembly_consumer_entry=0x5002a0;
 
 static void assembly_reset(void) {
     assembly_queue=0;
@@ -178,5 +179,5 @@ static u32 __attribute__((thiscall)) assembly_consumer(void* queue) {
     queue_profile_consume((u32)queue);
     SetLastError(incoming);
     /* Keep the original return address for the resident consumer-entry probe. */
-    __attribute__((musttail)) return ((Call0)0x5002a0)(queue);
+    __attribute__((musttail)) return ((Call0)assembly_consumer_entry)(queue);
 }

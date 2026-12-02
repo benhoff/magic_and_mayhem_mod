@@ -507,7 +507,7 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         if (world_asset_mode) {
             const u32 queue_size=GetEnvironmentVariableA(MNM_WQ_WIRE,path,sizeof(path));
             if (queue_size && queue_size<sizeof(path) && world_open_queue(path) &&
-                (!world_shadow_enabled() || !queue_read(MNM_WQ_READY)))
+                (!world_shadow_enabled() || world_shadow_can_assemble() || !queue_read(MNM_WQ_READY)))
                 world_close_queue();
             const u32 profile_size=GetEnvironmentVariableA(MNM_WQA_PROFILE_WIRE,path,sizeof(path));
             if (profile_size && profile_size<sizeof(path)) queue_profile_open(path);
@@ -534,7 +534,21 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         }
         world_plan_map_mode=mode[0]-'0';
         const int automatic=GetEnvironmentVariableA("MNM_TERRAIN_PLAN_AUTOMATIC",mode,sizeof(mode))==1 && mode[0]=='1';
-        if ((!automatic || world_draws) && world_install(0)) {
+        if (automatic && world_draws_assembled) {
+            const u32 queue_size=GetEnvironmentVariableA(MNM_WQ_WIRE,path,sizeof(path));
+            if (queue_size && queue_size<sizeof(path) && world_open_queue(path) &&
+                (!world_shadow_can_assemble() || !queue_read(MNM_WQ_READY)))
+                world_close_queue();
+            const u32 profile_size=GetEnvironmentVariableA(MNM_WQA_PROFILE_WIRE,path,sizeof(path));
+            if (profile_size && profile_size<sizeof(path)) queue_profile_open(path);
+        }
+        int installed=(!automatic || world_draws) && world_install(0);
+        if (!installed && (queue_channel || queue_profile)) {
+            queue_profile_close();
+            world_close_queue();
+            installed=world_install(0);
+        }
+        if (installed) {
             world_automatic=automatic;
             char wait[10];
             world_plan_wait_at_insertion=automatic &&

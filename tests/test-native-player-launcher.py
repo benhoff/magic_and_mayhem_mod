@@ -156,6 +156,19 @@ class PlayerLaunch(unittest.TestCase):
                 prepare.assert_not_called()
                 run.assert_not_called()
 
+    def test_mixed_world_assembly_requires_the_plan_backed_route(self):
+        from live_terrain_handoff import one_way_options
+        queue = {'MNM_LIVE_TERRAIN_QUEUE': 'auto-assemble', 'MNM_LIVE_TERRAIN_QUEUE_PROFILE': '1'}
+        with self.launch(environment=queue) as (prepare, _, run):
+            self.assertEqual(player.main([]), 1)
+            prepare.assert_not_called()
+            run.assert_not_called()
+        with self.launch(environment=queue | {'MNM_NATIVE_TERRAIN_ASSEMBLY': '1'}) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env = run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_LIVE_TERRAIN_QUEUE'], 'auto-assemble')
+            self.assertFalse(one_way_options(env, True))
+
     def test_live_queue_auto_can_run_without_shared_light(self):
         from live_terrain_handoff import supervise_queue
         with tempfile.TemporaryDirectory() as scratch, contextlib.redirect_stdout(io.StringIO()):

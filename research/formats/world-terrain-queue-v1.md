@@ -375,3 +375,35 @@ The pilot moves ordinary terrain row values and contiguous submission
 runs across the host boundary. General host ownership of mixed sorting
 and visibility, exact independent live pixel comparisons, and performance
 qualification against the shipping one-way terrain route remain open.
+
+## Host mixed queue assembly
+
+`auto-assemble` uses the cached native plan and the plan-backed resident
+terrain runs. The plan worker and mixed-queue worker use separate existing
+channel leases. Both reference the committed map and published light.
+The mixed-queue worker first checks a full original witness for each
+map revision, including consumer entry.
+
+A qualified request uses the `MNMWQD01` suffix. After the original
+post-traversal flag bits it carries four bytes per pre-sort slot, followed by
+the existing visit layout. The layout carries the normalized nonterrain rows
+and the binding tokens, and supplies the positions at which legacy rows enter
+the traversal. The worker independently builds all terrain slots, including
+linked and kind-31 rows, then checks the exact original depth key at every
+reconstructed slot. The recovered mixed sort depends on those signed keys
+and the original insertion order. Its reply remains a release-stamped
+permutation. The original pointer lanes stay in PE32.
+
+The adapter requests the permutation only after all planned body appends
+match. It validates the reply before copying the reordered compatibility rows
+and bypassing the original sorter. Original visibility, picking, flags,
+draw history, clip and raster return state keep their original call sites.
+The resident World continues to import ahead of HUD. Loss of either worker,
+an incompatible layout, or a stale reference before commitment selects the
+existing path. After the copy, the queue is local to PE32.
+
+This slice moves mixed ordering and ordinary terrain row values to the host.
+It also replaces full pre-sort normalization for qualified commits with an
+exact depth witness and legacy-row normalization. The original cell traversal
+still computes its caller arguments. Visibility replacement and removal of
+that argument preparation are separate ownership changes.

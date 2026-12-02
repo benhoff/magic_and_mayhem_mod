@@ -3,13 +3,18 @@
 static u32 shadow_samples,shadow_generation,shadow_map_samples,shadow_tick;
 static u32 shadow_layout_bytes;
 
-static int world_shadow_enabled(void) {
-    return queue_channel && (word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO ||
-                             word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_SORT);
+static int world_shadow_can_assemble(void) {
+    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_ASSEMBLE;
 }
 
 static int world_shadow_can_sort(void) {
-    return queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_SORT;
+    return world_shadow_can_assemble() ||
+        (queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO_SORT);
+}
+
+static int world_shadow_enabled(void) {
+    return world_shadow_can_sort() ||
+        (queue_channel && word(queue_channel+MNM_WQ_MODE)==MNM_WQA_AUTO);
 }
 
 static void world_shadow_traffic(u32 bytes) {
@@ -71,9 +76,12 @@ static void world_shadow_begin(const Grid* grid,u32 receiver,u32 viewport,u32 ti
     put(prefix+MNM_WPR_LIGHT_SERIAL,serial);
     world_camera(prefix,receiver,viewport,frames);
     const u8* map=ring+MNM_THR_HEADER+((revision-1)%MNM_THR_SLOTS)*MNM_THR_STRIDE;
-    world_snapshot=(WorldSnapshot){.grid=*grid,.receiver=receiver,.frame_count=frames,
-        .sprite_table=table,.sprite_base=images,.traversing=1,.shadow_turn=turn,
-        .shadow_tick=tick,.definitions=word(map+MNM_TH_DEFINITIONS)};
+    if (!world_snapshot.packet)
+        world_snapshot=(WorldSnapshot){.grid=*grid,.receiver=receiver,.frame_count=frames,
+            .sprite_table=table,.sprite_base=images,.traversing=1};
+    world_snapshot.shadow_turn=turn;
+    world_snapshot.shadow_tick=tick;
+    world_snapshot.definitions=word(map+MNM_TH_DEFINITIONS);
     world_layout_begin(&world_snapshot);
     if (!world_layout_base) {
         world_snapshot.shadow_turn=0;
@@ -117,26 +125,37 @@ static int world_shadow_before_sort(const WorldSnapshot* frame,u32 base,u32 coun
     if (frame->refused || frame->traversing || !count) return 0;
     u8* suffix=world_shadow_suffix();
     u8* before=suffix+MNM_WQA_HEADER+world_shadow_flag_bytes(frame);
+    const int qualified=world_shadow_qualified(queue_channel+MNM_WQ_DATA);
+    const int compact=qualified && world_shadow_can_assemble();
+    if (compact && (!frame->plan_count || frame->native_count!=frame->plan_count)) return 0;
     zero((u8*)world_token_keys,sizeof world_token_keys);
     world_next_token=0;
-    world_rows(before,(const u8*)base,count);
-    shadow_layout_bytes=world_layout_encode(frame,before,base,count);
+    if (compact) {
+        /* The recovered sorter reads only depth keys. The original short
+         * witness validates the reconstructed key at every insertion slot. */
+        for (u32 i=0;i<count;++i)
+            put(before+i*4,word((const void*)(base+i*MNM_WT_QUEUE_ROW)));
+    } else {
+        world_rows(before,(const u8*)base,count);
+    }
+    shadow_layout_bytes=world_layout_encode(frame,compact?0:before,base,count);
     if (!shadow_layout_bytes || frame->refused) return 0;
     zero(suffix,MNM_WQA_HEADER);
     put(suffix+8,1);
     put(suffix+MNM_WQA_ROWS,count);
     put(suffix+MNM_WQA_LAYOUT_BYTES,shadow_layout_bytes);
     world_pick(suffix+MNM_WQA_PICK,frame->receiver);
-    if (!world_shadow_qualified(queue_channel+MNM_WQ_DATA)) {
+    if (!qualified) {
         copy(suffix,(const u8*)MNM_WQA_MAGIC,8);
         assembly_begin(frame,base,count,before);
         return 0;
     }
 
-    const u32 extent=(u32)(before-suffix)+count*MNM_WT_QUEUE_ROW+shadow_layout_bytes;
+    const u32 witness=count*(compact?4:MNM_WT_QUEUE_ROW);
+    const u32 extent=(u32)(before-suffix)+witness+shadow_layout_bytes;
     if (extent+word(queue_channel+MNM_WQ_REQUEST_BYTES)>MNM_WT_MAX_RECORD) return 0;
-    copy(suffix,(const u8*)MNM_WQA_SORT_MAGIC,8);
-    copy(before+count*MNM_WT_QUEUE_ROW,world_layout_packet,shadow_layout_bytes);
+    copy(suffix,(const u8*)(compact?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC),8);
+    copy(before+witness,world_layout_packet,shadow_layout_bytes);
     put(suffix+MNM_WQA_SIZE,extent);
     put(queue_channel+MNM_WQA_OBSERVATION_BYTES,extent);
     put(queue_channel+MNM_WQ_MOUSE_X,word((void*)(frame->receiver+0x91)));

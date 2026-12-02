@@ -352,7 +352,8 @@ VerifiedTerrainWorld verifyLiveTerrainWorld(const assets::Bytes& record,
 namespace {
 VerifiedTerrainLayout assembleTerrainLayout(const Byte* header,std::size_t layoutBytes,
         const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
-        Word queueCount,TerrainWorldPicking picking,const Byte* before,const Byte* after) {
+        Word queueCount,TerrainWorldPicking picking,const Byte* before,const Byte* after,
+        const Byte* depthKeys=nullptr) {
     require(layoutBytes>=MNM_WL_HEADER+MNM_WL_TRAILER && layoutBytes<=MNM_WL_LIMIT,
             "World terrain layout extent");
     const auto rows=word(header+MNM_WL_ROWS), visits=word(header+MNM_WL_VISITS);
@@ -425,8 +426,10 @@ VerifiedTerrainLayout assembleTerrainLayout(const Byte* header,std::size_t layou
     require(assembled.entries.size()==rows, "World terrain layout assembled extent");
     result.sortedQueue.reserve(rows);
     for (Word i=0;i<rows;++i) {
-        if (assembled.entries[i]!=queueRow(before+i*MNM_WT_QUEUE_ROW))
+        if (before && assembled.entries[i]!=queueRow(before+i*MNM_WT_QUEUE_ROW))
             throw std::invalid_argument("World terrain layout pre-sort row differs at slot "+std::to_string(i));
+        if (depthKeys && assembled.entries[i][0]!=word(depthKeys+i*4))
+            throw std::invalid_argument("World terrain layout pre-sort depth differs at slot "+std::to_string(i));
         const auto slot=assembled.drawOrder[i];
         if (after && assembled.entries[slot]!=queueRow(after+i*MNM_WT_QUEUE_ROW))
             throw std::invalid_argument("World terrain layout sorted row differs at slot "+std::to_string(i));
@@ -509,17 +512,19 @@ namespace {
 VerifiedTerrainLayout assembleTerrainQueue(const Byte* suffix,std::size_t bytes,
         const LiveTerrainWorldInput& input,LiveTerrainBodyPlan plan,const LiveTerrainLayout& planned,
         assets::Bytes* assembly) {
-    const auto* magic=assembly?MNM_WQA_MAGIC:MNM_WQA_SORT_MAGIC;
     require(bytes>=MNM_WQA_HEADER && bytes<=MNM_WT_MAX_RECORD &&
-            !std::memcmp(suffix,magic,8) && word(suffix+8)==1 &&
-            word(suffix+MNM_WQA_SIZE)==bytes, "World queue observation header");
+            word(suffix+8)==1 && word(suffix+MNM_WQA_SIZE)==bytes, "World queue observation header");
+    const bool compact=!assembly && !std::memcmp(suffix,MNM_WQA_ASSEMBLE_MAGIC,8);
+    const auto* magic=assembly?MNM_WQA_MAGIC:compact?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC;
+    require(!std::memcmp(suffix,magic,8), "World queue observation magic");
+    const auto witnessStride=compact?4u:MNM_WT_QUEUE_ROW;
     const auto rows=word(suffix+MNM_WQA_ROWS);
     const auto layoutBytes=word(suffix+MNM_WQA_LAYOUT_BYTES);
     const auto assemblyBytes=word(suffix+MNM_WQA_ASSEMBLY_BYTES);
     const auto flagBytes=(input.map.geometry.cells.size()+3)/4;
     require(rows && rows<=MNM_WT_MAX_QUEUE && layoutBytes<=MNM_WL_LIMIT &&
             (assembly?assemblyBytes<=MNM_WA_LIMIT:assemblyBytes==0) &&
-            MNM_WQA_HEADER+flagBytes+rows*(assembly?2:1)*MNM_WT_QUEUE_ROW+
+            MNM_WQA_HEADER+flagBytes+rows*(assembly?2:1)*witnessStride+
                 std::uint64_t(layoutBytes)+assemblyBytes==bytes, "World queue observation extent");
     const auto* flags=suffix+MNM_WQA_HEADER;
     verifyFlagWrites(input.map,plan.flags8,[&](auto i) {
@@ -527,10 +532,11 @@ VerifiedTerrainLayout assembleTerrainQueue(const Byte* suffix,std::size_t bytes,
         return ((bits&1)<<2)|((bits&2)<<14);
     });
     const auto* before=flags+flagBytes;
-    const auto* sorted=before+rows*MNM_WT_QUEUE_ROW;
+    const auto* sorted=before+rows*witnessStride;
     const auto* layout=assembly?sorted+rows*MNM_WT_QUEUE_ROW:sorted;
     auto result=assembleTerrainLayout(layout,layoutBytes,input,std::move(plan),planned,rows,
-                                      pickingAt(suffix+MNM_WQA_PICK,rows),before,assembly?sorted:nullptr);
+                                      pickingAt(suffix+MNM_WQA_PICK,rows),compact?nullptr:before,
+                                      assembly?sorted:nullptr,compact?before:nullptr);
     if (assembly) assembly->assign(layout+layoutBytes,suffix+bytes);
     return result;
 }

@@ -341,7 +341,8 @@ void serveQueueShadow(const char* path,const char* root,const char* ring,const c
         __atomic_store_n(channel.atomic(offset),value,__ATOMIC_RELEASE);
     };
     const auto mode=word(bytes+MNM_WQ_MODE);
-    const bool canSort=mode==MNM_WQA_AUTO_SORT;
+    const bool assemble=mode==MNM_WQA_AUTO_ASSEMBLE;
+    const bool canSort=assemble || mode==MNM_WQA_AUTO_SORT;
     if (std::memcmp(bytes,MNM_WQ_MAGIC,8) || word(bytes+8)!=MNM_WQ_BYTES ||
         (!canSort && mode!=MNM_WQA_AUTO) || word(bytes+MNM_WQ_STATE)!=MNM_WQ_IDLE ||
         word(bytes+MNM_WQ_TURN) || word(bytes+MNM_WQ_READY))
@@ -422,7 +423,10 @@ void serveQueueShadow(const char* path,const char* root,const char* ring,const c
                 if (std::uint64_t(prefixSize)+size>MNM_WT_MAX_RECORD ||
                     input->map.generation!=qualifiedGeneration || input->map.revision!=qualifiedRevision)
                     throw std::invalid_argument("Automatic World queue qualification");
-                auto placed=scene::assembleTerrainQueueOrder(prefix+prefixSize,size,*input,std::move(*plan),layout);
+                const auto* suffix=prefix+prefixSize;
+                if (size<MNM_WQA_HEADER || std::memcmp(suffix,assemble?MNM_WQA_ASSEMBLE_MAGIC:MNM_WQA_SORT_MAGIC,8))
+                    throw std::invalid_argument("Automatic World sort payload mode");
+                auto placed=scene::assembleTerrainQueueOrder(suffix,size,*input,std::move(*plan),layout);
                 const auto coordinate=[&](unsigned offset) {
                     const auto raw=word(bytes+offset);
                     std::int32_t value;
@@ -434,7 +438,7 @@ void serveQueueShadow(const char* path,const char* root,const char* ring,const c
                 if (!published.current(serial) || !committed.current(qualifiedRevision))
                     throw std::invalid_argument("Automatic World sort revision changed during preparation");
                 order=std::move(placed.world.drawOrder);
-                if (++prepared<=16) std::cout<<"Auto sort reply "<<turn<<" map "<<qualifiedGeneration
+                if (++prepared<=16) std::cout<<(assemble?"Auto assembly reply ":"Auto sort reply ")<<turn<<" map "<<qualifiedGeneration
                     <<" revision "<<qualifiedRevision<<" tick "<<input->tick
                     <<" rows "<<order.size()<<" bytes "<<prefixSize+size+order.size()*4<<std::endl;
             } catch (const std::exception& error) {

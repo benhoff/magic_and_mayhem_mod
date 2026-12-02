@@ -39547,3 +39547,44 @@ bodies with supplied World and scoring services. Live World binding,
 the lower placement and search, and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-guardian-and-totem-of-life-evaluators)
+
+## Host mixed World assembly on Apple M1
+
+The opt-in cached terrain plan and compact visit request now share the live
+path. After an original consumer-entry qualification, the host builds the
+terrain insertion positions from committed map, camera and light inputs and
+legacy rows by cell visit. It verifies a four-byte depth witness at each
+pre-sort slot and returns the exact mixed permutation. PE32 applies the
+reply to the checked compatibility rows. Original visibility, picking and
+caller writes execute at their original sites. Plan-backed runs reach the
+resident World import before HUD.
+
+Both runs loaded the same retained Forest save and completed original Quit
+on Apple M1 (G13G B1) hardware OpenGL. The original-sort control verified 584
+World returns and imports. The host arm verified 546. It bypassed 435 original
+sorts, all on mixed queues. Of those, 434 contained adjacent terrain/legacy
+equal-depth pairs, totaling 950 pairs. The 434 comparable consumer-order
+fingerprints agreed. One committed queue lacked a control counterpart with
+the same tick, camera and row count. The host arm recorded 107 timeouts before
+commitment. Committed requests averaged 88,499 bytes and 4.65 ms waiting for
+the reply.
+
+The pair matched 56 consecutive advancing ticks from 248 through 303 with
+the 50 ms polling pacer. CPU values are means per update. Native CPU includes
+Qt, the terrain planner and the mixed-queue worker where active.
+
+| Forest route | Whole update median / p95 (ms) | To pacer median / p95 (ms) | Inside pacer median / p95 (ms) | PE32 CPU before pacer (ms) | Native CPU (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original mixed sort | 50.00 / 50.26 | 16.03 / 22.19 | 33.81 / 35.91 | 6.61 | 31.95 |
+| Host mixed assembly | 50.00 / 50.03 | 23.90 / 31.13 | 26.04 / 32.55 | 12.68 | 37.28 |
+
+The retained opening run completed Quit with zero mixed requests because the
+cadence observer had already hooked the consumer sites. The corrected pilot
+chains the checked cadence entry and preserves the original return address.
+Focused tests cover exact tied ordering, linked and skipped terrain visits,
+and refusal of altered depth, flag and identity witnesses. The hardware proof
+covers this opt-in Forest path. Caller argument preparation, visibility
+replacement, independent World/HUD pixels and default qualification remain open.
+
+[Hardware result](world-host-mixed-assembly-20261202.json) ·
+[Trace and reproduction inputs](world-host-mixed-assembly-20261202-inputs.bin)

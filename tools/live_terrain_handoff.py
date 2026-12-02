@@ -30,8 +30,8 @@ QUEUE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_CHANNEL'
 QUEUE_NAME = 'queue.bin'
 QUEUE_BYTES = 128 + 10*1024*1024 + 4*12000
 QUEUE_READY_AT = 16
-QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3, 'auto-sort': 4}
-AUTOMATIC_QUEUES = ('auto', 'auto-sort')
+QUEUE_MODES = {'shadow': 1, 'sort': 2, 'auto': 3, 'auto-sort': 4, 'auto-assemble': 5}
+AUTOMATIC_QUEUES = ('auto', 'auto-sort', 'auto-assemble')
 QUEUE_PROFILE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE'
 QUEUE_PROFILE_WIRE = 'MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL'
 QUEUE_PROFILE_NAME = 'queue-profile.bin'
@@ -137,12 +137,14 @@ def mode(environment):
         raise ValueError(f'{WORLD_LAYOUT} requires {WORLD_ASSEMBLY}=1')
     queue = environment.get(WORLD_QUEUE, '0')
     if queue not in ('0', *QUEUE_MODES):
-        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, auto-sort, shadow or sort')
+        raise ValueError(f'{WORLD_QUEUE} must be 0, auto, auto-sort, auto-assemble, shadow or sort')
     if queue in AUTOMATIC_QUEUES and value != 'auto':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {MODE}=auto')
+    if queue == 'auto-assemble' and environment.get(ASSEMBLED) != '1':
+        raise ValueError(f'{WORLD_QUEUE}=auto-assemble requires {ASSEMBLED}=1')
     profile = environment.get(QUEUE_PROFILE, '0')
     if profile not in ('0', '1') or (profile == '1' and (value != 'auto' or queue in ('shadow', 'sort'))):
-        raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and queue 0, auto or auto-sort')
+        raise ValueError(f'{QUEUE_PROFILE} requires automatic terrain handoff and an automatic or disabled queue')
     if queue in ('shadow', 'sort') and assembly != '1':
         raise ValueError(f'{WORLD_QUEUE}={queue} requires {WORLD_ASSEMBLY}=1')
     sources = environment.get(SOURCES, '0')
@@ -189,9 +191,8 @@ def one_way_options(environment, direct):
     if assembled not in ('0', '1') or (assembled == '1' and (
             not direct or environment.get(MODE) != 'auto' or BYPASS in environment
             or environment.get(PLAN_MAP, 'cache') != 'cache' or setting == '1'
-            or environment.get(WORLD_QUEUE, '0') != '0'
-            or environment.get(QUEUE_PROFILE, '0') != '0')):
-        raise ValueError(f'{ASSEMBLED} requires automatic resident cached direct terrain with no queue diagnostics')
+            or environment.get(WORLD_QUEUE, '0') not in ('0', 'auto-assemble'))):
+        raise ValueError(f'{ASSEMBLED} requires automatic resident cached direct terrain and a compatible queue')
     if setting not in ('0', '1', 'auto') or (setting == '1' and not eligible):
         raise ValueError(f'{ONE_WAY} requires automatic resident direct terrain with standard settings')
     return assembled == '0' and eligible and setting != '0'
@@ -385,7 +386,7 @@ def stage(root, original, patched, environment, *, resident_world=False):
             else:
                 hashes = build(output, bypass=True) if bypass else build(output)
         if queue in AUTOMATIC_QUEUES:
-            if one_way:
+            if one_way or (assembled and queue == 'auto-assemble'):
                 hashes['queue_worker'] = hashes['planner']
             else:
                 print('Automatic terrain queue shadow requires the direct terrain asset route.', flush=True)
@@ -635,7 +636,7 @@ def authorize(root, metadata, environment):
         return
     if not policy.get('native_terrain_one_way'):
         environment[PLAN_WIRE] = window+PLAN_NAME
-    elif environment.get(QUEUE_PROFILE) == '1':
+    if environment.get(QUEUE_PROFILE) == '1' and (policy.get('native_terrain_one_way') or policy.get('native_terrain_assembly')):
         environment[QUEUE_PROFILE_WIRE] = window+QUEUE_PROFILE_NAME
     if metadata.get('minimap_host_terrain', {}).get('shared_light'):
         from minimap_host_launch import LIGHT_NAME

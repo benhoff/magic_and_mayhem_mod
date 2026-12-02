@@ -494,6 +494,29 @@ permutation. Original traversal and rendering consume those same raw rows.
 Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in both arms to compare engine cost,
 wait and payload. [Qualification and measurement](../../research/formats/world-terrain-queue-v1.md#guarded-sort-on-the-direct-terrain-route)
 
+#### Host mixed queue assembly with the cached terrain plan
+
+```sh
+MNM_LIVE_TERRAIN_QUEUE=auto-assemble MNM_NATIVE_TERRAIN_ASSEMBLY=1 \
+MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion ./run-native.sh --world-delivery independent
+```
+
+Each map revision first qualifies against the complete original sort and
+consumer-entry observation. A later World with matching plan-backed terrain
+appends supplies a visit layout, legacy rows and one depth key per original
+slot. The host inserts terrain from committed map, camera and light inputs,
+including linked rows and visits that emit no terrain. It checks the
+reconstructed keys, ground pick and traversal flags. The recovered sort
+produces the exact mixed permutation, including equal-depth ties.
+
+PE32 validates the complete reply before applying it to the compatibility
+queue. Busy, incomplete, stale or timed-out requests use the original sorter.
+The original traversal and visibility retain their write sites and supply
+the existing consumer. Plan-backed draw runs enter the resident World at
+the usual import, before HUD. Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` to
+record committed Worlds, mixed ties, wait and wire bytes.
+[Compact mixed assembly contract](../../research/formats/world-terrain-queue-v1.md#host-mixed-queue-assembly)
+
 ### Resident live player
 
 Set `MNM_LIVE_SCENE_MANIFEST` to an absolute SceneSession manifest path and use

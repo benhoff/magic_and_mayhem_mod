@@ -13,6 +13,7 @@
  * visibility/consumer witness. All fields are little endian. */
 #define MNM_WQA_AUTO 3u
 #define MNM_WQA_AUTO_SORT 4u
+#define MNM_WQA_AUTO_ASSEMBLE 5u
 #define MNM_WQA_INPUT 5u
 #define MNM_WQA_COMPLETE 6u
 #define MNM_WQA_DROP 7u
@@ -28,6 +29,10 @@
  * indices, then the turn in COMMIT. Only the worker releases the terminal
  * lease. In this mode the wait counter records microseconds. */
 #define MNM_WQA_SORT_MAGIC "MNMWQC01"
+/* Same qualification and reply. Its pre-sort witness is one signed depth
+ * key per original slot. All terrain positions and keys are reconstructed
+ * independently from the visit layout and committed plan. */
+#define MNM_WQA_ASSEMBLE_MAGIC "MNMWQD01"
 #define MNM_WQA_QUALIFIED_REVISION MNM_WQ_LAYOUT_BYTES
 #define MNM_WQA_WAIT_US MNM_WQ_WAIT_MS
 #define MNM_WQA_SORT_WAIT_US 8000u

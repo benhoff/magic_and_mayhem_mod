@@ -230,6 +230,29 @@ unsigned verifyLayout(const assets::Bytes& prefix, std::size_t beforeAt,
         }
     }
     check(sortRefusals==3,"Compact sort request accepted an invalid lane");
+    const auto keysAt=MNM_WQA_HEADER+flagBytes;
+    assets::Bytes assemblyRequest(sortRequest.begin(),sortRequest.begin()+keysAt);
+    std::copy_n(MNM_WQA_ASSEMBLE_MAGIC,8,assemblyRequest.begin());
+    assemblyRequest.resize(keysAt+entries.size()*4);
+    for (std::size_t i=0;i<entries.size();++i)
+        put(assemblyRequest.data()+keysAt+i*4,entries[i][0],4);
+    assemblyRequest.insert(assemblyRequest.end(),layout.begin(),layout.end());
+    put(assemblyRequest.data()+MNM_WQA_SIZE,assemblyRequest.size(),4);
+    const auto assembled=scene::assembleTerrainQueueOrder(
+        assemblyRequest.data(),assemblyRequest.size(),reference,plan,planned);
+    check(assembled.world.drawOrder==observed.world.drawOrder &&
+          assembled.world.sortedQueue==observed.world.sortedQueue &&
+          assembled.linkedRows==observed.linkedRows && assembled.emptyVisits==observed.emptyVisits,
+          "Depth-only mixed assembly changed a linked or skipped terrain slot");
+    for (const auto offset : {std::size_t(MNM_WQA_HEADER),keysAt,keysAt+entries.size()*4+MNM_WL_TICK}) {
+        auto changed=assemblyRequest;
+        changed[offset]^=1;
+        bool refused=false;
+        try {
+            (void)scene::assembleTerrainQueueOrder(changed.data(),changed.size(),reference,plan,planned);
+        } catch (const std::invalid_argument&) { refused=true; }
+        check(refused,"Depth-only mixed assembly accepted an invalid witness");
+    }
     unsigned refusals=0;
     for (auto offset : {std::size_t(MNM_WL_TICK),std::size_t(MNM_WL_HEADER+8),
                         MNM_WL_HEADER+visits.size()*4+8,

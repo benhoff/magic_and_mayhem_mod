@@ -65,6 +65,13 @@ static u32 world_layout_terrain_prefix(const WorldLayoutVisit* visit,u32 base) {
     return end;
 }
 
+static void world_layout_legacy(u8* out,const u8* before,u32 base,u32 first,u32 count) {
+    if (!count) return;
+    const u32 offset=first*MNM_WT_QUEUE_ROW;
+    if (before) copy(out,before+offset,count*MNM_WT_QUEUE_ROW);
+    else world_rows(out,(const u8*)base+offset,count);
+}
+
 static u32 world_layout_encode(const WorldSnapshot* frame,const u8* before,u32 base,u32 count) {
     if (base!=world_layout_base || !world_layout_count || count>world_layout_capacity ||
         world_layout_visits[world_layout_count-1].end>count) return 0;
@@ -77,7 +84,7 @@ static u32 world_layout_encode(const WorldSnapshot* frame,const u8* before,u32 b
     u8* tails=frames+frame->frame_count*4;
     u8* rows=tails+count*4;
     u32 legacy=prefix;
-    copy(rows,before,prefix*MNM_WT_QUEUE_ROW);
+    world_layout_legacy(rows,before,base,0,prefix);
     for (u32 i=0;i<world_layout_count;++i) {
         const WorldLayoutVisit* visit=world_layout_visits+i;
         const u32 cell=visit->cell-frame->grid.cells;
@@ -85,7 +92,7 @@ static u32 world_layout_encode(const WorldSnapshot* frame,const u8* before,u32 b
         const u32 first=world_layout_terrain_prefix(visit,base);
         if (first==MNM_WA_ABSENT) return 0;
         const u32 n=visit->end-first;
-        copy(rows+legacy*MNM_WT_QUEUE_ROW,before+first*MNM_WT_QUEUE_ROW,n*MNM_WT_QUEUE_ROW);
+        world_layout_legacy(rows+legacy*MNM_WT_QUEUE_ROW,before,base,first,n);
         legacy+=n;
         put(visits,cell/MNM_TH_CELL);
         put(visits+4,world_token(visit->cell));
@@ -93,7 +100,7 @@ static u32 world_layout_encode(const WorldSnapshot* frame,const u8* before,u32 b
         visits+=MNM_WL_VISIT;
     }
     const u32 after=world_layout_visits[world_layout_count-1].end;
-    copy(rows+legacy*MNM_WT_QUEUE_ROW,before+after*MNM_WT_QUEUE_ROW,(count-after)*MNM_WT_QUEUE_ROW);
+    world_layout_legacy(rows+legacy*MNM_WT_QUEUE_ROW,before,base,after,count-after);
     legacy+=count-after;
     for (u32 i=0;i<frame->frame_count;++i)
         put(frames+i*4,world_token(frame->sprite_base+word((void*)(frame->sprite_table+i*4))));
