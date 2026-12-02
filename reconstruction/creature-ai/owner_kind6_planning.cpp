@@ -12,7 +12,7 @@ namespace mnm::reconstruction::combat {
 namespace {
 
 constexpr int preparationWindow = 22;
-constexpr unsigned owner = 0;
+constexpr unsigned primaryBrain = 0;
 
 OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
                                   const OwnerKind6EvaluatorState &state,
@@ -20,7 +20,7 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
   const auto &target = state.groups.nodes.at(root);
   std::vector<OwnerPlannerActor> enemies;
   for (const int key : ownerGroupKeys(state.groups, root)) {
-    const auto &records = in.knowledge.records[owner];
+    const auto &records = in.knowledge.records[in.sourceOwner];
     const auto observation = std::find_if(
         records.begin(), records.end(),
         [key](const auto &row) { return row.memory.key == key; });
@@ -53,7 +53,8 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
 }
 
 void validateInput(const OwnerKind6PlanningInput &in) {
-  if (in.admission.brain != owner || in.admission.singletonWizardReady ||
+  if (in.admission.brain != primaryBrain || in.admission.singletonWizardReady ||
+      in.sourceOwner >= in.knowledge.records.size() ||
       in.tick < 0 || in.tick > std::numeric_limits<int>::max() - preparationWindow ||
       in.regions.size() > 4096 || in.regions.size() != in.regionDanger.size() ||
       in.sourceRegion < 0 || std::size_t(in.sourceRegion) >= in.regions.size() ||
@@ -71,7 +72,7 @@ void prepareOwnerKind6Evaluator(OwnerKind6EvaluatorState &state,
   prepared.eligible = admitOwnerTask6(in.admission);
   if (prepared.eligible) {
     buildOwnerMemoryGroups(
-        prepared.groups, in.knowledge, owner, in.tick, true, in.dimensions, in.allied,
+        prepared.groups, in.knowledge, in.sourceOwner, in.tick, true, in.dimensions, in.allied,
         {[&](int a, int b, int &middle) {
            return regionalDangerCenter(in.regions, a, b, {4, 1, 1, 3, 0, 0, 0},
                                        in.dimensions, middle);
@@ -79,6 +80,7 @@ void prepareOwnerKind6Evaluator(OwnerKind6EvaluatorState &state,
          [](Cell, Cell) -> bool {
            throw std::invalid_argument("kind-6 grouping needs assigned regions");
          }});
+    prepared.eligible = !prepared.groups.nodes.front().children.empty();
   }
   state = std::move(prepared);
 }

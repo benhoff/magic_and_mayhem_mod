@@ -27,6 +27,7 @@ struct OwnerKind6PlanningInput {
   std::array<float, 3> scoreWeights;
   int scorePercent;
   OwnerReplacementPolicy replacement;
+  unsigned sourceOwner = 0; // World owner row, independent of the primary brain ID.
 };
 
 struct OwnerKind6EvaluatorState {

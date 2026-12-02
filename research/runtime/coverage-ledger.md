@@ -39188,3 +39188,15 @@ advancing World updates and retired normally. One candidate used the PE32 score
 after a deadline miss. There were zero disagreements, refusals or candidate
 forwards. Winner-to-spawn attribution and performance remain open.
 [Contract and controls](summon-candidate-pe32.md#host-score-handoff)
+
+### Primary kind-6 paired regional search and lifetime replay
+
+One live Griffin save captured the original primary evaluator's region geometry,
+movement, danger, and count search continuation. ARM64 replay matched 33
+searches across five graph versions, including nine resumptions, and reproduced
+26 method budgets, seven candidate lifetimes and full RNG state. Three
+candidates came from ordinary Griffin sources. All seven needed nonzero
+resource inputs and a casting target. The original still owns feature
+production, selection and installation. The C++ snapshot evaluator now
+uses a distinct World owner row and admits only nonempty target groups.
+[Live scope and reproduction](owner-task6-composed-loop.md#paired-live-regional-search-and-lifetime-replay)

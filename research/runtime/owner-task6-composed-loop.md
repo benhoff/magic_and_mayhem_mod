@@ -138,3 +138,47 @@ methods within the existing selector, preserving its shared RNG, budget,
 order and competition with other evaluators. Live World input extraction,
 shadow comparison, task registration and timing validation remain open.
 [Live observation](primary-kind6-boundary-20261202.json) · [Trace and replay recipe](primary-kind6-boundary-20261202-inputs.bin)
+
+## Paired live regional search and lifetime replay
+
+A read-only Griffin replay reached the original kind-6 next method inside
+the primary bank. The recorder captured the original regional search call
+at `0x431f69` through `0x43233f` and the return from `0x431ce0`. It records
+logical region indices and numeric fields, with no PE32 addresses in the
+trace. It retains five snapshots of the 1,345-region graph so resumed
+searches use the exact geometry for each step.
+
+ARM64 Clang, GCC, and sanitizer builds matched all 33 search calls, including
+nine resumptions. The comparisons checked remaining expansions, the best
+endpoint, the ordered path, travel cost, and accumulated danger. The native
+results reproduced the count budget after 26 enclosing next calls. All
+seven completed candidates matched path risk and accumulated danger,
+lifetime, all 250 RNG words, and both cursors. The capture supplies the
+original actor-specific danger and original travel time for these checks.
+Clocks and timing overhead are outside this scope.
+
+Three candidates came from ordinary Griffin sources, and all seven had
+nonzero resource inputs and a casting target. The existing portable
+evaluator covers a noncasting, empty-resource feature projection. The
+comparisons establish the search and lifetime boundary for the observed
+inputs. Preparation, original memory grouping, feature production for
+casters and resources, inference, winner selection, and task installation
+remain outside this paired replay. The capture left PE32 in control.
+[Results and source identities](primary-kind6-live-search-20261202.json) ·
+[Observer source and replay recipe](primary-kind6-live-search-20261202-inputs.bin)
+
+The native evaluator now selects memory and alliance rows by World owner,
+independent of the primary brain ID, and reports ineligible when the
+selected row produces no targets. A fixture with owner four checks both
+cases. The 128-episode ARM64 rerun matched the original retained result
+digest over 1,313 planning slices.
+[Fixture and source identities](primary-kind6-owner-row-20261202.json)
+
+The paired replay accepts the SQLite references directly.
+
+```sh
+python3 tools/replay-owner-kind6-search.py \
+  research/runtime/primary-kind6-live-search-20261202-search.bin \
+  --candidates research/runtime/primary-kind6-live-search-20261202-candidates.bin \
+  --methods research/runtime/primary-kind6-live-search-20261202-methods.bin
+```

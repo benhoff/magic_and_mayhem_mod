@@ -115279,10 +115279,12 @@
     {
       "confidence": "high_within_scope",
       "documents": [
-        "research/runtime/owner-grouped-planner.md"
+        "research/runtime/owner-grouped-planner.md",
+        "research/runtime/owner-task6-composed-loop.md"
       ],
       "evidence": [
-        "NS79.owner-planner-probes-original"
+        "NS79.owner-planner-probes-original",
+        "AICS.primary-kind6-live-probe-shadow-20261202"
       ],
       "id": "AI.owner-hostile-task-probes",
       "implementation": [
@@ -115318,7 +115320,9 @@
       "subsystem": "creature-ai",
       "tests": [
         "tests/owner-task-probe-test.cpp",
-        "tools/test-owner-probes.py"
+        "tools/test-owner-probes.py",
+        "tools/owner-kind6-search-replay.cpp",
+        "tools/replay-owner-kind6-search.py"
       ],
       "title": "Owner task6 ordinary candidate probe production",
       "validation_dependencies": [
@@ -116904,7 +116908,8 @@
         "NS82.owner-task6-loop-original",
         "NS82.owner-task6-lifetime-static",
         "AICS.primary-kind6-core-20261202",
-        "AICS.primary-kind6-combined-native-20261202"
+        "AICS.primary-kind6-combined-native-20261202",
+        "AICS.primary-kind6-owner-row-20261202"
       ],
       "id": "AI.owner-task6-composed-loop",
       "implementation": [
@@ -212355,13 +212360,16 @@
       "evidence": [
         "AICS.primary-kind6-core-20261202",
         "AICS.primary-kind6-live-boundary-20261202",
-        "AICS.primary-kind6-combined-native-20261202"
+        "AICS.primary-kind6-combined-native-20261202",
+        "AICS.primary-kind6-owner-row-20261202",
+        "AICS.primary-kind6-live-probe-shadow-20261202"
       ],
       "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration.",
       "remaining_gaps": [
         "Live ordinary sources in the observed Forest window use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in that window.",
         "Bind exact live source owner and observation inputs, model, regional graph and danger, and original save/restore continuation at the evaluator boundary.",
-        "Compare active candidate, RNG, budgets and installation in a live shadow before replacing the evaluator. No live speed or cutover validation."
+        "Compare active candidate, RNG, budgets and installation in a live shadow before replacing the evaluator. No live speed or cutover validation.",
+        "Paired Griffin replay matches bounded regional search, budget and lifetime. All seven completed candidates used caster targets and nonzero resource inputs. Map those original feature inputs before a whole-evaluator shadow or live replacement."
       ],
       "status": {
         "understanding": "scoped",
@@ -212535,14 +212543,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e98f4966912d5fa0596583a207fadabe5324c08b3cad3235d6f1985fad24ba3d.json",
-    "sha256": "e98f4966912d5fa0596583a207fadabe5324c08b3cad3235d6f1985fad24ba3d"
+    "path": "research/runtime/coverage/evidence-dependencies-8689289b671b604646eaf35cc6d9434b21ee96994abd3fd36090c1ce2d67c3ac.json",
+    "sha256": "8689289b671b604646eaf35cc6d9434b21ee96994abd3fd36090c1ce2d67c3ac"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-55fb6fb8cdaa0d2df889e0389a7a460d35ff03aba512311e6a62d7ebc1bca49f.json",
-    "sha256": "55fb6fb8cdaa0d2df889e0389a7a460d35ff03aba512311e6a62d7ebc1bca49f"
+    "path": "research/runtime/coverage/source-index-52bebc897fe0180f7a341d450c3a3d7734a55c964732d9c7c8dfa28f75236953.json",
+    "sha256": "52bebc897fe0180f7a341d450c3a3d7734a55c964732d9c7c8dfa28f75236953"
   },
   "dispatch_tables": [
     {
@@ -507143,6 +507151,88 @@
       "sources_pointer": "/sources",
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-live-probe-shadow-20261202",
+      "record": "research/runtime/primary-kind6-live-search-20261202.json",
+      "kind": "native_integration",
+      "sha256": "a7f0f0fe0fdea71028a7a2a6105fd318b76c9b2d585e12347626e9e3a3f01625",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/result/compared",
+          "equals": 33
+        },
+        {
+          "pointer": "/result/resumed",
+          "equals": 9
+        },
+        {
+          "pointer": "/result/method_budget_checks",
+          "equals": 26
+        },
+        {
+          "pointer": "/result/method_budget_diffs",
+          "equals": 0
+        },
+        {
+          "pointer": "/result/candidates",
+          "equals": 7
+        },
+        {
+          "pointer": "/result/rng_diffs",
+          "equals": 0
+        },
+        {
+          "pointer": "/result/duration_diffs",
+          "equals": 0
+        },
+        {
+          "pointer": "/result/candidate_path_diffs",
+          "equals": 0
+        },
+        {
+          "pointer": "/resources_and_caster_features/caster_target_candidates",
+          "equals": 7
+        }
+      ],
+      "scope": "Paired ARM64 replay of the live primary kind-6 regional search and the candidate lifetime and RNG boundary in the Griffin saved battle.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-owner-row-20261202",
+      "record": "research/runtime/primary-kind6-owner-row-20261202.json",
+      "kind": "native_integration",
+      "sha256": "ae95b6d6e056735eba45499d59acf92c8d817e08ec1bb40371073cce628f4c66",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/result/slices",
+          "equals": 1313
+        },
+        {
+          "pointer": "/result/digest",
+          "equals": "9833581969072452863"
+        }
+      ],
+      "scope": "Portable World-owner row selection and empty-group refusal on ARM64, using the owner-four check and reproducing the retained NS82 fixture result."
     }
   ],
   "evidence_applicability": [

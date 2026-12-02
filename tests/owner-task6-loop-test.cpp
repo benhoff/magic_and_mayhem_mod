@@ -413,6 +413,29 @@ int main(int argc, char **argv) try {
       r.planning->danger = graph[6 + i].dangerBase;
       knowledge.records[0].push_back(r);
     }
+    if (n == 0) {
+      // The primary bank evaluates distinct World owner rows. Owner zero's
+      // records must neither admit nor influence an owner-four source.
+      std::array<std::array<std::uint8_t, 8>, 8> allied{};
+      std::vector<int> danger(8);
+      m::OwnerPlannerActor actor;
+      actor.position = graph[0].position;
+      actor.speed = 24;
+      const m::OwnerKind6PlanningInput input{
+          100, {32, 32, 8}, {}, actor, 0, {1, 1, 0, 3, 0, 17, 0},
+          knowledge, graph, danger, allied, brain, {0, 0, 1}, 100, {}, 4};
+      m::OwnerKind6EvaluatorState state;
+      m::prepareOwnerKind6Evaluator(state, input);
+      need(!state.eligible, "kind-6 empty World owner row");
+      knowledge.records[4] = knowledge.records[0];
+      knowledge.records[4].front().memory.key = 41;
+      m::prepareOwnerKind6Evaluator(state, input);
+      need(state.eligible &&
+               state.groups.nodes[state.groups.nodes[0].children[0]].children.size() == 2 &&
+               m::ownerGroupKeys(state.groups, state.groups.nodes[0].children[0]).front() == 41,
+           "kind-6 uses the source owner's World observations");
+      knowledge.records[4].clear();
+    }
     NativeLoop native(n * 137 + 17);
     native.selection.weighted = n & 2;
 #ifdef MNM_BRAIN_REFERENCE
