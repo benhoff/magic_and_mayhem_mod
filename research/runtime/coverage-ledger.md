@@ -39641,3 +39641,20 @@ flag remains caller-supplied. Complete score services, spell effects
 and live World binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-fireball-and-chain-lightning-evaluators)
+
+## 2026-12-02 — Portable Pestilence and Judgement planner methods
+
+Added ten C++17 methods for Pestilence (kind 32) and Judgement
+(kind 46), bringing the series to 190. Pestilence checks the
+owner’s start site and spaces ground placements away from
+the caster and active Pestilence. Judgement selects a nonwizard
+actor and scores nearby opponents with a resistance-weighted
+health estimate. Both resume stand search and cast once from
+the saved stand.
+
+Nineteen native suites passed 4,834 checks, including 310 for this
+batch. The isolated No-CD fixture passed 335 assertions across
+all ten entry bodies. Lower placement and stand search, complete
+scoring, spell effects and live World binding remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-pestilence-and-judgement-evaluators)

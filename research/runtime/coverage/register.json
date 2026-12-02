@@ -10926,11 +10926,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.065",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10939,16 +10945,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 65 covers the five slots of AI.portable-campaign-area-damage-kind32. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 65: Pestilence"
     },
     {
@@ -11530,11 +11540,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.081",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11543,16 +11559,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 81 covers the five slots of AI.portable-campaign-area-damage-kind46. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 81: Judgement"
     },
     {
@@ -214469,6 +214489,122 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-area-damage-kind32",
+      "title": "Portable kind 32 Pestilence planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5598 at 0x44d9f0, 0x44db10, 0x44e180, 0x44e1a0, 0x44e290. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Regional observations require an owner start-site match. Placement excludes caster overlap and double-radius overlap with existing Pestilence. Owned actor, mana and Cure modifiers affect scoring. The lifetime adds 50 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-area-damage-native-20261202",
+        "AI.portable-campaign-area-damage-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-area-damage-kind46",
+      "title": "Portable kind 46 Judgement planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c573c at 0x456750, 0x456870, 0x456df0, 0x456e10, 0x456f00. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Nearby nonwizard targets qualify after range and stand checks. Resistance-weighted health across nearby nonwizard opponents produces the impact input. Zero impact advances the scan. The lifetime adds 30 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
+        "reconstruction/creature-ai/owner_campaign_area_damage.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-area-damage-test.cpp",
+        "tests/owner-campaign-area-damage-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-area-damage-native-20261202",
+        "AI.portable-campaign-area-damage-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214480,14 +214616,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6494f63dfd687b07ee4b977c238c74b102462f787feef0e40c7f722bb4263f8e.json",
-    "sha256": "6494f63dfd687b07ee4b977c238c74b102462f787feef0e40c7f722bb4263f8e"
+    "path": "research/runtime/coverage/evidence-dependencies-18cc63c27917ea283eb31e1da3626e0c5f1890ff269c0aeb153c90659ca56ffa.json",
+    "sha256": "18cc63c27917ea283eb31e1da3626e0c5f1890ff269c0aeb153c90659ca56ffa"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-67c47c678bf5a915bd4973a856747035a5555a6ecd07532c50a0a03839ae8a27.json",
-    "sha256": "67c47c678bf5a915bd4973a856747035a5555a6ecd07532c50a0a03839ae8a27"
+    "path": "research/runtime/coverage/source-index-fe2a827451820ec1c6ab33be70899bd6aede4a26e338e06e49dbcebd41e138a3.json",
+    "sha256": "fe2a827451820ec1c6ab33be70899bd6aede4a26e338e06e49dbcebd41e138a3"
   },
   "dispatch_tables": [
     {
@@ -511431,6 +511567,71 @@
             "0x452190",
             "0x4521b0",
             "0x4522b0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-area-damage-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-area-damage-check-20261202.json",
+      "sha256": "888a2e8a6910afa0559b78e6fa33105ea42f4c63e8584f15a330ca1215cb31d1",
+      "sources_pointer": "/sources",
+      "scope": "Native Pestilence and Judgement readiness, regional and actor admission, resumption, placement spacing, resistance and feature scoring, winner movement, lifetime and cast handoff in supplied World fixtures.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 310
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-area-damage-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-area-damage-check-20261202.json",
+      "sha256": "888a2e8a6910afa0559b78e6fa33105ea42f4c63e8584f15a330ca1215cb31d1",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Pestilence and Judgement planner bodies and both vtables, including original coordinate and range helpers. Fixture-supplied lower observation, placement, search, affected-actor and score services and cast delivery.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 335
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x44d9f0",
+            "0x44db10",
+            "0x44e180",
+            "0x44e1a0",
+            "0x44e290",
+            "0x456750",
+            "0x456870",
+            "0x456df0",
+            "0x456e10",
+            "0x456f00"
           ]
         }
       ],

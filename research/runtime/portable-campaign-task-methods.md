@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred eighty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred ninety methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -23,7 +23,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json),
 [Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
 [Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json),
-and [Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json)
+[Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json),
+and [Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -209,6 +210,16 @@ payload is unavailable locally. These are static component mappings.
 | 49 | Save Chain Lightning winner | `0x452190` | Save the target, stand and travel time for execution. |
 | 49 | Install Chain Lightning lifetime | `0x4521b0` | Save the caster’s order, move to the stand and add five ticks per configured jump to readiness or movement time. |
 | 49 | Execute Chain Lightning | `0x4522b0` | Check for target death until the cast has issued. Cast once from the saved stand and restore the previous order. |
+| 32 | Prepare Pestilence | `0x44d9f0` | Check wizard readiness, regional observations and the owner’s start-site record. |
+| 32 | Next Pestilence candidate | `0x44db10` | Check range and nearby Pestilence, resume stand search and score opponents, owned creatures, mana and Cure. |
+| 32 | Save Pestilence winner | `0x44e180` | Save the aim, stand and travel time for execution. |
+| 32 | Install Pestilence lifetime | `0x44e1a0` | Save the order, move to the stand and add 50 ticks to readiness or movement time. |
+| 32 | Execute Pestilence | `0x44e290` | Cast once at the terrain-adjusted saved aim and restore the previous order. |
+| 46 | Prepare Judgement | `0x456750` | Check wizard readiness and retain nearby opponents and scoring contexts. |
+| 46 | Next Judgement candidate | `0x456870` | Skip wizard targets, resume stand search and score the resistance-weighted health of affected creatures. |
+| 46 | Save Judgement winner | `0x456df0` | Save the actor, stand and travel time for execution. |
+| 46 | Install Judgement lifetime | `0x456e10` | Save the order, move to the stand and add 30 ticks to readiness or movement time. |
+| 46 | Execute Judgement | `0x456f00` | Wait for cast admission at the saved stand, cast once at the actor and restore the previous order. |
 
 ## Service boundaries
 
@@ -367,6 +378,12 @@ wizard affordability, ordered jumps through allies, defended targets and
 nonpositive predictions, movement, and one-shot cast and order restoration.
 [Fireball and Chain Lightning scope](wizard-ai.md#portable-fireball-and-chain-lightning-evaluators)
 
+The Pestilence and Judgement fixture adds 310 native checks and 335
+isolated original assertions. It covers regional and actor target
+admission, caster clearance, Pestilence spacing, resistance-weighted
+impact, score terms, movement and the one-shot cast handoff.
+[Pestilence and Judgement scope](wizard-ai.md#portable-pestilence-and-judgement-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -392,7 +409,8 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
   owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
   owner-campaign-terrain-spells-test owner-campaign-bombardment-test \
-  owner-campaign-summon-effects-test owner-campaign-totem-lorelei-test owner-campaign-bolts-test
+  owner-campaign-summon-effects-test owner-campaign-totem-lorelei-test owner-campaign-bolts-test \
+  owner-campaign-area-damage-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -478,4 +496,10 @@ python3 -B tools/test-owner-campaign-wizard.py --totem-lorelei --original-root /
 python3 -B tools/test-owner-campaign-wizard.py --bolts --original-root /path/to/main-checkout \
   --output working/campaign-bolts-comparison \
   --report research/runtime/campaign-bolts-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --area-damage --original-root /path/to/main-checkout \
+  --output working/campaign-area-damage-comparison \
+  --report research/runtime/campaign-area-damage-comparison-local.json
 ```

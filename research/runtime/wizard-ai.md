@@ -578,6 +578,45 @@ The score callback also receives a caller-supplied Chain Lightning
 descriptor flag. Its original producer remains unresolved.
 [Descriptor diagnostic](portable-campaign-bolts-descriptor-diagnostic-20261202.json)
 
+## Portable Pestilence and Judgement evaluators
+
+Pestilence is spell 65 and kind 32 (No-CD vtable `0x5c5598`).
+Judgement is spell 81 and kind 46 (vtable `0x5c573c`). Each has
+portable preparation, candidate iteration, winner save,
+lifetime installation and execution.
+
+Pestilence requires regional observations and a start-site entry
+matching the caster’s owner. It rejects proposed origins within
+its effect radius of the caster or twice that radius of an active
+Pestilence. The placement service resolves the cast cell before
+stand search. A placement needs affected opponents. The score
+uses a different feature set when owned actors are also in range,
+applies a low-mana metric and adds a bonus when the caster knows Cure.
+
+Judgement scans nearby opponents, omits wizard targets and
+checks range before searching for a stand. It estimates impact on
+nonwizard opponents near the target, using the spell power and
+each creature’s resistance to scale its current health. It
+truncates the percentage before multiplying by health. A zero
+total advances the scan. Group scoring uses the filtered opponent
+context when available.
+
+Both spells keep the current target and search grant on a time
+budget yield. Pestilence starts a stand search with a grant of
+100 and Judgement starts with 50. The lifetime adds 50 ticks for
+Pestilence and 30 for Judgement to the greater of readiness and
+movement time, including rotation. Both cast once from the saved
+stand and restore the caster’s previous order.
+
+The [isolated comparison](portable-campaign-area-damage-check-20261202.json)
+executes all ten pinned bodies and the original range and
+coordinate helpers. The fixture supplies observations, start-site
+data, lower placement and stand search, affected actors, score
+services and cast delivery. The factories, complete scoring,
+spell effects and live World binding remain open. A separate
+run caught Pestilence’s feature weight for `-13`.
+[Score-weight diagnostic](portable-campaign-area-damage-weight-diagnostic-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
