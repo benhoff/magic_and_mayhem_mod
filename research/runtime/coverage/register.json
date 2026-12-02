@@ -211609,6 +211609,120 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-retreat-task",
+      "title": "Portable Kind 12 retreat task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation at 0x439e80, candidate continuation at 0x43a000, winner save at 0x427b30, lifetime at 0x43b260 and execution at 0x43b290. Preserve eligibility, the resumable three-level movement-admitted region walk, blocking and danger ranking, per-member route grants, saved feature and destination state, risk refusal and ordered retreat moves.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_defence.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-defence-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-defence-native-20261201",
+        "AI.portable-campaign-defence-original-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The direct comparison pins exact original function bodies. The current whole-image inventory is unavailable for formal links.",
+        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-guard-task",
+      "title": "Portable Kind 14 commander guard task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation at 0x43c610, candidate continuation at 0x43c800, winner save at 0x428350, lifetime at 0x43d410 and execution at 0x43d440. Preserve the wizard override and guard claims, per-member commander probes, first tied observation, saved risk and features, installation gate, observation refresh, formation and queued move checks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_defence.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-defence-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-defence-native-20261201",
+        "AI.portable-campaign-defence-original-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/actor_route_request.hpp",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_creature_acceptance.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The direct comparison pins exact original function bodies. The current whole-image inventory is unavailable for formal links.",
+        "The standalone fixture supplies World, path metrics, observation, model and command services. Whole-method original parity for preparation, candidate generation and execution, timed budgeting, broader x87 parity and campaign wiring remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211620,14 +211734,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b647443e04b082b200e95311603a9ad470d1b7eefc6572bf9f6abe12dda20110.json",
-    "sha256": "b647443e04b082b200e95311603a9ad470d1b7eefc6572bf9f6abe12dda20110"
+    "path": "research/runtime/coverage/evidence-dependencies-f0471001d24820a27438a2e204f1fbfacce84be180a930d2c1c75841db4df76a.json",
+    "sha256": "f0471001d24820a27438a2e204f1fbfacce84be180a930d2c1c75841db4df76a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e8b2eed517ce9e349057b91095ec85d4ea607f434f6568ca5343bb2c1e26e43b.json",
-    "sha256": "e8b2eed517ce9e349057b91095ec85d4ea607f434f6568ca5343bb2c1e26e43b"
+    "path": "research/runtime/coverage/source-index-bb07a4535f1f4e92da4ecfafba5c488c76fb04dd32aba68835a44315a39eb064.json",
+    "sha256": "bb07a4535f1f4e92da4ecfafba5c488c76fb04dd32aba68835a44315a39eb064"
   },
   "dispatch_tables": [
     {
@@ -505469,6 +505583,72 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-defence-native-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-defence-check-20261201.json",
+      "sha256": "5dc4d1f065c47d665941c05d8eff74503c36d2df4063a85bf5fec00cb1c4cc69",
+      "scope": "C++17 retreat graph and member-probe continuation, guard admission and path features, saved registration, risk refusal, weighted formation and direct commander orders. The defence fixture adds 69 checks and the existing fixtures contribute 175 regressions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/defence_checks",
+          "equals": 69
+        },
+        {
+          "pointer": "/continuation_checks",
+          "equals": 100
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 75
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-defence-original-20261201",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/portable-campaign-defence-check-20261201.json",
+      "sha256": "5dc4d1f065c47d665941c05d8eff74503c36d2df4063a85bf5fec00cb1c4cc69",
+      "scope": "Execute in-capacity winner copies and feature-register lifetime bodies unchanged for kinds 12 and 14, plus seven retained fixture cases and 512 cell sort comparisons. The report pins all 30 mapped task bodies. Original preparation, candidate and execution parity remain open.",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_winner_lifetime_cases",
+          "equals": 11
+        },
+        {
+          "pointer": "/cell_order_cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/cell_order_signature",
+          "equals": 907607259
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -539115,6 +539295,24 @@
         "tests/live-terrain-plan-test.cpp",
         "tests/resident-source-admission-test.cpp",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-defence-20261201",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-retreat-task",
+        "AI.portable-campaign-guard-task"
+      ],
+      "scope": "Resumable retreat and guard candidates from preparation to installed commands, using a portable regional link graph and supplied probe, World and command endpoints.",
+      "evidence": [
+        "AI.portable-campaign-defence-native-20261201",
+        "AI.portable-campaign-defence-original-20261201"
+      ],
+      "tests": [
+        "tests/owner-campaign-defence-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
       ]
     }
   ],

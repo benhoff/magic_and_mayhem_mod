@@ -24,23 +24,33 @@ RANGES = {
     0x43b4c0: 0x43c383, 0x43c3c0: 0x43c5f6,
     0x4422a0: 0x44265c, 0x442660: 0x442679,
     0x442680: 0x4426d0, 0x4426d0: 0x442e8d,
+    0x439e80: 0x439ff9, 0x43a000: 0x43b260, 0x427b30: 0x427ce2,
+    0x43b260: 0x43b283, 0x43b290: 0x43b3dd,
+    0x43c610: 0x43c7f1, 0x43c800: 0x43d401, 0x428350: 0x4284d7,
+    0x43d410: 0x43d433, 0x43d440: 0x43ddb9,
 }
-ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427f40, 0x435a90,
-                     0x437650, 0x43c390, 0x442660)
+ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427b30, 0x427f40, 0x428350,
+                     0x435a90, 0x437650, 0x43b260, 0x43c390, 0x43d410, 0x442660)
 REFERENCE = 'tests/owner-campaign-tasks-original-test.c'
 SOURCES = (
     *('reconstruction/creature-ai/' + name for name in (
         'CMakeLists.txt', 'owner_campaign_tasks.cpp', 'owner_campaign_tasks.hpp',
         'owner_campaign_candidates.cpp', 'owner_campaign_candidates.hpp',
+        'owner_campaign_defence.hpp',
         'owner_campaign_numeric.hpp', 'owner_campaign_summon.cpp', 'owner_campaign_summon.hpp',
         'owner_planner.cpp', 'owner_planner.hpp', 'owner_planner_features.hpp',
-        'regional_navigation.cpp', 'regional_navigation.hpp')),
+        'regional_navigation.cpp', 'regional_navigation.hpp', 'actor_route_request.hpp',
+        'actor_routing.hpp', 'action_callbacks.hpp', 'death_behavior.hpp', 'execution.hpp',
+        'full_motion_action.hpp', 'full_segment_setup.hpp', 'maintenance.hpp',
+        'movement_behavior.hpp', 'segment_completion.hpp')),
     *('reconstruction/pathfinding/' + name for name in (
-        'route_search.cpp', 'route_search.hpp', 'route_neighbors.cpp', 'route_neighbors.hpp')),
+        'route_search.cpp', 'route_search.hpp', 'route_neighbors.cpp', 'route_neighbors.hpp',
+        'route_creature_acceptance.hpp', 'route_request.hpp')),
     *('reconstruction/combat/' + name for name in (
         'ai.cpp', 'ai.hpp', 'autonomy.cpp', 'autonomy.hpp', 'control.cpp',
         'control.hpp', 'melee.cpp', 'melee.hpp')),
     'tests/owner-campaign-tasks-test.cpp', 'tests/owner-campaign-candidates-test.cpp',
+    'tests/owner-campaign-defence-test.cpp',
     REFERENCE, 'tests/rts-controls-freestanding32.h',
     'tools/test-owner-campaign-tasks.py', 'tools/original_x86.py',
 )
@@ -101,11 +111,14 @@ def main():
         run('configure', ['cmake', '-S', ROOT/'reconstruction/creature-ai', '-B', build,
                           '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release'])
         run('build', ['cmake', '--build', build, '-j', '2', '--target',
-                      'owner-campaign-tasks-test', 'owner-campaign-candidates-test'])
+                      'owner-campaign-tasks-test', 'owner-campaign-candidates-test',
+                      'owner-campaign-defence-test'])
         native = build/'owner-campaign-tasks-test'
         continuation = build/'owner-campaign-candidates-test'
+        defence = build/'owner-campaign-defence-test'
         native_text = run('native', [native])
         continuation_text = run('continuation', [continuation])
+        defence_text = run('defence', [defence])
         (out/'campaign-task-original.inc').write_text(reference_include(image))
         reference = out/'original'
         run('build-reference', ['clang', '--target=i386-linux-gnu', '-std=c17', '-O2',
@@ -141,11 +154,12 @@ def main():
         report.update(native_checks=number(native_text, 'owner campaign tasks:', ' checks'),
                       continuation_checks=number(continuation_text,
                                                  'portable campaign continuation:', ' checks'),
+                      defence_checks=number(defence_text, 'portable campaign defence:', ' checks'),
                       cell_order_cases=512, cell_order_signature=native_signature,
                       original_winner_lifetime_cases=originals,
                       original_executed=[hex(address) for address in ORIGINAL_EXECUTED],
                       binaries={path.name: sha256(path.read_bytes()).hexdigest()
-                                for path in (native, continuation, reference)})
+                                for path in (native, continuation, defence, reference)})
         report['success'] = True
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report['error'] = str(error)

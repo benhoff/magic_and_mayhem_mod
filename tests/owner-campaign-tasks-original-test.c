@@ -48,7 +48,8 @@ static void verify_sort(void) {
 
 static unsigned __attribute__((thiscall))
 register_features(void *manager, unsigned kind, const void *features) {
-    assert((uintptr_t)manager == 0x6c3898 && (kind == 8 || kind == 9 || kind == 13));
+    assert((uintptr_t)manager == 0x6c3898 &&
+           (kind == 8 || kind == 9 || kind == 12 || kind == 13 || kind == 14));
     uint32_t *words = (void *)get(features, 4);
     assert(words[0] == 7 && words[1] == 12 && words[2] == 17);
     return 115;
@@ -118,10 +119,12 @@ int main(void) {
     verify_sort();
     verify_winner(0x4269b0, 0x193, 0x1bb, 6, 8, 0x435a90);
     verify_winner(0x426dc0, 0x152, 0x172, 4, 9, 0x437650);
+    verify_winner(0x427b30, 0x153, 0x177, 5, 12, 0x43b260);
     verify_winner(0x427f40, 0x153, 0x173, 4, 13, 0x43c390);
+    verify_winner(0x428350, 0x158, 0x170, 2, 14, 0x43d410);
     verify_summon_winner();
     for (unsigned i = 0; i < sizeof(bodies) / sizeof(bodies[0]); ++i)
         assert(memcmp((void *)bodies[i].address, bodies[i].bytes, bodies[i].size) == 0);
-    printf("original winner and lifetime cases %u\n", 7);
+    printf("original winner and lifetime cases %u\n", 11);
     return 0;
 }

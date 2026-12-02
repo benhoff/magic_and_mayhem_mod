@@ -38830,3 +38830,23 @@ worker commits. The exact state comparisons and guest and Qt interval
 distributions are retained with the private prototype. This trial
 covers the recorded windows and supplies no release-policy promotion.
 [Repeated-slice trial and evidence](owner-scheduler-pe32.md#repeated-slices-under-default-selection-controls).
+
+## 2026-12-01 — Portable retreat and commander guard tasks
+
+Added five portable C++17 methods each for kind 12 retreat and kind 14
+commander guard. Retreat yields inside the ordered three-level regional walk
+and inside its per-member route probes. It ranks available regions by danger,
+saves the selected features and destination, and uses the saved risk for
+installed orders. Commander guard checks per-source admission, preserves the
+first nearest observation, and issues formation or distance-gated commander
+orders through typed World services.
+
+The new headless fixture passed 69 checks. The previous fixtures passed 175
+regression checks. The original i386 run executed the two new winner copies
+and lifetime calls, bringing the cumulative isolated fixture to eleven cases.
+The portable and original CRT orderings still agree on 512 inputs. Exact
+No-CD body fingerprints cover all thirty mapped methods. Full original
+preparation, candidate and task-body comparison, timed budgeting and live
+World wiring for the portable APIs remain pending.
+
+[Method mappings and tests](portable-campaign-task-methods.md)

@@ -1,4 +1,4 @@
-#include "owner_campaign_candidates.hpp"
+#include "owner_campaign_defence.hpp"
 #include "owner_campaign_numeric.hpp"
 
 #include <algorithm>
@@ -8,6 +8,12 @@ namespace {
 using Id = CampaignTaskId;
 using namespace campaign_detail;
 
+constexpr double probeScale = 0x1.99999ap-3; // Exact pinned binary32 0.2.
+
+int probeRefund(int unspent) {
+  return unspent > 0 ? int(std::max(1.0, unspent * probeScale)) : unspent;
+}
+
 CampaignCandidatePath probe(CampaignCandidateProbe &state, Id actor,
                             const CampaignCandidateActor &member, int goal,
                             int cap, bool wizard, int &budget,
@@ -16,14 +22,12 @@ CampaignCandidatePath probe(CampaignCandidateProbe &state, Id actor,
   if (reset)
     state.remaining = cap;
   const int grant = std::min(budget, state.remaining);
-  constexpr double scale = 0x1.99999ap-3; // Exact pinned binary32 0.2.
-  const int expansions = truncate(grant / scale);
+  const int expansions = truncate(grant / probeScale);
   auto path = services.search(actor, member.region, goal, wizard, expansions,
                               reset, state.search);
   if (path.unspent > expansions)
     throw std::invalid_argument("campaign regional search returned excess budget");
-  const int refund = path.unspent > 0
-      ? int(std::max(1.0, path.unspent * scale)) : path.unspent;
+  const int refund = probeRefund(path.unspent);
   budget = signedWord(std::uint32_t(budget) - std::uint32_t(grant) +
                       std::uint32_t(refund));
   state.remaining = signedWord(std::uint32_t(state.remaining) - std::uint32_t(grant) +
@@ -261,6 +265,94 @@ float finishCell(CampaignCellTask &task, const CampaignCellScan &state,
       state.danger / count, state.startingRisk / count, s.destinationBlocked(state.region)});
   return s.score(8, task.owner, candidate.features, state.influence);
 }
+
+bool collectRetreatRegions(CampaignRetreatScan &scan, int region, std::size_t depth,
+    const std::array<unsigned, 3> &incoming, int &expansions,
+    const CreatureMovementParameters &movement, const CampaignRetreatCandidateServices &retreat) {
+  const auto &node = retreat.region(region);
+  for (auto &slot = scan.slots[depth] = incoming[depth]; slot < node.connections.size(); ++slot) {
+    if (--expansions < 1)
+      return false;
+    const auto &edge = node.connections[slot];
+    if (!regionConnectionAdmitted(edge, movement) || edge.destination < 0)
+      continue;
+    if (depth + 1 == incoming.size())
+      scan.regions.insert(edge.destination);
+    else if (!collectRetreatRegions(scan, edge.destination, depth + 1, incoming, expansions,
+                                    movement, retreat))
+      return false;
+  }
+  scan.regions.insert(region);
+  return true;
+}
+
+std::optional<int> safestRetreat(const CampaignRetreatTask &task, const CampaignRetreatScan &scan,
+    Id actor, const CampaignCandidateActor &member, const CampaignCandidateServices &s,
+    const CampaignRetreatCandidateServices &retreat) {
+  int safest = std::numeric_limits<int>::max(), farthest = std::numeric_limits<int>::min();
+  std::optional<int> selected;
+  for (int region : scan.regions) {
+    if (retreat.blocked(task.owner, region))
+      continue;
+    const int risk = retreat.rankRisk(actor, region);
+    if (risk < safest) {
+      safest = risk;
+      farthest = std::numeric_limits<int>::min();
+      selected = region;
+    } else if (risk == safest) {
+      // The first region at a new minimum leaves the distance sentinel intact.
+      const int distance = s.distanceSquared(wrapped(member.position, s.dimensions),
+                                             wrapped(retreat.region(region).position, s.dimensions));
+      if (distance > farthest) {
+        farthest = distance;
+        selected = region;
+      }
+    }
+  }
+  return selected;
+}
+
+template <class Goal>
+bool advanceDefenceProbes(CampaignDefenceScan &state, Goal goal, int cap, bool retreat,
+                          bool collectInfluence, int &budget, const CampaignCandidateServices &s) {
+  for (; state.member < state.members.size(); ++state.member, state.probe = {}) {
+    const Id id = state.members[state.member];
+    const auto actor = s.actor(id);
+    const int region = goal();
+    if (actor.region < 0 || region < 0)
+      return false;
+    const bool resumed = state.probe.started;
+    const auto path = probe(state.probe, id, actor, region, cap, retreat, budget, s);
+    if (budget <= 0)
+      return false;
+    if (!path.reached || path.unspent <= 0) {
+      if (!resumed)
+        state.probe = {};
+      return false;
+    }
+    if (retreat) {
+      if (collectInfluence)
+        state.influence += s.influence(id, region);
+      if (state.travel <= s.travel(id, path.cost))
+        state.travel = s.travel(id, path.cost);
+    } else {
+      state.travel = std::max(state.travel, s.travel(id, path.cost));
+      state.influence += s.influence(id, region);
+    }
+    state.danger = signedWord(std::uint32_t(state.danger) + std::uint32_t(path.danger));
+    state.startRisk = signedWord(std::uint32_t(state.startRisk) +
+                                std::uint32_t(pathRisk(id, path, state.maxRisk, s)));
+  }
+  return true;
+}
+
+void appendDefenceFeatures(CampaignDefenceCandidate &candidate, const CampaignDefenceScan &state,
+                           int region, const CampaignCandidateServices &s) {
+  const int count = int(state.members.size());
+  candidate.features.insert(candidate.features.end(), {state.travel, state.danger / count,
+      state.startRisk / count, s.destinationBlocked(region)});
+  candidate.risk = state.maxRisk;
+}
 } // namespace
 
 std::optional<float> nextCampaignEffectCandidate(CampaignEffectTask &task,
@@ -331,5 +423,84 @@ std::optional<float> nextCampaignCellCandidate(CampaignCellTask &task,
     return score;
   }
   return {};
+}
+
+std::optional<float> nextCampaignRetreatCandidate(CampaignRetreatTask &task, CampaignRetreatScan &scan,
+    int tick, int &budget, RandomState &random, const CampaignCandidateServices &s,
+    const CampaignRetreatCandidateServices &retreat) {
+  if (!task.prepared.eligible)
+    return {};
+  if (task.prepared.fresh) {
+    scan = {};
+    scan.group.members = s.members(task.source);
+    task.prepared.fresh = false;
+  }
+  if (scan.group.emitted || scan.group.members.empty() || tick > task.prepared.deadline || budget < 0)
+    return {};
+
+  if (!scan.destination) {
+    const Id first = scan.group.members.front();
+    const auto member = s.actor(first);
+    if (member.region < 0)
+      return {};
+    const auto incoming = scan.slots;
+    int expansions = truncate(budget / probeScale);
+    const bool complete = collectRetreatRegions(scan, member.region, 0, incoming, expansions,
+                                               retreat.movement(first), retreat);
+    budget = probeRefund(expansions);
+    if (!complete || budget <= 0)
+      return {};
+    scan.destination = safestRetreat(task, scan, first, member, s, retreat);
+    if (!scan.destination)
+      return {};
+    scan.point = wrapped(retreat.region(*scan.destination).position, s.dimensions);
+    scan.group.members = s.members(task.source);
+    if (scan.group.members.empty())
+      return {};
+  }
+  if (!advanceDefenceProbes(scan.group, [&] { return *scan.destination; }, 50, true,
+                            !task.prepared.hasWizard, budget, s))
+    return {};
+  auto &candidate = task.candidate;
+  candidate.destination = scan.point;
+  candidate.duration = truncate(exponential(random, 20) + scan.group.travel);
+  candidate.features = prefix(task.source, task.prepared.context, candidate.duration, s);
+  appendDefenceFeatures(candidate, scan.group, *scan.destination, s);
+  const float score = s.score(12, task.owner, candidate.features, scan.group.influence);
+  scan.group.emitted = true;
+  return score;
+}
+
+std::optional<float> nextCampaignGuardCandidate(CampaignGuardTask &task, CampaignDefenceScan &scan,
+    int &budget, RandomState &random, const CampaignCandidateServices &s,
+    const CampaignGuardObservations &observation) {
+  if (!task.prepared.eligible)
+    return {};
+  if (task.prepared.fresh) {
+    scan = {};
+    scan.members = s.members(task.source);
+    task.prepared.fresh = false;
+  }
+  if (scan.emitted || scan.members.empty() || budget < 0 ||
+      !advanceDefenceProbes(scan, [&] { return s.actor(task.commander).region; }, 20, false, true, budget, s))
+    return {};
+  Id context = task.prepared.context;
+  int nearest = 100;
+  for (Id entry : observation.entries(task.observations)) {
+    const int distance = s.distanceSquared(wrapped(observation.position(entry), s.dimensions),
+                                           wrapped(s.actor(task.commander).position, s.dimensions));
+    if (distance < nearest) {
+      context = entry;
+      nearest = distance;
+    }
+  }
+  auto &candidate = task.candidate;
+  candidate.duration = truncate(exponential(random, 100) + scan.travel + 600);
+  candidate.features = prefix(task.source, context, candidate.duration, s);
+  candidate.features.insert(candidate.features.end(), {radius(nearest), radius(observation.radiusSquared(context))});
+  appendDefenceFeatures(candidate, scan, s.actor(task.commander).region, s);
+  const float score = s.score(14, task.owner, candidate.features, scan.influence);
+  scan.emitted = true;
+  return score;
 }
 } // namespace mnm::reconstruction::combat

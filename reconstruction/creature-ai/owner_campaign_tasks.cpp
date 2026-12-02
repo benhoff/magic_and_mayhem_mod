@@ -1,4 +1,4 @@
-#include "owner_campaign_tasks.hpp"
+#include "owner_campaign_defence.hpp"
 #include "owner_campaign_numeric.hpp"
 
 #include <algorithm>
@@ -118,7 +118,9 @@ struct CellOrder {
 
 int followerWeight(Id candidate, bool secondaryRole, std::uint32_t assignedPower,
                    unsigned owner, const CampaignTaskExecutionServices &s,
-                   const CampaignCellExecutionServices &cell) {
+                   const std::function<int(Id)> &availableRangedActions,
+                   const std::function<std::optional<Id>(Id)> &relatedActor,
+                   bool boostStationary) {
   const auto actor = s.actor(candidate);
   const std::uint32_t scale = std::uint32_t(actor.size) * std::uint32_t(actor.size);
   if (!scale)
@@ -128,16 +130,16 @@ int followerWeight(Id candidate, bool secondaryRole, std::uint32_t assignedPower
     score = std::uint32_t(signedWord(score) / 2);
   if (wizardKind(actor.kind)) {
     score *= 4;
-    if (!s.busy(candidate) && cell.availableRangedActions(candidate) > 0)
+    if (!s.busy(candidate) && availableRangedActions(candidate) > 0)
       score *= 2;
   }
-  const auto related = cell.relatedActor(candidate);
+  const auto related = relatedActor(candidate);
   if (related && s.actor(*related).owner == owner) {
     if (wizardKind(s.actor(*related).kind))
       score *= 4;
-    if (s.busy(*related) && cell.availableRangedActions(*related) > 0)
+    if (s.busy(*related) && availableRangedActions(*related) > 0)
       score *= 2;
-    if (s.stationary(*related))
+    if (boostStationary && s.stationary(*related))
       score *= 2;
   }
   return signedWord(score);
@@ -150,6 +152,83 @@ bool countsForFormation(const CampaignTaskActor &actor) {
 void stopCellMember(Id actor, const CampaignTaskExecutionServices &s) {
   const bool retreat = !s.stationary(actor) && s.retreat(actor);
   s.stop(actor, retreat);
+}
+
+void guardFormation(const CampaignGuardTask &task, Cell observation, int groupSize,
+                    const CampaignTaskExecutionServices &s,
+                    const CampaignGuardExecutionServices &guard) {
+  auto distance = [&](Id id) {
+    return s.distanceSquared(wrapped(s.actor(id).position, s.dimensions), observation);
+  };
+  DistanceBand spread;
+  for (Id id : s.actors(task.source)) {
+    const auto actor = s.actor(id);
+    spread.add(distance(id), wizardKind(actor.kind), countsForFormation(actor));
+  }
+  const int stopLimit = spread.stopLimit(groupSize, false);
+  const int wizardLimit = spread.ordinaryLimit();
+  std::unordered_map<Id, std::uint32_t> assigned;
+  std::unordered_map<Id, CellOrder> orders;
+  for (Id id : guard.leaves(task.source)) {
+    if (hasCompetingTask(id, s) || !mayMove(id, s) || s.actor(id).movementLocked)
+      continue;
+    const auto actor = s.actor(id);
+    std::optional<Id> target;
+    int best = minInt;
+    for (Id candidate : guard.leaves(task.source)) {
+      const int weight = followerWeight(candidate, actor.secondaryRole, assigned[candidate],
+          task.owner, s, guard.availableRangedActions, guard.relatedActor, false);
+      if (weight > best) {
+        target = candidate;
+        best = weight;
+      }
+    }
+    if (!target)
+      continue;
+    const int separation = distance(id);
+    if ((countsForFormation(actor) && separation < stopLimit) ||
+        (wizardKind(actor.kind) && separation < wizardLimit)) {
+      orders[id] = {CellOrderKind::stop};
+    } else {
+      assigned[*target] += std::uint32_t(actor.power);
+      orders[id] = {CellOrderKind::follow, *target};
+    }
+  }
+  for (Id id : s.actors(task.source)) {
+    const auto order = orders[id];
+    if (order.kind == CellOrderKind::follow)
+      guard.follow(id, order.target);
+    else if (order.kind == CellOrderKind::stop)
+      stopCellMember(id, s);
+  }
+}
+
+void guardCommander(const CampaignGuardTask &task, int groupSize,
+                    const CampaignTaskExecutionServices &s,
+                    const CampaignGuardExecutionServices &guard) {
+  auto commanderPosition = [&] { return wrapped(s.actor(task.commander).position, s.dimensions); };
+  auto distance = [&](Id id) {
+    return s.distanceSquared(wrapped(s.actor(id).position, s.dimensions), commanderPosition());
+  };
+  DistanceBand spread;
+  for (Id id : s.actors(task.source)) {
+    const int separation = distance(id);
+    const bool wizard = wizardKind(s.actor(id).kind);
+    spread.add(separation, wizard, !wizard);
+  }
+  const int stopLimit = spread.stopLimit(groupSize, false);
+  for (Id id : s.actors(task.source)) {
+    if (hasCompetingTask(id, s) || !mayMove(id, s))
+      continue;
+    if (distance(id) < stopLimit) {
+      stopCellMember(id, s);
+      continue;
+    }
+    const auto queued = guard.moveOrder(id);
+    if (queued && s.distanceSquared(wrapped(*queued, s.dimensions), commanderPosition()) <= 25)
+      continue;
+    guard.move(id, commanderPosition());
+  }
 }
 } // namespace
 
@@ -228,6 +307,88 @@ int installCampaignItemLifetime(CampaignEffectTask &task, const CampaignFeatureR
 
 int installCampaignEffectLifetime(CampaignEffectTask &task, const CampaignFeatureRegistration &registration) {
   return installLifetime(13, task, registration);
+}
+
+void prepareCampaignRetreatTask(CampaignRetreatTask &task, const CampaignTaskSource &source,
+    int tick, const CampaignTaskPreparationServices &s, const CampaignRetreatPreparationServices &retreat) {
+  auto &state = task.prepared;
+  state.eligible = false;
+  if (!enabledRoot(12, task.owner, source, s) || !s.allAssigned(source.id) ||
+      (!s.offSpecialCells(source.id) && !s.singletonWizardReady(source.id)))
+    return;
+
+  const auto commander = s.commander(task.owner);
+  state.hasWizard = s.hasWizard(source.id);
+  if (!commander)
+    return;
+  if (state.hasWizard) {
+    const double threshold = retreat.otherEligibleOwner(task.owner) ? 0.5 : 0.0;
+    const auto [successes, attempts] = retreat.outcomes(*commander);
+    const int total = signedWord(std::uint32_t(attempts) + 1);
+    state.eligible = !(double(successes) / total <= threshold) || s.distressed(*commander);
+  } else if (s.distressed(*commander)) {
+    return;
+  }
+  if (!state.eligible) {
+    int maximum = minInt;
+    for (Id member : retreat.members(source.id))
+      maximum = std::max(maximum, retreat.danger(member));
+    state.eligible = maximum >= 1;
+  }
+  if (!state.eligible)
+    return;
+  state.cursor = s.beginActors(source.id);
+  state.context = s.prefixContext(source.id);
+  state.fresh = true;
+  state.deadline = s.deadline(tick, 12, source.id);
+}
+
+void prepareCampaignGuardTask(CampaignGuardTask &task, const CampaignTaskSource &source,
+    int tick, const CampaignTaskPreparationServices &s, const CampaignGuardPreparationServices &guard) {
+  auto &state = task.prepared;
+  state.eligible = false;
+  const bool allowWizard = task.allowWizardGroup;
+  task.allowWizardGroup = false;
+  if (!enabledRoot(14, task.owner, source, s) || !s.allAssigned(source.id) ||
+      !s.offSpecialCells(source.id) || guard.singletonWizard(source.id) ||
+      (s.hasWizard(source.id) && !allowWizard))
+    return;
+  const auto commander = s.commander(task.owner);
+  if (!commander || guard.region(*commander) < 0 ||
+      (s.hasWizard(source.id) && s.distressed(*commander)))
+    return;
+
+  bool sourceClaimsGuard = false;
+  for (Id member : guard.members(source.id))
+    if (guard.activeTaskKind(member) == 14)
+      sourceClaimsGuard = true;
+  if (!sourceClaimsGuard)
+    for (Id actor : guard.actorPool())
+      if (guard.owner(actor) == task.owner && guard.activeTaskKind(actor) == 14)
+        return;
+
+  state.eligible = true;
+  task.commander = *commander;
+  task.observations = guard.observations(task.owner, tick, true);
+  state.context = guard.newContext();
+  state.fresh = true;
+  state.deadline = s.deadline(tick, 14, source.id);
+}
+
+void saveCampaignRetreatWinner(CampaignRetreatTask &task) {
+  task.winner = task.candidate;
+}
+
+void saveCampaignGuardWinner(CampaignGuardTask &task) {
+  task.winner = task.candidate;
+}
+
+int installCampaignRetreatLifetime(CampaignRetreatTask &task, const CampaignFeatureRegistration &registration) {
+  return installLifetime(12, task, registration);
+}
+
+int installCampaignGuardLifetime(CampaignGuardTask &task, const CampaignFeatureRegistration &registration) {
+  return installLifetime(14, task, registration);
 }
 
 void prepareCampaignSummonTask(CampaignSummonTask &task, const CampaignTaskSource &source,
@@ -415,7 +576,7 @@ bool executeCampaignCellTask(const CampaignCellTask &task, int tick, int &budget
       int best = minInt;
       for (Id candidate : cell.sourceLeaves(task.source)) {
         const auto score = followerWeight(candidate, actor.secondaryRole,
-                                           assigned[candidate], task.owner, s, cell);
+            assigned[candidate], task.owner, s, cell.availableRangedActions, cell.relatedActor, true);
         if (score > best) {
           best = score;
           follow = candidate;
@@ -475,6 +636,63 @@ bool executeCampaignCellTask(const CampaignCellTask &task, int tick, int &budget
     }
   }
   cell.releaseObservations(root);
+  return true;
+}
+
+bool executeCampaignRetreatTask(const CampaignRetreatTask &task, int &budget,
+    const CampaignTaskExecutionServices &s, const std::function<bool(Id)> &hasWizard) {
+  budget = signedWord(std::uint32_t(budget) - 8);
+  bool rejected = false;
+  for (Id actor : s.actors(task.source))
+    if (!rejected)
+      rejected = s.riskRejected(actor, task.winner.risk);
+  if (rejected) {
+    for (Id actor : s.actors(task.source))
+      stopCellMember(actor, s);
+    return false;
+  }
+  const auto commander = s.commander(task.owner);
+  if (!hasWizard(task.source) && commander && s.distressed(*commander))
+    return false;
+  for (Id actor : s.actors(task.source))
+    if (!hasCompetingTask(actor, s) && !s.actor(actor).movementLocked)
+      s.move(actor, task.winner.destination, true);
+  return true;
+}
+
+bool executeCampaignGuardTask(const CampaignGuardTask &task, int tick, int &budget,
+    const CampaignTaskExecutionServices &s, const CampaignGuardExecutionServices &guard) {
+  budget = signedWord(std::uint32_t(budget) - 8);
+  if ((guard.hasWizard(task.source) && !task.installed) || !guard.guardable(task.commander))
+    return false;
+  const int count = guard.count(task.source);
+  if (!count)
+    return true;
+  const int groupSize = signedWord(std::uint32_t(count) + 1);
+  const Id root = guard.observations(task.owner, tick, false);
+  try {
+    int nearest = 100;
+    std::optional<Id> observation;
+    for (Id entry : guard.observation.entries(root)) {
+      const int distance = s.distanceSquared(wrapped(guard.observation.position(entry), s.dimensions),
+          wrapped(s.actor(task.commander).position, s.dimensions));
+      if (distance < nearest) {
+        observation = entry;
+        nearest = distance;
+      }
+    }
+    if (observation)
+      guard.refresh(*observation, task.owner, tick);
+    if (observation && guard.hasTargets(*observation))
+      guardFormation(task, wrapped(guard.observation.position(*observation), s.dimensions),
+                     groupSize, s, guard);
+    else
+      guardCommander(task, groupSize, s, guard);
+  } catch (...) {
+    guard.release(root);
+    throw;
+  }
+  guard.release(root);
   return true;
 }
 } // namespace mnm::reconstruction::combat

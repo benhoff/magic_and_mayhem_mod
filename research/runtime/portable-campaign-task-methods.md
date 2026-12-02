@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes twenty methods from the
+The C++17 library `mnm-original-creature-ai` exposes thirty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -8,6 +8,7 @@ The addresses identify only No-CD `Chaos.exe` SHA-256
 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
 The [initial comparison](portable-campaign-task-check-20261201.json) and
 [continuation comparison](portable-campaign-continuation-check-20261201.json)
+and [retreat and guard comparison](portable-campaign-defence-check-20261201.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -33,6 +34,16 @@ payload is unavailable locally. These are static component mappings.
 | 15 | Save winner | `0x442660` | Preserve the selected spell and readiness wait across later scratch writes. |
 | 15 | Install lifetime | `0x442680` | Capture the caster's five order words, clear the issued latch, and convert the saved wait plus the fixed and random delays to a lifetime. |
 | 15 | Execute | `0x4426d0` | Check readiness and mana, attempt ordered hostile positions and terrain adjustment, and record the issued latch after cast submission. |
+| 12 | Prepare retreat | `0x439e80` | Apply root, assignment and readiness gates. Use commander distress, wizard outcome ratios and the maximum member danger to decide whether to start. Store the source cursor, context and deadline. |
+| 12 | Next candidate | `0x43a000` | Resume up to three levels of movement-admitted regional links. Rank destinations by danger and the original equal-risk distance rule, then resume each member's capped route probe and assemble the 71 model inputs. |
+| 12 | Save winner | `0x427b30` | Save the destination, risk, duration and feature words independently of candidate scratch. |
+| 12 | Install lifetime | `0x43b260` | Register the winning kind 12 features, retain the registration identity, and return the saved duration. |
+| 12 | Execute retreat | `0x43b290` | Debit eight, stop a group on risk refusal, and honor the commander gate, competing task and movement lock before issuing the saved destination. |
+| 14 | Prepare commander guard | `0x43c610` | Check root and commander region, consume the wizard override, and suppress competing same-owner guard assignments unless the source already claims the guard. Acquire observation and feature context. |
+| 14 | Next candidate | `0x43c800` | Probe to the commander's current region with a limit of 20 per member. Retain the first nearest observation below squared distance 100, score the 73 ordered features, and publish one candidate per preparation. |
+| 14 | Save winner | `0x428350` | Save the risk, duration and features. The guarded commander remains in preparation state. |
+| 14 | Install lifetime | `0x43d410` | Register the winning kind 14 features, retain the registration identity, and return the saved duration. |
+| 14 | Execute commander guard | `0x43d440` | Check the installed flag and commander, refresh the nearest observation, then issue ordered formation commands or close ranks around the commander. Keep already queued move goals inside the inclusive distance-five test. |
 
 ## Service boundaries
 
@@ -57,15 +68,27 @@ model services. Kind 13 and kind 9 share the recovered installed execution
 flow. Kind 15 delegates temporary creature profiles, scorer endpoints, order
 storage, target memory, placement and cast delivery to typed services.
 
-The native fixtures cover 175 checks. The continuation fixture uses the count
+Kind 12 owns the ordered retreat walk, its three saved link indices, the
+destination ranking and per-member route grants. The caller supplies current
+region records and the movement query, obstruction, risk and model services.
+Kind 14 delegates observation refresh and command delivery to the World while
+keeping the competing-claim, formation weights and stop/queued-move decisions
+in portable C++. The general-queue caller owns the installed flag. Kinds 12
+and 14 use the original vtables at `0x5c5a14` and `0x5c5a4c`.
+[Prior PE32 block comparisons](general-queue-candidates-pe32.md)
+
+The native fixtures cover 244 checks. The continuation fixture uses the count
 selector and portable regional search to yield midway through a kind 13 probe,
 save the first winning effect, evaluate a later losing candidate, register the
 winner and issue its orders. It also covers the item and cell candidate gates,
 spell and observation ordering, all three feature lifetimes, and the summon
 score, saved winner, lifetime and cast branches. The isolated i386 fixture
-executes four winner copies and three lifetimes, with a recorder in place of
+executes six winner copies and five lifetimes, with a recorder in place of
 feature registration. The original CRT and portable orderings agree across
-512 inputs, including tied sort keys and both size ranges.
+512 inputs, including tied sort keys and both size ranges. The retreat and
+guard fixture adds 69 checks for threshold and assignment gates, separate
+retreat link and member-probe yields, model suffixes, saved winners, risk
+rejection, guard formation and the queued move cutoff.
 
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
@@ -86,6 +109,7 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 
 ```sh
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
-cmake --build working/campaign-task-build --target owner-campaign-tasks-test owner-campaign-candidates-test
+cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
+  owner-campaign-candidates-test owner-campaign-defence-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
