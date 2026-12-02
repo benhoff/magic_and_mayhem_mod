@@ -212259,7 +212259,8 @@
       },
       "evidence": [
         "HOST.world-import-retry-forest-20261202",
-        "HOST.world-import-forest-hardware-20261202"
+        "HOST.world-import-forest-hardware-20261202",
+        "HOST.world-import-forest-hardware-crossover-20261202"
       ],
       "remaining_gaps": [
         "Related original command and resident delivery contracts remain mapped under NR.command-ring-adapter and HOST.native-render-owner.",
@@ -212723,7 +212724,8 @@
         "tools/run-game.sh"
       ],
       "evidence": [
-        "HOST.world-import-forest-hardware-20261202"
+        "HOST.world-import-forest-hardware-20261202",
+        "HOST.world-import-forest-hardware-crossover-20261202"
       ],
       "remaining_gaps": [
         "One retained Forest checkpoint with observed dialogue and Quit. Other hardware/compositor configurations and fresh save writing remain separate."
@@ -213181,8 +213183,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-29d35c0126b0f8b332258e2d9654be8eb110482f8ad13ab9ca73f94e0e2829ee.json",
-    "sha256": "29d35c0126b0f8b332258e2d9654be8eb110482f8ad13ab9ca73f94e0e2829ee"
+    "path": "research/runtime/coverage/evidence-dependencies-14531ae5b322f0add186818baad663522037551f2cf2e8f90fa3976d46237af0.json",
+    "sha256": "14531ae5b322f0add186818baad663522037551f2cf2e8f90fa3976d46237af0"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -508679,6 +508681,25 @@
           "equals": 25
         }
       ]
+    },
+    {
+      "id": "HOST.world-import-forest-hardware-crossover-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-hardware-crossover-20261202.json",
+      "scope": "Compare ordinary scheduling and bounded immediate World import retries on Apple M1 hardware OpenGL with a 50 ms polling pacer. Run the retained Forest checkpoint in reverse order and both modes on the retained actor-rich Celtic Forest fixture starting from New Game. Time matching advancing Worlds through pacer entry and return within active gameplay. The actor fixture uses a timing-only stock Main Quit handler after the battle returns. Require normal original Quit and verified World returns and ordered imports for timed arms.",
+      "sha256": "b7ebd725e9f209f408b64dde09eeaae5b2f75f23d7c57b542509a56edf2c23e9",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -542588,6 +542609,25 @@
       ],
       "evidence": [
         "AISL.local-quick-host-20261202"
+      ]
+    },
+    {
+      "id": "SCENE.world-import-forest-hardware-crossover-20261202",
+      "scope": "Compare ordinary scheduling and bounded immediate World import retries on Apple M1 hardware OpenGL with a 50 ms polling pacer. Run the retained Forest checkpoint in reverse order and both modes on the retained actor-rich Celtic Forest fixture starting from New Game. Time matching advancing Worlds through pacer entry and return within active gameplay. The actor fixture uses a timing-only stock Main Quit handler after the battle returns. Require normal original Quit and verified World returns and ordered imports for timed arms.",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.ready-world-import-retry",
+        "HOST.campaign-storage-viewport-capture"
+      ],
+      "evidence": [
+        "HOST.world-import-forest-hardware-crossover-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
       ]
     }
   ],

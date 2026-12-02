@@ -39338,3 +39338,52 @@ including its saved vector, lifetime, risk, ownership, serial and fresh
 slot. Ordinary Griffin evidence reaches provisional save. Other evaluator
 kinds, original task registration, production-native binding and comparative
 pacer timing remain separate. [Scope and reproduction](owner-task6-composed-loop.md#one-live-sweep-through-mixed-bank-ranking)
+
+## Apple M1 Forest World import crossover and actor-rich fixture
+
+The retained Celtic Forest checkpoint ran with immediate retries first and
+ordinary scheduling second on the same `bb0711b88` player binary used for
+the earlier pair. Both accepted runs used Apple M1 (G13G B1) hardware OpenGL
+and the 50 ms polling pacer, loaded the same save and completed original Quit.
+They verified 572 and 583 returns and ordered imports, with
+561 and 572 canonical terrain admissions, in ordinary and retry order.
+
+The timing-only actor fixture reused the two hash-verified deployment inputs
+for 22 creature types. Both arms launched a fresh Forest campaign and the
+test driver dispatched ordinary Main Quit after the original battle returned.
+The driver-only build variant kept the scheduler, renderer and PE32 code fixed.
+The actor runs verified 290 and 312 returns and imports and
+282 and 303 canonical terrain admissions. The resident report
+recorded 143 and 148 SceneSession creature draws and
+412.6 and 398.2 KiB of resident World source per World,
+compared with 5 and 5 creature draws and
+178.2 and 177.4 KiB per World for the retained checkpoint.
+Draw and byte counts cover each complete run.
+
+Wall time to pacer ends at the next pacer entry on the engine thread.
+Inside-pacer time ends at the matched return. Whole-update time ends at the
+next accepted advance. CPU figures are mean milliseconds per matched update.
+Native CPU includes the Qt process and the terrain-catalog worker.
+
+| Workload | Scheduler | Ticks | Whole update median / p95 (ms) | Time to pacer median / p95 (ms) | Inside pacer median / p95 (ms) | PE32 CPU before pacer (ms) | Native CPU (ms) |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Retained checkpoint | Ordinary | 248–303 (56) | 50.00 / 50.18 | 12.63 / 17.94 | 37.33 / 38.48 | 6.07 | 23.57 |
+| Retained checkpoint | Immediate retry | 248–303 (56) | 50.00 / 50.16 | 14.48 / 18.58 | 35.51 / 37.66 | 6.96 | 28.40 |
+| Actor-rich | Ordinary | 231–288 (58) | 50.00 / 50.27 | 11.63 / 15.40 | 38.18 / 40.50 | 8.10 | 34.88 |
+| Actor-rich | Immediate retry | 231–288 (58) | 50.00 / 57.14 | 23.16 / 53.30 | 26.86 / 35.70 | 13.10 | 43.20 |
+
+Over the 56 ticks shared by all four retained-checkpoint runs,
+the earlier ordinary and retry p95s were 50.30 and 50.44 ms.
+The previously reported tail reduction covers the later forward-pair cohort.
+
+The excluded reverse control returned and imported all 710 Worlds before
+the resident host reported cancellation during Quit. A verified retry of the
+control completed normal Quit. The separately staged navigation save loaded
+Greek Plains and exercised zero canonical Forest terrain worlds. The report
+retains those failures and the stock actor runs that reached Main before
+the Save/Load harness finished. The actor comparison uses fresh campaigns
+on identical fixture files. Independent original World and HUD pixels and
+repeat busy-scene measurements remain open.
+
+[Hardware crossover report](forest-hardware-crossover-20261202.json) ·
+[Traces and reproduction inputs](forest-hardware-crossover-20261202-inputs.bin)
