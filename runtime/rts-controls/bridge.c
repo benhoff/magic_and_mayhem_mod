@@ -174,6 +174,7 @@ static int viewport(u32 x,u32 y) {
 #include "hostile_task_execution.h"
 #include "hostile_task_retirement.h"
 #include "creature_memory.h"
+#include "owner_count_slice_guest.h"
 #include "owner_scheduler.h"
 #include "task_target_refresh.h"
 #include "spell_readiness.h"

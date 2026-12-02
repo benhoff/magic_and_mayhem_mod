@@ -1,5 +1,4 @@
 #include "owner_brain_driver.hpp"
-#include "owner_planning_budget.hpp"
 #include <algorithm>
 #include <climits>
 #include <set>
@@ -27,7 +26,7 @@ OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
       !p.execute)
     throw std::invalid_argument("owner brain driver services/allocation");
   ++s.clock;
-  OwnerBrainBudget out{total / 2, total - total / 2};
+  OwnerBrainBudget out = ownerCountAllocation(total);
   if (disabled)
     return out;
   bool fresh = !s.phase;
@@ -38,15 +37,13 @@ OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
     v.pendingRoots = p.sources();
   while (true) {
     if (!s.phase) {
-      if (!v.pending.general.empty())
-        s.phase = 1;
-      else if (!v.pending.wizard.empty())
-        s.phase = 2;
-      else if (!v.pending.other.empty())
-        s.phase = 3;
-      else if (!v.pendingRoots.empty())
-        s.phase = 4;
-      else
+      const uint32_t queues =
+          (v.pending.general.empty() ? 0 : ownerCountQueueBit(MNM_OWNER_QUEUE_GENERAL)) |
+          (v.pending.wizard.empty() ? 0 : ownerCountQueueBit(MNM_OWNER_QUEUE_WIZARD)) |
+          (v.pending.other.empty() ? 0 : ownerCountQueueBit(MNM_OWNER_QUEUE_OTHER)) |
+          (v.pendingRoots.empty() ? 0 : ownerCountQueueBit(MNM_OWNER_QUEUE_ROOT));
+      s.phase = ownerCountNextPhase(0, queues);
+      if (!s.phase)
         break;
       s.current = s.phase == 1   ? v.pending.general.back()
                   : s.phase == 2 ? v.pending.wizard.back()
@@ -54,12 +51,13 @@ OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
                                  : v.pendingRoots.back();
     }
     const unsigned root = *s.current;
-    const bool planned = s.phase != 1 || !p.hasTask(root);
+    const bool general = s.phase == MNM_OWNER_QUEUE_GENERAL;
+    const bool planned = ownerCountShouldPlan(general, general && p.hasTask(root));
     if (planned)
-      p.plan(root, s.phase == 1, out.planning);
+      p.plan(root, general, out.planning);
     // An already-installed general-queue source skips both planning and the
     // budget check in415c40; it is removed even when planning has zero units.
-    if (planned && remainingOwnerPlanningBudget({out.planning}) <= 0)
+    if (planned && ownerCountRetains(out.planning))
       break;
     // A plan may remove its own root from a queue (a merge or421f70 install).
     auto erase = [&](auto &q) {

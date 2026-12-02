@@ -39,6 +39,28 @@ extern int WriteFile(HANDLE, const void*, u32, u32*, void*);
 extern int CloseHandle(HANDLE);
 #include "../runtime/rts-controls/owner_task_hook.h"
 #include "../runtime/rts-controls/hostile_task_install.h"
+#include "../protocols/include/mnm/owner_count_slice_v1.h"
+#define MNM_OWNER_COUNT_SLICE_GUEST
+#define OWNER_COUNT_PRIMARY fixture_primary
+static u32 fixture_primary;
+static int fixture_reply;
+static MnmOwnerCountSliceV1 fixture_slice;
+static MnmOwnerCountSliceV1* owner_slice_wire;
+static MnmOwnerCountProgramV1 fixture_program;
+extern void fixture_owner_count_program(MnmOwnerCountProgramV1*, u32, u32);
+static int owner_slice_open(void) { return 0; }
+static void owner_slice_close(void) {}
+static const MnmOwnerCountProgramV1* owner_slice_offer(u32 tick, u32 clock, u32 total, u32 held) {
+    assert(tick == 100 && clock && held < 5);
+    if ((int)total <= 0)
+        return 0;
+    assert(!fixture_slice.request);
+    fixture_slice.request = 1;
+    if (!fixture_reply)
+        return 0;
+    fixture_owner_count_program(&fixture_program, total, held);
+    return &fixture_program;
+}
 #include "../runtime/rts-controls/owner_scheduler.h"
 
 static void attach_exception_segment(void) {
@@ -328,6 +350,7 @@ static void initialize(u32 n) {
 
 static void run(u32 n) {
     initialize(n);
+    put((void*)0x6c4830, 100);
     for (u32 frame = 0; frame < FRAMES; ++frame) {
         put((void*)0x6e1f4c, (n + frame) & 1);
         put((void*)0x6e1f50, (n + frame) & 2);
@@ -351,6 +374,23 @@ static void run(u32 n) {
                 hash = mix(hash, fixture.arena[i], fixture.sizes[i]);
         fixture.step[frame] = hash;
     }
+}
+
+static void check_match(u32 n) {
+    if (!memcmp(&expected, &fixture, sizeof(fixture)))
+        return;
+    printf("episode %u\n", n);
+    for (u32 i = 0; i < FRAMES; ++i)
+        if (expected.step[i] != fixture.step[i]) {
+            printf("first differing frame %u\n", i);
+            break;
+        }
+    for (u32 i = 0; i < sizeof(fixture); ++i)
+        if (((const u8*)&expected)[i] != ((const u8*)&fixture)[i]) {
+            printf("first differing byte %u\n", i);
+            break;
+        }
+    assert(0);
 }
 
 int main(void) {
@@ -377,32 +417,47 @@ int main(void) {
     patch(0x597850, &allocate);
     patch(0x597870, &release);
 
+    fixture_primary = (u32)fixture.brain;
+    u32 committed = 0, retained = 0, refusals = 0, plan_calls = 0, visits = 0;
     for (u32 n = 0; n < EXAMPLES; ++n) {
         copy((void*)OWNER_SCHEDULER_SITE, owner_scheduler_bytes, sizeof(owner_scheduler_bytes));
         run(n);
         memcpy(&expected, &fixture, sizeof(fixture));
         patch(OWNER_SCHEDULER_SITE, &owner_scheduler_entry);
         *(u8*)(OWNER_SCHEDULER_SITE + 5) = 0x90;
+        owner_scheduler_local = 1;
+        owner_slice_wire = 0;
         run(n);
-        if (memcmp(&expected, &fixture, sizeof(fixture))) {
-            printf("episode %u\n", n);
-            for (u32 i = 0; i < FRAMES; ++i)
-                if (expected.step[i] != fixture.step[i]) {
-                    printf("first differing frame %u\n", i);
-                    break;
-                }
-            for (u32 i = 0; i < sizeof(fixture); ++i)
-                if (((const u8*)&expected)[i] != ((const u8*)&fixture)[i]) {
-                    printf("first differing byte %u\n", i);
-                    break;
-                }
-            assert(0);
+        check_match(n);
+
+        owner_scheduler_local = 0;
+        fixture_reply = n % 7 != 6;
+        memset(&fixture_slice, 0, sizeof(fixture_slice));
+        owner_slice_wire = &fixture_slice;
+        run(n);
+        check_match(n);
+        if (fixture_slice.committed) {
+            ++committed;
+            retained += fixture_slice.final_phase != 0;
+            plan_calls += fixture_slice.plans;
+            visits += fixture_slice.executed + fixture_slice.skipped;
+            assert(fixture_reply && !(n & 1));
+            assert(fixture_slice.rng_before == fixture_slice.rng_after);
+        } else {
+            refusals += fixture_slice.request != 0;
+            assert(!fixture_reply || !fixture_slice.request);
         }
     }
+    assert(committed && retained && refusals && plan_calls && visits);
     assert(scheduler_slices && scheduler_forwarded && scheduler_plans && scheduler_resumes);
     assert(scheduler_executed && scheduler_skipped && scheduler_refills && scheduler_retirements);
     printf("{\"episodes\":%u,", EXAMPLES);
     printf("\"calls\":%u,", EXAMPLES*FRAMES);
+    printf("\"native_committed\":%u,", committed);
+    printf("\"native_retained\":%u,", retained);
+    printf("\"native_refused\":%u,", refusals);
+    printf("\"native_plan_calls\":%u,", plan_calls);
+    printf("\"native_task_visits\":%u,", visits);
     printf("\"slices\":%u,", scheduler_slices);
     printf("\"forwarded\":%u,", scheduler_forwarded);
     printf("\"plans\":%u,", scheduler_plans);

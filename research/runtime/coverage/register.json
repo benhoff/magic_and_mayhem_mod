@@ -93,7 +93,8 @@
         "AIOS.isolated-owner-scheduler",
         "AITR.griffin-target-refresh",
         "AITR.combined-griffin-target-refresh",
-        "AIGQ.isolated-owner-scheduler-regression"
+        "AIGQ.isolated-owner-scheduler-regression",
+        "AICS.primary-count-slice-isolated-20261201"
       ],
       "id": "AI.live-owner-scheduler",
       "kind": "native_policy",
@@ -120,15 +121,76 @@
       "tests": [
         "tests/hostile-owner-scheduler-pe32-test.c",
         "tools/test-hostile-candidate-pe32.py",
-        "tests/test-campaign-ai-launch.py"
+        "tests/test-campaign-ai-launch.py",
+        "tests/owner-count-program-pe32.cpp"
       ],
       "validation_dependencies": [
         "runtime/rts-controls/owner_task_hook.h",
         "runtime/rts-controls/hostile_task_install.h",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "protocols/include/mnm/owner_count_slice_v1.h",
+        "reconstruction/creature-ai/owner_count_schedule.hpp",
+        "reconstruction/creature-ai/owner_planning_budget.hpp"
       ],
       "title": "Guarded PE32 count-mode owner scheduling"
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/owner-scheduler-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AICS.primary-count-slice-isolated-20261201",
+        "AICS.primary-count-slice-live-20261201"
+      ],
+      "id": "HOST.primary-owner-count-slice",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/owner_count_slice_v1.h",
+        "reconstruction/creature-ai/owner_count_schedule.hpp",
+        "runtime/rts-controls/owner_count_slice_guest.h",
+        "runtime/rts-controls/owner_scheduler.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/owner-count-slice-worker.cpp",
+        "tools/owner_count_slice_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py"
+      ],
+      "remaining_gaps": [
+        "PE32 retains original lifecycle, planner callbacks, task maps and queue storage, task bodies, RNG and World allocation.",
+        "Secondary, forced, empty, subsequent and timed slices are outside the native pilot. Repeated live equivalence and performance have no current measurement.",
+        "The original site and owner instance are bound by the verified executable hash. See the inventory links under AI.owner-brain-count-driver."
+      ],
+      "scope": "Opt-in single accepted primary count-mode scheduling program for the pinned No-CD Linux ARM64 resident World with full RTS controls. A fixed-width request supplies tick, owner clock, count and held phase at 0x415c9c. Portable C++17 computes the independent budgets, entry snapshot action, per-occupancy queue priority and decision masks. The PE32 bridge applies the program synchronously using original containers and callbacks and publishes one terminal witness. Missing, refused or late replies return to the original continuation before any scheduling effects.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "live_observation",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/test-owner-count-slice.py",
+        "tests/hostile-owner-scheduler-pe32-test.c",
+        "tests/owner-count-program-pe32.cpp",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "title": "Native primary owner count-mode slice",
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planning_budget.hpp",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "tools/primary_ai_launch.py",
+        "tools/rts_controls_launch.py"
+      ]
     },
     {
       "confidence": "high_within_scope",
@@ -118529,7 +118591,8 @@
       "id": "AI.owner-brain-count-driver",
       "implementation": [
         "reconstruction/creature-ai/owner_brain_driver.cpp",
-        "reconstruction/creature-ai/owner_brain_driver.hpp"
+        "reconstruction/creature-ai/owner_brain_driver.hpp",
+        "reconstruction/creature-ai/owner_count_schedule.hpp"
       ],
       "kind": "recovered",
       "original": [
@@ -118617,7 +118680,8 @@
         "tests/sprite-binary-reference.cpp",
         "tools/owner_planner_comparison.py",
         "tools/test-owner-brain-driver.py",
-        "tools/test-owner-world-allocation.py"
+        "tools/test-owner-world-allocation.py",
+        "protocols/include/mnm/owner_count_slice_v1.h"
       ],
       "validation_domain": {
         "branches": "160 caller episodes/6144 slices: every queue priority, zero/odd budgets, current/phase and queue remainder, disabled clock, actual multiple map execution and fallback expiry. Separate2048 call-site fixtures compare both brain identities and allocation.",
@@ -211493,14 +211557,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-6229b65a898b56ae17e9286da26359786a5e1b207e563b337fa4a273d8edd16a.json",
-    "sha256": "6229b65a898b56ae17e9286da26359786a5e1b207e563b337fa4a273d8edd16a"
+    "path": "research/runtime/coverage/evidence-dependencies-2bfc4a4943c237b6e9cb0271944f22e882bd54204bab0fc51456ebe42b6ad543.json",
+    "sha256": "2bfc4a4943c237b6e9cb0271944f22e882bd54204bab0fc51456ebe42b6ad543"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-591f28b71b42e710eb56d50eb31ed8a1e25d620f8cb523f50063c78f290d7640.json",
-    "sha256": "591f28b71b42e710eb56d50eb31ed8a1e25d620f8cb523f50063c78f290d7640"
+    "path": "research/runtime/coverage/source-index-0699e638ec553ab4a7ba7d30b2d836445f04a8bc5110a605a1c0f59476068142.json",
+    "sha256": "0699e638ec553ab4a7ba7d30b2d836445f04a8bc5110a605a1c0f59476068142"
   },
   "dispatch_tables": [
     {
@@ -505105,6 +505169,78 @@
           "equals": 75
         }
       ]
+    },
+    {
+      "id": "AICS.primary-count-slice-isolated-20261201",
+      "kind": "isolated_original",
+      "record": "research/runtime/owner-count-slice-pe32-20261201.json",
+      "sha256": "c0c58ef42d3340c246cdee7acf92fa238d1813f89073fe25f4245cc1d6559a30",
+      "scope": "Isolated i386 count-mode owner scheduling through both original brain families and their queue continuations, including one native program or refusal per primary episode",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/native_committed",
+          "equals": 71
+        },
+        {
+          "pointer": "/comparison/native_refused",
+          "equals": 12
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-count-slice-live-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/owner-count-slice-live-20261201.json",
+      "sha256": "fabdb397573106db6c7319e7a6ad8142e98375becc838fa31fcb2e178ca9bcc4",
+      "scope": "Private pinned No-CD Celtic Forest saved battle on Apple M1. Record one committed primary count-mode program, real planning and execution, original RNG fingerprints and continued gameplay. Verify coexistence with the default ARM64 evaluator and compare the scheduler witness with the SSE2-scoring pilot.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/one_committed_slice_per_run",
+          "equals": true
+        },
+        {
+          "pointer": "/full_slice_witnesses_identical",
+          "equals": true
+        },
+        {
+          "pointer": "/cases/arm64_default/witness/world_tick",
+          "equals": 501
+        },
+        {
+          "pointer": "/cases/arm64_default/witness/executed",
+          "equals": 1
+        },
+        {
+          "pointer": "/cases/arm64_default/scoring/disagreements",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -538680,6 +538816,23 @@
         "tests/owner-campaign-tasks-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
         "tools/test-owner-campaign-tasks.py"
+      ]
+    },
+    {
+      "id": "ai.primary-owner-count-slice-forest",
+      "behaviors": [
+        "HOST.primary-owner-count-slice"
+      ],
+      "evidence": [
+        "AICS.primary-count-slice-live-20261201"
+      ],
+      "level": "live_observation",
+      "scope": "Private pinned No-CD Celtic Forest saved battle on Apple M1. Record one committed primary count-mode program, real planning and execution, original RNG fingerprints and continued gameplay. Verify coexistence with the default ARM64 evaluator and compare the scheduler witness with the SSE2-scoring pilot.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/owned-menu-game-runner.py"
       ]
     }
   ],

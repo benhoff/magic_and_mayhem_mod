@@ -1,4 +1,5 @@
 #pragma once
+#include "owner_count_schedule.hpp"
 #include "source_lifecycle.hpp"
 #include <functional>
 namespace mnm::reconstruction::combat {
@@ -18,9 +19,6 @@ struct OwnerBrainDriverServices {
   std::function<void(unsigned, bool, int &)> plan; // specialized general queue
   std::function<std::vector<unsigned>()> tasks; // ascending installed map keys
   std::function<void(unsigned, int &)> execute;
-};
-struct OwnerBrainBudget {
-  int planning = 0, execution = 0;
 };
 void validateOwnerBrainDriver(const OwnerBrainDriver &);
 // World46b5be..46b5e8 supplies floor(allocation/2) independently to each

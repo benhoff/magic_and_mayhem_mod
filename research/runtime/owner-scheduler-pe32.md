@@ -45,3 +45,44 @@ completed resumes, 2550 task-body calls and 1008 retirement passes over
 execution-map refills and 0 original forwards. The game shut down
 normally.
 [Saved Griffin replay](owner-scheduler-pe32-live.json)
+
+## One native primary count-mode slice
+
+```sh
+MNM_RTS_CONTROLS=1 MNM_OWNER_NATIVE_SLICE=1 ./run-native.sh
+```
+
+The Linux ARM64 resident No-CD session offers the first primary count-mode
+slice with pending work to the native C++17 worker. The original clock,
+perception and disable gates run before the offer at `0x415c9c`. The
+channel carries the World tick, owner clock, count and held phase as fixed
+little-endian words. The worker supplies the budget split, entry snapshot
+action, all phase and queue occupancy decisions, and masks for planning,
+continuation and execution.
+
+The bridge checks and copies the program before any scheduler effects. It
+applies the decisions with the original allocator, pending queues and maps,
+planner callbacks, perception, snapshots, task retirement and task bodies.
+The result reports plan and task calls, budget remainders, pending work, and
+fingerprints of the original owner RNG state. The worker handles one offer
+per session. A missing, refused or late reply leaves the original scheduler
+available before any scheduling effects. Subsequent slices, secondary
+owners, forced planning and timed slices follow the existing route. The
+scoring worker has its own launch policy.
+
+On Apple M1 under FEX, the isolated comparison exercised 192 episodes and
+4,608 original driver calls per arm. The native program committed 71 slices,
+including 64 with a retained phase. It made 184 planning calls and visited
+136 execution entries. All 12 refused offers followed the original path.
+The fixture compared byte-level queue and task state, callback order and
+allocation across each full episode. It supplied bounded planning, task
+body, snapshot, perception and allocator endpoints.
+
+The saved Celtic Forest battle committed one native scheduling program at
+World tick 501 with the default ARM64 evaluator active. It divided 15
+units into 7 for planning and 8 for execution, made three planning calls,
+executed one task and reported three planning units left. The complete
+slice witness, including both RNG fingerprints, matched the earlier pilot
+with SSE2 scoring forced. Gameplay continued through both input replays.
+[Live replay and exact sources](owner-count-slice-live-20261201.json)
+[Isolated comparison](owner-count-slice-pe32-20261201.json)

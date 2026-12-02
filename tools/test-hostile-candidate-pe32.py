@@ -246,8 +246,8 @@ STAGES = {
                         'Isolated i386 spell mana, ordered inventory, production and shared pool cursors through original 0x51e530'),
     'task-target-refresh': ('AI.live-task-target-refresh',
                             'Isolated i386 task-owned target resolution, source cursors and center through original 0x407c10'),
-    'owner-scheduler': ('AI.live-owner-scheduler',
-                        'Isolated i386 count-mode owner scheduling through both original brain families and their queue continuations'),
+    'owner-scheduler': (('AI.live-owner-scheduler', 'HOST.primary-owner-count-slice'),
+                        'Isolated i386 count-mode owner scheduling through both original brain families and their queue continuations, including one native program or refusal per primary episode'),
     'creature-memory': ('AI.live-creature-memory',
                         'Isolated i386 creature-memory cache, sightings and matching through the original owner update'),
     'task-retirement': ('AI.live-hostile-task-retirement',
@@ -560,11 +560,21 @@ def main():
             + sections + '\n};\n')
         binary = output / stage
         report['compiler'] = run('compiler', ['clang', '--version']).splitlines()[0]
+        extra = []
+        if stage == 'owner-scheduler':
+            model = output / 'owner-count-program.o'
+            run('build-owner-count-program', [
+                'clang++', '--target=i386-linux-gnu', '-std=c++17', '-O2',
+                '-ffreestanding', '-fno-pie', '-mno-sse', '-mno-mmx',
+                '-Wall', '-Wextra', '-Werror', '-c',
+                'tests/owner-count-program-pe32.cpp', '-o', model,
+            ])
+            extra.append(model)
         run('build', ['clang', '--target=i386-linux-gnu', '-std=c11', '-O2', '-Wall', '-Wextra',
                       '-Werror', '-Wno-unused-function', '-mno-sse', '-mno-mmx', '-ffreestanding',
                       '-fno-builtin', '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static',
                       '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000', '-I', output,
-                      f'tests/hostile-{stage}-pe32-test.c', output / 'original.S', '-o', binary])
+                      f'tests/hostile-{stage}-pe32-test.c', output / 'original.S', *extra, '-o', binary])
         report['binary_sha256'] = digest(binary)
         if platform.machine() == 'aarch64':
             log = output / 'guest.log'

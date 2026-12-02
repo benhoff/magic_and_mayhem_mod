@@ -38675,3 +38675,22 @@ original comparison, actual World service bindings, campaign
 composition and live replacement remain pending.
 
 [Method mappings, tests and boundaries](portable-campaign-task-methods.md)
+
+## Native primary owner count-mode slice — 2026-12-01
+
+`HOST.primary-owner-count-slice` offers one primary count-mode slice from
+the original No-CD owner driver at `0x415c9c`. Portable C++17 supplies
+the independent budget split, snapshot entry action, queue priority and
+planning and execution gates. PE32 applies the program with the original
+queues, maps and callbacks. A missing or refused reply returns to the
+original scheduler before any scheduling effects.
+
+The isolated i386 comparison matched 192 original episodes. There were
+71 committed program slices, including 64 retained phases, and 12 refused
+offers. The two owned Apple M1 Celtic Forest runs committed exactly one
+slice each at World tick 501. Both recorded a 7/8 budget split, three
+planning calls, one task execution and identical scheduler and RNG
+witnesses. The exact candidate run also applied default ARM64 scoring
+replies. This validates the narrow opt-in scheduling boundary. Whole
+planner ownership, repeat-slice equivalence and performance remain open.
+[Opt-in launch and evidence](owner-scheduler-pe32.md#one-native-primary-count-mode-slice).
