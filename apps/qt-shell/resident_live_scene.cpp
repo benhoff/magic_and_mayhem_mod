@@ -2,10 +2,15 @@
 #include "../scene-session/live_world_player.hpp"
 #include <QFile>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include "../../compat/legacy/canvas_producers.hpp"
 #include "../../protocols/include/mnm/world_terrain_sources_v2.h"
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include <algorithm>
+#include <chrono>
+#include <limits>
+#include <optional>
+#include <tuple>
 #include <unordered_map>
 
 namespace {
@@ -40,26 +45,76 @@ mnm::scene::SceneManifest sceneManifest(const std::string& path,const mnm::asset
     const auto bytes=file.read(1024*1024+1);
     return mnm::scene::decodeSceneManifest({bytes.begin(),bytes.end()},store);
 }
+using TerrainClock = std::chrono::steady_clock;
+
+double elapsedMs(TerrainClock::time_point from) {
+    return std::chrono::duration<double,std::milli>(TerrainClock::now()-from).count();
 }
 
-std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
+enum class CompactTerrainCheck { singlePass, reference, bypass };
+CompactTerrainCheck compactTerrainCheck() {
+    const auto value=qEnvironmentVariable("MNM_LIVE_SCENE_TERRAIN_CHECK");
+    if (value.isEmpty()) return CompactTerrainCheck::singlePass;
+    if (value=="reference") return CompactTerrainCheck::reference;
+    if (value=="bypass") return CompactTerrainCheck::bypass;
+    throw std::invalid_argument("Live scene terrain check requires reference or bypass");
+}
+
+struct TerrainPlacementPlan {
+    static constexpr auto end=std::numeric_limits<std::uint32_t>::max();
+    mnm::scene::LiveTerrainBodyPlan terrain;
+    std::vector<std::uint32_t> head, next;
+    std::array<std::int32_t,2> origin;
+    TerrainPlacementPlan(mnm::scene::LiveSceneWorldPlayer& player,
+                         const mnm::scene::LiveSceneWorldInput& input)
+        :terrain(player.prepareTerrain(input)), head(input.terrain->geometry.cells.size(),end),
+         next(terrain.bodies.size()),
+         origin(mnm::reconstruction::TerrainViewProjection(input.terrain->geometry.width,
+                                   input.terrain->geometry.height,input.camera).origin()) {
+        for (std::size_t i=0; i<next.size(); ++i) {
+            auto& first=head.at(terrain.bodies[i].cell);
+            next[i]=first;
+            first=std::uint32_t(i);
+        }
+    }
+};
+
+bool sameTerrainPlanInput(const mnm::scene::LiveSceneWorldInput& before,
+                          const mnm::scene::LiveSceneWorldInput& after) {
+    // Tick and World identify publications. This plan uses only their
+    // admitted immutable inputs and has no local animation state.
+    const auto camera=[](const auto& c) {
+        return std::tie(c.view,c.span,c.diagonal,c.cutLevel,c.mode,c.column,c.row,
+            c.f11,c.f15,c.f41,c.f45,c.f49,c.f4d,c.f51,c.f55,c.wrapColumnPriority,
+            c.wrapRowPriority,c.specialLayer);
+    };
+    const auto viewport=[](const auto& v) {return std::tie(v.left,v.top,v.right,v.bottom);};
+    return before.world<after.world && before.terrain==after.terrain &&
+        before.terrainFrames==after.terrainFrames && before.terrainArt==after.terrainArt &&
+        before.surface==after.surface && viewport(before.viewport)==viewport(after.viewport) &&
+        viewport(before.traversalViewport)==viewport(after.traversalViewport) &&
+        camera(before.camera)==camera(after.camera) && before.player==after.player &&
+        before.light.layerRamp==after.light.layerRamp && before.light.quantum==after.light.quantum &&
+        before.light.forceVisible==after.light.forceVisible &&
+        std::equal(before.edits.begin(),before.edits.end(),after.edits.begin(),after.edits.end(),
+            [](const auto& a,const auto& b) {
+                return std::tie(a.cell,a.definition,a.flags)==std::tie(b.cell,b.definition,b.flags);
+            }) && before.light.samples==after.light.samples;
+}
+
+std::size_t verifyTerrainPlacements(mnm::scene::LiveSceneWorldPlayer& player,
         const mnm::scene::LiveSceneWorldInput& input,mnm::legacy::CanvasProducerStream& stream,
-        bool commit) {
-    if (!stream.nativeTerrainOneWayDraws) return 0;
-    const auto plan=player.prepareTerrain(input);
-    const auto& map=input.terrain->geometry;
-    const auto origin=mnm::reconstruction::TerrainViewProjection(map.width,map.height,input.camera).origin();
-    std::unordered_multimap<std::size_t,const mnm::reconstruction::TerrainDraw*> bodies;
-    bodies.reserve(plan.bodies.size());
-    for (const auto& entry:plan.bodies)
-        bodies.emplace(entry.cell,&entry.draw);
+        const TerrainPlacementPlan& plan,bool stage) {
+    const auto& origin=plan.origin;
+    std::vector<bool> used(plan.next.size());
     struct Replacement {
         mnm::legacy::CanvasProducer* operation;
         std::uint32_t x,y;
         std::shared_ptr<const mnm::assets::Bytes> payload;
     };
     std::vector<Replacement> replacements;
-    replacements.reserve(stream.nativeTerrainOneWayDraws);
+    if (stage) replacements.reserve(stream.nativeTerrainOneWayDraws);
+    std::size_t draws=0;
     struct CheckedSource {
         std::size_t frame;
         std::shared_ptr<const mnm::assets::Bytes> payload;
@@ -83,20 +138,22 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
             refuse("Scene terrain destination extent differs");
         const auto sceneX=r[8]-placement.translation[0]+std::uint32_t(origin[0]);
         const auto sceneY=r[9]-placement.translation[1]+std::uint32_t(origin[1]);
-        const auto [begin,end]=bodies.equal_range(placement.cell);
+        const auto end=TerrainPlacementPlan::end;
+        const auto first=placement.cell<plan.head.size()?plan.head[placement.cell]:end;
         auto match=end;
-        for (auto it=begin;it!=end;++it) {
-            const auto& entry=*it->second;
-            if (entry.frame!=placement.frame || std::uint32_t(entry.anchorX)!=sceneX ||
+        for (auto row=first;row!=end;row=plan.next[row]) {
+            const auto& entry=plan.terrain.bodies[row].draw;
+            if (used[row] || entry.frame!=placement.frame || std::uint32_t(entry.anchorX)!=sceneX ||
                 std::uint32_t(entry.anchorY)!=sceneY || std::uint16_t(entry.shade)!=(placement.style&0xffff))
                 continue;
             if (match!=end) refuse("Ambiguous Scene terrain placement");
-            match=it;
+            match=row;
         }
         if (match==end) {
             QJsonArray planned;
-            for (auto it=begin;it!=end && planned.size()<8;++it) {
-                const auto& entry=*it->second;
+            for (auto row=first;row!=end && planned.size()<8;row=plan.next[row]) {
+                if (used[row]) continue;
+                const auto& entry=plan.terrain.bodies[row].draw;
                 planned.append(QJsonObject{{"frame",qint64(entry.frame)},
                     {"x_bits",qint64(std::uint32_t(entry.anchorX))},
                     {"y_bits",qint64(std::uint32_t(entry.anchorY))},{"shade",entry.shade}});
@@ -105,8 +162,8 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
                 {"frame",qint64(placement.frame)},{"x_bits",qint64(sceneX)},{"y_bits",qint64(sceneY)},
                 {"shade",int(std::int16_t(placement.style&0xffff))},{"planned",planned}});
         }
-        const auto& draw=*match->second;
-        bodies.erase(match);
+        used[match]=true;
+        const auto& draw=plan.terrain.bodies[match].draw;
         const auto& original=operation.bytes();
         std::shared_ptr<const mnm::assets::Bytes> payload;
         const auto checked=sources.find(&original);
@@ -122,11 +179,11 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
                 !std::all_of(original.begin()+28,original.begin()+32,[](auto value){return value==0;}) ||
                 !std::equal(frame+32,frame+size,original.begin()+32))
                 refuse("Scene terrain normalized sprite bytes differ");
-            if (commit && input.committedTerrainOnly) {
+            if (stage && input.committedTerrainOnly) {
                 // Every byte is now proved equal to the SceneSession art and
                 // the resident palette. Keep the immutable renderer lease.
                 payload=operation.ownedPayload;
-            } else if (commit && checked==sources.end()) {
+            } else if (stage && checked==sources.end()) {
                 auto bytes=std::make_shared<mnm::assets::Bytes>(frame,frame+size);
                 std::fill(bytes->begin()+28,bytes->begin()+32,0);
                 bytes->insert(bytes->end(),original.begin()+r[19],original.end());
@@ -137,20 +194,30 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
             sources.emplace(&original,CheckedSource{draw.frame,payload});
         else
             payload=checked->second.payload;
-        replacements.push_back({&operation,
+        ++draws;
+        if (stage) replacements.push_back({&operation,
             std::uint32_t(draw.anchorX)-std::uint32_t(origin[0])+placement.translation[0],
             std::uint32_t(draw.anchorY)-std::uint32_t(origin[1])+placement.translation[1],
             std::move(payload)});
     }
-    if (replacements.size()!=stream.nativeTerrainOneWayDraws)
+    if (draws!=stream.nativeTerrainOneWayDraws)
         throw TerrainPlacementRefusal("Scene terrain placement count differs");
-    if (commit) for (auto& replacement:replacements) {
+    for (auto& replacement:replacements) {
         auto& operation=*replacement.operation;
         operation.fields[8]=replacement.x;
         operation.fields[9]=replacement.y;
         operation.ownedPayload=std::move(replacement.payload);
     }
-    return replacements.size();
+    return draws;
+}
+} // namespace
+
+std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
+        const mnm::scene::LiveSceneWorldInput& input,mnm::legacy::CanvasProducerStream& stream,
+        bool commit) {
+    if (!stream.nativeTerrainOneWayDraws) return 0;
+    const TerrainPlacementPlan plan(player,input);
+    return verifyTerrainPlacements(player,input,stream,plan,commit && !input.committedTerrainOnly);
 }
 
 ResidentCreatureBatchResult stageResidentSceneCreatures(const mnm::scene::LiveSceneWorldInput& input,
@@ -260,6 +327,21 @@ public:
         }
     }
     std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
+    const CompactTerrainCheck terrainCheck=compactTerrainCheck();
+    std::shared_ptr<const mnm::scene::LiveSceneWorldInput> plannedInput;
+    std::optional<TerrainPlacementPlan> compactPlan;
+    std::uint64_t terrainPlanBuilds=0, terrainPlanReuses=0, terrainCheckBypasses=0;
+    const bool traceTerrain=qEnvironmentVariableIntValue("MNM_NATIVE_FRAME_TRACE")==1;
+    struct TerrainTiming {
+        std::uint64_t world=0;
+        double planMs=0, checkMs=0, drawMs=0;
+        TerrainClock::time_point ready;
+        bool reused=false, matched=false;
+    };
+    TerrainTiming terrainTiming;
+    QJsonArray terrainTimings;
+    std::uint64_t terrainTimingsDropped=0;
+
     std::uint64_t terrainDeltaWorlds=0, terrainDeltaRows=0, scenePublicationBytes=0;
     const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
@@ -381,6 +463,7 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
         mnm::legacy::CanvasProducerStream& stream) {
     auto& state=*impl_;
+    if (state.traceTerrain) state.terrainTiming={};
     state.prepareCreatures(input,stream);
     if (input) {
         state.scenePublicationBytes+=input->wireBytes;
@@ -396,6 +479,10 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal terrain publication unavailable");
         return;
     }
+    if (input->terrainDeltaPublication && state.terrainCheck==CompactTerrainCheck::bypass) {
+        ++state.terrainCheckBypasses;
+        return;
+    }
     ++state.snapshots;
     const bool commit=state.terrainBatch!=TerrainBatch::shadow;
     try {
@@ -403,7 +490,42 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
         if (input->committedTerrainOnly!=compact)
             throw std::invalid_argument("Scene terrain publication version differs from the requested mode");
-        const auto draws=stageResidentSceneTerrain(*state.player,*input,stream,commit);
+        const bool singlePass=input->terrainDeltaPublication && commit &&
+            state.terrainCheck==CompactTerrainCheck::singlePass;
+        const auto planStart=state.traceTerrain?TerrainClock::now():TerrainClock::time_point{};
+        const TerrainPlacementPlan* plan=nullptr;
+        std::optional<TerrainPlacementPlan> transient;
+        {
+            const auto measured=qScopeGuard([&]{
+                if (state.traceTerrain) state.terrainTiming.planMs=elapsedMs(planStart);
+            });
+            if (singlePass) {
+                const bool reused=state.compactPlan && sameTerrainPlanInput(*state.plannedInput,*input);
+                if (reused) ++state.terrainPlanReuses;
+                else {
+                    state.compactPlan.emplace(*state.player,*input);
+                    ++state.terrainPlanBuilds;
+                }
+                state.plannedInput=input;
+                if (state.traceTerrain) state.terrainTiming.reused=reused;
+                plan=&*state.compactPlan;
+            } else {
+                transient.emplace(*state.player,*input);
+                ++state.terrainPlanBuilds;
+                plan=&*transient;
+            }
+        }
+        const auto checkStart=state.traceTerrain?TerrainClock::now():TerrainClock::time_point{};
+        const auto draws=[&] {
+            const auto measured=qScopeGuard([&]{
+                if (state.traceTerrain) state.terrainTiming.checkMs=elapsedMs(checkStart);
+            });
+            // The owned descriptors already carry the same frame bytes, anchors,
+            // palette, clip and mixed order. Successful compact admission uses
+            // those canonical draw records directly.
+            return verifyTerrainPlacements(*state.player,*input,stream,*plan,commit && !singlePass);
+        }();
+        if (state.traceTerrain) state.terrainTiming.matched=true;
         state.map=input->terrain->generation;
         ++state.terrainComparedWorlds;
         if (input->committedTerrainOnly) ++state.compactWorlds;
@@ -429,12 +551,34 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
     }
 }
 
+void ResidentLiveScene::terrainReady(std::uint64_t world,double renderingMs) {
+    auto& state=*impl_;
+    if (!state.traceTerrain) return;
+    state.terrainTiming.world=world;
+    state.terrainTiming.drawMs=renderingMs;
+    state.terrainTiming.ready=TerrainClock::now();
+}
+
+void ResidentLiveScene::terrainImported(std::uint64_t world) {
+    auto& state=*impl_;
+    if (!state.traceTerrain) return;
+    const auto& row=state.terrainTiming;
+    if (row.world!=world) throw std::logic_error("Scene terrain timing import identity");
+    constexpr int limit=4096;
+    if (state.terrainTimings.size()==limit) ++state.terrainTimingsDropped;
+    else state.terrainTimings.append(QJsonArray{QString::number(world),row.planMs,row.checkMs,
+        row.drawMs,elapsedMs(row.ready),row.reused,row.matched});
+    state.terrainTiming={};
+}
+
 void ResidentLiveScene::pollRetirement() {
     if (impl_->map && impl_->source.mapRetired(impl_->map)) retire();
 }
 void ResidentLiveScene::retire() {
     impl_->player.reset();
     impl_->committedShadow.reset();
+    impl_->compactPlan.reset();
+    impl_->plannedInput.reset();
     impl_->map=0;
 }
 QJsonObject ResidentLiveScene::report() const {
@@ -463,6 +607,13 @@ QJsonObject ResidentLiveScene::report() const {
             {"scene_publication_bytes",QString::number(state.scenePublicationBytes)},
             {"applied_worlds",QString::number(state.terrainAppliedWorlds)},
             {"applied_draws",QString::number(state.terrainAppliedDraws)},
+            {"plan_builds",QString::number(state.terrainPlanBuilds)},
+            {"plan_reuses",QString::number(state.terrainPlanReuses)},
+            {"check_bypasses",QString::number(state.terrainCheckBypasses)},
+            {"timing",QJsonObject{
+                {"columns",QJsonArray{"world","plan_ms","check_ms","draw_ms","ready_to_import_ms","plan_reused","matched"}},
+                {"rows",state.terrainTimings},
+                {"dropped",QString::number(state.terrainTimingsDropped)}}},
             {"last_placement_refusal",state.terrainPlacementRefusal},
             {"input_qualification",QJsonObject{
                 {"both_match",QString::number(state.terrainBothMatch)},

@@ -38937,3 +38937,64 @@ wiring, timed budgeting, and broader whole-method original comparison
 remain open.
 
 [Method mappings, controls and boundaries](portable-campaign-task-methods.md)
+
+## Canonical resident terrain materialization
+
+The version 4/5 SceneSession terrain path keeps one canonical set of raster
+descriptors through the resident World import. It checks every submitted
+one-way terrain placement against a distinct planned body, including its
+frame bytes and projected anchor. The accepted descriptors preserve the
+mixed-stream positions, source and palette leases, raster clips and HUD
+ordering. The last plan can be reused on exact immutable terrain, camera,
+viewport, placement edit, light and asset inputs. World admission still
+performs the per-placement check. Map retirement releases the plan.
+
+Two blocks used the same Celtic Forest save and Release native host on
+ARM64 Wine and llvmpipe, with the second block reversing launch order.
+All six launches completed the original Quit and verified every World
+return and import. The bypass arm decoded the same sparse publication
+format and rendered the one-way stream directly. The reference arm built
+and restaged the entire checked cohort each World using the indexed
+matcher. The canonical arm used the same checks and existing draw records.
+
+Time to pacer runs from accepted advancing-update entry to the following
+pacer entry on the original engine thread. Time inside the pacer runs to
+its matched return. The update interval runs through the following update
+entry. Timings below are milliseconds.
+
+| Block | Route | Matched updates | To pacer median / p95 | Inside pacer median / p95 | Update p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Bypass | 40 | 44.63 / 67.50 | 5.05 / 28.60 | 68.07 |
+| 1 | Restaging | 40 | 15.47 / 21.14 | 34.48 / 37.36 | 50.02 |
+| 1 | Canonical | 40 | 15.63 / 19.96 | 34.32 / 37.06 | 50.03 |
+| 2 | Bypass | 25 | 70.43 / 83.87 | 0.10 / 0.70 | 85.14 |
+| 2 | Restaging | 25 | 15.53 / 23.48 | 34.50 / 36.23 | 50.22 |
+| 2 | Canonical | 25 | 18.89 / 22.62 | 31.05 / 36.50 | 50.26 |
+
+The stage timers use host wall time. Native CPU sums Qt and the terrain
+catalog process clocks. Resident and SceneSession bytes are whole-session
+averages per completed World.
+
+| Block | Route | Plan + check mean / p95 (ms) | Draw mean (ms) | Ready to import mean (ms) | PE32 before pacer CPU mean (ms) | Native CPU mean (ms) | Resident / SceneSession bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Bypass | 0.00 / 0.00 | 28.35 | 23.69 | 11.00 | 156.86 | 350,845 / 328 |
+| 1 | Restaging | 1.26 / 2.61 | 15.53 | 1.07 | 8.00 | 124.24 | 356,656 / 328 |
+| 1 | Canonical | 1.10 / 1.93 | 15.61 | 1.03 | 6.75 | 124.64 | 378,758 / 327 |
+| 2 | Bypass | 0.00 / 0.00 | 37.88 | 27.89 | 13.20 | 175.54 | 435,284 / 324 |
+| 2 | Restaging | 0.93 / 1.89 | 17.07 | 4.99 | 8.40 | 125.17 | 369,354 / 327 |
+| 2 | Canonical | 0.81 / 1.63 | 17.57 | 0.68 | 5.60 | 137.52 | 395,453 / 327 |
+
+Block 1 matched ticks 248 through 287. Canonical admission applied 48 of 51 Worlds and 66,349 draws, with 13 plan reuses and 10 reuses inside the matched cohort.
+Block 2 matched ticks 248 through 272. Canonical admission applied 44 of 47 Worlds and 60,766 draws, with 13 plan reuses and 7 reuses inside the matched cohort.
+The canonical route lowered terrain plan and check p95 in both blocks.
+Total update p95 stayed at the pacing target for both checked routes.
+The bypass controls spent substantially longer in resident drawing and
+ready-to-import waits with the terrain check disabled. Those larger
+session differences limit attribution of end-to-end timing to the
+terrain check. The run supports a reduction in terrain stage work.
+
+The focused GPU fixture checks exact output pixels, interleaved colour,
+stable descriptor fields and whole-World refusal on a duplicated late
+placement. Independently captured live pixels and a default-launch
+qualification remain separate requirements.
+[Benchmark and retained controls](scene-terrain-materialization-20261202.json)

@@ -536,9 +536,23 @@ wrapped map coordinates and the inclusive cut. It skips actor and effect
 capture, allocation hooks and the full live catalog comparison. The host
 applies the deltas over the borrowed map for that World, with no synchronous
 terrain planner exchange. The recovered terrain planner computes the ordinary
-body plan without building a full scene queue. The adopter verifies each
-visible one-way placement and reuses the exact resident sprite and palette lease. The report records delta
-publications, rows and sideband bytes with the terrain batch counters.
+body plan without building a full scene queue. The adopter matches each
+visible placement to an unused body in the plan before admitting the whole
+World. The canonical raster already carries the checked frame bytes, anchor,
+clip, palette lease and mixed order, so it goes directly to the existing
+resident draw pass. The renderer can reuse its last plan when the map lease,
+camera, viewport, asset binding, terrain overrides and complete light inputs
+match exactly. Every World still checks its own placements. Map retirement
+releases that plan.
+
+Set `MNM_LIVE_SCENE_TERRAIN_CHECK=reference` with mode `1` for a fresh plan and
+per-World restaging, or set it to `bypass` to decode the identical sideband and
+draw the native one-way stream without the terrain check. The diagnostic
+controls keep creature mode and the ACK contract. With
+`MNM_NATIVE_FRAME_TRACE=1`, the terrain report records per-World plan, check,
+draw and ready-to-import wall times, and marks plan reuse and admission. The
+bounded timing table records up to 4096 imported Worlds. Delta traffic and
+route counts remain in the terrain batch report.
 
 Use `committed` to compare the 180-byte version 2 record on the same build.
 Mode `full` runs the rich replacement and `shadow` compares without

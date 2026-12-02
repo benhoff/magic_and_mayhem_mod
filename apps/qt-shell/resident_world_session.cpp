@@ -269,7 +269,9 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         QElapsedTimer timing;timing.start();
         if(liveSceneTerrainBatch_)
             liveScene_->prepareTerrain(*renderer_,source.scene,source.handoff.stream);
+        const auto drawStart=liveSceneTerrainBatch_ && frameTrace_?timing.nsecsElapsed():0;
         ownedFrame_=world_->consumeResident(source.generation,source.handoff.stream);
+        const auto drawMs=liveSceneTerrainBatch_ && frameTrace_?(timing.nsecsElapsed()-drawStart)/1000000.:0.;
         if(liveScene_ && !liveSceneTerrainBatch_)
             ownedFrame_=liveScene_->draw(*renderer_,source.scene,ownedFrame_,world_->residentSurface());
         const auto native=double(timing.nsecsElapsed())/1000000.;nativeMs_+=native;maxNativeMs_=std::max(maxNativeMs_,native);
@@ -294,6 +296,7 @@ void ResidentWorldSession::pollOwned(bool acceptedNormalQuit){
         if(source.generation>=64)lastTick_=source.ticks[3];
         regionQueries_+=source.ticks[9];rasters_+=source.handoff.batch.header[14];
         completed_=source.generation;returns_=queue.returned;ownedPending_=std::move(source);
+        if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainReady(completed_,drawMs);
         if(completed_==64){renderRate_.start();renderRateBase_=completed_+extraFrames_;}
         advanceNativeFrameDeadline(nextFrame_,now,frameMisses_);
     }catch(const std::exception& e){error_=e.what();channel_.cancel();snapshotQueue_->stop();throw;}
@@ -374,6 +377,7 @@ mnm::render::GpuFrame ResidentWorldSession::import(std::uint64_t generation,std:
     if(independent_){
         if(!ready(generation,nonce))throw std::runtime_error("Owned World command/import identity");
         auto frame=ownedFrame_;snapshotQueue_->imported(generation);++imports_;ownedPending_.reset();
+        if(liveSceneTerrainBatch_ && frameTrace_)liveScene_->terrainImported(generation);
         if(displayWhilePending_){
             displayedFrame_=frame;
             if(generation==64){renderRate_.start();renderRateBase_=nativeFrames();}

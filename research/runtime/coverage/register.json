@@ -211951,6 +211951,85 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.live-scene-resident-terrain-materialization",
+      "title": "Canonical resident terrain materialization",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in resident view-zero replacement for the version 4/5 direct terrain publication. Reuse the ordinary SceneSession plan only on exact immutable terrain, camera, viewport, edit, light and asset inputs. Match every active one-way placement to an unused planned body and to equal normalized sprite bytes before admitting canonical draw records in their original mixed-stream positions. Measure the same sparse packet with check bypass, per-World restaging and canonical admission using the same saved Celtic Forest fixture.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "reconstruction/rendering/published_visibility.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/live_scene_terrain_deltas.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-engine-cadence-pacer.py",
+        "tests/test-native-player-launcher.py",
+        "tools/drawing_engine_windows.py",
+        "tools/engine_cadence.py",
+        "tools/live_terrain_handoff.py",
+        "tools/menu_save_store.py",
+        "tools/run-native-game.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "LSTM.forest-same-packet-20261202"
+      ],
+      "remaining_gaps": [
+        "Original capture, verified transport and queue dependencies are mapped in NR.live-scene-world-v1, NR.live-scene-terrain-preparation and NP.world-terrain-one-way-delivery.",
+        "The stable source lease and unchanged mixed descriptor fields are exercised by a literal resident pixel fixture. Independently captured live pixels, further maps and views, and default-launch performance remain pending.",
+        "The owner still authenticates original raster descriptors and follows the existing import order. A full mixed queue cutover and original side-effect retirement remain separate."
+      ]
     }
   ],
   "builds": [
@@ -211962,14 +212041,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc.json",
-    "sha256": "8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc"
+    "path": "research/runtime/coverage/evidence-dependencies-db707a064f569dec7ec8a7ab77160b80d31dbd44f9529fc5af664ca578caa448.json",
+    "sha256": "db707a064f569dec7ec8a7ab77160b80d31dbd44f9529fc5af664ca578caa448"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc.json",
-    "sha256": "377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc"
+    "path": "research/runtime/coverage/source-index-7badcb1dd19709e3a05a48ca2145d1daf3ead2d0f11f8209175e3ea2376eeddb.json",
+    "sha256": "7badcb1dd19709e3a05a48ca2145d1daf3ead2d0f11f8209175e3ea2376eeddb"
   },
   "dispatch_tables": [
     {
@@ -506066,6 +506145,25 @@
           "equals": 14
         }
       ]
+    },
+    {
+      "id": "LSTM.forest-same-packet-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-terrain-materialization-20261202.json",
+      "scope": "Opt-in resident view-zero replacement for the version 4/5 direct terrain publication. Reuse the ordinary SceneSession plan only on exact immutable terrain, camera, viewport, edit, light and asset inputs. Match every active one-way placement to an unused planned body and to equal normalized sprite bytes before admitting canonical draw records in their original mixed-stream positions. Measure the same sparse packet with check bypass, per-World restaging and canonical admission using the same saved Celtic Forest fixture.",
+      "sha256": "531f701348e733debff92687fb7f107d06ea5dc119a84f48d5eb7077fe456cfa",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -539765,6 +539863,21 @@
         "tests/owner-campaign-interaction-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
         "tools/test-owner-campaign-tasks.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-materialization-forest-save-20261202",
+      "scope": "Opt-in resident view-zero replacement for the version 4/5 direct terrain publication. Reuse the ordinary SceneSession plan only on exact immutable terrain, camera, viewport, edit, light and asset inputs. Match every active one-way placement to an unused planned body and to equal normalized sprite bytes before admitting canonical draw records in their original mixed-stream positions. Measure the same sparse packet with check bypass, per-World restaging and canonical admission using the same saved Celtic Forest fixture.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-resident-terrain-materialization"
+      ],
+      "evidence": [
+        "LSTM.forest-same-packet-20261202"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ]
     }
   ],

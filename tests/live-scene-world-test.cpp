@@ -232,8 +232,21 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
     delta.terrainArt=0;
     scene::LiveSceneWorldPlayer deltaPlayer(gl,assets,manifest);
     require(stageResidentSceneTerrain(deltaPlayer,delta,compact,true)==1 &&
-            compact.operations.front().ownedPayload==art,
-            "Sparse committed delta lost the repaired frame or retained source lease");
+            compact.operations.front().ownedPayload==art &&
+            compact.operations.front().fields==terrainDraw.fields &&
+            compact.operations[1].fields==overlay.fields,
+            "Sparse committed delta changed the canonical draw descriptors or mixed order");
+    auto repeated=baseline;
+    auto duplicate=terrainDraw;
+    duplicate.fields[1]=3;
+    repeated.operations.push_back(duplicate);
+    ++repeated.nativeTerrainOneWayDraws;
+    ++delta.world;
+    rejected([&]{stageResidentSceneTerrain(deltaPlayer,delta,repeated,true);});
+    require(repeated.operations.front().fields==terrainDraw.fields &&
+            repeated.operations.front().ownedPayload==art &&
+            repeated.operations.back().fields==duplicate.fields,
+            "A late duplicate placement changed a refused compact World");
     ++delta.world;
     delta.edits.clear();
     rejected([&]{stageResidentSceneTerrain(deltaPlayer,delta,compact,false);});
