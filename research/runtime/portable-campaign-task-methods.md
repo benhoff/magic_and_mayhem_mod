@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes eighty methods from the
+The C++17 library `mnm-original-creature-ai` exposes ninety methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -13,7 +13,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json),
 [spells 78 and 84 comparison](portable-campaign-status-check-20261202.json),
 [spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json),
-and [spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json)
+[spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json),
+and [Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -99,6 +100,16 @@ payload is unavailable locally. These are static component mappings.
 | 52 | Next spell 42 candidate | `0x45cb40` | Check target status and positioning, seed from durations or the active kind-6 task, then score target and regional features. |
 | 52 | Save spell 42 winner | `0x45d1b0` | Keep the selected actor independently of candidate scratch. |
 | 52 | Install spell 42 lifetime | `0x45d1c0` | Clear the cast latch and add five ticks and the selected propagation or height delay to readiness. |
+| 47 | Create Excalibur evaluator | `0x41e2c0` | Allocate fresh actor-target scan, winner and execution state for spell 83. |
+| 47 | Prepare Excalibur | `0x44faf0` | Require a singleton source and finite readiness, then begin the selected ally scan. |
+| 47 | Next Excalibur candidate | `0x44fbb0` | Check motion, treatment and cast positioning. Score target context and nearby opponents independently. |
+| 47 | Save Excalibur winner | `0x450040` | Keep the selected actor across later scans. |
+| 47 | Install Excalibur lifetime | `0x450050` | Install the saved target and combine readiness, five ticks and the configured mode-3 height delay. |
+| 53 | Create Haste evaluator | `0x421480` | Allocate fresh spell 82 state with an empty movement order. |
+| 53 | Prepare Haste | `0x45d3e0` | Read the first source member and current move order. Check movement, the singleton root and finite readiness. |
+| 53 | Next Haste candidate | `0x45d4d0` | Rank a long move once. Add task, urgency, opponent and excess-distance inputs before scoring. |
+| 53 | Install Haste lifetime | `0x45d790` | Clear the issued latch and add propagation or height delay to readiness and five fixed ticks. |
+| 53 | Execute Haste | `0x45d880` | Recheck active status, readiness, mana and the latest movement order. Cast on the wizard once. |
 
 ## Service boundaries
 
@@ -202,6 +213,11 @@ The new fixture adds 225 native checks. The isolated No-CD fixture adds
 and the score inputs for both spells with controlled World and scoring
 services. [Spell 79 and 42 evaluator scope](wizard-ai.md#portable-lucifers-farewell-and-blood-lust-evaluators)
 
+The Excalibur and Haste fixture adds 233 native checks. The isolated
+No-CD comparison adds 229 assertions and reaches all ten original
+methods, including Haste self-cast from a refreshed order.
+[Excalibur and Haste evaluator scope](wizard-ai.md#portable-excalibur-and-haste-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -224,7 +240,7 @@ cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
-  owner-campaign-enchant-test
+  owner-campaign-enchant-test owner-campaign-movement-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -250,4 +266,10 @@ python3 -B tools/test-owner-campaign-wizard.py --effects --original-root /path/t
 python3 -B tools/test-owner-campaign-wizard.py --enchant --original-root /path/to/main-checkout \
   --output working/campaign-enchant-comparison \
   --report research/runtime/campaign-enchant-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --movement --original-root /path/to/main-checkout \
+  --output working/campaign-movement-comparison \
+  --report research/runtime/campaign-movement-comparison-local.json
 ```

@@ -38,6 +38,12 @@ ENCHANT_RANGES = {
     0x421230: 0x42137c, 0x45ca80: 0x45cb36, 0x45cb40: 0x45d1a8,
     0x45d1b0: 0x45d1bd, 0x45d1c0: 0x45d2a7,
 }
+MOVEMENT_RANGES = {
+    0x41e2c0: 0x41e40c, 0x44faf0: 0x44fba6, 0x44fbb0: 0x450032,
+    0x450040: 0x45004d, 0x450050: 0x4500ba,
+    0x421480: 0x4215a0, 0x45d3e0: 0x45d4c1, 0x45d4d0: 0x45d788,
+    0x45d790: 0x45d877, 0x45d880: 0x45d97d,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -74,6 +80,8 @@ def main():
                          help='Compare spells 74 and 85')
     choices.add_argument('--enchant', dest='family', action='store_const', const='enchant',
                          help='Compare spells 79 and 42')
+    choices.add_argument('--movement', dest='family', action='store_const', const='movement',
+                         help='Compare Excalibur and Haste')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -92,6 +100,11 @@ def main():
             0x411530: 0x41153c, 0x5c5a88: 0x5c5a90, 0x5c5b98: 0x5c5ba0,
         }, ('owner_campaign_enchant.cpp', 'owner_campaign_enchant.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'movement': (MOVEMENT_RANGES, SUPPORT | STATUS_SUPPORT | {
+            0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x4eac10: 0x4eac9f,
+            0x4eaca0: 0x4eacb1, 0x5c5388: 0x5c538c, 0x5c5b98: 0x5c5ba0,
+        }, ('owner_campaign_movement_spells.cpp', 'owner_campaign_movement_spells.hpp',
+            'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,
