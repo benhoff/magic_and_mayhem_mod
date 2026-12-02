@@ -177,7 +177,7 @@ __attribute__((used)) static u32 excalibur_append(void* queue,const u32* args,u3
             word(row+4)==args[0] && word(row+24)==MNM_WB_EXCALIBUR_KIND &&
             excalibur_frame(actor,args[0],&frame)) {
             body_asset_rows[body_asset_count++]=(struct BodyAssetRow){
-                word(row),args[0],word(row+8),MNM_WB_EXCALIBUR_KIND,MNM_WB_EXCALIBUR_SLOT,frame};
+                word(row),args[0],word(row+8),MNM_WB_EXCALIBUR_KIND,MNM_WB_EXCALIBUR_SLOT,frame,0};
         }
     }
     SetLastError(outgoing);

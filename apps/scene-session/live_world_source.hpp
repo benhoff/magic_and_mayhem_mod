@@ -21,10 +21,18 @@ struct LiveSceneEntity {
 
 struct LiveSceneWorldInput {
     std::uint64_t world;
-    bool committedTerrainOnly=false;
+    bool committedTerrainOnly=false, creaturePublication=false;
     std::uint32_t tick, terrainFrames, terrainArt;
     std::shared_ptr<const LiveTerrain> terrain;
     std::vector<LiveSceneEntity> entities;
+    struct CreatureBody {
+        std::uint32_t sequence, family, frame, kind;
+        SceneCreatureBodyPose pose;
+        SceneCreatureBodyPlacement reference;
+        std::array<std::uint32_t,2> rasterDelta;
+        bool terrainTie;
+    };
+    std::vector<CreatureBody> creatureBodies;
     std::array<int,2> surface;
     reconstruction::TerrainViewport viewport, traversalViewport;
     reconstruction::TerrainCamera camera;

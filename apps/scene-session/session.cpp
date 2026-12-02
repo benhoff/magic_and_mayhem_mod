@@ -485,6 +485,28 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   source_ = std::move(retained);
   return plan;
 }
+SceneCreatureBodyPlacement SceneSession::projectCreatureBody(
+    const SceneCreatureBodyPose &pose, game::Point map) {
+  pose.identity.token();
+  const auto &cell = pose.cell;
+  if (pose.identity.family != game::Family::creature ||
+      cell.x < 0 || cell.x >= map.x || cell.x >= 128 ||
+      cell.y < 0 || cell.y >= map.y || cell.y >= 128 ||
+      cell.z < 0 || cell.z >= map.z || cell.z >= 32 ||
+      pose.visualLayer < 0 || pose.visualLayer >= 32)
+    throw std::invalid_argument("View-zero creature body cell or layer");
+  const auto dx = std::int64_t(pose.fine.x) - 32 * std::int64_t(cell.x) + pose.residual.x;
+  const auto dy = std::int64_t(pose.fine.y) - 32 * std::int64_t(cell.y) + pose.residual.y;
+  if (dx < 0 || dx >= 32 || dy < 0 || dy >= 32)
+    throw std::invalid_argument("View-zero creature body outside its cell");
+  return {
+      narrow(std::int64_t(pose.cellAnchor.x) + dx - dy + pose.frameOffset.x),
+      narrow(std::int64_t(pose.cellAnchor.y) + (dx + dy) / 2 + 16 * pose.visualLayer
+             - pose.fine.z + pose.frameOffset.y),
+      reconstruction::spriteDepthKey(
+          {32 * cell.x + 16, 32 * cell.y + 16, 16 * cell.z, pose.priority}, 0)};
+}
+
 SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                                      State &state,
                                      SceneAnimationBindings &animation,

@@ -485,8 +485,16 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         char live_flag[2];
         live_scene_terrain_only=GetEnvironmentVariableA(MNM_LSW_TERRAIN_BATCH,live_flag,sizeof live_flag)==1
             && live_flag[0]=='1';
+        if (live_scene_terrain_only) {
+            char creature_mode[7];
+            const u32 size=GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,creature_mode,sizeof creature_mode);
+            live_scene_creatures=(size==1 && creature_mode[0]=='1') ||
+                (size==6 && same((const u8*)creature_mode,(const u8*)"shadow",6));
+        }
         live_scene_enabled=GetEnvironmentVariableA(MNM_LSW_ENABLE,live_flag,sizeof live_flag)
-            && (live_scene_terrain_only || live_scene_install());
+            && (live_scene_terrain_only || live_scene_install(0));
+        if (live_scene_enabled && live_scene_creatures && !live_scene_install(1))
+            live_scene_creatures=0;
         if (live_scene_enabled) {
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof path);
             if (light_size && light_size<sizeof path && open_published_light(path))

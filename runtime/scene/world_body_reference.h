@@ -1,7 +1,10 @@
 /* Included after batch and continuous transport helpers. The renderer consumes
  * the original raster descriptor with an asset ID in place of source bytes. */
+#include "../../protocols/include/mnm/live_scene_world_v1.h"
+
 static u32 world_body_queue;
 static int (*world_body_frame)(u32,u32,u32,u32,u32,u32*,u32*);
+static void (*world_scene_creature)(u32,u32,u32,u32,u32,u32,u32,u32,u32,u32);
 static u32 world_body_palette_crcs[MNM_WB_MAX_PALETTES];
 
 static void world_body_references_begin(u32 queue) {
@@ -11,6 +14,10 @@ static void world_body_references_begin(u32 queue) {
         if (!observer) return;
         world_body_frame=(int(*)(u32,u32,u32,u32,u32,u32*,u32*))
             GetProcAddress(observer,"MnmOrdinaryBodyAssetFrame");
+        char flag[2];
+        if (GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,flag,sizeof flag))
+            world_scene_creature=(void(*)(u32,u32,u32,u32,u32,u32,u32,u32,u32,u32))
+                GetProcAddress(observer,"MnmSceneCreatureDrawV1");
     }
     world_body_queue=queue;
 }
@@ -170,6 +177,9 @@ static int world_body_reference_emit(const struct Frame* f,u32* regs,u32 thread,
     __sync_lock_release(&continuous_emit_lock);
     if (!emitted) return 0;
     if (!batch_accept_digest(r,s,hooks[f->tag].address,get(entry+8)^crc)) {fail(42,f->tag);ExitProcess(95);}
+    if (body && !excalibur && world_scene_creature)
+        world_scene_creature(thread,world_body_queue,regs[1],sprite,kind,r[1],x,y,
+                             continuous_generation_low,continuous_generation_high);
     ++s->dirty;
     if (effect_copy)
         mnm_world_generic_commit(&effect_copy_state,(u32*)0x5f1e50,regs,fx);

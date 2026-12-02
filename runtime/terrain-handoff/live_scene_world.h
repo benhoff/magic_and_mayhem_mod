@@ -6,7 +6,9 @@ typedef u8* (*LiveSceneTarget)(u32,u32,u32*,u32);
 static LiveSceneTarget live_scene_target;
 static u32 live_scene_thread, live_scene_lifetime, live_scene_map;
 static u32 live_scene_allocations[MNM_LSW_MAX_ENTITIES], live_scene_pool_bases[2];
-static int live_scene_enabled, live_scene_failed, live_scene_terrain_only;
+static int live_scene_enabled, live_scene_failed, live_scene_terrain_only, live_scene_creatures;
+static u8* live_scene_creature_packet;
+static u32 live_scene_creature_queue;
 static const struct LiveScenePool {
     u32 manager, used, stride, limit, first;
 } live_scene_pools[]={
@@ -44,17 +46,18 @@ __attribute__((naked)) static void live_scene_effect_store(void) {
                      "movl %ecx,4(%ebp)\n movl 0x6898dc,%edx\n pushl $0x494343\n ret");
 }
 
-static int live_scene_install(void) {
+static int live_scene_install(int actors_only) {
     struct Patch {u32 va, hook; u8 expected[9]; u32 protection;};
     struct Patch sites[]={
         {0x50639e,(u32)live_scene_actor_store,{0x89,0x6e,4,0x8b,0x0d,0x80,0xf1,0x6d,0},0},
         {0x49433a,(u32)live_scene_effect_store,{0x89,0x4d,4,0x8b,0x15,0xdc,0x98,0x68,0},0},
     };
-    for (u32 i=0;i<2;++i)
+    const u32 count=actors_only?1:2;
+    for (u32 i=0;i<count;++i)
         if (!readable(sites[i].va,9) || !same((void*)sites[i].va,sites[i].expected,9)) return 0;
     u32 ready=0;
-    while (ready<2 && VirtualProtect((void*)sites[ready].va,9,0x40,&sites[ready].protection)) ++ready;
-    if (ready==2) for (u32 i=0;i<2;++i) {
+    while (ready<count && VirtualProtect((void*)sites[ready].va,9,0x40,&sites[ready].protection)) ++ready;
+    if (ready==count) for (u32 i=0;i<count;++i) {
         u8* code=(u8*)sites[i].va;
         code[0]=0xe9;
         put(code+1,sites[i].hook-sites[i].va-5);
@@ -62,7 +65,7 @@ static int live_scene_install(void) {
         FlushInstructionCache(GetCurrentProcess(),code,9);
     }
     u32 ignored;
-    const int installed=ready==2;
+    const int installed=ready==count;
     while (ready) {
         --ready;
         VirtualProtect((void*)sites[ready].va,9,sites[ready].protection,&ignored);
@@ -150,7 +153,7 @@ static void live_scene_entity(u32 family,u32 slot,u32 entity,u32 allocation,u8* 
     put(row+MNM_LSW_ENTITY_VISUAL,visual);
 }
 
-static int live_scene_entities(u8* packet,u32* count) {
+static void live_scene_reset_identity(void) {
     if (live_scene_map!=generation) {
         /* A restored map can contain active slots populated by deserialization.
          * Start a fresh identity domain for the first snapshot of that map. */
@@ -158,6 +161,10 @@ static int live_scene_entities(u8* packet,u32* count) {
         zero((u8*)live_scene_pool_bases,sizeof live_scene_pool_bases);
         live_scene_map=generation;
     }
+}
+
+static int live_scene_entities(u8* packet,u32* count) {
+    live_scene_reset_identity();
     for (u32 family=0;family<2;++family) {
         const struct LiveScenePool* pool=live_scene_pools+family;
         const u32 base=word((void*)pool->manager), n=word((void*)pool->used);
@@ -258,6 +265,10 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
 }
 
 static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
+    if (live_scene_creatures && GetCurrentThreadId()==owner) {
+        live_scene_creature_packet=0;
+        live_scene_creature_queue=0;
+    }
     if (!live_scene_enabled || live_scene_failed) return 0;
     if (!live_scene_target) {
         HANDLE module=GetModuleHandleA("MnmScene.dll");
@@ -272,11 +283,48 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
     if (prior>=0xfffffffeu || prior&1) return 0;
     __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
     put(packet+MNM_LSW_BYTES_AT,0);
-    put(packet+8,live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:MNM_LSW_VERSION);
+    put(packet+8,live_scene_creatures?MNM_LSW_CREATURE_VERSION:
+        live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:MNM_LSW_VERSION);
     copy(packet+MNM_LSW_WORLD,(const u8*)target,8);
     copy(packet+MNM_LSW_SURFACE,(const u8*)(target+2),8);
     put(packet+MNM_LSW_STATUS,view?MNM_LSW_CAMERA_UNAVAILABLE:live_scene_inputs(packet,receiver,viewport));
     const u32 bytes=word(packet+MNM_LSW_BYTES_AT);
+    if (live_scene_creatures && bytes==MNM_LSW_HEADER) {
+        live_scene_reset_identity();
+        live_scene_creature_packet=packet;
+        live_scene_creature_queue=receiver+WORLD_QUEUE;
+    }
     __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
     return bytes;
+}
+
+static u32 live_scene_creature_identity(u32 queue,u32 slot) {
+    if (!live_scene_creature_packet || live_scene_creature_queue!=queue ||
+        GetCurrentThreadId()!=owner || live_scene_failed) return 0;
+    const u32 base=word((void*)live_scene_pools[0].manager);
+    if (live_scene_pool_bases[0]!=base) {
+        zero((u8*)live_scene_allocations,MNM_LSW_ACTORS*sizeof(u32));
+        live_scene_pool_bases[0]=base;
+    }
+    if (!live_scene_allocations[slot]) live_scene_allocations[slot]=live_scene_next_allocation();
+    return live_scene_allocations[slot];
+}
+
+static void live_scene_append_creature(u32 queue,u32* row,u32 sequence,u32 world_lo,u32 world_hi) {
+    u8* packet=live_scene_creature_packet;
+    if (!packet || queue!=live_scene_creature_queue || live_scene_failed ||
+        word(packet+MNM_LSW_STATUS) || word(packet+MNM_LSW_MAP)!=generation ||
+        word(packet+MNM_LSW_WORLD)!=world_lo || word(packet+MNM_LSW_WORLD+4)!=world_hi) return;
+    const u32 n=word(packet+MNM_LSW_ENTITIES);
+    if (n>=MNM_LSW_ACTORS || !sequence ||
+        (n && sequence<=word(packet+MNM_LSW_HEADER+(n-1)*MNM_LSW_CREATURE_BYTES))) return;
+    u32* serial=(u32*)(packet+MNM_LSW_SERIAL);
+    const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
+    if (prior>=0xfffffffeu || (prior&1)) return;
+    __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
+    row[MNM_LSC_SEQUENCE]=sequence;
+    copy(packet+MNM_LSW_HEADER+n*MNM_LSW_CREATURE_BYTES,(const u8*)row,MNM_LSW_CREATURE_BYTES);
+    put(packet+MNM_LSW_ENTITIES,n+1);
+    put(packet+MNM_LSW_BYTES_AT,MNM_LSW_HEADER+(n+1)*MNM_LSW_CREATURE_BYTES);
+    __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
 }

@@ -38570,3 +38570,33 @@ cross-run consumer-order matches. Live original pixel equivalence and a
 matched performance promotion remain open. The public launcher keeps its
 native one-way default.
 [Live comparison and retained inputs](scene-terrain-preparation-forest-20261201.json)
+
+## 2026-12-01 — Compact SceneSession creature bodies in the resident World stream
+
+`NR.live-scene-creature-stream` extends the compact terrain and light
+header with a 104-byte pose for each eligible ordinary creature body the
+existing asset-reference route emits. The guarded appender and raster
+continuations bind it to a specific actor allocation and operation
+sequence. SceneSession reconstructs the view-zero width-one body anchor
+and depth key. The host checks those values and the consumer's raster
+anchor against the same World. The operation retains the existing raster
+position in the stream, canonical sprite lease, clip, palette and blend.
+All tagged creature placements must pass before any are used. Other
+placements continue through their ordinary routes.
+
+In the ARM64 Wine Celtic Forest launcher trials, shadow matched 27 tagged
+draws in 903 completed Worlds, including five neighboring terrain rows at
+equal depth. Replacement used all 22 tagged draws in 818 completed Worlds.
+There were zero tagged placement refusals in both trials. The stock
+asset-reference path supplied 30 and 24 body draws respectively, including
+the bodies outside the pilot's domain. Both trials exercised camera
+changes, completed Save/Load, verified every World return and retired on
+normal Quit. The live replacement run contained no tagged terrain ties.
+[Live results and inputs](scene-creature-stream-forest-20261201.json)
+
+The focused controls compared exact RGB565 output for the mixed terrain
+and creature tie fixture and exercised motion within a cell, a changed
+camera anchor, synthetic allocation reuse and refusal before commit.
+Wide, routed and airborne bodies, special visuals, other views,
+independent live original pixels and wider PE32 cutover remain open.
+[Current controls](scene-creature-stream-controls-current-20261201.json)

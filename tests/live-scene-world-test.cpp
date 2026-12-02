@@ -6,6 +6,7 @@
 #include "../protocols/include/mnm/live_scene_world_v1.h"
 #include "../protocols/include/mnm/published_light_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_ring.h"
+#include "../reconstruction/rendering/sprite_queue.hpp"
 #include <QFile>
 #include <QGuiApplication>
 #include <algorithm>
@@ -200,6 +201,61 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
             std::count(reference.begin(),reference.end(),0x07e0)>0 &&
             std::count(reference.begin(),reference.end(),0xf800)>0,
             "Resident terrain substitution changed pixels, interleaved colour or retained history");
+
+    auto creature=*art;
+    creature[57]=0;
+    creature[58]=0xf8;
+    legacy::CanvasProducer bodyDraw=terrainDraw;
+    bodyDraw.fields[1]=2;
+    bodyDraw.fields[8]=109;
+    bodyDraw.fields[9]=56;
+    bodyDraw.fields[14]=2;
+    bodyDraw.fields[15]=6;
+    bodyDraw.fields[22]=MNM_WB_QUARTER_CALL;
+    bodyDraw.oneWayTerrain.reset();
+    bodyDraw.ordinaryBody=legacy::OrdinaryBodyAssetReference{10,7,3};
+    bodyDraw.nativeSourceCrc=1;
+    bodyDraw.ownedPayload=std::make_shared<const Bytes>(creature);
+    auto mixed=compact;
+    mixed.operations.insert(mixed.operations.begin()+1,bodyDraw);
+    mixed.operations.back().fields[1]=3;
+    const auto terrainDepth=reconstruction::spriteDepthKey({
+        int(first->column)*32+16,int(first->row)*32+16,int(first->layer)*16,first->priority},0);
+    std::vector<reconstruction::SpriteQueueEntry> tied{{terrainDepth,0},{terrainDepth,1}};
+    reconstruction::sortSpriteQueue(tied);
+    require(tied[0].payload==0 && tied[1].payload==1,"Mixed tie fixture permutation changed");
+    input.creaturePublication=true;
+    input.creatureBodies={{2,10,7,3,
+        {{game::Family::creature,0,1},{2,3,1},{67,96,19},{1,2},{100,60},{3,-2},1,terrainDepth-205},
+        {105,58,terrainDepth},{4,std::uint32_t(-2)},true}};
+    const auto originalMixed=mixed;
+    const auto shadow=stageResidentSceneCreatures(input,mixed,false);
+    require(shadow.draws==1 && shadow.terrainTies==1 &&
+            mixed.operations[1].fields==bodyDraw.fields && mixed.operations[1].ownedPayload==bodyDraw.ownedPayload,
+            "Creature shadow changed its interleaved draw");
+    require(stageResidentSceneCreatures(input,mixed,true).draws==1 &&
+            mixed.operations[0].oneWayTerrain && mixed.operations[1].ordinaryBody &&
+            mixed.operations[2].fields[2]==MNM_PRODUCER_COLOUR_RECT &&
+            render(mixed)==render(originalMixed) && render(mixed)!=reference,
+            "Creature substitution changed pixels or mixed operation order");
+    input.creatureBodies[0].reference.depth++;
+    rejected([&]{stageResidentSceneCreatures(input,mixed,true);});
+    input.creatureBodies[0].reference.depth--;
+    mixed.operations[1].fields[9]++;
+    rejected([&]{stageResidentSceneCreatures(input,mixed,true);});
+    mixed.operations[1].fields[9]--;
+    ++input.world;
+    auto& next=input.creatureBodies[0];
+    next.pose.identity.generation++;
+    // Local movement and a camera anchor change are both reflected by the next draw.
+    next.pose.fine.x+=2;
+    next.pose.cellAnchor.x-=9;
+    next.reference.x-=7;
+    next.reference.y++;
+    mixed.operations[1].fields[8]-=7;
+    mixed.operations[1].fields[9]++;
+    require(stageResidentSceneCreatures(input,mixed,true).draws==1,
+            "A reused actor slot or refused body prevented the next valid publication");
 }
 
 int main(int argc,char** argv) try {
@@ -328,6 +384,31 @@ int main(int argc,char** argv) try {
             compactInput().edits.empty(),"Fixed terrain publication lost its version or extent");
     word(compactPacket,MNM_LSW_TERRAIN_ART,1);
     rejected([&]{compactInput();});
+    auto creatures=compactPacket;
+    creatures.resize(MNM_LSW_HEADER+MNM_LSW_CREATURE_BYTES);
+    word(creatures,8,MNM_LSW_CREATURE_VERSION);
+    word(creatures,MNM_LSW_TERRAIN_ART,0);
+    word(creatures,MNM_LSW_BYTES_AT,creatures.size());
+    word(creatures,MNM_LSW_ENTITIES,1);
+    const auto poseWord=[&](unsigned field,unsigned n) {word(creatures,MNM_LSW_HEADER+4*field,n);};
+    poseWord(MNM_LSC_SEQUENCE,42);
+    poseWord(MNM_LSC_SLOT,17);
+    poseWord(MNM_LSC_ALLOCATION,6);
+    poseWord(MNM_LSC_FAMILY,10);
+    poseWord(MNM_LSC_KIND,4);
+    poseWord(MNM_LSC_TERRAIN_TIE,1);
+    const auto bodyInput=[&]{return scene::decodeLiveSceneWorld(creatures,9,3,cache,
+        std::vector<std::int8_t>(2048,-42));};
+    const auto sampled=bodyInput();
+    require(sampled.committedTerrainOnly && sampled.creaturePublication && sampled.entities.empty() &&
+            sampled.creatureBodies.size()==1 && sampled.creatureBodies.front().sequence==42 &&
+            sampled.creatureBodies.front().pose.identity.generation==6 &&
+            sampled.creatureBodies.front().terrainTie,"Compact creature publication lost its identity or ordinal");
+    poseWord(MNM_LSC_ALLOCATION,0);
+    rejected([&]{bodyInput();});
+    poseWord(MNM_LSC_ALLOCATION,6);
+    poseWord(MNM_LSC_SEQUENCE,0);
+    rejected([&]{bodyInput();});
 
     require(input.entities[0].identity.generation==4 && input.entities[1].identity.generation==5 &&
             input.entities[0].identity.family!=input.entities[1].identity.family,

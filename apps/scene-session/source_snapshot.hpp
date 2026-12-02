@@ -15,6 +15,16 @@ struct SceneIdentity {
   bool operator<(const SceneIdentity &other) const;
   bool operator==(const SceneIdentity &other) const;
 };
+// Inputs of a width-one body before the raster consumer applies clipping.
+struct SceneCreatureBodyPose {
+  SceneIdentity identity;
+  game::Point cell, fine;
+  reconstruction::AnimationOffset residual, cellAnchor, frameOffset;
+  int visualLayer, priority;
+};
+struct SceneCreatureBodyPlacement {
+  int x, y, depth;
+};
 struct SceneAnimationSource {
   assets::ResourceId resource;
   std::uint32_t sequence = 0;

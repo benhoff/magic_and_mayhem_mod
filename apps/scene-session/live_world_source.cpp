@@ -2,6 +2,7 @@
 #include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include "../../protocols/include/mnm/published_light_reader.hpp"
 #include "../../protocols/include/mnm/terrain_handoff_ring.h"
+#include "../../protocols/include/mnm/world_body_assets_v2.h"
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -52,7 +53,8 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
     const auto* p=bytes.data();
     require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
-        (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION) &&
+        (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
+         word(p+8)==MNM_LSW_CREATURE_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -64,8 +66,10 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     header(bytes,session,world);
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
-    require(entities<=MNM_LSW_MAX_ENTITIES && edits<=MNM_LSW_MAX_EDITS &&
-        bytes.size()==MNM_LSW_HEADER+entities*MNM_LSW_ENTITY_BYTES+edits*MNM_LSW_EDIT_BYTES,
+    const bool creatures=word(p+8)==MNM_LSW_CREATURE_VERSION;
+    const auto rowBytes=creatures?MNM_LSW_CREATURE_BYTES:MNM_LSW_ENTITY_BYTES;
+    require(entities<=(creatures?MNM_LSW_ACTORS:MNM_LSW_MAX_ENTITIES) && edits<=MNM_LSW_MAX_EDITS &&
+        bytes.size()==MNM_LSW_HEADER+entities*rowBytes+edits*MNM_LSW_EDIT_BYTES,
         "Live scene entity/terrain extent");
     require(terrain && terrain->generation==word(p+MNM_LSW_MAP) &&
         terrain->revision==word(p+MNM_LSW_TERRAIN), "Live scene terrain identity");
@@ -75,8 +79,9 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         "Live scene light publication");
     LiveSceneWorldInput input{};
     input.world=world;
-    input.committedTerrainOnly=word(p+8)==MNM_LSW_TERRAIN_VERSION;
-    require(!input.committedTerrainOnly || (!entities && !edits && !word(p+MNM_LSW_TERRAIN_ART)),
+    input.creaturePublication=creatures;
+    input.committedTerrainOnly=creatures || word(p+8)==MNM_LSW_TERRAIN_VERSION;
+    require(!input.committedTerrainOnly || ((!entities || creatures) && !edits && !word(p+MNM_LSW_TERRAIN_ART)),
         "Committed terrain publication has unexpected dynamic inputs");
     input.tick=word(p+MNM_LSW_TICK);
     input.terrainFrames=word(p+MNM_LSW_TERRAIN_FRAMES);
@@ -111,6 +116,34 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     input.light={std::move(light),signedWord(lighting),signedWord(lighting+4),word(lighting+8)!=0};
 
     const auto* row=p+MNM_LSW_HEADER;
+    if (creatures) {
+        Word previous=0;
+        input.creatureBodies.reserve(entities);
+        for (Word i=0;i<entities;++i,row+=rowBytes) {
+            const auto get=[&](unsigned field){return word(row+4*field);};
+            const auto value=[&](unsigned field){return signedWord(row+4*field);};
+            const auto sequence=get(MNM_LSC_SEQUENCE), slot=get(MNM_LSC_SLOT);
+            const auto allocation=get(MNM_LSC_ALLOCATION), family=get(MNM_LSC_FAMILY);
+            const auto frame=get(MNM_LSC_FRAME), kind=get(MNM_LSC_KIND);
+            require(sequence>previous && slot<MNM_LSW_ACTORS && allocation &&
+                family<MNM_WB_EFFECT_FIRST && family!=17 && frame<MNM_WB_MAX_FRAMES &&
+                kind>=3 && kind<=5 && get(MNM_LSC_TERRAIN_TIE)<=1,
+                "Live scene creature body identity");
+            input.creatureBodies.push_back({sequence,family,frame,kind,
+                {{game::Family::creature,slot,allocation},
+                 {value(MNM_LSC_CELL_X),value(MNM_LSC_CELL_Y),value(MNM_LSC_CELL_Z)},
+                 {value(MNM_LSC_FINE_X),value(MNM_LSC_FINE_Y),value(MNM_LSC_FINE_Z)},
+                 {value(MNM_LSC_RESIDUAL_X),value(MNM_LSC_RESIDUAL_Y)},
+                 {value(MNM_LSC_ANCHOR_X),value(MNM_LSC_ANCHOR_Y)},
+                 {value(MNM_LSC_OFFSET_X),value(MNM_LSC_OFFSET_Y)},
+                 value(MNM_LSC_LAYER),value(MNM_LSC_PRIORITY)},
+                {value(MNM_LSC_X),value(MNM_LSC_Y),value(MNM_LSC_DEPTH)},
+                {get(MNM_LSC_RASTER_DELTA_X),get(MNM_LSC_RASTER_DELTA_Y)},
+                get(MNM_LSC_TERRAIN_TIE)!=0});
+            previous=sequence;
+        }
+        return input;
+    }
     std::set<std::pair<Word,Word>> slots;
     for (Word i=0;i<entities;++i,row+=MNM_LSW_ENTITY_BYTES) {
         const auto family=word(row+MNM_LSW_ENTITY_FAMILY), slot=word(row+MNM_LSW_ENTITY_SLOT);

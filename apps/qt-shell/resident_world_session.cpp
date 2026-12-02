@@ -62,7 +62,11 @@ ResidentWorldSession::ResidentWorldSession(NativeRenderTarget target,const QStri
     displayWhilePending_=qEnvironmentVariableIntValue("MNM_DISPLAY_WHILE_PENDING")==1;
     if(displayWhilePending_ && !asynchronous_)throw std::invalid_argument("Pending World display requires async native production");
     const auto manifest=qEnvironmentVariable(MNM_LSW_ENABLE);
-    liveSceneTerrainBatch_=ResidentLiveScene::terrainBatchMode()!=ResidentLiveScene::TerrainBatch::disabled;
+    const auto terrainBatch=ResidentLiveScene::terrainBatchMode();
+    liveSceneTerrainBatch_=terrainBatch!=ResidentLiveScene::TerrainBatch::disabled;
+    if (ResidentLiveScene::creatureBatchMode()!=ResidentLiveScene::CreatureBatch::disabled &&
+        terrainBatch!=ResidentLiveScene::TerrainBatch::replace)
+        throw std::invalid_argument("Live scene creature batch requires compact terrain mode 1");
     if(liveSceneTerrainBatch_ && manifest.isEmpty())
         throw std::invalid_argument("Live scene terrain batch requires a SceneSession manifest");
     if(!manifest.isEmpty()){

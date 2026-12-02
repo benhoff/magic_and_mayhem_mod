@@ -14,11 +14,12 @@ static u32 redcap_rows[MNM_RBS_MAX_BODIES][MNM_OBS6_ROW/4], redcap_live[MNM_OBS6
 
 static u32 body_asset_queue, body_asset_count;
 static struct BodyAssetRow {
-    u32 key, sprite, x, kind, family, frame;
+    u32 key, sprite, x, kind, family, frame, creature;
 } body_asset_rows[256];
+static u32 scene_body_rows[256][MNM_LSW_CREATURE_WORDS];
 
-__declspec(dllexport) int MnmOrdinaryBodyAssetFrame(u32 thread,u32 queue,u32 row,u32 sprite,u32 kind,
-                                                 u32* family,u32* frame) {
+static const struct BodyAssetRow* body_asset_row(u32 thread,u32 queue,u32 row,u32 sprite,u32 kind,
+                                                  int unique) {
     if (thread!=owner || !queue || queue!=body_asset_queue) return 0;
     const struct BodyAssetRow* found=0;
     u32 key=0, x=0;
@@ -38,13 +39,42 @@ __declspec(dllexport) int MnmOrdinaryBodyAssetFrame(u32 thread,u32 queue,u32 row
         }
         // The original can change shade and palette after insertion and Y during raster dispatch.
         if (match->key!=key || match->x!=x) continue;
-        if (found && (found->family!=match->family || found->frame!=match->frame)) return 0;
+        if (found && (unique || found->family!=match->family || found->frame!=match->frame)) return 0;
         found=match;
     }
+    return found;
+}
+
+__declspec(dllexport) int MnmOrdinaryBodyAssetFrame(u32 thread,u32 queue,u32 row,u32 sprite,u32 kind,
+                                                 u32* family,u32* frame) {
+    const struct BodyAssetRow* found=body_asset_row(thread,queue,row,sprite,kind,0);
     if (!found) return 0;
     *family=found->family;
     *frame=found->frame;
     return 1;
+}
+
+__declspec(dllexport) void MnmSceneCreatureDrawV1(u32 thread,u32 queue,u32 row,u32 sprite,u32 kind,
+                                                  u32 sequence,u32 x,u32 y,u32 world_lo,u32 world_hi) {
+    if (!live_scene_creature_packet || queue!=live_scene_creature_queue) return;
+    const struct BodyAssetRow* found=body_asset_row(thread,queue,row,sprite,kind,1);
+    if (!found || !found->creature) return;
+    u32* pose=scene_body_rows[found->creature-1];
+    const u32 slot=pose[MNM_LSC_SLOT];
+    if (live_scene_allocations[slot]!=pose[MNM_LSC_ALLOCATION] ||
+        live_scene_pool_bases[0]!=word((void*)live_scene_pools[0].manager)) return;
+    const u32 base=word((void*)queue), count=word((void*)(queue+8));
+    const u32 ordinal=(row-base)/MNM_WT_QUEUE_ROW;
+    pose[MNM_LSC_RASTER_DELTA_X]=x-pose[MNM_LSC_X];
+    pose[MNM_LSC_RASTER_DELTA_Y]=y-pose[MNM_LSC_Y];
+    pose[MNM_LSC_TERRAIN_TIE]=0;
+    for (u32 i=0;i<2;++i) {
+        if (i?ordinal+1==count:!ordinal) continue;
+        const u32 other=i?row+MNM_WT_QUEUE_ROW:row-MNM_WT_QUEUE_ROW;
+        if (readable(other,28) && word((void*)other)==found->key &&
+            word((void*)(other+24))==33) pose[MNM_LSC_TERRAIN_TIE]=1;
+    }
+    live_scene_append_creature(queue,pose,sequence,world_lo,world_hi);
 }
 
 /* Exclude the embedded palette pointer from the version-4 SPR frame bytes. */
@@ -169,6 +199,32 @@ static int redcap_depth_cell(int cell,int next,int limit,int far_corner) {
     return (far_corner?next>cell:next<cell)?next:cell;
 }
 
+static u32 scene_body_pose(u32 queue,const u32* row,const u8* output,unsigned index) {
+    const u32 family=row[MNM_OBS_FAMILY], slot=row[MNM_RBS_ACTOR];
+    if (!live_scene_creature_packet || queue!=live_scene_creature_queue ||
+        row[MNM_OBS3_WIDTH]!=1 || row[MNM_OBS5_ROUTE_MOTION] ||
+        row[MNM_OBS5_AIRBORNE] || family==17) return 0;
+    const u32 allocation=live_scene_creature_identity(queue,slot);
+    if (!allocation) return 0;
+    u32* pose=scene_body_rows[index];
+    pose[MNM_LSC_SLOT]=slot;
+    pose[MNM_LSC_ALLOCATION]=allocation;
+    pose[MNM_LSC_FAMILY]=family;
+    pose[MNM_LSC_FRAME]=row[MNM_RBS_SPR_FRAME];
+    pose[MNM_LSC_KIND]=word(output+24);
+    pose[MNM_LSC_X]=word(output+8);
+    pose[MNM_LSC_Y]=word(output+12);
+    pose[MNM_LSC_DEPTH]=word(output);
+    copy((u8*)(pose+MNM_LSC_CELL_X),(const u8*)(row+MNM_RBS_CELL),3*4);
+    copy((u8*)(pose+MNM_LSC_FINE_X),(const u8*)(row+MNM_RBS_FINE),3*4);
+    copy((u8*)(pose+MNM_LSC_RESIDUAL_X),(const u8*)(row+MNM_RBS_RESIDUAL),2*4);
+    copy((u8*)(pose+MNM_LSC_ANCHOR_X),(const u8*)(row+MNM_RBS_ANCHOR),2*4);
+    pose[MNM_LSC_LAYER]=row[MNM_RBS_LAYER];
+    copy((u8*)(pose+MNM_LSC_OFFSET_X),(const u8*)(row+MNM_RBS_ANI_OFFSET),2*4);
+    pose[MNM_LSC_PRIORITY]=row[MNM_RBS_PRIORITY];
+    return index+1;
+}
+
 static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* result) {
     if (!redcap_cache || !row || args[11]) return 0;
     const u32 view=word((u8*)queue+20), family_id=row[MNM_OBS_FAMILY];
@@ -266,8 +322,10 @@ static int redcap_native_append(void* queue,const u32* args,const u32* row,u32* 
     *result=ordinal;
     if ((u32)queue==body_asset_queue && args[9]>=3 && args[9]<=5 &&
         body_asset_count<sizeof body_asset_rows/sizeof *body_asset_rows) {
-        body_asset_rows[body_asset_count++]=(struct BodyAssetRow){
-            word((void*)target),args[0],sx,args[9],family_id,frame};
+        const u32 index=body_asset_count++;
+        const u32 creature=scene_body_pose((u32)queue,row,(const u8*)target,index);
+        body_asset_rows[index]=(struct BodyAssetRow){
+            word((void*)target),args[0],sx,args[9],family_id,frame,creature};
     }
     return 1;
 }

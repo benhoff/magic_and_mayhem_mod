@@ -111,3 +111,41 @@ the byte-identical sprite and palette lease instead of reconstructing a
 second payload. If the live state has outrun the committed inputs, a
 mismatch refuses before rendering. Selection uses the existing native
 resident stream for that World. The full-scene consumer requires version 1.
+
+## Compact creature publication version 3
+
+The header keeps the version 2 terrain and light bindings. Its count at
+byte 148 is the number of 104-byte creature pose records. The record stays
+bound to the same session nonce, World and queue. The PE32 owner extends
+it under the normal sequence guard only when the existing body asset
+route emits an ordinary primary World raster. The zero-edits and zero
+terrain-art-digest requirements still apply.
+
+Each record carries the resident operation sequence, actor slot, allocation
+generation, creature family, local SPR frame, raster kind, and the original
+queue anchor and signed depth key. It also carries the cell, fine position,
+motion residual, traversal cell anchor, visual layer, animation frame
+offset, priority, and the consumer's translation from queue to raster
+coordinates. The final word records whether an adjacent kind-33 terrain
+row in the sorted queue had the same depth. The protocol header defines the
+exact lane order.
+
+The guarded ordinary appender at `0x004fa61d` sees the actor receiver and
+validates the installed asset. The primary raster continuations at
+`0x00500584`, `0x005005a2` and `0x005005c0` confirm the sorted row, exact
+sprite bytes and palette through the existing native asset reference. A raster that
+matches more than one captured actor row is omitted from the sideband. Actor
+allocation tracking installs the creature store detour at `0x0050639e` and
+lazily assigns identities for restored active slots. There is no actor or effect
+pool scan. The resident source owner reads the final record before World
+acknowledgment.
+
+The host verifies every tagged placement in a World before committing any
+creature draw. It checks the family, frame, raster kind, projected anchor
+and depth, and the translated anchor at the original operation sequence.
+The validated ordered operation keeps its clip, blend, palette and exact
+asset lease. Unsupported draws use their existing records. The current
+admission covers single-cell bodies without active route projection or
+airborne state. The family-17 depth override and alternate views stay on
+the existing route. A tagged mismatch leaves the complete creature cohort
+available to the resident renderer.

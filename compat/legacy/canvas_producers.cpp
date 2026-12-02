@@ -280,6 +280,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
       else if (effectRoute) {
         ++result.nativeEffectAssetDraws[asset.family-MNM_WB_EFFECT_FIRST][effectRoute-1];
       } else {
+        c.ordinaryBody=OrdinaryBodyAssetReference{asset.family,asset.frame,quarter?3u:half?4u:5u};
         ++result.nativeBodyAssetDraws;
         ++result.nativeBodyFamilyDraws[asset.family];
       }

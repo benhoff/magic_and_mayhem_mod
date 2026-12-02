@@ -9,6 +9,8 @@
 #define MNM_LSW_ENABLE "MNM_LIVE_SCENE_MANIFEST"
 #define MNM_LSW_VERSION 1u
 #define MNM_LSW_TERRAIN_VERSION 2u
+#define MNM_LSW_CREATURE_VERSION 3u
+#define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
 #define MNM_LSW_TERRAIN_BATCH "MNM_LIVE_SCENE_TERRAIN_BATCH"
 /* Version 2 references committed terrain only. The record ends at the
  * header. Entity count, edits and complete terrain art digest are zero.
@@ -66,6 +68,21 @@
 #define MNM_LSW_DISPLAY_FRAME 0u
 #define MNM_LSW_DISPLAY_ABSENT 1u
 #define MNM_LSW_DISPLAY_UNSUPPORTED 2u
+
+/* Version 3 keeps the committed terrain header. Each following record
+ * belongs to one successfully emitted ordinary body in the same World.
+ * The entity count denotes these records. The edit count stays zero. */
+#define MNM_LSW_CREATURE_WORDS 26u
+#define MNM_LSW_CREATURE_BYTES (MNM_LSW_CREATURE_WORDS*4u)
+enum {
+    MNM_LSC_SEQUENCE, MNM_LSC_SLOT, MNM_LSC_ALLOCATION, MNM_LSC_FAMILY,
+    MNM_LSC_FRAME, MNM_LSC_KIND, MNM_LSC_X, MNM_LSC_Y, MNM_LSC_DEPTH,
+    MNM_LSC_CELL_X, MNM_LSC_CELL_Y, MNM_LSC_CELL_Z,
+    MNM_LSC_FINE_X, MNM_LSC_FINE_Y, MNM_LSC_FINE_Z,
+    MNM_LSC_RESIDUAL_X, MNM_LSC_RESIDUAL_Y, MNM_LSC_ANCHOR_X, MNM_LSC_ANCHOR_Y,
+    MNM_LSC_LAYER, MNM_LSC_OFFSET_X, MNM_LSC_OFFSET_Y, MNM_LSC_PRIORITY,
+    MNM_LSC_RASTER_DELTA_X, MNM_LSC_RASTER_DELTA_Y, MNM_LSC_TERRAIN_TIE
+};
 
 #define MNM_LSW_MAX_EDITS 16384u
 #define MNM_LSW_EDIT_BYTES 12u /* ordinal, definition, flags8 | flags10 << 16 */

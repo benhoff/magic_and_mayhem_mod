@@ -548,3 +548,31 @@ For the normal default arm, leave both SceneSession variables unset.
 The profile measures PE32 from before scene publication through consumer
 entry and includes a separate scene-publication bracket. It measures
 adjacent advancing updates independently of those brackets.
+
+#### Creature bodies in the same resident stream
+
+Set `MNM_LIVE_SCENE_CREATURE_BATCH=shadow` with compact terrain mode `1` to
+compare supported creature placements. Set the creature option to `1`
+to use checked placements in the resident draw stream.
+
+```sh
+MNM_LIVE_SCENE_MANIFEST="$PWD/apps/scene-session/profiles/forest-quick-battle.json" \
+MNM_LIVE_SCENE_TERRAIN_BATCH=1 MNM_LIVE_SCENE_CREATURE_BATCH=1 \
+  ./run-native.sh --world-delivery independent
+```
+
+Version 3 adds one pose for each supported body that the existing native
+asset-reference route emits. It uses the actor allocation identity, installed
+frame reference, cell anchor and pose from the ordinary appender. SceneSession
+computes the projected anchor and depth, then checks the matching resident
+draw sequence and raster anchor. It uses the resident sprite and palette
+lease. PE32 continues to determine render order, visibility, clipping and
+game-side writes. Terrain and creature admission are independent within a
+World, so a failed terrain check does not prevent a valid creature draw.
+
+The first slice covers the primary view-zero kind 3, 4 and 5 body calls
+for the width-one, non-route pose domain. Untagged draws, including
+attachments, trails and special visuals, use the existing stream.
+`live_scene.creature_batch` records publication, comparison, replacement
+and refusal counts, plus checked neighboring kind-33 terrain depth ties.
+Leave the creature option unset for the terrain-only profiling command.

@@ -14,6 +14,9 @@ struct OneWayTerrainPlacement {
   std::uint32_t cell, frame, style;
   std::array<std::uint32_t, 2> translation;
 };
+struct OrdinaryBodyAssetReference {
+  unsigned family, frame, kind;
+};
 struct CanvasProducer {
   std::array<std::uint32_t, 24> fields;
   std::vector<std::uint8_t> payload;
@@ -23,6 +26,7 @@ struct CanvasProducer {
   bool nativeTerrainSource = false;
   std::optional<std::uint32_t> nativeSourceCrc = {};
   std::optional<OneWayTerrainPlacement> oneWayTerrain = {};
+  std::optional<OrdinaryBodyAssetReference> ordinaryBody = {};
   const std::vector<std::uint8_t> &bytes() const { return ownedPayload ? *ownedPayload : payload; }
 };
 struct CanvasProducerStream {
@@ -57,6 +61,7 @@ struct BodyRasterAsset {
   std::shared_ptr<const std::vector<std::uint8_t>> payload;
   std::uint32_t crc;
   unsigned family;
+  unsigned frame = 0;
 };
 using BodyAssetResolver = std::function<BodyRasterAsset(unsigned frame, unsigned palette, unsigned size)>;
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,

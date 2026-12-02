@@ -381,7 +381,10 @@ BodyRasterAsset WorldContinuousChannel::bodyAsset(unsigned frame,unsigned palett
   const auto* colours=bodyMap_+MNM_WB_PALETTES+palette*MNM_WB_PALETTE_BYTES;
   auto payload=std::make_shared<std::vector<std::uint8_t>>(source,source+size);
   payload->insert(payload->end(),colours,colours+MNM_WB_PALETTE_BYTES);
-  const BodyRasterAsset asset{payload,checksum(payload->data(),unsigned(payload->size())),bodyFrameFamilies_[frame]};
+  const unsigned family=bodyFrameFamilies_[frame];
+  const auto* familyEntry=bodyMap_+MNM_WB_FAMILIES+family*MNM_WB_FAMILY_BYTES;
+  const BodyRasterAsset asset{payload,checksum(payload->data(),unsigned(payload->size())),
+                              family,frame-word(familyEntry,0)};
   if (bodyEntries_.size()<1024) bodyEntries_.emplace(id,asset);
   return asset;
 }

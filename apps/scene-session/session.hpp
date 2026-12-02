@@ -90,6 +90,8 @@ public:
   SceneSession(const SceneSession &) = delete;
   SceneSession &operator=(const SceneSession &) = delete;
   SceneFramePlan prepare(SceneSourceSnapshot, SceneFrameOptions = {});
+  static SceneCreatureBodyPlacement projectCreatureBody(
+      const SceneCreatureBodyPose &, game::Point mapDimensions);
   SceneFramePlan recompose();
   void setCamera(reconstruction::TerrainCamera);
   // Requests are consumed after a successful render, once per frame plan.

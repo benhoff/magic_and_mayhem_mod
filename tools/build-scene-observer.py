@@ -50,7 +50,8 @@ def build(selftest=False):
     paths += [ROOT/'protocols/include/mnm'/f'hud_composition_v{version}.h' for version in (6, 7, 8, 9, 10, 11)]
     paths += [ROOT/'reconstruction/rendering/world_generic_runs.h',
               ROOT/'protocols/include/mnm/world_terrain_sources_v2.h',
-              ROOT/'protocols/include/mnm/world_terrain_draws_v1.h']
+              ROOT/'protocols/include/mnm/world_terrain_draws_v1.h',
+              ROOT/'protocols/include/mnm/live_scene_world_v1.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v3.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v4.h']
     paths += [ROOT/'protocols/include/mnm/drawing_caller_state_v5.h']

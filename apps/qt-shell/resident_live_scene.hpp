@@ -11,6 +11,12 @@ namespace mnm::scene {struct LiveSceneWorldInput; class LiveSceneWorldPlayer;}
 std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer&,
     const mnm::scene::LiveSceneWorldInput&,mnm::legacy::CanvasProducerStream&,bool commit);
 
+struct ResidentCreatureBatchResult {
+    std::size_t draws=0, terrainTies=0;
+};
+ResidentCreatureBatchResult stageResidentSceneCreatures(
+    const mnm::scene::LiveSceneWorldInput&,mnm::legacy::CanvasProducerStream&,bool commit);
+
 // Keeps SceneSession and its simulation types on the renderer side of the
 // application boundary. Capture is on the source thread, drawing on the
 // resident GL owner.
@@ -25,6 +31,8 @@ public:
         const mnm::render::GpuFrame&,mnm::render::SurfaceId);
     enum class TerrainBatch { disabled, shadow, replace, fullCapture };
     static TerrainBatch terrainBatchMode();
+    enum class CreatureBatch { disabled, shadow, replace };
+    static CreatureBatch creatureBatchMode();
     void prepareTerrain(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
         mnm::legacy::CanvasProducerStream&);

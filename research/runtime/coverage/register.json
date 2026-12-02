@@ -211134,6 +211134,79 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.live-scene-creature-stream",
+      "title": "Compact SceneSession creature bodies in the resident World stream",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in pinned No-CD view-zero width-one ordinary kinds 3, 4 and 5 in the existing native body asset-reference route, with no active route projection or airborne state and excluding the family-17 depth override. Version 3 binds each pose to session, World, map, operation sequence and actor allocation. SceneSession checks queue placement and depth and the raster anchor; the resident stream owns ordering, visibility, clip, palette, blend and return state. Shadow compares only, and substitution preserves existing operations if any tagged draw fails.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session.hpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/scene/world_body_reference.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/redcap_body_shadow.h",
+        "runtime/terrain-handoff/special_world_visuals.h",
+        "tools/build-scene-observer.py"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "protocols/include/mnm/world_body_assets_v2.h",
+        "reconstruction/rendering/sprite_queue.cpp",
+        "runtime/scene/canvas_producers.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_continuous.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/live_terrain_handoff.py",
+        "tools/run-native-game.py",
+        "tools/compare-live-terrain-queue.py"
+      ],
+      "evidence": [
+        "LSWC3.controls-current-20261201",
+        "LSWC3.forest-20261201"
+      ],
+      "remaining_gaps": [
+        "Original guarded appender at 0x4fa61d and primary kind 3, 4 and 5 dispatch at 0x500584, 0x5005a2 and 0x5005c0 use the parent mapping in NP.live-redcap-body-cache, NP.ordinary-body-world-assets and RS.world-raster-batch-return. The actor allocation store at 0x50639e is mapped by NR.live-scene-world-v1.",
+        "Untagged bodies, route projection, wide creatures, airborne cases, attachments, trails, effects and other views keep their existing producer and consumer routes. Independent live original RGB565 capture and removal of PE32 assembly, picks, visibility or game-side writes remain open.",
+        "Same-world mixed GPU output, equal-depth ordering, local pose changes and synthetic slot reuse are tested in a focused control. Live evidence covers only the admitted Forest cohort before and after Save/Load."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211145,14 +211218,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3655e546a2753b2914f7ea10a9179e40e023d9f3d948431eff35cf6c78d368f6.json",
-    "sha256": "3655e546a2753b2914f7ea10a9179e40e023d9f3d948431eff35cf6c78d368f6"
+    "path": "research/runtime/coverage/evidence-dependencies-947c7312781b96b6714e7fce68ed94550c45110e7ad3e02e804bbe95b30f844d.json",
+    "sha256": "947c7312781b96b6714e7fce68ed94550c45110e7ad3e02e804bbe95b30f844d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ca994eda2cb8950f1b4ce88af8bbaeca699840191db95dd972ba074587ef5971.json",
-    "sha256": "ca994eda2cb8950f1b4ce88af8bbaeca699840191db95dd972ba074587ef5971"
+    "path": "research/runtime/coverage/source-index-0aebae16d529d69772f98ad509f5e264fba4e1fe60e508f1fe9bb23270a57128.json",
+    "sha256": "0aebae16d529d69772f98ad509f5e264fba4e1fe60e508f1fe9bb23270a57128"
   },
   "dispatch_tables": [
     {
@@ -504598,6 +504671,44 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "LSWC3.controls-current-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/scene-creature-stream-controls-current-20261201.json",
+      "scope": "Focused version 3 extent and identity, same-depth mixed queue and independent RGB565 renderings, then movement and camera anchor change, a reused actor slot, stale depth and bad raster anchor. Also checks the resident source admission, body asset reference decoder and existing launcher controls.",
+      "sha256": "fba45a48ecdffc6f13c0cd1055403b828aaa559d10793973d416171e9924c002",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "LSWC3.forest-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-creature-stream-forest-20261201.json",
+      "scope": "Original No-CD Celtic Forest through the normal ARM64 Wine launcher with llvmpipe, in sequential compact terrain plus creature shadow and replacement runs. Checks source and return identity, creature admitted operation projection and depth, camera observations and original Save/Load and normal Quit. Stage proof is scoped to the admitted creature cohort and real resident return records.",
+      "sha256": "53ad0bf6f00d41223d896af042f57c691fdb3947e3ad490e3f3fe25085758a17",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -538103,6 +538214,40 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.creature-stream-controls-current-20261201",
+      "scope": "Focused version 3 extent and identity, same-depth mixed queue and independent RGB565 renderings, then movement and camera anchor change, a reused actor slot, stale depth and bad raster anchor. Also checks the resident source admission, body asset reference decoder and existing launcher controls.",
+      "level": "headless",
+      "behaviors": [
+        "NR.live-scene-creature-stream"
+      ],
+      "evidence": [
+        "LSWC3.controls-current-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.creature-stream-forest-20261201",
+      "scope": "Original No-CD Celtic Forest through the normal ARM64 Wine launcher with llvmpipe, in sequential compact terrain plus creature shadow and replacement runs. Checks source and return identity, creature admitted operation projection and depth, camera observations and original Save/Load and normal Quit. Stage proof is scoped to the admitted creature cohort and real resident return records.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-creature-stream"
+      ],
+      "evidence": [
+        "LSWC3.forest-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/world-continuous-channel-test.cpp",
         "tests/test-native-player-launcher.py"
       ]
     }

@@ -132,6 +132,65 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
     return replacements.size();
 }
 
+ResidentCreatureBatchResult stageResidentSceneCreatures(const mnm::scene::LiveSceneWorldInput& input,
+        mnm::legacy::CanvasProducerStream& stream,bool commit) {
+    if (!input.creaturePublication || !input.committedTerrainOnly || !input.terrain || input.camera.view)
+        throw std::invalid_argument("Creature batch requires a committed view-zero publication");
+    const auto& map=input.terrain->geometry;
+    const mnm::game::Point dimensions{int(map.width),int(map.height),int(map.layers)};
+    struct Replacement {
+        mnm::legacy::CanvasProducer* operation;
+        std::uint32_t x,y;
+    };
+    std::vector<Replacement> replacements;
+    replacements.reserve(input.creatureBodies.size());
+    ResidentCreatureBatchResult result;
+    std::uint32_t previous=0;
+    for (const auto& body:input.creatureBodies) {
+        const auto refuse=[&](const char* reason) {
+            throw std::invalid_argument(std::string(reason)+" at World "+std::to_string(input.world)+
+                ", operation "+std::to_string(body.sequence)+", actor "+std::to_string(body.pose.identity.slot));
+        };
+        if (body.sequence<=previous || body.sequence>stream.operations.size())
+            refuse("Scene creature operation sequence differs");
+        previous=body.sequence;
+        auto& operation=stream.operations[body.sequence-1];
+        const auto& r=operation.fields;
+        const auto& art=operation.ordinaryBody;
+        if (r[1]!=body.sequence || r[5]!=std::uint32_t(input.surface[0]) ||
+            r[6]!=std::uint32_t(input.surface[1]) || !art ||
+            art->family!=body.family || art->frame!=body.frame || art->kind!=body.kind ||
+            !operation.ownedPayload || !operation.nativeSourceCrc)
+            refuse("Scene creature source reference differs");
+        const auto placement=mnm::scene::SceneSession::projectCreatureBody(body.pose,dimensions);
+        if (placement.x!=body.reference.x || placement.y!=body.reference.y ||
+            placement.depth!=body.reference.depth)
+            refuse("Scene creature queue placement differs");
+        const auto x=std::uint32_t(placement.x)+body.rasterDelta[0];
+        const auto y=std::uint32_t(placement.y)+body.rasterDelta[1];
+        if (x!=r[8] || y!=r[9])
+            refuse("Scene creature raster anchor differs");
+        replacements.push_back({&operation,x,y});
+        result.terrainTies+=body.terrainTie;
+    }
+    // The decoder owns canonical bytes for the checked family and frame. The
+    // raster supplies its existing palette, clip, blend and operation slot.
+    if (commit) for (const auto& replacement:replacements) {
+        replacement.operation->fields[8]=replacement.x;
+        replacement.operation->fields[9]=replacement.y;
+    }
+    result.draws=replacements.size();
+    return result;
+}
+
+ResidentLiveScene::CreatureBatch ResidentLiveScene::creatureBatchMode() {
+    const auto value=qEnvironmentVariable(MNM_LSW_CREATURE_BATCH);
+    if (value.isEmpty() || value=="0") return CreatureBatch::disabled;
+    if (value=="shadow") return CreatureBatch::shadow;
+    if (value=="1") return CreatureBatch::replace;
+    throw std::invalid_argument("Live scene creature batch mode requires 0, shadow or 1");
+}
+
 ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
     const auto value=qEnvironmentVariable(MNM_LSW_TERRAIN_BATCH);
     if (value.isEmpty() || value=="0") return TerrainBatch::disabled;
@@ -153,6 +212,31 @@ public:
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
     const TerrainBatch terrainBatch=terrainBatchMode();
+    const CreatureBatch creatureBatch=creatureBatchMode();
+    std::uint64_t creaturePublications=0, creatureTaggedDraws=0, creatureComparedWorlds=0;
+    std::uint64_t creatureAppliedDraws=0, creatureTerrainTies=0, creatureRefusedWorlds=0;
+    QString creatureRefusal;
+
+    void prepareCreatures(const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
+                          mnm::legacy::CanvasProducerStream& stream) {
+        if (creatureBatch==CreatureBatch::disabled || !input || !input->creaturePublication) return;
+        ++creaturePublications;
+        if (input->creatureBodies.empty()) return;
+        creatureTaggedDraws+=input->creatureBodies.size();
+        try {
+            const bool commit=creatureBatch==CreatureBatch::replace;
+            const auto result=stageResidentSceneCreatures(*input,stream,commit);
+            ++creatureComparedWorlds;
+            creatureTerrainTies+=result.terrainTies;
+            if (commit) creatureAppliedDraws+=result.draws;
+        } catch (const std::invalid_argument& error) {
+            ++creatureRefusedWorlds;
+            creatureRefusal=QString::fromUtf8(error.what());
+        } catch (const std::out_of_range& error) {
+            ++creatureRefusedWorlds;
+            creatureRefusal=QString::fromUtf8(error.what());
+        }
+    }
     std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
     const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
@@ -240,6 +324,7 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>& input,
         mnm::legacy::CanvasProducerStream& stream) {
     auto& state=*impl_;
+    state.prepareCreatures(input,stream);
     if (!stream.nativeTerrainOneWayDraws) return;
     const bool compact=state.terrainBatch==TerrainBatch::replace;
     if (!input) {
@@ -293,6 +378,14 @@ QJsonObject ResidentLiveScene::report() const {
     return {{"snapshots",QString::number(state.snapshots)},
         {"frames",QString::number(state.frames)},{"fallbacks",QString::number(state.fallbacks)},
         {"longest_scene_streak",QString::number(state.longestStreak)},{"fallback_reasons",reasons},
+        {"creature_batch",QJsonObject{
+            {"publications",QString::number(state.creaturePublications)},
+            {"tagged_draws",QString::number(state.creatureTaggedDraws)},
+            {"compared_worlds",QString::number(state.creatureComparedWorlds)},
+            {"applied_draws",QString::number(state.creatureAppliedDraws)},
+            {"terrain_ties",QString::number(state.creatureTerrainTies)},
+            {"refused_worlds",QString::number(state.creatureRefusedWorlds)},
+            {"last_refusal",state.creatureRefusal}}},
         {"terrain_batch",QJsonObject{
             {"compared_worlds",QString::number(state.terrainComparedWorlds)},
             {"compact_worlds",QString::number(state.compactWorlds)},
