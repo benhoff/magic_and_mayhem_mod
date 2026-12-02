@@ -216,6 +216,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(stage_summon_score(root,metadata,os.environ))
     from summon_cast_launch import stage as stage_summon_cast
     metadata.update(stage_summon_cast(root,metadata,os.environ))
+    from summon_readiness_launch import stage as stage_summon_readiness
+    metadata.update(stage_summon_readiness(root,metadata,os.environ))
     metadata.update(budget_metadata)
     metadata.update(lighting_metadata)
     metadata.update(terrain_handoff_metadata)

@@ -206,6 +206,8 @@ def main():
     p.add_argument('--summon-quick-battle', action='store_true', help='Start the documented four-player Quick Battle for summon discovery')
     p.add_argument('--summon-lineage', choices=('stock', 'host'),
                    help='Observe the AI summon chain in a private saved campaign')
+    p.add_argument('--summon-readiness', choices=('shadow', 'host'),
+                   help='Compare or apply one-cast immediate readiness at kind 15 call sites')
     p.add_argument('--summon-cast', choices=('baseline', 'host'),
                    help='Compare original and native kind 15 cast submission in Quick Battle')
     p.add_argument('--summon-score-host', action='store_true',
@@ -312,6 +314,9 @@ def main():
         p.error('Summon lineage requires a prepared save and the original arm')
     if a.summon_quick_battle and (not a.summon_lineage or a.seed_save):
         p.error('Quick Battle summon discovery starts without an existing save')
+    if a.summon_readiness and (not a.summon_lineage or a.spell_readiness
+                               or (a.summon_readiness == 'host' and not a.summon_quick_battle)):
+        p.error('Summon readiness needs the original readiness entry and summon lineage observation')
     if a.summon_cast and (not a.summon_quick_battle or a.summon_lineage != 'host'):
         p.error('The summon cast comparison uses the same host scoring in both Quick Battle arms')
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
@@ -517,7 +522,17 @@ def main():
             behavior=score['id'],
             contract_sha256=behavior_contract(score, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
-    if a.summon_cast:
+    if a.summon_readiness:
+        behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-readiness')
+        battle = 'quick' if a.summon_quick_battle else 'griffin'
+        scenario_id = f'ai.host-summon-readiness-{battle}-{a.summon_readiness}'
+        scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
+        paths.update(required_sources(behavior) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=behavior['id'],
+            contract_sha256=behavior_contract(behavior, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    elif a.summon_cast:
         behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-cast')
         scenario_id = 'ai.host-summon-cast-quick-' + a.summon_cast
         scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
@@ -651,7 +666,9 @@ def main():
               'causal blocker, original-equivalence or broad live integration claim.',
         simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,holding=a.hold_completed_move,
         movement_recovery_verified=False,presentation='independent',actions=[])
-    if a.summon_cast:
+    if a.summon_readiness:
+        report['scope'] = 'Kind 15 immediate mana readiness at original preparation and execution call sites. Compare host replies to PE32 in shadow or count applied replies through mana debit and birth.'
+    elif a.summon_cast:
         report['scope'] = ('Live kind 15 installed-winner cast submission with native candidate scoring. '
                            'Fresh matching Quick Battle settings, exact native cast intent matching at the hook, '
                            'original mana debit and a unique observed birth. No whole-game or timing comparison.')
@@ -795,6 +812,8 @@ def main():
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
         if a.summon_lineage:
             activation['MNM_SUMMON_LINEAGE'] = '1'
+        if a.summon_readiness:
+            activation['MNM_SUMMON_READINESS_HOST'] = '1' if a.summon_readiness == 'host' else 'shadow'
         if a.summon_cast:
             activation['MNM_SUMMON_CAST_HOST'] = str(int(a.summon_cast == 'host'))
         if a.summon_quick_battle:
@@ -1381,7 +1400,8 @@ raise SystemExit(owned.main())
                     raise ValueError('Applied host score count differs from candidate lineage')
                 if not host and result['applied']:
                     raise ValueError('Stock summon observation received a host score')
-                if not any(bool(chain['host_request']) == host for chain in result['complete']):
+                if a.summon_readiness != 'shadow' and not any(
+                        bool(chain['host_request']) == host for chain in result['complete']):
                     raise ValueError('No unambiguous summon winner, mana debit and creature birth')
             except (OSError, ValueError) as error:
                 report['summon_lineage_error'] = str(error)
@@ -1404,6 +1424,26 @@ raise SystemExit(owned.main())
                         raise ValueError('Native summon cast channel used its original fallback')
             except (KeyError, OSError, ValueError) as error:
                 report['summon_cast_error'] = str(error)
+        if a.summon_readiness:
+            try:
+                from summon_readiness_launch import FILE, WORKER, read_result
+                shadow = a.summon_readiness == 'shadow'
+                counters = read_result(session / FILE, 1 if shadow else 2)
+                report['summon_readiness'] = dict(arm=a.summon_readiness,
+                    worker_sha256=sha(session / WORKER), controls_sha256=sha(session / 'game/MnmRtsControls.dll'),
+                    **counters)
+                if counters['timed_out'] or counters['refused'] or counters['disagreed']:
+                    raise ValueError('Native summon readiness fell back after a transport or comparison error')
+                if shadow:
+                    if not counters['prepare_matches'] + counters['execute_matches']:
+                        raise ValueError('No eligible immediate one-cast readiness query in this battle')
+                else:
+                    lineage = report['summon_lineage']
+                    if not 0 < lineage['native_ready_issues'] <= counters['execute_applied'] or not any(
+                            chain['readiness_request'] for chain in lineage['complete']):
+                        raise ValueError('No applied native readiness joined to a mana debit and unique birth')
+            except (KeyError, OSError, ValueError) as error:
+                report['summon_readiness_error'] = str(error)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1423,7 +1463,7 @@ raise SystemExit(owned.main())
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
                     'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
-                    'summon_score_host_error', 'summon_lineage_error', 'summon_cast_error',
+                    'summon_score_host_error', 'summon_lineage_error', 'summon_cast_error', 'summon_readiness_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1630,6 +1670,9 @@ raise SystemExit(owned.main())
                 inputs += [session / 'spell-events.bin', session / 'summon-lineage.bin']
             if a.summon_cast == 'host':
                 inputs += [session / 'summon-cast-v1.bin', session / 'mnm-summon-cast-worker']
+            if a.summon_readiness:
+                inputs += [session / 'summon-readiness-v1.bin', session / 'mnm-summon-readiness-worker',
+                           session / 'game/MnmRtsControls.dll', session / 'rts-controls-build.json']
             if a.summon_score_host or a.summon_lineage == 'host':
                 inputs += [session / 'summon-score-v1.bin', session / 'summon-candidate.bin',
                            session / 'mnm-summon-score-worker', session / 'game/MnmRtsControls.dll',

@@ -1,5 +1,6 @@
 /* Host-owned kind 15 submission after the original placement services. */
 #include "../../protocols/include/mnm/summon_cast_v1.h"
+#include "summon_worker_guest.h"
 
 #define SUMMON_CAST_SITE 0x442e4f
 enum {
@@ -41,39 +42,9 @@ static void summon_cast_close(void) {
 }
 
 static int summon_cast_open(void) {
-    char path[2048];
-    const u32 length = GetEnvironmentVariableA(MNM_SUMMON_CAST_CHANNEL, path, sizeof(path));
-    const char suffix[] = ".wake";
-    u32 frequency[2];
-    if (!length || length > sizeof(path) - sizeof(suffix) ||
-        !QueryPerformanceFrequency(frequency) || frequency[1] || frequency[0] < 1000)
-        return 0;
-    HANDLE file = CreateFileA(path, 0xc0000000u, 3, 0, 3, 0x80, 0);
-    if (file == (HANDLE)-1)
-        return 0;
-    HANDLE mapping = CreateFileMappingA(file, 0, 4, 0, 0, 0);
-    CloseHandle(file);
-    MnmSummonCastV1* wire = mapping ? MapViewOfFile(mapping, 2, 0, 0, sizeof(*wire)) : 0;
-    if (mapping)
-        CloseHandle(mapping);
-    if (!wire)
-        return 0;
-    if (wire->magic != MNM_SUMMON_CAST_MAGIC || wire->version != MNM_SUMMON_CAST_VERSION ||
-        wire->bytes != sizeof(*wire) || __atomic_load_n(&wire->ready, __ATOMIC_ACQUIRE) != 1 ||
-        wire->request || wire->reply) {
-        UnmapViewOfFile(wire);
-        return 0;
-    }
-    copy(path + length, suffix, sizeof(suffix));
-    HANDLE wake = CreateFileA(path, 0x40000000u, 3, 0, 3, 0x80, 0);
-    if (wake == (HANDLE)-1) {
-        UnmapViewOfFile(wire);
-        return 0;
-    }
-    summon_cast_wire = wire;
-    summon_cast_wake = wake;
-    summon_cast_deadline = frequency[0] / 125;
-    return 1;
+    summon_cast_wire = summon_worker_open(MNM_SUMMON_CAST_CHANNEL, MNM_SUMMON_CAST_MAGIC,
+        MNM_SUMMON_CAST_VERSION, sizeof(*summon_cast_wire), &summon_cast_wake, &summon_cast_deadline);
+    return summon_cast_wire != 0;
 }
 
 static int summon_cast_owner(void) {
@@ -127,7 +98,7 @@ static u32 summon_cast_request(u32 operation, u32 ticket, const MnmSummonCastWin
     MnmSummonCastV1* wire = summon_cast_wire;
     if (wire->request >= MNM_SUMMON_CAST_LIMIT)
         return 0;
-    u32 begin[2], now[2], written;
+    u32 begin[2];
     if (!QueryPerformanceCounter(begin))
         return 0;
     const u32 next = wire->request + 1;
@@ -137,22 +108,15 @@ static u32 summon_cast_request(u32 operation, u32 ticket, const MnmSummonCastWin
     wire->x = x;
     wire->y = y;
     wire->z = z;
-    __atomic_store_n(&wire->request, next, __ATOMIC_RELEASE);
-    if (SetFilePointer(summon_cast_wake, 0, 0, 0) != 0 ||
-        !WriteFile(summon_cast_wake, &next, sizeof(next), &written, 0) || written != sizeof(next)) {
-        ++wire->refused;
+    const int result = summon_worker_exchange(summon_cast_wake, summon_cast_deadline,
+        &wire->request, &wire->reply, next, begin[0]);
+    if (result != SUMMON_WORKER_REPLIED) {
+        if (result == SUMMON_WORKER_TIMEOUT)
+            ++wire->timed_out;
+        else
+            ++wire->refused;
         summon_cast_disabled = 1;
         return 0;
-    }
-    for (;;) {
-        if (!QueryPerformanceCounter(now) || now[0] - begin[0] >= summon_cast_deadline) {
-            ++wire->timed_out;
-            summon_cast_disabled = 1;
-            return 0;
-        }
-        if (__atomic_load_n(&wire->reply, __ATOMIC_ACQUIRE) == next)
-            break;
-        __asm__ volatile("pause");
     }
     if (wire->accepted != 1 || wire->request != next || wire->operation != operation ||
         wire->ticket != ticket || !summon_cast_equal(winner, &wire->winner) ||

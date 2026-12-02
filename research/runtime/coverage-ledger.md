@@ -39455,3 +39455,25 @@ bodies with supplied World, ray and scoring services. Live World binding
 and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)
+
+## 2026-12-02 — Native immediate wizard summon readiness
+
+The opt-in ARM64 worker uses portable `wizardSpellWait` at the two original
+kind 15 `0x51e530` call sites when current mana covers one admitted cast. The
+adapter checks both call encodings and the 112-byte original readiness prefix.
+The admitted original path has no inventory or pool-iterator writes. Other
+readiness calls and failed host exchanges continue through PE32.
+
+Quick Battle shadow compared the same calls against original execution. All
+64 preparation returns and 15 execution returns matched. A separate cast
+worker timed out and used PE32 in that shadow run. Readiness had zero transport
+errors or disagreements. The apply run used 64 native preparation and 16
+native execution replies with zero timeouts or refusals. Six readiness and
+native submission chains joined an original mana debit to a unique birth.
+Four also had a host-scored candidate. The save-bound Griffin observation
+ran 928 advancing Worlds with no eligible immediate query.
+
+The emitted controls DLL was identical across all three live runs. All 14
+portable AI suites and 54 focused Python checks passed. The register records
+scoped live observation. Inventory-backed readiness, production waits, same-save
+birth and timing remain open. [Details and evidence](summon-readiness-host.md)
