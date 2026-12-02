@@ -206,6 +206,8 @@ def main():
     p.add_argument('--summon-quick-battle', action='store_true', help='Start the documented four-player Quick Battle for summon discovery')
     p.add_argument('--summon-lineage', choices=('stock', 'host'),
                    help='Observe the AI summon chain in a private saved campaign')
+    p.add_argument('--summon-cast', choices=('baseline', 'host'),
+                   help='Compare original and native kind 15 cast submission in Quick Battle')
     p.add_argument('--summon-score-host', action='store_true',
                    help='Require a host kind 15 score applied in the saved battle')
     p.add_argument('--kind13-candidate', action='store_true',
@@ -310,6 +312,8 @@ def main():
         p.error('Summon lineage requires a prepared save and the original arm')
     if a.summon_quick_battle and (not a.summon_lineage or a.seed_save):
         p.error('Quick Battle summon discovery starts without an existing save')
+    if a.summon_cast and (not a.summon_quick_battle or a.summon_lineage != 'host'):
+        p.error('The summon cast comparison uses the same host scoring in both Quick Battle arms')
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
@@ -513,7 +517,16 @@ def main():
             behavior=score['id'],
             contract_sha256=behavior_contract(score, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
-    if a.summon_lineage:
+    if a.summon_cast:
+        behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-cast')
+        scenario_id = 'ai.host-summon-cast-quick-' + a.summon_cast
+        scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
+        paths.update(required_sources(behavior) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=behavior['id'],
+            contract_sha256=behavior_contract(behavior, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    elif a.summon_lineage:
         behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.summon-lineage')
         scenario_id = 'ai.summon-lineage-' + ('quick-' if a.summon_quick_battle else '') + a.summon_lineage
         scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
@@ -638,6 +651,10 @@ def main():
               'causal blocker, original-equivalence or broad live integration claim.',
         simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,holding=a.hold_completed_move,
         movement_recovery_verified=False,presentation='independent',actions=[])
+    if a.summon_cast:
+        report['scope'] = ('Live kind 15 installed-winner cast submission with native candidate scoring. '
+                           'Fresh matching Quick Battle settings, exact native cast intent matching at the hook, '
+                           'original mana debit and a unique observed birth. No whole-game or timing comparison.')
     db=sqlite3.connect(out/'control.sqlite3',timeout=10)
     db.executescript('CREATE TABLE commands(id INTEGER PRIMARY KEY,kind TEXT,payload TEXT,done INTEGER DEFAULT 0,result TEXT);'
                      'CREATE TABLE state(key TEXT PRIMARY KEY,value TEXT);')
@@ -778,6 +795,8 @@ def main():
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
         if a.summon_lineage:
             activation['MNM_SUMMON_LINEAGE'] = '1'
+        if a.summon_cast:
+            activation['MNM_SUMMON_CAST_HOST'] = str(int(a.summon_cast == 'host'))
         if a.summon_quick_battle:
             activation.update(MNM_CAMPAIGN_SMOKE_TEST='1', MNM_NATIVE_HEALING='1',
                               MNM_NATIVE_CROWDED='1', MNM_CAMPAIGN_STRESS_SECONDS='180',
@@ -1366,6 +1385,25 @@ raise SystemExit(owned.main())
                     raise ValueError('No unambiguous summon winner, mana debit and creature birth')
             except (OSError, ValueError) as error:
                 report['summon_lineage_error'] = str(error)
+        if a.summon_cast:
+            try:
+                from summon_cast_launch import FILE, WORKER, read_result
+                lineage = report['summon_lineage']
+                if a.summon_cast == 'baseline':
+                    if (session / FILE).exists() or lineage['native_casts']:
+                        raise ValueError('Unexpected native cast in the reference battle')
+                    report['summon_cast'] = dict(arm=a.summon_cast, submitted=0)
+                else:
+                    counts = read_result(session / FILE)
+                    report['summon_cast'] = dict(arm=a.summon_cast, worker_sha256=sha(session / WORKER),
+                                                 controls_sha256=sha(session / 'game/MnmRtsControls.dll'), **counts)
+                    if counts['submitted'] != lineage['native_casts'] or not any(
+                            chain['cast_request'] and chain['host_request'] for chain in lineage['complete']):
+                        raise ValueError('No linked host-selected summon cast and creature birth')
+                    if counts['timed_out'] or counts['refused']:
+                        raise ValueError('Native summon cast channel used its original fallback')
+            except (KeyError, OSError, ValueError) as error:
+                report['summon_cast_error'] = str(error)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1385,7 +1423,7 @@ raise SystemExit(owned.main())
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
                     'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
-                    'summon_score_host_error', 'summon_lineage_error',
+                    'summon_score_host_error', 'summon_lineage_error', 'summon_cast_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1590,6 +1628,8 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'spell-readiness.bin')
             if a.summon_lineage:
                 inputs += [session / 'spell-events.bin', session / 'summon-lineage.bin']
+            if a.summon_cast == 'host':
+                inputs += [session / 'summon-cast-v1.bin', session / 'mnm-summon-cast-worker']
             if a.summon_score_host or a.summon_lineage == 'host':
                 inputs += [session / 'summon-score-v1.bin', session / 'summon-candidate.bin',
                            session / 'mnm-summon-score-worker', session / 'game/MnmRtsControls.dll',

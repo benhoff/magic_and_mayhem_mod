@@ -1,7 +1,8 @@
-"""Attribute a kind 15 candidate through stock execution and an observed birth."""
+"""Attribute a kind 15 candidate through cast submission and an observed birth."""
 import struct
 
 from campaign_gameplay import signed
+from summon_cast_launch import LIMIT as CAST_LIMIT
 
 HEADER = struct.Struct('<8sII')
 ROW = struct.Struct('<12I')
@@ -24,6 +25,9 @@ def read_lineage(path):
     replies = [row[10] for row in rows if row[1] == 1 and row[10]]
     if replies != sorted(set(replies)) or any(seq > 64 for seq in replies):
         raise ValueError('Invalid applied host request sequence')
+    submissions = [row[11] for row in rows if row[1] == 4 and row[11]]
+    if submissions != sorted(set(submissions)) or any(not 2 <= seq <= CAST_LIMIT for seq in submissions):
+        raise ValueError('Invalid native cast submission sequence')
     return rows
 
 
@@ -98,6 +102,7 @@ def inspect(lineage, spells, gameplay):
             complete.append(dict(candidate=candidate[0], winner=winner[0], install=install[0],
                                  issued=issue[0], task_generation=issue[5], owner=issue[6],
                                  caster=issue[7], species=issue[8], host_request=candidate[10],
+                                 cast_request=issue[11],
                                  cast=cast[0], mana_debit=signed(cast[8])-signed(cast[9]),
                                  birth=birth[0], creature=birth[4], birth_lag_ms=elapsed(birth[3], cast[3])))
     cast_candidates = [dict(row=cast[0], owner=cast[7], caster=cast[5], species=cast[4],
@@ -108,4 +113,5 @@ def inspect(lineage, spells, gameplay):
                 installs=sum(row[1] == 3 for row in lineage),
                 issues=sum(row[1] == 4 for row in lineage),
                 applied=sum(row[1] == 1 and row[10] != 0 for row in lineage),
+                native_casts=sum(row[1] == 4 and row[11] != 0 for row in lineage),
                 observed_casts=cast_candidates, complete=complete)

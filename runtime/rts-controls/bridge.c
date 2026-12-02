@@ -196,6 +196,7 @@ static int viewport(u32 x,u32 y) {
 #include "owner_snapshot.h"
 #include "candidate_scoring_hook.h"
 #include "summon_candidate.h"
+#include "summon_cast_guest.h"
 #include "summon_lineage.h"
 #include "task_valuation.h"
 #include "group_task_execution.h"
@@ -983,6 +984,6 @@ int WIN DllMain(void* dll,u32 reason,void* reserved) {
 #ifdef _WIN32
         nav_energy_host_close();
 #endif
-        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
+        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();summon_cast_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

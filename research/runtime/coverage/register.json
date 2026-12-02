@@ -213071,7 +213071,7 @@
       "remaining_gaps": [
         "Pinned original callback addresses are documented. The whole-image inventory payload remains unavailable locally.",
         "Full lifetime, same-species slot recycling, complete controller replacement and performance qualification remain separate.",
-        "An identical-save summon-to-birth witness and the portable winner-to-cast cutover remain open. The same-save Griffin replay matches candidate and provisional winner records."
+        "An identical-save summon-to-birth witness remains open. The Griffin replay matches through provisional winner. AI.host-summon-cast records the separate live Quick Battle native submission handoff."
       ],
       "status": {
         "understanding": "scoped",
@@ -213301,6 +213301,72 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.host-summon-cast",
+      "title": "Native installed-winner summon cast submission",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Opt-in ARM64 native cast intent for an installed No-CD kind 15 winner after original readiness, mana affordability and placement. Use a single-use, World-bound ticket to bind the original caster, saved spell and wait to the resolved fine position. An exact matching reply assembles the descriptor and calls the existing World cast service, bypassing the original descriptor construction and preserving the original issued-latch continuation and fallback.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-cast-host.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/summon_cast_v1.h",
+        "reconstruction/creature-ai/owner_campaign_summon.hpp",
+        "reconstruction/creature-ai/owner_campaign_summon.cpp",
+        "runtime/rts-controls/bridge.c",
+        "runtime/rts-controls/summon_cast_guest.h",
+        "runtime/rts-controls/summon_lineage.h",
+        "tools/summon-cast-worker.cpp",
+        "tools/summon_cast_launch.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "tests": [
+        "tests/test-summon-cast-worker.py",
+        "tests/test-summon-lineage.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/primary_ai_launch.py",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "protocols/include/mnm/summon_lineage_v1.h",
+        "tools/summon_lineage.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/rts-controls/summon_candidate.h",
+        "runtime/rts-controls/summon_score_guest.h",
+        "protocols/include/mnm/summon_score_v1.h",
+        "tools/summon_score_launch.py",
+        "tools/summon-score-worker.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_score.hpp"
+      ],
+      "evidence": [
+        "AISC.quick-baseline-20261202",
+        "AISC.quick-host-20261202"
+      ],
+      "remaining_gaps": [
+        "The original planner, order snapshot and lifetime RNG retain winner selection and task activation. Readiness, placement, mana debit, and creature creation remain original services.",
+        "A named live spawn from an identical saved World, non-local launches, remaining placement ownership and performance are open.",
+        "The pinned 0x442680 lifetime callback and the guarded 0x442e4f instruction span are documented. The historical whole-image No-CD inventory is locally unavailable, so no new full-body mapping or formal comparison promotion is recorded."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213312,14 +213378,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c534806060aaa6f084dc51b5a724555d84febcd333ebdac6d39d4a05bbe4e754.json",
-    "sha256": "c534806060aaa6f084dc51b5a724555d84febcd333ebdac6d39d4a05bbe4e754"
+    "path": "research/runtime/coverage/evidence-dependencies-2502707bf5bb6169315c906625343b1f8484b34ac0659b7e556164ecd378bc4a.json",
+    "sha256": "2502707bf5bb6169315c906625343b1f8484b34ac0659b7e556164ecd378bc4a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4ba57ecc0cd2c3d4bcaf2f83cd46d57c6afab9d3adea8be3dfe8263a8d343ab9.json",
-    "sha256": "4ba57ecc0cd2c3d4bcaf2f83cd46d57c6afab9d3adea8be3dfe8263a8d343ab9"
+    "path": "research/runtime/coverage/source-index-d012897cbf5b47e484a943b3fab54cfee93e01c3324645694993821be29f0a37.json",
+    "sha256": "d012897cbf5b47e484a943b3fab54cfee93e01c3324645694993821be29f0a37"
   },
   "dispatch_tables": [
     {
@@ -508894,6 +508960,168 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISC.quick-baseline-20261202",
+      "record": "research/runtime/wizard-summon-cast-20261202-quick-baseline-final.json",
+      "sha256": "630df865a09818ae72d079401f1bbd469f91d8b2cea2d687137eb5d8ff2c608a",
+      "kind": "live_observation",
+      "scope": "Fresh four-player map 2 Quick Battle with 200 mana, 800 health, 30 control capacity and checked host scoring. Confirm kind 15 submission and birth through the unchanged PE32 execution path.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 659
+        },
+        {
+          "pointer": "/summon_score_host/applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_score_host/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/native_casts",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_cast/submitted",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "AISC.quick-host-20261202",
+      "record": "research/runtime/wizard-summon-cast-20261202-quick-host-final.json",
+      "sha256": "9e84c48220ca7abcb29f47ed6ea5a8ea5b00a19a1262e3fe47dea6c1b13901b3",
+      "kind": "live_observation",
+      "scope": "Fresh four-player map 2 Quick Battle with 200 mana, 800 health, 30 control capacity and checked host scoring. Require a native descriptor matching the installed winner and original selected position, an original mana debit, and a unique creature birth joined to an applied native cast request.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 662
+        },
+        {
+          "pointer": "/summon_score_host/applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_score_host/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/host_request",
+          "equals": 17
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/cast_request",
+          "equals": 10
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/birth",
+          "equals": 41
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/species",
+          "equals": 2
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/mana_debit",
+          "equals": 9984
+        },
+        {
+          "pointer": "/summon_cast/requested",
+          "equals": 32
+        },
+        {
+          "pointer": "/summon_cast/installed",
+          "equals": 16
+        },
+        {
+          "pointer": "/summon_cast/submitted",
+          "equals": 16
+        },
+        {
+          "pointer": "/summon_cast/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_cast/refused",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -542822,6 +543050,36 @@
         "tools/menu-game-runner.py",
         "tools/engine_cadence.py",
         "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "ai.host-summon-cast-quick-baseline",
+      "behaviors": [
+        "AI.host-summon-cast"
+      ],
+      "level": "live_observation",
+      "scope": "Fresh four-player map 2 Quick Battle with 200 mana, 800 health, 30 control capacity and checked host scoring. Confirm kind 15 submission and birth through the unchanged PE32 execution path.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISC.quick-baseline-20261202"
+      ]
+    },
+    {
+      "id": "ai.host-summon-cast-quick-host",
+      "behaviors": [
+        "AI.host-summon-cast"
+      ],
+      "level": "live_observation",
+      "scope": "Fresh four-player map 2 Quick Battle with 200 mana, 800 health, 30 control capacity and checked host scoring. Require a native descriptor matching the installed winner and original selected position, an original mana debit, and a unique creature birth joined to an applied native cast request.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISC.quick-host-20261202"
       ]
     }
   ],

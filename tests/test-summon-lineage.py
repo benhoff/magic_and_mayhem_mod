@@ -35,6 +35,13 @@ class SummonLineageTest(unittest.TestCase):
         self.lineage[1] = (*self.lineage[1][:5], 2, *self.lineage[1][6:])
         self.assertFalse(inspect(self.lineage, self.spells, self.gameplay)['complete'])
 
+    def test_native_submission_is_distinct_from_host_scoring(self):
+        self.lineage[-1] = (*self.lineage[-1][:-1], 5)
+        result = inspect(self.lineage, self.spells, self.gameplay)
+        self.assertEqual(result['native_casts'], 1)
+        chain = result['complete'][0]
+        self.assertEqual((chain['host_request'], chain['cast_request']), (1, 5))
+
     def test_existing_and_ambiguous_births(self):
         already_alive = (*self.gameplay[1][:3], 70, *self.gameplay[1][4:])
         self.assertFalse(inspect(self.lineage, self.spells, [already_alive, *self.gameplay])['complete'])

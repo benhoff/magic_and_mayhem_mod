@@ -44,8 +44,8 @@ matching source fingerprints. Over 509 advancing World updates, the stock arm
 traced six complete summons. Both arms observed caster slot 1, owner 1,
 summon species 15 with a 1536 fixed-point mana debit.
 Quick Battle uses its results menu on Escape. The retained Forest and Overlord saves yielded no scored summon-to-birth
-witness. The portable winner-to-cast handoff and timing qualification remain
-open.
+witness. A later [native submission handoff](summon-cast-host.md) uses the
+installed winner after original placement. Timing qualification remains open.
 [Host result](wizard-summon-lineage-20261202-quick-host-local.json) ·
 [Stock result](wizard-summon-lineage-20261202-quick-stock-final.json)
 

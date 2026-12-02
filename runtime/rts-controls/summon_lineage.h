@@ -2,9 +2,6 @@
 #include "../../protocols/include/mnm/summon_lineage_v1.h"
 
 enum {
-    SUMMON_SAVED_SPECIES = 0x25d,
-    SUMMON_SAVED_WAIT = 0x261,
-    SUMMON_ISSUED = 0x279,
     SUMMON_LINEAGE_TASKS = 128,
 };
 
@@ -72,9 +69,12 @@ static u32 summon_lineage_record(u32 stage, u32 at, u8* task, u32 tick,
 }
 
 static void THIS summon_lineage_prepare(u8* task, u8* source, u8* memory, u32 tick) {
+    const u32 previous_error = GetLastError();
+    summon_cast_invalidate(task);
+    SetLastError(previous_error);
     ((SummonPrepare)0x4420d0)(task, source, memory, tick);
     const u32 error = GetLastError();
-    if (summon_lineage_owner()) {
+    if (summon_lineage_path[0] && summon_lineage_owner()) {
         const u32 at = summon_lineage_find(task);
         if (at < SUMMON_LINEAGE_TASKS) {
             summon_lineage_tasks[at].task = task;
@@ -121,7 +121,8 @@ static void THIS summon_lineage_winner(u8* task) {
 static int THIS summon_lineage_install(u8* task) {
     const int lifetime = ((SummonInstall)0x442680)(task);
     const u32 error = GetLastError();
-    if (summon_lineage_owner()) {
+    summon_cast_install(task);
+    if (summon_lineage_path[0] && summon_lineage_owner()) {
         const u32 at = summon_lineage_find(task);
         if (at < SUMMON_LINEAGE_TASKS)
             summon_lineage_tasks[at].installed = summon_lineage_record(
@@ -136,6 +137,7 @@ static u8 THIS summon_lineage_execute(u8* task, u8* rows, u32 tick, u8* budget) 
     const u32 error = GetLastError();
     const int watch = readable(task, SUMMON_ISSUED + 1) && !task[SUMMON_ISSUED];
     const u32 begin = watch ? GetTickCount() : 0;
+    const u32 previous_cast = summon_cast_last;
     SetLastError(error);
     const u8 continuing = ((SummonExecute)0x4426d0)(task, rows, tick, budget);
     const u32 original_error = GetLastError();
@@ -143,7 +145,8 @@ static u8 THIS summon_lineage_execute(u8* task, u8* rows, u32 tick, u8* budget) 
         const u32 at = summon_lineage_find(task);
         if (at < SUMMON_LINEAGE_TASKS)
             summon_lineage_record(MNM_SUMMON_LINEAGE_ISSUE, at, task, tick,
-                SUMMON_SAVED_SPECIES, summon_lineage_tasks[at].installed, begin, 0);
+                SUMMON_SAVED_SPECIES, summon_lineage_tasks[at].installed, begin,
+                summon_cast_last != previous_cast ? summon_cast_last : 0);
     }
     SetLastError(original_error);
     return continuing;
@@ -152,27 +155,37 @@ static u8 THIS summon_lineage_execute(u8* task, u8* rows, u32 tick, u8* budget) 
 static int summon_lineage_open(void) {
     const u32 length = GetEnvironmentVariableA("MNM_SUMMON_LINEAGE_RESULT",
         summon_lineage_path, sizeof(summon_lineage_path));
-    if (!length)
-        return 1;
     if (length >= sizeof(summon_lineage_path))
         return 0;
+    const int trace = length != 0;
+    const int host = summon_cast_open();
+    if (!trace && !host)
+        return 1;
     const u32 all_slots[] = {0x5c53f4, 0x5c53fc, 0x5c5400, 0x5c5404, 0x5c5408};
     const u32 originals[] = {0x4420d0, 0x4422a0, 0x442660, 0x442680, 0x4426d0};
     const u32 hooks[] = {(u32)&summon_lineage_prepare, (u32)&summon_lineage_candidate,
         (u32)&summon_lineage_winner, (u32)&summon_lineage_install, (u32)&summon_lineage_execute};
+    const int use[] = {1, trace, trace, 1, trace};
     for (u32 i = 0; i < sizeof(all_slots) / sizeof(*all_slots); ++i) {
         const void* slot = (const void*)all_slots[i];
-        if (!readable(slot, 4) || get(slot) != originals[i])
+        if (use[i] && (!readable(slot, 4) || get(slot) != originals[i])) {
+            summon_cast_close();
             return 0;
+        }
     }
     /* The slot table is contiguous on this pinned build. */
     u32 old, restore;
     void* base = (void*)all_slots[0];
     const u32 length_bytes = all_slots[4] - all_slots[0] + 4;
-    if (!VirtualProtect(base, length_bytes, 4, &old))
+    if (!VirtualProtect(base, length_bytes, 4, &old)) {
+        summon_cast_close();
         return 0;
+    }
+    if (host && !summon_cast_patch())
+        summon_cast_close();
     for (u32 i = 0; i < sizeof(all_slots) / sizeof(*all_slots); ++i)
-        put((void*)all_slots[i], hooks[i]);
+        if (use[i] && (trace || summon_cast_wire))
+            put((void*)all_slots[i], hooks[i]);
     /* Keep the forwarding DLL loaded after publishing its addresses. */
     VirtualProtect(base, length_bytes, old, &restore);
     return 1;

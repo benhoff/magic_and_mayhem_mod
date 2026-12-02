@@ -39401,3 +39401,27 @@ passed 337 assertions. Full scoring, spell effects and live planner
 binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-earthbind-and-levitate-evaluators)
+
+## 2026-12-02 — Native wizard summon cast submission
+
+The opt-in No-CD kind 15 route binds the installed wizard winner to a one-use
+native cast ticket. After the original placement resolves, the ARM64 worker
+forms the cast intent. The guest checks the original scope, identity and exact
+coordinates, then bypasses PE32 descriptor construction and returns to the
+original issued-latch write after the single cast service call. Engine lifetime,
+readiness, inventory, placement, mana debit and creation stay original.
+
+The two separate four-player Quick Battles share their settings, binaries and
+114 source fingerprints. Both applied 64 matching host scores. The PE32 arm
+traced six complete summon births over 659 advancing Worlds. The host arm
+accepted 16 installed tickets and submitted 16 casts over 662 advancing Worlds,
+with zero transport timeouts or refusals. Six traced through mana debit to a
+unique birth, including three from host-scored candidates. Both arms matched
+owner, caster, species and mana debit in two cases. The native fixture checked
+wrong and replayed tickets, 12 native AI suites passed, and the synthetic i386
+controls regression passed 882 checks with inactive mapping services stubbed.
+
+The build hash and 50-byte guard pin the live route. The historical original
+inventory is locally unavailable, so the register records live observation for
+the bounded handoff. Identical-save birth, host placement and timing remain
+open. [Scope, test and reports](summon-cast-host.md)

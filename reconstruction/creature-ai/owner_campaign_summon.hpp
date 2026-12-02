@@ -45,6 +45,11 @@ struct CampaignSummonCast {
   Cell finePosition;
 };
 
+inline CampaignSummonCast campaignSummonCast(CampaignTaskId caster, CampaignSummonChoice winner,
+                                            Cell placement) {
+  return {caster, winner.spell, 1, placement};
+}
+
 struct CampaignSummonMemory {
   CampaignTaskId root = 0;
   bool hasMembers = false;

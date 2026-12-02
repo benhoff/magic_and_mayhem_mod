@@ -194,9 +194,7 @@ bool executeCampaignSummonTask(CampaignSummonTask &task, CampaignSummonExecution
     return true;
   }
   const auto point = choosePlacement(task, actor, state, tick, s);
-  const CampaignSummonCast cast{caster, task.winner->spell, 1,
-                                point.value_or(actor.finePosition)};
-  s.submit(cast);
+  s.submit(campaignSummonCast(caster, *task.winner, point.value_or(actor.finePosition)));
   task.issued = true;
   return true;
 }
