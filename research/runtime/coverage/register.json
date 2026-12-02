@@ -211368,7 +211368,8 @@
         "replacement": "none"
       },
       "evidence": [
-        "LSWB1.forest-20261201"
+        "LSWB1.forest-20261201",
+        "LSWB1.native-cpu-forest-20261201"
       ]
     },
     {
@@ -211557,8 +211558,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-2bfc4a4943c237b6e9cb0271944f22e882bd54204bab0fc51456ebe42b6ad543.json",
-    "sha256": "2bfc4a4943c237b6e9cb0271944f22e882bd54204bab0fc51456ebe42b6ad543"
+    "path": "research/runtime/coverage/evidence-dependencies-06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b.json",
+    "sha256": "06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -505241,6 +505242,25 @@
           "equals": 0
         }
       ]
+    },
+    {
+      "id": "LSWB1.native-cpu-forest-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/native-scene-cpu-forest-20261201.json",
+      "scope": "Fresh Forest native resident off/on pair at difficulty 1, accepted advancing ticks 11\u201370, same 50 ms legacy polling pacer and view-zero World consumer. PE32 owner thread CPU including pacing, accepted-update to pacer-entry wall time, and Linux Qt process CPU between matched World completions on ARM64 with software OpenGL.",
+      "sha256": "e364adbf29eef206efb2c6c90f93249d8b6adb4ca15b869fec87c02f4df9f80e",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -538833,6 +538853,21 @@
         "tools/run-native-game.py",
         "tools/run-native-owned.py",
         "tools/owned-menu-game-runner.py"
+      ]
+    },
+    {
+      "id": "SCENE.native-cpu-forest-20261201",
+      "scope": "Fresh Forest native resident off/on pair at difficulty 1, accepted advancing ticks 11\u201370, same 50 ms legacy polling pacer and view-zero World consumer. PE32 owner thread CPU including pacing, accepted-update to pacer-entry wall time, and Linux Qt process CPU between matched World completions on ARM64 with software OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.scene-session-legacy-baseline"
+      ],
+      "evidence": [
+        "LSWB1.native-cpu-forest-20261201"
+      ],
+      "tests": [
+        "tests/test-native-player-launcher.py",
+        "tests/original-gameplay-launch-test.py"
       ]
     }
   ],

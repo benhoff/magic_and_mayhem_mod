@@ -38694,3 +38694,35 @@ witnesses. The exact candidate run also applied default ARM64 scoring
 replies. This validates the narrow opt-in scheduling boundary. Whole
 planner ownership, repeat-slice equivalence and performance remain open.
 [Opt-in launch and evidence](owner-scheduler-pe32.md#one-native-primary-count-mode-slice).
+
+## 2026-12-01 — Resident and SceneSession CPU comparison
+
+The native-resident control and the compact SceneSession terrain and creature
+bridge ran through the same native launcher at difficulty 1 in a fresh Celtic
+Forest. Both runs completed Save/Load and normal Quit. The measured cohort is
+60 advancing updates (ticks 11–70) at the common 50 ms polling target and
+World consumer caller `0x4fd559`. The source capture stamps identify one
+consecutive imported World per selected update. The runs used software OpenGL
+on ARM64 Wine and tested source `129aef8c4`.
+
+| Mean per update | Native resident | Native resident with SceneSession |
+| --- | ---: | ---: |
+| PE32 owner thread CPU including pacing | 14.67 ms | 19.50 ms |
+| Wall time before pacer entry | 57.09 ms | 40.62 ms |
+| Native Qt process CPU | 153.39 ms | 153.14 ms |
+
+PE32 CPU is the change in thread user and kernel time between accepted
+updates. Pre-pacer wall time runs from the accepted-update event to the
+following pacer entry. Linux process CPU spans the corresponding native World
+completions, after tick 10 through after tick 70, and includes all Qt process
+threads, including software rendering. The CPU sample bounds on the two
+means were 153.10–153.68 ms and 152.82–153.45 ms. External workers, Wine
+helpers and the display server have separate process clocks.
+
+P95 accepted-update elapsed time was 85.74 ms for resident and 68.15 ms for
+the bridge. The SceneSession run applied compact terrain in 310 of 709
+completed Worlds and applied 11 tagged creature draws across the whole
+session. Standalone SceneSession throughput and per-tick pixel equivalence
+remain open. The report pins the tested hashes and records the subsequent
+launcher source drift from an opt-in owner count slice that was outside the
+benchmark configuration. [Measurements and reproduction inputs](native-scene-cpu-forest-20261201.json)
