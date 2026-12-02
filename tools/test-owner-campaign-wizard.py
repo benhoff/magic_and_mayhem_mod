@@ -50,6 +50,12 @@ MANA_RANGES = {
     0x41c660: 0x41c7ac, 0x44a0a0: 0x44a158, 0x44a160: 0x44a3ab,
     0x44a3c0: 0x44a3c6,
 }
+AREA_RANGES = {
+    0x454250: 0x454345, 0x454350: 0x45496a, 0x454970: 0x454988,
+    0x454990: 0x454a75, 0x454a80: 0x454cbc,
+    0x454cc0: 0x454e0a, 0x454e10: 0x45543c, 0x455440: 0x455458,
+    0x455460: 0x455545, 0x455550: 0x45578c,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -90,6 +96,8 @@ def main():
                          help='Compare Excalibur and Haste')
     choices.add_argument('--mana', dest='family', action='store_const', const='mana',
                          help='Compare Unsummon and mana reserve planning')
+    choices.add_argument('--area', dest='family', action='store_const', const='area',
+                         help='Compare Magic Mist and Terror')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -120,6 +128,12 @@ def main():
             0x5c5a88: 0x5c5a90, 0x5c5b90: 0x5c5bec,
         }, ('owner_campaign_mana.cpp', 'owner_campaign_mana.hpp', 'owner_campaign_status.hpp',
             'wizard_spell_control.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'area': (AREA_RANGES, SUPPORT | STATUS_SUPPORT | {
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x40e4e0: 0x40e50d,
+            0x40eb70: 0x40eb9d, 0x419920: 0x419984, 0x40a6b0: 0x40a704,
+            0x4eac10: 0x4eac9f, 0x4eaca0: 0x4eacb1, 0x5c5be0: 0x5c5be8,
+        }, ('owner_campaign_area.cpp', 'owner_campaign_area.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,

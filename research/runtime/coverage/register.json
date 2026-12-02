@@ -11231,11 +11231,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.076",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11244,27 +11250,37 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 76 covers the five slots of AI.portable-campaign-area-kind41. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 76: Terror"
     },
     {
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.077",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11273,16 +11289,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 77 covers the five slots of AI.portable-campaign-area-kind42. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 77: Magic Mist"
     },
     {
@@ -213037,6 +213057,118 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-area-kind42",
+      "title": "Portable kind 42 Magic Mist planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c56e8 at 0x454250, 0x454350, 0x454970, 0x454990, 0x454a80. Preparation, resumable aim and stand search, winner save, movement lifetime, cast and order handoff. Column refusal and local ally scoring with a caster context fallback.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-area-native-20261202",
+        "AI.portable-campaign-area-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
+        "The factory, lower stand search, scoring and spell effects, and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-area-kind41",
+      "title": "Portable kind 41 Terror planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5704 at 0x454cc0, 0x454e10, 0x455440, 0x455460, 0x455550. Preparation, resumable aim and stand search, winner save, movement lifetime, cast and order handoff. Wizard and exclusion filters, radius-six allies, caster distance and pressure scoring inputs.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_area.cpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-area-test.cpp",
+        "tests/owner-campaign-area-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-area-native-20261202",
+        "AI.portable-campaign-area-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
+        "The factory, lower stand search, scoring and spell effects, and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213048,14 +213180,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-65e9f9ef3f80fc64d9fac006062716b016983850d50e68118be4cb4fbcfe108e.json",
-    "sha256": "65e9f9ef3f80fc64d9fac006062716b016983850d50e68118be4cb4fbcfe108e"
+    "path": "research/runtime/coverage/evidence-dependencies-cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39.json",
+    "sha256": "cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-64b07cf2eaf5b8bc5bcc024f4421f5fa0bd65fec366406225510f6c6e2d0b933.json",
-    "sha256": "64b07cf2eaf5b8bc5bcc024f4421f5fa0bd65fec366406225510f6c6e2d0b933"
+    "path": "research/runtime/coverage/source-index-c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4.json",
+    "sha256": "c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4"
   },
   "dispatch_tables": [
     {
@@ -508423,6 +508555,71 @@
       ],
       "sha256": "70ca22bac5b188086702c6dbbcb01e72102f9b3a5904a4366571fefede4b80c8",
       "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-area-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-area-check-20261202.json",
+      "sha256": "bae9174013461f44861821d9c053f7da80b5780d69f38213fa0981ec08bef6bc",
+      "sources_pointer": "/sources",
+      "scope": "Native Magic Mist and Terror preparation, candidate filtering and scored inputs, stand search resumption, winner, lifetime, and cast and order handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 318
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-area-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-area-check-20261202.json",
+      "sha256": "bae9174013461f44861821d9c053f7da80b5780d69f38213fa0981ec08bef6bc",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Magic Mist and Terror planner bodies with supplied observations, lower stand search, timing, scoring and cast endpoints.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 295
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x454250",
+            "0x454350",
+            "0x454970",
+            "0x454990",
+            "0x454a80",
+            "0x454cc0",
+            "0x454e10",
+            "0x455440",
+            "0x455460",
+            "0x455550"
+          ]
+        }
+      ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
     }

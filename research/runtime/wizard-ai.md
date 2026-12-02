@@ -276,6 +276,39 @@ scoring and live planner binding remain open.
 [Scoped comparison](portable-campaign-mana-check-20261202.json)
 [Task lookup receiver diagnostic](portable-campaign-mana-caster-lookup-diagnostic-20261202.json)
 
+## Portable Magic Mist and Terror evaluators
+
+Magic Mist is spell 77 and task kind 42 (No-CD vtable `0x5c56e8`). Terror
+is spell 76 and task kind 41 (vtable `0x5c5704`). Their five mapped
+planner slots cover preparation, candidate iteration, winner save,
+lifetime installation and execution. The native C++17 implementation is
+`owner_campaign_area.cpp`.
+
+Both candidates move the aim one cell toward the caster on each wrapped
+horizontal axis. They inspect the three adjacent height choices in order
+and test the first admissible tile against the squared casting radius.
+A stand probe starts with a grant of 50 and can continue against the
+same opponent after running out of time. A successful probe debits one
+candidate count before the affected-opponent list is checked. Magic Mist
+rejects blocked columns and uses the caster context if no allies are
+affected. Terror skips wizard profiles and excluded targets. It uses
+its prepared radius-six ally list and includes the distance and
+caster pressure terms.
+
+The winner retains aim, stand and travel. Installation saves the previous
+order and starts movement. The lifetime is the greater of the travel and
+rotation estimate and the readiness wait, plus 30 ticks. Execution waits
+for readiness, checks mana and the exact stand, and uses the terrain
+offset when emitting the fine-coordinate cast. It then restores the
+previous order and latches the cast.
+
+The [isolated No-CD fixture](portable-campaign-area-check-20261202.json)
+exercised the ten pinned bodies and verified the ordered scoring inputs,
+budget and saved state, and the cast descriptor and order handoff. The
+native and original fixtures supply the World observation, lower stand
+search, timing, scoring and cast endpoints. The planner factories, live
+World binding and spell effects remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
