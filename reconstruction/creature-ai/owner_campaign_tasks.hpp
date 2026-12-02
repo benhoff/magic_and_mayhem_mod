@@ -52,6 +52,7 @@ struct CampaignCellTask {
   int cellIndex = -1;
   CampaignTaskId observations = 0;
   CampaignCellCandidate candidate, winner;
+  CampaignTaskId featureRegistration = 0;
 };
 
 struct CampaignEffectTask {
@@ -80,9 +81,11 @@ void prepareCampaignEffectTask(CampaignEffectTask &, const CampaignTaskSource &,
 void saveCampaignCellWinner(CampaignCellTask &);
 void saveCampaignItemWinner(CampaignEffectTask &);
 void saveCampaignEffectWinner(CampaignEffectTask &);
-int installCampaignEffectLifetime(
-    CampaignEffectTask &,
-    const std::function<CampaignTaskId(unsigned, const std::vector<std::int32_t> &)> &);
+using CampaignFeatureRegistration =
+    std::function<CampaignTaskId(unsigned, const std::vector<std::int32_t> &)>;
+int installCampaignCellLifetime(CampaignCellTask &, const CampaignFeatureRegistration &);
+int installCampaignItemLifetime(CampaignEffectTask &, const CampaignFeatureRegistration &);
+int installCampaignEffectLifetime(CampaignEffectTask &, const CampaignFeatureRegistration &);
 
 struct CampaignSummonCaster {
   unsigned owner = 0;
@@ -103,6 +106,9 @@ struct CampaignSummonTask {
   CampaignTaskId friendly = 0, hostile = 0, context = 0;
   float populationScore = 0;
   int deadline = 0;
+  std::optional<CampaignSummonChoice> candidate, winner;
+  std::array<std::uint32_t, 5> savedOrder{};
+  bool issued = false;
 };
 
 struct CampaignSummonFeature {
@@ -169,6 +175,9 @@ struct CampaignCellExecutionServices {
 bool executeCampaignItemTask(const CampaignEffectTask &, int &budget,
                              const CampaignTaskExecutionServices &,
                              const std::function<CampaignTaskEffect(CampaignTaskId)> &);
+bool executeCampaignEffectTask(const CampaignEffectTask &, int &budget,
+                               const CampaignTaskExecutionServices &,
+                               const std::function<CampaignTaskEffect(CampaignTaskId)> &);
 bool executeCampaignCellTask(const CampaignCellTask &, int tick, int &budget,
                              const CampaignTaskExecutionServices &,
                              const CampaignCellExecutionServices &);

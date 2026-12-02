@@ -19,17 +19,29 @@ RANGES = {
     0x4343b0: 0x4344f3, 0x435ac0: 0x43679b, 0x436900: 0x4369c5,
     0x437680: 0x4378b6, 0x43b3f0: 0x43b4b7, 0x43c390: 0x43c3b3,
     0x4420d0: 0x442293,
+    0x434500: 0x435a8a, 0x435a90: 0x435ab3,
+    0x4369d0: 0x43764f, 0x437650: 0x437673,
+    0x43b4c0: 0x43c383, 0x43c3c0: 0x43c5f6,
+    0x4422a0: 0x44265c, 0x442660: 0x442679,
+    0x442680: 0x4426d0, 0x4426d0: 0x442e8d,
 }
-ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427f40, 0x43c390)
+ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427f40, 0x435a90,
+                     0x437650, 0x43c390, 0x442660)
 REFERENCE = 'tests/owner-campaign-tasks-original-test.c'
 SOURCES = (
     *('reconstruction/creature-ai/' + name for name in (
         'CMakeLists.txt', 'owner_campaign_tasks.cpp', 'owner_campaign_tasks.hpp',
-        'owner_planner.cpp', 'owner_planner.hpp')),
+        'owner_campaign_candidates.cpp', 'owner_campaign_candidates.hpp',
+        'owner_campaign_numeric.hpp', 'owner_campaign_summon.cpp', 'owner_campaign_summon.hpp',
+        'owner_planner.cpp', 'owner_planner.hpp', 'owner_planner_features.hpp',
+        'regional_navigation.cpp', 'regional_navigation.hpp')),
+    *('reconstruction/pathfinding/' + name for name in (
+        'route_search.cpp', 'route_search.hpp', 'route_neighbors.cpp', 'route_neighbors.hpp')),
     *('reconstruction/combat/' + name for name in (
         'ai.cpp', 'ai.hpp', 'autonomy.cpp', 'autonomy.hpp', 'control.cpp',
         'control.hpp', 'melee.cpp', 'melee.hpp')),
-    'tests/owner-campaign-tasks-test.cpp', REFERENCE, 'tests/rts-controls-freestanding32.h',
+    'tests/owner-campaign-tasks-test.cpp', 'tests/owner-campaign-candidates-test.cpp',
+    REFERENCE, 'tests/rts-controls-freestanding32.h',
     'tools/test-owner-campaign-tasks.py', 'tools/original_x86.py',
 )
 
@@ -88,9 +100,12 @@ def main():
         build = out/'native'
         run('configure', ['cmake', '-S', ROOT/'reconstruction/creature-ai', '-B', build,
                           '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release'])
-        run('build', ['cmake', '--build', build, '-j', '2', '--target', 'owner-campaign-tasks-test'])
+        run('build', ['cmake', '--build', build, '-j', '2', '--target',
+                      'owner-campaign-tasks-test', 'owner-campaign-candidates-test'])
         native = build/'owner-campaign-tasks-test'
+        continuation = build/'owner-campaign-candidates-test'
         native_text = run('native', [native])
+        continuation_text = run('continuation', [continuation])
         (out/'campaign-task-original.inc').write_text(reference_include(image))
         reference = out/'original'
         run('build-reference', ['clang', '--target=i386-linux-gnu', '-std=c17', '-O2',
@@ -111,8 +126,9 @@ def main():
         else:
             original_text = run('original', [reference])
 
-        def number(output, label):
-            match = re.search(r'^' + label + r' (\d+)$', output, re.M)
+        def number(output, label, suffix=''):
+            match = re.search(r'^' + re.escape(label) + r' (\d+)' + re.escape(suffix) + '$',
+                              output, re.M)
             if not match:
                 raise ValueError(label + ' missing from test output')
             return int(match[1])
@@ -120,17 +136,16 @@ def main():
         native_signature = number(native_text, 'cell ordering signature')
         original_signature = number(original_text, 'cell ordering signature')
         originals = number(original_text, 'original winner and lifetime cases')
-        if native_signature != original_signature or originals != 4:
+        if native_signature != original_signature or originals != len(ORIGINAL_EXECUTED):
             raise ValueError('Original task control differs')
-        checks = re.search(r'^owner campaign tasks: (\d+) checks$', native_text, re.M)
-        if not checks:
-            raise ValueError('Portable task controls did not report their check count')
-        report.update(native_checks=int(checks[1]),
+        report.update(native_checks=number(native_text, 'owner campaign tasks:', ' checks'),
+                      continuation_checks=number(continuation_text,
+                                                 'portable campaign continuation:', ' checks'),
                       cell_order_cases=512, cell_order_signature=native_signature,
                       original_winner_lifetime_cases=originals,
                       original_executed=[hex(address) for address in ORIGINAL_EXECUTED],
                       binaries={path.name: sha256(path.read_bytes()).hexdigest()
-                                for path in (native, reference)})
+                                for path in (native, continuation, reference)})
         report['success'] = True
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report['error'] = str(error)

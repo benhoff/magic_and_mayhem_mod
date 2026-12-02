@@ -1,13 +1,14 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes ten methods from the
+The C++17 library `mnm-original-creature-ai` exposes twenty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
 The addresses identify only No-CD `Chaos.exe` SHA-256
 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
-The [method and comparison report](portable-campaign-task-check-20261201.json) pins the
-entry bytes and reviewed body ranges. The current whole-image inventory
+The [initial comparison](portable-campaign-task-check-20261201.json) and
+[continuation comparison](portable-campaign-continuation-check-20261201.json)
+pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
 | Kind | Method | Original | Portable behavior |
@@ -22,6 +23,16 @@ payload is unavailable locally. These are static component mappings.
 | 13 | Save winner | `0x427f40` | Copy selected source, effect, risk, duration and feature words. |
 | 13 | Install lifetime | `0x43c390` | Register the saved feature vector, retain the returned registration identity, and return the saved duration. |
 | 15 | Prepare summon | `0x4420d0` | Check the singleton source, caster capacity and success ratio. Query readiness for each spell in order and retain finite waits for nonzero species below 22 or species 23. For a nonempty batch, supply the six original weighted features to the population scorer, set the deadline, and reset the candidate cursor. |
+| 13 | Next candidate | `0x43b4c0` | Select an actor and eligible effect, resume the regional search with a per-probe limit of 20, account for the budget refund, and assemble travel, risk, health and terrain features for scoring. |
+| 13 | Execute | `0x43c3c0` | Use the saved source and effect to resolve the active leader, apply risk and effect checks, and issue the effect and follower orders. |
+| 9 | Next candidate | `0x4369d0` | Traverse eligible free wizards, select the nearest qualifying item, resume the regional probe with a limit of 150, and score features for the retained item and actor. |
+| 9 | Install lifetime | `0x437650` | Register the winning feature vector for kind 9, remember the registration identity, and return the saved duration. |
+| 8 | Next candidate | `0x434500` | Step through prepared cells, evaluate spell coverage and existing assignments, resume member probes with a per-probe limit of 150, and aggregate travel, danger, risk and observation context before scoring. |
+| 8 | Install lifetime | `0x435a90` | Register the winning feature vector for kind 8, remember the registration identity, and return the saved duration. |
+| 15 | Next candidate | `0x4422a0` | Step through prepared spells before the deadline, debit the candidate charge, and apply capacity, friendly species and visible hostile adjustments before the final score. |
+| 15 | Save winner | `0x442660` | Preserve the selected spell and readiness wait across later scratch writes. |
+| 15 | Install lifetime | `0x442680` | Capture the caster's five order words, clear the issued latch, and convert the saved wait plus the fixed and random delays to a lifetime. |
+| 15 | Execute | `0x4426d0` | Check readiness and mana, attempt ordered hostile positions and terrain adjustment, and record the issued latch after cast submission. |
 
 ## Service boundaries
 
@@ -39,16 +50,27 @@ formation weighting, command ordering and first-placement flag. The portable
 implementation uses local scratch records keyed by actor ID and delegates
 actor and memory mutation to those services.
 
-The focused native fixture uses the existing count selector to run a kind 13
-winner through a budget yield, a later losing candidate, and installation.
-It also covers tied cell ordering, both kind 8 execution branches, kind 9's
-leader/follower and termination behavior, and kind 15's ordered readiness
-queries. The isolated i386 reference checks the three in-capacity winner
-copies and kind 13 lifetime with a recording feature registration service.
-The original CRT and portable orderings agree across 512 inputs, including
-tied sort keys and both size ranges. The remaining work covers candidate
-producers, feature and command services in an actual World, timed budgeting,
-and a paired original campaign run. See the existing [kind 13 candidate](kind13-candidate-pe32.md),
+Each regional candidate scan retains its target, expansion state and remaining
+probe grant across slices. The caller supplies actor and effect stores, spell
+readiness, regional queries and metric collection, and the shared feature and
+model services. Kind 13 and kind 9 share the recovered installed execution
+flow. Kind 15 delegates temporary creature profiles, scorer endpoints, order
+storage, target memory, placement and cast delivery to typed services.
+
+The native fixtures cover 175 checks. The continuation fixture uses the count
+selector and portable regional search to yield midway through a kind 13 probe,
+save the first winning effect, evaluate a later losing candidate, register the
+winner and issue its orders. It also covers the item and cell candidate gates,
+spell and observation ordering, all three feature lifetimes, and the summon
+score, saved winner, lifetime and cast branches. The isolated i386 fixture
+executes four winner copies and three lifetimes, with a recorder in place of
+feature registration. The original CRT and portable orderings agree across
+512 inputs, including tied sort keys and both size ranges.
+
+Campaign World service bindings, timed budgeting and whole-method original
+comparisons for the remaining routines are pending. Portable floating-point
+operations have focused checks; broad original x87 parity remains open.
+See the existing [kind 13 candidate](kind13-candidate-pe32.md),
 [kind 13 execution](group-task-execution-pe32.md),
 [kind 8 and 9 candidates](wizard-probed-candidates-pe32.md), and
 [kind 15 candidate](summon-candidate-pe32.md) scopes.
@@ -64,6 +86,6 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 
 ```sh
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
-cmake --build working/campaign-task-build --target owner-campaign-tasks-test
+cmake --build working/campaign-task-build --target owner-campaign-tasks-test owner-campaign-candidates-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
