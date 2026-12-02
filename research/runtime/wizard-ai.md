@@ -144,6 +144,35 @@ remain open. The earlier Cure and Sphere comparison is source-bound to
 the pre-extraction layout, and its native suite was rerun with the shared
 helpers. [Status evaluator comparison](portable-campaign-status-check-20261202.json)
 
+## Portable ally effect evaluators
+
+Kinds 39 and 51 plan spells 74 and 85. At No-CD vtables `0x5c55ec` and
+`0x5c57c8`, slots 0–4 map to the five portable evaluator operations.
+Both use the singleton ally scan and install `WizardTargetTask` for the
+existing cast execution.
+
+Spell 74 skips allies with nonzero defense status or a blocked target
+flag. A nonempty target context seeds a wizard candidate. The target
+feature pass still runs for empty context. Candidates with an empty
+opponent area advance the scan. Lifetime uses readiness plus eight ticks.
+It adds propagation steps in mode 0 or the height estimate in mode 3.
+The original uses indeterminate scratch in other modes, which the
+portable API rejects.
+
+Spell 85 requires stance 2 and rereads the effect flag after positioning.
+The caster gets a self-target seed, then the regional metric in category
+0 contributes to feature 55 at weight 2. The target features run before
+the count check. An empty target context triggers the area pass. Both
+families use the caster's owner to build lists around the target at the
+maximum configured range for spells 93, 94 and 95. Spell 85 lifetime
+always uses the installed winner's height, readiness and five fixed ticks.
+
+The original fixture checks both successful score argument sequences,
+refusals and lifetime paths with supplied World and score endpoints.
+The temporary descriptor flag remains a provider input. Regional metric
+production, full score equivalence and live planner wiring remain open.
+[Ally effect comparison](portable-campaign-effects-combined-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

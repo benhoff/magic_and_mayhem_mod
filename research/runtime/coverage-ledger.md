@@ -39154,3 +39154,19 @@ across 128 episodes. The read-only Forest probe captured 64 live primary
 grouped calls with one kind-6 slot in a 54-slot evaluator bank on every
 call. Individual evaluator wiring and live shadow parity remain pending.
 [Component, source and replay evidence](owner-task6-composed-loop.md#portable-evaluator-and-live-input-boundary)
+
+## 2026-12-02 — Portable ally effect planner methods
+
+Added ten C++17 evaluator methods for spell 74 (kind 39) and spell 85
+(kind 51), bringing the series to seventy. Both install their saved
+target into the existing cast routine. Spell 74 retains the opponent-count
+gate and propagation or height lifetime. Spell 85 retains the effect
+reread after positioning, regional metric and empty-context fallback.
+
+Seven portable fixtures passed 575 native checks, including 94 for this
+batch. The isolated No-CD comparison entered all ten original methods
+and passed 217 assertions over gates, successful weighted score
+arguments, saved winners and lifetime. Original score computation and
+live World wiring remain separate validation milestones.
+
+[Method mappings and validation scope](portable-campaign-task-methods.md)

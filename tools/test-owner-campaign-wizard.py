@@ -26,6 +26,12 @@ STATUS_RANGES = {
     0x41e7a0: 0x41e8ec, 0x4508b0: 0x450966, 0x450970: 0x450e72,
     0x450e80: 0x450e8d, 0x450e90: 0x450edd,
 }
+EFFECT_RANGES = {
+    0x41e050: 0x41e19c, 0x44f3a0: 0x44f456, 0x44f460: 0x44f8c5,
+    0x44f8d0: 0x44f8dd, 0x44f8e0: 0x44f9c7,
+    0x420ac0: 0x420c0c, 0x45b5d0: 0x45b686, 0x45b690: 0x45bb00,
+    0x45bb00: 0x45bb0d, 0x45bb10: 0x45bb5d,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -55,7 +61,12 @@ def checks(output, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--status', action='store_true', help='Compare spells 78 and 84')
+    choices = parser.add_mutually_exclusive_group()
+    choices.add_argument('--status', dest='family', action='store_const', const='status',
+                         help='Compare spells 78 and 84')
+    choices.add_argument('--effects', dest='family', action='store_const', const='effects',
+                         help='Compare spells 74 and 85')
+    parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
@@ -64,12 +75,17 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or args.report.exists():
         parser.error('Require fresh output under working/ and a new report')
     out.mkdir(parents=True)
-    family = 'status' if args.status else 'wizard'
-    ranges, support = (STATUS_RANGES, STATUS_SUPPORT) if args.status else (RANGES, SUPPORT)
+    family = args.family
+    ranges, support, extra = {
+        'wizard': (RANGES, SUPPORT,
+                   ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
+        'status': (STATUS_RANGES, STATUS_SUPPORT,
+                   ('owner_campaign_status.cpp', 'owner_campaign_status.hpp')),
+        'effects': (EFFECT_RANGES, STATUS_SUPPORT | {0x464c50: 0x464c78},
+                    ('owner_campaign_ally_effect.cpp', 'owner_campaign_ally_effect.hpp', 'owner_campaign_status.hpp')),
+    }[family]
     target = f'owner-campaign-{family}-test'
     reference_path = f'tests/owner-campaign-{family}-original-test.c'
-    extra = ('owner_campaign_status.cpp', 'owner_campaign_status.hpp') if args.status else (
-        'owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')
     paths = (*SOURCES, *(f'reconstruction/creature-ai/{name}' for name in extra),
              f'tests/{target}.cpp', reference_path)
     source_hashes = fingerprints(paths)

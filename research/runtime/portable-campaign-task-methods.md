@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes sixty methods from the
+The C++17 library `mnm-original-creature-ai` exposes seventy methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -11,7 +11,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [retreat and guard comparison](portable-campaign-defence-check-20261201.json),
 [interaction and general queue comparison](portable-campaign-interaction-check-20261202.json),
 [Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json),
-and [spells 78 and 84 comparison](portable-campaign-status-check-20261202.json)
+[spells 78 and 84 comparison](portable-campaign-status-check-20261202.json),
+and [spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -79,6 +80,17 @@ payload is unavailable locally. These are static component mappings.
 | 48 | Next spell 84 candidate | `0x450970` | Check the additional profile, stance and overhead-tile gates. Apply the self-target seed and distinct weighted target and area features. |
 | 48 | Save spell 84 winner | `0x450e80` | Copy the selected actor out of candidate scratch. |
 | 48 | Install spell 84 lifetime | `0x450e90` | Install the saved actor and clear the issued latch before computing the height and readiness lifetime. |
+
+| 39 | Create spell 74 evaluator | `0x41e050` | Create fresh ally-target evaluation and execution state. |
+| 39 | Prepare spell 74 | `0x44f3a0` | Admit a singleton caster with finite readiness and retain the ally list, cursor and deadline. |
+| 39 | Next spell 74 candidate | `0x44f460` | Check defense status, target admission and positioning. Run target features even for an empty local context and advance past targets with no opponents in range. |
+| 39 | Save spell 74 winner | `0x44f8d0` | Keep the selected ally across further scan visits. |
+| 39 | Install spell 74 lifetime | `0x44f8e0` | Clear the issued latch and add eight ticks and propagation or height delay to the spell wait. |
+| 51 | Create spell 85 evaluator | `0x420ac0` | Create fresh ally-target evaluation state with the spell 85 identity. |
+| 51 | Prepare spell 85 | `0x45b5d0` | Gate a singleton caster on finite spell 85 readiness and begin scanning its allies. |
+| 51 | Next spell 85 candidate | `0x45b690` | Check stance and recheck the active effect after positioning. Add the regional metric and target features, then use area features when the target context is empty. |
+| 51 | Save spell 85 winner | `0x45bb00` | Copy the selected actor independently of the next candidate. |
+| 51 | Install spell 85 lifetime | `0x45bb10` | Clear the issued latch and combine readiness, five fixed ticks and the selected actor's height estimate. |
 
 ## Service boundaries
 
@@ -169,6 +181,14 @@ services. The two early runs caught the spell 84 weight and the area-list
 receiver. [Weight diagnostic](portable-campaign-status-feature-diagnostic-20261202.json)
 [Count receiver diagnostic](portable-campaign-status-context-diagnostic-20261202.json)
 
+The ally effect fixture adds 94 native checks through both cast handoffs.
+It tests spell 74's continued scan after an area refusal and spell 85's
+effect reread, score seed and area fallback. The isolated original runs
+all ten entries with 217 assertions, covering both weighted scoring paths
+and the spell 74 propagation and height branches. List construction,
+positioning, regional metrics and score combination use supplied endpoints.
+[Ally effect scope](wizard-ai.md#portable-ally-effect-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -190,7 +210,7 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
-  owner-campaign-wizard-test owner-campaign-status-test
+  owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -204,4 +224,10 @@ python3 -B tools/test-owner-campaign-wizard.py --original-root /path/to/main-che
 python3 -B tools/test-owner-campaign-wizard.py --status --original-root /path/to/main-checkout \
   --output working/campaign-status-comparison \
   --report research/runtime/campaign-status-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --effects --original-root /path/to/main-checkout \
+  --output working/campaign-effects-comparison \
+  --report research/runtime/campaign-effects-comparison-local.json
 ```

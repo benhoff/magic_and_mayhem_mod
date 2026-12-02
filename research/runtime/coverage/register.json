@@ -212366,6 +212366,108 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-effects-kind39",
+      "title": "Portable kind 39 spell 74 ally effect planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD spell 74 at AI.wizard-kind39-vtable slots 0\u20134. Evaluator methods 0x41e050, 0x44f3a0, 0x44f460, 0x44f8d0, 0x44f8e0. Scan allies, gate defense and cast positioning, retain weighted target and area passes, advance past empty opponent areas and install the propagation or height lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ally_effect.cpp",
+        "reconstruction/creature-ai/owner_campaign_ally_effect.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-effects-test.cpp",
+        "tests/owner-campaign-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-effects-native-combined-20261202",
+        "AI.portable-campaign-effects-original-combined-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD method bytes and slot identities are retained independently. The whole-image inventory is unavailable locally for formal dispatch additions.",
+        "Complete lower scoring execution, temporary descriptor flag provenance and live planner binding remain pending.",
+        "Mode 0 and mode 3 are defined. Other mode branches read original scratch without a defined portable input."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-effects-kind51",
+      "title": "Portable kind 51 spell 85 ally effect planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD spell 85 at AI.wizard-kind51-vtable slots 0\u20134. Evaluator methods 0x420ac0, 0x45b5d0, 0x45b690, 0x45bb00, 0x45bb10. Scan allies, require stance and reread the active flag after positioning, add the regional metric and weighted local pass, use area fallback and install the saved target.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_ally_effect.cpp",
+        "reconstruction/creature-ai/owner_campaign_ally_effect.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-effects-test.cpp",
+        "tests/owner-campaign-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-effects-native-combined-20261202",
+        "AI.portable-campaign-effects-original-combined-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD method bytes and slot identities are retained independently. The whole-image inventory is unavailable locally for formal dispatch additions.",
+        "Complete lower scoring execution, temporary descriptor flag provenance and live planner binding remain pending.",
+        "Category-0 region metric production and the active effect adapter remain supplied World inputs."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212377,14 +212479,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9d210e7b8d7eaa24e855f99636f2c5bcbd56a8d825830b3e329fb1c921983424.json",
-    "sha256": "9d210e7b8d7eaa24e855f99636f2c5bcbd56a8d825830b3e329fb1c921983424"
+    "path": "research/runtime/coverage/evidence-dependencies-1968e48401b5e2bcd9464b0009a5fb55d6dce4de4161869e0517f0f1da7afce8.json",
+    "sha256": "1968e48401b5e2bcd9464b0009a5fb55d6dce4de4161869e0517f0f1da7afce8"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-97c738511b9ccd5d45df61d75dd06bf97650abb39116800d9183a4b2f8b4a32f.json",
-    "sha256": "97c738511b9ccd5d45df61d75dd06bf97650abb39116800d9183a4b2f8b4a32f"
+    "path": "research/runtime/coverage/source-index-2a37ea219e24636724c6e8a3dc611260000aad80ef95819ffd40671ce36ebf9d.json",
+    "sha256": "2a37ea219e24636724c6e8a3dc611260000aad80ef95819ffd40671ce36ebf9d"
   },
   "dispatch_tables": [
     {
@@ -506764,6 +506866,71 @@
           "equals": "9833581969072452863"
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-effects-native-combined-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-effects-combined-check-20261202.json",
+      "sha256": "0d43f6ef16abbfa496c8dc91f82578723886d5dadf331a923b3e97d8491ac376",
+      "scope": "Native ally scan, area refusal or fallback, effect reread, ordered weighted scores, winner install and existing cast handoff for spells 74 and 85.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 94
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-effects-original-combined-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-effects-combined-check-20261202.json",
+      "sha256": "0d43f6ef16abbfa496c8dc91f82578723886d5dadf331a923b3e97d8491ac376",
+      "scope": "Ten original entry bodies execute with supplied lower endpoints. Checks factory, readiness, candidate acceptance and refusal, weighted score arguments, saved targets, propagation and height lifetime.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 217
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41e050",
+            "0x44f3a0",
+            "0x44f460",
+            "0x44f8d0",
+            "0x44f8e0",
+            "0x420ac0",
+            "0x45b5d0",
+            "0x45b690",
+            "0x45bb00",
+            "0x45bb10"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [
@@ -540543,6 +540710,24 @@
       "tests": [
         "tests/owner-campaign-status-test.cpp",
         "tests/owner-campaign-status-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-effects-20261202",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-effects-kind39",
+        "AI.portable-campaign-effects-kind51"
+      ],
+      "scope": "Spell 74 advances past an empty opponent area, saves a later winner and continues through mana inventory use at execution. Spell 85 rereads the effect flag after positioning, adds the regional metric, uses the empty-context fallback and casts on the saved actor.",
+      "evidence": [
+        "AI.portable-campaign-effects-native-combined-20261202",
+        "AI.portable-campaign-effects-original-combined-20261202"
+      ],
+      "tests": [
+        "tests/owner-campaign-effects-test.cpp",
+        "tests/owner-campaign-effects-original-test.c",
         "tools/test-owner-campaign-wizard.py"
       ]
     }

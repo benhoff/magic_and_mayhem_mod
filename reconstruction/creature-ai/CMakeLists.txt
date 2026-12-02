@@ -5,7 +5,8 @@ add_library(mnm-original-creature-ai STATIC
     ../combat/melee.cpp
     owner_campaign_tasks.cpp owner_campaign_candidates.cpp owner_campaign_summon.cpp
     owner_campaign_interaction.cpp owner_campaign_general_queue.cpp
-    owner_campaign_wizard.cpp owner_campaign_status.cpp wizard_target_task.cpp wizard_projectile_task.cpp
+    owner_campaign_wizard.cpp owner_campaign_status.cpp owner_campaign_ally_effect.cpp
+    wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_planner_features.cpp owner_memory_groups.cpp owner_task_lifecycle.cpp
     owner_task_probe.cpp regional_danger.cpp brain_inference.cpp
@@ -44,3 +45,8 @@ add_executable(owner-campaign-status-test ../../tests/owner-campaign-status-test
 target_link_libraries(owner-campaign-status-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-status-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-status COMMAND owner-campaign-status-test)
+
+add_executable(owner-campaign-effects-test ../../tests/owner-campaign-effects-test.cpp)
+target_link_libraries(owner-campaign-effects-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-effects-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-effects COMMAND owner-campaign-effects-test)
