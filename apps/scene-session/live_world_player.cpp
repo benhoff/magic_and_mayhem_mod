@@ -94,7 +94,7 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
     return layer;
 }
 
-SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool terrainOnly) {
+bool LiveSceneWorldPlayer::prepareResources(const LiveSceneWorldInput& input,bool terrainOnly) {
     if (!input.terrain || input.world<=world_ || (input.committedTerrainOnly && !terrainOnly))
         throw std::invalid_argument("Live scene World source/order");
     const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
@@ -151,6 +151,12 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
 
     if (scene_->resources().resident(profile_.terrain).frameCount()!=input.terrainFrames)
         throw std::invalid_argument("Live scene terrain frame count differs from the original bag");
+    return rebind;
+}
+
+SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input) {
+    const bool rebind=prepareResources(input,false);
+    const auto& raw=input.terrain->geometry;
     SceneSourceSnapshot source;
     // The PE32 simulation owns animation poses and the light publication.
     // On a skipped tick, rebuild scene-local state from these complete inputs.
@@ -162,20 +168,17 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
     source.dimensions={int(raw.width),int(raw.height),int(raw.layers)};
     source.sourceView=input.camera.view;
     source.traversalViewport=input.traversalViewport;
-    if (input.committedTerrainOnly)
-        source.committedTerrain={input.terrain,&raw};
-    else
-        source.terrain=raw;
-    source.terrainCatalog=catalog;
+    source.terrain=raw;
+    source.terrainCatalog={input.terrain,&input.terrain->catalog};
     for (const auto& edit:input.edits) {
-        auto& cell=source.terrain->cells[edit.cell];
+        auto& cell=source.terrain->cells.at(edit.cell);
         cell.definition=std::uint16_t(edit.definition);
         cell.flags8=std::uint16_t(edit.flags);
         cell.flags10=std::uint16_t(edit.flags>>16);
     }
     source.terrainPlayer=input.player;
     source.publishedLight=input.light;
-    if (!terrainOnly) for (const auto& entry:input.entities) {
+    for (const auto& entry:input.entities) {
         if (entry.display==LiveSceneDisplay::absent) continue;
         SceneEntitySource entity;
         entity.identity=entry.identity;
@@ -192,13 +195,35 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
     return scene_->prepare(std::move(source));
 }
 
-SceneFramePlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
-    if (input.camera.view || (input.committedTerrainOnly && !input.edits.empty()))
+LiveTerrainBodyPlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
+    if (input.camera.view || (input.committedTerrainOnly && !input.terrainDeltaPublication && !input.edits.empty()) ||
+        input.light.layerRamp < -0x10000 || input.light.layerRamp > 0x10000)
         throw std::invalid_argument("Scene terrain batch requires view zero and a valid terrain snapshot");
-    auto plan=prepare(input,true);
-    epoch_=plan.epoch;
+    prepareResources(input,true);
+    const auto& terrain=*input.terrain;
+    const auto& resource=scene_->resources().resident(profile_.terrain);
+    LiveTerrainFrame frame;
+    frame.generation=terrain.generation;
+    frame.revision=terrain.revision;
+    frame.worldGeneration=input.world;
+    frame.assetRevision=resource.revision;
+    frame.camera=input.camera;
+    frame.viewport=input.traversalViewport;
+    frame.player=input.player;
+    frame.layerLightRamp=input.light.layerRamp;
+    frame.shadeQuantum=input.light.quantum;
+    frame.forceVisible=input.light.forceVisible;
+    frame.publishedLight=input.light.samples;
+    frame.liveDefinitions.reserve(input.edits.size());
+    frame.liveFlagOverrides.reserve(input.edits.size());
+    for (const auto& edit:input.edits) {
+        frame.liveDefinitions.push_back({edit.cell,edit.definition});
+        frame.liveFlagOverrides.push_back({edit.cell,{std::uint16_t(edit.flags),std::uint16_t(edit.flags>>16)}});
+    }
+    // Resident placement validation supplies exact frame bytes and palette
+    // after this plan. The committed terrain owns runtime definitions.
+    auto plan=planLiveTerrainBodies(terrain,frame,profile_.terrain,resource,nullptr,&terrain.catalog);
     world_=input.world;
-    tick_=input.tick;
     return plan;
 }
 
@@ -219,7 +244,7 @@ render::GpuFrame LiveSceneWorldPlayer::draw(const LiveSceneWorldInput& input,ren
         throw std::invalid_argument("Live scene completed World destination");
     const auto& v=input.viewport;
     const bool partial=v.left!=0 || v.top!=0 || v.right!=width || v.bottom!=height;
-    const auto plan=prepare(input,false);
+    const auto plan=prepare(input);
     if (partial && !candidate_) {
         candidate_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});
         combined_=gl_.allocate(width,height,{16,{0xf800,0x07e0,0x001f}});

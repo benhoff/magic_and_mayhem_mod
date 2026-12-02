@@ -38850,3 +38850,52 @@ preparation, candidate and task-body comparison, timed budgeting and live
 World wiring for the portable APIs remain pending.
 
 [Method mappings and tests](portable-campaign-task-methods.md)
+
+## One-way SceneSession terrain deltas
+
+Opt-in SceneSession terrain mode `1` sends the live definitions and flags that
+differ from the acknowledged map within the view-zero camera footprint. The
+owner visits wrapped spans in cell ordinal order and caps the edit payload.
+Versions 4 and 5 carry the edits on the existing SceneSession publication.
+Version 5 appends the existing creature rows after those edits. The native
+adopter uses the recovered ordinary body planner and borrows the map, verified
+sprite and palette leases. It prepares this terrain without constructing a
+full SceneSession draw queue or waiting for a per-World planner reply.
+Mode `committed` provides the previous committed-only input on the same build.
+
+A paired run loaded the identical Celtic Forest save on ARM64 Wine with
+software OpenGL. Both launches exited normally after Load. The committed-only
+control applied zero terrain Worlds. The optimized path applied 49,874
+terrain draws in all 36 comparable Worlds out of 39 completed. It transported
+486 terrain deltas in 38 publications. In total the SceneSession sideband
+averaged 325 B per completed World, up from 177 B. The existing catalog
+worker still handles asset misses independently of World delivery.
+
+The timing sample compares 28 matched advancing updates (ticks 248–275) with
+the same World caller and 50 ms polling target. Complete-session byte averages
+use each arm's completed World count.
+
+| Measurement | Committed-only input | Sparse live deltas |
+| --- | ---: | ---: |
+| Mean PE32 CPU before pacing per update | 15.36 ms | 15.36 ms |
+| Mean Qt and terrain catalog worker CPU per update | 182.08 ms | 207.66 ms |
+| Mean Qt CPU per update | 181.64 ms | 207.09 ms |
+| Mean terrain catalog worker CPU per update | 0.44 ms | 0.56 ms |
+| p95 accepted-update wall time | 93.25 ms | 131.05 ms |
+| Mean resident source bytes per World | 359,272 B | 422,263 B |
+| Mean terrain catalog request and data bytes per World | 82,131 B | 102,274 B |
+
+The catalog includes start-of-session asset traffic. The CPU sample covers
+the two named native processes. Common map/light traffic and other processes
+have separate channels and clocks. The narrow planner also avoids the full
+scene preparation used in the retained initial prototype. That separate
+same-save pair repaired 44 Worlds and also had higher p95 with the active
+batch. The two pairs have separate cohorts and machine-load histories.
+
+In the final pair, mean source queue time was 72.71 ms for the committed-only
+arm and 104.52 ms for deltas. Mean original resident ACK wait was 43.96 ms and
+70.82 ms respectively. These stages locate a wait to investigate. Independent
+live pixels, repeatable timing on hardware, and the stock default remain
+outside this bounded result. The synthetic controls cover malformed input,
+wrapped camera spans, creature record offsets and exact resident pixels.
+[Benchmark and retained controls](scene-terrain-oneway-deltas-20261201.json)

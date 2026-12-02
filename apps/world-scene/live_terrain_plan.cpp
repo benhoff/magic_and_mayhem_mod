@@ -20,7 +20,8 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache& cache,
 
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         const LiveTerrainFrame& frame, const assets::ResourceId& terrainId,
-        const assets::VisualResource& resource, LiveTerrainLayout* layout) {
+        const assets::VisualResource& resource, LiveTerrainLayout* layout,
+        const assets::TerrainCatalog* admittedCatalog) {
     if (!frame.worldGeneration || frame.generation != terrain.generation ||
         frame.revision != terrain.revision)
         throw std::invalid_argument("Live terrain frame does not match the committed map revision");
@@ -31,6 +32,7 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         sprite->frames.size()-1 > std::numeric_limits<std::uint32_t>::max())
         throw std::invalid_argument("Live terrain frame requires its resident indexed SPR/TTD pair");
 
+    const auto& comparisonCatalog = admittedCatalog?*admittedCatalog:*resource.terrainCatalog;
     const auto& map = terrain.geometry;
     if (!map.width || map.width>MNM_TH_MAX_XY || !map.height || map.height>MNM_TH_MAX_XY ||
         !map.layers || map.layers>MNM_TH_MAX_Z)
@@ -68,6 +70,7 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         layout->rows.clear();
         layout->visits.reserve(visits.size());
     }
+    plan.bodies.reserve(visits.size());
     std::vector<std::optional<reconstruction::TerrainDefinition>> definitions(terrain.catalog.records.size());
     std::unordered_map<std::uint32_t, std::uint16_t> changedFlags;
     for (std::uint32_t i = 0; i < visits.size(); ++i) {
@@ -87,10 +90,10 @@ LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain& terrain,
         auto& definition = definitions[index];
         if (!definition) {
             const auto live = reconstruction::decodeTerrainDefinition(terrain.catalog.records[index]);
-            if (index >= resource.terrainCatalog->records.size())
+            if (index >= comparisonCatalog.records.size())
                 throw std::invalid_argument("Live terrain definition absent from the resident catalog");
             const auto resident = reconstruction::decodeTerrainDefinition(
-                resource.terrainCatalog->records[index]);
+                comparisonCatalog.records[index]);
             const auto view = camera.view;
             if (live.body[view] != resident.body[view] || live.first[view] != resident.first[view] ||
                 live.second[view] != resident.second[view])

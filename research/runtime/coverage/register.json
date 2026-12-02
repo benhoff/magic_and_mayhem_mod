@@ -211199,7 +211199,8 @@
         "Original No-CD capture, sort and draw mappings come from NR.live-scene-world-v1 and NP.world-terrain-one-way-delivery.",
         "The original per-placement appends, picking, flags, sort, visibility, caller workspace and placement publication remain. No full PE32 traversal or raster consumer cutover.",
         "Version 2 may refuse when committed map state differs from a visible placement. Hardware and alternate fixtures, independent live pixel comparison and default activation remain open.",
-        "Same-World shadow evaluates the rich and acknowledged terrain placement plans separately. Historical placement refusals are only attributable where the retained live edit witness repairs the matching cohort."
+        "Same-World shadow evaluates the rich and acknowledged terrain placement plans separately. Historical placement refusals are only attributable where the retained live edit witness repairs the matching cohort.",
+        "NR.live-scene-one-way-terrain-deltas accounts for the version 4/5 prefix and narrower terrain planner. The committed-only control preserves the version 2/3 inputs for direct comparison."
       ],
       "status": {
         "understanding": "partial",
@@ -211272,7 +211273,8 @@
       "remaining_gaps": [
         "Original guarded appender at 0x4fa61d and primary kind 3, 4 and 5 dispatch at 0x500584, 0x5005a2 and 0x5005c0 use the parent mapping in NP.live-redcap-body-cache, NP.ordinary-body-world-assets and RS.world-raster-batch-return. The actor allocation store at 0x50639e is mapped by NR.live-scene-world-v1.",
         "Untagged bodies, route projection, wide creatures, airborne cases, attachments, trails, effects and other views keep their existing producer and consumer routes. Independent live original RGB565 capture and removal of PE32 assembly, picks, visibility or game-side writes remain open.",
-        "Same-world mixed GPU output, equal-depth ordering, local pose changes and synthetic slot reuse are tested in a focused control. Live evidence covers only the admitted Forest cohort before and after Save/Load."
+        "Same-world mixed GPU output, equal-depth ordering, local pose changes and synthetic slot reuse are tested in a focused control. Live evidence covers only the admitted Forest cohort before and after Save/Load.",
+        "NR.live-scene-one-way-terrain-deltas accounts for the version 4/5 prefix and narrower terrain planner. The committed-only control preserves the version 2/3 inputs for direct comparison."
       ],
       "status": {
         "understanding": "partial",
@@ -211723,6 +211725,79 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.live-scene-one-way-terrain-deltas",
+      "title": "One-way SceneSession terrain delta preparation",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in No-CD view-zero resident SceneSession terrain substitution using one-way version 4/5 snapshots. The PE32 owner copies sorted deltas in the wrapped camera footprint against the acknowledged map, with version 5 preserving tagged creature records after the prefix. Native ordinary body planning reuses the recovered terrain planner and validates all visible one-way placements before preserving their source leases, original ordering and clip. The saved Forest performance pair compares committed-only and sparse-delta inputs on the same build.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "runtime/terrain-handoff/live_scene_terrain_deltas.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "compat/legacy/world_continuous.cpp",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "reconstruction/rendering/published_visibility.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/drawing_engine_windows.py",
+        "tools/engine_cadence.py",
+        "tools/live_terrain_handoff.py",
+        "tools/menu_save_store.py",
+        "tools/run-native-game.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "LSWD.forest-save-20261201"
+      ],
+      "remaining_gaps": [
+        "Original World ownership and pinned capture sites remain accounted in NR.live-scene-world-v1, NR.live-scene-terrain-preparation, and NP.world-terrain-one-way-delivery.",
+        "Full player default, other maps and views, paired hardware timing and independently captured final live pixels remain pending. Focused controls cover malformed deltas, creature row offsets and mixed resident pixels. The live saved fixture emitted no tagged creature draws.",
+        "The measured CPU scope is the PE32 owner, Qt process and one-way terrain catalog worker. The wire summary covers resident sources, scene publications and terrain catalog traffic."
+      ]
     }
   ],
   "builds": [
@@ -211734,14 +211809,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f0471001d24820a27438a2e204f1fbfacce84be180a930d2c1c75841db4df76a.json",
-    "sha256": "f0471001d24820a27438a2e204f1fbfacce84be180a930d2c1c75841db4df76a"
+    "path": "research/runtime/coverage/evidence-dependencies-19412a032c5f79318c2cb22465fbedbea9a9954edb221b70e2f3d79f827759a9.json",
+    "sha256": "19412a032c5f79318c2cb22465fbedbea9a9954edb221b70e2f3d79f827759a9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bb07a4535f1f4e92da4ecfafba5c488c76fb04dd32aba68835a44315a39eb064.json",
-    "sha256": "bb07a4535f1f4e92da4ecfafba5c488c76fb04dd32aba68835a44315a39eb064"
+    "path": "research/runtime/coverage/source-index-21f34d8097d404e594f9fbac2fa4571dd54ab0de27170c385debf08e8bbcf665.json",
+    "sha256": "21f34d8097d404e594f9fbac2fa4571dd54ab0de27170c385debf08e8bbcf665"
   },
   "dispatch_tables": [
     {
@@ -505649,6 +505724,25 @@
           "equals": 907607259
         }
       ]
+    },
+    {
+      "id": "LSWD.forest-save-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-terrain-oneway-deltas-20261201.json",
+      "scope": "Opt-in No-CD view-zero resident SceneSession terrain substitution using one-way version 4/5 snapshots. The PE32 owner copies sorted deltas in the wrapped camera footprint against the acknowledged map, with version 5 preserving tagged creature records after the prefix. Native ordinary body planning reuses the recovered terrain planner and validates all visible one-way placements before preserving their source leases, original ordering and clip. The saved Forest performance pair compares committed-only and sparse-delta inputs on the same build.",
+      "sha256": "55e63f3739d98420a355e3288774bb963a9e28faf85f2560451bcfa07b034d81",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -539313,6 +539407,23 @@
         "tests/owner-campaign-defence-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
         "tools/test-owner-campaign-tasks.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-one-way-deltas-forest-save-20261201",
+      "scope": "Opt-in No-CD view-zero resident SceneSession terrain substitution using one-way version 4/5 snapshots. The PE32 owner copies sorted deltas in the wrapped camera footprint against the acknowledged map, with version 5 preserving tagged creature records after the prefix. Native ordinary body planning reuses the recovered terrain planner and validates all visible one-way placements before preserving their source leases, original ordering and clip. The saved Forest performance pair compares committed-only and sparse-delta inputs on the same build.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-one-way-terrain-deltas"
+      ],
+      "evidence": [
+        "LSWD.forest-save-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

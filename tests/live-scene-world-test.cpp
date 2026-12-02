@@ -7,6 +7,7 @@
 #include "../protocols/include/mnm/published_light_v1.h"
 #include "../protocols/include/mnm/terrain_handoff_ring.h"
 #include "../reconstruction/rendering/sprite_queue.hpp"
+#include "../runtime/terrain-handoff/live_scene_terrain_deltas.h"
 #include <QFile>
 #include <QGuiApplication>
 #include <algorithm>
@@ -22,6 +23,33 @@ static void publish(const std::filesystem::path& path,std::size_t extent,
             file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size())==qint64(bytes.size()),
             "Cannot publish live scene fixture");
 }
+static void testTerrainFootprint() {
+    LiveSceneTerrainFootprint footprint{6,5,4,1,1,2,3,1,0};
+    Bytes cached(6*5*4*MNM_TH_CELL), live=cached, edits(36*MNM_LSW_EDIT_BYTES);
+    for (unsigned cell=0;cell<6*5*4;++cell) {
+        word(live,cell*MNM_TH_CELL,cell%2);
+        word(live,cell*MNM_TH_CELL+8,0x01230001);
+    }
+    const std::vector<unsigned> expected{0,1,5,6,7,11,24,25,29,30,31,35,36,37,41,54,55,59};
+    unsigned count=0;
+    require(live_scene_collect_terrain_deltas(&footprint,live.data(),cached.data(),
+            2,edits.data(),36,&count) && count==expected.size(),
+            "View-zero sparse capture lost wrapped cells or the inclusive cut");
+    for (unsigned i=0;i<count;++i) {
+        const auto* row=edits.data()+i*MNM_LSW_EDIT_BYTES;
+        require(mnm_thr_word(row)==expected[i] && mnm_thr_word(row+4)==expected[i]%2 &&
+                mnm_thr_word(row+8)==0x01230001,"Sparse capture order or cell fields changed");
+    }
+    count=0;
+    require(!live_scene_collect_terrain_deltas(&footprint,live.data(),cached.data(),
+            2,edits.data(),17,&count) && count==0,
+            "Unbounded sparse capture published a partial count");
+    footprint.mode=1;
+    require(live_scene_collect_terrain_deltas(&footprint,live.data(),cached.data(),
+            2,edits.data(),36,&count) && count==36,
+            "View-zero mode one dropped layers above the cut");
+}
+
 static void testSource(const std::filesystem::path& root,Bytes packet) {
     const auto channel=root/"world-continuous.bin";
     const auto ring=root/"terrain-handoff"/"channel.bin";
@@ -198,6 +226,18 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
             compact.operations.front().ownedPayload==art,
             "Same-World live terrain definition did not resolve the committed placement mismatch");
 
+    auto delta=repaired;
+    delta.committedTerrainOnly=true;
+    delta.terrainDeltaPublication=true;
+    delta.terrainArt=0;
+    scene::LiveSceneWorldPlayer deltaPlayer(gl,assets,manifest);
+    require(stageResidentSceneTerrain(deltaPlayer,delta,compact,true)==1 &&
+            compact.operations.front().ownedPayload==art,
+            "Sparse committed delta lost the repaired frame or retained source lease");
+    ++delta.world;
+    delta.edits.clear();
+    rejected([&]{stageResidentSceneTerrain(deltaPlayer,delta,compact,false);});
+
     const auto render=[&](const auto& batch) {
         const auto target=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},
                                     {16,{0xf800,0x07e0,0x001f}});
@@ -280,6 +320,7 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
 
 int main(int argc,char** argv) try {
     QGuiApplication app(argc,argv);
+    testTerrainFootprint();
     QTemporaryDir directory;
     require(directory.isValid(),"Live scene fixture directory");
     const auto root=std::filesystem::path(directory.path().toStdString());
@@ -402,6 +443,24 @@ int main(int argc,char** argv) try {
         std::vector<std::int8_t>(2048,-42));};
     require(compactInput().committedTerrainOnly && compactInput().entities.empty() &&
             compactInput().edits.empty(),"Fixed terrain publication lost its version or extent");
+    compactPacket.resize(MNM_LSW_HEADER+MNM_LSW_EDIT_BYTES);
+    word(compactPacket,MNM_LSW_BYTES_AT,compactPacket.size());
+    word(compactPacket,MNM_LSW_EDITS,1);
+    word(compactPacket,MNM_LSW_HEADER,2);
+    word(compactPacket,MNM_LSW_HEADER+8,0x40000080);
+    rejected([&]{compactInput();});
+    word(compactPacket,8,MNM_LSW_TERRAIN_DELTA_VERSION);
+    const auto sparse=compactInput();
+    require(sparse.committedTerrainOnly && sparse.terrainDeltaPublication &&
+            !sparse.creaturePublication && sparse.edits.size()==1 &&
+            sparse.edits.front().cell==2 && sparse.edits.front().flags==0x40000080,
+            "Sparse terrain publication lost its cell");
+    word(compactPacket,MNM_LSW_HEADER,32*32*3);
+    rejected([&]{compactInput();});
+    compactPacket.resize(MNM_LSW_HEADER);
+    word(compactPacket,MNM_LSW_EDITS,0);
+    word(compactPacket,8,MNM_LSW_TERRAIN_VERSION);
+    word(compactPacket,MNM_LSW_BYTES_AT,compactPacket.size());
     word(compactPacket,MNM_LSW_TERRAIN_ART,1);
     rejected([&]{compactInput();});
     auto creatures=compactPacket;
@@ -424,6 +483,17 @@ int main(int argc,char** argv) try {
             sampled.creatureBodies.size()==1 && sampled.creatureBodies.front().sequence==42 &&
             sampled.creatureBodies.front().pose.identity.generation==6 &&
             sampled.creatureBodies.front().terrainTie,"Compact creature publication lost its identity or ordinal");
+    auto deltaCreatures=creatures;
+    deltaCreatures.insert(deltaCreatures.begin()+MNM_LSW_HEADER,MNM_LSW_EDIT_BYTES,0);
+    word(deltaCreatures,8,MNM_LSW_CREATURE_DELTA_VERSION);
+    word(deltaCreatures,MNM_LSW_BYTES_AT,deltaCreatures.size());
+    word(deltaCreatures,MNM_LSW_EDITS,1);
+    word(deltaCreatures,MNM_LSW_HEADER,9);
+    const auto withDeltas=scene::decodeLiveSceneWorld(deltaCreatures,9,3,cache,
+        std::vector<std::int8_t>(2048,-42));
+    require(withDeltas.terrainDeltaPublication && withDeltas.creaturePublication &&
+            withDeltas.edits.front().cell==9 && withDeltas.creatureBodies.front().sequence==42,
+            "Delta prefix displaced the creature record");
     poseWord(MNM_LSC_ALLOCATION,0);
     rejected([&]{bodyInput();});
     poseWord(MNM_LSC_ALLOCATION,6);

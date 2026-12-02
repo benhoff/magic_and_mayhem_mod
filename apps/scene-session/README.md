@@ -529,17 +529,20 @@ and return validation. Terrain batch modes draw directly to the resident
 surface. The opt-in viewport overlay uses
 `MNM_LIVE_SCENE_TERRAIN_BATCH=0` or an unset value.
 
-Replacement mode `1` publishes a 180-byte terrain-only version 2 record.
-It uses the acknowledged terrain revision and shared light. The PE32 adapter
-skips actor and effect capture, allocation hooks, the full live catalog
-comparison and the live grid scan for sparse edits. SceneSession borrows
-the committed map and checks each visible one-way placement. It compares
-the installed art once per immutable source lease in a World, then reuses
-the verified resident bytes and palette. A live-only cell or catalog change
-that affects a placement can refuse the batch until the committed map
-catches up. The planner keeps its owned assets warm across that fallback.
-Mode `full` runs the older full capture and replacement for
-comparison. Mode `shadow` continues to compare the full capture.
+Replacement mode `1` publishes version 4. It binds the acknowledged map
+revision and the existing light publication, then adds changed definitions
+and flags from the view-zero camera footprint. The PE32 scan respects
+wrapped map coordinates and the inclusive cut. It skips actor and effect
+capture, allocation hooks and the full live catalog comparison. The host
+applies the deltas over the borrowed map for that World, with no synchronous
+terrain planner exchange. The recovered terrain planner computes the ordinary
+body plan without building a full scene queue. The adopter verifies each
+visible one-way placement and reuses the exact resident sprite and palette lease. The report records delta
+publications, rows and sideband bytes with the terrain batch counters.
+
+Use `committed` to compare the 180-byte version 2 record on the same build.
+Mode `full` runs the rich replacement and `shadow` compares without
+replacing placements.
 
 Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in all three arms and compare the
 staged session directories with
@@ -586,7 +589,8 @@ MNM_LIVE_SCENE_TERRAIN_BATCH=1 MNM_LIVE_SCENE_CREATURE_BATCH=1 \
   ./run-native.sh --world-delivery independent
 ```
 
-Version 3 adds one pose for each supported body that the existing native
+Version 5 appends the version 3 pose layout after the terrain deltas. It
+carries one pose for each supported body that the existing native
 asset-reference route emits. It uses the actor allocation identity, installed
 frame reference, cell anchor and pose from the ordinary appender. SceneSession
 computes the projected anchor and depth, then checks the matching resident

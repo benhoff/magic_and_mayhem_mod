@@ -49,10 +49,10 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
     const auto plan=player.prepareTerrain(input);
     const auto& map=input.terrain->geometry;
     const auto origin=mnm::reconstruction::TerrainViewProjection(map.width,map.height,input.camera).origin();
-    std::unordered_multimap<std::size_t,const mnm::scene::SceneFrameEntry*> bodies;
-    for (const auto& entry:plan.queue)
-        if (entry.ordinaryTerrainBody && entry.cell)
-            bodies.emplace(*entry.cell,&entry);
+    std::unordered_multimap<std::size_t,const mnm::reconstruction::TerrainDraw*> bodies;
+    bodies.reserve(plan.bodies.size());
+    for (const auto& entry:plan.bodies)
+        bodies.emplace(entry.cell,&entry.draw);
     struct Replacement {
         mnm::legacy::CanvasProducer* operation;
         std::uint32_t x,y;
@@ -87,8 +87,8 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
         auto match=end;
         for (auto it=begin;it!=end;++it) {
             const auto& entry=*it->second;
-            if (entry.draw.frame!=placement.frame || std::uint32_t(entry.draw.anchorX)!=sceneX ||
-                std::uint32_t(entry.draw.anchorY)!=sceneY || std::uint16_t(entry.shade)!=(placement.style&0xffff))
+            if (entry.frame!=placement.frame || std::uint32_t(entry.anchorX)!=sceneX ||
+                std::uint32_t(entry.anchorY)!=sceneY || std::uint16_t(entry.shade)!=(placement.style&0xffff))
                 continue;
             if (match!=end) refuse("Ambiguous Scene terrain placement");
             match=it;
@@ -97,15 +97,15 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
             QJsonArray planned;
             for (auto it=begin;it!=end && planned.size()<8;++it) {
                 const auto& entry=*it->second;
-                planned.append(QJsonObject{{"frame",qint64(entry.draw.frame)},
-                    {"x_bits",qint64(std::uint32_t(entry.draw.anchorX))},
-                    {"y_bits",qint64(std::uint32_t(entry.draw.anchorY))},{"shade",entry.shade}});
+                planned.append(QJsonObject{{"frame",qint64(entry.frame)},
+                    {"x_bits",qint64(std::uint32_t(entry.anchorX))},
+                    {"y_bits",qint64(std::uint32_t(entry.anchorY))},{"shade",entry.shade}});
             }
             refuse("Scene terrain frame, anchor or shade differs",{
                 {"frame",qint64(placement.frame)},{"x_bits",qint64(sceneX)},{"y_bits",qint64(sceneY)},
                 {"shade",int(std::int16_t(placement.style&0xffff))},{"planned",planned}});
         }
-        const auto& draw=match->second->draw;
+        const auto& draw=*match->second;
         bodies.erase(match);
         const auto& original=operation.bytes();
         std::shared_ptr<const mnm::assets::Bytes> payload;
@@ -216,9 +216,9 @@ ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
     const auto value=qEnvironmentVariable(MNM_LSW_TERRAIN_BATCH);
     if (value.isEmpty() || value=="0") return TerrainBatch::disabled;
     if (value=="shadow") return TerrainBatch::shadow;
-    if (value=="1") return TerrainBatch::replace;
+    if (value=="1" || value=="committed") return TerrainBatch::replace;
     if (value=="full") return TerrainBatch::fullCapture;
-    throw std::invalid_argument("Live scene terrain batch mode requires 0, shadow, full or 1");
+    throw std::invalid_argument("Live scene terrain batch mode requires 0, shadow, full, committed or 1");
 }
 
 class ResidentLiveScene::Impl {
@@ -260,6 +260,7 @@ public:
         }
     }
     std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
+    std::uint64_t terrainDeltaWorlds=0, terrainDeltaRows=0, scenePublicationBytes=0;
     const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
     std::uint64_t lastComparedWorld=0;
@@ -381,6 +382,13 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         mnm::legacy::CanvasProducerStream& stream) {
     auto& state=*impl_;
     state.prepareCreatures(input,stream);
+    if (input) {
+        state.scenePublicationBytes+=input->wireBytes;
+        if (input->terrainDeltaPublication) {
+            ++state.terrainDeltaWorlds;
+            state.terrainDeltaRows+=input->edits.size();
+        }
+    }
     if (!stream.nativeTerrainOneWayDraws) return;
     const bool compact=state.terrainBatch==TerrainBatch::replace;
     if (!input) {
@@ -450,6 +458,9 @@ QJsonObject ResidentLiveScene::report() const {
         {"terrain_batch",QJsonObject{
             {"compared_worlds",QString::number(state.terrainComparedWorlds)},
             {"compact_worlds",QString::number(state.compactWorlds)},
+            {"delta_publications",QString::number(state.terrainDeltaWorlds)},
+            {"delta_rows",QString::number(state.terrainDeltaRows)},
+            {"scene_publication_bytes",QString::number(state.scenePublicationBytes)},
             {"applied_worlds",QString::number(state.terrainAppliedWorlds)},
             {"applied_draws",QString::number(state.terrainAppliedDraws)},
             {"last_placement_refusal",state.terrainPlacementRefusal},

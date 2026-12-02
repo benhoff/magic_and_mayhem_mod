@@ -1,12 +1,12 @@
 /* PE32-only capture and lifetime accounting. There is one terrain/World owner. */
-#include "../../protocols/include/mnm/live_scene_world_v1.h"
+#include "live_scene_terrain_deltas.h"
 
 API void* WIN GetProcAddress(HANDLE,const char*);
 typedef u8* (*LiveSceneTarget)(u32,u32,u32*,u32);
 static LiveSceneTarget live_scene_target;
 static u32 live_scene_thread, live_scene_lifetime, live_scene_map;
 static u32 live_scene_allocations[MNM_LSW_MAX_ENTITIES], live_scene_pool_bases[2];
-static int live_scene_enabled, live_scene_failed, live_scene_terrain_only, live_scene_creatures;
+static int live_scene_enabled, live_scene_failed, live_scene_terrain_only, live_scene_creatures, live_scene_terrain_deltas;
 static u8* live_scene_creature_packet;
 static u32 live_scene_creature_queue;
 static const struct LiveScenePool {
@@ -234,6 +234,16 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     u8* edit=packet+MNM_LSW_HEADER+entities*MNM_LSW_ENTITY_BYTES;
     cached+=definitions*MNM_TH_CATALOG+before;
     const u8* cell=(const u8*)g.cells;
+    if (live_scene_terrain_deltas) {
+        const LiveSceneTerrainFootprint footprint={g.width,g.height,g.layers,
+            word((void*)(receiver+0x39)),word((void*)(receiver+0x3d)),
+            word((void*)(receiver+0x5d)),word((void*)(receiver+0x59)),
+            word((void*)(receiver+0x61)),word((void*)(receiver+0x6d))};
+        if (!live_scene_collect_terrain_deltas(&footprint,cell,cached,definitions,
+                                              edit,MNM_LSW_MAX_EDITS,&edits))
+            return MNM_LSW_EDIT_UNAVAILABLE;
+        edit+=edits*MNM_LSW_EDIT_BYTES;
+    }
     for (u32 i=0;!live_scene_terrain_only && i<g.bytes/MNM_TH_CELL;++i,cell+=MNM_TH_CELL,cached+=MNM_TH_CELL) {
         const u32 definition=half(cell), flags=word(cell+8);
         if (definition>=definitions) return MNM_LSW_EDIT_UNAVAILABLE;
@@ -283,13 +293,16 @@ static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
     if (prior>=0xfffffffeu || prior&1) return 0;
     __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
     put(packet+MNM_LSW_BYTES_AT,0);
-    put(packet+8,live_scene_creatures?MNM_LSW_CREATURE_VERSION:
-        live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:MNM_LSW_VERSION);
+    const u32 version=live_scene_terrain_deltas
+        ? (live_scene_creatures?MNM_LSW_CREATURE_DELTA_VERSION:MNM_LSW_TERRAIN_DELTA_VERSION)
+        : (live_scene_creatures?MNM_LSW_CREATURE_VERSION:
+            live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:MNM_LSW_VERSION);
+    put(packet+8,version);
     copy(packet+MNM_LSW_WORLD,(const u8*)target,8);
     copy(packet+MNM_LSW_SURFACE,(const u8*)(target+2),8);
     put(packet+MNM_LSW_STATUS,view?MNM_LSW_CAMERA_UNAVAILABLE:live_scene_inputs(packet,receiver,viewport));
     const u32 bytes=word(packet+MNM_LSW_BYTES_AT);
-    if (live_scene_creatures && bytes==MNM_LSW_HEADER) {
+    if (live_scene_creatures && bytes>=MNM_LSW_HEADER) {
         live_scene_reset_identity();
         live_scene_creature_packet=packet;
         live_scene_creature_queue=receiver+WORLD_QUEUE;
@@ -316,15 +329,16 @@ static void live_scene_append_creature(u32 queue,u32* row,u32 sequence,u32 world
         word(packet+MNM_LSW_STATUS) || word(packet+MNM_LSW_MAP)!=generation ||
         word(packet+MNM_LSW_WORLD)!=world_lo || word(packet+MNM_LSW_WORLD+4)!=world_hi) return;
     const u32 n=word(packet+MNM_LSW_ENTITIES);
+    const u32 prefix=MNM_LSW_HEADER+word(packet+MNM_LSW_EDITS)*MNM_LSW_EDIT_BYTES;
     if (n>=MNM_LSW_ACTORS || !sequence ||
-        (n && sequence<=word(packet+MNM_LSW_HEADER+(n-1)*MNM_LSW_CREATURE_BYTES))) return;
+        (n && sequence<=word(packet+prefix+(n-1)*MNM_LSW_CREATURE_BYTES))) return;
     u32* serial=(u32*)(packet+MNM_LSW_SERIAL);
     const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
     if (prior>=0xfffffffeu || (prior&1)) return;
     __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
     row[MNM_LSC_SEQUENCE]=sequence;
-    copy(packet+MNM_LSW_HEADER+n*MNM_LSW_CREATURE_BYTES,(const u8*)row,MNM_LSW_CREATURE_BYTES);
+    copy(packet+prefix+n*MNM_LSW_CREATURE_BYTES,(const u8*)row,MNM_LSW_CREATURE_BYTES);
     put(packet+MNM_LSW_ENTITIES,n+1);
-    put(packet+MNM_LSW_BYTES_AT,MNM_LSW_HEADER+(n+1)*MNM_LSW_CREATURE_BYTES);
+    put(packet+MNM_LSW_BYTES_AT,prefix+(n+1)*MNM_LSW_CREATURE_BYTES);
     __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
 }

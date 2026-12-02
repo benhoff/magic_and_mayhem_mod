@@ -94,8 +94,8 @@ later HUD operations, the wire, the PE32 queue and its caller-visible writes.
 ## Terrain-only publication version 2
 
 The `.scene` mapping still opens with its version 1 marker and the same
-session lease. An even committed record can carry version 2 when the
-terrain-only replacement mode is selected. Version 2 ends at the 180-byte
+session lease. An even committed record carries version 2 when the terrain
+batch selects `committed` and the creature batch is disabled. Version 2 ends at the 180-byte
 header. The actor/effect count, edit count and full terrain art digest are
 zero. It carries the frame count, acknowledged map revision, shared light,
 current camera and canvas extent. The same original World owner and queue
@@ -149,3 +149,24 @@ admission covers single-cell bodies without active route projection or
 airborne state. The family-17 depth override and alternate views stay on
 the existing route. A tagged mismatch leaves the complete creature cohort
 available to the resident renderer.
+
+## One-way terrain deltas in versions 4 and 5
+
+Terrain batch mode `1` publishes the version 4 header followed by up to
+16,384 sorted 12-byte edits. An edit contains its cell ordinal, definition
+index and the original flags8 and flags10 words packed into one DWORD.
+The PE32 owner compares the live and acknowledged cells before view-zero
+traversal. It scans the wrapped camera span on each axis. Mode zero uses the
+inclusive cut and mode one includes every layer. This covers every cell
+that the later viewport clip can visit. Ordinals are published in increasing
+order even when an axis wraps. Invalid footprints, definition bounds or
+overflow refuse the publication.
+
+Version 5 keeps the edit prefix and appends the version 3 creature records
+under the same serial and World owner. The terrain-art digest stays zero
+for both versions. The normal source lease binds the record, current light
+and acknowledged map revision before the existing World ACK. SceneSession
+applies the immutable delta overlay only while preparing the ordinary body
+plan for this World. Later publications carry their own delta prefix. Only validated
+resident operations use the prepared terrain. The source remains one-way
+and the resident import keeps the established HUD order.

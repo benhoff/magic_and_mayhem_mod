@@ -54,7 +54,8 @@ void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world
     require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_BYTES &&
         !std::memcmp(p,MNM_LSW_MAGIC,8) &&
         (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION ||
-         word(p+8)==MNM_LSW_CREATURE_VERSION) &&
+         word(p+8)==MNM_LSW_CREATURE_VERSION || word(p+8)==MNM_LSW_TERRAIN_DELTA_VERSION ||
+         word(p+8)==MNM_LSW_CREATURE_DELTA_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -66,7 +67,9 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     header(bytes,session,world);
     const auto* p=bytes.data();
     const auto entities=word(p+MNM_LSW_ENTITIES), edits=word(p+MNM_LSW_EDITS);
-    const bool creatures=word(p+8)==MNM_LSW_CREATURE_VERSION;
+    const auto version=word(p+8);
+    const bool deltas=version==MNM_LSW_TERRAIN_DELTA_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
+    const bool creatures=version==MNM_LSW_CREATURE_VERSION || version==MNM_LSW_CREATURE_DELTA_VERSION;
     const auto rowBytes=creatures?MNM_LSW_CREATURE_BYTES:MNM_LSW_ENTITY_BYTES;
     require(entities<=(creatures?MNM_LSW_ACTORS:MNM_LSW_MAX_ENTITIES) && edits<=MNM_LSW_MAX_EDITS &&
         bytes.size()==MNM_LSW_HEADER+entities*rowBytes+edits*MNM_LSW_EDIT_BYTES,
@@ -80,8 +83,11 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     LiveSceneWorldInput input{};
     input.world=world;
     input.creaturePublication=creatures;
-    input.committedTerrainOnly=creatures || word(p+8)==MNM_LSW_TERRAIN_VERSION;
-    require(!input.committedTerrainOnly || ((!entities || creatures) && !edits && !word(p+MNM_LSW_TERRAIN_ART)),
+    input.terrainDeltaPublication=deltas;
+    input.committedTerrainOnly=version!=MNM_LSW_VERSION;
+    input.wireBytes=bytes.size();
+    require(!input.committedTerrainOnly ||
+        ((!entities || creatures) && (!edits || deltas) && !word(p+MNM_LSW_TERRAIN_ART)),
         "Committed terrain publication has unexpected dynamic inputs");
     input.tick=word(p+MNM_LSW_TICK);
     input.terrainFrames=word(p+MNM_LSW_TERRAIN_FRAMES);
@@ -115,7 +121,16 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         "Live scene camera/light controls");
     input.light={std::move(light),signedWord(lighting),signedWord(lighting+4),word(lighting+8)!=0};
 
-    const auto* row=p+MNM_LSW_HEADER;
+    const auto* editRow=p+MNM_LSW_HEADER+(deltas?0:entities*rowBytes);
+    input.edits.reserve(edits);
+    for (Word i=0;i<edits;++i,editRow+=MNM_LSW_EDIT_BYTES) {
+        LiveSceneWorldInput::Edit edit{word(editRow),word(editRow+4),word(editRow+8)};
+        require(edit.cell<map.cells.size() && edit.definition<input.terrain->catalog.records.size() &&
+            (input.edits.empty() || edit.cell>input.edits.back().cell),"Live scene terrain edits");
+        input.edits.push_back(edit);
+    }
+
+    const auto* row=p+MNM_LSW_HEADER+(deltas?edits*MNM_LSW_EDIT_BYTES:0);
     if (creatures) {
         Word previous=0;
         input.creatureBodies.reserve(entities);
@@ -178,12 +193,6 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
             require(!entity.frame && !entity.bytes && !entity.hash && !entity.art && !entity.frames &&
                 !entity.offset.x && !entity.offset.y,"Unexpected live scene frame data");
         input.entities.push_back(entity);
-    }
-    for (Word i=0;i<edits;++i,row+=MNM_LSW_EDIT_BYTES) {
-        LiveSceneWorldInput::Edit edit{word(row),word(row+4),word(row+8)};
-        require(edit.cell<map.cells.size() && edit.definition<input.terrain->catalog.records.size() &&
-            (input.edits.empty() || edit.cell>input.edits.back().cell),"Live scene terrain edits");
-        input.edits.push_back(edit);
     }
     return input;
 }

@@ -10,6 +10,8 @@
 #define MNM_LSW_VERSION 1u
 #define MNM_LSW_TERRAIN_VERSION 2u
 #define MNM_LSW_CREATURE_VERSION 3u
+#define MNM_LSW_TERRAIN_DELTA_VERSION 4u
+#define MNM_LSW_CREATURE_DELTA_VERSION 5u
 #define MNM_LSW_CREATURE_BATCH "MNM_LIVE_SCENE_CREATURE_BATCH"
 #define MNM_LSW_TERRAIN_BATCH "MNM_LIVE_SCENE_TERRAIN_BATCH"
 /* Version 2 references committed terrain only. The record ends at the
@@ -68,6 +70,10 @@
 #define MNM_LSW_DISPLAY_FRAME 0u
 #define MNM_LSW_DISPLAY_ABSENT 1u
 #define MNM_LSW_DISPLAY_UNSUPPORTED 2u
+
+/* Version 4 adds sorted cell deltas after the header. Version 5 uses
+ * that same prefix, followed by the version 3 creature record layout.
+ * Deltas are frame-local and relative to the acknowledged map revision. */
 
 /* Version 3 keeps the committed terrain header. Each following record
  * belongs to one successfully emitted ordinary body in the same World.

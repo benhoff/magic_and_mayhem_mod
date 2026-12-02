@@ -2,6 +2,7 @@
 
 #include "live_world_source.hpp"
 #include "session.hpp"
+#include "../world-scene/live_terrain_plan.hpp"
 #include <stdexcept>
 
 namespace mnm::scene {
@@ -31,14 +32,15 @@ public:
     LiveSceneWorldPlayer(render::GlBlitter&,assets::AssetStore,SceneManifest);
     ~LiveSceneWorldPlayer();
     render::GpuFrame draw(const LiveSceneWorldInput&,render::SurfaceId legacy,LiveScenePixelComparison* comparison=nullptr);
-    SceneFramePlan prepareTerrain(const LiveSceneWorldInput&);
+    LiveTerrainBodyPlan prepareTerrain(const LiveSceneWorldInput&);
     std::pair<const std::uint8_t*,std::size_t> terrainFrame(std::size_t frame) const;
     void retire();
 private:
     using Fingerprint=std::array<std::uint32_t,2>;
     struct ArtRevision {std::uint32_t hash; std::vector<Fingerprint> frames;};
     const ArtRevision& fingerprints(const std::string&);
-    SceneFramePlan prepare(const LiveSceneWorldInput&, bool terrainOnly);
+    bool prepareResources(const LiveSceneWorldInput&, bool terrainOnly);
+    SceneFramePlan prepare(const LiveSceneWorldInput&);
     SceneLayerSource bind(const LiveSceneEntity&);
     render::GlBlitter& gl_;
     assets::AssetStore store_;

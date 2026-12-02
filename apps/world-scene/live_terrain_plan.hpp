@@ -69,9 +69,12 @@ struct LiveTerrainBodyPlan {
 // all ordinary terrain submissions, including omitted kinds and child roles.
 // Mixed World queue positions, picking and the commit of flag writes are the
 // live caller's responsibility. The cached map and assets are read-only.
+// A resident adopter that validates every emitted frame against its original
+// draw may supply its admitted runtime catalog for definition comparison.
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrainCache&,
     const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&);
 LiveTerrainBodyPlan planLiveTerrainBodies(const LiveTerrain&,
     const LiveTerrainFrame&, const assets::ResourceId&, const assets::VisualResource&,
-    LiveTerrainLayout* layout = nullptr);
+    LiveTerrainLayout* layout = nullptr,
+    const assets::TerrainCatalog* admittedCatalog = nullptr);
 }

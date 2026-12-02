@@ -482,9 +482,11 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
             return 1;
         }
         ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
-        char live_flag[2];
-        live_scene_terrain_only=GetEnvironmentVariableA(MNM_LSW_TERRAIN_BATCH,live_flag,sizeof live_flag)==1
-            && live_flag[0]=='1';
+        char live_flag[2],terrain_mode[10];
+        const u32 terrain_mode_size=GetEnvironmentVariableA(MNM_LSW_TERRAIN_BATCH,terrain_mode,sizeof terrain_mode);
+        live_scene_terrain_deltas=terrain_mode_size==1 && terrain_mode[0]=='1';
+        live_scene_terrain_only=live_scene_terrain_deltas ||
+            (terrain_mode_size==9 && same((const u8*)terrain_mode,(const u8*)"committed",9));
         if (live_scene_terrain_only) {
             char creature_mode[7];
             const u32 size=GetEnvironmentVariableA(MNM_LSW_CREATURE_BATCH,creature_mode,sizeof creature_mode);

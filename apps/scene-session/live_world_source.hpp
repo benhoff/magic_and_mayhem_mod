@@ -21,8 +21,9 @@ struct LiveSceneEntity {
 
 struct LiveSceneWorldInput {
     std::uint64_t world;
-    bool committedTerrainOnly=false, creaturePublication=false;
+    bool committedTerrainOnly=false, creaturePublication=false, terrainDeltaPublication=false;
     std::uint32_t tick, terrainFrames, terrainArt;
+    std::size_t wireBytes=0;
     std::shared_ptr<const LiveTerrain> terrain;
     std::vector<LiveSceneEntity> entities;
     struct CreatureBody {

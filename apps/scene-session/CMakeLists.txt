@@ -49,7 +49,7 @@ target_link_libraries(mnm-scene-sources PUBLIC mnm-scene-camera mnm-world)
 target_compile_options(mnm-scene-sources PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-scene-session STATIC session.cpp resource_manifest.cpp)
 add_library(mnm-live-scene-world STATIC live_world_source.cpp live_world_player.cpp
-    ../world-scene/live_terrain_cache.cpp)
+    ../world-scene/live_terrain_cache.cpp ../world-scene/live_terrain_plan.cpp)
 target_include_directories(mnm-live-scene-world PRIVATE ../../protocols/include)
 target_link_libraries(mnm-live-scene-world PUBLIC mnm-scene-session mnm-sprite-queue)
 target_compile_options(mnm-live-scene-world PRIVATE -Wall -Wextra -Werror -pedantic)
