@@ -38998,3 +38998,16 @@ stable descriptor fields and whole-World refusal on a duplicated late
 placement. Independently captured live pixels and a default-launch
 qualification remain separate requirements.
 [Benchmark and retained controls](scene-terrain-materialization-20261202.json)
+
+
+
+## Primary count scheduler crossover timing
+
+The original and cached scheduler treatments ran in complementary
+four-update blocks on the same saved World ticks. Forest and Griffin
+matched 256 scheduler witnesses per treatment, with queue completion and
+engine CPU observations alongside time to pacer. In both pairs the median
+balanced difference through pacer return was within 0.05 ms when rounded
+to hundredths. The timing evidence is bounded to these saves and the
+instrumented Apple M1 route.
+[Matched observations and recipe](owner-scheduler-pe32.md#balanced-crossover-benchmark)

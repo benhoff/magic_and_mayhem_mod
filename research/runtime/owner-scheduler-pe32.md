@@ -233,3 +233,61 @@ interval, so they localize the difference without distinguishing engine or
 driver work from waiting and host descheduling.
 
 [Per-tick attribution, timing checks and analysis source](owner-count-cached-pacer-attribution-20261202.json)
+
+### Balanced crossover benchmark
+
+The benchmark adapter alternates PE32 and cached scheduling within each
+saved-game replay. After 64 eligible warm-up updates, each four-update block
+uses ABBA or BAAB order. A second replay of the same save reverses the
+assignment at every World tick. The two treatments each see the same 256
+ticks, and each replay supplies two observations per treatment within each
+block. This balances replay-wide timing offsets and limits the effect of
+slow drift. Both routes use the same diagnostic adapter and ARM64 scorer.
+
+The analyzer requires matching World ticks, owner state and RNG witnesses,
+update mode and pacing target, and creature-maintenance and animation call
+counts. It measures from the accepted update to the following pacer entry,
+and separately reports the pacer call. The World probe adds queue entry,
+publish, acknowledgement and completion on the same guest QPC clock. It
+also adds engine thread CPU samples, which are quantized at 10 ms in these
+Wine/FEX replays. The final scheduler trace flush is outside the comparison.
+
+Run `python3 tools/compare-owner-scheduler-crossover.py PHASE_ZERO PHASE_ONE`
+with the two session directories. The analysis reports medians and p95s
+per treatment, the median balanced four-tick contrast, and its 95% interval
+from resampling 16-tick sequences. These intervals describe the measured
+replays. The analyzer reports differences in World payload size and also
+summarizes whole blocks with equal payload sizes in both replays. The
+primary comparison keeps every matched tick.
+
+Each Apple M1 save pair matched all 256 scheduler and update witnesses.
+Within each cell, PE32 is followed by cached ARM64 rules.
+
+| Save | Time to pacer median / p95 (ms) | Inside pacer median / p95 (ms) | World queue median / p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Forest | 27.81 / 54.60 → 28.09 / 53.08 | 22.14 / 28.20 → 21.85 / 28.19 | 13.89 / 27.04 → 13.86 / 27.39 |
+| Griffin | 26.39 / 39.56 → 26.50 / 39.10 | 23.52 / 30.11 → 23.37 / 29.85 | 8.22 / 12.24 → 8.38 / 12.16 |
+
+The paired contrast is cached minus PE32. Brackets show the 95% block
+resampling interval for the median four-tick contrast.
+
+| Save | Time to pacer (ms) | Through pacer return (ms) | Primary scheduler (ms) |
+| --- | ---: | ---: | ---: |
+| Forest | −0.441 [−0.675, −0.164] | 0.000 [−0.005, +0.003] | +0.006 [−0.009, +0.021] |
+| Griffin | −0.028 [−0.689, +0.680] | +0.050 [−0.009, +0.073] | 0.000 [−0.015, +0.024] |
+
+The earlier large timing differences did not recur in these balanced
+comparisons. In Forest, the earlier arrival was absorbed by additional
+pacer time. Both saves put the typical primary scheduler difference
+within a few hundredths of a millisecond, with the interval spanning zero.
+World payload sizes differed on 93 Forest ticks and 148 Griffin ticks.
+Restricting the comparison to equal-size whole blocks gave median time-to-pacer
+contrasts of −0.675 ms across 29 Forest blocks and −0.126 ms across 19
+Griffin blocks. The cached scheduler remains opt-in.
+
+The paired captures and exact diagnostic overlay are in the
+[input bundle](owner-count-crossover-20261202-inputs.bin). Decode it
+without expanding it to disk using
+`python3 tools/compare-owner-scheduler-crossover.py --bundle research/runtime/owner-count-crossover-20261202-inputs.bin --save forest`
+or use `--save griffin`.
+[Distributions, CPU samples, and whole-replay display summaries](owner-count-crossover-20261202.json)
