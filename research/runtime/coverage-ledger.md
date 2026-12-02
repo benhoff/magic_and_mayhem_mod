@@ -39624,3 +39624,20 @@ regression comparison with the shared C++ code. The lower placement
 and search, full scoring, spell effects and live World binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-totem-of-fear-and-lorelei-evaluators)
+
+## 2026-12-02 — Portable Fireball and Chain Lightning planner methods
+
+Added ten C++17 methods for Fireball (kind 36) and Chain Lightning
+(kind 49), bringing the series to 180. Fireball uses single-target
+damage and affordability scoring. Chain Lightning predicts ordered
+jumps, accounts for allied hits and charges a candidate count for each
+completed prediction. Both resume stand search and cast from the saved
+stand after checking readiness, mana and cast admission.
+
+Eighteen native suites passed 4,524 checks, including 421 for this
+batch. The isolated No-CD fixture passed 450 assertions across all ten
+original entry bodies. Chain Lightning’s temporary score descriptor
+flag remains caller-supplied. Complete score services, spell effects
+and live World binding remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-fireball-and-chain-lightning-evaluators)

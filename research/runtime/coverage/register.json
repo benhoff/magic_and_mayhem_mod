@@ -11108,11 +11108,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.071",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11121,16 +11127,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 71 covers the five slots of AI.portable-campaign-bolts-kind36. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 71: Fireball"
     },
     {
@@ -11741,11 +11751,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.087",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11754,16 +11770,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 87 covers the five slots of AI.portable-campaign-bolts-kind49. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 87: Chain Lightning"
     },
     {
@@ -214330,6 +214350,125 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-bolts-kind36",
+      "title": "Portable kind 36 Fireball planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5410 at 0x442e90, 0x442fb0, 0x443420, 0x443440, 0x4435f0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Fireball caps its damage input and checks wizard affordability. Lifetime includes flight time. A dead target retires the task even after issuing.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-bolts-native-20261202",
+        "AI.portable-campaign-bolts-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-bolts-kind49",
+      "title": "Portable kind 49 Chain Lightning planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5678 at 0x4518f0, 0x451a10, 0x452190, 0x4521b0, 0x4522b0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot cast with order restoration. Chain Lightning predicts ordered nearest eligible jumps with damage decay, defenses and allied penalties. Completed predictions charge the count budget. Lifetime includes five ticks per configured jump.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bolts.cpp",
+        "reconstruction/creature-ai/owner_campaign_bolts.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-bolts-test.cpp",
+        "tests/owner-campaign-bolts-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-bolts-native-20261202",
+        "AI.portable-campaign-bolts-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned isolated comparison identifies the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, complete scoring, spell effects and live World binding remain open.",
+        "The temporary target descriptor byte remains a caller-supplied input. The full actor visibility, defense and jump input space awaits broader original comparisons."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214341,14 +214480,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-0019403396538e827163a86d98aa016b728fb9ca1f74bb5d278f323d4531c589.json",
-    "sha256": "0019403396538e827163a86d98aa016b728fb9ca1f74bb5d278f323d4531c589"
+    "path": "research/runtime/coverage/evidence-dependencies-6494f63dfd687b07ee4b977c238c74b102462f787feef0e40c7f722bb4263f8e.json",
+    "sha256": "6494f63dfd687b07ee4b977c238c74b102462f787feef0e40c7f722bb4263f8e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0834d383010f7a4f1c2d1a2bd15cf5c511dd45eed5a8978841cc1561e66803af.json",
-    "sha256": "0834d383010f7a4f1c2d1a2bd15cf5c511dd45eed5a8978841cc1561e66803af"
+    "path": "research/runtime/coverage/source-index-67c47c678bf5a915bd4973a856747035a5555a6ecd07532c50a0a03839ae8a27.json",
+    "sha256": "67c47c678bf5a915bd4973a856747035a5555a6ecd07532c50a0a03839ae8a27"
   },
   "dispatch_tables": [
     {
@@ -511227,6 +511366,71 @@
             "0x4615a0",
             "0x4615c0",
             "0x4616b0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-bolts-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-bolts-check-20261202.json",
+      "sha256": "a09600c233bf25070cd6ee9cf3ec34469c0ab55f97581b8dadddb2b02e8e154a",
+      "sources_pointer": "/sources",
+      "scope": "Portable Fireball and Chain Lightning readiness, ordered targets, resumable stand search, damage and affordability scoring, winner movement, lifetime and cast handoff. Ordered actor and score services come from the fixture.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 421
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-bolts-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-bolts-check-20261202.json",
+      "sha256": "a09600c233bf25070cd6ee9cf3ec34469c0ab55f97581b8dadddb2b02e8e154a",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Fireball and Chain Lightning planner bodies and both vtables, original coordinate and jump-distance helpers. Fixture-supplied observations, stand search, actor visibility, line of sight, score services, fine-distance result and cast delivery.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 450
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x442e90",
+            "0x442fb0",
+            "0x443420",
+            "0x443440",
+            "0x4435f0",
+            "0x4518f0",
+            "0x451a10",
+            "0x452190",
+            "0x4521b0",
+            "0x4522b0"
           ]
         }
       ],

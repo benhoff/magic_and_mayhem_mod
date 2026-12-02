@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred seventy methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred eighty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -22,7 +22,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json),
 [Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json),
 [Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
-and [Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json)
+[Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json),
+and [Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -198,6 +199,16 @@ payload is unavailable locally. These are static component mappings.
 | 56 | Save Lorelei winner | `0x4615a0` | Save the aim, stand and travel time independently of subsequent probes. |
 | 56 | Install Lorelei lifetime | `0x4615c0` | Save the caster’s order, start movement and add 50 ticks to the greater of readiness and movement time. |
 | 56 | Execute Lorelei | `0x4616b0` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
+| 36 | Prepare Fireball | `0x442e90` | Check readiness and cache nearby opponents and score contexts. |
+| 36 | Next Fireball candidate | `0x442fb0` | Resume stand search, cap the damage input and weigh the target and its group. Give an affordable wizard target the stock score of one. |
+| 36 | Save Fireball winner | `0x443420` | Save the target, stand and travel time for execution. |
+| 36 | Install Fireball lifetime | `0x443440` | Save the caster’s order, move to the stand and add estimated flight time to readiness or movement time. |
+| 36 | Execute Fireball | `0x4435f0` | Restore the order if the target dies. Otherwise wait at the saved stand, cast once and restore the order. |
+| 49 | Prepare Chain Lightning | `0x4518f0` | Check readiness and cache nearby opponents and score contexts. |
+| 49 | Next Chain Lightning candidate | `0x451a10` | Resume stand search, project ordered jumps, charge one candidate count and score positive net damage. |
+| 49 | Save Chain Lightning winner | `0x452190` | Save the target, stand and travel time for execution. |
+| 49 | Install Chain Lightning lifetime | `0x4521b0` | Save the caster’s order, move to the stand and add five ticks per configured jump to readiness or movement time. |
+| 49 | Execute Chain Lightning | `0x4522b0` | Check for target death until the cast has issued. Cast once from the saved stand and restore the previous order. |
 
 ## Service boundaries
 
@@ -350,6 +361,12 @@ observation continuation, start-site adjustment, opposing Guardian
 exclusion, score inputs, movement and cast ownership.
 [Totem of Fear and Lorelei scope](wizard-ai.md#portable-totem-of-fear-and-lorelei-evaluators)
 
+The Fireball and Chain Lightning fixture adds 421 native checks and 450
+isolated original assertions across all ten entry bodies. It covers target and group weights,
+wizard affordability, ordered jumps through allies, defended targets and
+nonpositive predictions, movement, and one-shot cast and order restoration.
+[Fireball and Chain Lightning scope](wizard-ai.md#portable-fireball-and-chain-lightning-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -375,7 +392,7 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
   owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
   owner-campaign-terrain-spells-test owner-campaign-bombardment-test \
-  owner-campaign-summon-effects-test owner-campaign-totem-lorelei-test
+  owner-campaign-summon-effects-test owner-campaign-totem-lorelei-test owner-campaign-bolts-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -455,4 +472,10 @@ python3 -B tools/test-owner-campaign-wizard.py --summon-effects --original-root 
 python3 -B tools/test-owner-campaign-wizard.py --totem-lorelei --original-root /path/to/main-checkout \
   --output working/campaign-totem-lorelei-comparison \
   --report research/runtime/campaign-totem-lorelei-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --bolts --original-root /path/to/main-checkout \
+  --output working/campaign-bolts-comparison \
+  --report research/runtime/campaign-bolts-comparison-local.json
 ```

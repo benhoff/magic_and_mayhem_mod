@@ -14,7 +14,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_control_spells.cpp
     owner_campaign_terrain_spells.cpp
     owner_campaign_bombardment.cpp
-    owner_campaign_summon_effects.cpp
+    owner_campaign_summon_effects.cpp owner_campaign_bolts.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_task6_feature_inputs.cpp wizard_spell_control.cpp ownership_helpers.cpp
@@ -106,3 +106,6 @@ add_test(NAME owner-campaign-summon-effects COMMAND owner-campaign-summon-effect
 add_executable(owner-campaign-totem-lorelei-test ../../tests/owner-campaign-totem-lorelei-test.cpp)
 target_link_libraries(owner-campaign-totem-lorelei-test PRIVATE mnm-original-creature-ai)
 add_test(NAME owner-campaign-totem-lorelei COMMAND owner-campaign-totem-lorelei-test)
+add_executable(owner-campaign-bolts-test ../../tests/owner-campaign-bolts-test.cpp)
+target_link_libraries(owner-campaign-bolts-test PRIVATE mnm-original-creature-ai)
+add_test(NAME owner-campaign-bolts COMMAND owner-campaign-bolts-test)

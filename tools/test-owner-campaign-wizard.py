@@ -92,6 +92,12 @@ TOTEM_LORELEI_RANGES = {
     0x460920: 0x460a81, 0x460ad0: 0x461549, 0x4615a0: 0x4615b8,
     0x4615c0: 0x4616a5, 0x4616b0: 0x4618ec,
 }
+BOLT_RANGES = {
+    0x442e90: 0x442fad, 0x442fb0: 0x443418, 0x443420: 0x443438,
+    0x443440: 0x4435e7, 0x4435f0: 0x4437fe,
+    0x4518f0: 0x451a0d, 0x451a10: 0x452182, 0x452190: 0x4521a8,
+    0x4521b0: 0x4522a4, 0x4522b0: 0x4524c6,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -146,6 +152,8 @@ def main():
                          help='Compare Guardian and Totem of Life')
     choices.add_argument('--totem-lorelei', dest='family', action='store_const', const='totem-lorelei',
                          help='Compare Totem of Fear and Lorelei')
+    choices.add_argument('--bolts', dest='family', action='store_const', const='bolts',
+                         help='Compare Fireball and Chain Lightning')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -234,6 +242,17 @@ def main():
             0x5c5be0: 0x5c5be8, 0x5c588c: 0x5c58a8, 0x5c58a8: 0x5c58c4,
         }, ('owner_campaign_summon_effects.cpp', 'owner_campaign_summon_effects.hpp',
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+            'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'bolts': (BOLT_RANGES, STATUS_SUPPORT | {
+            0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x44ccf0: 0x44ccfd, 0x44cd00: 0x44cd0d,
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x4114c0: 0x4114e8,
+            0x411500: 0x411528, 0x411530: 0x41153b, 0x414860: 0x414863,
+            0x414870: 0x414873, 0x414880: 0x414883, 0x4f4b30: 0x4f4b9c,
+            0x4eac10: 0x4eac9f, 0x5c5388: 0x5c538c, 0x5c5b90: 0x5c5ba0,
+            0x5c5410: 0x5c542c, 0x5c5678: 0x5c5694,
+        }, ('owner_campaign_bolts.cpp', 'owner_campaign_bolts.hpp',
+            'owner_campaign_elevation.hpp', 'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
             'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),

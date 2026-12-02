@@ -535,6 +535,49 @@ list and scoring services and cast delivery. The foreign-site walk,
 the coincident-site fallback, full scoring, factories, spell effects
 and live World binding still need broader execution evidence.
 
+## Portable Fireball and Chain Lightning evaluators
+
+Fireball is spell 71 and task kind 36 (No-CD vtable `0x5c5410`).
+Chain Lightning is spell 87 and task kind 49 (vtable `0x5c5678`).
+Both take an ordered nearby-opponent list, cache score contexts and
+resume a search for a casting stand. Fireball starts each search
+with a grant of 100 and Chain Lightning starts with 50.
+
+Fireball caps its damage metric at twice the target’s health. It
+uses target and group feature weights and checks a wizard target’s
+health against the caster’s mana and the spell’s damage and cost.
+The affordable wizard branch returns a score of one. The other
+wizard branch adds a quarter before calling the final scorer.
+
+Chain Lightning starts at the selected target and predicts each
+subsequent jump from the ordered actor list. It chooses the nearest
+eligible unvisited actor using wrapped cell distance and retains
+the first actor on ties. The scan counts up to twenty actors that
+pass the visibility and line-of-sight tests. Damage falls with each
+jump and includes defenses and a penalty for allied hits. Each
+completed prediction costs one candidate count. Positive net
+damage continues to scoring, with a bounded base score from
+wizard hits and mana affordability. The portable simulation
+also bounds the path to the original visited array’s capacity.
+
+The winner stores a target, stand and travel time. Installation
+saves the caster’s order and moves to the stand. Fireball adds
+flight time. Chain Lightning adds five ticks per configured
+jump. Both cast once after readiness, mana, arrival and cast
+admission. Fireball restores the order and retires on target death
+even after issuing. Chain Lightning checks target death before issuing.
+
+The [isolated comparison](portable-campaign-bolts-check-20261202.json)
+executes all ten original methods and the original jump-distance
+and coordinate helpers. The fixture supplies observations, actor
+visibility, lower stand search, line of sight, score services,
+fine-distance inputs and cast delivery. Whole factories, complete
+score services, the wider jump-search and defense input space,
+spell effects and live World binding remain open.
+The score callback also receives a caller-supplied Chain Lightning
+descriptor flag. Its original producer remains unresolved.
+[Descriptor diagnostic](portable-campaign-bolts-descriptor-diagnostic-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
