@@ -211306,6 +211306,182 @@
       "evidence": [
         "LSWB1.forest-20261201"
       ]
+    },
+    {
+      "id": "AI.portable-campaign-cell-task",
+      "title": "Portable Kind 8 regional task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation 0x4343b0, saved candidate 0x4269b0 and installed execution 0x435ac0. Recovers ordinary-root gates, ordered cells, independent winner state, observation affinity, actor and formation selection, and ordered movement consequences with supplied World services.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-task-controls-20261201",
+        "AI.portable-campaign-task-native-controls-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planner.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
+        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-item-task",
+      "title": "Portable Kind 9 item task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation 0x436900, winner save 0x426dc0 and execution 0x437680. Preserve the wizard gate, winning source and effect, count debit, risk and distress outcomes, competing-leader rule and the inclusive follower threshold with supplied World services.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-task-controls-20261201",
+        "AI.portable-campaign-task-native-controls-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planner.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
+        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-effect-task",
+      "title": "Portable Kind 13 effect task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation 0x43b3f0, winner save 0x427f40 and lifetime/feature registration 0x43c390. The existing count selector runs through a budget yield and keeps the winning candidate despite later scratch writes. Actual effect selection, training registration and installed execution remain separate services.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-task-controls-20261201",
+        "AI.portable-campaign-task-native-controls-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planner.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
+        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-summon-preparation",
+      "title": "Portable Kind 15 summon preparation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable preparation 0x4420d0. Preserve the caster/source admission and capacity gates, ordered per-spell wait calls, choice filtering, context creation, six population feature inputs, deadline and enumeration reset. The original readiness and population producers are supplied services.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-task-controls-20261201",
+        "AI.portable-campaign-task-native-controls-20261201"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planner.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
+        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211317,14 +211493,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8123305287a90fd55723e1e197ec8b0d63972944674c24468b50bbdf068aa6ef.json",
-    "sha256": "8123305287a90fd55723e1e197ec8b0d63972944674c24468b50bbdf068aa6ef"
+    "path": "research/runtime/coverage/evidence-dependencies-6229b65a898b56ae17e9286da26359786a5e1b207e563b337fa4a273d8edd16a.json",
+    "sha256": "6229b65a898b56ae17e9286da26359786a5e1b207e563b337fa4a273d8edd16a"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d7fdbf7c199e2e1f79ebebf0d181d18490c9c7fef6dd33fe3f65440473b2367a.json",
-    "sha256": "d7fdbf7c199e2e1f79ebebf0d181d18490c9c7fef6dd33fe3f65440473b2367a"
+    "path": "research/runtime/coverage/source-index-591f28b71b42e710eb56d50eb31ed8a1e25d620f8cb523f50063c78f290d7640.json",
+    "sha256": "591f28b71b42e710eb56d50eb31ed8a1e25d620f8cb523f50063c78f290d7640"
   },
   "dispatch_tables": [
     {
@@ -504871,6 +505047,64 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-task-controls-20261201",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/portable-campaign-task-check-20261201.json",
+      "sha256": "56571817cd41cffe74eb05625e193a09054a44de5196c6b68da949cf8e102761",
+      "scope": "Compile and execute 75 portable C++17 checks. Compare 512 tied and untied cell orderings with the unchanged original CRT sort, and exercise four bounded original winner/lifetime controls. Copy fits in the existing original allocation. Kind 13 feature registration uses a supplied recorder. Static addresses and exact body fingerprints are retained for all ten methods. Whole original execution and live equivalence remain unverified.",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 75
+        },
+        {
+          "pointer": "/cell_order_cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/cell_order_signature",
+          "equals": 907607259
+        },
+        {
+          "pointer": "/original_winner_lifetime_cases",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-task-native-controls-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-task-check-20261201.json",
+      "sha256": "56571817cd41cffe74eb05625e193a09054a44de5196c6b68da949cf8e102761",
+      "scope": "Standalone C++17 planner fixture integrating the count selector with typed task callbacks and supplied World services. Covers 75 assertions and 512 cell orders without a campaign host.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 75
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -538426,6 +538660,26 @@
       "tests": [
         "tests/test-native-player-launcher.py",
         "tests/original-gameplay-launch-test.py"
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-task-fixture-20261201",
+      "scope": "Headless portable callbacks with supplied source and World services, including kind 13 budget-yield selection and winner installation, kind 8 formation and loose execution, kind 9 target/follower routing, and kind 15 summon readiness.",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-cell-task",
+        "AI.portable-campaign-item-task",
+        "AI.portable-campaign-effect-task",
+        "AI.portable-campaign-summon-preparation"
+      ],
+      "evidence": [
+        "AI.portable-campaign-task-controls-20261201",
+        "AI.portable-campaign-task-native-controls-20261201"
+      ],
+      "tests": [
+        "tests/owner-campaign-tasks-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
       ]
     }
   ],
