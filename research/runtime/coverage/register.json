@@ -205969,12 +205969,15 @@
         "tools/original_x86.py",
         "game/input/rts_controls.c",
         "game/navigation/crowd_navigation.c",
-        "game/navigation/idle_yield.c"
+        "game/navigation/idle_yield.c",
+        "runtime/rts-controls/summon_score_guest.h",
+        "protocols/include/mnm/summon_score_v1.h"
       ],
       "evidence": [
         "AISM.isolated-summon-candidate",
         "AISM.wine-summon-candidate",
-        "AISM.adapter-guards"
+        "AISM.adapter-guards",
+        "AISH.summon-score-native-wine-20261202"
       ],
       "remaining_gaps": [
         "The pinned-image fixture anchors the original body and both continuations. The archived No-CD inventory payload is unavailable locally for a formal inventory link. Campaign playback and performance remain unverified."
@@ -211583,7 +211586,8 @@
         "reconstruction/creature-ai/CMakeLists.txt",
         "reconstruction/creature-ai/owner_campaign_summon.hpp",
         "reconstruction/creature-ai/owner_campaign_summon.cpp",
-        "reconstruction/creature-ai/owner_campaign_numeric.hpp"
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_summon_score.hpp"
       ],
       "tests": [
         "tests/owner-campaign-tasks-test.cpp",
@@ -212313,6 +212317,58 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.host-summon-score",
+      "title": "Host kind 15 summon candidate score adjustments",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Opt-in ARM64 host group-balance and single visible hostile species penalty in the No-CD kind 15 candidate body 0x4422a0 via the prepared PE32 hook at 0x4422df. Exchange binary32 input/output bits and bounded counts. Use the response only when its bits match the guest reference.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-candidate-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/summon_score_v1.h",
+        "reconstruction/creature-ai/owner_campaign_summon_score.hpp",
+        "runtime/rts-controls/summon_score_guest.h",
+        "runtime/rts-controls/summon_candidate.h",
+        "tools/summon-score-worker.cpp",
+        "tools/summon_score_launch.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "tests": [
+        "tests/hostile-summon-candidate-pe32-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "validation_dependencies": [
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/primary_ai_launch.py",
+        "tools/rts_controls_launch.py",
+        "tools/original_x86.py",
+        "tests/original-pe32-image.h"
+      ],
+      "evidence": [
+        "AISH.summon-score-native-wine-20261202",
+        "AISH.summon-score-griffin-20261202"
+      ],
+      "remaining_gaps": [
+        "The pinned original range and constants are anchored by the No-CD fixture. The whole-image inventory payload remains unavailable locally.",
+        "The guest computes the reference including x87 state. Winner-to-spawn attribution, broader campaign inputs, timing and production default qualification remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212324,14 +212380,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c9d6de055b513dae07cebc54b18e7fcc6e720b65d7c270a71d571e84479b3f9f.json",
-    "sha256": "c9d6de055b513dae07cebc54b18e7fcc6e720b65d7c270a71d571e84479b3f9f"
+    "path": "research/runtime/coverage/evidence-dependencies-742397908b0cc82ed4800a918aafd5963a35738bdc45303bcc37b902e7757e4d.json",
+    "sha256": "742397908b0cc82ed4800a918aafd5963a35738bdc45303bcc37b902e7757e4d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-516429386f105185b7b884f05a942197c051c0ffd7d7314912b98b58cc17e3c5.json",
-    "sha256": "516429386f105185b7b884f05a942197c051c0ffd7d7314912b98b58cc17e3c5"
+    "path": "research/runtime/coverage/source-index-1520128405a6a4881410610eee492aa02c14ab43ac8ebbd5df807e062f3e9210.json",
+    "sha256": "1520128405a6a4881410610eee492aa02c14ab43ac8ebbd5df807e062f3e9210"
   },
   "dispatch_tables": [
     {
@@ -506641,6 +506697,162 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISH.summon-score-native-wine-20261202",
+      "record": "research/runtime/summon-host-native-wine-20261202.json",
+      "kind": "native_integration",
+      "scope": "Pinned No-CD candidate callbacks under native ARM64 Wine with the released PE32 DLL and actual Linux ARM64 scoring worker. Compare all packed callback projections and require applied host scores.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/wine_release/host_score/requests",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/host_score/replies",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/host_score/applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/host_score/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/host_score/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/host_score/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/host_score/last_applied_species",
+          "equals": 9
+        },
+        {
+          "pointer": "/wine_release/host_score/worker_sha256",
+          "equals": "d8ca45be8d4fc3410fbb3f2041b51b9ececbe22bf746177a1beb3501f19943fc"
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "c35dc0886264ac488c9baa989ec68acea98c4d23747070c2b1237454d4183cc1"
+        },
+        {
+          "pointer": "/wine_release/fixture_sha256",
+          "equals": "9d5a1d2ae425e07d0652a5a78cbcc84e0cb71eb84a6094454df36e4af8f96fe1"
+        }
+      ],
+      "sha256": "71147a6330882daa5d20689b8d960e9cbba4789cafaebe1e5f2924013d1aec1d",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AISH.summon-score-griffin-20261202",
+      "record": "research/runtime/summon-host-griffin-observation-20261202.json",
+      "kind": "live_observation",
+      "scope": "Private Griffin campaign loaded through normal menu input under native ARM64 Wine. Observe applied kind 15 host score replies and the PE32 deadline fallback through normal shutdown.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 645
+        },
+        {
+          "pointer": "/summon_score_host/applied",
+          "equals": 10
+        },
+        {
+          "pointer": "/summon_score_host/timed_out",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_score_host/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/last_applied_species",
+          "equals": 4
+        },
+        {
+          "pointer": "/summon_score_host/requests",
+          "equals": 11
+        },
+        {
+          "pointer": "/summon_score_host/replies",
+          "equals": 11
+        },
+        {
+          "pointer": "/summon_candidate/emitted",
+          "equals": 11
+        },
+        {
+          "pointer": "/summon_candidate/exhausted",
+          "equals": 1484
+        },
+        {
+          "pointer": "/summon_candidate/forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_candidate/penalties",
+          "equals": 0
+        }
+      ],
+      "sha256": "be904a86dd52149f3ae47c1482bbd66239c3ade97fa46289f193a09627635d1e",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [
@@ -537642,7 +537854,8 @@
         "tools/build-rts-controls.py"
       ],
       "evidence": [
-        "AISM.wine-summon-candidate"
+        "AISM.wine-summon-candidate",
+        "AISH.summon-score-native-wine-20261202"
       ]
     },
     {
@@ -540421,6 +540634,36 @@
         "tests/owner-campaign-status-test.cpp",
         "tests/owner-campaign-status-original-test.c",
         "tools/test-owner-campaign-wizard.py"
+      ]
+    },
+    {
+      "id": "ai.summon-score-host-wine-fixture",
+      "behaviors": [
+        "AI.host-summon-score"
+      ],
+      "level": "headless",
+      "scope": "Run paired stock and packaged kind 15 callback fixtures under Wine, with a real native host scoring process. Observe applied host replies and exact original score, cursor, budget, x87 and callback traces with controlled game endpoints.",
+      "tests": [
+        "tests/hostile-summon-candidate-pe32-test.c",
+        "tests/test-campaign-ai-launch.py",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "evidence": [
+        "AISH.summon-score-native-wine-20261202"
+      ]
+    },
+    {
+      "id": "ai.summon-score-host-campaign",
+      "behaviors": [
+        "AI.host-summon-score"
+      ],
+      "level": "live_observation",
+      "scope": "Load a private saved No-CD campaign on Linux ARM64 and require an applied host summon score with no refused or divergent results. Shut down normally with the same engine-owned task and spell services.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py"
+      ],
+      "evidence": [
+        "AISH.summon-score-griffin-20261202"
       ]
     }
   ],

@@ -72,6 +72,14 @@ enum { MEMORY_MARKED = 0x14, MEMORY_OWNERS = 8 };
 #include "../runtime/rts-controls/source_queue.h"
 #include "../runtime/rts-controls/wizard_probed_candidates.h"
 #include "../runtime/rts-controls/spell_readiness.h"
+/* The source fixture never opens a host channel. In Wine the loaded release DLL
+ * executes that path against the actual Win32 imports and shared file. */
+extern int WIN QueryPerformanceFrequency(void*);
+extern int WIN QueryPerformanceCounter(void*);
+extern HANDLE WIN CreateFileMappingA(HANDLE, void*, u32, u32, u32, const char*);
+extern void* WIN MapViewOfFile(HANDLE, u32, u32, u32, u32);
+extern int WIN UnmapViewOfFile(const void*);
+extern u32 WIN SetFilePointer(HANDLE, int, int*, u32);
 #include "../runtime/rts-controls/summon_candidate.h"
 
 #ifndef MNM_SOURCE_WINE

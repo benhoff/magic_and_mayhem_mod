@@ -39141,3 +39141,19 @@ Whole scoring equivalence, the temporary descriptor flag and live planner
 wiring remain open.
 
 [Method mappings and checks](portable-campaign-task-methods.md)
+
+
+
+## Host scoring for kind 15 summon candidates
+
+`AI.host-summon-score` exchanges the post-capacity binary32 score and bounded
+friendly and hostile counts with an opt-in ARM64 worker. The guest preserves
+its x87 reference state and accepts only exact matching score bits. The
+packaged DLL accepted 64 host replies under native ARM64 Wine, with zero
+refusals, timeouts or disagreements. Both the original i386 and Wine fixtures
+matched 1,792 successive candidate slices with supplied lower services.
+A private Griffin replay applied ten matching host candidate scores over 645
+advancing World updates and retired normally. One candidate used the PE32 score
+after a deadline miss. There were zero disagreements, refusals or candidate
+forwards. Winner-to-spawn attribution and performance remain open.
+[Contract and controls](summon-candidate-pe32.md#host-score-handoff)

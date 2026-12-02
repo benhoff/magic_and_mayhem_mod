@@ -212,6 +212,8 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
     metadata.update(stage_primary_ai(root,metadata,os.environ))
     from owner_count_slice_launch import stage as stage_owner_count_slice
     metadata.update(stage_owner_count_slice(root,metadata,os.environ))
+    from summon_score_launch import stage as stage_summon_score
+    metadata.update(stage_summon_score(root,metadata,os.environ))
     metadata.update(budget_metadata)
     metadata.update(lighting_metadata)
     metadata.update(terrain_handoff_metadata)

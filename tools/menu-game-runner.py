@@ -81,6 +81,8 @@ authorize_wizard_task_execution(root,metadata,os.environ)
 authorize_regional_threat_support(root,metadata,os.environ)
 authorize_candidate_scoring(root,metadata,os.environ)
 authorize_summon_candidate(root,metadata,os.environ)
+from summon_score_launch import authorize as authorize_summon_score
+authorize_summon_score(root,metadata,os.environ)
 authorize_task_valuation(root,metadata,os.environ)
 authorize_group_task_execution(root,metadata,os.environ)
 authorize_actor_regional_support(root,metadata,os.environ)

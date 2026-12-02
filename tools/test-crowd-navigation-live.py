@@ -203,6 +203,8 @@ def main():
                    help='Require native task-target resolution and a center refresh in the saved battle')
     p.add_argument('--spell-readiness', action='store_true',
                    help='Require native spell mana readiness decisions in the saved battle')
+    p.add_argument('--summon-score-host', action='store_true',
+                   help='Require a host kind 15 score applied in the saved battle')
     p.add_argument('--kind13-candidate', action='store_true',
                    help='Require a native kind 13 candidate in the saved battle')
     p.add_argument('--ai-energy-normal',action='store_true',help='Verify default campaign AI acceleration without profiling')
@@ -298,7 +300,7 @@ def main():
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
                            a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
-                           a.task_target_refresh or a.spell_readiness or a.kind13_candidate)
+                           a.task_target_refresh or a.spell_readiness or a.summon_score_host or a.kind13_candidate)
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
@@ -306,7 +308,7 @@ def main():
             a.hostile_winner_save or a.hostile_task_replacement or a.hostile_target_probes or
             a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
             a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
-            a.task_target_refresh or a.spell_readiness or a.kind13_candidate) and a.production_cadence:
+            a.task_target_refresh or a.spell_readiness or a.summon_score_host or a.kind13_candidate) and a.production_cadence:
         p.error('The selected hostile AI checks use the saved battle observation controller')
     if a.ai_energy_normal and (a.controls_mode != '1' or a.profile or a.profile_stages
                                or a.profile_control or a.profile_stage_window or not a.controller_fixture):
@@ -493,6 +495,14 @@ def main():
         selector_claims.append(dict(
             behavior=readiness['id'],
             contract_sha256=behavior_contract(readiness, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.summon_score_host:
+        score = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-score')
+        scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.summon-score-host-campaign')
+        paths.update(required_sources(score) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=score['id'],
+            contract_sha256=behavior_contract(score, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.kind13_candidate:
         candidate = next(b for b in register['behaviors'] if b['id'] == 'AI.live-kind13-candidate')
@@ -742,6 +752,9 @@ def main():
         activation['MNM_SPELL_READINESS'] = str(int(a.spell_readiness))
         if a.spell_readiness:
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
+        if a.summon_score_host:
+            activation.update(MNM_SUMMON_CANDIDATE='1', MNM_SUMMON_CANDIDATE_OBSERVE='1',
+                              MNM_SUMMON_SCORE_HOST='1')
         activation['MNM_KIND13_CANDIDATE'] = str(int(a.kind13_candidate))
         if a.kind13_candidate:
             activation['MNM_KIND13_CANDIDATE_OBSERVE'] = '1'
@@ -1266,6 +1279,25 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not exercise native spell readiness')
             except (OSError, ValueError) as e:
                 report['spell_readiness_error'] = str(e)
+        if a.summon_score_host:
+            try:
+                from summon_score_launch import FILE, SIZE, header
+                raw = (session / FILE).read_bytes() if session else b''
+                if len(raw) != SIZE or raw[:16] != header(1)[:16]:
+                    raise ValueError('Missing or invalid summon score channel')
+                words = struct.unpack(f'<{SIZE // 4}I', raw)
+                fields = ('applied', 'timed_out', 'refused', 'disagreed', 'last_applied_species')
+                report['summon_score_host'] = dict(zip(fields, words[16:]),
+                                                   requests=words[4], replies=words[5])
+                raw_counts = (session / 'summon-candidate.bin').read_bytes()
+                if len(raw_counts) != 24 or raw_counts[:8] != b'MNMSMC01':
+                    raise ValueError('Missing or invalid PE32 summon candidate counts')
+                report['summon_candidate'] = dict(zip(('emitted', 'exhausted', 'forwarded', 'penalties'),
+                                                      struct.unpack_from('<4I', raw_counts, 8)))
+                if not words[16] or words[18] or words[19]:
+                    raise ValueError('The battle did not apply a matched host summon score')
+            except (OSError, ValueError) as error:
+                report['summon_score_host_error'] = str(error)
         if a.kind13_candidate:
             try:
                 raw = (session / 'kind13-candidate.bin').read_bytes() if session else b''
@@ -1297,6 +1329,7 @@ raise SystemExit(owned.main())
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
                     'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
+                    'summon_score_host_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1499,6 +1532,11 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'task-target-refresh.bin')
             if a.spell_readiness:
                 inputs.append(session / 'spell-readiness.bin')
+            if a.summon_score_host:
+                inputs += [session / 'summon-score-v1.bin', session / 'summon-candidate.bin',
+                           session / 'mnm-summon-score-worker', session / 'game/MnmRtsControls.dll',
+                           session / 'spell-events.bin',
+                           session / 'rts-controls-build.json']
             if a.kind13_candidate:
                 inputs.append(session / 'kind13-candidate.bin')
             if (a.hostile_grouping or a.hostile_features or a.hostile_winner_save or

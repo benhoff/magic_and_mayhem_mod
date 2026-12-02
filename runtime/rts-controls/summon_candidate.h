@@ -1,4 +1,5 @@
 /* Kind 15 enumeration after the No-CD callback constructs its temporary actor. */
+#include "summon_score_guest.h"
 #define SUMMON_CANDIDATE_SITE 0x4422df
 static const u8 summon_candidate_bytes[] = {0x0f, 0x8d, 0x48, 0x03, 0, 0};
 static const u32 summon_candidate_resume __asm__("mnm_summon_candidate_resume")
@@ -72,7 +73,8 @@ static void summon_initial_score(u8* task, u8* temporary, u8* score_input, float
         : "eax", "cc", "memory", "st");
 }
 
-static void summon_group_score(u8* task, const u8* temporary, float* score) {
+static void summon_group_score(u8* task, const u8* temporary, float* score,
+                               u32* member_count, u32* matching_count) {
     u8* source = (u8*)get(task + SUMMON_FRIENDLY);
     const u32 cursor = ((TaskSourceBegin)0x407920)(source);
     const TaskSourceRead next = (TaskSourceRead)0x4079f0;
@@ -81,6 +83,8 @@ static void summon_group_score(u8* task, const u8* temporary, float* score) {
         ++members;
         matching += get(actor + 0xa8) == get(temporary + 0xa8);
     }
+    *member_count = members;
+    *matching_count = matching;
     if ((int)members <= 0)
         return;
 
@@ -171,10 +175,19 @@ static int summon_candidate_step(u8* task, u8* frame) {
     put(budget + 8, get(budget + 8) - 2);
     u8* score_input = frame + SUMMON_FRAME_SCORE_INPUT;
     summon_initial_score(task, temporary, score_input, score);
-    summon_group_score(task, temporary, score);
-    if (summon_seen_enemy(task)) {
+    const u32 initial_score = get(score);
+    u32 members, matching;
+    summon_group_score(task, temporary, score, &members, &matching);
+    const int seen = summon_seen_enemy(task);
+    if (seen) {
         summon_enemy_penalty(score);
         ++summon_candidate_counts[SUMMON_CANDIDATE_PENALTIES];
+    }
+    if (summon_score_wire) {
+        const u32 last_error = GetLastError();
+        summon_score_apply(get(task + SUMMON_SPECIES), get(task + SUMMON_WAIT), initial_score,
+                           members, matching, (u32)count, (u32)seen, score);
+        SetLastError(last_error);
     }
     ((SummonFinalScore)0x40ec70)(task, (u8*)get(task + SUMMON_CASTER),
                                 get(task + SUMMON_SPECIES), score_input, score, 1);
@@ -199,9 +212,12 @@ static void summon_candidate_configure(void) {
         "MNM_SUMMON_CANDIDATE_ACTIVE", "MNM_SUMMON_CANDIDATE_RESULT",
         summon_candidate_result, sizeof(summon_candidate_result), SUMMON_CANDIDATE_SITE,
         summon_candidate_bytes, sizeof(summon_candidate_bytes));
+    if (summon_candidate_enabled)
+        summon_score_open();
 }
 
 static void summon_candidate_close(void) {
+    summon_score_close();
     if (summon_candidate_enabled)
         source_queue_write(summon_candidate_result, "MNMSMC01", summon_candidate_counts,
                            SUMMON_CANDIDATE_COUNTS);

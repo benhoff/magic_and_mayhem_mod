@@ -45,3 +45,50 @@ Use a fresh output path and an owned initialized Wine prefix. The evidence
 anchors the original entry, detour site, continuations and scoring constants.
 The archived inventory needed for a formal inventory link is unavailable
 locally. Campaign behavior and performance remain unverified.
+
+## Host score handoff
+
+On the pinned ARM64 Linux resident campaign, enable the checked host worker with
+full RTS controls and the existing candidate adapter.
+
+```sh
+MNM_RTS_CONTROLS=1 MNM_SUMMON_CANDIDATE=1 MNM_SUMMON_SCORE_HOST=1 ./run-native.sh
+```
+
+The worker uses the same portable scoring helpers as the kind 15 model. It
+receives the binary32 score after capacity adjustment, the prepared choice
+count, friendly roster counts and the visible hostile species flag. It applies
+the group balance and single hostile penalty in that order. The guest computes
+its x87 reference and accepts only matching binary32 words. PE32 owns profile
+loading, enumeration, the final scorer, winner selection and cast submission.
+The reference keeps the original floating-point side effects.
+
+The session channel offers up to 64 candidates, one at a time. The guest stops
+offering after an 8 ms timeout, channel write failure or score disagreement.
+The existing PE32 score is available on all such paths. The channel retains
+request, reply, applied, refused, timeout and disagreement counts and the last
+applied species. The ARM64 worker is explicitly enabled for this pilot.
+
+Use `--summon-score-host` with the existing `--summon-candidate` Wine fixture to
+exercise the packaged DLL and host worker while comparing the original candidate
+state, budget and callbacks. The saved-battle probe accepts `--summon-score-host`
+in full-controls mode with the ordinary-input hostile observation controller.
+It requires a positive applied count through a normally retired campaign.
+Winner installation and creation attribution require separate observations.
+
+The packaged DLL with native ARM64 Wine applied all 64 host replies, with zero
+refusals, timeouts or disagreements. The fixture matched the original across
+1,792 successive slices in Wine and separately on i386. The original actor
+lifetime, profile and scoring endpoints are supplied as in the existing
+fixture. A private microVM file-cache probe found that shared mappings and
+buffered reads can miss the reply deadline across kernels. The native Wine
+comparison uses the same kernel for the game and worker.
+[Paired fixture and exact binaries](summon-host-native-wine-20261202.json)
+
+A private Griffin campaign replay advanced 645 observed World updates and shut
+down normally. Ten candidates applied host scores. One missed the deadline and
+used the PE32 score. There were zero refusals, disagreements or candidate
+forwards. The trace recorded 15 other casts. A summon winner and creature spawn
+remain unobserved.
+[Saved campaign replay](summon-host-griffin-observation-20261202.json) ·
+[Spell trace](summon-host-griffin-observation-20261202-artifact-18.bin)
