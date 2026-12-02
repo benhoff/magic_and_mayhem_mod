@@ -13,6 +13,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_elevation.cpp
     owner_campaign_control_spells.cpp
     owner_campaign_terrain_spells.cpp
+    owner_campaign_bombardment.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_task6_feature_inputs.cpp wizard_spell_control.cpp ownership_helpers.cpp
@@ -93,3 +94,7 @@ add_executable(owner-campaign-terrain-spells-test ../../tests/owner-campaign-ter
 target_link_libraries(owner-campaign-terrain-spells-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-terrain-spells-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-terrain-spells COMMAND owner-campaign-terrain-spells-test)
+
+add_executable(owner-campaign-bombardment-test ../../tests/owner-campaign-bombardment-test.cpp)
+target_link_libraries(owner-campaign-bombardment-test PRIVATE mnm-original-creature-ai)
+add_test(NAME owner-campaign-bombardment COMMAND owner-campaign-bombardment-test)

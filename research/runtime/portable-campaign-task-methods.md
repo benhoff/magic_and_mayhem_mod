@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred forty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred fifty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -19,7 +19,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json),
 [Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json),
 [Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json),
-and [Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json)
+[Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json),
+and [Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -165,6 +166,16 @@ payload is unavailable locally. These are static component mappings.
 | 22 | Save Disenchant winner | `0x458050` | Keep the aim, stand and travel estimate across candidate visits. |
 | 22 | Install Disenchant lifetime | `0x458070` | Save the previous order, start movement and add 60 ticks to the greater of readiness and movement time. |
 | 22 | Execute Disenchant | `0x458160` | Submit one terrain-adjusted cast, clear the Disenchant counter, then restore the previous order. |
+| 50 | Prepare Storm Lightning | `0x447350` | Admit the singleton caster, check readiness and prepare the owner’s observation cursor and effect snapshot. |
+| 50 | Next Storm Lightning candidate | `0x4474d0` | Visit observed hostile effects before regional targets, avoid active storms and score expected impact and actor stances. |
+| 50 | Save Storm Lightning winner | `0x447f30` | Save the three aim coordinates independently of subsequent scans. |
+| 50 | Install Storm Lightning lifetime | `0x447f50` | Clear the cast latch and add ten ticks to readiness. |
+| 50 | Execute Storm Lightning | `0x447f70` | Wait for readiness and mana, check the current casting position and cast once at the saved cell center. |
+| 18 | Prepare Meteor Shower | `0x4480b0` | Admit the singleton caster, check readiness and prepare the owner’s observation cursor and effect snapshot. |
+| 18 | Next Meteor Shower candidate | `0x448230` | Avoid active meteors, score structures and regions, and apply Meteor Shower’s regional feature weights and score bounds. |
+| 18 | Save Meteor Shower winner | `0x448ce0` | Save the three aim coordinates independently of subsequent scans. |
+| 18 | Install Meteor Shower lifetime | `0x448d00` | Clear the cast latch and add ten ticks to readiness. |
+| 18 | Execute Meteor Shower | `0x448d20` | Wait for readiness and mana, check the current casting position and cast once at the saved cell center. |
 
 ## Service boundaries
 
@@ -299,6 +310,12 @@ resumable casting-position search, the unaffected count budget, ordered
 impact prediction, both score contexts and the one-shot cast handoff.
 [Area impact and original comparison scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)
 
+The Storm Lightning and Meteor Shower fixture adds 401 native checks and
+380 isolated original assertions across all ten entry bodies. It covers
+effect priority, regional continuation, candidate-budget charges, score
+weights and the one-shot cast from the current position.
+[Bombardment planner scope](wizard-ai.md#portable-storm-lightning-and-meteor-shower-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -323,7 +340,7 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
   owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
-  owner-campaign-terrain-spells-test
+  owner-campaign-terrain-spells-test owner-campaign-bombardment-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -385,4 +402,10 @@ python3 -B tools/test-owner-campaign-wizard.py --control-spells --original-root 
 python3 -B tools/test-owner-campaign-wizard.py --terrain-spells --original-root /path/to/main-checkout \
   --output working/campaign-terrain-spells-comparison \
   --report research/runtime/campaign-terrain-spells-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --bombardment --original-root /path/to/main-checkout \
+  --output working/campaign-bombardment-comparison \
+  --report research/runtime/campaign-bombardment-comparison-local.json
 ```
