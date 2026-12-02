@@ -48389,7 +48389,8 @@
         "AIENERGY.primary-native-evaluator-20261201",
         "AIENERGY.primary-native-window-cpu-20261201",
         "SCENE-TERRAIN.plan-cutover-forest-20261201",
-        "AICS.primary-count-cache-pacer-attribution-20261202"
+        "AICS.primary-count-cache-pacer-attribution-20261202",
+        "AICS.primary-count-cache-crossover-20261202"
       ],
       "id": "NR.engine-cadence-observation",
       "implementation": [
@@ -211812,7 +211813,8 @@
       "evidence": [
         "AICS.primary-count-cache-pacer-20261201",
         "AICS.primary-count-cache-isolated-20261201",
-        "AICS.primary-count-cache-pacer-attribution-20261202"
+        "AICS.primary-count-cache-pacer-attribution-20261202",
+        "AICS.primary-count-cache-crossover-20261202"
       ],
       "id": "HOST.primary-owner-count-cache",
       "kind": "native_policy",
@@ -211962,14 +211964,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc.json",
-    "sha256": "8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc"
+    "path": "research/runtime/coverage/evidence-dependencies-332434f3295f28113159e0bf770384f3592852869dc970e7e27482358aeb1449.json",
+    "sha256": "332434f3295f28113159e0bf770384f3592852869dc970e7e27482358aeb1449"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc.json",
-    "sha256": "377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc"
+    "path": "research/runtime/coverage/source-index-4bfeb5dfae8e43df98665d62f80e47d888514c59260fb889f8c9aaf0a3d461ba.json",
+    "sha256": "4bfeb5dfae8e43df98665d62f80e47d888514c59260fb889f8c9aaf0a3d461ba"
   },
   "dispatch_tables": [
     {
@@ -506064,6 +506066,32 @@
         {
           "pointer": "/paired/griffin/pacer_target_exceeded/cached",
           "equals": 14
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-cache-crossover-20261202",
+      "record": "research/runtime/owner-count-crossover-20261202.json",
+      "sha256": "e9eea9f068d73836b7bbb6a1f645cc6acea0fb4b43588d39f1e47ba36669f930",
+      "kind": "live_observation",
+      "scope": "Instrumented original No-CD Forest and Griffin on M1 with default ARM64 scoring. Both scheduler routes execute in each replay, 64 balanced four-tick groups after 64 eligible warm-up updates. The second replay reverses treatment per matched tick. The final write is excluded. Intervals use a 16-tick circular block bootstrap inside the two replay trajectories per save. The fixed scheduler rules are native-generated; the budget and scheduler callbacks execute in the PE32 guest.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/pairs/forest/samples_per_treatment",
+          "equals": 256
+        },
+        {
+          "pointer": "/pairs/griffin/samples_per_treatment",
+          "equals": 256
         }
       ]
     }
