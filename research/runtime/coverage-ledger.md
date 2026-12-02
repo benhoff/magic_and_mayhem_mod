@@ -39072,3 +39072,55 @@ The comparison covers one retained scene under software OpenGL.
 Independent live pixel captures, other workloads, and default-launch
 performance qualification remain open.
 [Benchmark and retained inputs](scene-terrain-stock-native-20261202.json)
+
+## Bounded ready World import retries
+
+The independent render owner can continue an advancing command FIFO on a
+ready World import. Mode `MNM_WORLD_COMMAND_CATCHUP=2` uses the existing
+bounded catch-up polls and skips the idle wait for up to three consecutive
+owner turns. Each new turn checks session state and runs its usual bounded
+work. A blocked or empty FIFO, pause, quit, stop or graphics recovery takes
+the normal wait. The existing command budgets, import identity checks
+and World and HUD ordering apply.
+
+The two reversed-order pairs used one Release build, the same Celtic
+Forest save, ARM64 Wine with llvmpipe and the same 50 ms polling pacer.
+Both arms used canonical SceneSession terrain. The reference arm used
+ordinary scheduling. All four runs completed original Quit and checked
+each World return and ordered import. The benchmark compares the combined
+catch-up and immediate-turn mode with the ordinary scheduler.
+
+| Pair | Mode | Matched updates | To pacer median / p95 (ms) | Inside pacer median / p95 (ms) | Whole update median / p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Ordinary | 34 | 22.62 / 58.69 | 27.17 / 35.17 | 50.00 / 58.91 |
+| 1 | Immediate retry | 34 | 72.70 / 113.87 | 0.13 / 21.03 | 73.19 / 114.07 |
+| 2 | Ordinary | 39 | 88.92 / 111.84 | 0.12 / 4.13 | 89.11 / 113.69 |
+| 2 | Immediate retry | 39 | 77.78 / 106.75 | 0.15 / 0.82 | 78.38 / 106.85 |
+
+Time to pacer spans accepted advancing-update entry to the following
+pacer entry on the original owner thread. Time inside the pacer ends at its
+matched return. Whole-update wall time ends at the next accepted entry.
+
+| Pair | Mode | Ready to import median / p95 (ms) | FIFO-progress wait mean (ms) | Draw mean / p95 (ms) | ACK wait mean (ms) | PE32 before pacer CPU mean (ms) | Qt + catalog CPU mean (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Ordinary | 20.91 / 30.57 | 7.95 | 23.25 / 29.90 | 11.85 | 6.76 | 156.45 |
+| 1 | Immediate retry | 19.93 / 37.32 | 1.12 | 46.90 / 79.62 | 40.09 | 17.06 | 201.39 |
+| 2 | Ordinary | 32.64 / 45.24 | 9.59 | 48.29 / 61.93 | 52.97 | 18.72 | 246.33 |
+| 2 | Immediate retry | 26.01 / 34.72 | 0.93 | 46.47 / 55.84 | 47.08 | 16.41 | 215.22 |
+
+FIFO-progress waits sum the recorded post-status wait on turns that consume
+commands and still have a ready World pending. Ready-to-import time spans
+the complete host interval, including command work and any empty turns.
+Native CPU sums the two process clocks. Host timings and original ACK
+waits refer to separate pipeline boundaries.
+
+Pair 1 matched ticks 248–281. The enabled run recorded 141 immediate turns, 195 bounded extra polls and 42 canonical terrain admissions across 45 completed Worlds.
+Pair 2 matched ticks 248–286. The enabled run recorded 167 immediate turns, 205 bounded extra polls and 48 canonical terrain admissions across 51 completed Worlds.
+
+The retry lowered the measured FIFO-progress wait in both pairs.
+The direction of the whole-update p95 change varied by pair. The retry remains opt-in.
+
+The focused controls cover the consecutive retry limit, ordered imports
+and the original pacer timing boundaries. Hardware repeatability,
+independent live pixels and default rollout remain open.
+[Benchmark and retained inputs](scene-world-import-retry-20261202.json)

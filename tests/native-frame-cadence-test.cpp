@@ -30,6 +30,19 @@ int main() try {
     require(deadline == due + 61 * period && missed == 62, "Stall did not skip to a future slot");
     require(deadline >= epoch + std::chrono::seconds(101) && deadline <= epoch + std::chrono::seconds(102),
             "Jittered hundred-second schedule drifted");
+    WorldImportWait importWait;
+    require(!importWait.retry(false), "Idle turns must wait");
+    const auto retryBurst = [&] {
+        for (unsigned i=0; i<WorldImportWait::maxConsecutiveRetries; ++i)
+            require(importWait.retry(true), "Useful import work retried too few turns");
+        require(!importWait.retry(true), "Import retries exceeded their bound");
+    };
+    retryBurst();
+    retryBurst();
+    require(importWait.retry(true), "Ready import work should retry");
+    require(!importWait.retry(false), "An empty or blocked command turn must wait");
+    retryBurst();
+
     std::cout << "{\"success\":true,\"jittered_frames\":6000,\"missed_slots\":62,"
                  "\"early_source_phase_preserved\":true,\"catch_up_bursts\":0}\n";
     return 0;

@@ -831,3 +831,17 @@ also support Restart: the original engine rebuilds the mission from the save's
 campaign data and generation seed, then captures its new start. Named saves
 remain independent. See
 [campaign restart details](../../research/runtime/campaign-restart-20261119.md).
+
+### Ready World import retries
+
+Set `MNM_WORLD_COMMAND_CATCHUP=2` on an independent native launch to enable
+bounded command catch-up and immediate retries for ready World imports. The
+render owner can skip its idle wait for up to three consecutive turns while
+the World is ready, commands are advancing, and the FIFO still has work.
+The owner checks session state again on every turn and uses the existing
+command budgets and World import order. Mode `1` keeps the bounded catch-up
+polls. Mode `0` selects the ordinary scheduler.
+
+The resident report records the active mode, bounded extra polls, and immediate
+import turns under `display_deadline_probe.world_command_catchup`. SceneSession
+frame traces also record the elapsed time from ready World to import.

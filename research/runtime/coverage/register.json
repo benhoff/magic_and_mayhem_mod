@@ -212127,6 +212127,92 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "HOST.ready-world-import-retry",
+      "title": "Bounded ready World import retries",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in native render-owner scheduling for a ready resident World. Use the existing bounded FIFO catch-up polls and skip at most three consecutive owner waits while commands advance toward a pending import. A blocked or empty FIFO and pause, quit, stop or graphics recovery use the ordinary wait. Preserve the original command budgets, World generation validation and draw and HUD ordering. Compare the ordinary scheduler and this mode in two counterbalanced same-save SceneSession Forest pairs on ARM64 Wine with software OpenGL.",
+      "original": [],
+      "documents": [
+        "apps/qt-shell/README.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/native_frame_cadence.hpp",
+        "apps/qt-shell/native_render_worker.cpp",
+        "apps/qt-shell/native_render_worker.hpp"
+      ],
+      "tests": [
+        "tests/native-frame-cadence-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/live_command_renderer.cpp",
+        "apps/qt-shell/live_command_renderer.hpp",
+        "apps/qt-shell/live_command_session.cpp",
+        "apps/qt-shell/live_command_session.hpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_player.hpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "apps/world-scene/live_terrain_cache.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "apps/world-scene/live_terrain_plan.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "compat/legacy/world_snapshot_queue.cpp",
+        "compat/legacy/world_snapshot_queue.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/terrain_handoff_ring.h",
+        "protocols/include/mnm/world_terrain_assets_v1.h",
+        "reconstruction/rendering/published_visibility.hpp",
+        "reconstruction/rendering/terrain_submission.cpp",
+        "reconstruction/rendering/terrain_traversal.cpp",
+        "reconstruction/rendering/terrain_traversal.hpp",
+        "renderer/command_consumer.cpp",
+        "runtime/engine-cadence/observer.c",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_body_reference.h",
+        "runtime/scene/world_terrain_reference.h",
+        "runtime/terrain-handoff/live_scene_terrain_deltas.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tests/live-scene-world-test.cpp",
+        "tests/live-terrain-plan-test.cpp",
+        "tests/test-engine-cadence-pacer.py",
+        "tests/test-native-player-launcher.py",
+        "tools/drawing_engine_windows.py",
+        "tools/engine_cadence.py",
+        "tools/live_terrain_handoff.py",
+        "tools/menu_save_store.py",
+        "tools/run-native-game.py",
+        "tools/verify-live-terrain-world.cpp"
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      },
+      "evidence": [
+        "HOST.world-import-retry-forest-20261202"
+      ],
+      "remaining_gaps": [
+        "Related original command and resident delivery contracts remain mapped under NR.command-ring-adapter and HOST.native-render-owner.",
+        "The default and legacy catch-up modes keep their existing scheduling. Focused controls cover retry fairness, ordinary render cadence and exact resident import order.",
+        "Independent live pixel capture, other workloads, hardware repeatability and default-launch performance remain open."
+      ]
     }
   ],
   "builds": [
@@ -212138,14 +212224,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-7578547a165f026cf74b212fcbb5a05dd8f834aa060118992229c383096e555a.json",
-    "sha256": "7578547a165f026cf74b212fcbb5a05dd8f834aa060118992229c383096e555a"
+    "path": "research/runtime/coverage/evidence-dependencies-f73c55fb61dbd0cfa43cc485121a23e1d9a0ebf20fc6566cc20f34fc9f506e23.json",
+    "sha256": "f73c55fb61dbd0cfa43cc485121a23e1d9a0ebf20fc6566cc20f34fc9f506e23"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4.json",
-    "sha256": "b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4"
+    "path": "research/runtime/coverage/source-index-82ac160f77272a91bc17d8cb00db6886b2cc023961eb691bcdb58d43925e5fa2.json",
+    "sha256": "82ac160f77272a91bc17d8cb00db6886b2cc023961eb691bcdb58d43925e5fa2"
   },
   "dispatch_tables": [
     {
@@ -506371,6 +506457,25 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "HOST.world-import-retry-forest-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-world-import-retry-20261202.json",
+      "scope": "Opt-in native render-owner scheduling for a ready resident World. Use the existing bounded FIFO catch-up polls and skip at most three consecutive owner waits while commands advance toward a pending import. A blocked or empty FIFO and pause, quit, stop or graphics recovery use the ordinary wait. Preserve the original command budgets, World generation validation and draw and HUD ordering. Compare the ordinary scheduler and this mode in two counterbalanced same-save SceneSession Forest pairs on ARM64 Wine with software OpenGL.",
+      "sha256": "e7299f20c2a94ce31d972379612a68e3ab77f187fdb64d732c9bcc766b62b6a7",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -540117,6 +540222,21 @@
       ],
       "tests": [
         "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.world-import-retry-forest-20261202",
+      "scope": "Opt-in native render-owner scheduling for a ready resident World. Use the existing bounded FIFO catch-up polls and skip at most three consecutive owner waits while commands advance toward a pending import. A blocked or empty FIFO and pause, quit, stop or graphics recovery use the ordinary wait. Preserve the original command budgets, World generation validation and draw and HUD ordering. Compare the ordinary scheduler and this mode in two counterbalanced same-save SceneSession Forest pairs on ARM64 Wine with software OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "HOST.ready-world-import-retry"
+      ],
+      "evidence": [
+        "HOST.world-import-retry-forest-20261202"
+      ],
+      "tests": [
+        "tests/native-frame-cadence-test.cpp",
         "tests/resident-source-admission-test.cpp"
       ]
     }

@@ -1,4 +1,5 @@
 #include "native_render_worker.hpp"
+#include "native_frame_cadence.hpp"
 #include "../../renderer/failure_diagnostics.hpp"
 #include "gl_viewport.hpp"
 #include <QOpenGLContext>
@@ -18,7 +19,7 @@ NativeRenderWorker::NativeRenderWorker(GlViewport& v,const QString& path,const Q
     if(qEnvironmentVariableIsSet("MNM_PERFORMANCE_RECORDING")){
         QFile binary(QCoreApplication::applicationFilePath());QString binaryHash;
         if(binary.open(QIODevice::ReadOnly)){QCryptographicHash hash(QCryptographicHash::Sha256);hash.addData(&binary);binaryHash=QString::fromLatin1(hash.result().toHex());}
-        QJsonObject settings;for(const auto* key:{"MNM_ASYNC_WORLD_GPU","MNM_WORLD_IMAGE_REUSE","MNM_WORLD_FIRST_SEAL_BASELINE","MNM_TERRAIN_LIGHTING","MNM_WORLD_UI_CLOCK_BASELINE","MNM_NATIVE_FRAME_TRACE","MNM_NATIVE_HITCH_CAPTURE","MNM_RESIDENT_STAGE_PROFILE","QT_QPA_PLATFORM","LIBGL_ALWAYS_SOFTWARE","GALLIUM_DRIVER","MNM_RENDER_DRIVER_MODE"})settings[QString::fromLatin1(key)]=qEnvironmentVariable(key);
+        QJsonObject settings;for(const auto* key:{"MNM_ASYNC_WORLD_GPU","MNM_WORLD_IMAGE_REUSE","MNM_WORLD_FIRST_SEAL_BASELINE","MNM_WORLD_COMMAND_CATCHUP","MNM_TERRAIN_LIGHTING","MNM_WORLD_UI_CLOCK_BASELINE","MNM_NATIVE_FRAME_TRACE","MNM_NATIVE_HITCH_CAPTURE","MNM_RESIDENT_STAGE_PROFILE","QT_QPA_PLATFORM","LIBGL_ALWAYS_SOFTWARE","GALLIUM_DRIVER","MNM_RENDER_DRIVER_MODE"})settings[QString::fromLatin1(key)]=qEnvironmentVariable(key);
         settings["initial_viewport_size"]=QString("%1x%2").arg(viewport_.width()).arg(viewport_.height());settings["initial_pixel_ratio"]=viewport_.devicePixelRatioF();
         const QJsonObject metadata{{"recording_enabled",qEnvironmentVariable("MNM_PERFORMANCE_RECORDING")=="1"},{"launch_revision",qEnvironmentVariable("MNM_PERFORMANCE_LAUNCH_REVISION")},{"launch_dirty",qEnvironmentVariable("MNM_PERFORMANCE_LAUNCH_DIRTY")},{"host_binary_sha256",binaryHash},
             {"machine",QSysInfo::machineUniqueId().toHex().constData()},{"architecture",QSysInfo::currentCpuArchitecture()},{"kernel",QSysInfo::kernelVersion()},{"renderer",QString("Pending first renderer status")},
@@ -197,6 +198,7 @@ void NativeRenderWorker::run(){
     std::vector<mnm::render::GpuFrame> leases;
     bool mediaPaused=false;
     NativeWorkerStatusGate statusGate(statusEveryTurn_);
+    WorldImportWait importWait;
     auto reportedState=LiveCommandSession::State::WaitingFrame;
     unsigned reportedRecoveries=0;bool reportedPaused=false,reportedQuit=false,reportedHasResult=false;
     auto updateStatus=[&]{
@@ -235,7 +237,9 @@ void NativeRenderWorker::run(){
         }
         next.report["display_deadline_probe"]=QJsonObject{{"policy",baselineUiClock_?"ui-present-barrier":"independent-sealed-ui"},{"ui_publication_redraws",QString::number(uiPublicationRedraws_)},{"partial_ui_sealed_redraws",QString::number(sealedUiRedraws_)},{"reasons",reasonsJson},{"max_late_ms",deadlineProbe_.maxLateMs},
             {"world_command_catchup",QJsonObject{{"enabled",worldCommandCatchup_},
-                {"turns",QString::number(worldCommandCatchupTurns_)},{"extra_polls",QString::number(worldCommandCatchupPolls_)}}},
+                {"mode",worldCommandCatchup_?worldCommandCatchupMode_:0},
+                {"turns",QString::number(worldCommandCatchupTurns_)},{"extra_polls",QString::number(worldCommandCatchupPolls_)},
+                {"immediate_import_turns",QString::number(worldImportImmediateTurns_)}}},
             {"active_world_poll",timing(activeWorldTiming_)},{"active_command_poll",timing(activeCommandTiming_)},{"compilation",compilation},{"world_poll",timing(worldTiming_)},{"command_poll",timing(commandTiming_)},{"extra_world_ui",timing(extraTiming_)},{"export",timing(exportTiming_)},{"turn",timing(turnTiming_)},{"slow_turns",slowTurns_},
             {"scope","Observation after source/command work. Per-reason opportunities deduplicate global16.667ms monotonic buckets, may overlap and are not additive. CPU elapsed times include driver waits, not GPU execution. Active polls contain accepted work; first_world_seal_wall runs from WORLD compilation start to first sealed World-mapped PRESENT, including intervening polling/source/UI waits. Static UI counts do not imply missing visible World frames. Histograms upper bounds1/2/4/8/16.667/33.334/100ms then overflow. Slow turns bounded256."}};
         {std::lock_guard<std::mutex> lock(mutex_);published_=std::move(next);}
@@ -386,7 +390,16 @@ void NativeRenderWorker::run(){
             trace.statusEnd=frameTrace_.stamp();
             if(performance_&&performance_->enabled()){PerformanceSample s;s.delivery=world_->traceDeliveryState();s.reason=reason;s.exportBlocked=trace.exportBlocked;s.end=PerformanceRecorder::now();s.begin=s.end-qint64(turnClock.nsecsElapsed()/1000);s.generation=trace.sourceAfter;s.active=draw&&!pause&&trace.sourceAfter>=64;s.progressed=trace.sourceAfter!=trace.sourceBefore;
                 s.stages={worldMs,commandMs,extraMs,exportMs,std::max(0.,turnClock.nsecsElapsed()/1000000.-totalMs),0.};s.world=world_->worldProcessingTiming();performance_->record(std::move(s));}
-            std::unique_lock<std::mutex> lock(mutex_);wake_.wait_for(lock,std::chrono::milliseconds(1),[this]{return stop_||requestStop_;});
+            const bool commandsAdvancing=worldCommandCatchupMode_==2 && draw && !pause && !quit && !request &&
+                trace.pending && trace.commands && commands_->state()==LiveCommandSession::State::Active &&
+                commands_->hasPendingCommands() && !commands_->waitingForWorld();
+            std::unique_lock<std::mutex> lock(mutex_);
+            if(importWait.retry(commandsAdvancing && drawAllowed_ && !paused_ && !normalQuit_ &&
+                                !stop_ && !requestStop_ && !graphicsRecoveryPending_)){
+                ++worldImportImmediateTurns_;
+            }else{
+                wake_.wait_for(lock,std::chrono::milliseconds(1),[this]{return stop_||requestStop_;});
+            }
             trace.waitEnd=frameTrace_.stamp();frameTrace_.record(trace);
         }
     }catch(const std::exception& e){
