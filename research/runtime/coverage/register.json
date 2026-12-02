@@ -10325,11 +10325,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.044",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10338,16 +10344,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 44 covers the five slots of AI.portable-campaign-elevation-kind23. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 44: Earthbind"
     },
     {
@@ -11394,11 +11404,17 @@
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
-        "research/runtime/levitate-platform-20261112.md"
+        "research/runtime/levitate-platform-20261112.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.080",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11410,16 +11426,20 @@
       "remaining_gaps": [
         "SP.080.platform-artwork identifies the original platform art in one targeted original Levitate observation. Full spell resistance/weight, stacking, duration, landing damage, cleanup and failure paths remain unvalidated."
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 80 covers the five slots of AI.portable-campaign-elevation-kind45. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 80: Levitate"
     },
     {
@@ -213169,6 +213189,115 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-elevation-kind23",
+      "title": "Portable kind 23 Earthbind planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c55b4 at 0x44d000, 0x44d120, 0x44d590, 0x44d5b0, 0x44d760. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Airborne and stance gates, landing search and movement plus flight estimate. Death restores the saved order and retires the evaluator.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-elevation-native-20261202",
+        "AI.portable-campaign-elevation-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-elevation-kind45",
+      "title": "Portable kind 45 Levitate planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c557c at 0x44c6a0, 0x44c7a0, 0x44cd10, 0x44cd30, 0x44ce50. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Wizard and overhead tile gates, fall-damage cap, nearby context and pressure, and height-based lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_elevation.cpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-elevation-test.cpp",
+        "tests/owner-campaign-elevation-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-elevation-native-20261202",
+        "AI.portable-campaign-elevation-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
+        "The temporary target descriptor flag remains a provider input."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213180,14 +213309,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39.json",
-    "sha256": "cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39"
+    "path": "research/runtime/coverage/evidence-dependencies-dd9bc9f1236a72c3233586784a570cfb72a68dd97eb52d3846ab147c6869b048.json",
+    "sha256": "dd9bc9f1236a72c3233586784a570cfb72a68dd97eb52d3846ab147c6869b048"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4.json",
-    "sha256": "c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4"
+    "path": "research/runtime/coverage/source-index-0311cf67b6bf923d83114003fbb7e0f21fc82ae7e68f464c719807444ebf7885.json",
+    "sha256": "0311cf67b6bf923d83114003fbb7e0f21fc82ae7e68f464c719807444ebf7885"
   },
   "dispatch_tables": [
     {
@@ -508617,6 +508746,71 @@
             "0x455440",
             "0x455460",
             "0x455550"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-elevation-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-ground-check-20261202.json",
+      "sha256": "343c5961be61224d212fdff5c9bf3e6cb15c52fd6981d45effe138ae1afcfdcf",
+      "sources_pointer": "/sources",
+      "scope": "Native Earthbind and Levitate preparation, candidate filtering and weighted inputs, stand search resumption, winner, lifetime and actor-target cast and order handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 427
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-elevation-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-ground-check-20261202.json",
+      "sha256": "343c5961be61224d212fdff5c9bf3e6cb15c52fd6981d45effe138ae1afcfdcf",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Earthbind and Levitate planner bodies with supplied observations, lower stand search, timing, feature and cast endpoints. The original fall and Earthbind fine-coordinate distance helpers execute.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 337
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x44d000",
+            "0x44d120",
+            "0x44d590",
+            "0x44d5b0",
+            "0x44d760",
+            "0x44c6a0",
+            "0x44c7a0",
+            "0x44cd10",
+            "0x44cd30",
+            "0x44ce50"
           ]
         }
       ],
