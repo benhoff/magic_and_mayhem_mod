@@ -1,4 +1,5 @@
 #include "owner_brain_driver.hpp"
+#include "owner_planning_budget.hpp"
 #include <algorithm>
 #include <climits>
 #include <set>
@@ -58,7 +59,7 @@ OwnerBrainBudget advanceOwnerBrainDriver(OwnerBrainDriver &s,
       p.plan(root, s.phase == 1, out.planning);
     // An already-installed general-queue source skips both planning and the
     // budget check in415c40; it is removed even when planning has zero units.
-    if (planned && out.planning < 1)
+    if (planned && remainingOwnerPlanningBudget({out.planning}) <= 0)
       break;
     // A plan may remove its own root from a queue (a merge or421f70 install).
     auto erase = [&](auto &q) {

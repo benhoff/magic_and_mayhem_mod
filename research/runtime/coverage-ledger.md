@@ -38570,3 +38570,15 @@ cross-run consumer-order matches. Live original pixel equivalence and a
 matched performance promotion remain open. The public launcher keeps its
 native one-way default.
 [Live comparison and retained inputs](scene-terrain-preparation-forest-20261201.json)
+
+## Portable owner planning budget — 2026-12-01
+
+The C++17 implementation of the No-CD check at `0x407600` preserves the
+count result, timed counter fallback, and 32-bit timed arithmetic. The
+native count driver calls the new helper at its existing planning cutoff.
+The independent 78-byte original fixture matched 44 results and the
+portable arithmetic controls covered 22 cases. The original address and
+body hash are bound in the direct comparison. The historical central
+inventory payload is unavailable locally. Timed scheduling and live planner
+integration remain outside the result.
+[Contract and direct comparison](owner-task-scheduler.md#portable-planning-budget-check).
