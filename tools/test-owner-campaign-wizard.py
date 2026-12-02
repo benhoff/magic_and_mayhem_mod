@@ -62,6 +62,12 @@ ELEVATION_RANGES = {
     0x44c6a0: 0x44c795, 0x44c7a0: 0x44cce3, 0x44cd10: 0x44cd28,
     0x44cd30: 0x44ce4d, 0x44ce50: 0x44cffd,
 }
+CONTROL_SPELL_RANGES = {
+    0x4455f0: 0x4456ff, 0x445700: 0x445ca9, 0x445cb0: 0x445cc8,
+    0x445cd0: 0x445f1d, 0x445f20: 0x446142,
+    0x44b080: 0x44b254, 0x44b260: 0x44b8bc, 0x44b8c0: 0x44b8d8,
+    0x44b8e0: 0x44ba8f, 0x44ba90: 0x44bc9e,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -106,6 +112,8 @@ def main():
                          help='Compare Magic Mist and Terror')
     choices.add_argument('--elevation', dest='family', action='store_const', const='elevation',
                          help='Compare Earthbind and Levitate')
+    choices.add_argument('--control-spells', dest='family', action='store_const', const='control-spells',
+                         help='Compare Gorgon Stare and Subversion')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -149,6 +157,16 @@ def main():
             0x414860: 0x414863, 0x414870: 0x414873, 0x414880: 0x414883,
             0x5c5be0: 0x5c5be8,
         }, ('owner_campaign_elevation.cpp', 'owner_campaign_elevation.hpp', 'owner_campaign_status.hpp')),
+        'control-spells': (CONTROL_SPELL_RANGES, SUPPORT | STATUS_SUPPORT | {
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d,
+            0x4eac10: 0x4eac9f, 0x4eaca0: 0x4eacb1,
+            0x40a710: 0x40a758, 0x40f7a0: 0x40f7cb, 0x40fb00: 0x40fb2b,
+            0x4114c0: 0x4114e8, 0x411500: 0x411528, 0x411530: 0x41153b,
+            0x414860: 0x414863, 0x414870: 0x414873, 0x414880: 0x414883,
+            0x5c5bf8: 0x5c5bfc,
+        }, ('owner_campaign_control_spells.cpp', 'owner_campaign_control_spells.hpp',
+            'owner_campaign_elevation.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,

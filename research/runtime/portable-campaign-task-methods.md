@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred twenty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred thirty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -17,7 +17,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json),
 [mana planning comparison](portable-campaign-mana-check-20261202.json),
 [Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json),
-and [Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json)
+[Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json),
+and [Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -143,6 +144,16 @@ payload is unavailable locally. These are static component mappings.
 | 45 | Save Levitate winner | `0x44cd10` | Copy the target, stand and travel estimate independently of the current scan. |
 | 45 | Install Levitate lifetime | `0x44cd30` | Save the caster's order and start movement. Include rotation, travel, readiness and the height-dependent delay. |
 | 45 | Execute Levitate | `0x44ce50` | Wait for readiness and the stand, require a live target, then cast and restore the order once. |
+| 24 | Prepare Gorgon Stare | `0x4455f0` | Check the singleton caster and finite readiness, then retain the nearby scan and the owner context. |
+| 24 | Next Gorgon Stare candidate | `0x445700` | Skip petrified targets, resume the stand search, and score airborne targets, damage supported by nearby actors or spell 72, and distance. |
+| 24 | Save Gorgon Stare winner | `0x445cb0` | Keep the chosen target, stand and travel estimate across candidate visits. |
+| 24 | Install Gorgon Stare lifetime | `0x445cd0` | Save the order, start movement, and combine travel, rotation, readiness, flight and two propagation stages. |
+| 24 | Execute Gorgon Stare | `0x445f20` | Restore the previous order and retire when the target is dead or petrified. Otherwise wait for the stand, admit and submit one cast, then restore the order. |
+| 27 | Prepare Subversion | `0x44b080` | Check readiness and conversion capacity, then retain the enemy scan and a score from the two owner contexts. |
+| 27 | Next Subversion candidate | `0x44b260` | Skip wizards, resume the stand search, and debit one count before scoring resistance, status bonuses, distance and low mana. |
+| 27 | Save Subversion winner | `0x44b8c0` | Keep the chosen target, stand and travel estimate across candidate visits. |
+| 27 | Install Subversion lifetime | `0x44b8e0` | Save the order, start movement, and add flight and 15 fixed ticks to the greater of readiness and movement time. |
+| 27 | Execute Subversion | `0x44ba90` | Restore the previous order and retire if the target dies. Otherwise wait for the stand, admit and submit one cast, then restore the order. |
 
 ## Service boundaries
 
@@ -267,6 +278,11 @@ assertions. It reaches all ten entry bodies and checks target filtering,
 resumed searches, fall damage inputs, lifetime, and cast and order handoff.
 [Earthbind and Levitate scope](wizard-ai.md#portable-earthbind-and-levitate-evaluators)
 
+The Gorgon Stare and Subversion fixture adds 532 native checks and
+461 isolated original assertions. It exercises all ten bodies and
+checks resumption, weighted score arguments, movement, lifetime and the
+cast and order handoff. [Scope](wizard-ai.md#portable-gorgon-stare-and-subversion-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -290,7 +306,7 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
-  owner-campaign-area-test owner-campaign-elevation-test
+  owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -340,4 +356,10 @@ python3 -B tools/test-owner-campaign-wizard.py --area --original-root /path/to/m
 python3 -B tools/test-owner-campaign-wizard.py --elevation --original-root /path/to/main-checkout \
   --output working/campaign-elevation-comparison \
   --report research/runtime/campaign-elevation-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --control-spells --original-root /path/to/main-checkout \
+  --output working/campaign-control-spells-comparison \
+  --report research/runtime/campaign-control-spells-comparison-local.json
 ```

@@ -10387,11 +10387,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.046",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10400,16 +10406,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 46 covers the five slots of AI.portable-campaign-control-spells-kind24. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 46: Gorgon Stare"
     },
     {
@@ -10589,11 +10599,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.054",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10602,16 +10618,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 54 covers the five slots of AI.portable-campaign-control-spells-kind27. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 54: Subversion"
     },
     {
@@ -213301,6 +213321,121 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-control-spells-kind24",
+      "title": "Portable kind 24 Gorgon Stare planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5464 at 0x4455f0, 0x445700, 0x445cb0, 0x445cd0, 0x445f20. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Petrification refusal, airborne and supported damage tests, two ordered propagation records and restoration on target retirement.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-control-spells-native-20261202",
+        "AI.portable-campaign-control-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open.",
+        "The temporary target descriptor flag and propagation kernels remain provider inputs."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-control-spells-kind27",
+      "title": "Portable kind 27 Subversion planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5544 at 0x44b080, 0x44b260, 0x44b8c0, 0x44b8e0, 0x44ba90. Preparation, resumable actor stand search, winner save, movement lifetime, cast and order handoff. Conversion capacity, population score, resistance and status benefit, one candidate debit, and low-mana contribution.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_control_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_control_spells.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-control-spells-test.cpp",
+        "tests/owner-campaign-control-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-control-spells-native-20261202",
+        "AI.portable-campaign-control-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_elevation.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five bodies.",
+        "The factory, lower stand search provider, full scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213312,14 +213447,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c534806060aaa6f084dc51b5a724555d84febcd333ebdac6d39d4a05bbe4e754.json",
-    "sha256": "c534806060aaa6f084dc51b5a724555d84febcd333ebdac6d39d4a05bbe4e754"
+    "path": "research/runtime/coverage/evidence-dependencies-0a18852567b5f53065272d3ee8c3384d82f48e566b0dd46a3f6ff49611d3f1fe.json",
+    "sha256": "0a18852567b5f53065272d3ee8c3384d82f48e566b0dd46a3f6ff49611d3f1fe"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4ba57ecc0cd2c3d4bcaf2f83cd46d57c6afab9d3adea8be3dfe8263a8d343ab9.json",
-    "sha256": "4ba57ecc0cd2c3d4bcaf2f83cd46d57c6afab9d3adea8be3dfe8263a8d343ab9"
+    "path": "research/runtime/coverage/source-index-75923fae724c03d338c579524b612705817359ef918cd6a5276b2d385dbcc94c.json",
+    "sha256": "75923fae724c03d338c579524b612705817359ef918cd6a5276b2d385dbcc94c"
   },
   "dispatch_tables": [
     {
@@ -508889,6 +509024,71 @@
             "0x44cd10",
             "0x44cd30",
             "0x44ce50"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-control-spells-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-control-pair-check-20261202.json",
+      "sha256": "fb7e4474ca09dd2004b5d846a22da1a477357ccc5b74225b04d2ce2a5affe25a",
+      "sources_pointer": "/sources",
+      "scope": "Native Gorgon Stare and Subversion preparation, resolvable stand search state, ordered candidate inputs, winner save, lifetime and cast handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 532
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-control-spells-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-control-pair-check-20261202.json",
+      "sha256": "fb7e4474ca09dd2004b5d846a22da1a477357ccc5b74225b04d2ce2a5affe25a",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Gorgon Stare and Subversion planner bodies with supplied World lists, lower stand search, scoring, propagation and cast endpoints, plus original wrapping and distance helpers.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 461
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x4455f0",
+            "0x445700",
+            "0x445cb0",
+            "0x445cd0",
+            "0x445f20",
+            "0x44b080",
+            "0x44b260",
+            "0x44b8c0",
+            "0x44b8e0",
+            "0x44ba90"
           ]
         }
       ],

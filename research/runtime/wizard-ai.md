@@ -345,6 +345,43 @@ caught the Levitate fixture's incorrect movement-argument expectation.
 The Levitate target feature flag remains a provider input. The factories,
 complete scoring, live World binding and spell effects remain open.
 
+## Portable Gorgon Stare and Subversion evaluators
+
+Gorgon Stare is spell 46 and kind 24 (No-CD vtable `0x5c5464`).
+Subversion is spell 54 and kind 27 (vtable `0x5c5544`). The five mapped
+slots per spell cover preparation, candidate iteration, winner save,
+lifetime and execution. The actor stand search uses a grant of 100 and
+retains the current target and frontier across a time yield.
+
+Gorgon Stare skips petrified targets. Airborne ordinary targets contribute
+their health to feature 129. For a grounded ordinary target the evaluator
+traverses a filtered list, tests whether twice a prospective damage value
+exceeds the configured threshold, then checks for the spell-72 alternative
+and finite readiness. Two feature passes and a wrapped distance penalty
+finish the candidate. The temporary target descriptor flag remains a
+provider input.
+
+Subversion checks conversion capacity and retains a population score
+derived from the two owner contexts. It skips wizards and debits one
+candidate count on a completed stand. The integer success percentage
+uses strength and resistance. The weighted benefit includes target
+health, four conditional status terms and the selected protection mode.
+The candidate also passes the raw success chance, wrapped distance
+and a mana contribution below half capacity to the scoring services.
+
+Both lifetimes preserve the prior order and start movement to the saved
+stand. They combine rotation, travel, readiness and flight. Gorgon Stare
+also advances two ordered propagation records. Both execute one actor-target
+cast after readiness, mana and cast-position gates. A dead target restores
+the order and retires the visit. Gorgon Stare also retires on petrification.
+
+The [isolated comparison](portable-campaign-control-pair-check-20261202.json)
+executes all ten entry bodies. It supplies World lists, the lower search,
+scoring, propagation and cast endpoints, and runs the original wrapping and
+distance helpers. The [earlier comparison](portable-campaign-control-pair-feature-diagnostic-20261202.json)
+caught Subversion's feature-70 weight. The factories, complete scoring,
+live World binding and spell effects remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

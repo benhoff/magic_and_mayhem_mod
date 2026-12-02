@@ -39401,3 +39401,18 @@ passed 337 assertions. Full scoring, spell effects and live planner
 binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-earthbind-and-levitate-evaluators)
+
+## 2026-12-02 — Portable Gorgon Stare and Subversion planner methods
+
+Added ten C++17 planner methods for Gorgon Stare (kind 24) and
+Subversion (kind 27), bringing the series to 130. Both retain and
+resume actor-target casting-position searches. Gorgon Stare weighs
+follow-up damage while Subversion weighs conversion chance and the
+target's status.
+
+Thirteen native suites passed 2,577 checks, including 532 for this batch.
+The isolated No-CD fixture exercised all ten original entry bodies and
+passed 461 assertions with supplied World services. Full scoring,
+spell effects and live planner binding remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-gorgon-stare-and-subversion-evaluators)
