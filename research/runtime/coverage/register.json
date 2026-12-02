@@ -116917,7 +116917,8 @@
         "NS82.owner-task6-lifetime-static",
         "AICS.primary-kind6-core-20261202",
         "AICS.primary-kind6-combined-native-20261202",
-        "AICS.primary-kind6-owner-row-20261202"
+        "AICS.primary-kind6-owner-row-20261202",
+        "AICS.primary-kind6-resource-planner-20261202"
       ],
       "id": "AI.owner-task6-composed-loop",
       "implementation": [
@@ -212364,21 +212365,26 @@
         "reconstruction/creature-ai/brain_inference.cpp",
         "reconstruction/creature-ai/regional_navigation.cpp",
         "reconstruction/creature-ai/regional_danger.cpp",
-        "reconstruction/combat/melee.cpp"
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/creature-ai/owner_task6_feature_inputs.hpp",
+        "reconstruction/creature-ai/owner_task6_feature_inputs.cpp"
       ],
       "evidence": [
         "AICS.primary-kind6-core-20261202",
         "AICS.primary-kind6-live-boundary-20261202",
         "AICS.primary-kind6-combined-native-20261202",
         "AICS.primary-kind6-owner-row-20261202",
-        "AICS.primary-kind6-live-probe-shadow-20261202"
+        "AICS.primary-kind6-live-probe-shadow-20261202",
+        "AICS.primary-kind6-resource-planner-20261202",
+        "AICS.primary-kind6-feature-fixture-20261202",
+        "AICS.primary-kind6-resource-live-prefix-20261202"
       ],
-      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration.",
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration. The optional singleton feature snapshot supplies resource and caster target inputs by frozen memory key.",
       "remaining_gaps": [
         "Live ordinary sources in the observed Forest window use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in that window.",
         "Bind exact live source owner and observation inputs, model, regional graph and danger, and original save/restore continuation at the evaluator boundary.",
         "Compare active candidate, RNG, budgets and installation in a live shadow before replacing the evaluator. No live speed or cutover validation.",
-        "Paired Griffin replay matches bounded regional search, budget and lifetime. All seven completed candidates used caster targets and nonzero resource inputs. Map those original feature inputs before a whole-evaluator shadow or live replacement."
+        "Bind original preparation, current inference model and the mixed-bank continuation into one supported live feature snapshot. Compare complete candidate and installation side effects before replacement."
       ],
       "status": {
         "understanding": "scoped",
@@ -212812,6 +212818,48 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.owner-kind6-resource-features",
+      "title": "Kind-6 prefix from singleton source and frozen resource observations",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-task6-composed-loop.md"
+      ],
+      "implementation": [
+        "reconstruction/creature-ai/owner_task6_feature_inputs.hpp",
+        "reconstruction/creature-ai/owner_task6_feature_inputs.cpp"
+      ],
+      "tests": [
+        "tools/owner-kind6-feature-replay.cpp",
+        "tools/replay-owner-kind6-features.py",
+        "tests/owner-task6-loop-test.cpp"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_group_features.cpp",
+        "reconstruction/creature-ai/owner_planner_features.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp"
+      ],
+      "evidence": [
+        "AICS.primary-kind6-feature-fixture-20261202",
+        "AICS.primary-kind6-resource-live-prefix-20261202"
+      ],
+      "scope": "Portable 67-field reduction for singleton source and ordered active target leaves. Native arithmetic uses the existing ordinary stat projection, source-relative observed spell knowledge, actual and observed mana, inventory, producing owners, remembered power-point ownership, the per-candidate lifetime and global spell weights. Caller supplies original danger and effective maximum health. This entry tracks the typed portable reducer. No-CD call sites and helper addresses for its comparisons are pinned in the feature fixture and documented alongside the existing original feature and wizard-spell mappings.",
+      "remaining_gaps": [
+        "Capture the members from an authoritative native prepare and connect the paired feature inputs to the original mixed-bank scheduling boundary.",
+        "The complete live candidate, selector and task installation comparison remains pending."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212823,14 +212871,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-ee91b07ef89e13a2b5813cb96d459dcb5e19ef77fafa5146daab2c28fb94e670.json",
-    "sha256": "ee91b07ef89e13a2b5813cb96d459dcb5e19ef77fafa5146daab2c28fb94e670"
+    "path": "research/runtime/coverage/evidence-dependencies-71a837908f51783de568733691a3eac240c8e308c4156021b2cb3e7d9f1bbed8.json",
+    "sha256": "71a837908f51783de568733691a3eac240c8e308c4156021b2cb3e7d9f1bbed8"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-506c34a816a1ea82d2feb0f179805ce694f7a9f54324583e17445ee29a317593.json",
-    "sha256": "506c34a816a1ea82d2feb0f179805ce694f7a9f54324583e17445ee29a317593"
+    "path": "research/runtime/coverage/source-index-e82ff932dddbfed8c1086fa4bb3c49995e1e79640f51303e46594d5382437075.json",
+    "sha256": "e82ff932dddbfed8c1086fa4bb3c49995e1e79640f51303e46594d5382437075"
   },
   "dispatch_tables": [
     {
@@ -507662,6 +507710,84 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-feature-fixture-20261202",
+      "record": "research/runtime/primary-kind6-feature-fixture-20261202.json",
+      "sha256": "0a2524105a81cf370c3fc6f0a24966afacba721d87316bc3bd49181e3374ee00",
+      "kind": "native_integration",
+      "sources_pointer": "/sources",
+      "scope": "Independent matched PE32 prefix, nested target groups, wizard waits, observed point income and mana inventory on 32 authored fixtures.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/result/cases",
+          "equals": 32
+        },
+        {
+          "pointer": "/result/values",
+          "equals": 2144
+        },
+        {
+          "pointer": "/result/mismatches",
+          "equals": 0
+        },
+        {
+          "pointer": "/result/nonzero_spell_weights",
+          "equals": 17
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-kind6-resource-live-prefix-20261202",
+      "record": "research/runtime/primary-kind6-resource-prefix-20261202.json",
+      "sha256": "4135259c81f05b24d598e16b6b07be0daf8f2629905e87b2f18fb5d8f68ea932",
+      "kind": "native_integration",
+      "sources_pointer": "/sources",
+      "scope": "Independent offline ARM64 prefix calculation compared with vectors from the original Griffin next-method returns.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/result/mismatches",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-kind6-resource-planner-20261202",
+      "record": "research/runtime/primary-kind6-resource-snapshot-20261202.json",
+      "sha256": "5a666c63028fc9e33dbda730222dd11daaf679ce3c5f1b96f0d6c1d31926d643",
+      "kind": "native_integration",
+      "sources_pointer": "/sources",
+      "scope": "The evaluator receives the resource rows through its public snapshot and preserves the retained 1313-slice ordinary original digest.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/result/slices",
+          "equals": 1313
+        },
+        {
+          "pointer": "/result/digest",
+          "equals": "9833581969072452863"
+        }
+      ]
     }
   ],
   "evidence_applicability": [

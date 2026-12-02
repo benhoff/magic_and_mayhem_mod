@@ -10,6 +10,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_movement_spells.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
+    owner_task6_feature_inputs.cpp wizard_spell_control.cpp ownership_helpers.cpp
     owner_planner_features.cpp owner_memory_groups.cpp owner_task_lifecycle.cpp
     owner_task_probe.cpp regional_danger.cpp brain_inference.cpp
     regional_navigation.cpp ../pathfinding/route_search.cpp ../pathfinding/route_neighbors.cpp)

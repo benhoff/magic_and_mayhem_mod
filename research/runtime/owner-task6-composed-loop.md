@@ -182,3 +182,48 @@ python3 tools/replay-owner-kind6-search.py \
   --candidates research/runtime/primary-kind6-live-search-20261202-candidates.bin \
   --methods research/runtime/primary-kind6-live-search-20261202-methods.bin
 ```
+
+## Resource and caster inputs
+
+The portable C++17 prefix accepts a singleton source, ordered active target
+leaves, and numeric observations tied to the source's World owner. It
+calculates available mana, point-income forecasts, casting flags, caster
+health, and lifetime-gated spell weights. The ordinary evaluator can supply
+these inputs by frozen memory key. Existing callers can use its
+empty-resource projection.
+
+Five live Griffin candidates matched all 67 prefix values on ARM64 with
+Clang, GCC, and ASan/UBSan/LSan. They include three ordinary Griffin sources,
+two wizard sources, and a casting target with nonzero resource and spell
+features in every candidate. Five records also match the tick, lifetime, and
+complete original 72-value vector from the earlier search capture.
+The new observer reads the original prepared source and target leaves as
+`0x431ce0` returns, before the selector consumes the proposal. The capture
+uses the original danger and maximum-health read helpers. The comparison
+recomputes resource, caster, spell-wait, and feature aggregation arithmetic
+in portable C++.
+[Results](primary-kind6-resource-prefix-20261202.json) ·
+[Capture and replay recipe](primary-kind6-resource-prefix-20261202-inputs.bin)
+
+The isolated No-CD fixture executes the original `0x40b420` prefix. Its
+resource paths use `0x40e680` for observed point income, `0x40a950` for
+known-spell waits, `0x51e500` for inventory mana, `0x51e530` for same-owner
+readiness, and `0x51e6c0` for observed peer readiness. The original routine
+independently supplied 2,144 oracle values
+across 32 authored cases, including nested target groups, mana potions,
+observed producer ownership, and positive spell weights. ARM64 reproduced
+every value. A composed fixture exercises resource-rich construction through
+`nextOwnerKind6Candidate` and retains the prior 1,313-slice empty-resource
+match. [Original fixture](primary-kind6-feature-fixture-20261202.json) ·
+[Composed native check](primary-kind6-resource-snapshot-20261202.json)
+
+Two earlier launches exited before gameplay. The successful capture used
+the pinned launcher versions from the previous Griffin proof and only a
+next-method observer. Those changes were private to the experiment.
+Complete preparation, model binding, selection, and installation still need
+a paired end-to-end comparison. PE32 remains authoritative in the live game.
+
+```sh
+python3 tools/replay-owner-kind6-features.py \
+  research/runtime/primary-kind6-resource-prefix-20261202-trace.bin
+```

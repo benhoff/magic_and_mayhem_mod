@@ -1,6 +1,7 @@
 #include "owner_kind6_planning.hpp"
 
 #include "owner_group_features.hpp"
+#include "ownership_helpers.hpp"
 #include "regional_danger.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
                                 unsigned root, RandomState &random) {
   const auto &target = state.groups.nodes.at(root);
   std::vector<OwnerPlannerActor> enemies;
+  std::vector<OwnerTask6FeatureActor> featureTargets;
   for (const int key : ownerGroupKeys(state.groups, root)) {
     const auto &records = in.knowledge.records[in.sourceOwner];
     const auto observation = std::find_if(
@@ -26,12 +28,13 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
         [key](const auto &row) { return row.memory.key == key; });
     if (observation == records.end() || !observation->planning)
       throw std::invalid_argument("kind-6 observation missing feature input");
-    enemies.push_back(*observation->planning);
+    if (in.featureInputs)
+      featureTargets.push_back({*observation->planning, in.featureInputs->memory.at(key)});
+    else
+      enemies.push_back(*observation->planning);
   }
-  const auto prefix = hostileTaskGroupFeatures({in.source}, enemies, in.dimensions);
   std::vector<std::int32_t> features;
   features.reserve(72);
-  features.insert(features.end(), prefix.begin(), prefix.end());
   const auto endpoint = std::find_if(
       state.probe.search.records.begin(), state.probe.search.records.end(),
       [&](const auto &row) { return row.node == target.region; });
@@ -39,7 +42,13 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
     throw std::invalid_argument("kind-6 probe missing endpoint");
   const auto movement = neighbor_movement(endpoint->movement);
   const int travel = ownerTaskTravelTime(movement.accumulated_cost, in.source.speed);
-  const int duration = ownerTask6Duration(random, travel);
+  auto nextRandom = random;
+  const int duration = ownerTask6Duration(nextRandom, travel);
+  const auto prefix = in.featureInputs
+      ? hostileTask6FeaturePrefix({in.source, in.featureInputs->source}, featureTargets,
+                                 in.dimensions, duration, in.featureInputs->world)
+      : hostileTaskGroupFeatures({in.source}, enemies, in.dimensions);
+  features.insert(features.end(), prefix.begin(), prefix.end());
   const auto danger = [&](int region) { return in.regionDanger.at(region); };
   features.insert(features.end(),
                   {int(std::sqrt(static_cast<long double>(target.uncertaintySquared))),
@@ -49,12 +58,15 @@ OwnerKind6Candidate makeCandidate(const OwnerKind6PlanningInput &in,
     risk = std::max(risk, danger(region));
   const auto p = inferOwnerTask(in.model, features);
   const float score = ownerTaskValue({p[0], p[1], p[2]}, in.scoreWeights, in.scorePercent);
+  random = nextRandom;
   return {root, risk, duration, std::move(features), score};
 }
 
 void validateInput(const OwnerKind6PlanningInput &in) {
   if (in.admission.brain != primaryBrain || in.admission.singletonWizardReady ||
       in.sourceOwner >= in.knowledge.records.size() ||
+      (in.featureInputs && (in.featureInputs->source.mana.owner != in.sourceOwner ||
+                           isWizardKind(in.featureInputs->source.mana.kind))) ||
       in.tick < 0 || in.tick > std::numeric_limits<int>::max() - preparationWindow ||
       in.regions.size() > 4096 || in.regions.size() != in.regionDanger.size() ||
       in.sourceRegion < 0 || std::size_t(in.sourceRegion) >= in.regions.size() ||
@@ -80,6 +92,11 @@ void prepareOwnerKind6Evaluator(OwnerKind6EvaluatorState &state,
          [](Cell, Cell) -> bool {
            throw std::invalid_argument("kind-6 grouping needs assigned regions");
          }});
+    if (in.featureInputs) {
+      for (const auto &node : prepared.groups.nodes)
+        if (node.memoryKey >= 0 && !in.featureInputs->memory.count(node.memoryKey))
+          throw std::invalid_argument("kind-6 missing target resource observation");
+    }
     prepared.eligible = !prepared.groups.nodes.front().children.empty();
   }
   state = std::move(prepared);
@@ -112,12 +129,13 @@ std::optional<OwnerKind6Candidate> nextOwnerKind6Candidate(
     if (result == OwnerTaskProbeResult::pending)
       return {};
 
-    ++state.cursor;
     if (result == OwnerTaskProbeResult::reached) {
       auto candidate = makeCandidate(in, state, root, random);
+      ++state.cursor;
       state.probe = {};
       return candidate;
     }
+    ++state.cursor;
     state.probe = {};
   }
   return {};
