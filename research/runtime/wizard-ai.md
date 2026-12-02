@@ -418,6 +418,41 @@ The fixture provides World lists, the lower stand search, line stepping,
 attenuation, scoring and cast endpoints. The factory, complete scoring,
 effect dispatch and live World binding remain open.
 
+## Portable Storm Lightning and Meteor Shower evaluators
+
+Storm Lightning is spell 88 and kind 50 (No-CD vtable `0x5c54b8`).
+Meteor Shower is spell 34 and kind 18 (vtable `0x5c54d4`). Both expose
+five recovered slots for preparation, candidate iteration, winner save,
+lifetime and execution.
+
+Preparation checks the singleton source and finite readiness. The caster’s
+regional observations take priority as the admission test. An in-range
+opposing Totem of Life or Guardian can admit an empty regional list.
+The candidate scan first consumes a snapshot of observed effects in reverse
+order. It admits active opposing Totems and Guardians with clear overhead
+terrain. It then continues through the regional observation iterator.
+
+Both paths check cast admission, separation from the active centers of
+the same spell and the caster’s exposure. The effect path scores a
+candidate before charging its count. The regional path charges after both
+affected-list queries, including a location with no affected opponents.
+The score weighs damage to opposing and allied effects. Regional candidates
+add a metric bonus and apply stance adjustments in opponent-then-ally
+order. Meteor Shower uses its own regional feature weights and clamps the
+adjusted score to the interval from −1 to 1.
+
+Installing the aim clears the cast latch and adds ten ticks to readiness.
+Both spells cast once from the caster’s current position at the saved
+cell center, after readiness, mana and cast admission. They issue no
+movement order.
+
+The [isolated comparison](portable-campaign-bombardment-check-20261202.json)
+executes all ten original bodies. It supplies the observation, affected-list,
+exposure, scoring and cast services. The original coordinate helpers and
+effect-vector reset run inside the fixture. The exact in-game observation
+producer, self-exposure and count providers, complete scoring, spell effects
+and live planner binding remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

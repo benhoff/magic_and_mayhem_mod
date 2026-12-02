@@ -10011,11 +10011,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.034",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10024,16 +10030,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 34 covers the five slots of AI.portable-campaign-bombardment-kind18. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 34: Meteor Shower"
     },
     {
@@ -11740,11 +11750,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.088",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11753,16 +11769,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 88 covers the five slots of AI.portable-campaign-bombardment-kind50. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 88: Storm Lightning"
     },
     {
@@ -213780,6 +213800,122 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-bombardment-kind50",
+      "title": "Portable kind 50 Storm Lightning planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c54b8 at 0x447350, 0x4474d0, 0x447f30, 0x447f50, 0x447f70. Preparation, ordered effect and regional candidate iteration, winner save, readiness-based lifetime and one-shot position cast. Prioritizes hostile totems and guardians, excludes active storm centers and uses opposing-then-allied stance adjustments for regional candidates.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-bombardment-native-20261202",
+        "AI.portable-campaign-bombardment-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins all five method bodies.",
+        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-bombardment-kind18",
+      "title": "Portable kind 18 Meteor Shower planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c54d4 at 0x4480b0, 0x448230, 0x448ce0, 0x448d00, 0x448d20. Preparation, ordered effect and regional candidate iteration, winner save, readiness-based lifetime and one-shot position cast. Excludes active meteor centers and applies dedicated feature weights and score bounds to regional candidates.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-bombardment-test.cpp",
+        "tests/owner-campaign-bombardment-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-bombardment-native-20261202",
+        "AI.portable-campaign-bombardment-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins all five method bodies.",
+        "Observation producers, the self-exposure and effect-count providers, complete scoring, factory, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213791,14 +213927,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-1a6a29b613c9c8424b0ab65e2354ceaec1351fdbabc84a1bec58e1be77ea06d9.json",
-    "sha256": "1a6a29b613c9c8424b0ab65e2354ceaec1351fdbabc84a1bec58e1be77ea06d9"
+    "path": "research/runtime/coverage/evidence-dependencies-e6c7b11896da4ee5c55e61cfd0c33e7d5851e5cbfa52689f9572f434643d570d.json",
+    "sha256": "e6c7b11896da4ee5c55e61cfd0c33e7d5851e5cbfa52689f9572f434643d570d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6c0a16ff6e1a8604035fa47c0725148a5f1209fb43b7e29227a8e50209b9805b.json",
-    "sha256": "6c0a16ff6e1a8604035fa47c0725148a5f1209fb43b7e29227a8e50209b9805b"
+    "path": "research/runtime/coverage/source-index-ca26db38b88cf74652397cc94135526188d5fa60f5945733976cea5a01e9ed0f.json",
+    "sha256": "ca26db38b88cf74652397cc94135526188d5fa60f5945733976cea5a01e9ed0f"
   },
   "dispatch_tables": [
     {
@@ -510121,6 +510257,71 @@
           "equals": 663
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-bombardment-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-bombardment-check-20261202.json",
+      "sha256": "0c8a764cb41b70cdc4f5122039209f47f50259bb0309ba251fa97da8b15a47ec",
+      "sources_pointer": "/sources",
+      "scope": "Native Storm Lightning and Meteor Shower preparation, ordered effect and regional candidates, budget and scoring arguments, winner save, readiness lifetime and single cast.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 401
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-bombardment-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-bombardment-check-20261202.json",
+      "sha256": "0c8a764cb41b70cdc4f5122039209f47f50259bb0309ba251fa97da8b15a47ec",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Storm Lightning and Meteor Shower planner bodies with supplied observation, affected lists, exposure, effect-count, scorer and cast services, plus original coordinates and effect-vector reset.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 380
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x447350",
+            "0x4474d0",
+            "0x447f30",
+            "0x447f50",
+            "0x447f70",
+            "0x4480b0",
+            "0x448230",
+            "0x448ce0",
+            "0x448d00",
+            "0x448d20"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

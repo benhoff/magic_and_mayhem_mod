@@ -74,6 +74,12 @@ TERRAIN_SPELL_RANGES = {
     0x4570a0: 0x4571bd, 0x4571c0: 0x458046, 0x458050: 0x458068,
     0x458070: 0x458155, 0x458160: 0x4583a6,
 }
+BOMBARDMENT_RANGES = {
+    0x447350: 0x4474cb, 0x4474d0: 0x447f25, 0x447f30: 0x447f4d,
+    0x447f50: 0x447f61, 0x447f70: 0x4480ac,
+    0x4480b0: 0x44822b, 0x448230: 0x448cd2, 0x448ce0: 0x448cfd,
+    0x448d00: 0x448d11, 0x448d20: 0x448e5c,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -122,6 +128,8 @@ def main():
                          help='Compare Gorgon Stare and Subversion')
     choices.add_argument('--terrain-spells', dest='family', action='store_const', const='terrain-spells',
                          help='Compare Bury and Disenchant')
+    choices.add_argument('--bombardment', dest='family', action='store_const', const='bombardment',
+                         help='Compare Storm Lightning and Meteor Shower')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -183,6 +191,15 @@ def main():
         }, ('owner_campaign_terrain_spells.cpp', 'owner_campaign_terrain_spells.hpp',
             'owner_campaign_area_detail.hpp', 'owner_campaign_area.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'bombardment': (BOMBARDMENT_RANGES, STATUS_SUPPORT | {
+            0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x40e4e0: 0x40e50d,
+            0x40eb70: 0x40eb9d, 0x429b50: 0x429b56, 0x462390: 0x4623a3,
+            0x462a90: 0x462ab2, 0x4623b0: 0x4623b3,
+            0x5c5388: 0x5c538c, 0x5c5bb8: 0x5c5bc4,
+        }, ('owner_campaign_bombardment.cpp', 'owner_campaign_bombardment.hpp',
+            'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+            'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,
