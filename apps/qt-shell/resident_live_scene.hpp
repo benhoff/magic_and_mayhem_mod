@@ -23,7 +23,7 @@ public:
     mnm::render::GpuFrame draw(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,
         const mnm::render::GpuFrame&,mnm::render::SurfaceId);
-    enum class TerrainBatch { disabled, shadow, replace };
+    enum class TerrainBatch { disabled, shadow, replace, fullCapture };
     static TerrainBatch terrainBatchMode();
     void prepareTerrain(mnm::render::GlBlitter&,
         const std::shared_ptr<const mnm::scene::LiveSceneWorldInput>&,

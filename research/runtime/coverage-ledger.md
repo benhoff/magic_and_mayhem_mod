@@ -38528,3 +38528,45 @@ Quit completed. The live check compares placement and art data before
 drawing. Independent live original pixels, PE32 preparation savings
 and default activation remain pending.
 [Live run and inputs](scene-resident-terrain-forest-20261201.json)
+
+## 2026-12-01 — Committed terrain preparation for the resident SceneSession batch
+
+`NR.live-scene-terrain-preparation` adds an opt-in 180-byte publication
+bound to the acknowledged terrain map and the published light. It removes
+actor and effect capture, complete terrain art hashing, catalog comparison
+and the sparse-edit grid scan from the PE32 terrain batch. The host borrows
+the map, verifies active art by resident source lease and keeps prepared
+assets through a placement refusal. The original visible placement
+sequence, sort, clip, palette and game-side writes remain authoritative.
+
+The focused retained-canvas and mixed-operation control checked 92,160
+RGB565 pixels and exercised changed-art refusal followed by a successful
+World. Source admission and 66 launcher controls passed.
+[Current controls](scene-terrain-preparation-controls-current-20261201.json)
+
+Three sequential No-CD Celtic Forest launches on ARM64 Wine with llvmpipe
+completed Save/Load and normal Quit. The clock for PE32 CPU starts before
+scene publication and ends at original consumer entry. World source bytes
+exclude the separate scene publication.
+
+| Measure | Native one-way default | Full SceneSession capture | Committed terrain capture |
+| --- | ---: | ---: | ---: |
+| Completed Worlds | 1,046 | 1,047 | 1,030 |
+| SceneSession applied Worlds | — | 1,014 | 605 |
+| Mean scene publication elapsed | — | 0.692 ms | 0.094 ms |
+| Mean scene bytes per publication | — | 18,886 | 180 |
+| Mean PE32 CPU through consumer entry | 0.465 ms | 1.215 ms | 0.413 ms |
+| Mean World ACK wait | 11.92 ms | 9.74 ms | 10.83 ms |
+| Mean World source bytes | 204,352 | 202,254 | 201,808 |
+| Mean native World time | 17.58 ms | 19.82 ms | 19.13 ms |
+| Advancing World p95 interval | 75.33 ms | 61.41 ms | 79.35 ms |
+
+The compact route saved 0.598 ms of publication time and 99.0% of
+publication bytes versus full capture. It used the one-way placements
+when committed terrain could not reproduce a placement in 392 Worlds.
+Another 28 Worlds lacked a scene publication and five had no one-way
+terrain placements. These session aggregates contain zero exact
+cross-run consumer-order matches. Live original pixel equivalence and a
+matched performance promotion remain open. The public launcher keeps its
+native one-way default.
+[Live comparison and retained inputs](scene-terrain-preparation-forest-20261201.json)

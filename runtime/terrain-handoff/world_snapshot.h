@@ -26,6 +26,8 @@ typedef struct WorldSnapshot {
 static HANDLE world_trace, world_assembly_trace, world_layout_trace;
 static void assembly_reset(void);
 static void queue_profile_begin(u32,u32);
+static int queue_profile_scene_begin(u32);
+static void queue_profile_scene_end(int,u32);
 static void queue_profile_consume(u32);
 static void world_layout_begin(const WorldSnapshot*);
 static int world_shadow_enabled(void);
@@ -197,7 +199,9 @@ static void world_begin(u32 receiver,u32 viewport,u32 view) {
 
 static u32 world_traverse(void* receiver,void* viewport,u32 original,u32 view) {
     const u32 incoming=GetLastError();
-    live_scene_publish((u32)receiver,(u32)viewport,view);
+    const int profile_scene=queue_profile_scene_begin(view);
+    const u32 scene_bytes=live_scene_publish((u32)receiver,(u32)viewport,view);
+    queue_profile_scene_end(profile_scene,scene_bytes);
     world_begin((u32)receiver,(u32)viewport,view);
     SetLastError(incoming);
     const u32 result=((Call1)original)(receiver,(u32)viewport);

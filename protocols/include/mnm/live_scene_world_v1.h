@@ -8,6 +8,11 @@
 #define MNM_LSW_SUFFIX ".scene"
 #define MNM_LSW_ENABLE "MNM_LIVE_SCENE_MANIFEST"
 #define MNM_LSW_VERSION 1u
+#define MNM_LSW_TERRAIN_VERSION 2u
+#define MNM_LSW_TERRAIN_BATCH "MNM_LIVE_SCENE_TERRAIN_BATCH"
+/* Version 2 references committed terrain only. The record ends at the
+ * header. Entity count, edits and complete terrain art digest are zero.
+ * The native adopter checks exact used art against the one-way stream. */
 #define MNM_LSW_BUILD 0x40209ca7u
 #define MNM_LSW_HEADER 180u
 #define MNM_LSW_BYTES_AT 12u

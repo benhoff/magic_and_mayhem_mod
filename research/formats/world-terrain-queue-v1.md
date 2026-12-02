@@ -323,3 +323,21 @@ on that workload. That arithmetic estimates the effect of removing the
 wait alone. A standalone sorter bypass can recover at most the original
 sort bracket, so the current handoff does not justify a zero-wait
 prototype for this slice. [Measured sorter cost](../runtime/world-terrain-sort-cost-20261201.json)
+
+
+## SceneSession preparation profile
+
+Profile version 3 (`MNMWQP03`) moves the PE32 sample start to before scene
+publication at view-zero entry. The final time still brackets consumer
+entry. It appends the scene-publication wall clock ticks and the bytes of
+the successfully committed scene record to the version 2 row. A zero byte
+count records no publication. The existing analyzer still accepts versions
+1 and 2 for their original scopes.
+
+Run the normal one-way default, the full capture replacement, and the compact
+capture replacement on the same build with queue mode `0` and the profile
+enabled. The analyzer compares successful publication cost, the scope-bound
+PE32 bracket and whole-session World bytes. It reports adjacent advancing
+update intervals separately and attempts to match exact World signatures
+across the arms. Shared map/light data and its transport are outside the
+scene-record byte count.

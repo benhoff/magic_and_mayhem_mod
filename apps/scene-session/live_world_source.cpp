@@ -51,7 +51,8 @@ private:
 void header(const assets::Bytes& bytes,std::uint64_t session,std::uint64_t world) {
     const auto* p=bytes.data();
     require(bytes.size()>=MNM_LSW_HEADER && bytes.size()<=MNM_LSW_BYTES &&
-        !std::memcmp(p,MNM_LSW_MAGIC,8) && word(p+8)==MNM_LSW_VERSION &&
+        !std::memcmp(p,MNM_LSW_MAGIC,8) &&
+        (word(p+8)==MNM_LSW_VERSION || word(p+8)==MNM_LSW_TERRAIN_VERSION) &&
         !word(p+MNM_LSW_STATUS) && word(p+MNM_LSW_BYTES_AT)==bytes.size() && word(p+MNM_LSW_BUILD_AT)==MNM_LSW_BUILD &&
         session && wide(p+MNM_LSW_SESSION)==session && world && wide(p+MNM_LSW_WORLD)==world,
         "Live scene header/World identity");
@@ -74,6 +75,9 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
         "Live scene light publication");
     LiveSceneWorldInput input{};
     input.world=world;
+    input.committedTerrainOnly=word(p+8)==MNM_LSW_TERRAIN_VERSION;
+    require(!input.committedTerrainOnly || (!entities && !edits && !word(p+MNM_LSW_TERRAIN_ART)),
+        "Committed terrain publication has unexpected dynamic inputs");
     input.tick=word(p+MNM_LSW_TICK);
     input.terrainFrames=word(p+MNM_LSW_TERRAIN_FRAMES);
     input.terrainArt=word(p+MNM_LSW_TERRAIN_ART);
@@ -89,7 +93,7 @@ LiveSceneWorldInput decodeLiveSceneWorld(const assets::Bytes& bytes,std::uint64_
     require(width>0 && height>0 && width<=2048 && height<=2048 &&
         box.left>=32 && box.top>=16 && box.right<=width+32 && box.bottom<=height+80 &&
         box.left<box.right && box.bottom>80 && box.top<box.bottom-64 &&
-        input.terrainFrames && input.terrainFrames<=4096 && input.terrainArt,
+        input.terrainFrames && input.terrainFrames<=4096 && (input.terrainArt || input.committedTerrainOnly),
         "Live scene destination or terrain art");
     input.viewport={box.left-32,box.top-16,box.right-32,box.bottom-80};
     auto& camera=input.camera;

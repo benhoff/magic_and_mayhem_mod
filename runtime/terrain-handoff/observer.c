@@ -483,8 +483,10 @@ int WIN DllMain(void* instance,u32 reason,void* reserved) {
         }
         ring_store(MNM_THR_PRODUCER,MNM_THR_ACTIVE);
         char live_flag[2];
+        live_scene_terrain_only=GetEnvironmentVariableA(MNM_LSW_TERRAIN_BATCH,live_flag,sizeof live_flag)==1
+            && live_flag[0]=='1';
         live_scene_enabled=GetEnvironmentVariableA(MNM_LSW_ENABLE,live_flag,sizeof live_flag)
-            && live_scene_install();
+            && (live_scene_terrain_only || live_scene_install());
         if (live_scene_enabled) {
             const u32 light_size=GetEnvironmentVariableA("MNM_PUBLISHED_LIGHT_CHANNEL",path,sizeof path);
             if (light_size && light_size<sizeof path && open_published_light(path))

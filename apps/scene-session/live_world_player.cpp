@@ -95,7 +95,7 @@ SceneLayerSource LiveSceneWorldPlayer::bind(const LiveSceneEntity& entity) {
 }
 
 SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bool terrainOnly) {
-    if (!input.terrain || input.world<=world_)
+    if (!input.terrain || input.world<=world_ || (input.committedTerrainOnly && !terrainOnly))
         throw std::invalid_argument("Live scene World source/order");
     const auto unsupported=std::find_if(input.entities.begin(),input.entities.end(),
         [](const auto& entity){return entity.display==LiveSceneDisplay::unsupported;});
@@ -116,9 +116,11 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
             throw std::invalid_argument("Live scene terrain binding");
         binding->recipe.image=terrain.mapLabel+"/Terrain.spr";
         binding->recipe.terrainCatalog=terrain.mapLabel+"/Terrain.ttd";
-        const auto& art=fingerprints(binding->recipe.image);
-        if (art.frames.size()!=input.terrainFrames || art.hash!=input.terrainArt)
-            throw std::invalid_argument("Live scene terrain art revision differs from the original bag");
+        if (!input.committedTerrainOnly) {
+            const auto& art=fingerprints(binding->recipe.image);
+            if (art.frames.size()!=input.terrainFrames || art.hash!=input.terrainArt)
+                throw std::invalid_argument("Live scene terrain art revision differs from the original bag");
+        }
         if (terrainOnly) {
             terrainBytes_=decoded(assets::readWhole(*decoded(store_.open(binding->recipe.image)),32*1024*1024));
             // The one-way consumer supplies the actual visibility and exact palette.
@@ -147,6 +149,8 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
         epoch_=1;
     }
 
+    if (scene_->resources().resident(profile_.terrain).frameCount()!=input.terrainFrames)
+        throw std::invalid_argument("Live scene terrain frame count differs from the original bag");
     SceneSourceSnapshot source;
     // The PE32 simulation owns animation poses and the light publication.
     // On a skipped tick, rebuild scene-local state from these complete inputs.
@@ -158,7 +162,10 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
     source.dimensions={int(raw.width),int(raw.height),int(raw.layers)};
     source.sourceView=input.camera.view;
     source.traversalViewport=input.traversalViewport;
-    source.terrain=raw;
+    if (input.committedTerrainOnly)
+        source.committedTerrain={input.terrain,&raw};
+    else
+        source.terrain=raw;
     source.terrainCatalog=catalog;
     for (const auto& edit:input.edits) {
         auto& cell=source.terrain->cells[edit.cell];
@@ -186,8 +193,8 @@ SceneFramePlan LiveSceneWorldPlayer::prepare(const LiveSceneWorldInput& input,bo
 }
 
 SceneFramePlan LiveSceneWorldPlayer::prepareTerrain(const LiveSceneWorldInput& input) {
-    if (input.camera.view)
-        throw std::invalid_argument("Scene terrain batch requires view zero");
+    if (input.camera.view || (input.committedTerrainOnly && !input.edits.empty()))
+        throw std::invalid_argument("Scene terrain batch requires view zero and a valid terrain snapshot");
     auto plan=prepare(input,true);
     epoch_=plan.epoch;
     world_=input.world;

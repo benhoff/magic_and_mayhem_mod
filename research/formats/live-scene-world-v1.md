@@ -89,3 +89,25 @@ later HUD operations, the wire, the PE32 queue and its caller-visible writes.
 `MNM_LIVE_SCENE_TERRAIN_BATCH=shadow` enables comparison and
 `MNM_LIVE_SCENE_TERRAIN_BATCH=1` enables substitution. See the
 [launcher instructions](../../apps/scene-session/README.md#scenesession-terrain-in-the-resident-draw-stream).
+
+
+## Terrain-only publication version 2
+
+The `.scene` mapping still opens with its version 1 marker and the same
+session lease. An even committed record can carry version 2 when the
+terrain-only replacement mode is selected. Version 2 ends at the 180-byte
+header. The actor/effect count, edit count and full terrain art digest are
+zero. It carries the frame count, acknowledged map revision, shared light,
+current camera and canvas extent. The same original World owner and queue
+identity guard apply.
+
+The version 2 consumer borrows the immutable acknowledged map. It
+reconstructs ordinary candidate rows from these inputs and checks the
+entire visible cohort against the existing one-way cells, frame ordinals,
+anchors, shades and normalized sprite data before substitution. The
+selected clip, palette, return validation and authoritative mixed order
+come from the existing route. Exact matching allows the renderer to keep
+the byte-identical sprite and palette lease instead of reconstructing a
+second payload. If the live state has outrun the committed inputs, a
+mismatch refuses before rendering. Selection uses the existing native
+resident stream for that World. The full-scene consumer requires version 1.

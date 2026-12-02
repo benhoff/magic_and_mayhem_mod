@@ -211069,6 +211069,71 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NR.live-scene-terrain-preparation",
+      "title": "Committed terrain-only preparation for the SceneSession resident batch",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "provisional",
+      "scope": "Opt-in pinned No-CD view-zero SceneSession terrain batch. Version 2 uses a fixed header and acknowledged map and light references. PE32 omits rich scene preparation. Native preparation borrows the map and reuses byte-verified art leases after checking all one-way placements. Version 1 full capture remains selectable for comparison. Profile version 3 measures from before the publication through consumer entry.",
+      "original": [],
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/live-scene-world-v1.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "apps/qt-shell/resident_live_scene.cpp",
+        "apps/qt-shell/resident_live_scene.hpp",
+        "apps/scene-session/live_world_player.cpp",
+        "apps/scene-session/live_world_source.cpp",
+        "apps/scene-session/live_world_source.hpp",
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/source_snapshot.hpp",
+        "protocols/include/mnm/live_scene_world_v1.h",
+        "protocols/include/mnm/world_terrain_queue_shadow_v1.h",
+        "runtime/terrain-handoff/live_scene_world.h",
+        "runtime/terrain-handoff/observer.c",
+        "runtime/terrain-handoff/world_queue_profile.h",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "tools/compare-live-terrain-queue.py"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/qt-shell/CMakeLists.txt",
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/qt-shell/native_frame_trace.hpp",
+        "apps/scene-session/profiles/forest-quick-battle.json",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_rolling_handoff.cpp",
+        "runtime/scene/live_scene_world.h",
+        "runtime/scene/world_terrain_reference.h",
+        "tools/run-native-game.py",
+        "tools/live_terrain_handoff.py"
+      ],
+      "evidence": [
+        "LSWP2.controls-20261201",
+        "LSWP2.controls-current-20261201",
+        "LSWP2.forest-20261201"
+      ],
+      "remaining_gaps": [
+        "Original No-CD capture, sort and draw mappings come from NR.live-scene-world-v1 and NP.world-terrain-one-way-delivery.",
+        "The original per-placement appends, picking, flags, sort, visibility, caller workspace and placement publication remain. No full PE32 traversal or raster consumer cutover.",
+        "Version 2 may refuse when committed map state differs from a visible placement. Hardware and alternate fixtures, independent live pixel comparison and default activation remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211080,14 +211145,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-3ad3c79a4bdfcfef2d8f5bbd947321229977ed50c8480585664fc3201a710e2e.json",
-    "sha256": "3ad3c79a4bdfcfef2d8f5bbd947321229977ed50c8480585664fc3201a710e2e"
+    "path": "research/runtime/coverage/evidence-dependencies-3655e546a2753b2914f7ea10a9179e40e023d9f3d948431eff35cf6c78d368f6.json",
+    "sha256": "3655e546a2753b2914f7ea10a9179e40e023d9f3d948431eff35cf6c78d368f6"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-4d0d7b5de060244d8748a65da9e5ba7e8a934e4adf21b1ada4134f6b2389024a.json",
-    "sha256": "4d0d7b5de060244d8748a65da9e5ba7e8a934e4adf21b1ada4134f6b2389024a"
+    "path": "research/runtime/coverage/source-index-ca994eda2cb8950f1b4ce88af8bbaeca699840191db95dd972ba074587ef5971.json",
+    "sha256": "ca994eda2cb8950f1b4ce88af8bbaeca699840191db95dd972ba074587ef5971"
   },
   "dispatch_tables": [
     {
@@ -504476,6 +504541,63 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "LSWP2.controls-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/scene-terrain-preparation-controls-20261201.json",
+      "scope": "Focused v1 and v2 capture, exact retained RGB565 terrain output, immutable lease reuse, changed sprite refusal and ordered resident source-admission. The launcher fixture exercises existing opt-in and default policies.",
+      "sha256": "44e8249237e4feb88a37387d9508c8c2bf43a5fecf798c254b1821e8b0630009",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "LSWP2.controls-current-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/scene-terrain-preparation-controls-current-20261201.json",
+      "scope": "Focused v1 and v2 capture, exact retained RGB565 terrain output, immutable lease reuse, changed sprite refusal and ordered resident source-admission. The launcher fixture exercises existing opt-in and default policies.",
+      "sha256": "ccaee54fe2229ce132cfaf901d25d3e54a8829e2175055afc59a58ae85eeef24",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "LSWP2.forest-20261201",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-terrain-preparation-forest-20261201.json",
+      "scope": "Sequential ARM64 Wine and llvmpipe Forest campaign Save/Load and normal Quit in compact SceneSession, full SceneSession, and normal native one-way default modes. Measures PE32 capture and entry brackets, host World time, World ACK, source bytes and advancing update cadence. Functional evidence covers checked resident substitution and retirement in this fixture.",
+      "sha256": "9d334e5f584e76ddc6c2a499ef0e9d587a6549742fdf132c7ff4c77521d78965",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -537934,6 +538056,54 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-preparation-controls-20261201",
+      "scope": "Focused v1 and v2 capture, exact retained RGB565 terrain output, immutable lease reuse, changed sprite refusal and ordered resident source-admission. The launcher fixture exercises existing opt-in and default policies.",
+      "level": "headless",
+      "behaviors": [
+        "NR.live-scene-terrain-preparation"
+      ],
+      "evidence": [
+        "LSWP2.controls-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-preparation-controls-current-20261201",
+      "scope": "Focused v1 and v2 capture, exact retained RGB565 terrain output, immutable lease reuse, changed sprite refusal and ordered resident source-admission. The launcher fixture exercises existing opt-in and default policies.",
+      "level": "headless",
+      "behaviors": [
+        "NR.live-scene-terrain-preparation"
+      ],
+      "evidence": [
+        "LSWP2.controls-current-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-preparation-forest-20261201",
+      "scope": "Sequential ARM64 Wine and llvmpipe Forest campaign Save/Load and normal Quit in compact SceneSession, full SceneSession, and normal native one-way default modes. Measures PE32 capture and entry brackets, host World time, World ACK, source bytes and advancing update cadence. Functional evidence covers checked resident substitution and retirement in this fixture.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-terrain-preparation"
+      ],
+      "evidence": [
+        "LSWP2.forest-20261201"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp",
+        "tests/test-native-player-launcher.py"
       ]
     }
   ],

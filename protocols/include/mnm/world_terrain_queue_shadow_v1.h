@@ -51,8 +51,8 @@
  * bypassed), nonterrain rows, and adjacent equal-key terrain/legacy pairs
  * at sort return, before original visibility mutates the row kinds. */
 #define MNM_WQA_PROFILE_WIRE "MNM_LIVE_TERRAIN_QUEUE_PROFILE_CHANNEL"
-#define MNM_WQA_PROFILE_MAGIC "MNMWQP02"
-#define MNM_WQA_PROFILE_ROW_BYTES 76u
+#define MNM_WQA_PROFILE_MAGIC "MNMWQP03"
+#define MNM_WQA_PROFILE_ROW_BYTES 84u
 #define MNM_WQA_PROFILE_LIMIT 8192u
 #define MNM_WQA_PROFILE_COMMITTED 1u
 #define MNM_WQA_PROFILE_REQUESTED 2u

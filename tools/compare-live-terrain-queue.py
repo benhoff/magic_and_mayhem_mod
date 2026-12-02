@@ -12,7 +12,8 @@ from engine_cadence import distribution
 
 
 PROFILE_HEADER = struct.Struct('<8sIIQII')
-PROFILE_ROWS = {b'MNMWQP01':struct.Struct('<16I'), b'MNMWQP02':struct.Struct('<19I')}
+PROFILE_ROWS = {b'MNMWQP01':struct.Struct('<16I'), b'MNMWQP02':struct.Struct('<19I'),
+                b'MNMWQP03':struct.Struct('<21I')}
 PROFILE_LIMIT = 8192
 QUEUE_HEADER = struct.Struct('<8s30I')
 COMMITTED, REQUESTED, WORKER_READY = 1, 2, 4
@@ -31,10 +32,13 @@ def read_arm(session, mode, *, require_normal_quit=True):
             or len(data) != PROFILE_HEADER.size + PROFILE_LIMIT*row_bytes):
         raise ValueError('Invalid queue profile header or extent')
     rows = list(row.iter_unpack(data[PROFILE_HEADER.size:PROFILE_HEADER.size+count*row_bytes]))
-    if magic == b'MNMWQP02' and any(
+    if magic != b'MNMWQP01' and any(
             r[16]>r[11] or (r[8] & COMMITTED and r[16]) or r[17]>r[7] or r[18]>max(r[7]-1,0)
             for r in rows):
         raise ValueError('Invalid original sorter sample or row classification')
+    if magic == b'MNMWQP03' and any(
+            r[19]>r[11] or (r[20] and not 180<=r[20]<=390324) for r in rows):
+        raise ValueError('Invalid scene publication timing or extent')
     clocks = [r[9] | r[10] << 32 for r in rows]
     if (any(not r[0] or not r[11] or r[7] > 12000 or r[8] & ~7
             or r[8] & COMMITTED and r[8] & (REQUESTED|WORKER_READY) != REQUESTED|WORKER_READY
@@ -107,8 +111,8 @@ def advancing_intervals(rows, frequency):
 
 def original_sort_cost(session):
     rows, frequency, counters, resident = read_arm(session,0)
-    if any(len(row)!=19 for row in rows):
-        raise ValueError('Original sort timing requires an MNMWQP02 profile')
+    if any(len(row)<19 for row in rows):
+        raise ValueError('Original sort timing requires profile version 2 or later')
     active = [first for first, _ in advancing_pairs(rows)]
     if not active or any(not row[16] for row in active):
         raise ValueError('Missing original sort timing on advancing Worlds')
@@ -179,6 +183,64 @@ def compare(original, guarded):
                              'row count and pointer-free consumer-order hash in both arms.')
 
 
+def scene_preparation(default, full, compact):
+    """Compare the default and both SceneSession replacement captures."""
+    arms, workloads, frequencies = {}, {}, {}
+    for name, session in (('default', default), ('full', full), ('compact', compact)):
+        rows, frequency, _, counts = read_arm(session, 0)
+        if any(len(r) != 21 for r in rows):
+            raise ValueError('Scene preparation needs MNMWQP03 in every arm')
+        published = [r for r in rows if r[20]]
+        resident = json.loads((session/'resident-world-report.json').read_bytes())
+        scene = resident.get('live_scene', {})
+        applied = scene.get('terrain_batch', {})
+        if name == 'default':
+            if published or applied:
+                raise ValueError('Default arm used the auxiliary scene publication')
+        elif (not published or not int(applied.get('applied_worlds', 0))
+              or (name == 'compact' and (any(r[20] != 180 for r in published)
+                                         or applied['applied_worlds'] != applied['compact_worlds']))
+              or (name == 'full' and (not any(r[20] > 180 for r in published)
+                                       or int(applied['compact_worlds'])))):
+            raise ValueError(f'{name} arm did not apply its selected terrain publication')
+        advancing = [first for first, _ in advancing_pairs(rows)]
+        work = index([r for r in advancing if name == 'default' or r[20]])
+        workloads[name] = work
+        frequencies[name] = frequency
+        trace = resident.get('frame_trace', {})
+        columns = trace.get('columns', [])
+        ack_samples = []
+        if {'source_before','source_after','original_ack_wait_ms'} <= set(columns):
+            before, after, ack = (columns.index(key) for key in
+                                  ('source_before','source_after','original_ack_wait_ms'))
+            ack_samples = [r[ack] for r in trace['rows'] if int(r[after])>int(r[before])]
+        arms[name] = dict(resident=counts, applied=applied,
+                          publication_wall_ms=distribution([r[19]*1000/frequency for r in published]),
+                          publication_bytes=distribution([r[20] for r in published]),
+                          world_source_wire_bytes_per_world=int(resident['world_source_wire_bytes'])/counts['completed'],
+                          host_world_ms=resident['native_ms_per_world'],
+                          world_ack_wait_ms=distribution(ack_samples),
+                          advancing=samples(advancing, frequency),
+                          advancing_update_interval_ms=advancing_intervals(rows, frequency))
+    common = set.intersection(*(set(work) for work in workloads.values()))
+    matched = {}
+    for name, work in workloads.items():
+        rows = [work[key] for key in sorted(common)]
+        frequency = frequencies[name]
+        matched[name] = dict(through_consumer=samples(rows, frequency),
+                             publication_wall_ms=distribution([r[19]*1000/frequency for r in rows]))
+    return dict(arms=arms, matched_workloads=len(common), matched=matched,
+                timing_scope='The PE32 clock starts before scene publication and ends at consumer '
+                             'entry. It excludes draw consumption. Scene bytes describe successful '
+                             'publications and exclude the shared map/light bytes. World source bytes '
+                             'and native World times cover each whole session. ACK timing is sampled '
+                             'from the retained owner trace at millisecond precision. Advancing '
+                             'intervals exclude held ticks and gaps. Workload matching requires the '
+                             'same generation, terrain revision, tick, camera, row count and '
+                             'pointer-free consumer-order hash. Independent launches can diverge.')
+
+
+
 def compare_worker_loss(session):
     rows, frequency, counters, resident = read_arm(session, 4, require_normal_quit=False)
     boundary = next((i for i, row in enumerate(rows) if not row[8] & WORKER_READY), len(rows))
@@ -204,12 +266,16 @@ def main():
     parser.add_argument('--worker-loss',type=Path,metavar='SESSION')
     parser.add_argument('--auto',action='store_true',help='Compare a queue 0 session with an auto shadow session')
     parser.add_argument('--sort-cost',type=Path,metavar='SESSION',help='Time the original sorter in a queue 0 session')
+    parser.add_argument('--scene-preparation',nargs=3,type=Path,metavar=('DEFAULT','FULL','COMPACT'),
+                        help='Compare normal one-way terrain and both SceneSession capture routes')
     args = parser.parse_args()
-    if args.sort_cost and not any((args.original,args.guarded,args.worker_loss,args.auto)):
+    if args.scene_preparation and not any((args.original,args.guarded,args.worker_loss,args.auto,args.sort_cost)):
+        result = scene_preparation(*args.scene_preparation)
+    elif args.sort_cost and not any((args.original,args.guarded,args.worker_loss,args.auto)):
         result = original_sort_cost(args.sort_cost)
     elif args.worker_loss and not any((args.original,args.guarded,args.sort_cost,args.auto)):
         result = compare_worker_loss(args.worker_loss)
-    elif not (args.worker_loss or args.sort_cost) and args.original is not None and args.guarded is not None:
+    elif not (args.worker_loss or args.sort_cost or args.scene_preparation) and args.original is not None and args.guarded is not None:
         result = compare_auto(args.original,args.guarded) if args.auto else compare(args.original,args.guarded)
     else:
         parser.error('provide both comparison sessions, one --worker-loss session, or one --sort-cost session')

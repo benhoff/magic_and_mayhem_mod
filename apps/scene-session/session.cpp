@@ -204,6 +204,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   checkThread();
   const auto &base = map_->map();
   if (!source.epoch || !source.revision ||
+      (source.terrain && source.committedTerrain) ||
       source.entities.size() > limits_.entities || source.sourceView > 3 ||
       source.specialCatalog.size() > 4096 ||
       source.dimensions !=
@@ -422,7 +423,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
   std::unique_ptr<EntityMap> nextMap;
   if (state_.epoch != source.epoch && state_.epoch)
     nextMap = std::make_unique<EntityMap>(*initialMap_);
-  if (!source.terrain && state_.epoch == source.epoch && delta &&
+  if (!source.terrain && !source.committedTerrain && state_.epoch == source.epoch && delta &&
       !map_->linked().empty()) {
     nextMap = std::make_unique<EntityMap>(*map_);
     for (unsigned i = 0; i < delta; ++i) {
@@ -488,7 +489,8 @@ SceneFramePlan SceneSession::compose(const SceneSourceSnapshot &source,
                                      State &state,
                                      SceneAnimationBindings &animation,
                                      const EntityMap &owner) {
-  const auto &map = source.terrain ? *source.terrain : owner.map();
+  const auto &map = source.committedTerrain ? *source.committedTerrain :
+      source.terrain ? *source.terrain : owner.map();
   if (map.width != owner.map().width || map.height != owner.map().height ||
       map.layers != owner.map().layers ||
       map.cells.size() != owner.map().cells.size())

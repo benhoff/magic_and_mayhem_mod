@@ -524,7 +524,27 @@ complete resident stream available. The report records compared Worlds,
 applied Worlds and applied draws under `live_scene.terrain_batch`. The first
 refusal in a World identifies the operation and cell when available.
 
-The batch still uses the existing PE32 emission, ownership acknowledgement
-and return validation. SceneSession does not run a viewport overlay in
-either batch mode. The existing opt-in viewport mode uses
+The batch uses the existing PE32 emission, ownership acknowledgement
+and return validation. Terrain batch modes draw directly to the resident
+surface. The opt-in viewport overlay uses
 `MNM_LIVE_SCENE_TERRAIN_BATCH=0` or an unset value.
+
+Replacement mode `1` publishes a 180-byte terrain-only version 2 record.
+It uses the acknowledged terrain revision and shared light. The PE32 adapter
+skips actor and effect capture, allocation hooks, the full live catalog
+comparison and the live grid scan for sparse edits. SceneSession borrows
+the committed map and checks each visible one-way placement. It compares
+the installed art once per immutable source lease in a World, then reuses
+the verified resident bytes and palette. A live-only cell or catalog change
+that affects a placement can refuse the batch until the committed map
+catches up. The planner keeps its owned assets warm across that fallback.
+Mode `full` runs the older full capture and replacement for
+comparison. Mode `shadow` continues to compare the full capture.
+
+Set `MNM_LIVE_TERRAIN_QUEUE_PROFILE=1` in all three arms and compare the
+staged session directories with
+`python3 tools/compare-live-terrain-queue.py --scene-preparation DEFAULT FULL COMPACT`.
+For the normal default arm, leave both SceneSession variables unset.
+The profile measures PE32 from before scene publication through consumer
+entry and includes a separate scene-publication bracket. It measures
+adjacent advancing updates independently of those brackets.

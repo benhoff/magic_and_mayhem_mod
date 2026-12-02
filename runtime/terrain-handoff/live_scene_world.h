@@ -6,7 +6,7 @@ typedef u8* (*LiveSceneTarget)(u32,u32,u32*,u32);
 static LiveSceneTarget live_scene_target;
 static u32 live_scene_thread, live_scene_lifetime, live_scene_map;
 static u32 live_scene_allocations[MNM_LSW_MAX_ENTITIES], live_scene_pool_bases[2];
-static int live_scene_enabled, live_scene_failed;
+static int live_scene_enabled, live_scene_failed, live_scene_terrain_only;
 static const struct LiveScenePool {
     u32 manager, used, stride, limit, first;
 } live_scene_pools[]={
@@ -199,9 +199,10 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
         word(record+MNM_TH_SIZE)!=grid_packet_size(&g,definitions,before!=0)) return MNM_LSW_TERRAIN_UNAVAILABLE;
     const u32 label=word(record+MNM_TH_LABEL_LENGTH);
     if (label>MNM_TH_LABEL || !same(record+MNM_TH_HEADER,(void*)MAP_LABEL,label) ||
-        (label<MNM_TH_LABEL && *(const u8*)(MAP_LABEL+label)) ||
-        !readable(g.catalog,definitions*CATALOG_STRIDE)) return MNM_LSW_TERRAIN_UNAVAILABLE;
-    for (u32 i=0;i<definitions;++i) {
+        (label<MNM_TH_LABEL && *(const u8*)(MAP_LABEL+label))) return MNM_LSW_TERRAIN_UNAVAILABLE;
+    if (!live_scene_terrain_only && !readable(g.catalog,definitions*CATALOG_STRIDE))
+        return MNM_LSW_TERRAIN_UNAVAILABLE;
+    for (u32 i=0;!live_scene_terrain_only && i<definitions;++i) {
         const u8* live=(const u8*)(g.catalog+i*CATALOG_STRIDE);
         const u8* row=cached+i*MNM_TH_CATALOG;
         if (!same(live,row,32) || !same(live+0x84,row+32,16) ||
@@ -214,18 +215,19 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     if (!readable(header,16) || word((void*)(header+8))!=4) return MNM_LSW_ART_UNAVAILABLE;
     const u32 frames=word((void*)(header+12));
     if (!frames || frames>4096) return MNM_LSW_ART_UNAVAILABLE;
-    const u32 art=live_scene_art(bag,frames);
-    if (!art) return MNM_LSW_ART_UNAVAILABLE;
+    const u32 art=live_scene_terrain_only?0:live_scene_art(bag,frames);
+    if (!live_scene_terrain_only && !art) return MNM_LSW_ART_UNAVAILABLE;
     const u32 tick=word((void*)TICK), light=word((void*)WORLD_PUBLISHED_LIGHT);
     if (!readable(light,g.plane*((g.layers+1)/2))) return MNM_LSW_LIGHT_UNAVAILABLE;
     const u32 light_serial=publish_light(&g,tick,(const u8*)light);
     if (!light_serial) return MNM_LSW_LIGHT_UNAVAILABLE;
     u32 entities=0, edits=0;
-    if (!live_scene_entities(packet,&entities)) return MNM_LSW_ENTITIES_UNAVAILABLE;
+    if (!live_scene_terrain_only && !live_scene_entities(packet,&entities))
+        return MNM_LSW_ENTITIES_UNAVAILABLE;
     u8* edit=packet+MNM_LSW_HEADER+entities*MNM_LSW_ENTITY_BYTES;
     cached+=definitions*MNM_TH_CATALOG+before;
     const u8* cell=(const u8*)g.cells;
-    for (u32 i=0;i<g.bytes/MNM_TH_CELL;++i,cell+=MNM_TH_CELL,cached+=MNM_TH_CELL) {
+    for (u32 i=0;!live_scene_terrain_only && i<g.bytes/MNM_TH_CELL;++i,cell+=MNM_TH_CELL,cached+=MNM_TH_CELL) {
         const u32 definition=half(cell), flags=word(cell+8);
         if (definition>=definitions) return MNM_LSW_EDIT_UNAVAILABLE;
         if (definition==half(cached) && flags==word(cached+8)) continue;
@@ -255,23 +257,26 @@ static u32 live_scene_inputs(u8* packet,u32 receiver,u32 viewport) {
     return 0;
 }
 
-static void live_scene_publish(u32 receiver,u32 viewport,u32 view) {
-    if (!live_scene_enabled || live_scene_failed) return;
+static u32 live_scene_publish(u32 receiver,u32 viewport,u32 view) {
+    if (!live_scene_enabled || live_scene_failed) return 0;
     if (!live_scene_target) {
         HANDLE module=GetModuleHandleA("MnmScene.dll");
         if (module) live_scene_target=(LiveSceneTarget)GetProcAddress(module,"SceneLiveWorldTargetV1");
-        if (!live_scene_target) return;
+        if (!live_scene_target) return 0;
     }
     u32 target[4];
     u8* packet=live_scene_target(GetCurrentThreadId(),receiver+WORLD_QUEUE,target,sizeof target);
-    if (!packet) return;
+    if (!packet) return 0;
     u32* serial=(u32*)(packet+MNM_LSW_SERIAL);
     const u32 prior=__atomic_load_n(serial,__ATOMIC_RELAXED);
-    if (prior>=0xfffffffeu || prior&1) return;
+    if (prior>=0xfffffffeu || prior&1) return 0;
     __atomic_store_n(serial,prior+1,__ATOMIC_SEQ_CST);
     put(packet+MNM_LSW_BYTES_AT,0);
+    put(packet+8,live_scene_terrain_only?MNM_LSW_TERRAIN_VERSION:MNM_LSW_VERSION);
     copy(packet+MNM_LSW_WORLD,(const u8*)target,8);
     copy(packet+MNM_LSW_SURFACE,(const u8*)(target+2),8);
     put(packet+MNM_LSW_STATUS,view?MNM_LSW_CAMERA_UNAVAILABLE:live_scene_inputs(packet,receiver,viewport));
+    const u32 bytes=word(packet+MNM_LSW_BYTES_AT);
     __atomic_store_n(serial,prior+2,__ATOMIC_RELEASE);
+    return bytes;
 }

@@ -6,6 +6,8 @@ static u32* queue_profile;
 #define QUEUE_PROFILE_HEADER_WORDS 8u
 #define QUEUE_PROFILE_ROW_WORDS (MNM_WQA_PROFILE_ROW_BYTES/4)
 static u32 queue_profile_owner,queue_profile_base,queue_profile_wait,queue_profile_bytes,queue_profile_cpu;
+static u32 queue_profile_scene_clock[2],queue_profile_scene_cpu,queue_profile_scene_ticks,queue_profile_scene_bytes;
+static int queue_profile_scene_timed;
 
 static void queue_profile_open(const char* path) {
     u32 frequency[2];
@@ -35,6 +37,22 @@ static u32* queue_profile_next(void) {
     return queue_profile+QUEUE_PROFILE_HEADER_WORDS+queue_profile[6]*QUEUE_PROFILE_ROW_WORDS;
 }
 
+static int queue_profile_scene_begin(u32 view) {
+    if (view || !queue_profile || GetCurrentThreadId()!=owner) return 0;
+    queue_profile_scene_timed=0;
+    if (!QueryPerformanceCounter(queue_profile_scene_clock)) return 0;
+    queue_profile_scene_cpu=queue_cpu_time();
+    return 1;
+}
+
+static void queue_profile_scene_end(int started,u32 bytes) {
+    u32 end[2];
+    if (!started || !QueryPerformanceCounter(end)) return;
+    queue_profile_scene_ticks=end[0]-queue_profile_scene_clock[0];
+    queue_profile_scene_bytes=bytes;
+    queue_profile_scene_timed=1;
+}
+
 static void queue_profile_begin(u32 receiver,u32 tick) {
     queue_profile_owner=0;
     if (!queue_profile) return;
@@ -43,8 +61,12 @@ static void queue_profile_begin(u32 receiver,u32 tick) {
         return;
     }
     u32* sample=queue_profile_next();
-    if (!QueryPerformanceCounter(sample+9)) return;
-    queue_profile_cpu=queue_cpu_time();
+    if (!queue_profile_scene_timed) return;
+    sample[9]=queue_profile_scene_clock[0];
+    sample[10]=queue_profile_scene_clock[1];
+    sample[19]=queue_profile_scene_ticks;
+    sample[20]=queue_profile_scene_bytes;
+    queue_profile_cpu=queue_profile_scene_cpu;
     sample[0]=generation;
     sample[1]=mnm_thr_committed(ring);
     sample[2]=tick;

@@ -3,11 +3,16 @@
 #include <QFile>
 #include "../../compat/legacy/canvas_producers.hpp"
 #include "../../protocols/include/mnm/world_terrain_sources_v2.h"
+#include "../../protocols/include/mnm/live_scene_world_v1.h"
 #include <algorithm>
 #include <unordered_map>
 
 namespace {
 using mnm::scene::LiveSceneRefusalReason;
+
+class TerrainPlacementRefusal : public std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
 
 unsigned comparisonBudget() {
     constexpr auto name="MNM_LIVE_SCENE_COMPARE_FRAMES";
@@ -51,13 +56,17 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
     };
     std::vector<Replacement> replacements;
     replacements.reserve(stream.nativeTerrainOneWayDraws);
-    std::unordered_map<const mnm::assets::Bytes*,std::shared_ptr<const mnm::assets::Bytes>> sources;
+    struct CheckedSource {
+        std::size_t frame;
+        std::shared_ptr<const mnm::assets::Bytes> payload;
+    };
+    std::unordered_map<const mnm::assets::Bytes*,CheckedSource> sources;
     for (auto& operation:stream.operations) {
         if (!operation.oneWayTerrain) continue;
         const auto& placement=*operation.oneWayTerrain;
         const auto& r=operation.fields;
         const auto refuse=[&](const char* detail) {
-            throw std::invalid_argument(std::string(detail)+" at World "+std::to_string(input.world)+
+            throw TerrainPlacementRefusal(std::string(detail)+" at World "+std::to_string(input.world)+
                 ", operation "+std::to_string(r[1])+", cell "+std::to_string(placement.cell));
         };
         if (r[5]!=std::uint32_t(input.surface[0]) || r[6]!=std::uint32_t(input.surface[1]))
@@ -77,34 +86,43 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
         if (match==end) refuse("Scene terrain frame, anchor or shade differs");
         const auto& draw=match->second->draw;
         bodies.erase(match);
-        const auto [frame,size]=player.terrainFrame(draw.frame);
         const auto& original=operation.bytes();
-        if (size<32 || size!=r[19] || r[20]!=MNM_TS_PALETTE ||
-            original.size()!=size+MNM_TS_PALETTE ||
-            !std::equal(frame,frame+28,original.begin()) ||
-            !std::all_of(original.begin()+28,original.begin()+32,[](auto value){return value==0;}) ||
-            !std::equal(frame+32,frame+size,original.begin()+32))
-            refuse("Scene terrain normalized sprite bytes differ");
         std::shared_ptr<const mnm::assets::Bytes> payload;
-        if (commit) {
-            auto& cached=sources[&original];
-            if (!cached) {
-                // The live clip and palette table still belong to the resident
-                // operation. Independently generated sprite bytes replace its art.
+        const auto checked=sources.find(&original);
+        if (input.committedTerrainOnly && (!operation.ownedPayload || !operation.payload.empty()))
+            refuse("Committed scene terrain requires a stable resident source lease");
+        if (checked!=sources.end() && checked->second.frame!=draw.frame)
+            refuse("Scene terrain source changed frame identity");
+        if (checked==sources.end() || !input.committedTerrainOnly) {
+            const auto [frame,size]=player.terrainFrame(draw.frame);
+            if (size<32 || size!=r[19] || r[20]!=MNM_TS_PALETTE ||
+                original.size()!=size+MNM_TS_PALETTE ||
+                !std::equal(frame,frame+28,original.begin()) ||
+                !std::all_of(original.begin()+28,original.begin()+32,[](auto value){return value==0;}) ||
+                !std::equal(frame+32,frame+size,original.begin()+32))
+                refuse("Scene terrain normalized sprite bytes differ");
+            if (commit && input.committedTerrainOnly) {
+                // Every byte is now proved equal to the SceneSession art and
+                // the resident palette. Keep the immutable renderer lease.
+                payload=operation.ownedPayload;
+            } else if (commit && checked==sources.end()) {
                 auto bytes=std::make_shared<mnm::assets::Bytes>(frame,frame+size);
                 std::fill(bytes->begin()+28,bytes->begin()+32,0);
                 bytes->insert(bytes->end(),original.begin()+r[19],original.end());
-                cached=std::move(bytes);
+                payload=std::move(bytes);
             }
-            payload=cached;
         }
+        if (checked==sources.end())
+            sources.emplace(&original,CheckedSource{draw.frame,payload});
+        else
+            payload=checked->second.payload;
         replacements.push_back({&operation,
             std::uint32_t(draw.anchorX)-std::uint32_t(origin[0])+placement.translation[0],
             std::uint32_t(draw.anchorY)-std::uint32_t(origin[1])+placement.translation[1],
             std::move(payload)});
     }
     if (replacements.size()!=stream.nativeTerrainOneWayDraws)
-        throw std::invalid_argument("Scene terrain placement count differs");
+        throw TerrainPlacementRefusal("Scene terrain placement count differs");
     if (commit) for (auto& replacement:replacements) {
         auto& operation=*replacement.operation;
         operation.fields[8]=replacement.x;
@@ -115,11 +133,12 @@ std::size_t stageResidentSceneTerrain(mnm::scene::LiveSceneWorldPlayer& player,
 }
 
 ResidentLiveScene::TerrainBatch ResidentLiveScene::terrainBatchMode() {
-    const auto value=qEnvironmentVariable("MNM_LIVE_SCENE_TERRAIN_BATCH");
+    const auto value=qEnvironmentVariable(MNM_LSW_TERRAIN_BATCH);
     if (value.isEmpty() || value=="0") return TerrainBatch::disabled;
     if (value=="shadow") return TerrainBatch::shadow;
     if (value=="1") return TerrainBatch::replace;
-    throw std::invalid_argument("Live scene terrain batch mode requires 0, shadow or 1");
+    if (value=="full") return TerrainBatch::fullCapture;
+    throw std::invalid_argument("Live scene terrain batch mode requires 0, shadow, full or 1");
 }
 
 class ResidentLiveScene::Impl {
@@ -134,7 +153,7 @@ public:
     std::uint64_t snapshots=0, frames=0, fallbacks=0, streak=0, longestStreak=0;
     std::array<std::uint64_t,std::size_t(LiveSceneRefusalReason::count)> refusalCounts{};
     const TerrainBatch terrainBatch=terrainBatchMode();
-    std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0;
+    std::uint64_t terrainComparedWorlds=0, terrainAppliedWorlds=0, terrainAppliedDraws=0, compactWorlds=0;
     const unsigned compareBudget=comparisonBudget();
     unsigned comparedFrames=0, differentFrames=0;
     std::uint64_t lastComparedWorld=0;
@@ -222,8 +241,9 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
         mnm::legacy::CanvasProducerStream& stream) {
     auto& state=*impl_;
     if (!stream.nativeTerrainOneWayDraws) return;
+    const bool compact=state.terrainBatch==TerrainBatch::replace;
     if (!input) {
-        retire();
+        if (!compact) retire();
         state.recordRefusal(LiveSceneRefusalReason::publication,"Pre-traversal terrain publication unavailable");
         return;
     }
@@ -231,16 +251,25 @@ void ResidentLiveScene::prepareTerrain(mnm::render::GlBlitter& gl,
     try {
         if (!state.player)
             state.player=std::make_unique<mnm::scene::LiveSceneWorldPlayer>(gl,state.store,state.profile);
-        const bool commit=state.terrainBatch==TerrainBatch::replace;
+        const bool commit=state.terrainBatch!=TerrainBatch::shadow;
+        if (input->committedTerrainOnly!=compact)
+            throw std::invalid_argument("Scene terrain publication version differs from the requested mode");
         const auto draws=stageResidentSceneTerrain(*state.player,*input,stream,commit);
         state.map=input->terrain->generation;
         ++state.terrainComparedWorlds;
+        if (input->committedTerrainOnly) ++state.compactWorlds;
         if (commit) {
             ++state.terrainAppliedWorlds;
             state.terrainAppliedDraws+=draws;
         }
     } catch (const mnm::render::GraphicsFailure&) {
         throw;
+    } catch (const TerrainPlacementRefusal& error) {
+        // The plan was prepared successfully. Keep its owned assets warm for
+        // the next committed inputs even if this World used the resident draws.
+        if (compact) state.map=input->terrain->generation;
+        else retire();
+        state.recordRefusal(LiveSceneRefusalReason::render,error.what());
     } catch (const std::exception& error) {
         retire();
         state.recordRefusal(LiveSceneRefusalReason::render,error.what());
@@ -266,6 +295,7 @@ QJsonObject ResidentLiveScene::report() const {
         {"longest_scene_streak",QString::number(state.longestStreak)},{"fallback_reasons",reasons},
         {"terrain_batch",QJsonObject{
             {"compared_worlds",QString::number(state.terrainComparedWorlds)},
+            {"compact_worlds",QString::number(state.compactWorlds)},
             {"applied_worlds",QString::number(state.terrainAppliedWorlds)},
             {"applied_draws",QString::number(state.terrainAppliedDraws)}}},
         {"last_refusal",state.refusal},{"last_refused_entity",state.refusedEntity},

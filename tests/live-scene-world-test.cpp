@@ -159,6 +159,24 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
     rejected([&]{stageResidentSceneTerrain(player,input,mismatch,true);});
     require(mismatch.operations.front().ownedPayload==art,"Refused World partly replaced its terrain");
 
+    auto compact=baseline;
+    ++input.world;
+    input.committedTerrainOnly=true;
+    input.terrainArt=0;
+    input.entities.clear();
+    require(stageResidentSceneTerrain(player,input,compact,true)==1 &&
+            compact.operations.front().ownedPayload==art,
+            "Committed terrain data must keep the checked immutable sprite/palette lease");
+    ++input.world;
+    auto altered=baseline;
+    auto corrupt=std::make_shared<Bytes>(*art);
+    corrupt->at(51)^=1;
+    altered.operations.front().ownedPayload=corrupt;
+    rejected([&]{stageResidentSceneTerrain(player,input,altered,true);});
+    ++input.world;
+    require(stageResidentSceneTerrain(player,input,compact,true)==1,
+            "A rejected placement prevented the next committed World");
+
     const auto render=[&](const auto& batch) {
         const auto target=gl.create({384,240,std::vector<std::uint32_t>(384*240,0x001f)},
                                     {16,{0xf800,0x07e0,0x001f}});
@@ -178,7 +196,7 @@ static void testResidentTerrain(render::GlBlitter& gl,const std::filesystem::pat
         return image.pixels;
     };
     const auto reference=render(baseline);
-    require(render(stream)==reference && reference.back()==0x001f &&
+    require(render(stream)==reference && render(compact)==reference && reference.back()==0x001f &&
             std::count(reference.begin(),reference.end(),0x07e0)>0 &&
             std::count(reference.begin(),reference.end(),0xf800)>0,
             "Resident terrain substitution changed pixels, interleaved colour or retained history");
@@ -297,6 +315,20 @@ int main(int argc,char** argv) try {
             input.traversalViewport.left==32 && input.traversalViewport.bottom==272,
             "Traversal margins became the GPU import clip");
     testSource(root,packet);
+    auto compactPacket=packet;
+    compactPacket.resize(MNM_LSW_HEADER);
+    word(compactPacket,8,MNM_LSW_TERRAIN_VERSION);
+    word(compactPacket,MNM_LSW_BYTES_AT,compactPacket.size());
+    word(compactPacket,MNM_LSW_ENTITIES,0);
+    word(compactPacket,MNM_LSW_EDITS,0);
+    word(compactPacket,MNM_LSW_TERRAIN_ART,0);
+    const auto compactInput=[&]{return scene::decodeLiveSceneWorld(compactPacket,9,3,cache,
+        std::vector<std::int8_t>(2048,-42));};
+    require(compactInput().committedTerrainOnly && compactInput().entities.empty() &&
+            compactInput().edits.empty(),"Fixed terrain publication lost its version or extent");
+    word(compactPacket,MNM_LSW_TERRAIN_ART,1);
+    rejected([&]{compactInput();});
+
     require(input.entities[0].identity.generation==4 && input.entities[1].identity.generation==5 &&
             input.entities[0].identity.family!=input.entities[1].identity.family,
             "Family and allocation identity were lost");

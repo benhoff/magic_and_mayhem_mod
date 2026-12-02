@@ -63,6 +63,7 @@ struct SceneSourceSnapshot {
   reconstruction::EffectViewInputs effectViews;
   std::vector<assets::ResourceId> specialCatalog;
   std::optional<assets::MapAsset> terrain;
+  std::shared_ptr<const assets::MapAsset> committedTerrain;
   std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
   std::optional<unsigned> terrainPlayer;
   std::optional<ScenePublishedLight> publishedLight;
