@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import authorize_summon_lineage
-from summon_lineage import HEADER, ROW, inspect, read_lineage
+from summon_lineage import HEADER, ROW, ROW_V2, inspect, read_lineage
 
 
 class SummonLineageTest(unittest.TestCase):
@@ -30,6 +30,18 @@ class SummonLineageTest(unittest.TestCase):
         self.assertEqual(len(result['complete']), 1)
         chain = result['complete'][0]
         self.assertEqual((chain['host_request'], chain['mana_debit'], chain['creature']), (1, 2560, 4))
+
+    def test_version_two_has_independent_readiness_lineage(self):
+        rows = [(*row, 0 if row[1] != 4 else 12) for row in self.lineage]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'lineage.bin'
+            path.write_bytes(HEADER.pack(b'MNMSSL02', 2, ROW_V2.size)
+                             + b''.join(ROW_V2.pack(*row) for row in rows)
+                             + HEADER.pack(b'MNMEND01', 4, 0))
+            result = inspect(read_lineage(path), self.spells, self.gameplay)
+        self.assertEqual(result['native_ready_issues'], 1)
+        self.assertEqual(result['complete'][0]['readiness_request'], 12)
+        self.assertEqual(result['complete'][0]['cast_request'], 0)
 
     def test_winner_generation_change(self):
         self.lineage[1] = (*self.lineage[1][:5], 2, *self.lineage[1][6:])

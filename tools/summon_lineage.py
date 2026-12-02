@@ -3,19 +3,23 @@ import struct
 
 from campaign_gameplay import signed
 from summon_cast_launch import LIMIT as CAST_LIMIT
+from summon_readiness_launch import LIMIT as READINESS_LIMIT
 
 HEADER = struct.Struct('<8sII')
 ROW = struct.Struct('<12I')
+ROW_V2 = struct.Struct('<13I')
 
 
 def read_lineage(path):
     data = path.read_bytes()
-    if len(data) < 2 * HEADER.size or HEADER.unpack_from(data) != (b'MNMSSL01', 1, ROW.size):
+    formats = {(b'MNMSSL01', 1, ROW.size): ROW, (b'MNMSSL02', 2, ROW_V2.size): ROW_V2}
+    row_format = formats.get(HEADER.unpack_from(data)) if len(data) >= 2 * HEADER.size else None
+    if row_format is None:
         raise ValueError('Invalid summon lineage header')
     tag, count, overflow = HEADER.unpack_from(data, len(data) - HEADER.size)
-    if tag != b'MNMEND01' or count > 8192 or overflow or len(data) != 2 * HEADER.size + ROW.size * count:
+    if tag != b'MNMEND01' or count > 8192 or overflow or len(data) != 2 * HEADER.size + row_format.size * count:
         raise ValueError('Incomplete or overflowing summon lineage')
-    rows = list(ROW.iter_unpack(data[HEADER.size:-HEADER.size]))
+    rows = list(row_format.iter_unpack(data[HEADER.size:-HEADER.size]))
     threads = {row[2] for row in rows}
     if (len(threads) > 1 or 0 in threads
             or any(seq != row[0] or not 1 <= row[1] <= 4 or not row[5]
@@ -28,7 +32,14 @@ def read_lineage(path):
     submissions = [row[11] for row in rows if row[1] == 4 and row[11]]
     if submissions != sorted(set(submissions)) or any(not 2 <= seq <= CAST_LIMIT for seq in submissions):
         raise ValueError('Invalid native cast submission sequence')
+    ready = [readiness_request(row) for row in rows if row[1] == 4 and readiness_request(row)]
+    if ready != sorted(set(ready)) or any(seq > READINESS_LIMIT for seq in ready):
+        raise ValueError('Invalid native summon readiness sequence')
     return rows
+
+
+def readiness_request(row):
+    return row[12] if len(row) == 13 else 0
 
 
 def summon_spell(spell):
@@ -102,7 +113,7 @@ def inspect(lineage, spells, gameplay):
             complete.append(dict(candidate=candidate[0], winner=winner[0], install=install[0],
                                  issued=issue[0], task_generation=issue[5], owner=issue[6],
                                  caster=issue[7], species=issue[8], host_request=candidate[10],
-                                 cast_request=issue[11],
+                                 cast_request=issue[11], readiness_request=readiness_request(issue),
                                  cast=cast[0], mana_debit=signed(cast[8])-signed(cast[9]),
                                  birth=birth[0], creature=birth[4], birth_lag_ms=elapsed(birth[3], cast[3])))
     cast_candidates = [dict(row=cast[0], owner=cast[7], caster=cast[5], species=cast[4],
@@ -114,4 +125,5 @@ def inspect(lineage, spells, gameplay):
                 issues=sum(row[1] == 4 for row in lineage),
                 applied=sum(row[1] == 1 and row[10] != 0 for row in lineage),
                 native_casts=sum(row[1] == 4 and row[11] != 0 for row in lineage),
+                native_ready_issues=sum(row[1] == 4 and readiness_request(row) != 0 for row in lineage),
                 observed_casts=cast_candidates, complete=complete)

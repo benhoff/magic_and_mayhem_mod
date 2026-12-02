@@ -1,16 +1,9 @@
 """Stage and supervise the native kind 15 winner-to-cast worker."""
-from contextlib import contextmanager
-import os
-from pathlib import Path
-import platform
 import struct
-import subprocess
-import sys
-import time
 
-from primary_ai_launch import SOURCE, digest
+from primary_ai_launch import SOURCE
+from summon_worker_launch import stage_worker, supported, validate_worker, worker_session
 
-ROOT = Path(__file__).resolve().parents[1]
 MODE = 'MNM_SUMMON_CAST_HOST'
 READY = 'MNM_SUMMON_CAST_READY'
 CHANNEL = 'MNM_SUMMON_CAST_CHANNEL'
@@ -29,12 +22,7 @@ def selected(metadata, env):
         raise ValueError(f'{MODE} must be 0 or 1')
     if mode == '0':
         return False
-    if (sys.platform != 'linux' or platform.machine() != 'aarch64'
-            or sys.byteorder != 'little' or metadata.get('source_sha256') != SOURCE
-            or metadata.get('origin') != 'menu_action_bridge'
-            or not metadata.get('resident_world') or not metadata.get('native_render')
-            or metadata.get('rts_controls_mode') != '1' or metadata.get('navigation_performance')
-            or env.get('MNM_SUMMON_EXECUTION', '0') != '0'):
+    if not supported(metadata, env):
         raise ValueError('Native summon casting needs the original kind 15 placement path on a resident ARM64 No-CD launch')
     return True
 
@@ -58,32 +46,13 @@ def read_result(path):
 def stage(root, metadata, env):
     if not selected(metadata, env):
         return {}
-    worker = root / WORKER
-    try:
-        subprocess.run(['clang++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror',
-                        str(ROOT / 'tools/summon-cast-worker.cpp'), '-o', str(worker)], check=True)
-    except (OSError, subprocess.CalledProcessError) as error:
-        print(f'Summon cast worker unavailable. {error}', file=sys.stderr)
-        return {}
-    for name, data in ((FILE, header(0)), (WAKE, bytes(4))):
-        fd = os.open(root / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, 'wb') as stream:
-            stream.write(data)
-    return {'summon_cast_host': digest(worker)}
+    fingerprint = stage_worker(root, WORKER, FILE, header(0), ('tools/summon-cast-worker.cpp',))
+    return {'summon_cast_host': fingerprint} if fingerprint else {}
 
 
 def validate(root, metadata, env, ready):
-    enabled = selected(metadata, env)
-    staged = metadata.get('summon_cast_host')
-    if staged is None:
-        return None
-    worker, channel, wake = root / WORKER, root / FILE, root / WAKE
-    if (not enabled or not root.is_relative_to(ROOT / 'working')
-            or worker.is_symlink() or channel.is_symlink() or wake.is_symlink()
-            or digest(worker) != staged or channel.read_bytes() != header(ready)
-            or wake.read_bytes() != bytes(4)):
-        raise ValueError('Summon cast staging differs from its admitted policy')
-    return worker, channel, wake
+    return validate_worker(root, WORKER, FILE, selected(metadata, env),
+                           metadata.get('summon_cast_host'), header(ready))
 
 
 def authorize(root, metadata, env):
@@ -96,33 +65,5 @@ def authorize(root, metadata, env):
     env[CHANNEL] = 'Z:' + str(paths[1]).replace('/', chr(92))
 
 
-@contextmanager
 def supervise(root, metadata, env):
-    env.pop(READY, None)
-    paths = validate(root, metadata, env, 0)
-    child = None
-    try:
-        if paths is not None:
-            worker, channel, wake = paths
-            try:
-                child = subprocess.Popen([worker, channel, wake], stdin=subprocess.DEVNULL)
-                deadline = time.monotonic() + 2
-                with channel.open('rb', buffering=0) as stream:
-                    while child.poll() is None and time.monotonic() < deadline:
-                        stream.seek(12)
-                        if stream.read(4) == struct.pack('<I', 1):
-                            env[READY] = '1'
-                            break
-                        time.sleep(.005)
-            except OSError as error:
-                print(f'Summon cast worker unavailable. {error}', file=sys.stderr)
-        yield
-    finally:
-        env.pop(READY, None)
-        if child is not None and child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
+    return worker_session(validate(root, metadata, env, 0), READY, env)

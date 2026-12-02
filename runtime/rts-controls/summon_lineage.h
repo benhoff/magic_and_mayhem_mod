@@ -1,5 +1,5 @@
 /* Observe original kind 15 virtual callbacks and forward every call. */
-#include "../../protocols/include/mnm/summon_lineage_v1.h"
+#include "../../protocols/include/mnm/summon_lineage_v2.h"
 
 enum {
     SUMMON_LINEAGE_TASKS = 128,
@@ -18,7 +18,7 @@ static struct {
     u32 winner;
     u32 installed;
 } summon_lineage_tasks[SUMMON_LINEAGE_TASKS];
-static u32 summon_lineage_rows[MNM_SUMMON_LINEAGE_LIMIT][MNM_SUMMON_LINEAGE_WORDS];
+static u32 summon_lineage_rows[MNM_SUMMON_LINEAGE_LIMIT][MNM_SUMMON_LINEAGE_V2_WORDS];
 static u32 summon_lineage_count, summon_lineage_overflow, summon_lineage_generation;
 static u32 summon_lineage_thread;
 static char summon_lineage_path[2048];
@@ -65,6 +65,7 @@ static u32 summon_lineage_record(u32 stage, u32 at, u8* task, u32 tick,
     row[9] = related;
     row[10] = detail;
     row[11] = extra;
+    row[12] = 0;
     return row[0];
 }
 
@@ -138,15 +139,19 @@ static u8 THIS summon_lineage_execute(u8* task, u8* rows, u32 tick, u8* budget) 
     const int watch = readable(task, SUMMON_ISSUED + 1) && !task[SUMMON_ISSUED];
     const u32 begin = watch ? GetTickCount() : 0;
     const u32 previous_cast = summon_cast_last;
+    const u32 previous_readiness = summon_ready_last_execute;
     SetLastError(error);
     const u8 continuing = ((SummonExecute)0x4426d0)(task, rows, tick, budget);
     const u32 original_error = GetLastError();
     if (watch && task[SUMMON_ISSUED] && summon_lineage_owner()) {
         const u32 at = summon_lineage_find(task);
-        if (at < SUMMON_LINEAGE_TASKS)
-            summon_lineage_record(MNM_SUMMON_LINEAGE_ISSUE, at, task, tick,
+        if (at < SUMMON_LINEAGE_TASKS) {
+            const u32 issue = summon_lineage_record(MNM_SUMMON_LINEAGE_ISSUE, at, task, tick,
                 SUMMON_SAVED_SPECIES, summon_lineage_tasks[at].installed, begin,
                 summon_cast_last != previous_cast ? summon_cast_last : 0);
+            if (issue && summon_ready_last_execute != previous_readiness)
+                summon_lineage_rows[issue - 1][12] = summon_ready_last_execute;
+        }
     }
     SetLastError(original_error);
     return continuing;
@@ -197,7 +202,7 @@ static void summon_lineage_close(void) {
     HANDLE file = CreateFileA(summon_lineage_path, 0x40000000, 0, 0, 1, 0x80, 0);
     if (file == (HANDLE)-1)
         return;
-    const u8 header[16] = {'M','N','M','S','S','L','0','1',1,0,0,0,48,0,0,0};
+    const u8 header[16] = {'M','N','M','S','S','L','0','2',2,0,0,0,52,0,0,0};
     u8 footer[16] = {'M','N','M','E','N','D','0','1'};
     put(footer + 8, summon_lineage_count);
     put(footer + 12, __atomic_load_n(&summon_lineage_overflow, __ATOMIC_RELAXED));

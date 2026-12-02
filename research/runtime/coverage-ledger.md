@@ -39483,3 +39483,37 @@ and visibility remain open.
 
 [Hardware run report](forest-world-assembly-runs-20261202.json) ·
 [Raw inputs and rejection witness](forest-world-assembly-runs-20261202-inputs.bin)
+
+
+
+## 2026-12-02 — Native immediate wizard summon readiness
+
+The opt-in ARM64 worker uses portable `wizardSpellWait` at the two original
+kind 15 `0x51e530` call sites when current mana covers one admitted cast. The
+adapter checks both call encodings and the 112-byte original readiness prefix.
+The admitted original path has no inventory or pool-iterator writes. Other
+readiness calls and failed host exchanges continue through PE32.
+
+Quick Battle shadow compared the same calls against original execution. All
+64 preparation returns and 15 execution returns matched. A separate cast
+worker timed out and used PE32 in that shadow run. Readiness had zero transport
+errors or disagreements. The apply run used 64 native preparation and 16
+native execution replies with zero timeouts or refusals. Six readiness and
+native submission chains joined an original mana debit to a unique birth.
+Four also had a host-scored candidate. The save-bound Griffin observation
+ran 928 advancing Worlds with no eligible immediate query.
+
+The emitted controls DLL was identical across all three live runs. All 14
+portable AI suites and 54 focused Python checks passed. The register records
+scoped live observation. Inventory-backed readiness, production waits, same-save
+birth and timing remain open. [Details and evidence](summon-readiness-host.md)
+
+The combined tree replayed both positive arms after the incoming terrain-plan
+commit changed a fingerprinted launcher test file. The identical controls DLL
+and worker matched 87 original returns in isolated shadow, including 23 during
+execution. The apply arm used 88 replies, including 24 during execution, with
+zero readiness timeouts or refusals. Seven casts joined the native readiness
+and submission requests to a unique birth, three with host-scored candidates.
+The 67 combined launcher tests, 14 native AI suites and 54 focused checks
+passed. The earlier Griffin result stays bound to its captured revision.
+[Combined results](summon-readiness-host.md#live-results)

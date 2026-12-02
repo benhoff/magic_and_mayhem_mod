@@ -86,6 +86,8 @@ from summon_score_launch import authorize as authorize_summon_score
 authorize_summon_score(root,metadata,os.environ)
 from summon_cast_launch import authorize as authorize_summon_cast
 authorize_summon_cast(root,metadata,os.environ)
+from summon_readiness_launch import authorize as authorize_summon_readiness
+authorize_summon_readiness(root,metadata,os.environ)
 authorize_task_valuation(root,metadata,os.environ)
 authorize_group_task_execution(root,metadata,os.environ)
 authorize_actor_regional_support(root,metadata,os.environ)

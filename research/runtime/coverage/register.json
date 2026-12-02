@@ -213701,6 +213701,85 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.host-summon-readiness",
+      "title": "Host kind 15 immediate mana readiness",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Opt-in ARM64 host readiness for the original No-CD kind 15 one-cast callers at 0x44215c and 0x44270e, with configured cost within the unsigned maximum and nonnegative fixed-point mana already covering cost. Shadow compares the exact original 0x51e530 wait on the same operands. Apply commits the native zero wait at the same guest call boundary. Readiness outside the admitted domain, inventory, pool iteration, production, casting side effects, and failure fallback remain original.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-readiness-host.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/summon_readiness_v1.h",
+        "protocols/include/mnm/summon_lineage_v2.h",
+        "runtime/rts-controls/summon_readiness_guest.h",
+        "runtime/rts-controls/summon_worker_guest.h",
+        "runtime/rts-controls/summon_lineage.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/summon-readiness-worker.cpp",
+        "tools/summon_worker_transport.hpp",
+        "tools/summon_readiness_launch.py",
+        "tools/summon_worker_launch.py",
+        "tools/summon_lineage.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py"
+      ],
+      "tests": [
+        "tests/test-summon-readiness-worker.py",
+        "tests/test-summon-lineage.py",
+        "tests/test-summon-cast-worker.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/primary_ai_launch.py",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/ownership_helpers.hpp",
+        "runtime/rts-controls/spell_readiness.h",
+        "protocols/include/mnm/summon_lineage_v1.h",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/rts-controls/summon_cast_guest.h",
+        "protocols/include/mnm/summon_cast_v1.h",
+        "tools/summon-cast-worker.cpp",
+        "tools/summon_cast_launch.py",
+        "reconstruction/creature-ai/owner_campaign_summon.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "runtime/rts-controls/summon_candidate.h",
+        "runtime/rts-controls/summon_score_guest.h",
+        "protocols/include/mnm/summon_score_v1.h",
+        "tools/summon_score_launch.py",
+        "tools/summon-score-worker.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_score.hpp"
+      ],
+      "evidence": [
+        "AIHSR.quick-shadow-20261202",
+        "AIHSR.quick-host-20261202",
+        "AIHSR.quick-shadow-combined-99cf0fdfc-20261202",
+        "AIHSR.quick-host-combined-99cf0fdfc-20261202"
+      ],
+      "remaining_gaps": [
+        "Inventory-backed readiness and production delays have original actor-pool cursor side effects outside this admitted branch. The host path does not consume items or mutate mana.",
+        "The historical whole-image No-CD inventory is locally unavailable; checked original call sites and the original immediate branch are documented. Exact saved battle cast-to-birth and timing are open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213712,14 +213791,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9df66997b137695adb49e9c0a9fd593732c8b3a410ed23174807b7f64ab0c629.json",
-    "sha256": "9df66997b137695adb49e9c0a9fd593732c8b3a410ed23174807b7f64ab0c629"
+    "path": "research/runtime/coverage/evidence-dependencies-1a6a29b613c9c8424b0ab65e2354ceaec1351fdbabc84a1bec58e1be77ea06d9.json",
+    "sha256": "1a6a29b613c9c8424b0ab65e2354ceaec1351fdbabc84a1bec58e1be77ea06d9"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-bf690405674134cd2afba5c01c2c0a22862e5e49e5d6d91772e1c39f70a46910.json",
-    "sha256": "bf690405674134cd2afba5c01c2c0a22862e5e49e5d6d91772e1c39f70a46910"
+    "path": "research/runtime/coverage/source-index-6c0a16ff6e1a8604035fa47c0725148a5f1209fb43b7e29227a8e50209b9805b.json",
+    "sha256": "6c0a16ff6e1a8604035fa47c0725148a5f1209fb43b7e29227a8e50209b9805b"
   },
   "dispatch_tables": [
     {
@@ -509605,6 +509684,443 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIHSR.griffin-shadow-20261202",
+      "record": "research/runtime/wizard-summon-readiness-20261202-griffin-shadow.json",
+      "kind": "live_observation",
+      "sha256": "1e6312668edc97ff5aaae497540425db51c7fa6f35a5b17da71e13bd3a564a62",
+      "scope": "Retained Griffin save ran normally with no eligible immediate preflight or execution query.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness_error",
+          "equals": "No eligible immediate one-cast readiness query in this battle"
+        },
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 928
+        }
+      ]
+    },
+    {
+      "id": "AIHSR.quick-shadow-20261202",
+      "record": "research/runtime/wizard-summon-readiness-20261202-quick-shadow.json",
+      "kind": "live_observation",
+      "sha256": "ecf6b09f98359b01ac4b90a6e95fbbaec02061cab47d1c6de70b57cfd6b6e2a8",
+      "scope": "Run the documented map 2 local Quick Battle and compare eligible native immediate-mana results to the original same-call PE32 reference, including the kind 15 execution call. The separately enabled cast worker timed out and used PE32 submission.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 79
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 79
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_cast/timed_out",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_cast_error",
+          "equals": "No linked host-selected summon cast and creature birth"
+        },
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 659
+        }
+      ]
+    },
+    {
+      "id": "AIHSR.quick-host-20261202",
+      "record": "research/runtime/wizard-summon-readiness-20261202-quick-host.json",
+      "kind": "live_observation",
+      "sha256": "420c4ace18ed1dd5d377e6b24c0db308b211cc55ab35b7129a0e976fec101a83",
+      "scope": "Run the documented map 2 local Quick Battle with checked host scoring and cast intent. Trace a committed native readiness reply from the execution call through original mana debit to a unique creature birth.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 80
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 80
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 16
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/readiness_request",
+          "equals": 18
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/cast_request",
+          "equals": 6
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/birth",
+          "equals": 41
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/species",
+          "equals": 6
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/mana_debit",
+          "equals": 4608
+        },
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 662
+        }
+      ]
+    },
+    {
+      "id": "AIHSR.quick-shadow-combined-99cf0fdfc-20261202",
+      "record": "research/runtime/wizard-summon-readiness-20261202-quick-shadow-combined.json",
+      "kind": "live_observation",
+      "sha256": "0dcf9361510479acb6d7b5a6fbd420cbd63324fb6ea5de0fe934c6cb141ef922",
+      "scope": "Run the documented map 2 local Quick Battle and compare eligible native immediate-mana results to the original same-call PE32 reference, including the kind 15 execution call.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 87
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 87
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 23
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 662
+        }
+      ]
+    },
+    {
+      "id": "AIHSR.quick-host-combined-99cf0fdfc-20261202",
+      "record": "research/runtime/wizard-summon-readiness-20261202-quick-host-combined.json",
+      "kind": "live_observation",
+      "sha256": "8425345011a343f5038d8f918d737dcca6b6d0fe85c3fba3305e2296e1b91195",
+      "scope": "Run the documented map 2 local Quick Battle with checked host scoring and cast intent. Trace a committed native readiness reply from the execution call through original mana debit to a unique creature birth.",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "assertions": [
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 88
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 88
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 24
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/readiness_request",
+          "equals": 26
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/cast_request",
+          "equals": 12
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/birth",
+          "equals": 42
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/species",
+          "equals": 4
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/mana_debit",
+          "equals": 26624
+        },
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 663
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -543579,6 +544095,53 @@
         "tools/run-native-game.py",
         "tools/engine_cadence.py",
         "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "ai.host-summon-readiness-griffin-shadow",
+      "behaviors": [
+        "AI.host-summon-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "Replay the pinned Griffin save triplet and compare eligible host kind 15 immediate-mana results to their original same-call PE32 references, while the original return remains authoritative.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHSR.griffin-shadow-20261202"
+      ]
+    },
+    {
+      "id": "ai.host-summon-readiness-quick-shadow",
+      "behaviors": [
+        "AI.host-summon-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "Run the documented map 2 local Quick Battle and compare eligible native immediate-mana results to the original same-call PE32 reference, including the kind 15 execution call.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHSR.quick-shadow-20261202",
+        "AIHSR.quick-shadow-combined-99cf0fdfc-20261202"
+      ]
+    },
+    {
+      "id": "ai.host-summon-readiness-quick-host",
+      "behaviors": [
+        "AI.host-summon-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "Run the documented map 2 local Quick Battle with checked host scoring and cast intent. Trace a committed native readiness reply from the execution call through original mana debit to a unique creature birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHSR.quick-host-20261202",
+        "AIHSR.quick-host-combined-99cf0fdfc-20261202"
       ]
     }
   ],
