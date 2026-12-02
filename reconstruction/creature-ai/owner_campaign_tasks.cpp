@@ -1,4 +1,5 @@
 #include "owner_campaign_tasks.hpp"
+#include "owner_campaign_numeric.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,11 +13,7 @@ using Id = CampaignTaskId;
 constexpr int minInt = std::numeric_limits<std::int32_t>::min();
 constexpr int maxInt = std::numeric_limits<std::int32_t>::max();
 
-int signedWord(std::uint32_t word) {
-  if (word <= std::uint32_t(maxInt))
-    return int(word);
-  return -1 - int(~word);
-}
+using namespace campaign_detail;
 
 bool enabledRoot(unsigned kind, unsigned owner, const CampaignTaskSource &source,
                  const CampaignTaskPreparationServices &services) {
@@ -76,10 +73,6 @@ void sortCells(std::vector<Id> &ids, int first, int last, const Less &less) {
   sortCells(ids, low, last, less);
 }
 
-bool wizardKind(unsigned kind) {
-  return kind == 0 || kind == 24 || kind == 25 || kind == 26;
-}
-
 bool mayMove(Id actor, const CampaignTaskExecutionServices &s) {
   return wizardKind(s.actor(actor).kind) || !s.busy(actor);
 }
@@ -87,16 +80,6 @@ bool mayMove(Id actor, const CampaignTaskExecutionServices &s) {
 bool hasCompetingTask(Id actor, const CampaignTaskExecutionServices &s) {
   const auto kind = s.otherTaskKind(actor);
   return kind && *kind != 59;
-}
-
-Cell wrapped(Cell pos, Extent dimensions) {
-  auto wrap = [](int value, int period) {
-    if (period <= 0)
-      throw std::invalid_argument("campaign task map dimensions");
-    const int remainder = value % period;
-    return remainder < 0 ? remainder + period : remainder;
-  };
-  return {wrap(pos.x, dimensions.x), wrap(pos.y, dimensions.y), pos.z};
 }
 
 int squared(int value) {
@@ -226,16 +209,31 @@ void saveCampaignEffectWinner(CampaignEffectTask &task) {
   saveCampaignItemWinner(task);
 }
 
-int installCampaignEffectLifetime(
-    CampaignEffectTask &task,
-    const std::function<Id(unsigned, const std::vector<std::int32_t> &)> &registerFeatures) {
-  task.featureRegistration = registerFeatures(13, task.winner.features);
+namespace {
+template <class Task>
+int installLifetime(unsigned kind, Task &task,
+                    const CampaignFeatureRegistration &registerFeatures) {
+  task.featureRegistration = registerFeatures(kind, task.winner.features);
   return task.winner.duration;
+}
+} // namespace
+
+int installCampaignCellLifetime(CampaignCellTask &task, const CampaignFeatureRegistration &registration) {
+  return installLifetime(8, task, registration);
+}
+
+int installCampaignItemLifetime(CampaignEffectTask &task, const CampaignFeatureRegistration &registration) {
+  return installLifetime(9, task, registration);
+}
+
+int installCampaignEffectLifetime(CampaignEffectTask &task, const CampaignFeatureRegistration &registration) {
+  return installLifetime(13, task, registration);
 }
 
 void prepareCampaignSummonTask(CampaignSummonTask &task, const CampaignTaskSource &source,
                                int tick, const CampaignSummonPreparationServices &s) {
   task.choices.clear();
+  task.candidate.reset();
   if (source.actor && source.brain == 1 && !source.summonRestricted) {
     task.caster = source.actor;
     const auto &caster = s.caster(*source.actor);
@@ -307,6 +305,14 @@ bool executeCampaignItemTask(const CampaignEffectTask &task, int &budget,
     s.move(actor, wrapped(destination, s.dimensions), adjustment);
   }
   return true;
+}
+
+bool executeCampaignEffectTask(const CampaignEffectTask &task, int &budget,
+                               const CampaignTaskExecutionServices &services,
+                               const std::function<CampaignTaskEffect(Id)> &effect) {
+  // Kinds 9 and 13 use the same installed decisions and order parameters,
+  // with distinct packed layouts projected into the same logical winner.
+  return executeCampaignItemTask(task, budget, services, effect);
 }
 
 bool executeCampaignCellTask(const CampaignCellTask &task, int tick, int &budget,

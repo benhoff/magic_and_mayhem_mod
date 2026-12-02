@@ -48,18 +48,18 @@ static void verify_sort(void) {
 
 static unsigned __attribute__((thiscall))
 register_features(void *manager, unsigned kind, const void *features) {
-    assert((uintptr_t)manager == 0x6c3898 && kind == 13);
+    assert((uintptr_t)manager == 0x6c3898 && (kind == 8 || kind == 9 || kind == 13));
     uint32_t *words = (void *)get(features, 4);
     assert(words[0] == 7 && words[1] == 12 && words[2] == 17);
     return 115;
 }
 
 static void verify_winner(uint32_t address, unsigned scratch, unsigned winner,
-                          unsigned words, int lifetime) {
+                          unsigned words, unsigned kind, uint32_t lifetime) {
     unsigned char task[0x240];
     uint32_t input[] = {7, 12, 17}, saved[4] = {0, 0, 0, 0};
     memset(task, 0, sizeof(task));
-    put(task, 4, 13);
+    put(task, 4, kind);
     for (unsigned i = 0; i < words; ++i)
         put(task, scratch + i * 4, i == words - 1 ? 74 : 8 + i);
     const unsigned source_vector = scratch + words * 4;
@@ -82,13 +82,25 @@ static void verify_winner(uint32_t address, unsigned scratch, unsigned winner,
     assert(saved[0] == 7);
     if (lifetime) {
         typedef int (__attribute__((thiscall)) *Lifetime)(void *);
-        assert(((Lifetime)0x43c390)(task) == 74);
+        assert(((Lifetime)lifetime)(task) == 74);
         assert(get(task, 0x23) == 115);
     }
 }
 
+static void verify_summon_winner(void) {
+    unsigned char task[0x280];
+    memset(task, 0, sizeof(task));
+    put(task, 0x255, 12);
+    put(task, 0x259, 74);
+    typedef void (__attribute__((thiscall)) *Save)(void *);
+    ((Save)0x442660)(task);
+    put(task, 0x255, 4);
+    put(task, 0x259, 3);
+    assert(get(task, 0x25d) == 12 && get(task, 0x261) == 74);
+}
+
 int main(void) {
-    const uint32_t pages[] = {0x420000, 0x430000, 0x470000, 0x590000};
+    const uint32_t pages[] = {0x420000, 0x430000, 0x440000, 0x470000, 0x590000};
     for (unsigned i = 0; i < sizeof(pages) / sizeof(pages[0]); ++i) {
         void *page = (void *)pages[i];
         assert(mmap(page, 0x10000, PROT_READ | PROT_WRITE,
@@ -104,11 +116,12 @@ int main(void) {
     for (unsigned i = 0; i < sizeof(pages) / sizeof(pages[0]); ++i)
         protect_page(pages[i]);
     verify_sort();
-    verify_winner(0x4269b0, 0x193, 0x1bb, 6, 0);
-    verify_winner(0x426dc0, 0x152, 0x172, 4, 0);
-    verify_winner(0x427f40, 0x153, 0x173, 4, 1);
+    verify_winner(0x4269b0, 0x193, 0x1bb, 6, 8, 0x435a90);
+    verify_winner(0x426dc0, 0x152, 0x172, 4, 9, 0x437650);
+    verify_winner(0x427f40, 0x153, 0x173, 4, 13, 0x43c390);
+    verify_summon_winner();
     for (unsigned i = 0; i < sizeof(bodies) / sizeof(bodies[0]); ++i)
         assert(memcmp((void *)bodies[i].address, bodies[i].bytes, bodies[i].size) == 0);
-    printf("original winner and lifetime cases %u\n", 4);
+    printf("original winner and lifetime cases %u\n", 7);
     return 0;
 }

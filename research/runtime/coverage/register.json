@@ -211377,7 +211377,7 @@
       "title": "Portable Kind 8 regional task",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Portable preparation 0x4343b0, saved candidate 0x4269b0 and installed execution 0x435ac0. Recovers ordinary-root gates, ordered cells, independent winner state, observation affinity, actor and formation selection, and ordered movement consequences with supplied World services.",
+      "scope": "Portable kind 8 preparation, winner save and execution, plus candidate continuation 0x434500 and feature registration and lifetime 0x435a90. Preserve cell and spell gates, ordered member probes and their accumulated metrics, first tied observation, independent winner state, and ordered movement consequences.",
       "confidence": "provisional",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
@@ -211387,26 +211387,41 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_tasks.hpp",
         "reconstruction/creature-ai/owner_campaign_tasks.cpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.cpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp"
       ],
       "tests": [
         "tests/owner-campaign-tasks-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
-        "tools/test-owner-campaign-tasks.py"
+        "tools/test-owner-campaign-tasks.py",
+        "tests/owner-campaign-candidates-test.cpp"
       ],
       "evidence": [
         "AI.portable-campaign-task-controls-20261201",
-        "AI.portable-campaign-task-native-controls-20261201"
+        "AI.portable-campaign-task-native-controls-20261201",
+        "AI.portable-campaign-continuation-native-20261201",
+        "AI.portable-campaign-continuation-original-20261201"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_planner.cpp",
         "reconstruction/creature-ai/owner_planner.hpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp"
       ],
       "remaining_gaps": [
         "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
-        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+        "The standalone fixture supplies World services. Full campaign World bindings, timed budgeting, broader x87 parity, whole-method original comparisons beyond the isolated winner and registration controls, and live replacement are pending."
       ],
       "status": {
         "understanding": "partial",
@@ -211421,7 +211436,7 @@
       "title": "Portable Kind 9 item task",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Portable preparation 0x436900, winner save 0x426dc0 and execution 0x437680. Preserve the wizard gate, winning source and effect, count debit, risk and distress outcomes, competing-leader rule and the inclusive follower threshold with supplied World services.",
+      "scope": "Portable kind 9 preparation, winner save and execution, plus candidate continuation 0x4369d0 and feature registration and lifetime 0x437650. Preserve the wizard gate, nearest qualifying item, retained regional probe, winning actor source, risk and distress handling, and the inclusive follower threshold.",
       "confidence": "provisional",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
@@ -211431,26 +211446,41 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_tasks.hpp",
         "reconstruction/creature-ai/owner_campaign_tasks.cpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.cpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp"
       ],
       "tests": [
         "tests/owner-campaign-tasks-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
-        "tools/test-owner-campaign-tasks.py"
+        "tools/test-owner-campaign-tasks.py",
+        "tests/owner-campaign-candidates-test.cpp"
       ],
       "evidence": [
         "AI.portable-campaign-task-controls-20261201",
-        "AI.portable-campaign-task-native-controls-20261201"
+        "AI.portable-campaign-task-native-controls-20261201",
+        "AI.portable-campaign-continuation-native-20261201",
+        "AI.portable-campaign-continuation-original-20261201"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_planner.cpp",
         "reconstruction/creature-ai/owner_planner.hpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp"
       ],
       "remaining_gaps": [
         "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
-        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+        "The standalone fixture supplies World services. Full campaign World bindings, timed budgeting, broader x87 parity, whole-method original comparisons beyond the isolated winner and registration controls, and live replacement are pending."
       ],
       "status": {
         "understanding": "partial",
@@ -211465,7 +211495,7 @@
       "title": "Portable Kind 13 effect task",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Portable preparation 0x43b3f0, winner save 0x427f40 and lifetime/feature registration 0x43c390. The existing count selector runs through a budget yield and keeps the winning candidate despite later scratch writes. Actual effect selection, training registration and installed execution remain separate services.",
+      "scope": "Portable kind 13 preparation, winner save and lifetime, plus candidate continuation 0x43b4c0 and execution 0x43c3c0. The count selector resumes a regional probe across a budget yield, preserves the saved effect through later scratch writes, installs the winning features and issues leader and follower orders.",
       "confidence": "provisional",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
@@ -211475,26 +211505,41 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_tasks.hpp",
         "reconstruction/creature-ai/owner_campaign_tasks.cpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.cpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp"
       ],
       "tests": [
         "tests/owner-campaign-tasks-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
-        "tools/test-owner-campaign-tasks.py"
+        "tools/test-owner-campaign-tasks.py",
+        "tests/owner-campaign-candidates-test.cpp"
       ],
       "evidence": [
         "AI.portable-campaign-task-controls-20261201",
-        "AI.portable-campaign-task-native-controls-20261201"
+        "AI.portable-campaign-task-native-controls-20261201",
+        "AI.portable-campaign-continuation-native-20261201",
+        "AI.portable-campaign-continuation-original-20261201"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_planner.cpp",
         "reconstruction/creature-ai/owner_planner.hpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_planner_features.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp"
       ],
       "remaining_gaps": [
         "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
-        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+        "The standalone fixture supplies World services. Full campaign World bindings, timed budgeting, broader x87 parity, whole-method original comparisons beyond the isolated winner and registration controls, and live replacement are pending."
       ],
       "status": {
         "understanding": "partial",
@@ -211506,10 +211551,10 @@
     },
     {
       "id": "AI.portable-campaign-summon-preparation",
-      "title": "Portable Kind 15 summon preparation",
+      "title": "Portable Kind 15 summon task",
       "subsystem": "creature_ai",
       "kind": "native_policy",
-      "scope": "Portable preparation 0x4420d0. Preserve the caster/source admission and capacity gates, ordered per-spell wait calls, choice filtering, context creation, six population feature inputs, deadline and enumeration reset. The original readiness and population producers are supplied services.",
+      "scope": "Portable kind 15 preparation 0x4420d0, candidate continuation 0x4422a0, winner save 0x442660, install and lifetime 0x442680, and execution 0x4426d0. Preserve preparation gates, ordered waits, scoring adjustments, saved spell and wait, caster order and lifetime, target ordering and cast submission.",
       "confidence": "provisional",
       "documents": [
         "research/runtime/portable-campaign-task-methods.md",
@@ -211519,26 +211564,34 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_tasks.hpp",
         "reconstruction/creature-ai/owner_campaign_tasks.cpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_summon.hpp",
+        "reconstruction/creature-ai/owner_campaign_summon.cpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp"
       ],
       "tests": [
         "tests/owner-campaign-tasks-test.cpp",
         "tests/owner-campaign-tasks-original-test.c",
-        "tools/test-owner-campaign-tasks.py"
+        "tools/test-owner-campaign-tasks.py",
+        "tests/owner-campaign-candidates-test.cpp"
       ],
       "evidence": [
         "AI.portable-campaign-task-controls-20261201",
-        "AI.portable-campaign-task-native-controls-20261201"
+        "AI.portable-campaign-task-native-controls-20261201",
+        "AI.portable-campaign-continuation-native-20261201",
+        "AI.portable-campaign-continuation-original-20261201"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_planner.cpp",
         "reconstruction/creature-ai/owner_planner.hpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/combat/melee.cpp",
+        "reconstruction/combat/melee.hpp"
       ],
       "remaining_gaps": [
         "Pinned No-CD address mappings are in the method review. The accepted central binary inventory payload is locally unavailable for formal links.",
-        "Whole-method original comparison, actual World service bindings, broader task composition and live replacement are unverified."
+        "The standalone fixture supplies World services. Full campaign World bindings, timed budgeting, broader x87 parity, whole-method original comparisons beyond the isolated winner and registration controls, and live replacement are pending."
       ],
       "status": {
         "understanding": "partial",
@@ -211558,14 +211611,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b.json",
-    "sha256": "06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b"
+    "path": "research/runtime/coverage/evidence-dependencies-7ec80e2c634a57ae96410a5bcf713b8bb50a6c45857ee18aab5a708f51a8582b.json",
+    "sha256": "7ec80e2c634a57ae96410a5bcf713b8bb50a6c45857ee18aab5a708f51a8582b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0699e638ec553ab4a7ba7d30b2d836445f04a8bc5110a605a1c0f59476068142.json",
-    "sha256": "0699e638ec553ab4a7ba7d30b2d836445f04a8bc5110a605a1c0f59476068142"
+    "path": "research/runtime/coverage/source-index-1359981f93bdc09ea0ff35c4b6252a30c547d7f17eb2dc1736727eea75212b6f.json",
+    "sha256": "1359981f93bdc09ea0ff35c4b6252a30c547d7f17eb2dc1736727eea75212b6f"
   },
   "dispatch_tables": [
     {
@@ -505261,6 +505314,80 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-continuation-native-20261201",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-continuation-check-20261201.json",
+      "sha256": "8d9c326e7460938c89b7d9bd0fe68d036c4d23704fa6ee727ce7eaa1790c0f2c",
+      "scope": "C++17 count-selector and regional-search fixture plus isolated candidate and execution controls, with 100 continuation checks and 75 initial checks. World services use supplied inputs and recorders.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/continuation_checks",
+          "equals": 100
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 75
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-continuation-original-20261201",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/portable-campaign-continuation-check-20261201.json",
+      "sha256": "8d9c326e7460938c89b7d9bd0fe68d036c4d23704fa6ee727ce7eaa1790c0f2c",
+      "scope": "Execute original winner copies for kinds 8, 9, 13 and 15, feature registration and lifetime for kinds 8, 9 and 13 using a recorder, and the original cell sort across 512 inputs. All twenty mapped ranges are fingerprinted. Candidate, execution and summon lifetime equivalence remain outside this original run.",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/cell_order_cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/cell_order_signature",
+          "equals": 907607259
+        },
+        {
+          "pointer": "/original_winner_lifetime_cases",
+          "equals": 7
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x4269b0",
+            "0x426dc0",
+            "0x427f40",
+            "0x435a90",
+            "0x437650",
+            "0x43c390",
+            "0x442660"
+          ]
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -538868,6 +538995,26 @@
       "tests": [
         "tests/test-native-player-launcher.py",
         "tests/original-gameplay-launch-test.py"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-continuation-20261201",
+      "level": "headless",
+      "scope": "Native count-mode candidate yield, winner save, installation and ordered command receipt, with isolated original winner and lifetime controls.",
+      "behaviors": [
+        "AI.portable-campaign-cell-task",
+        "AI.portable-campaign-item-task",
+        "AI.portable-campaign-effect-task",
+        "AI.portable-campaign-summon-preparation"
+      ],
+      "evidence": [
+        "AI.portable-campaign-continuation-native-20261201",
+        "AI.portable-campaign-continuation-original-20261201"
+      ],
+      "tests": [
+        "tests/owner-campaign-candidates-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
       ]
     }
   ],

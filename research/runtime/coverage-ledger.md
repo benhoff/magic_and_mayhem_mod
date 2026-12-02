@@ -38726,3 +38726,23 @@ session. Standalone SceneSession throughput and per-tick pixel equivalence
 remain open. The report pins the tested hashes and records the subsequent
 launcher source drift from an opt-in owner count slice that was outside the
 benchmark configuration. [Measurements and reproduction inputs](native-scene-cpu-forest-20261201.json)
+
+## 2026-12-01 — Portable campaign candidate continuation and summon execution
+
+Added ten C++17 methods across kinds 8, 9, 13 and 15. The regional candidate
+scans retain their target, path expansion state and remaining grant across
+count-mode slices. Kind 13 continues through winner save, feature registration
+and effect orders. Kinds 8 and 9 now register the selected features and return
+their saved duration. Kind 15 now scores prepared spells, saves the winner,
+installs the caster order snapshot and issues a cast through typed World
+services.
+
+The new headless fixture passed 100 checks, including a budget yield inside a
+portable regional search and a later candidate leaving the winner intact. The
+first fixture passed 75 checks. The original i386 reference executed four
+winner copies and three lifetimes with a feature recorder and matched 512 cell
+orderings. Exact No-CD range fingerprints cover all twenty mapped methods.
+Campaign World bindings, timed budgeting, broader x87 parity and whole-method
+original comparison beyond the isolated controls remain pending.
+
+[Method mappings and tests](portable-campaign-task-methods.md)
