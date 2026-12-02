@@ -6,20 +6,21 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_tasks.cpp owner_campaign_candidates.cpp owner_campaign_summon.cpp
     owner_campaign_interaction.cpp owner_campaign_general_queue.cpp
     owner_campaign_wizard.cpp owner_campaign_status.cpp wizard_target_task.cpp wizard_projectile_task.cpp
+    owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
+    owner_planner_features.cpp owner_memory_groups.cpp owner_task_lifecycle.cpp
+    owner_task_probe.cpp regional_danger.cpp brain_inference.cpp
     regional_navigation.cpp ../pathfinding/route_search.cpp ../pathfinding/route_neighbors.cpp)
 target_compile_features(mnm-original-creature-ai PUBLIC cxx_std_17)
 target_include_directories(mnm-original-creature-ai PUBLIC ../combat)
 target_compile_options(mnm-original-creature-ai PRIVATE -Wall -Wextra -Werror -pedantic)
 
 enable_testing()
-add_executable(owner-campaign-tasks-test ../../tests/owner-campaign-tasks-test.cpp
-    owner_planner.cpp)
+add_executable(owner-campaign-tasks-test ../../tests/owner-campaign-tasks-test.cpp)
 target_link_libraries(owner-campaign-tasks-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-tasks-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-tasks COMMAND owner-campaign-tasks-test)
 
-add_executable(owner-campaign-candidates-test ../../tests/owner-campaign-candidates-test.cpp
-    owner_planner.cpp)
+add_executable(owner-campaign-candidates-test ../../tests/owner-campaign-candidates-test.cpp)
 target_link_libraries(owner-campaign-candidates-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-candidates-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-candidates COMMAND owner-campaign-candidates-test)

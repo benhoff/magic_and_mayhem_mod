@@ -8,6 +8,7 @@
 #undef main
 #pragma pop_macro("main")
 #include "../reconstruction/creature-ai/owner_group_features.hpp"
+#include "../reconstruction/creature-ai/owner_kind6_planning.hpp"
 #include "../reconstruction/creature-ai/owner_group_task.hpp"
 #include "../reconstruction/creature-ai/owner_task_inputs.hpp"
 #include "../reconstruction/creature-ai/owner_task_lifecycle.hpp"
@@ -35,130 +36,39 @@ m::BrainInferenceModel model(unsigned n) {
   }
   return out;
 }
-struct NativeLoop {
-  m::OwnerTaskSelection selection;
-  m::OwnerMemoryGroups groups;
-  m::OwnerTaskProbe probe;
+struct NativeLoop : m::OwnerKind6PlanningState {
   m::RandomState random;
   std::optional<m::OwnerPreviousTask> previous;
-  std::optional<m::OwnerGroupTask> candidate, best, active;
-  std::vector<int> features, bestFeatures, activeFeatures;
-  unsigned cursor = 0, serial = 0;
-  int duration = 0, bestDuration = 0, deadline = 0;
-  bool eligible = false;
+  std::optional<m::OwnerGroupTask> active;
+  std::vector<int> activeFeatures;
+  unsigned serial = 0;
   NativeLoop(unsigned seed) : random(m::seedRandom(seed)) {}
   bool advance(m::OwnerKnowledge &knowledge,
                std::vector<m::NavigationRegion> &graph,
                const m::BrainInferenceModel &brain, int tick, int &budget,
                bool enabled) {
-    if (selection.reset) {
-      selection.value = -2;
-      selection.selected = -1;
-      selection.ties = 0;
-      best.reset();
-      bestFeatures.clear();
-    }
-    m::OwnerTaskSelectionServices services;
-    services.count = 1;
-    services.root = true;
-    services.prepare = [&](unsigned) {
-      deadline = tick + 22;
-      eligible = m::admitOwnerTask6(
-          {enabled, 0, false, true, true, false, true, false});
-      groups = {};
-      cursor = 0;
-      probe = {};
-      if (eligible) {
-        std::array<std::array<std::uint8_t, 8>, 8> relation{};
-        relation[0][0] = 1;
-        m::buildOwnerMemoryGroups(
-            groups, knowledge, 0, tick, true, {32, 32, 8}, relation,
-            {[&](int a, int b, int &v) {
-               return m::regionalDangerCenter(
-                   graph, a, b, {4, 1, 1, 3, 0, 0, 0}, {32, 32, 8}, v);
-             },
-             [](auto, auto) { return false; }});
-      }
-    };
-    services.next = [&](unsigned, int &b) -> std::optional<float> {
-      if (!eligible)
-        return {};
-      auto &roots = groups.nodes[0].children;
-      while (cursor < roots.size() && tick <= deadline) {
-        auto root = roots[cursor];
-        auto &node = groups.nodes[root];
-        m::RegionalQuery q;
-        q.movement = {1, 1, 0, 3, 0, 17, 0};
-        m::RegionalServices lower;
-        lower.danger = [&](int id) {
-          return int(graph.at(unsigned(id)).dangerBase);
-        };
-        auto result = m::advanceOwnerTaskProbe(probe, graph, 0, node.region, q,
-                                               {32, 32, 8}, b, lower);
-        if (result == m::OwnerTaskProbeResult::pending)
-          return {};
-        ++cursor;
-        if (result == m::OwnerTaskProbeResult::failed) {
-          probe = {};
-          continue;
-        }
-        m::OwnerPlannerActor friendly;
-        friendly.position = {2, 2, 2};
-        friendly.speed = 24;
-        friendly.physical = true;
-        std::vector<m::OwnerPlannerActor> enemies;
-        for (int key : m::ownerGroupKeys(groups, root)) {
-          auto it = std::find_if(knowledge.records[0].begin(),
-                                 knowledge.records[0].end(),
-                                 [&](auto &r) { return r.memory.key == key; });
-          enemies.push_back(*it->planning);
-        }
-        auto prefix =
-            m::hostileTaskGroupFeatures({friendly}, enemies, {32, 32, 8});
-        features.assign(prefix.begin(), prefix.end());
-        auto at = std::find_if(probe.search.records.begin(),
-                               probe.search.records.end(),
-                               [&](auto &r) { return r.node == node.region; });
-        need(at != probe.search.records.end(), "loop probe record");
-        auto payload = mnm::reconstruction::neighbor_movement(at->movement);
-        duration = m::ownerTask6Duration(
-            random, m::ownerTaskTravelTime(payload.accumulated_cost, 24));
-        features.insert(
-            features.end(),
-            {int(std::sqrt(static_cast<long double>(node.uncertaintySquared))),
-             m::ownerTaskTravelTime(payload.accumulated_cost, 24),
-             payload.unknown_18, lower.danger(node.region), 0});
-        auto p = m::inferOwnerTask(brain, features);
-        int risk = 0;
-        for (int id : probe.path)
-          risk = std::max(risk, lower.danger(id));
-        candidate = m::OwnerGroupTask{groups, root, risk};
-        probe = {};
-        return m::ownerTaskValue({p[0], p[1], p[2]}, {0, 0, 1}, 100);
-      }
-      return {};
-    };
-    services.save = [&](unsigned) {
-      best = candidate;
-      bestDuration = duration;
-      bestFeatures = features;
-    };
-    services.finish = [] {};
-    m::advanceOwnerTaskSelection(selection, budget, random, services);
-    if (selection.reset && best &&
-        m::replaceOwnerTask(selection.value, previous ? &*previous : nullptr,
-                            tick, {})) {
-      active = best;
-      activeFeatures = bestFeatures;
-      previous = m::OwnerPreviousTask{};
-      previous->started = tick;
-      previous->expires = tick + bestDuration;
-      previous->value = selection.value;
-      previous->weighted = selection.weighted;
-      ++serial;
-      return true;
-    }
-    return false;
+    m::OwnerPlannerActor friendly;
+    friendly.position = {2, 2, 2};
+    friendly.speed = 24;
+    friendly.physical = true;
+    std::array<std::array<std::uint8_t, 8>, 8> allied{};
+    allied[0][0] = 1;
+    std::vector<int> dangers;
+    for (const auto &region : graph)
+      dangers.push_back(region.dangerBase);
+    const m::OwnerKind6PlanningInput snapshot{
+        tick, {32, 32, 8}, {enabled, 0, false, true, true, false, true, false},
+        friendly, 0, {1, 1, 0, 3, 0, 17, 0}, knowledge, graph, dangers, allied,
+        brain, {0, 0, 1}, 100, {}};
+    auto install = m::advanceOwnerKind6Planning(
+        *this, snapshot, previous ? &*previous : nullptr, budget, random);
+    if (!install)
+      return false;
+    active = std::move(install->target);
+    activeFeatures = std::move(install->savedFeatures);
+    previous = install->task;
+    ++serial;
+    return true;
   }
 };
 #ifdef MNM_BRAIN_REFERENCE
