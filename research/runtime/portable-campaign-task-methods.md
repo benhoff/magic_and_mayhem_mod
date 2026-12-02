@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred ten methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred twenty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -16,7 +16,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json),
 [Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json),
 [mana planning comparison](portable-campaign-mana-check-20261202.json),
-and [Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json)
+[Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json),
+and [Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -132,6 +133,16 @@ payload is unavailable locally. These are static component mappings.
 | 41 | Save Terror winner | `0x455440` | Copy the aim, stand and travel time from the scored probe. |
 | 41 | Install Terror lifetime | `0x455460` | Save the current order, send the caster to the winning stand, and allow for travel, rotation and readiness. |
 | 41 | Execute Terror | `0x455550` | Wait for readiness and the stand, request mana when short, cast at the adjusted fine coordinates and restore the saved order. |
+| 23 | Prepare Earthbind | `0x44d000` | Admit the singleton caster, check readiness, and retain nearby opponents and the owner's secondary context. |
+| 23 | Next Earthbind candidate | `0x44d120` | Admit airborne targets and stance 15, resume the stand search, and rank projected fall damage and ordered target and owner context features. |
+| 23 | Save Earthbind winner | `0x44d590` | Copy the target, stand and travel estimate independently of the current scan. |
+| 23 | Install Earthbind lifetime | `0x44d5b0` | Save the caster's order and start movement. Include rotation, travel, readiness and flight time to the target's center. |
+| 23 | Execute Earthbind | `0x44d760` | Restore the saved order and retire if the target dies. Otherwise wait for readiness and the stand, then cast and restore the order once. |
+| 45 | Prepare Levitate | `0x44c6a0` | Admit the singleton caster, check readiness, and begin the nearby opponent scan. |
+| 45 | Next Levitate candidate | `0x44c7a0` | Refuse wizards, excluded targets and blocked overhead tiles. Resume the stand search and rank capped fall damage, local features and caster pressure. |
+| 45 | Save Levitate winner | `0x44cd10` | Copy the target, stand and travel estimate independently of the current scan. |
+| 45 | Install Levitate lifetime | `0x44cd30` | Save the caster's order and start movement. Include rotation, travel, readiness and the height-dependent delay. |
+| 45 | Execute Levitate | `0x44ce50` | Wait for readiness and the stand, require a live target, then cast and restore the order once. |
 
 ## Service boundaries
 
@@ -251,6 +262,11 @@ budget debits, feature ordering, lifetime calculation, and cast and order
 handoffs with supplied World and scoring endpoints.
 [Magic Mist and Terror scope](wizard-ai.md#portable-magic-mist-and-terror-evaluators)
 
+The Earthbind and Levitate fixture adds 427 native checks and 337 original
+assertions. It reaches all ten entry bodies and checks target filtering,
+resumed searches, fall damage inputs, lifetime, and cast and order handoff.
+[Earthbind and Levitate scope](wizard-ai.md#portable-earthbind-and-levitate-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -274,7 +290,7 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
-  owner-campaign-area-test
+  owner-campaign-area-test owner-campaign-elevation-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -318,4 +334,10 @@ python3 -B tools/test-owner-campaign-wizard.py --mana --original-root /path/to/m
 python3 -B tools/test-owner-campaign-wizard.py --area --original-root /path/to/main-checkout \
   --output working/campaign-area-comparison \
   --report research/runtime/campaign-area-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --elevation --original-root /path/to/main-checkout \
+  --output working/campaign-elevation-comparison \
+  --report research/runtime/campaign-elevation-comparison-local.json
 ```

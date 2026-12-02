@@ -309,6 +309,42 @@ native and original fixtures supply the World observation, lower stand
 search, timing, scoring and cast endpoints. The planner factories, live
 World binding and spell effects remain open.
 
+## Portable Earthbind and Levitate evaluators
+
+Earthbind is spell 44 and task kind 23 (No-CD vtable `0x5c55b4`).
+Levitate is spell 80 and kind 45 (vtable `0x5c557c`). The mapped slots
+cover preparation, candidate iteration, winner save, lifetime and execution.
+Both scan nearby opponents with a resumable stand grant of 100. A time yield
+keeps the active target and grant. A completed stand refusal resets the
+search, while a target that subsequently fails admission can be skipped
+without resetting the saved grant.
+
+Earthbind admits three airborne indicators, including stance 15. If the
+primary indicator is set, it searches downward past nonempty terrain and
+passes estimated fall damage to feature 129. The score uses the prepared
+owner context and an extra feature pass for wizards. Levitate excludes
+wizards and requires the tile above to contain no terrain and no other
+occupant. It estimates a six-level fall, caps the input at twice the
+target's health, and adds local-context features and caster pressure.
+The fall metric respects the minimum landing row, a ten-level drop cap,
+and the original terrain category adjustment.
+
+Both winners retain the target and casting stand. Earthbind adds flight
+time to its lifetime and restores the previous order when a dead target
+causes retirement. Levitate adds the target's height estimate to the
+lifetime. Its height term stays outside the movement call. Both spells
+check readiness, mana and the saved stand before calling cast admission.
+A successful cast restores the previous order and sets the issued latch.
+
+The [isolated comparison](portable-campaign-ground-check-20261202.json)
+executes ten pinned bodies with supplied observation lists, lower stand
+search, timing, scoring, movement and cast endpoints. It uses the stock
+fall-damage and Earthbind distance helpers in the original fixture. The
+[earlier comparison](portable-campaign-ground-move-diagnostic-20261202.json)
+caught the Levitate fixture's incorrect movement-argument expectation.
+The Levitate target feature flag remains a provider input. The factories,
+complete scoring, live World binding and spell effects remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

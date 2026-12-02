@@ -39338,3 +39338,17 @@ including its saved vector, lifetime, risk, ownership, serial and fresh
 slot. Ordinary Griffin evidence reaches provisional save. Other evaluator
 kinds, original task registration, production-native binding and comparative
 pacer timing remain separate. [Scope and reproduction](owner-task6-composed-loop.md#one-live-sweep-through-mixed-bank-ranking)
+
+## 2026-12-02 — Portable Earthbind and Levitate planner methods
+
+Added ten C++17 methods for Earthbind (kind 23) and Levitate (kind 45),
+bringing the series to 120. Both preserve a casting-position search across
+budget yields and retain a winner for an ordered cast handoff. Their
+target filters, fall-damage inputs and lifetime calculations differ.
+
+Twelve native suites passed 2,045 checks, including 427 for this batch.
+The isolated No-CD fixture exercised all ten original entry bodies and
+passed 337 assertions. Full scoring, spell effects and live planner
+binding remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-earthbind-and-levitate-evaluators)
