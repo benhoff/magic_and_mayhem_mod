@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes fifty methods from the
+The C++17 library `mnm-original-creature-ai` exposes sixty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -10,7 +10,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [continuation comparison](portable-campaign-continuation-check-20261201.json)
 [retreat and guard comparison](portable-campaign-defence-check-20261201.json),
 [interaction and general queue comparison](portable-campaign-interaction-check-20261202.json),
-and [Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json)
+[Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json),
+and [spells 78 and 84 comparison](portable-campaign-status-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -67,6 +68,17 @@ payload is unavailable locally. These are static component mappings.
 | 38 | Next Magic Sphere candidate | `0x44a500` | Retain the stand probe across budget yields, bound projectile prediction, reject self-hits and accumulate collateral damage and wizard hits before the ordered scoring calls. |
 | 38 | Save Magic Sphere winner | `0x44aca0` | Copy the target, stand coordinates and travel estimate out of scratch. |
 | 38 | Install Magic Sphere lifetime | `0x44acc0` | Save the current command, clear the cast latch and move to the chosen stand. Add flight time to the greater of spell wait and travel plus rotation. |
+
+| 43 | Create spell 78 evaluator | `0x41e530` | Create fresh ally-target evaluation and execution state. |
+| 43 | Prepare spell 78 | `0x4501f0` | Admit the singleton caster, check finite readiness, and retain the ally list, cursor and deadline. |
+| 43 | Next spell 78 candidate | `0x4502b0` | Skip blocked or treated allies, check cast positioning, and apply the wizard score seed, ordered target features and area features. |
+| 43 | Save spell 78 winner | `0x450720` | Copy the selected ally independently of the next iteration. |
+| 43 | Install spell 78 lifetime | `0x450730` | Install the saved target, clear the issued latch, and add the configured height delay and spell wait. |
+| 48 | Create spell 84 evaluator | `0x41e7a0` | Create fresh ally-target evaluation and execution state with the spell 84 identity. |
+| 48 | Prepare spell 84 | `0x4508b0` | Retain the ally scan only for a singleton caster with finite spell 84 readiness. |
+| 48 | Next spell 84 candidate | `0x450970` | Check the additional profile, stance and overhead-tile gates. Apply the self-target seed and distinct weighted target and area features. |
+| 48 | Save spell 84 winner | `0x450e80` | Copy the selected actor out of candidate scratch. |
+| 48 | Install spell 84 lifetime | `0x450e90` | Install the saved actor and clear the issued latch before computing the height and readiness lifetime. |
 
 ## Service boundaries
 
@@ -148,6 +160,15 @@ flag's producer remain pending. Cure lifetime mode 0 and mode 3 have defined
 inputs. Other values read indeterminate scratch in the original and the native
 API rejects them. [Wizard evaluator scope](wizard-ai.md#portable-cure-and-magic-sphere-evaluators)
 
+Spells 78 and 84 share singleton ally preparation and the height estimate with
+Cure. The 78-check status fixture exercises both scan and cast handoff paths.
+The isolated comparison enters all ten original methods and passes 190
+assertions, including the order and weights of successful target and area
+score inputs. Lookup, geometry and score combination use controlled lower
+services. The two early runs caught the spell 84 weight and the area-list
+receiver. [Weight diagnostic](portable-campaign-status-feature-diagnostic-20261202.json)
+[Count receiver diagnostic](portable-campaign-status-context-diagnostic-20261202.json)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -169,7 +190,7 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
-  owner-campaign-wizard-test
+  owner-campaign-wizard-test owner-campaign-status-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -177,4 +198,10 @@ ctest --test-dir working/campaign-task-build --output-on-failure
 python3 -B tools/test-owner-campaign-wizard.py --original-root /path/to/main-checkout \
   --output working/campaign-wizard-comparison \
   --report research/runtime/campaign-wizard-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --status --original-root /path/to/main-checkout \
+  --output working/campaign-status-comparison \
+  --report research/runtime/campaign-status-comparison-local.json
 ```

@@ -39072,3 +39072,20 @@ The comparison covers one retained scene under software OpenGL.
 Independent live pixel captures, other workloads, and default-launch
 performance qualification remain open.
 [Benchmark and retained inputs](scene-terrain-stock-native-20261202.json)
+
+## 2026-12-02 — Portable ally status planner methods
+
+Added ten C++17 evaluator methods for spell 78 (kind 43) and spell 84
+(kind 48), bringing the porting series to sixty. Both reuse the singleton
+ally scan and height calculation and install the existing target-cast
+execution state. Spell 84 adds actor, stance and overhead clearance rules.
+Each spell keeps its own score seed, range inputs and weighted feature order.
+
+Six portable fixtures passed 481 native checks, including 78 for the new
+evaluators. The isolated No-CD check exercised all ten original entries and
+passed 190 assertions with supplied lower endpoints. It compares successful
+candidate scoring inputs as well as setup, gating, winner and lifetime paths.
+Whole scoring equivalence, the temporary descriptor flag and live planner
+wiring remain open.
+
+[Method mappings and checks](portable-campaign-task-methods.md)

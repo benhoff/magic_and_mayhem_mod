@@ -63,7 +63,7 @@ struct CampaignWizardPreparationServices {
   std::function<int(int tick, unsigned kind, CampaignTaskId source)> deadline;
 };
 
-enum class CampaignWizardFeatureSource { caster, target, opponentContext, opponentList };
+enum class CampaignWizardFeatureSource { caster, target, opponentContext, opponentList, alliedList };
 struct CampaignWizardFeatureSubject {
   CampaignWizardFeatureSource source;
   CampaignTaskId id;
