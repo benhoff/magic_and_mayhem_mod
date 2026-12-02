@@ -116902,7 +116902,8 @@
       ],
       "evidence": [
         "NS82.owner-task6-loop-original",
-        "NS82.owner-task6-lifetime-static"
+        "NS82.owner-task6-lifetime-static",
+        "AICS.primary-kind6-core-20261202"
       ],
       "id": "AI.owner-task6-composed-loop",
       "implementation": [
@@ -211814,7 +211815,8 @@
         "AICS.primary-count-cache-pacer-20261201",
         "AICS.primary-count-cache-isolated-20261201",
         "AICS.primary-count-cache-pacer-attribution-20261202",
-        "AICS.primary-count-cache-crossover-20261202"
+        "AICS.primary-count-cache-crossover-20261202",
+        "AICS.primary-kind6-live-boundary-20261202"
       ],
       "id": "HOST.primary-owner-count-cache",
       "kind": "native_policy",
@@ -212126,6 +212128,55 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.owner-kind6-snapshot-planning",
+      "title": "Kind-6 ordinary grouped planning with caller-supplied World inputs",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "confidence": "provisional",
+      "original": [],
+      "documents": [
+        "research/runtime/owner-task6-composed-loop.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "implementation": [
+        "reconstruction/creature-ai/owner_kind6_planning.hpp",
+        "reconstruction/creature-ai/owner_kind6_planning.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-task6-loop-test.cpp",
+        "tools/test-owner-task6-loop.py"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_task_probe.cpp",
+        "reconstruction/creature-ai/owner_memory_groups.cpp",
+        "reconstruction/creature-ai/owner_group_features.cpp",
+        "reconstruction/creature-ai/owner_task_lifecycle.cpp",
+        "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/brain_inference.cpp",
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/creature-ai/regional_danger.cpp",
+        "reconstruction/combat/melee.cpp"
+      ],
+      "evidence": [
+        "AICS.primary-kind6-core-20261202",
+        "AICS.primary-kind6-live-boundary-20261202"
+      ],
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration.",
+      "remaining_gaps": [
+        "Live ordinary sources in the observed Forest window use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in that window.",
+        "Bind exact live source owner and observation inputs, model, regional graph and danger, and original save/restore continuation at the evaluator boundary.",
+        "Compare active candidate, RNG, budgets and installation in a live shadow before replacing the evaluator. No live speed or cutover validation."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212137,14 +212188,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612.json",
-    "sha256": "e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612"
+    "path": "research/runtime/coverage/evidence-dependencies-f7b6bd78124e5b5fa6ed81e97547be49e138cf1ea7bde78e3e4b08855dcc8f21.json",
+    "sha256": "f7b6bd78124e5b5fa6ed81e97547be49e138cf1ea7bde78e3e4b08855dcc8f21"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4.json",
-    "sha256": "b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4"
+    "path": "research/runtime/coverage/source-index-0a185ee2d904d65b526f8a2d9fb1155dbe945642a9c1a1f59fc85cffe253648c.json",
+    "sha256": "0a185ee2d904d65b526f8a2d9fb1155dbe945642a9c1a1f59fc85cffe253648c"
   },
   "dispatch_tables": [
     {
@@ -506351,6 +506402,54 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-core-20261202",
+      "record": "research/runtime/primary-kind6-native-core-20261202.json",
+      "kind": "native_integration",
+      "sha256": "bdee3eff9b5d4b43b8e500b7afe2d2e561741f17263a22b471a11e08459333c9",
+      "scope": "Native ARM64 direct-root kind-6 planner library and evaluator continuation compared to the previous native fixture body and the complete retained NS82 result digest. The historical original was not re-executed for this comparison. The live observer evidence is separate.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/result/slices",
+          "equals": 1313
+        },
+        {
+          "pointer": "/result/digest",
+          "equals": "9833581969072452863"
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-kind6-live-boundary-20261202",
+      "record": "research/runtime/primary-kind6-boundary-20261202.json",
+      "kind": "live_observation",
+      "sha256": "4d8895d1422ef8e7a13e465072beb6baf7adc93eb6b68a7311bb849c6138aff6",
+      "scope": "One original No-CD Forest replay with read-only witnesses before the original grouped evaluator at 0x423590 under the existing cached primary count scheduler. This enumerates live evaluator-bank shape and source attributes. It does not execute a native evaluator or provide timing or replacement proof.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/samples",
+          "equals": 64
+        },
+        {
+          "pointer": "/kind6_slots/1",
+          "equals": 64
+        },
+        {
+          "pointer": "/single_kind6_bank_samples",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [

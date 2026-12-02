@@ -103,3 +103,35 @@ flags. The direct body calls above still have their original supplied-caller
 scope. Advancing-clock scheduling also requires the kind6 preparation deadline;
 the reusable logical fixture now includes it. Source/perception/snapshot services,
 specialized queues, multiple displaced tasks and World allocation remain excluded.
+
+## Portable evaluator and live input boundary
+
+The C++17 creature AI library now exposes preparation and resumable
+candidate evaluation as separate entry points in
+[`owner_kind6_planning.hpp`](../../reconstruction/creature-ai/owner_kind6_planning.hpp).
+The evaluator holds its logical group forest, candidate cursor, search
+continuation and deadline. The caller supplies the stable observation
+snapshot for the sweep, logical source actor and region, danger values,
+model and shared count budget and RNG. Each candidate supplies its target,
+72 features, risk, duration and score. The single-evaluator composition
+also runs selection and returns a typed task-installation intent. The
+caller owns registration and commits the RNG, budget and continuation
+with the task result.
+
+The supported projection is the ordinary, noncasting direct-root
+kind-6 fixture with assigned regions and empty resources. Clang, GCC and
+ASan/UBSan/LSan on ARM64 reproduced 1,313 planning slices, 896 execution
+slices and the retained NS82 result digest across 128 episodes. This
+compares fresh native execution with the retained original results.
+[Native reproduction and source identities](primary-kind6-native-core-20261202.json)
+
+A read-only Forest observation sampled the original `0x423590` calls
+under the cached primary scheduler at World ticks 18644–18698. All 64
+calls came from direct-root singleton sources. Each saw a bank of 54
+evaluator slots with exactly one kind-6 slot, and 60 of the sources
+already had an installed task. The group driver still runs in PE32.
+A live adapter needs to bind the kind-6 preparation and next-candidate
+methods within the existing selector, preserving its shared RNG, budget,
+order and competition with other evaluators. Live World input extraction,
+shadow comparison, task registration and timing validation remain open.
+[Live observation](primary-kind6-boundary-20261202.json) · [Trace and replay recipe](primary-kind6-boundary-20261202-inputs.bin)

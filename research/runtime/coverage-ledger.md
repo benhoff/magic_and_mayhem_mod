@@ -39028,3 +39028,14 @@ full scoring path, live planner binding and provenance of one Sphere descriptor
 flag remain open.
 
 [Method mappings, controls and boundaries](portable-campaign-task-methods.md)
+
+## Portable kind-6 evaluator and observed campaign bank
+
+`AI.owner-kind6-snapshot-planning` exposes the bounded ordinary kind-6
+preparation and resumable candidate in the C++17 library. The
+single-evaluator composition returns a logical installation intent.
+Three ARM64 test builds reproduced the complete historical NS82 digest
+across 128 episodes. The read-only Forest probe captured 64 live primary
+grouped calls with one kind-6 slot in a 54-slot evaluator bank on every
+call. Individual evaluator wiring and live shadow parity remain pending.
+[Component, source and replay evidence](owner-task6-composed-loop.md#portable-evaluator-and-live-input-boundary)
