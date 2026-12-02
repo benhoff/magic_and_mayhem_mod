@@ -39152,7 +39152,8 @@ single-evaluator composition returns a logical installation intent.
 Three ARM64 test builds reproduced the complete historical NS82 digest
 across 128 episodes. The read-only Forest probe captured 64 live primary
 grouped calls with one kind-6 slot in a 54-slot evaluator bank on every
-call. Individual evaluator wiring and live shadow parity remain pending.
+call. That observation preceded the opt-in next-candidate handoff and live
+shadow comparison recorded below.
 [Component, source and replay evidence](owner-task6-composed-loop.md#portable-evaluator-and-live-input-boundary)
 
 ## 2026-12-02 — Portable ally effect planner methods
@@ -39680,3 +39681,11 @@ lower World, dispatch and live effect bindings.
 The shared ray traversal and placement refactor also passed the Bury and
 Disenchant comparison with 489 native checks and 511 isolated original
 checks. [Bury and Disenchant recheck](portable-campaign-terrain-ray-recheck-20261202.json)
+
+## Live primary kind-6 next-candidate profile
+
+`AI.owner-kind6-snapshot-planning` has an opt-in ARM64 handoff for fresh,
+complete ordinary proposals in the 54-slot primary bank. The Griffin replay
+matched two shadow proposals exactly. The apply comparison paired two native
+proposals across 327 matched advancing World updates. PE32 handles other calls and task installation. The worker stays opt-in.
+[Live timing and scope](owner-task6-composed-loop.md#live-native-next-candidate-handoff)

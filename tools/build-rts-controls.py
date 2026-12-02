@@ -74,6 +74,8 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/summon_lineage.h', 'protocols/include/mnm/summon_lineage_v1.h',
                 'runtime/rts-controls/summon_cast_guest.h', 'protocols/include/mnm/summon_cast_v1.h',
                 'runtime/rts-controls/summon_worker_guest.h', 'runtime/rts-controls/summon_readiness_guest.h',
+                'runtime/rts-controls/owner_kind6_guest.h', 'runtime/rts-controls/owner_kind6_inputs.h',
+                'protocols/include/mnm/owner_kind6_v1.h',
                 'protocols/include/mnm/summon_readiness_v1.h', 'protocols/include/mnm/summon_readiness_v2.h', 'protocols/include/mnm/summon_lineage_v2.h', 'protocols/include/mnm/summon_lineage_v3.h',
                 'runtime/rts-controls/task_valuation.h',
                 'runtime/rts-controls/group_task_execution.h',

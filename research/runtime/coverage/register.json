@@ -212558,13 +212558,19 @@
       "implementation": [
         "reconstruction/creature-ai/owner_kind6_planning.hpp",
         "reconstruction/creature-ai/owner_kind6_planning.cpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "protocols/include/mnm/owner_kind6_v1.h",
+        "runtime/rts-controls/owner_kind6_guest.h",
+        "runtime/rts-controls/owner_kind6_inputs.h",
+        "tools/owner-kind6-worker.cpp",
+        "tools/owner_kind6_launch.py"
       ],
       "tests": [
         "tests/owner-task6-loop-test.cpp",
         "tools/test-owner-task6-loop.py",
         "tools/owner-kind6-sweep-replay.cpp",
-        "tools/replay-owner-kind6-sweep.py"
+        "tools/replay-owner-kind6-sweep.py",
+        "tools/profile-owner-kind6.py"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_task_probe.cpp",
@@ -212588,12 +212594,13 @@
         "AICS.primary-kind6-resource-planner-20261202",
         "AICS.primary-kind6-feature-fixture-20261202",
         "AICS.primary-kind6-resource-live-prefix-20261202",
-        "AICS.primary-kind6-mixed-bank-20261202"
+        "AICS.primary-kind6-mixed-bank-20261202",
+        "AICS.primary-kind6-live-profile-20261202"
       ],
-      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration. The optional singleton feature snapshot supplies resource and caster target inputs by frozen memory key.",
+      "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. An opt-in adapter can propose a fresh complete ordinary candidate using its prepared live target and typed snapshots in the original 54-slot bank.",
       "remaining_gaps": [
-        "Live ordinary sources in the observed Forest window use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in that window.",
-        "Bind the paired logical inputs and model to a production staging adapter. Other bank evaluators and the direct-root replacement policy remain original. Whole-sweep continuation, registration and native versus PE32 time to pacer remain open."
+        "Live ordinary sources use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in the observed Forest window.",
+        "PE32 owns preparation, partial search and other evaluator states, selection and task installation. Whole-sweep continuation, installation parity, broad live performance and default eligibility remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -214757,14 +214764,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-13ee176837a50f42610f831d8b9ef9858bf2635586b722a3eab861c85896a66c.json",
-    "sha256": "13ee176837a50f42610f831d8b9ef9858bf2635586b722a3eab861c85896a66c"
+    "path": "research/runtime/coverage/evidence-dependencies-c54de4f492c3fdc0b2afe974c72c1c190cf924311aa49e8baa557d83effa4dbd.json",
+    "sha256": "c54de4f492c3fdc0b2afe974c72c1c190cf924311aa49e8baa557d83effa4dbd"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6c4df42909f63f8639f3db8452b21aca82f5fb2823787b0b38b3ca8046edc151.json",
-    "sha256": "6c4df42909f63f8639f3db8452b21aca82f5fb2823787b0b38b3ca8046edc151"
+    "path": "research/runtime/coverage/source-index-5de50846a61e22f74a034ad8ce3c30fd6ceb5bc1f2885243de3fff34057faca7.json",
+    "sha256": "5de50846a61e22f74a034ad8ce3c30fd6ceb5bc1f2885243de3fff34057faca7"
   },
   "dispatch_tables": [
     {
@@ -510199,6 +510206,54 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-live-profile-20261202",
+      "record": "research/runtime/owner-kind6-live-profile-20261202.json",
+      "sha256": "c575174c9707f57d235737fa67e6f0ea1d23cfe6ef93fb3c0a94ae2a0c99a87a",
+      "kind": "live_observation",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "Instrumented Griffin save on the ARM64 host. Original and experimental next-candidate routes remain independently observable. Only this bounded live timing comparison is claimed.",
+      "assertions": [
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/timeout_profile/deadline_ms",
+          "equals": 8
+        },
+        {
+          "pointer": "/portable_input_regression/ordinary_exact_matches",
+          "equals": 3
+        },
+        {
+          "pointer": "/successful_native_apply_comparison",
+          "equals": true
+        },
+        {
+          "pointer": "/shadow_profile/routes/shadow_match",
+          "equals": 2
+        },
+        {
+          "pointer": "/apply_profile/paired_worlds",
+          "equals": 327
+        },
+        {
+          "pointer": "/apply_profile/paired_native_calls",
+          "equals": 2
+        },
+        {
+          "pointer": "/apply_profile/paired_native_ticks",
+          "equals": 2
+        }
+      ]
     },
     {
       "id": "AICS.primary-kind6-mixed-bank-20261202",

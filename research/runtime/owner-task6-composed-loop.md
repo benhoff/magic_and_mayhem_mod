@@ -269,14 +269,67 @@ The original published a fresh kind-6 evaluator in the selected slot. The
 three ordinary Griffin proposals were confirmed through ranking and save.
 They did not supply a kind-6 installation in the recorded window.
 
-The observed slice still uses the original installer and training path. Live
-input staging for the portable worker, ranking of the other evaluator kinds,
-ordinary Griffin installation, and native versus PE32 time to pacer remain
-open. [Results](primary-kind6-same-sweep-20261202.json) ·
+The observed slice uses the original installer and training path. This
+replay did not exercise worker staging or time to pacer. Ranking of the
+other evaluator kinds and ordinary Griffin installation remain open. [Results](primary-kind6-same-sweep-20261202.json) ·
 [Cached scheduler capture](primary-kind6-sweep-griffin-20261202-inputs.bin) ·
 [Linked PE32 installation capture](primary-kind6-sweep-install-20261202-inputs.bin)
 
 ```sh
 python3 tools/replay-owner-kind6-sweep.py \
   research/runtime/primary-kind6-sweep-install-20261202-inputs.bin
+```
+
+## Live native next-candidate handoff
+
+`MNM_OWNER_KIND6_NATIVE=1` opts into the ARM64 worker in the original
+54-slot primary planner bank. The adapter admits an ordinary singleton source
+with a fresh target, an assigned target region and a reusable candidate buffer.
+The worker runs the portable C++17 next-candidate evaluator with typed snapshots of the
+prepared leaves, regional graph and danger, actor/resource state, trained
+model and RNG. The adapter commits the completed proposal, count budget
+and generation state to the original selector. PE32 handles preparation,
+partial searches, ineligible calls, ranking and installation. The default
+`0` leaves this worker disabled. `profile` times the original method and
+`shadow` compares the native result before discarding it.
+
+The 8 ms inherited deadline missed the first Griffin request. Its late
+reply took 1.68 ms to decode and 8.84 ms to evaluate.
+The opt-in comparison used a 24 ms deadline. Shadow mode checked both
+eligible proposals against PE32. Feature values, score, remaining budget,
+lifetime, risk, target and full RNG matched. The other 63 calls used PE32.
+
+The live apply run accepted two native proposals on two separate World updates.
+Across the two arms, 327 advancing World updates had both timing boundaries
+and matching observed cadence and kind-6 outputs. Both arms used the existing
+ARM64 primary scorer and the same renderer and pacer settings. Results are
+median / p95 milliseconds.
+
+| Measurement | Samples per arm | PE32 | ARM64 experiment |
+| --- | ---: | ---: | ---: |
+| World entry to pacer entry | 327 | 28.218 / 38.693 | 25.583 / 38.058 |
+| Inside the pacer | 327 | 21.671 / 31.063 | 24.290 / 34.232 |
+| World entry to pacer entry on applied ticks | 2 | 140.685 / 251.910 | 126.216 / 219.083 |
+| Inside the pacer on applied ticks | 2 | 10.156 / 20.238 | 8.268 / 16.473 |
+| Matched next-candidate call | 2 | 0.765 / 1.303 | 8.200 / 8.581 |
+
+Median guest snapshot time was 1.182 ms. The exchange took
+7.009 ms including 0.896 ms to decode and 5.449 ms
+to evaluate. Applied proposals were sparse, so the whole-window
+distribution provides little sensitivity to their cost.
+
+A separate CPU profile of 400 evaluations put 39 of 45 samples in software
+floating-point helpers. The next performance target is reusing the existing
+portable binary64 quadratic layer for the admitted x87 precision, with exact
+output checks. Graph and model publication is a separate cost.
+
+[Profile results](owner-kind6-live-profile-20261202.json) ·
+[Shadow inputs](owner-kind6-live-profile-20261202-shadow.bin) ·
+[8 ms timeout inputs](owner-kind6-live-profile-20261202-timeout.bin)
+
+[Matched PE32 and ARM64 inputs](owner-kind6-live-profile-20261202-inputs.bin)
+
+```sh
+python3 tools/profile-owner-kind6.py --bundle \
+  research/runtime/owner-kind6-live-profile-20261202-inputs.bin
 ```
