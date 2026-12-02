@@ -1,5 +1,5 @@
 #include "owner_campaign_wizard.hpp"
-#include "owner_campaign_numeric.hpp"
+#include "owner_campaign_wizard_detail.hpp"
 
 #include <cmath>
 #include <new>
@@ -11,28 +11,8 @@ using campaign_detail::signedWord;
 using campaign_detail::wizardKind;
 using campaign_detail::wrapped;
 
-bool prepareWizard(CampaignWizardScan &scan, const CampaignTaskSource &source,
-                   unsigned spell, const CampaignWizardPreparationServices &s) {
-  scan.eligible = false;
-  if (source.brain != 1 || source.hasParent || source.summonRestricted || !source.actor)
-    return false;
-  const auto wait = s.availability(source.id, spell);
-  if (!wait)
-    return false;
-  scan.wait = *wait;
-  if (scan.wait == std::numeric_limits<int>::max())
-    return false;
-  scan.caster = *source.actor;
-  return true;
-}
-
-bool beginWizardScan(CampaignWizardScan &scan, const CampaignWizardPreparationServices &s) {
-  if (s.count(scan.list) <= 0)
-    return false;
-  scan.eligible = true;
-  scan.cursor = s.begin(scan.list);
-  return true;
-}
+using campaign_detail::prepareWizard;
+using campaign_detail::beginWizardScan;
 
 int scaledCoordinate(int cell, unsigned units, int center, int offset = 0) {
   return signedWord(std::uint32_t(cell) * units + std::uint32_t(center) + std::uint32_t(offset));
@@ -136,13 +116,7 @@ std::unique_ptr<CampaignCureEvaluator> makeCampaignCureEvaluator() {
 
 void prepareCampaignCureTask(CampaignCureEvaluator &task, const CampaignTaskSource &source,
                             int tick, const CampaignWizardPreparationServices &s) {
-  auto &scan = task.scan;
-  if (!prepareWizard(scan, source, 41, s))
-    return;
-  const auto caster = s.actor(scan.caster);
-  scan.list = s.allies(caster.owner, caster.alternateAllyList);
-  if (beginWizardScan(scan, s))
-    scan.deadline = s.deadline(tick, task.kind, source.id);
+  campaign_detail::prepareWizardAllies(task.scan, source, task.kind, 41, tick, s);
 }
 
 std::optional<float> nextCampaignCureCandidate(CampaignCureEvaluator &task, int tick,
@@ -200,8 +174,7 @@ int installCampaignCureLifetime(CampaignCureEvaluator &task, const CampaignCureL
     }
   } else if (s.mode == 3) {
     const auto actor = s.actor(task.execution.target);
-    delay = (std::uint32_t(actor.height) - std::uint32_t(actor.finePosition.z) +
-             std::uint32_t(s.mapLevels) * 16u) / 12u + std::uint32_t(s.effectDelay / 2);
+    delay = campaign_detail::wizardHeightDelay(actor, s.mapLevels, s.effectDelay);
   } else {
     throw std::invalid_argument("unresolved campaign cure lifetime mode");
   }

@@ -212067,7 +212067,8 @@
         "reconstruction/creature-ai/wizard_target_task.hpp",
         "reconstruction/creature-ai/wizard_target_task.cpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp"
       ],
       "remaining_gaps": [
         "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
@@ -212114,7 +212115,8 @@
         "reconstruction/creature-ai/wizard_projectile_task.hpp",
         "reconstruction/creature-ai/wizard_projectile_task.cpp",
         "tests/rts-controls-freestanding32.h",
-        "tools/original_x86.py"
+        "tools/original_x86.py",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp"
       ],
       "remaining_gaps": [
         "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
@@ -212213,6 +212215,104 @@
         "The default and legacy catch-up modes keep their existing scheduling. Focused controls cover retry fairness, ordinary render cadence and exact resident import order.",
         "Independent live pixel capture, other workloads, hardware repeatability and default-launch performance remain open."
       ]
+    },
+    {
+      "id": "AI.portable-campaign-status-kind43",
+      "title": "Portable kind 43 spell 78 ally status planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD spell 78 at AI.wizard-kind43-vtable slots 0\u20134. Evaluator methods 0x41e530, 0x4501f0, 0x4502b0, 0x450720, 0x450730. Scan allies, check motion status and cast positioning, apply the wizard seed and ordered weighted features, and save and install the selected target.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_status.cpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-status-test.cpp",
+        "tests/owner-campaign-status-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-status-native-20261202",
+        "AI.portable-campaign-status-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD method ranges and vtable slots are pinned in the isolated scope. The whole-image inventory is unavailable locally for formal mapping updates.",
+        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-status-kind48",
+      "title": "Portable kind 48 spell 84 ally status planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD spell 84 at AI.wizard-kind48-vtable slots 0\u20134. Evaluator methods 0x41e7a0, 0x4508b0, 0x450970, 0x450e80, 0x450e90. Scan allies, check actor profile, stance and overhead clearance, apply the self-target seed and weighted features, and save and install the selected target.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_status.cpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-status-test.cpp",
+        "tests/owner-campaign-status-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-status-native-20261202",
+        "AI.portable-campaign-status-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD method ranges and vtable slots are pinned in the isolated scope. The whole-image inventory is unavailable locally for formal mapping updates.",
+        "Lookup, cast positioning and score computation are supplied endpoints. Whole scoring parity, the temporary descriptor flag producer and live planner wiring remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212224,14 +212324,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f73c55fb61dbd0cfa43cc485121a23e1d9a0ebf20fc6566cc20f34fc9f506e23.json",
-    "sha256": "f73c55fb61dbd0cfa43cc485121a23e1d9a0ebf20fc6566cc20f34fc9f506e23"
+    "path": "research/runtime/coverage/evidence-dependencies-c9d6de055b513dae07cebc54b18e7fcc6e720b65d7c270a71d571e84479b3f9f.json",
+    "sha256": "c9d6de055b513dae07cebc54b18e7fcc6e720b65d7c270a71d571e84479b3f9f"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-82ac160f77272a91bc17d8cb00db6886b2cc023961eb691bcdb58d43925e5fa2.json",
-    "sha256": "82ac160f77272a91bc17d8cb00db6886b2cc023961eb691bcdb58d43925e5fa2"
+    "path": "research/runtime/coverage/source-index-516429386f105185b7b884f05a942197c051c0ffd7d7314912b98b58cc17e3c5.json",
+    "sha256": "516429386f105185b7b884f05a942197c051c0ffd7d7314912b98b58cc17e3c5"
   },
   "dispatch_tables": [
     {
@@ -506476,6 +506576,71 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-status-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-status-check-20261202.json",
+      "sha256": "8d918881769b5ed7e3917c4e1d475a6df3d0a4ff0f4b3f1c0c52926b4a5cf386",
+      "scope": "Native candidate and cast handoffs for spells 78 and 84, including resumed scans, terrain clearance, weighted scoring and installed lifetime.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 78
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-status-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-status-check-20261202.json",
+      "sha256": "8d918881769b5ed7e3917c4e1d475a6df3d0a4ff0f4b3f1c0c52926b4a5cf386",
+      "scope": "Ten pinned original entry bodies with supplied lower services. Checks allocation, preparation, the positive and refused candidate paths, score seeds and exact weighted feature arguments, winner copy and lifetime.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 190
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41e530",
+            "0x4501f0",
+            "0x4502b0",
+            "0x450720",
+            "0x450730",
+            "0x41e7a0",
+            "0x4508b0",
+            "0x450970",
+            "0x450e80",
+            "0x450e90"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [
@@ -540238,6 +540403,24 @@
       "tests": [
         "tests/native-frame-cadence-test.cpp",
         "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-status-20261202",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-status-kind43",
+        "AI.portable-campaign-status-kind48"
+      ],
+      "scope": "Both ally scans retain the saved winner over another candidate read and install it into the existing cast. Spell 84 tests foreign or blocked overhead occupancy and self-target allowance.",
+      "evidence": [
+        "AI.portable-campaign-status-native-20261202",
+        "AI.portable-campaign-status-original-20261202"
+      ],
+      "tests": [
+        "tests/owner-campaign-status-test.cpp",
+        "tests/owner-campaign-status-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
       ]
     }
   ],

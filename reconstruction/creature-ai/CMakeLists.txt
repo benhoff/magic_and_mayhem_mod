@@ -5,7 +5,7 @@ add_library(mnm-original-creature-ai STATIC
     ../combat/melee.cpp
     owner_campaign_tasks.cpp owner_campaign_candidates.cpp owner_campaign_summon.cpp
     owner_campaign_interaction.cpp owner_campaign_general_queue.cpp
-    owner_campaign_wizard.cpp wizard_target_task.cpp wizard_projectile_task.cpp
+    owner_campaign_wizard.cpp owner_campaign_status.cpp wizard_target_task.cpp wizard_projectile_task.cpp
     regional_navigation.cpp ../pathfinding/route_search.cpp ../pathfinding/route_neighbors.cpp)
 target_compile_features(mnm-original-creature-ai PUBLIC cxx_std_17)
 target_include_directories(mnm-original-creature-ai PUBLIC ../combat)
@@ -38,3 +38,8 @@ add_executable(owner-campaign-wizard-test ../../tests/owner-campaign-wizard-test
 target_link_libraries(owner-campaign-wizard-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-wizard-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-wizard COMMAND owner-campaign-wizard-test)
+
+add_executable(owner-campaign-status-test ../../tests/owner-campaign-status-test.cpp)
+target_link_libraries(owner-campaign-status-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-status-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-status COMMAND owner-campaign-status-test)

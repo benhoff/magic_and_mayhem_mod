@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare bounded Cure and Magic Sphere planner controls with pinned No-CD code."""
+"""Compare portable wizard planner controls with pinned No-CD code."""
 import argparse
 from hashlib import sha256
 import json
@@ -20,25 +20,30 @@ RANGES = {
     0x41c880: 0x41c974, 0x44a3e0: 0x44a4fd, 0x44a500: 0x44ac93,
     0x44aca0: 0x44acb8, 0x44acc0: 0x44ae67,
 }
+STATUS_RANGES = {
+    0x41e530: 0x41e67c, 0x4501f0: 0x4502a6, 0x4502b0: 0x450720,
+    0x450720: 0x45072d, 0x450730: 0x45077d,
+    0x41e7a0: 0x41e8ec, 0x4508b0: 0x450966, 0x450970: 0x450e72,
+    0x450e80: 0x450e8d, 0x450e90: 0x450edd,
+}
+STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
+                  0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
            0x44d110: 0x44d117, 0x44ccf0: 0x44ccfd, 0x44cd00: 0x44cd0d, 0x464c50: 0x464c78}
-NATIVE = 'owner-campaign-wizard-test'
-REFERENCE = 'tests/owner-campaign-wizard-original-test.c'
 SOURCES = (
     *('reconstruction/creature-ai/' + name for name in (
-        'CMakeLists.txt', 'owner_campaign_wizard.cpp', 'owner_campaign_wizard.hpp',
+        'CMakeLists.txt', 'owner_campaign_wizard.hpp', 'owner_campaign_wizard_detail.hpp',
         'owner_campaign_numeric.hpp', 'owner_campaign_tasks.hpp',
-        'wizard_target_task.cpp', 'wizard_target_task.hpp',
-        'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
+        'wizard_target_task.cpp', 'wizard_target_task.hpp')),
     *('reconstruction/combat/' + name for name in (
         'autonomy.hpp', 'ai.hpp', 'control.hpp', 'melee.hpp')),
-    'tests/owner-campaign-wizard-test.cpp', REFERENCE, 'tests/rts-controls-freestanding32.h',
+    'tests/rts-controls-freestanding32.h',
     'tools/test-owner-campaign-wizard.py', 'tools/original_x86.py',
 )
 
 
-def fingerprints():
-    return {path: sha256((ROOT/path).read_bytes()).hexdigest() for path in SOURCES}
+def fingerprints(paths):
+    return {path: sha256((ROOT/path).read_bytes()).hexdigest() for path in paths}
 
 
 def checks(output, label):
@@ -50,6 +55,7 @@ def checks(output, label):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--status', action='store_true', help='Compare spells 78 and 84')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
@@ -58,7 +64,15 @@ def main():
     if out.exists() or not out.is_relative_to(ROOT/'working') or args.report.exists():
         parser.error('Require fresh output under working/ and a new report')
     out.mkdir(parents=True)
-    source_hashes = fingerprints()
+    family = 'status' if args.status else 'wizard'
+    ranges, support = (STATUS_RANGES, STATUS_SUPPORT) if args.status else (RANGES, SUPPORT)
+    target = f'owner-campaign-{family}-test'
+    reference_path = f'tests/owner-campaign-{family}-original-test.c'
+    extra = ('owner_campaign_status.cpp', 'owner_campaign_status.hpp') if args.status else (
+        'owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')
+    paths = (*SOURCES, *(f'reconstruction/creature-ai/{name}' for name in extra),
+             f'tests/{target}.cpp', reference_path)
+    source_hashes = fingerprints(paths)
     original_root = args.original_root.resolve()
     original = original_root/'original/Arcane_Nocd/Chaos.exe'
     manifest = original_root/'tools/original-manifest.sh'
@@ -78,20 +92,20 @@ def main():
         image = PE32(original.read_bytes())
         if image.sha256 != PIN:
             raise ValueError('Unsupported original build')
-        regions = {start: image.read(start, end-start) for start, end in (RANGES | SUPPORT).items()}
+        regions = {start: image.read(start, end-start) for start, end in (ranges | support).items()}
         report['original_methods'] = {
             hex(start): dict(end=end, sha256=sha256(regions[start]).hexdigest(),
-                             anchor=regions[start][:16].hex()) for start, end in RANGES.items()
+                             anchor=regions[start][:16].hex()) for start, end in ranges.items()
         }
         report['support_bodies'] = {
             hex(start): dict(end=end, sha256=sha256(regions[start]).hexdigest())
-            for start, end in SUPPORT.items()
+            for start, end in support.items()
         }
         build = out/'native'
         run('configure', ['cmake', '-S', ROOT/'reconstruction/creature-ai', '-B', build,
                           '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release'])
-        run('build', ['cmake', '--build', build, '-j', '2', '--target', NATIVE])
-        native = build/NATIVE
+        run('build', ['cmake', '--build', build, '-j', '2', '--target', target])
+        native = build/target
         native_output = run('native', [native])
         rows = ''.join(f'{{{start:#x}, {len(data)}, (const unsigned char[]){{'
                        + ','.join(map(str, data)) + '}},\n' for start, data in regions.items())
@@ -103,7 +117,7 @@ def main():
             '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-ffreestanding',
             '-mstackrealign', '-fno-builtin', '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static',
             '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000',
-            '-I', out, ROOT/REFERENCE, '-o', reference])
+            '-I', out, ROOT/reference_path, '-o', reference])
         if platform.machine() in ('arm64', 'aarch64'):
             guest, stdout = out/'guest.sh', out/'guest.stdout'
             guest.write_text(shlex.join(['FEXInterpreter', str(reference)])
@@ -116,9 +130,9 @@ def main():
             original_output = stdout.read_text()
         else:
             original_output = run('original', [reference])
-        report.update(native_checks=checks(native_output, 'portable campaign wizard:'),
-                      original_checks=checks(original_output, 'original campaign wizard:'),
-                      original_executed=[hex(start) for start in RANGES],
+        report.update(native_checks=checks(native_output, f'portable campaign {family}:'),
+                      original_checks=checks(original_output, f'original campaign {family}:'),
+                      original_executed=[hex(start) for start in ranges],
                       binaries={path.name: sha256(path.read_bytes()).hexdigest()
                                 for path in (native, reference)})
         report['success'] = True
@@ -130,7 +144,7 @@ def main():
             after = run('original-after', [manifest, 'verify'])
             report['original_unchanged'] = (sha256(original.read_bytes()).hexdigest() == PIN
                                             and after == report['logs'].get('original-before'))
-            report['sources_stable'] = fingerprints() == source_hashes
+            report['sources_stable'] = fingerprints(paths) == source_hashes
             report['success'] &= report['original_unchanged'] and report['sources_stable']
         finally:
             digest = write_report(ROOT, args.report, (json.dumps(report, indent=2) + '\n').encode())

@@ -118,6 +118,32 @@ updates await the pinned whole-image inventory. The
 `run-wizards` encounter still uses the authored policies described below.
 [Original and native fixture report](portable-campaign-wizard-check-20261202.json)
 
+## Portable ally status evaluators
+
+Kinds 43 and 48 use spells 78 and 84. Their vtables at `0x5c5624` and
+`0x5c5640` have independent factory, preparation, candidate, winner and
+lifetime entries. The portable methods share the typed ally scan and
+height calculation with Cure and install their existing `WizardTargetTask`
+execution state.
+
+Both candidates prefetch a target before the deadline check and require
+a clear motion status, the two shared actor gates and cast positioning.
+Spell 84 also checks the actor flag, profile index and stance. The caster
+can bypass the stance requirement when targeting itself. The tile above
+must fit below the map height and be open and empty or occupied by the target.
+
+Spell 78 seeds the target score for a wizard when the target context is
+nonempty. Spell 84 seeds it for the caster before checking context. Both
+look up opponents and allies around the target from the caster's owner and
+gate the area pass on the opponent count. The isolated fixture compares
+the selected branch, score seeds, signed feature IDs and original double
+weights with controlled scoring endpoints, including spell 84's weight 8
+for feature 2. The descriptor's temporary flag remains a provider input
+pending provenance. The whole scoring kernel and live campaign wiring
+remain open. The earlier Cure and Sphere comparison is source-bound to
+the pre-extraction layout, and its native suite was rerun with the shared
+helpers. [Status evaluator comparison](portable-campaign-status-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
