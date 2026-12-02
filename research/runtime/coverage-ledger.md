@@ -39028,3 +39028,47 @@ full scoring path, live planner binding and provenance of one Sphere descriptor
 flag remain open.
 
 [Method mappings, controls and boundaries](portable-campaign-task-methods.md)
+
+## Stock native World delivery versus canonical SceneSession
+
+The stock arm leaves SceneSession disabled at the launcher and publishes no
+SceneSession packet. Both arms use existing one-way native terrain, the
+same saved Celtic Forest workload, the same Release build, llvmpipe on ARM64
+Wine, and the 50 ms polling pacer. The candidate turns on canonical
+SceneSession terrain with the creature packet enabled and emits no tagged
+creature draws in this fixture. Four independent launches complete the
+original Quit with checked World imports and returns. The first pair starts
+with stock and the second starts with SceneSession.
+
+Time to pacer spans accepted advancing-update entry to the following pacer
+entry on the original engine thread. Time inside the pacer ends at its
+matched return. Whole-update p95 spans successive accepted update entries.
+
+| Pair | Route | Matched updates | To pacer median / p95 (ms) | Inside pacer median / p95 (ms) | Whole-update p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Stock native | 27 | 72.42 / 88.69 | 0.11 / 2.45 | 88.90 |
+| 1 | SceneSession | 27 | 48.72 / 102.24 | 1.33 / 9.80 | 102.33 |
+| 2 | Stock native | 48 | 16.81 / 20.50 | 33.14 / 37.37 | 50.27 |
+| 2 | SceneSession | 48 | 55.02 / 158.25 | 0.20 / 17.76 | 158.34 |
+
+Native CPU sums Qt and the terrain catalog worker process clocks. Bytes
+are whole-session averages per completed World. ACK and World poll are
+wall durations.
+
+| Pair | Route | PE32 before pacer CPU mean (ms) | Native CPU mean (ms) | ACK wait / World poll mean (ms) | Resident / SceneSession bytes per World |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Stock native | 17.04 | 210.75 | 43.78 / 38.83 | 428,278 / 0 |
+| 1 | SceneSession | 10.00 | 160.48 | 33.70 / 32.94 | 359,094 / 328 |
+| 2 | Stock native | 7.92 | 142.15 | 3.56 / 16.49 | 338,867 / 0 |
+| 2 | SceneSession | 11.04 | 159.75 | 44.77 / 40.51 | 340,376 / 328 |
+
+Pair 1 matched ticks 248 through 274. SceneSession admitted 27 of 27 timed Worlds and 51 of 54 complete-session Worlds.
+Pair 2 matched ticks 248 through 295. SceneSession admitted 48 of 48 timed Worlds and 56 of 59 complete-session Worlds.
+
+The SceneSession p95 witness in pair 1 was tick 271. Its corresponding World recorded 1.64 ms of terrain planning and checks, 56.63 ms drawing, and 43.72 ms from ready to import. Those host stages and the original engine ACK use separate timelines.
+The SceneSession p95 witness in pair 2 was tick 293. Its corresponding World recorded 0.45 ms of terrain planning and checks, 74.14 ms drawing, and 30.00 ms from ready to import. Those host stages and the original engine ACK use separate timelines.
+
+The comparison covers one retained scene under software OpenGL.
+Independent live pixel captures, other workloads, and default-launch
+performance qualification remain open.
+[Benchmark and retained inputs](scene-terrain-stock-native-20261202.json)

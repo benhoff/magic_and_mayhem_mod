@@ -212025,7 +212025,8 @@
         "replacement": "none"
       },
       "evidence": [
-        "LSTM.forest-same-packet-20261202"
+        "LSTM.forest-same-packet-20261202",
+        "LSTM.forest-stock-native-20261202"
       ],
       "remaining_gaps": [
         "Original capture, verified transport and queue dependencies are mapped in NR.live-scene-world-v1, NR.live-scene-terrain-preparation and NP.world-terrain-one-way-delivery.",
@@ -212137,8 +212138,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612.json",
-    "sha256": "e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612"
+    "path": "research/runtime/coverage/evidence-dependencies-7578547a165f026cf74b212fcbb5a05dd8f834aa060118992229c383096e555a.json",
+    "sha256": "7578547a165f026cf74b212fcbb5a05dd8f834aa060118992229c383096e555a"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -506351,6 +506352,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "LSTM.forest-stock-native-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/scene-terrain-stock-native-20261202.json",
+      "scope": "Two counterbalanced Celtic Forest Save/Load and normal Quit pairs on ARM64 Wine and software OpenGL. Compare the existing one-way native World route with SceneSession fully disabled against canonical SceneSession terrain admission with sparse version 4/5 inputs. Use the same retained save, host build, World caller and polling-pacer settings. Verify completed original returns and imports and match accepted advancing ticks through pacer return.",
+      "sha256": "7da10893582dbeff7c2b3a9c4261ad884f6e3e599b97a65c9db627f4edaa1c36",
+      "claims_pointer": "/claims",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -540083,6 +540103,21 @@
         "tests/owner-campaign-wizard-test.cpp",
         "tests/owner-campaign-wizard-original-test.c",
         "tools/test-owner-campaign-wizard.py"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-stock-native-forest-20261202",
+      "scope": "Two counterbalanced Celtic Forest Save/Load and normal Quit pairs on ARM64 Wine and software OpenGL. Compare the existing one-way native World route with SceneSession fully disabled against canonical SceneSession terrain admission with sparse version 4/5 inputs. Use the same retained save, host build, World caller and polling-pacer settings. Verify completed original returns and imports and match accepted advancing ticks through pacer return.",
+      "level": "live_observation",
+      "behaviors": [
+        "NR.live-scene-resident-terrain-materialization"
+      ],
+      "evidence": [
+        "LSTM.forest-stock-native-20261202"
+      ],
+      "tests": [
+        "tests/live-scene-world-test.cpp",
+        "tests/resident-source-admission-test.cpp"
       ]
     }
   ],
