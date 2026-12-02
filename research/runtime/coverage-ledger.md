@@ -39275,3 +39275,18 @@ An independent authored PE32 fixture matches 2,144 values across 32 cases.
 PE32 supplied preparation and controlled selection and installation in the
 live run. The portable checks cover feature arithmetic and its native
 candidate entry point. [Scope and reproduction](owner-task6-composed-loop.md#resource-and-caster-inputs)
+
+## 2026-12-02 — Portable mana planner methods
+
+Added ten C++17 methods for Unsummon (kind 30) and the mana reserve
+assessment (kind 59), bringing the series to one hundred. Unsummon
+ranks eligible allies and passes the chosen actor to a single cast.
+The reserve assessment includes same-owner production, inventory and
+pressure penalties and consumes one candidate count.
+
+Ten native suites passed 1,300 checks, including 267 for this
+batch. The isolated No-CD fixture exercised all ten original entry
+bodies and passed 337 assertions with supplied World and scoring
+endpoints. Full scoring, spell effects and live planner binding remain open.
+
+[Method mappings and validation scope](portable-campaign-task-methods.md)

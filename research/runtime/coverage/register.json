@@ -10729,11 +10729,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.060",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_mana.cpp",
+        "reconstruction/creature-ai/owner_campaign_mana.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10742,16 +10746,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The scoped native evaluator and cast intent are tracked under AI.portable-campaign-mana-kind30. Original effect delivery, mana gain, stacking and live binding remain pending.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-mana-test.cpp",
+        "tests/owner-campaign-mana-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 60: Unsummon"
     },
     {
@@ -212860,6 +212868,120 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-mana-kind30",
+      "title": "Portable kind 30 Unsummon spell 60",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5694 at 0x41ee00, 0x4524d0, 0x4526d0, 0x4529b0, 0x4529c0, 0x452a10. Factory, finite wait and mana admission, cached area scoring, candidate scan, winner, lifetime and single cast intent.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_mana.cpp",
+        "reconstruction/creature-ai/owner_campaign_mana.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-mana-test.cpp",
+        "tests/owner-campaign-mana-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-mana-native-20261202",
+        "AI.portable-campaign-mana-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all entry bodies.",
+        "Complete lower score computation, original spell effects and live World binding remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-mana-kind59",
+      "title": "Portable kind 59 mana reserve assessment",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c550c at 0x41c660, 0x44a0a0, 0x44a160, 0x44a3c0. Factory, wizard and mana eligibility, same-owner production, inventory and pressure scoring, one count debit and forty-tick lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_mana.cpp",
+        "reconstruction/creature-ai/owner_campaign_mana.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-mana-test.cpp",
+        "tests/owner-campaign-mana-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-mana-native-20261202",
+        "AI.portable-campaign-mana-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all entry bodies.",
+        "Live World binding and the provenance of the two signed ratio inputs remain open. Return-only entries are outside this mapping."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212871,14 +212993,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-71a837908f51783de568733691a3eac240c8e308c4156021b2cb3e7d9f1bbed8.json",
-    "sha256": "71a837908f51783de568733691a3eac240c8e308c4156021b2cb3e7d9f1bbed8"
+    "path": "research/runtime/coverage/evidence-dependencies-c200fea48fdff71e82a2899df828849050744297b1f51f79f4657063cc133752.json",
+    "sha256": "c200fea48fdff71e82a2899df828849050744297b1f51f79f4657063cc133752"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e82ff932dddbfed8c1086fa4bb3c49995e1e79640f51303e46594d5382437075.json",
-    "sha256": "e82ff932dddbfed8c1086fa4bb3c49995e1e79640f51303e46594d5382437075"
+    "path": "research/runtime/coverage/source-index-a6f3d869540bb2b59e01b6cc1040618b81b18ca19f1837885bae718d8dfdf31e.json",
+    "sha256": "a6f3d869540bb2b59e01b6cc1040618b81b18ca19f1837885bae718d8dfdf31e"
   },
   "dispatch_tables": [
     {
@@ -507788,6 +507910,71 @@
           "equals": "9833581969072452863"
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-mana-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-mana-check-20261202.json",
+      "sha256": "3bebd1f339207b07ec06766913a1c32633e17a9dd4a100baef0e53549b190714",
+      "sources_pointer": "/sources",
+      "scope": "Native Unsummon preparation, scoring, winner and cast handoff plus the mana reserve assessment.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 267
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-mana-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-mana-check-20261202.json",
+      "sha256": "3bebd1f339207b07ec06766913a1c32633e17a9dd4a100baef0e53549b190714",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned original bodies with supplied World, scoring, inventory and cast services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 337
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41ee00",
+            "0x4524d0",
+            "0x4526d0",
+            "0x4529b0",
+            "0x4529c0",
+            "0x452a10",
+            "0x41c660",
+            "0x44a0a0",
+            "0x44a160",
+            "0x44a3c0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

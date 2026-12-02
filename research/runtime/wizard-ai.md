@@ -238,6 +238,44 @@ state with supplied World, scoring and cast endpoints. Live planner wiring,
 the Excalibur descriptor flag producer, complete scoring and spell effects
 remain open. [Scoped comparison](portable-campaign-movement-check-20261202.json)
 
+## Portable mana planning
+
+Unsummon is spell 60 and kind 30. No-CD vtable `0x5c5694` has six
+substantive entries. Preparation requires the singleton root, a finite
+spell wait and a mana score above minus one. That score uses the whole
+mana units and the integer half of capacity. The resulting threshold
+normally admits mana below half capacity. Preparation selects the
+ordinary ally list and acquires owner context and nearby observations.
+
+The first candidate visit caches two area features, category-1 regional
+metric 55 and a doubled scoring input. The scan skips the caster and
+allies with the identified active effects. A kind-8 task on the caster also
+blocks proposals. The scan compares
+half the wrapped distance metric with twice the profile distance.
+Order code 6 admits the target independently and adds 0.1 up to one.
+Feature 128 measures one quarter of the wrapped distance. The saved target
+survives later candidate visits. Lifetime adds five ticks and the height
+estimate. Execution checks the saved actor's health and caster readiness
+before publishing one cast intent.
+
+No-CD vtable `0x5c550c` uses kind 59 for a mana reserve assessment.
+The portable factory, preparation, candidate and forty-tick lifetime
+cover its substantive methods. Preparation accepts the wizard profile,
+treatment flag and nonzero capacity and queries the ally and context
+services. The score considers same-owner living mana producers and all
+42 inventory slots, using active kind-19 entries for reserve mana.
+Pressure and the summon-count ratio apply separate penalties. Four
+thresholds use the signed ratio of actor words `0x922` and `0x926 + 1`.
+The resulting score is bounded to minus one through one. Each successful
+visit debits one count and clears eligibility. The vtable's winner and
+execution entries are return-only.
+
+The isolated fixture exercises both planners with controlled lists,
+inventory, scoring and cast endpoints. Unsummon effects, complete World
+scoring and live planner binding remain open.
+[Scoped comparison](portable-campaign-mana-check-20261202.json)
+[Task lookup receiver diagnostic](portable-campaign-mana-caster-lookup-diagnostic-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

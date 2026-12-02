@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes ninety methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -14,7 +14,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [spells 78 and 84 comparison](portable-campaign-status-check-20261202.json),
 [spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json),
 [spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json),
-and [Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json)
+[Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json),
+and [mana planning comparison](portable-campaign-mana-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -110,6 +111,16 @@ payload is unavailable locally. These are static component mappings.
 | 53 | Next Haste candidate | `0x45d4d0` | Rank a long move once. Add task, urgency, opponent and excess-distance inputs before scoring. |
 | 53 | Install Haste lifetime | `0x45d790` | Clear the issued latch and add propagation or height delay to readiness and five fixed ticks. |
 | 53 | Execute Haste | `0x45d880` | Recheck active status, readiness, mana and the latest movement order. Cast on the wizard once. |
+| 30 | Create Unsummon evaluator | `0x41ee00` | Allocate fresh score, candidate, winner and cast state for spell 60. |
+| 30 | Prepare Unsummon | `0x4524d0` | Require the singleton root, finite readiness and mana below half capacity. Begin the ordinary ally scan and collect nearby observations. |
+| 30 | Next Unsummon candidate | `0x4526d0` | Cache the mana and area score. Apply actor and task exclusions, wrapped distance and the order-6 score adjustment. |
+| 30 | Save Unsummon winner | `0x4529b0` | Retain the selected ally across later candidate visits. |
+| 30 | Install Unsummon lifetime | `0x4529c0` | Clear the cast latch and add five ticks and the saved target's height estimate to readiness. |
+| 30 | Execute Unsummon | `0x452a10` | Wait for readiness while the chosen ally is alive and submit one cast. |
+| 59 | Create mana reserve evaluator | `0x41c660` | Allocate fresh eligibility and caster state for the reserve assessment. |
+| 59 | Prepare mana reserve evaluation | `0x44a0a0` | Check the source wizard, blocking status and mana capacity, then query the stock list and contexts. |
+| 59 | Evaluate mana reserves | `0x44a160` | Score owned mana production, 42 inventory slots, reserve percentage and penalties. Consume one count and the prepared visit. |
+| 59 | Install mana reserve lifetime | `0x44a3c0` | Return the stock forty-tick lifetime. |
 
 ## Service boundaries
 
@@ -218,6 +229,11 @@ No-CD comparison adds 229 assertions and reaches all ten original
 methods, including Haste self-cast from a refreshed order.
 [Excalibur and Haste evaluator scope](wizard-ai.md#portable-excalibur-and-haste-evaluators)
 
+The mana fixture adds 267 native checks. The isolated comparison adds
+337 assertions, reaches all ten original bodies and verifies the
+Unsummon cast descriptor and the full 42-slot reserve scan.
+[Mana planner scope](wizard-ai.md#portable-mana-planning)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -240,7 +256,7 @@ cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
-  owner-campaign-enchant-test owner-campaign-movement-test
+  owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -272,4 +288,10 @@ python3 -B tools/test-owner-campaign-wizard.py --enchant --original-root /path/t
 python3 -B tools/test-owner-campaign-wizard.py --movement --original-root /path/to/main-checkout \
   --output working/campaign-movement-comparison \
   --report research/runtime/campaign-movement-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --mana --original-root /path/to/main-checkout \
+  --output working/campaign-mana-comparison \
+  --report research/runtime/campaign-mana-comparison-local.json
 ```
