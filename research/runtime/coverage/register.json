@@ -11861,11 +11861,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.091",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11874,27 +11880,37 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 91 covers the five slots of AI.portable-campaign-totem-lorelei-kind55. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 91: Totem of Fear"
     },
     {
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.092",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11903,16 +11919,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 92 covers the five slots of AI.portable-campaign-totem-lorelei-kind56. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 92: Lorelei"
     },
     {
@@ -213962,7 +213982,9 @@
       ],
       "evidence": [
         "AI.portable-campaign-summon-effects-native-20261202",
-        "AI.portable-campaign-summon-effects-original-20261202"
+        "AI.portable-campaign-summon-effects-original-20261202",
+        "AI.portable-campaign-summon-effects-native-extended-20261202",
+        "AI.portable-campaign-summon-effects-original-extended-20261202"
       ],
       "validation_dependencies": [
         "reconstruction/combat/ai.hpp",
@@ -214020,7 +214042,9 @@
       ],
       "evidence": [
         "AI.portable-campaign-summon-effects-native-20261202",
-        "AI.portable-campaign-summon-effects-original-20261202"
+        "AI.portable-campaign-summon-effects-original-20261202",
+        "AI.portable-campaign-summon-effects-native-extended-20261202",
+        "AI.portable-campaign-summon-effects-original-extended-20261202"
       ],
       "validation_dependencies": [
         "reconstruction/combat/ai.hpp",
@@ -214108,6 +214132,123 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-totem-lorelei-kind55",
+      "title": "Portable kind 55 Totem of Fear planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c588c at 0x45fe10, 0x45ff50, 0x4605d0, 0x4605f0, 0x4606e0. Singleton preparation, resumable stand search, winner save, 50-tick lifetime margin and one-shot cast with order restoration. Regional observations precede owned observations and advance immediately after scoring. Nearby Totems of either allegiance exclude placements. Allies alone can admit a score.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-totem-lorelei-native-20261202",
+        "AI.portable-campaign-totem-lorelei-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-totem-lorelei-kind56",
+      "title": "Portable kind 56 Lorelei planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c58a8 at 0x460920, 0x460ad0, 0x4615a0, 0x4615c0, 0x4616b0. Singleton preparation, resumable stand search, winner save, 50-tick lifetime margin and one-shot cast with order restoration. Regional observations with start-site adjustment and next-visit advancement. Exclude overlapping Lorelei and opposing Guardian, require an opponent, and score allied Guardian, Pestilence, follow-up spells and pressure.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-totem-lorelei-test.cpp",
+        "tests/owner-campaign-totem-lorelei-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-totem-lorelei-native-20261202",
+        "AI.portable-campaign-totem-lorelei-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open.",
+        "Foreign-site and coincident-site walking branches still need isolated original execution for those inputs."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214119,14 +214260,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05.json",
-    "sha256": "8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05"
+    "path": "research/runtime/coverage/evidence-dependencies-f69435b23d85bd1258dd896152b4525a232e05004dab82537ef7a2684b77d7c0.json",
+    "sha256": "f69435b23d85bd1258dd896152b4525a232e05004dab82537ef7a2684b77d7c0"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3.json",
-    "sha256": "c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3"
+    "path": "research/runtime/coverage/source-index-d9bf148a36476c9c37d55756d407bf609bc7b5afc04d3f4abbfc340325cfcf28.json",
+    "sha256": "d9bf148a36476c9c37d55756d407bf609bc7b5afc04d3f4abbfc340325cfcf28"
   },
   "dispatch_tables": [
     {
@@ -510598,6 +510739,136 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-native-extended-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-summon-effects-extended-check-20261202.json",
+      "sha256": "645c1bb1c9ce89cb332c2205396243ec1687c9af298b3be5294aca6dc5f2f3e6",
+      "sources_pointer": "/sources",
+      "scope": "Native Guardian and Totem of Life fixture revalidation after the shared evaluator admits Totem of Fear and Lorelei.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 321
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-original-extended-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-summon-effects-extended-check-20261202.json",
+      "sha256": "645c1bb1c9ce89cb332c2205396243ec1687c9af298b3be5294aca6dc5f2f3e6",
+      "sources_pointer": "/sources",
+      "scope": "Repeat of the ten pinned Guardian and Totem of Life entry comparisons against the shared evaluator revision. The fixture supplies the same lower World services as the initial comparison.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 328
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x45e5e0",
+            "0x45e700",
+            "0x45ee10",
+            "0x45ee30",
+            "0x45ef20",
+            "0x45f160",
+            "0x45f230",
+            "0x45fac0",
+            "0x45fae0",
+            "0x45fbd0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-totem-lorelei-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-totem-lorelei-check-20261202.json",
+      "sha256": "781d8a919efef7a3e5af51121dfa08b567fb46e2bf5b561919ac8326519c40cc",
+      "sources_pointer": "/sources",
+      "scope": "Native Totem of Fear and Lorelei preparation, observation ordering, wrapped Lorelei start-site adjustment, resumable stand search, spell-effect overlap, actor requirements and score terms, lifetime and one-shot cast handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 315
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-totem-lorelei-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-totem-lorelei-check-20261202.json",
+      "sha256": "781d8a919efef7a3e5af51121dfa08b567fb46e2bf5b561919ac8326519c40cc",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Totem of Fear and Lorelei task bodies, their vtables and original range, wrapping and jump-table support. Fixture-supplied start sites, observation lists, placement, search, scoring and cast services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 330
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x45fe10",
+            "0x45ff50",
+            "0x4605d0",
+            "0x4605f0",
+            "0x4606e0",
+            "0x460920",
+            "0x460ad0",
+            "0x4615a0",
+            "0x4615c0",
+            "0x4616b0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

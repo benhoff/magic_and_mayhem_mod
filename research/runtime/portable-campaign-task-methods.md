@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred sixty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred seventy methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -21,7 +21,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json),
 [Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json),
 [Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json),
-and [Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
+[Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
+and [Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -187,6 +188,16 @@ payload is unavailable locally. These are static component mappings.
 | 34 | Save Totem of Life winner | `0x45fac0` | Save the aim, stand and travel time independently of subsequent probes. |
 | 34 | Install Totem of Life lifetime | `0x45fae0` | Save the caster’s order, start movement and add 30 ticks to the greater of readiness and movement time. |
 | 34 | Execute Totem of Life | `0x45fbd0` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
+| 55 | Prepare Totem of Fear | `0x45fe10` | Check wizard readiness and open regional and owned observation cursors. |
+| 55 | Next Totem of Fear candidate | `0x45ff50` | Exclude nearby Totems of Fear of either allegiance, resume stand search and score allies and opponents with observation-specific weights. |
+| 55 | Save Totem of Fear winner | `0x4605d0` | Save the aim, stand and travel time independently of subsequent probes. |
+| 55 | Install Totem of Fear lifetime | `0x4605f0` | Save the caster’s order, start movement and add 50 ticks to the greater of readiness and movement time. |
+| 55 | Execute Totem of Fear | `0x4606e0` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
+| 56 | Prepare Lorelei | `0x460920` | Check wizard readiness, open the regional observation cursor and detect follow-up spells. |
+| 56 | Next Lorelei candidate | `0x460ad0` | Adjust the observation around a start site, check effect overlap and caster distance, and score placements with an opponent in range. |
+| 56 | Save Lorelei winner | `0x4615a0` | Save the aim, stand and travel time independently of subsequent probes. |
+| 56 | Install Lorelei lifetime | `0x4615c0` | Save the caster’s order, start movement and add 50 ticks to the greater of readiness and movement time. |
+| 56 | Execute Lorelei | `0x4616b0` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
 
 ## Service boundaries
 
@@ -333,6 +344,12 @@ observation ordering, allied placement exclusion, stand-search resumption,
 weighted score inputs, movement, and cast and order restoration.
 [Guardian and Totem of Life scope](wizard-ai.md#portable-guardian-and-totem-of-life-evaluators)
 
+The Totem of Fear and Lorelei fixture adds 315 native checks and 330
+isolated original assertions across all ten entry bodies. It covers
+observation continuation, start-site adjustment, opposing Guardian
+exclusion, score inputs, movement and cast ownership.
+[Totem of Fear and Lorelei scope](wizard-ai.md#portable-totem-of-fear-and-lorelei-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -358,7 +375,7 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
   owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
   owner-campaign-terrain-spells-test owner-campaign-bombardment-test \
-  owner-campaign-summon-effects-test
+  owner-campaign-summon-effects-test owner-campaign-totem-lorelei-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -432,4 +449,10 @@ python3 -B tools/test-owner-campaign-wizard.py --bombardment --original-root /pa
 python3 -B tools/test-owner-campaign-wizard.py --summon-effects --original-root /path/to/main-checkout \
   --output working/campaign-summon-effects-comparison \
   --report research/runtime/campaign-summon-effects-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --totem-lorelei --original-root /path/to/main-checkout \
+  --output working/campaign-totem-lorelei-comparison \
+  --report research/runtime/campaign-totem-lorelei-comparison-local.json
 ```
