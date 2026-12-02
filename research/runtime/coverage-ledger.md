@@ -39326,3 +39326,15 @@ passed 295 assertions with supplied World, scoring and cast endpoints.
 Full scoring, spell effects and live planner binding remain open.
 
 [Method mappings and validation scope](portable-campaign-task-methods.md#service-boundaries)
+
+### Primary kind-6 mixed-bank sweep replay
+
+A saved Griffin battle pairs portable preparation, recorded regional search,
+resource and path features, trained-model scores, and count-mode offer ranking
+against the original 54-slot bank. The cached run matched nine proposals and
+92 recorded searches. The original count-scheduler repeat matched seven
+proposals and joined one wizard-source winner to the original installed task,
+including its saved vector, lifetime, risk, ownership, serial and fresh
+slot. Ordinary Griffin evidence reaches provisional save. Other evaluator
+kinds, original task registration, production-native binding and comparative
+pacer timing remain separate. [Scope and reproduction](owner-task6-composed-loop.md#one-live-sweep-through-mixed-bank-ranking)

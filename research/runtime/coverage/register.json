@@ -212383,7 +212383,9 @@
       ],
       "tests": [
         "tests/owner-task6-loop-test.cpp",
-        "tools/test-owner-task6-loop.py"
+        "tools/test-owner-task6-loop.py",
+        "tools/owner-kind6-sweep-replay.cpp",
+        "tools/replay-owner-kind6-sweep.py"
       ],
       "validation_dependencies": [
         "reconstruction/creature-ai/owner_task_probe.cpp",
@@ -212406,14 +212408,13 @@
         "AICS.primary-kind6-live-probe-shadow-20261202",
         "AICS.primary-kind6-resource-planner-20261202",
         "AICS.primary-kind6-feature-fixture-20261202",
-        "AICS.primary-kind6-resource-live-prefix-20261202"
+        "AICS.primary-kind6-resource-live-prefix-20261202",
+        "AICS.primary-kind6-mixed-bank-20261202"
       ],
       "scope": "Portable preparation and candidate continuation for a primary ordinary noncasting kind-6 evaluator (No-CD 0x431be0 and 0x431ce0), plus the single-evaluator direct-root 0x423590 composition returning typed install intent. Reuses count admission, logical group and probe state, supplied World/model values, budget and RNG. No original addresses, engine writes or live call integration. The optional singleton feature snapshot supplies resource and caster target inputs by frozen memory key.",
       "remaining_gaps": [
         "Live ordinary sources in the observed Forest window use a 54-slot selector bank. The single-evaluator driver has no admitted live specimens in that window.",
-        "Bind exact live source owner and observation inputs, model, regional graph and danger, and original save/restore continuation at the evaluator boundary.",
-        "Compare active candidate, RNG, budgets and installation in a live shadow before replacing the evaluator. No live speed or cutover validation.",
-        "Bind original preparation, current inference model and the mixed-bank continuation into one supported live feature snapshot. Compare complete candidate and installation side effects before replacement."
+        "Bind the paired logical inputs and model to a production staging adapter. Other bank evaluators and the direct-root replacement policy remain original. Whole-sweep continuation, registration and native versus PE32 time to pacer remain open."
       ],
       "status": {
         "understanding": "scoped",
@@ -212876,12 +212877,12 @@
       ],
       "evidence": [
         "AICS.primary-kind6-feature-fixture-20261202",
-        "AICS.primary-kind6-resource-live-prefix-20261202"
+        "AICS.primary-kind6-resource-live-prefix-20261202",
+        "AICS.primary-kind6-mixed-bank-20261202"
       ],
       "scope": "Portable 67-field reduction for singleton source and ordered active target leaves. Native arithmetic uses the existing ordinary stat projection, source-relative observed spell knowledge, actual and observed mana, inventory, producing owners, remembered power-point ownership, the per-candidate lifetime and global spell weights. Caller supplies original danger and effective maximum health. This entry tracks the typed portable reducer. No-CD call sites and helper addresses for its comparisons are pinned in the feature fixture and documented alongside the existing original feature and wizard-spell mappings.",
       "remaining_gaps": [
-        "Capture the members from an authoritative native prepare and connect the paired feature inputs to the original mixed-bank scheduling boundary.",
-        "The complete live candidate, selector and task installation comparison remains pending."
+        "Bind authoritative native preparation and live actor danger/maximum-health providers. The paired mixed-bank replay uses the original World projections and previously prepared geometry."
       ],
       "status": {
         "understanding": "scoped",
@@ -213180,14 +213181,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39.json",
-    "sha256": "cf2eec345a5fe2ccd307f69ac92d0da54cb3e487ea15fce8e6c39362b0184e39"
+    "path": "research/runtime/coverage/evidence-dependencies-29d35c0126b0f8b332258e2d9654be8eb110482f8ad13ab9ca73f94e0e2829ee.json",
+    "sha256": "29d35c0126b0f8b332258e2d9654be8eb110482f8ad13ab9ca73f94e0e2829ee"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4.json",
-    "sha256": "c1a5f3d447cf5e4a8d4e60408fef73e4f76d906553c053cf0227c204c5ad5fa4"
+    "path": "research/runtime/coverage/source-index-7dabf5c1389f56a5076ef9212cce95bde33af83c676b92b8274dcc5d47757920.json",
+    "sha256": "7dabf5c1389f56a5076ef9212cce95bde33af83c676b92b8274dcc5d47757920"
   },
   "dispatch_tables": [
     {
@@ -508622,6 +508623,62 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AICS.primary-kind6-mixed-bank-20261202",
+      "record": "research/runtime/primary-kind6-same-sweep-20261202.json",
+      "sha256": "cc86344b534378f598853aadadd9ab9cfb257101b2d53c4a1d08f1ee5db30e21",
+      "kind": "native_integration",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "scope": "One set of paired No-CD Griffin traces compares preparation, resource and path features, trained-model score, count-mode mixed-bank offers and installer observations. Bounded capture only.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_shutdown",
+          "equals": true
+        },
+        {
+          "pointer": "/cached/sweep/preparations",
+          "equals": 175
+        },
+        {
+          "pointer": "/cached/sweep/ranking_offers",
+          "equals": 9
+        },
+        {
+          "pointer": "/cached/sweep/scores",
+          "equals": 9
+        },
+        {
+          "pointer": "/cached/features/comparison/values",
+          "equals": 603
+        },
+        {
+          "pointer": "/cached/search/comparison/compared",
+          "equals": 92
+        },
+        {
+          "pointer": "/cached/sweep/differences",
+          "equals": 0
+        },
+        {
+          "pointer": "/linked/sweep/installed",
+          "equals": 1
+        },
+        {
+          "pointer": "/linked/sweep/unlinked_winners",
+          "equals": 0
+        },
+        {
+          "pointer": "/installation/source_kind",
+          "equals": 25
+        }
+      ]
     }
   ],
   "evidence_applicability": [

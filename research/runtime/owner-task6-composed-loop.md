@@ -227,3 +227,56 @@ a paired end-to-end comparison. PE32 remains authoritative in the live game.
 python3 tools/replay-owner-kind6-features.py \
   research/runtime/primary-kind6-resource-prefix-20261202-trace.bin
 ```
+
+## One live sweep through mixed-bank ranking
+
+The pair captures the preparation operands and ordered group tree, search
+continuation, feature inputs, trained kind-6 model, and the 54-slot selector's
+state around each offer from a saved Griffin battle. The original virtual
+methods, selector, and installer execute normally. The portable replay
+uses the captured inputs to compare each operation. The prepared target and
+exact candidate vector link the comparisons across calls. Other evaluator
+kinds contribute through the selector state already present at each offer.
+
+In the cached count-scheduler run, ARM64 Clang and GCC matched 175 admission
+and deadline cases and 32 ordered preparation trees. The inputs for another
+63 trees exceeded the captured regional geometry or needed the original line
+query. Four preparations reused an existing group cache. Both compilers
+matched 92 recorded searches, including 21 resumptions, and 58 enclosing
+method budgets. The graph buffer saturated at eight versions, leaving 277
+further observations without a retained graph. All nine recorded proposals
+had complete path witnesses.
+
+For those nine proposals, including three ordinary Griffin sources, the
+replay matched all 603 prefix entries, the five suffix inputs, candidate
+lifetime, and each binary32 score from the live trained model. All nine
+ranking decisions, selected-save vectors, and final RNG words and cursors
+matched. Each of these offers was provisionally saved in the observed
+selector slice. The initial observation pass captured proposals but could
+not link preparation because the observer treated the original tree's memory
+bank as a linked list. The corrected pass uses the original tree iterator on
+an isolated cursor variable.
+
+The original count-scheduler control recorded one kind-6 installation, initially
+unlinked because the recorder followed the temporary preparation source. The
+short repeat follows the saved evaluator and corroborates the link with its
+full saved feature vector, risk, duration, and source actor. Clang and GCC
+matched seven proposals and ranking decisions, 33 searches, and 11 prepared
+trees in that repeat. The original installed one wizard-source kind-6 winner
+at World tick 17278. The portable checks matched its start and expiry, owner
+baseline, value, zeroed counters and result flags, serial and source binding.
+The original published a fresh kind-6 evaluator in the selected slot. The
+three ordinary Griffin proposals were confirmed through ranking and save.
+They did not supply a kind-6 installation in the recorded window.
+
+The observed slice still uses the original installer and training path. Live
+input staging for the portable worker, ranking of the other evaluator kinds,
+ordinary Griffin installation, and native versus PE32 time to pacer remain
+open. [Results](primary-kind6-same-sweep-20261202.json) ·
+[Cached scheduler capture](primary-kind6-sweep-griffin-20261202-inputs.bin) ·
+[Linked PE32 installation capture](primary-kind6-sweep-install-20261202-inputs.bin)
+
+```sh
+python3 tools/replay-owner-kind6-sweep.py \
+  research/runtime/primary-kind6-sweep-install-20261202-inputs.bin
+```
