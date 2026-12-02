@@ -143,7 +143,8 @@
       ],
       "evidence": [
         "AICS.primary-count-slice-isolated-20261201",
-        "AICS.primary-count-slice-live-20261201"
+        "AICS.primary-count-slice-live-20261201",
+        "AICS.primary-count-slice-pe32-baseline-20261201"
       ],
       "id": "HOST.primary-owner-count-slice",
       "kind": "native_policy",
@@ -211558,8 +211559,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b.json",
-    "sha256": "06e8f1f803a8805eccddcb6ee3328140fdaec9f83fda372bb189d99308426b4b"
+    "path": "research/runtime/coverage/evidence-dependencies-c5519e1e20545dc89913d04dc73a711f1ae9f40234a314e58d67e39814a746f8.json",
+    "sha256": "c5519e1e20545dc89913d04dc73a711f1ae9f40234a314e58d67e39814a746f8"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -505259,6 +505260,37 @@
         {
           "pointer": "/original_game_executed",
           "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-slice-pe32-baseline-20261201",
+      "record": "research/runtime/owner-count-slice-pe32-baseline-20261201.json",
+      "kind": "live_observation",
+      "sha256": "168d2a1f5920065e5734c2666cea781385620273136c91797e212c4158ee0f90",
+      "scope": "One post-prologue primary count-mode slice in the same loaded Celtic Forest save at World tick 501, with common private probes at 0x415c9c and 0x41651c. PE32 forwards into the original scheduler body at 0x415ca2, with the portable scheduler disabled. ARM64 runs the single-request shipped scheduling path. Both use the original callbacks and the same in-process SSE2 scorer. Elapsed guest QPC includes the common epilogue stub, the ARM64 offer receipt and validation when applicable, and native telemetry. This is not whole-World performance.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/matched_state",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/arm_order",
+          "equals": [
+            0,
+            1,
+            1,
+            0
+          ]
         }
       ]
     }

@@ -86,3 +86,31 @@ slice witness, including both RNG fingerprints, matched the earlier pilot
 with SSE2 scoring forced. Gameplay continued through both input replays.
 [Live replay and exact sources](owner-count-slice-live-20261201.json)
 [Isolated comparison](owner-count-slice-pe32-20261201.json)
+
+
+## Matched live PE32 baseline
+
+Two runs per arm loaded the same Celtic Forest save on Apple M1 and
+measured the primary slice at World tick 501. Both arms used the in-process
+SSE2 scorer with the reconstructed PE32 scheduler override disabled.
+The control continued through the original scheduler body at `0x415ca2`.
+The ARM64 arm requested the portable program and used the existing bridge
+to run the same engine services.
+
+The common private observer measured elapsed guest QPC from the
+post-prologue scheduler entry to the shared return at `0x41651c`. It
+recorded the same initial and final phase, queue and task counts,
+snapshot flags, execution remainder and RNG fingerprints in all
+four runs. The original executable hash and matched shell/configuration
+were verified for each replay.
+
+| Scheduler | Pair A | Pair B | Median |
+| --- | ---: | ---: | ---: |
+| Original PE32 | 43.038 ms | 42.110 ms | 42.574 ms |
+| ARM64 program with PE32 services | 39.420 ms | 39.581 ms | 39.501 ms |
+
+The ARM64 arm took 3.073 ms less at the median (7.2%). Its
+request and reply validation took 0.202 ms at the median, included
+in the elapsed slice time. The runs used PE32, ARM64, ARM64, PE32 order.
+The evidence covers this saved battle and one count-mode slice per run.
+[Result and archived probe](owner-count-slice-pe32-baseline-20261201.json)

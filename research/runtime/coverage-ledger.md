@@ -38726,3 +38726,16 @@ session. Standalone SceneSession throughput and per-tick pixel equivalence
 remain open. The report pins the tested hashes and records the subsequent
 launcher source drift from an opt-in owner count slice that was outside the
 benchmark configuration. [Measurements and reproduction inputs](native-scene-cpu-forest-20261201.json)
+
+
+## Primary count slice versus original PE32 — 2026-12-01
+
+The common observer matched the first count-mode primary slice at World
+tick 501 in four Celtic Forest replays with the same saved state and SSE2
+scorer. The original PE32 body and ARM64 scheduling program yielded
+identical observed queue, budget and RNG state. The median elapsed slice
+was 42.574 ms on the original path and 39.501 ms with the ARM64 program.
+The native request and validation accounted for 0.202 ms of elapsed time.
+The measurement includes original game services and covers one live
+slice per run.
+[Baseline and replay inputs](owner-scheduler-pe32.md#matched-live-pe32-baseline).
