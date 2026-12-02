@@ -45,6 +45,7 @@ static int world(void) {
     return world_ready;
 #endif
 }
+static int summon_quick_world(void) { return 0; }
 static int readable(const void* p, u32 size) { return p && size; }
 static int same(u32 address, const u8* expected, u32 size) {
     return !memcmp((const void*)address, expected, size);

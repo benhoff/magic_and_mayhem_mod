@@ -396,6 +396,21 @@ def authorize_summon_candidate(root, metadata, environment):
                              'MNM_SUMMON_CANDIDATE', 'summon-candidate.bin')
 
 
+def authorize_summon_lineage(root, metadata, environment):
+    environment.pop('MNM_SUMMON_LINEAGE_RESULT', None)
+    requested = environment.get('MNM_SUMMON_LINEAGE')
+    if requested is None:
+        return
+    if (requested != '1' or environment.get('MNM_RTS_CONTROLS_ACTIVE') != '1'
+            or not metadata.get('resident_world') or not metadata.get('native_render')
+            or environment.get('MNM_NAV_PERFORMANCE_TRACE')):
+        raise ValueError('Summon lineage needs the resident No-CD full-controls route')
+    path = root / 'summon-lineage.bin'
+    if path.exists() or path.is_symlink():
+        raise ValueError('Stale summon lineage output')
+    environment['MNM_SUMMON_LINEAGE_RESULT'] = 'Z:' + str(path).replace('/', chr(92))
+
+
 def authorize_task_valuation(root, metadata, environment):
     _authorize_hostile_stage(root, metadata, environment,
                              'MNM_TASK_VALUATION', 'task-valuation.bin')

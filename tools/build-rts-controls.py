@@ -71,6 +71,7 @@ def build(output=None, config=DEFAULT):
                 'runtime/rts-controls/candidate_scoring_hook.h',
                 'runtime/rts-controls/summon_candidate.h', 'runtime/rts-controls/summon_score_guest.h',
                 'protocols/include/mnm/summon_score_v1.h',
+                'runtime/rts-controls/summon_lineage.h', 'protocols/include/mnm/summon_lineage_v1.h',
                 'runtime/rts-controls/task_valuation.h',
                 'runtime/rts-controls/group_task_execution.h',
                 'runtime/rts-controls/friendly_source_commit.h',

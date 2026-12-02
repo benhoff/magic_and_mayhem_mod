@@ -203,6 +203,9 @@ def main():
                    help='Require native task-target resolution and a center refresh in the saved battle')
     p.add_argument('--spell-readiness', action='store_true',
                    help='Require native spell mana readiness decisions in the saved battle')
+    p.add_argument('--summon-quick-battle', action='store_true', help='Start the documented four-player Quick Battle for summon discovery')
+    p.add_argument('--summon-lineage', choices=('stock', 'host'),
+                   help='Observe the AI summon chain in a private saved campaign')
     p.add_argument('--summon-score-host', action='store_true',
                    help='Require a host kind 15 score applied in the saved battle')
     p.add_argument('--kind13-candidate', action='store_true',
@@ -295,12 +298,18 @@ def main():
     if a.enemy_task_selection and (a.controls_mode != '1' or a.profile or a.profile_stages
                                    or a.profile_control or a.profile_stage_window):
         p.error('Enemy task selection requires full controls and no navigation profile')
-    hostile_observation = (a.hostile_candidate or a.hostile_preparation or
+    hostile_observation = (a.summon_lineage or a.hostile_candidate or a.hostile_preparation or
                            a.hostile_grouping or a.hostile_winner_save or
                            a.hostile_task_replacement or a.hostile_target_probes or
                            a.hostile_task_install or a.hostile_initial_groups or a.hostile_task_execution or
                            a.hostile_task_retirement or a.creature_memory or a.owner_scheduler or
                            a.task_target_refresh or a.spell_readiness or a.summon_score_host or a.kind13_candidate)
+    if a.summon_lineage and (a.production_cadence or a.arm != 'original'
+                             or not (a.seed_save or a.summon_quick_battle)
+                             or a.summon_score_host):
+        p.error('Summon lineage requires a prepared save and the original arm')
+    if a.summon_quick_battle and (not a.summon_lineage or a.seed_save):
+        p.error('Quick Battle summon discovery starts without an existing save')
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
                                 a.profile_stages or a.profile_control or a.profile_stage_window):
         p.error('Hostile AI proof requires an unprofiled saved battle with full controls')
@@ -504,6 +513,15 @@ def main():
             behavior=score['id'],
             contract_sha256=behavior_contract(score, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
+    if a.summon_lineage:
+        behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.summon-lineage')
+        scenario_id = 'ai.summon-lineage-' + ('quick-' if a.summon_quick_battle else '') + a.summon_lineage
+        scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
+        paths.update(required_sources(behavior) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=behavior['id'],
+            contract_sha256=behavior_contract(behavior, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
     if a.kind13_candidate:
         candidate = next(b for b in register['behaviors'] if b['id'] == 'AI.live-kind13-candidate')
         scenario = next(s for s in register['scenarios'] if s['id'] == 'ai.kind13-candidate-campaign')
@@ -603,6 +621,10 @@ def main():
         paths.update(('tools/pacer_deadline.py','tools/menu-game-runner.py','tools/world-queue-controller.py',
                       'runtime/render/pacer_yield.h','runtime/render/pacer_deadline.h',
                       'runtime/render/bridge.c','protocols/include/mnm/pacer_deadline_v2.h'))
+    if a.summon_quick_battle:
+        paths.update(('apps/qt-shell/campaign_smoke_test.cpp', 'apps/qt-shell/healing_smoke_test.cpp',
+                      'tools/campaign-healing-input.py', 'runtime/rts-controls/summon_lineage.h',
+                      'tools/summon_lineage.py'))
     sources={n:sha(ROOT/n)for n in sorted(paths)}
     snapshot=io.BytesIO()
     with tarfile.open(fileobj=snapshot,mode='w:gz')as archive:
@@ -632,7 +654,7 @@ def main():
     def interrupted(signum, unused):
         raise InterruptedError('Private probe interrupted by signal '+str(signum))
     signal.signal(signal.SIGTERM,interrupted)
-    desktop=None;controller=None;display=None;x=None;session=None;owned_prefix=out/'prefix'
+    desktop=None;controller=None;display=None;x=None;session=None;owned_prefix=out/('wineprefix' if a.summon_quick_battle else 'prefix')
     before_original=None
     try:
         result=subprocess.run([str(main_root/'tools/original-manifest.sh'),'verify'],capture_output=True,check=True)
@@ -661,11 +683,13 @@ def main():
         from directplay_dx6_launch import check_prefix
         check_prefix(owned_prefix)
         save=out/'saves';save.mkdir()
-        seed=read_json(main_root/'research/runtime/slow-save-presentation-20261125/drain-live-negative01.json',root=main_root) if a.seed_save is None else None
+        seed=read_json(main_root/'research/runtime/slow-save-presentation-20261125/drain-live-negative01.json',root=main_root) if a.seed_save is None and not a.summon_quick_battle else None
         if a.seed_save is not None and (a.seed_save.is_symlink() or not a.seed_save.resolve().is_relative_to(ROOT/'working')):
             raise ValueError('Prepared seed must be private owned working input')
         report['seed']={}
-        for suffix,key in(('', 'save-baseline'),('.mnm','save-baseline-mnm'),('.mnt','save-baseline-mnt')):
+        seed_parts = () if a.summon_quick_battle else (
+            ('', 'save-baseline'), ('.mnm', 'save-baseline-mnm'), ('.mnt', 'save-baseline-mnt'))
+        for suffix,key in seed_parts:
             if seed is not None:
                 artifact=seed['artifacts'][key];raw=read_bytes(main_root/artifact['record'],root=main_root)
                 if hashlib.sha256(raw).hexdigest()!=artifact['sha256']:raise ValueError('Save seed changed')
@@ -752,7 +776,13 @@ def main():
         activation['MNM_SPELL_READINESS'] = str(int(a.spell_readiness))
         if a.spell_readiness:
             activation['MNM_SPELL_READINESS_OBSERVE'] = '1'
-        if a.summon_score_host:
+        if a.summon_lineage:
+            activation['MNM_SUMMON_LINEAGE'] = '1'
+        if a.summon_quick_battle:
+            activation.update(MNM_CAMPAIGN_SMOKE_TEST='1', MNM_NATIVE_HEALING='1',
+                              MNM_NATIVE_CROWDED='1', MNM_CAMPAIGN_STRESS_SECONDS='180',
+                              MNM_CAMPAIGN_TIMEOUT_MS=str((a.seconds - 5) * 1000))
+        if a.summon_score_host or a.summon_lineage == 'host':
             activation.update(MNM_SUMMON_CANDIDATE='1', MNM_SUMMON_CANDIDATE_OBSERVE='1',
                               MNM_SUMMON_SCORE_HOST='1')
         activation['MNM_KIND13_CANDIDATE'] = str(int(a.kind13_candidate))
@@ -802,6 +832,8 @@ def popen(command,*args,**kwargs):
  return original_popen(command,*args,**kwargs)
 subprocess.Popen=popen
 sys.argv=['owned','--native-only','--prefix','''+repr(str(owned_prefix))+''','--output',str(out/'owner'),'--','--independent-world','--skip-movies','--no-native-music']
+if '''+repr(a.summon_quick_battle)+''':
+ sys.argv += ['--live-menu-test', str(out/'quick-battle-flow.json')]
 os.chdir(root)
 if '''+repr(public_minimap_default)+''':
  # Exercise the public launcher with its real default selection. Keep the
@@ -842,6 +874,10 @@ raise SystemExit(owned.main())
                 if a.controller_fixture.is_symlink()or not fixture_path.is_relative_to(ROOT)or fixture_path.stat().st_size>65536:raise ValueError('Fixture must be a small owned authored contract')
                 shutil.copy2(fixture_path,out/'controller-fixture.json');controller_command+=['--fixture',str(out/'controller-fixture.json')]
             if a.production_cadence:controller_command.append('--production-cadence')
+            elif a.summon_lineage:
+                controller_command.append('--summon-observation')
+                if a.summon_quick_battle:
+                    controller_command.append('--summon-quick-battle')
             elif hostile_observation:
                 controller_command.append('--hostile-observation')
                 if a.kind13_candidate:
@@ -1279,7 +1315,7 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not exercise native spell readiness')
             except (OSError, ValueError) as e:
                 report['spell_readiness_error'] = str(e)
-        if a.summon_score_host:
+        if a.summon_score_host or a.summon_lineage == 'host':
             try:
                 from summon_score_launch import FILE, SIZE, header
                 raw = (session / FILE).read_bytes() if session else b''
@@ -1310,6 +1346,26 @@ raise SystemExit(owned.main())
                     raise ValueError('The battle did not exercise a completed native kind 13 candidate')
             except (OSError, ValueError) as e:
                 report['kind13_candidate_error'] = str(e)
+        if a.summon_lineage:
+            try:
+                from campaign_gameplay import read_rows
+                from campaign_spell import read_spell_rows
+                from summon_lineage import inspect, read_lineage
+                if not session:
+                    raise ValueError('Missing resident summon campaign')
+                result = inspect(read_lineage(session / 'summon-lineage.bin'),
+                                 read_spell_rows(session / 'spell-events.bin', complete=True),
+                                 read_rows(session / 'gameplay-events.bin', complete=True))
+                report['summon_lineage'] = dict(arm=a.summon_lineage, **result)
+                host = a.summon_lineage == 'host'
+                if host and result['applied'] != report.get('summon_score_host', {}).get('applied'):
+                    raise ValueError('Applied host score count differs from candidate lineage')
+                if not host and result['applied']:
+                    raise ValueError('Stock summon observation received a host score')
+                if not any(bool(chain['host_request']) == host for chain in result['complete']):
+                    raise ValueError('No unambiguous summon winner, mana debit and creature birth')
+            except (OSError, ValueError) as error:
+                report['summon_lineage_error'] = str(error)
         if hostile_observation and not a.production_cadence:
             try:
                 observed = db.execute("SELECT value FROM scenario WHERE key='hostile_observation'").fetchone()
@@ -1329,7 +1385,7 @@ raise SystemExit(owned.main())
                     'hostile_initial_groups_error', 'hostile_task_execution_error',
                     'hostile_task_retirement_error', 'creature_memory_error', 'owner_scheduler_error',
                     'task_target_refresh_error', 'spell_readiness_error', 'kind13_candidate_error',
-                    'summon_score_host_error',
+                    'summon_score_host_error', 'summon_lineage_error',
                     'hostile_observation_error')))
         if a.production_cadence and session:
             try:
@@ -1532,7 +1588,9 @@ raise SystemExit(owned.main())
                 inputs.append(session / 'task-target-refresh.bin')
             if a.spell_readiness:
                 inputs.append(session / 'spell-readiness.bin')
-            if a.summon_score_host:
+            if a.summon_lineage:
+                inputs += [session / 'spell-events.bin', session / 'summon-lineage.bin']
+            if a.summon_score_host or a.summon_lineage == 'host':
                 inputs += [session / 'summon-score-v1.bin', session / 'summon-candidate.bin',
                            session / 'mnm-summon-score-worker', session / 'game/MnmRtsControls.dll',
                            session / 'spell-events.bin',
@@ -1568,6 +1626,8 @@ raise SystemExit(owned.main())
             # merges the private persistent store. Retain those exact bytes even
             # when the probe subsequently closes the backend directly.
             inputs += sorted((session/'game/Save').glob('*.sav*'))
+            if a.summon_quick_battle:
+                inputs += [out/'quick-battle-flow.json', *(session/'game/Save/__mnm_restart').glob('level.sav*')]
             inputs += [session/'game/Chaos.exe',*sorted((session/'game').glob('Mnm*.dll'))]
         if session and a.pacer_deadline:
             from pacer_deadline import FILE

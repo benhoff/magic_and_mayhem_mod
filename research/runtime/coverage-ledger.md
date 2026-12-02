@@ -39290,3 +39290,26 @@ bodies and passed 337 assertions with supplied World and scoring
 endpoints. Full scoring, spell effects and live planner binding remain open.
 
 [Method mappings and validation scope](portable-campaign-task-methods.md)
+
+
+
+
+
+
+
+## Wizard summon candidate through creature birth
+
+`AI.summon-lineage` observes kind 15 preparation, enumeration, winner save,
+installation and issuance through forwarding virtual slots. A generation binds
+the applied host request to the original cast and a unique sampled creature
+birth on the same game thread. The local single-player Quick Battle admission
+requires the checked host channel and the pinned World, task, numeric and x87
+conditions. The host arm applied 64 matching host scores over 510 World
+updates. Two joined candidates produced mana-debited summons. The stock arm
+traced six introductions over 509 World updates on the same source. Both ran
+fresh scenario setup and observed caster 1 summon species 15 for the same mana
+debit. An identical Griffin save matched all 15 candidate and eight provisional
+winner records. The host applied all 15 scores, and neither arm reached summon
+installation. A shared-save spawn witness, portable winner-to-cast handoff and
+timing remain open.
+[Exact observation and launch scope](summon-lineage.md)

@@ -59,12 +59,14 @@ static void new_session(void) {
     click_valid=click_released=0;
     for(u32 i=0;i<4;++i)camera_saved[i]=0;
 }
-static int world(void) {
+static int local_world(u32 context) {
     return enabled&&readable((void*)0x6cbb78,0x1031b)&&
         get((void*)0x6f34e0)==0x6cbb78&&get((void*)0x6cbb7c)==2&&
-        get((void*)0x689920)==5&&!get((void*)0x68991c)&&
+        get((void*)0x689920)==context&&!get((void*)0x68991c)&&
         !get((void*)0x6c4634)&&!*(u8*)0x6c4859;
 }
+static int world(void) { return local_world(5); }
+static int summon_quick_world(void) { return local_world(1); }
 static int owned_thread(void) {
     u32 tid=GetCurrentThreadId();
     __sync_bool_compare_and_swap(&owner_thread,0,tid);
@@ -194,6 +196,7 @@ static int viewport(u32 x,u32 y) {
 #include "owner_snapshot.h"
 #include "candidate_scoring_hook.h"
 #include "summon_candidate.h"
+#include "summon_lineage.h"
 #include "task_valuation.h"
 #include "group_task_execution.h"
 static int clicked_actor(u32 x,u32 y,u32* slot) {
@@ -926,6 +929,8 @@ static int install(void) {
     }
     enabled=ok&&restored;
     key_installed=ok;
+    if (enabled && !summon_lineage_open())
+        summon_lineage_path[0] = 0;
     /* Keep the DLL loaded if a protection restore fails after hook publication.
      * Disabled handlers forward the original path; no dangling hook addresses. */
     return ok;
@@ -978,6 +983,6 @@ int WIN DllMain(void* dll,u32 reason,void* reserved) {
 #ifdef _WIN32
         nav_energy_host_close();
 #endif
-        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
+        crowd_close();nav_perf_close();nav_energy_close_live();owner_task_close();hostile_features_close();hostile_candidate_close();hostile_preparation_close();hostile_grouping_close();hostile_winner_close();hostile_replacement_close();hostile_probes_close();hostile_install_close();hostile_initial_groups_close();hostile_execution_close();hostile_retirement_close();creature_memory_close();owner_scheduler_close();task_target_refresh_close();spell_readiness_close();wizard_availability_close();kind13_candidate_close();source_queue_close();friendly_commit_close();friendly_formation_close();friendly_proposals_close();general_evaluator_close();wizard_candidates_close();wizard_features_close();general_candidates_close();wizard_execution_close();regional_threat_close();candidate_scoring_close();summon_lineage_close();summon_candidate_close();task_valuation_close();group_execution_close();actor_support_close();owner_snapshot_close();}
     int ok=reason!=1||install();SetLastError(error);return ok;
 }

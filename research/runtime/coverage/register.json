@@ -206001,7 +206001,8 @@
         "AISM.isolated-summon-candidate",
         "AISM.wine-summon-candidate",
         "AISM.adapter-guards",
-        "AISH.summon-score-native-wine-20261202"
+        "AISH.summon-score-native-wine-20261202",
+        "AISL.released-summon-regression-20261202"
       ],
       "remaining_gaps": [
         "The pinned-image fixture anchors the original body and both continuations. The archived No-CD inventory payload is unavailable locally for a formal inventory link. Campaign playback and performance remain unverified."
@@ -212542,7 +212543,8 @@
       ],
       "evidence": [
         "AISH.summon-score-native-wine-20261202",
-        "AISH.summon-score-griffin-20261202"
+        "AISH.summon-score-griffin-20261202",
+        "AISL.released-summon-regression-20261202"
       ],
       "remaining_gaps": [
         "The pinned original range and constants are anchored by the No-CD fixture. The whole-image inventory payload remains unavailable locally.",
@@ -212982,6 +212984,59 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.summon-lineage",
+      "title": "Original wizard summon decision and birth attribution",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Opt-in No-CD kind 15 candidate, winner, installation and issued-latch observation. Join the exact forwarded original task generation and applied host request to a single mana-debited cast and an unambiguous living creature observation on the original gameplay thread.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-lineage.md"
+      ],
+      "implementation": [
+        "runtime/rts-controls/summon_lineage.h",
+        "runtime/rts-controls/bridge.c",
+        "protocols/include/mnm/summon_lineage_v1.h",
+        "tools/summon_lineage.py",
+        "tools/rts_controls_launch.py",
+        "tools/menu-game-runner.py"
+      ],
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tests/test-summon-lineage.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-rts-controls.py",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/rts-controls/summon_candidate.h",
+        "runtime/rts-controls/summon_score_guest.h",
+        "protocols/include/mnm/summon_score_v1.h",
+        "tools/summon_score_launch.py",
+        "tools/summon-score-worker.cpp"
+      ],
+      "evidence": [
+        "AISL.local-quick-host-20261202",
+        "AISL.local-quick-stock-20261202"
+      ],
+      "remaining_gaps": [
+        "Pinned original callback addresses are documented. The whole-image inventory payload remains unavailable locally.",
+        "Full lifetime, same-species slot recycling, complete controller replacement and performance qualification remain separate.",
+        "An identical-save summon-to-birth witness and the portable winner-to-cast cutover remain open. The same-save Griffin replay matches candidate and provisional winner records."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212993,14 +213048,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-c200fea48fdff71e82a2899df828849050744297b1f51f79f4657063cc133752.json",
-    "sha256": "c200fea48fdff71e82a2899df828849050744297b1f51f79f4657063cc133752"
+    "path": "research/runtime/coverage/evidence-dependencies-65e9f9ef3f80fc64d9fac006062716b016983850d50e68118be4cb4fbcfe108e.json",
+    "sha256": "65e9f9ef3f80fc64d9fac006062716b016983850d50e68118be4cb4fbcfe108e"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-a6f3d869540bb2b59e01b6cc1040618b81b18ca19f1837885bae718d8dfdf31e.json",
-    "sha256": "a6f3d869540bb2b59e01b6cc1040618b81b18ca19f1837885bae718d8dfdf31e"
+    "path": "research/runtime/coverage/source-index-64b07cf2eaf5b8bc5bcc024f4421f5fa0bd65fec366406225510f6c6e2d0b933.json",
+    "sha256": "64b07cf2eaf5b8bc5bcc024f4421f5fa0bd65fec366406225510f6c6e2d0b933"
   },
   "dispatch_tables": [
     {
@@ -507975,6 +508030,401 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISL.local-quick-host-20261202",
+      "record": "research/runtime/wizard-summon-lineage-20261202-quick-host-local.json",
+      "kind": "live_observation",
+      "scope": "Local single-player map 2 Quick Battle. Match two actual host-score acknowledgements through original kind 15 winner, installation, issued latch, mana debit and uniquely sampled creature births.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 510
+        },
+        {
+          "pointer": "/summon_score_host/applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/summon_score_host/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_score_host/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/candidates",
+          "equals": 141
+        },
+        {
+          "pointer": "/summon_lineage/winners",
+          "equals": 98
+        },
+        {
+          "pointer": "/summon_lineage/installs",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/issues",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/host_request",
+          "equals": 16
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/cast",
+          "equals": 6
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/birth",
+          "equals": 43
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/species",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/mana_debit",
+          "equals": 1536
+        },
+        {
+          "pointer": "/summon_lineage/complete/1/host_request",
+          "equals": 56
+        },
+        {
+          "pointer": "/summon_lineage/complete/1/cast",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete/1/birth",
+          "equals": 399
+        },
+        {
+          "pointer": "/summon_lineage/complete/1/species",
+          "equals": 19
+        },
+        {
+          "pointer": "/summon_lineage/complete/1/mana_debit",
+          "equals": 3840
+        }
+      ],
+      "sha256": "fddc2f1a5d39952069751e97239cc7de58aeaaaca440a7c320d4dfdd0dfdcfb1",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISL.local-quick-stock-20261202",
+      "record": "research/runtime/wizard-summon-lineage-20261202-quick-stock-final.json",
+      "kind": "live_observation",
+      "scope": "Fresh stock local single-player map 2 Quick Battle with the same source snapshot, documented rules and controller as the host arm. Includes the matching owner 1 caster and species 15 mana-debited summon.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 509
+        },
+        {
+          "pointer": "/summon_lineage/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/candidates",
+          "equals": 94
+        },
+        {
+          "pointer": "/summon_lineage/winners",
+          "equals": 45
+        },
+        {
+          "pointer": "/summon_lineage/installs",
+          "equals": 14
+        },
+        {
+          "pointer": "/summon_lineage/issues",
+          "equals": 14
+        },
+        {
+          "pointer": "/summon_lineage/complete/4/owner",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_lineage/complete/4/caster",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_lineage/complete/4/host_request",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/4/species",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete/4/mana_debit",
+          "equals": 1536
+        }
+      ],
+      "sha256": "027f96fb71308e8216021191f55c5d610bba0f0c3f4dc45e6f7a576bebe9c71b",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISL.released-summon-regression-20261202",
+      "record": "research/runtime/wizard-summon-lineage-20261202-release-check.json",
+      "kind": "native_integration",
+      "scope": "Rebuilt original i386 differential and released ARM64 Wine callback fixture after adding the Quick Battle admission and summon lineage wrappers. Controlled lower callbacks and full packed score projections stay within the original fixture domain.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/comparison/forwarded",
+          "equals": 147
+        },
+        {
+          "pointer": "/wine_release/result/slices",
+          "equals": 1792
+        },
+        {
+          "pointer": "/wine_release/host_score/applied",
+          "equals": 64
+        },
+        {
+          "pointer": "/wine_release/host_score/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/host_score/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/host_score/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/wine_release/dll_sha256",
+          "equals": "36fea67a0ca48763b758786f0b69745270e4d0e92a1776c8107048ff4ca4051a"
+        }
+      ],
+      "sha256": "0561cda24d8091aaefdb465de083cb7c1ef3ebd68dade3807bd6cc5f20d76eb9",
+      "sources_pointer": "/sources"
+    },
+    {
+      "id": "AISL.griffin-save-stock-20261202",
+      "record": "research/runtime/wizard-summon-lineage-20261202-saved-stock.json",
+      "kind": "live_observation",
+      "scope": "Exact three-file retained Griffin campaign replay with stock scoring and forwarded kind 15 lineage observation. The run records the absence of a qualifying selected summon-to-birth witness within this bounded observation.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 929
+        },
+        {
+          "pointer": "/summon_lineage/candidates",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/issues",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete",
+          "equals": []
+        },
+        {
+          "pointer": "/seed/navigation.sav/sha256",
+          "equals": "01a376955ca32ead238c476d57bde2b608673eacac4a2debd4d7971028b27391"
+        },
+        {
+          "pointer": "/seed/navigation.sav.mnm/sha256",
+          "equals": "96b8bf3612d39046634dcf59a237b28cb3e0ca5da34b18ccfc3fd928252a3d6c"
+        },
+        {
+          "pointer": "/seed/navigation.sav.mnt/sha256",
+          "equals": "152bc9de4b9151aa9178a4802f419890386acbda8602fea1f42c9e7712167aaa"
+        },
+        {
+          "pointer": "/summon_lineage_error",
+          "equals": "No unambiguous summon winner, mana debit and creature birth"
+        }
+      ],
+      "sha256": "ae088632cb6fbf4fa70caec4247fb7e50a1b16338179c75c0b834eb0b08205cd",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AISL.griffin-save-host-20261202",
+      "record": "research/runtime/wizard-summon-lineage-20261202-saved-host.json",
+      "kind": "live_observation",
+      "scope": "Exact three-file retained Griffin campaign replay with host scoring and forwarded kind 15 lineage observation. The run records the absence of a qualifying selected summon-to-birth witness within this bounded observation.",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": false
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 930
+        },
+        {
+          "pointer": "/summon_lineage/candidates",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/issues",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/applied",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete",
+          "equals": []
+        },
+        {
+          "pointer": "/seed/navigation.sav/sha256",
+          "equals": "01a376955ca32ead238c476d57bde2b608673eacac4a2debd4d7971028b27391"
+        },
+        {
+          "pointer": "/seed/navigation.sav.mnm/sha256",
+          "equals": "96b8bf3612d39046634dcf59a237b28cb3e0ca5da34b18ccfc3fd928252a3d6c"
+        },
+        {
+          "pointer": "/seed/navigation.sav.mnt/sha256",
+          "equals": "152bc9de4b9151aa9178a4802f419890386acbda8602fea1f42c9e7712167aaa"
+        },
+        {
+          "pointer": "/summon_lineage_error",
+          "equals": "No unambiguous summon winner, mana debit and creature birth"
+        }
+      ],
+      "sha256": "70ca22bac5b188086702c6dbbcb01e72102f9b3a5904a4366571fefede4b80c8",
+      "sources_pointer": "/sources",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [
@@ -538977,7 +539427,8 @@
       ],
       "evidence": [
         "AISM.wine-summon-candidate",
-        "AISH.summon-score-native-wine-20261202"
+        "AISH.summon-score-native-wine-20261202",
+        "AISL.released-summon-regression-20261202"
       ]
     },
     {
@@ -541789,7 +542240,8 @@
         "tools/test-hostile-candidate-pe32.py"
       ],
       "evidence": [
-        "AISH.summon-score-native-wine-20261202"
+        "AISH.summon-score-native-wine-20261202",
+        "AISL.released-summon-regression-20261202"
       ]
     },
     {
@@ -541822,6 +542274,66 @@
         "tools/run-native-owned.py",
         "tools/engine_cadence.py",
         "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "ai.summon-lineage-stock",
+      "behaviors": [
+        "AI.summon-lineage"
+      ],
+      "level": "live_observation",
+      "scope": "Replay a private prepared No-CD save with ordinary menu input, using stock kind 15 scoring. Require a linked candidate, winner, installation, mana-debited cast and unambiguous creature birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISL.griffin-save-stock-20261202"
+      ]
+    },
+    {
+      "id": "ai.summon-lineage-host",
+      "behaviors": [
+        "AI.summon-lineage"
+      ],
+      "level": "live_observation",
+      "scope": "Replay a private prepared No-CD save with ordinary menu input, using host kind 15 scoring. Require a linked candidate, winner, installation, mana-debited cast and unambiguous creature birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISL.griffin-save-host-20261202"
+      ]
+    },
+    {
+      "id": "ai.summon-lineage-quick-stock",
+      "behaviors": [
+        "AI.summon-lineage"
+      ],
+      "level": "live_observation",
+      "scope": "Use the original four-player map 2 Quick Battle menu setup with 200 mana, 800 health and 30 control capacity. Require a linked stock kind 15 candidate, winner, installation, mana-debited cast and unambiguous creature birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISL.local-quick-stock-20261202"
+      ]
+    },
+    {
+      "id": "ai.summon-lineage-quick-host",
+      "behaviors": [
+        "AI.summon-lineage"
+      ],
+      "level": "live_observation",
+      "scope": "Use the original four-player map 2 Quick Battle menu setup with 200 mana, 800 health and 30 control capacity. Require a linked host kind 15 candidate, winner, installation, mana-debited cast and unambiguous creature birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AISL.local-quick-host-20261202"
       ]
     }
   ],

@@ -128,7 +128,13 @@ static void summon_enemy_penalty(float* score) {
 #undef SUMMON_LOWER_CLAMP
 
 static int summon_admitted(u8* task, const u8* frame) {
-    if (!readable(task, SUMMON_WAIT + 4) || !wizard_candidate_allowed(task, 15))
+    if (!readable(task, SUMMON_WAIT + 4))
+        return 0;
+    const int quick = summon_score_wire && summon_quick_world() &&
+        !get((const void*)0x6e1f64) && owner_task_float_mode() &&
+        get(task + HOSTILE_KIND) == 15 && get(task + HOSTILE_OWNER) < 8 &&
+        get(task + HOSTILE_SOURCE);
+    if (!quick && !wizard_candidate_allowed(task, 15))
         return 0;
     const int index = (int)get(task + SUMMON_CURSOR), count = (int)get(task + SUMMON_COUNT);
     if (index >= count || (int)get(frame + SUMMON_FRAME_TICK) > (int)get(task + SUMMON_DEADLINE))

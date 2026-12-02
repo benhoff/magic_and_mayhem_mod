@@ -92,3 +92,7 @@ forwards. The trace recorded 15 other casts. A summon winner and creature spawn
 remain unobserved.
 [Saved campaign replay](summon-host-griffin-observation-20261202.json) ·
 [Spell trace](summon-host-griffin-observation-20261202-artifact-18.bin)
+
+The same opt-in score worker also supports the pinned local single-player
+Quick Battle World. Two host-scored winners were linked to mana-debited casts
+and new living creatures there. [Summon lineage](summon-lineage.md)

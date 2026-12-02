@@ -14,6 +14,9 @@ from navigation_fixture import load,verify_seed,legs
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--seconds',type=int,default=40);p.add_argument('--fixture',type=Path,default=ROOT/'tests/fixtures/navigation-active-route.json');p.add_argument('--production-cadence',action='store_true');p.add_argument('--route-legs',type=int,choices=(2,4,6,8));p.add_argument('--hostile-observation', action='store_true')
+    p.add_argument('--summon-quick-battle', action='store_true')
+    p.add_argument('--summon-observation', action='store_true',
+                   help='Observe a loaded battle with no player-issued orders')
     p.add_argument('--kind13-observation', action='store_true',
                    help='Replay the saved movement fixture while observing kind 13 candidates')
     a=p.parse_args()
@@ -52,23 +55,28 @@ def main():
         raise ValueError('Unstable gameplay counter')
     status=1
     try:
-        if a.kind13_observation or not a.hostile_observation:
+        if a.kind13_observation or not (a.hostile_observation or a.summon_observation):
             fixture=load(a.fixture);verify_seed(fixture,a.output/'saves/navigation.sav');route=legs(fixture,a.seconds)[:a.route_legs]
-        wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
-        send('click',x=550,y=540)
-        wait(lambda d:d.get('menu',[0]*4)[2:4]==[12,1],40,'ready Load menu')
-        key(65293)
+        if not a.summon_quick_battle:
+            wait(lambda d:d.get('menu',[0]*4)[2:4]==[3,1],180,'Main Menu')
+            send('click',x=550,y=540)
+            wait(lambda d:d.get('menu',[0]*4)[2:4]==[12,1],40,'ready Load menu')
+            key(65293)
         def world_ready(d):
+            if not d.get('session'):
+                return False
             try:return tick()[1]>0
             except (OSError,ValueError):return False
-        wait(world_ready,120,'loaded World counter')
-        send('click',x=550,y=400)
-        if a.hostile_observation and not a.kind13_observation:
+        wait(world_ready,240 if a.summon_quick_battle else 120,'advancing World counter')
+        if not a.summon_quick_battle:
+            send('click',x=550,y=400)
+        if a.summon_observation or (a.hostile_observation and not a.kind13_observation):
             def has_griffin(data):
                 return any(actor['active'] and actor['health'] > 0 and
                            actor['owner'] == 4 and actor['type'] == 4
                            for actor in data.get('actors', ()))
-            wait(has_griffin, 20, 'living hostile Griffin')
+            if a.hostile_observation:
+                wait(has_griffin, 20, 'living hostile Griffin')
             before = tick()[1]
             send('wait', seconds=1)
             if tick()[1] == before:
