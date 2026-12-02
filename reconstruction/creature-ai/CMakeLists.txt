@@ -4,6 +4,7 @@ add_library(mnm-original-creature-ai STATIC
     ../combat/autonomy.cpp ../combat/ai.cpp ../combat/control.cpp
     ../combat/melee.cpp
     owner_campaign_tasks.cpp owner_campaign_candidates.cpp owner_campaign_summon.cpp
+    owner_campaign_interaction.cpp owner_campaign_general_queue.cpp
     regional_navigation.cpp ../pathfinding/route_search.cpp ../pathfinding/route_neighbors.cpp)
 target_compile_features(mnm-original-creature-ai PUBLIC cxx_std_17)
 target_include_directories(mnm-original-creature-ai PUBLIC ../combat)
@@ -26,3 +27,8 @@ add_executable(owner-campaign-defence-test ../../tests/owner-campaign-defence-te
 target_link_libraries(owner-campaign-defence-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-defence-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-defence COMMAND owner-campaign-defence-test)
+
+add_executable(owner-campaign-interaction-test ../../tests/owner-campaign-interaction-test.cpp)
+target_link_libraries(owner-campaign-interaction-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-interaction-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-interaction COMMAND owner-campaign-interaction-test)

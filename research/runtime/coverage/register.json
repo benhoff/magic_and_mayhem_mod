@@ -211858,6 +211858,97 @@
         "tools/primary_ai_launch.py",
         "tools/rts_controls_launch.py"
       ]
+    },
+    {
+      "id": "AI.portable-campaign-interaction-task",
+      "title": "Portable kind 5 interaction task",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable kind 5 fresh evaluator 0x422fc0, prepare 0x4408e0, candidate 0x440960, save 0x4415e0, lifetime 0x441600, execution 0x441770, expiry 0x442040 and shared interaction completion 0x564d60. Recover actor binding, reverse region probe, saved actor source, delays, item admission and completion or repeat decisions.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_interaction.hpp",
+        "reconstruction/creature-ai/owner_campaign_interaction.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-interaction-native-20261202",
+        "AI.portable-campaign-interaction-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
+        "Whole original candidate search, live World routing and effects, timed budgeting and wider original execution parity remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-general-queue",
+      "title": "Portable general queue evaluation and installation",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Portable count-mode general queue evaluation 0x421f70 and installation 0x4289e0. Preserve kind 5, 12, and 14 dispatch, slot order, count yield, registration before lifetime, serial and owner metadata, the fresh-evaluator result and specialized-queue cleanup.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_general_queue.hpp",
+        "reconstruction/creature-ai/owner_campaign_general_queue.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-interaction-native-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_candidates.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The combined pointer report pins exact No-CD function ranges. The current whole-image inventory is locally unavailable for formal links.",
+        "Full original general-queue and installation comparison, live source and snapshot bindings, timed budgeting and broader queues remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -211869,14 +211960,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9b643783ff95c23f03f6db80e48ee85da9b5525c58a6406203e0c4ba8eaebcf5.json",
-    "sha256": "9b643783ff95c23f03f6db80e48ee85da9b5525c58a6406203e0c4ba8eaebcf5"
+    "path": "research/runtime/coverage/evidence-dependencies-b609888cd8c2de2f6f2a99103a32b437656087a443a77369530995612f9c83bc.json",
+    "sha256": "b609888cd8c2de2f6f2a99103a32b437656087a443a77369530995612f9c83bc"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-6be42b58526f2c50a3c314cf71f0528be63a5231be33c4d65ed692254ef34ec7.json",
-    "sha256": "6be42b58526f2c50a3c314cf71f0528be63a5231be33c4d65ed692254ef34ec7"
+    "path": "research/runtime/coverage/source-index-377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc.json",
+    "sha256": "377e9f8d08f46e3ed20e88533a8fc90fe7964e22f04612abe023f472113817dc"
   },
   "dispatch_tables": [
     {
@@ -505854,6 +505945,91 @@
           "equals": 1607
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-interaction-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-interaction-check-20261202.json",
+      "sha256": "d134ab95466d0dbf719e2df431ef018a114f7ed3983f47644a221189a8bcf127",
+      "scope": "Portable general queue and kind 5 journey through yield, winner save, publication, delayed movement, item use and completion, plus recovery and previous task fixture regressions.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/interaction_checks",
+          "equals": 63
+        },
+        {
+          "pointer": "/defence_checks",
+          "equals": 69
+        },
+        {
+          "pointer": "/continuation_checks",
+          "equals": 100
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 75
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-interaction-original-20261202",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/portable-campaign-interaction-check-20261202.json",
+      "sha256": "d134ab95466d0dbf719e2df431ef018a114f7ed3983f47644a221189a8bcf127",
+      "scope": "Execute six pinned interaction routines with source cursor, movement and order recorders, plus the eleven previous winner and lifetime entries and 512 original CRT sort cases. The report pins forty method ranges and records exact original-image and source fingerprints.",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_interaction_methods",
+          "equals": 6
+        },
+        {
+          "pointer": "/original_interaction_executed",
+          "equals": [
+            "0x4408e0",
+            "0x4415e0",
+            "0x441600",
+            "0x441770",
+            "0x442040",
+            "0x564d60"
+          ]
+        },
+        {
+          "pointer": "/original_winner_lifetime_cases",
+          "equals": 11
+        },
+        {
+          "pointer": "/cell_order_cases",
+          "equals": 512
+        },
+        {
+          "pointer": "/cell_order_signature",
+          "equals": 907607259
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -539535,6 +539711,24 @@
         "tests/resident-source-admission-test.cpp",
         "tests/live-terrain-plan-test.cpp",
         "tests/test-native-player-launcher.py"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-interaction-20261202",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-interaction-task",
+        "AI.portable-campaign-general-queue"
+      ],
+      "scope": "Native interaction preparation to general-queue installation across a count yield, then delayed movement and ordered item completion. Exercises retreat selection, guard cleanup, factory refusal and selected original interaction calls.",
+      "evidence": [
+        "AI.portable-campaign-interaction-native-20261202",
+        "AI.portable-campaign-interaction-original-20261202"
+      ],
+      "tests": [
+        "tests/owner-campaign-interaction-test.cpp",
+        "tests/owner-campaign-tasks-original-test.c",
+        "tools/test-owner-campaign-tasks.py"
       ]
     }
   ],

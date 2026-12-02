@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes thirty methods from the
+The C++17 library `mnm-original-creature-ai` exposes forty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -8,7 +8,8 @@ The addresses identify only No-CD `Chaos.exe` SHA-256
 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`.
 The [initial comparison](portable-campaign-task-check-20261201.json) and
 [continuation comparison](portable-campaign-continuation-check-20261201.json)
-and [retreat and guard comparison](portable-campaign-defence-check-20261201.json)
+[retreat and guard comparison](portable-campaign-defence-check-20261201.json),
+and [interaction and general queue comparison](portable-campaign-interaction-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -44,6 +45,16 @@ payload is unavailable locally. These are static component mappings.
 | 14 | Save winner | `0x428350` | Save the risk, duration and features. The guarded commander remains in preparation state. |
 | 14 | Install lifetime | `0x43d410` | Register the winning kind 14 features, retain the registration identity, and return the saved duration. |
 | 14 | Execute commander guard | `0x43d440` | Check the installed flag and commander, refresh the nearest observation, then issue ordered formation commands or close ranks around the commander. Keep already queued move goals inside the inclusive distance-five test. |
+| 5 | Create evaluator | `0x422fc0` | Create a fresh interaction evaluator with its own candidate and winner state. Report allocation refusal to the installer. |
+| 5 | Prepare interaction | `0x4408e0` | Check the planner disable flag and ordinary root. Find a source member marked for interactions and save the fresh source cursor. |
+| 5 | Next candidate | `0x440960` | Use the first matching actor binding, resolve the four target modes, and resume the regional probe from the actor to the destination. Preserve the count debit, miss and success caps, and unsigned travel duration. |
+| 5 | Save winner | `0x4415e0` | Save the destination, duration, interaction, actor and the actor's source independently of scratch. |
+| 5 | Install lifetime | `0x441600` | Check the saved actor source, mark or move the actor, update interaction state, and derive the lifetime from travel, motion and configured delays. |
+| 5 | Execute interaction | `0x441770` | Advance the delay counters, resolve moving goals, issue item effects or movement, and visit current task-group followers every twenty World ticks. |
+| 5 | Expire interaction | `0x442040` | Reset the interaction and restore its countdown defaults unless it already completed. |
+| Shared | Complete interaction | `0x564d60` | Keep pending countdowns active, decrement finite repeats, reset repeatable records, and publish the pending notification on completion. |
+| Shared | Evaluate general queue | `0x421f70` | Select kinds 5, 12 and 14 in stock order, retain the active stage on count yield, and save, install and clean up a successful proposal. |
+| Shared | Install chosen evaluator | `0x4289e0` | Bind the source and register by serial before lifetime initialization, record owner and expiry state, then advance the serial and request a fresh evaluator. |
 
 ## Service boundaries
 
@@ -77,7 +88,22 @@ in portable C++. The general-queue caller owns the installed flag. Kinds 12
 and 14 use the original vtables at `0x5c5a14` and `0x5c5a4c`.
 [Prior PE32 block comparisons](general-queue-candidates-pe32.md)
 
-The native fixtures cover 244 checks. The continuation fixture uses the count
+Kind 5 keeps the saved actor source distinct from the current group. Lifetime
+and installed execution check the saved source. Periodic follower orders
+visit the current task group. The portable methods own actor and interaction
+matching, count-budget accounting, countdowns, repeat and item control, and
+command selection. The World supplies script matching, target and route
+lookups, and command and effect endpoints.
+
+The general queue owns evaluator order, candidate continuation, task
+registration, source backlinks and cleanup of explicit queue membership.
+The caller supplies actor membership, snapshot exchange, lifetime and
+factory services. A factory refusal leaves the installed record and its
+backlink available to the caller. The portable selector reports that
+outcome before performing the cleanup that depends on a fresh evaluator.
+[Prior PE32 general queue comparison](general-queue-evaluator-pe32.md)
+
+The native fixtures cover 307 checks. The continuation fixture uses the count
 selector and portable regional search to yield midway through a kind 13 probe,
 save the first winning effect, evaluate a later losing candidate, register the
 winner and issue its orders. It also covers the item and cell candidate gates,
@@ -89,6 +115,14 @@ feature registration. The original CRT and portable orderings agree across
 guard fixture adds 69 checks for threshold and assignment gates, separate
 retreat link and member-probe yields, model suffixes, saved winners, risk
 rejection, guard formation and the queued move cutoff.
+
+The interaction fixture adds 63 checks. It composes the native general
+queue with a kind 5 candidate through a count yield, registration, delayed
+movement, item use and completion. It also covers kind 14 cleanup and
+factory refusal. The isolated original exercises six interaction methods
+with supplied source, movement and order endpoints. The initial fixture
+refused a source receiver that exposed the distinction between the saved
+actor source and the planning group. [Initial comparison](portable-campaign-interaction-check-20261201.json)
 
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
@@ -110,6 +144,6 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 ```sh
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
-  owner-campaign-candidates-test owner-campaign-defence-test
+  owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```

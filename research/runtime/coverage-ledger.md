@@ -38916,3 +38916,24 @@ the default. The cadence analyzer measures accepted advancing World
 entry to the following pacer entry and reports time spent inside the
 pacer separately.
 [Implementation scope and measurements](owner-scheduler-pe32.md#cached-primary-count-mode-scheduling)
+
+## 2026-12-02 — Portable interaction tasks and general queue
+
+Added seven kind 5 evaluator methods and the shared interaction completion,
+general queue and task installation methods in C++17. The general queue
+chooses interaction, retreat or commander guard, holds the evaluator across
+a count-budget yield and publishes the winning task before requesting a fresh
+evaluator. The interaction task keeps the saved actor source for installation
+and execution separate from the group used for periodic follower orders.
+
+The new interaction fixture passed 63 checks, including the composed
+candidate, installation, movement delay, item and completion path. The
+existing fixtures passed 244 checks. Six original interaction methods ran
+in isolation with supplied source and command endpoints. The original
+comparison also passed the prior eleven winner and lifetime controls and
+512 ordering cases. The initial receiver refusal and corrected proof are
+both retained. The final report pins forty method ranges. Campaign World
+wiring, timed budgeting, and broader whole-method original comparison
+remain open.
+
+[Method mappings, controls and boundaries](portable-campaign-task-methods.md)

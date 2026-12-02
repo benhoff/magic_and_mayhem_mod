@@ -28,15 +28,22 @@ RANGES = {
     0x43b260: 0x43b283, 0x43b290: 0x43b3dd,
     0x43c610: 0x43c7f1, 0x43c800: 0x43d401, 0x428350: 0x4284d7,
     0x43d410: 0x43d433, 0x43d440: 0x43ddb9,
+    0x422fc0: 0x4230e4, 0x4408e0: 0x440960, 0x440960: 0x441543,
+    0x4415e0: 0x4415f8, 0x441600: 0x44176a, 0x441770: 0x442032,
+    0x442040: 0x442081, 0x564d60: 0x564e8f, 0x421f70: 0x422922,
+    0x4289e0: 0x428b3d,
 }
 ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427b30, 0x427f40, 0x428350,
                      0x435a90, 0x437650, 0x43b260, 0x43c390, 0x43d410, 0x442660)
+INTERACTION_EXECUTED = (0x4408e0, 0x4415e0, 0x441600, 0x441770, 0x442040, 0x564d60)
 REFERENCE = 'tests/owner-campaign-tasks-original-test.c'
 SOURCES = (
     *('reconstruction/creature-ai/' + name for name in (
         'CMakeLists.txt', 'owner_campaign_tasks.cpp', 'owner_campaign_tasks.hpp',
         'owner_campaign_candidates.cpp', 'owner_campaign_candidates.hpp',
         'owner_campaign_defence.hpp',
+        'owner_campaign_interaction.cpp', 'owner_campaign_interaction.hpp',
+        'owner_campaign_general_queue.cpp', 'owner_campaign_general_queue.hpp',
         'owner_campaign_numeric.hpp', 'owner_campaign_summon.cpp', 'owner_campaign_summon.hpp',
         'owner_planner.cpp', 'owner_planner.hpp', 'owner_planner_features.hpp',
         'regional_navigation.cpp', 'regional_navigation.hpp', 'actor_route_request.hpp',
@@ -51,6 +58,7 @@ SOURCES = (
         'control.hpp', 'melee.cpp', 'melee.hpp')),
     'tests/owner-campaign-tasks-test.cpp', 'tests/owner-campaign-candidates-test.cpp',
     'tests/owner-campaign-defence-test.cpp',
+    'tests/owner-campaign-interaction-test.cpp',
     REFERENCE, 'tests/rts-controls-freestanding32.h',
     'tools/test-owner-campaign-tasks.py', 'tools/original_x86.py',
 )
@@ -61,7 +69,7 @@ def fingerprints():
 
 
 def reference_include(image):
-    rows = [(start, RANGES[start]) for start in ORIGINAL_EXECUTED]
+    rows = [(start, RANGES[start]) for start in (*ORIGINAL_EXECUTED, *INTERACTION_EXECUTED)]
     rows.append((0x59c02f, 0x59c1fd))
     return (
         'static const struct { uintptr_t address; unsigned size; const unsigned char *bytes; } bodies[] = {\n'
@@ -112,13 +120,15 @@ def main():
                           '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release'])
         run('build', ['cmake', '--build', build, '-j', '2', '--target',
                       'owner-campaign-tasks-test', 'owner-campaign-candidates-test',
-                      'owner-campaign-defence-test'])
+                      'owner-campaign-defence-test', 'owner-campaign-interaction-test'])
         native = build/'owner-campaign-tasks-test'
         continuation = build/'owner-campaign-candidates-test'
         defence = build/'owner-campaign-defence-test'
+        interaction = build/'owner-campaign-interaction-test'
         native_text = run('native', [native])
         continuation_text = run('continuation', [continuation])
         defence_text = run('defence', [defence])
+        interaction_text = run('interaction', [interaction])
         (out/'campaign-task-original.inc').write_text(reference_include(image))
         reference = out/'original'
         run('build-reference', ['clang', '--target=i386-linux-gnu', '-std=c17', '-O2',
@@ -149,17 +159,22 @@ def main():
         native_signature = number(native_text, 'cell ordering signature')
         original_signature = number(original_text, 'cell ordering signature')
         originals = number(original_text, 'original winner and lifetime cases')
-        if native_signature != original_signature or originals != len(ORIGINAL_EXECUTED):
+        original_interactions = number(original_text, 'original interaction methods')
+        if (native_signature != original_signature or originals != len(ORIGINAL_EXECUTED)
+                or original_interactions != len(INTERACTION_EXECUTED)):
             raise ValueError('Original task control differs')
         report.update(native_checks=number(native_text, 'owner campaign tasks:', ' checks'),
                       continuation_checks=number(continuation_text,
                                                  'portable campaign continuation:', ' checks'),
                       defence_checks=number(defence_text, 'portable campaign defence:', ' checks'),
+                      interaction_checks=number(interaction_text, 'portable campaign interaction:', ' checks'),
                       cell_order_cases=512, cell_order_signature=native_signature,
                       original_winner_lifetime_cases=originals,
+                      original_interaction_methods=original_interactions,
                       original_executed=[hex(address) for address in ORIGINAL_EXECUTED],
+                      original_interaction_executed=[hex(address) for address in INTERACTION_EXECUTED],
                       binaries={path.name: sha256(path.read_bytes()).hexdigest()
-                                for path in (native, continuation, defence, reference)})
+                                for path in (native, continuation, defence, interaction, reference)})
         report['success'] = True
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
