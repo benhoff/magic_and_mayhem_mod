@@ -39455,3 +39455,31 @@ bodies with supplied World, ray and scoring services. Live World binding
 and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)
+
+## Opt-in terrain assembly runs in the resident World
+
+The cached direct planner supplies checked ordinary terrain row values at the
+PE32 append sites. Its recovered terrain sort publishes a rank table for
+consecutive ordinary draws. The resident input expands compact runs at their
+original mixed operation positions before World import. PE32 keeps the
+compatibility writes, picking, mixed sort, visibility, and consumer state.
+Invalid run metadata follows the resident failure path.
+
+The Forest Save/Load run on Apple M1 (G13G B1) hardware OpenGL completed
+normal Quit and verified 598 World returns and 598 imports. It exercised
+821,536 checked plan-backed appends and 593 Worlds with native plan-backed
+draws. The stream carried 251,113 draws in 96,349 runs, eliding 2,090,828 bytes
+relative to individual 16-byte placements for those draws. There were two
+planner timeouts. A pre-fix run verified rejection of a black draw in a run.
+The corrected producer emits black and other special draws individually.
+
+The accepted workload has 57 consecutive advancing ticks from 247 through
+303 with a 50 ms polling pacer. Before pacer entry, median and p95 elapsed
+time were 20.91 and 29.05 ms. Inside the pacer, they were 29.04 and 34.66 ms.
+Whole-update median and p95 were 50.00 and 50.27 ms. This is a hardware
+execution observation for the opt-in route. A matched stock-native comparison,
+independent World/HUD pixels, and host ownership of general mixed ordering
+and visibility remain open.
+
+[Hardware run report](forest-world-assembly-runs-20261202.json) ·
+[Raw inputs and rejection witness](forest-world-assembly-runs-20261202-inputs.bin)

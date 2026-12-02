@@ -564,12 +564,12 @@ void oneWayTerrain(const QTemporaryDir& dir) {
   refuses([&]{native.decode(block);});
 }
 
-void directTerrain(const QTemporaryDir& dir, bool planReferences) {
-  const auto root=dir.filePath(planReferences?"terrain-plan-references":"direct-terrain");
+void directTerrain(const QTemporaryDir& dir, bool planReferences, bool assembled=false) {
+  const auto root=dir.filePath(assembled?"assembled-terrain":planReferences?"terrain-plan-references":"direct-terrain");
   assert(QDir().mkpath(root+"/terrain-handoff"));
   QFile catalog(root+"/terrain-handoff/" MNM_TS_FILE);
   assert(catalog.open(QIODevice::ReadWrite|QIODevice::NewOnly));
-  const unsigned extent=planReferences?MNM_TD_PLAN_BYTES:MNM_TD_BYTES;
+  const unsigned extent=assembled?MNM_TD_ASSEMBLED_BYTES:planReferences?MNM_TD_PLAN_BYTES:MNM_TD_BYTES;
   assert(catalog.resize(extent));
   auto* map=catalog.map(0,extent);
   assert(map);
@@ -577,7 +577,7 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences) {
   put(map,2,extent);
   put(map,MNM_TS_USED/4,MNM_TS_DATA);
   auto* draws=map+MNM_TD_OFFSET;
-  std::memcpy(draws,planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8);
+  std::memcpy(draws,assembled?MNM_TD_ASSEMBLED_MAGIC:planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8);
   const auto path=root+"/world";
   WorldContinuousChannel::create(path,107,0);
   WorldContinuousChannel native(path);
@@ -596,13 +596,17 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences) {
   state(map+MNM_TS_USED,MNM_TS_DATA+MNM_TS_ENTRY+payloadSize);
   put(draws,MNM_TD_COUNT/4,2);
   for (unsigned i=0;i<2;++i) {
-    auto* row=draws+MNM_TD_ROWS+i*(planReferences?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES);
+    auto* row=draws+MNM_TD_ROWS+i*((planReferences||assembled)?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES);
     put(row,0,MNM_TS_DATA);
     put(row,1,100+i*7);
     put(row,2,50+i*9);
-    if (planReferences) {
+    if (planReferences || assembled) {
       put(row,MNM_TD_PLAN_FRAME/4,4);
-      put(row,MNM_TD_PLAN_STYLE/4,MNM_TD_BLACK_SHADE);
+      put(row,MNM_TD_PLAN_STYLE/4,planReferences?MNM_TD_BLACK_SHADE:0xfffdu);
+    }
+    if (assembled) {
+      put(draws+MNM_TD_ORDER,i,2-i);
+      put(draws+MNM_TD_RANK,i,2-i);
     }
   }
   state(draws+MNM_TD_TURN,13);
@@ -642,6 +646,39 @@ void directTerrain(const QTemporaryDir& dir, bool planReferences) {
            a.fields[22]==(planReferences?0x5003b9u:0x5003c9u) && a.nativeSourceCrc==crc &&
            a.ownedPayload==b.ownedPayload && b.fields[8]==104 && b.fields[9]==49 &&
            b.fields[1]==4 && stream->operations[2].fields[2]==MNM_PRODUCER_FILL);
+  }
+  if (assembled) {
+    std::vector<std::uint8_t> wire(header,first);
+    const auto runOffset=wire.size();
+    wire.resize(runOffset+MNM_TD_RUN_BYTES+96);
+    auto* run=wire.data()+runOffset;
+    put(run,0,MNM_TD_RUN_BYTES); put(run,1,2); put(run,2,MNM_TD_RUN);
+    put(run,3,1); put(run,4,2);
+    std::memcpy(run+MNM_TD_RUN_BYTES,other,96);
+    put(run+MNM_TD_RUN_BYTES,1,4);
+    const auto expanded=native.decode({1,wire,{}},true,4);
+    assert(expanded.nativeTerrainRuns==1 && expanded.nativeTerrainRunDraws==2 &&
+           expanded.nativeTerrainDirectBytes==MNM_TD_CONTEXT_BYTES+MNM_TD_RUN_BYTES &&
+           expanded.operations.size()==4 && expanded.operations[1].fields==regular.operations[1].fields &&
+           expanded.operations[2].fields[1]==3 && expanded.operations[2].fields[8]==104 &&
+           expanded.operations[3].fields[1]==4 && expanded.operations[3].fields[2]==MNM_PRODUCER_FILL);
+    auto* runFirst=draws+MNM_TD_ROWS+MNM_TD_PLAN_ROW_BYTES;
+    put(runFirst,MNM_TD_PLAN_STYLE/4,MNM_TD_BLACK_SHADE);
+    put(entry,3,MNM_TD_BLACK_STYLE);
+    refuses([&]{native.decode({1,wire,{}},true,4);});
+    put(entry,3,0x2fffdu);
+    put(runFirst,MNM_TD_PLAN_STYLE/4,0xfffdu);
+    put(run,4,1);
+    refuses([&]{native.decode({1,wire,{}},true,4);});
+    put(run,4,2); put(run,3,2);
+    refuses([&]{native.decode({1,wire,{}},true,4);});
+    put(run,3,1);
+    put(draws+MNM_TD_ORDER,1,2);
+    refuses([&]{native.decode({1,wire,{}},true,4);});
+    put(draws+MNM_TD_ORDER,1,1);
+    state(draws+MNM_TD_TURN,14);
+    refuses([&]{native.decode({1,wire,{}},true,4);});
+    state(draws+MNM_TD_TURN,13);
   }
   if (planReferences) {
     assert(native.directTerrainBlackDraws()==4);
@@ -860,6 +897,7 @@ int main() {
   oneWayTerrain(dir);
   directTerrain(dir,false);
   directTerrain(dir,true);
+  directTerrain(dir,false,true);
   const auto path = dir.filePath("channel");
   refuses([&] { WorldContinuousChannel::create(path, 0, 0); });
   WorldContinuousChannel::create(path, 101, 64);

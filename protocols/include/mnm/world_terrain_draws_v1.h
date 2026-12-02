@@ -26,6 +26,13 @@
 // For shade -127 the secondary handle is clipped. For shaded blue cells it
 // is a native source with the World-entry tint. The primary handle is retained.
 #define MNM_TD_PLAN_CLIPPED 28u
+
+/* The assembled variant adds two one-based ordinal tables to the V2 plan.
+ * The worker commits both tables with the same release-stamped plan turn. */
+#define MNM_TD_ASSEMBLED_MAGIC "MNMWTD03"
+#define MNM_TD_ORDER (MNM_TD_ROWS+MNM_TD_MAX_ROWS*MNM_TD_PLAN_ROW_BYTES)
+#define MNM_TD_RANK (MNM_TD_ORDER+MNM_TD_MAX_ROWS*4u)
+#define MNM_TD_ASSEMBLED_BYTES (MNM_TD_OFFSET+MNM_TD_RANK+MNM_TD_MAX_ROWS*4u)
 #define MNM_TD_PLAN_BLUE_REFRESH MNM_TD_PLAN_CLIPPED
 #define MNM_TD_BLACK_SHADE 0xff81u
 #define MNM_TD_BLACK_STYLE 0xffffff81u
@@ -41,3 +48,8 @@
 #define MNM_TD_CLIPPED_PLACEMENT 0x31505443u
 #define MNM_TD_BLUE_PLACEMENT 0x31505442u
 #define MNM_TD_PLACEMENT_BYTES 16u
+
+/* A run replaces at least two ordinary placements at this exact operation
+ * position: size, first logical sequence, type, first plan rank, count. */
+#define MNM_TD_RUN 0x3152544du
+#define MNM_TD_RUN_BYTES 20u

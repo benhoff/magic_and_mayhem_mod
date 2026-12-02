@@ -562,16 +562,17 @@ void serve(const char* path, const char* root, const char* sources, const char* 
     std::unique_ptr<mnm::protocol::PublishedLightReader> published;
     if (light) published=std::make_unique<mnm::protocol::PublishedLightReader>(light);
     std::uint8_t* draws=nullptr;
-    bool planReferences=false;
+    bool planReferences=false, assembled=false;
     if (sources) {
         const auto extent=std::filesystem::file_size(sources);
-        planReferences=extent==MNM_TD_PLAN_BYTES;
+        assembled=extent==MNM_TD_ASSEMBLED_BYTES;
+        planReferences=assembled || extent==MNM_TD_PLAN_BYTES;
         if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES && !planReferences)
             throw std::runtime_error("Invalid World terrain source mapping extent");
         catalog = std::make_unique<PlanChannel>(sources,static_cast<std::uint32_t>(extent));
         if (extent==MNM_TD_BYTES || planReferences) {
             draws=catalog->bytes+MNM_TD_OFFSET;
-            if (std::memcmp(draws,planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8))
+            if (std::memcmp(draws,assembled?MNM_TD_ASSEMBLED_MAGIC:planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8))
                 throw std::runtime_error("Invalid World terrain draw mapping");
         }
         if (std::memcmp(catalog->bytes,MNM_TS_MAGIC,8) ||
@@ -659,7 +660,20 @@ void serve(const char* path, const char* root, const char* sources, const char* 
                 throw std::invalid_argument("World terrain revision changed during planning");
             if (plan.bodies.size()>MNM_WT_MAX_QUEUE)
                 throw std::invalid_argument("World terrain plan has too many bodies");
-            count = static_cast<std::uint32_t>(plan.bodies.size());
+            const auto rows=static_cast<std::uint32_t>(plan.bodies.size());
+            if (assembled) {
+                std::vector<scene::TerrainWorldBodySlot> slots;
+                slots.reserve(rows);
+                for (std::uint32_t i=0;i<rows;++i) slots.push_back({i,{}});
+                const auto ordered=scene::assembleWorldTerrainQueue(
+                    std::vector<scene::TerrainWorldQueueRow>(rows),plan.bodies,slots);
+                for (std::uint32_t i=0;i<rows;++i) {
+                    const auto ordinal=ordered.drawOrder[i];
+                    catalog->put(MNM_TD_OFFSET+MNM_TD_ORDER+i*4,ordinal+1);
+                    catalog->put(MNM_TD_OFFSET+MNM_TD_RANK+ordinal*4,i+1);
+                }
+            }
+            count=rows;
             for (std::uint32_t i=0; i<count; ++i) {
                 const auto& body = plan.bodies[i];
                 const auto& draw = body.draw;

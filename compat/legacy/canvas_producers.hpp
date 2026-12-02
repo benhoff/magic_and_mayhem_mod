@@ -38,6 +38,7 @@ struct CanvasProducerStream {
   std::size_t nativeTerrainDraws = 0, nativeTerrainDefinitions = 0, inlineRasterSourceBytes = 0;
   std::size_t nativeTerrainDirectDraws = 0, nativeTerrainDirectBytes = 0;
   std::size_t nativeTerrainOneWayDraws = 0;
+  std::size_t nativeTerrainRuns = 0, nativeTerrainRunDraws = 0;
   std::size_t nativeTerrainBlueRefreshDraws = 0;
   std::array<std::uint64_t,MNM_WB_MAX_FAMILIES> nativeBodyFamilyDraws{};
   std::size_t nativeBodyAssetDraws = 0;
@@ -57,6 +58,7 @@ struct TerrainDrawContext {
 enum class TerrainPlacement { ordinary, clipped, blueRefresh };
 using TerrainDrawResolver = std::function<CanvasProducer(const TerrainDrawContext&,
                                                           unsigned id, unsigned sequence, TerrainPlacement)>;
+using TerrainOrderResolver = std::function<unsigned(std::uint32_t turn, unsigned rank)>;
 struct BodyRasterAsset {
   std::shared_ptr<const std::vector<std::uint8_t>> payload;
   std::uint32_t crc;
@@ -66,12 +68,12 @@ struct BodyRasterAsset {
 using BodyAssetResolver = std::function<BodyRasterAsset(unsigned frame, unsigned palette, unsigned size)>;
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &, bool complete = true,
                                            const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {},
-                                           const BodyAssetResolver& = {});
+                                           const BodyAssetResolver& = {}, const TerrainOrderResolver& = {});
 // Single V3 envelope with packet-local source definitions. The result is
 // consumed as one handoff and does not build an incremental source map.
 CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &, unsigned recordHint,
                                               const TerrainSourceResolver& = {}, const TerrainDrawResolver& = {},
-                                           const BodyAssetResolver& = {});
+                                           const BodyAssetResolver& = {}, const TerrainOrderResolver& = {});
 struct CanvasFrameCacheLimits {
   std::size_t frames = 4096, bytes = 64 * 1024 * 1024;
 };

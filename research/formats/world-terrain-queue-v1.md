@@ -341,3 +341,37 @@ PE32 bracket and whole-session World bytes. It reports adjacent advancing
 update intervals separately and attempts to match exact World signatures
 across the arms. Shared map/light data and its transport are outside the
 scene-record byte count.
+
+## Native terrain assembly pilot
+
+`MNM_NATIVE_TERRAIN_ASSEMBLY=1` selects the cached direct plan and the
+`MNMWTD03` catalog suffix. The plan adds one-based rank-to-ordinal and
+ordinal-to-rank tables stamped with the same turn as the draw rows. The
+host builds the terrain order with the recovered World assembler. The
+ordinary plan validates geometry, frame, style, and the original caller
+state before using a row. The compatibility append supplies the return
+slot, count, tail, and original counters. Original traversal supplies
+ground picks and terrain flags. Original sort and visibility preserve the
+mixed permutation and determine which raster calls run.
+
+A 20-byte run gives its first logical raster sequence, first plan rank and
+count. The writing owner coalesces adjacent ordinary kind-33 calls only
+when their checked plan ranks follow consecutively, their raster context
+matches, and both the byte position and logical sequence still belong to
+the previous record. The same raster inputs, compatibility effects and
+digest entry are applied per call. Raw raster and special placement records
+remain in their original sequence and end the current run.
+
+The resident decoder checks session catalog identity, current plan turn,
+rank extent, inverse rank and uniqueness across both runs and individual
+placements. It resolves each ordinary source through the existing catalog
+and expands it into its logical operation before World import. Each draw
+therefore participates in the existing World acknowledgement and return
+validation. A committed run that fails validation uses the resident
+failure path. The renderer publishes the World before the later HUD
+commands through the existing import.
+
+The pilot moves ordinary terrain row values and contiguous submission
+runs across the host boundary. General host ownership of mixed sorting
+and visibility, exact independent live pixel comparisons, and performance
+qualification against the shipping one-way terrain route remain open.

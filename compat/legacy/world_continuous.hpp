@@ -48,6 +48,8 @@ public:
   std::uint64_t directTerrainBlueRefreshDraws() const {
     return directTerrainBlueRefreshDraws_.load(std::memory_order_relaxed);
   }
+  std::uint64_t terrainRuns() const { return terrainRuns_.load(std::memory_order_relaxed); }
+  std::uint64_t terrainRunDraws() const { return terrainRunDraws_.load(std::memory_order_relaxed); }
   std::uint64_t nativeBodyAssetDraws() const { return nativeBodyAssetDraws_.load(std::memory_order_relaxed); }
   decltype(CanvasProducerStream::nativeEffectAssetDraws) nativeEffectAssetDraws() const;
   std::array<std::uint64_t,4> nativeExcaliburAssetDrawsByView() const;
@@ -65,7 +67,7 @@ private:
   QFile file_, replyWake_, terrainCatalog_;
   std::uint8_t* terrainMap_ = nullptr;
   const std::uint8_t* terrainDraws_ = nullptr;
-  bool terrainCells_ = false;
+  bool terrainCells_ = false, terrainAssembled_ = false;
   unsigned terrainDrawStride_ = 0;
   struct TerrainEntry {
     std::uint32_t crc, size;
@@ -75,6 +77,7 @@ private:
   std::size_t terrainCacheHits_=0;
   std::atomic<std::uint64_t> directTerrainDraws_{0},directTerrainBlackDraws_{0},directTerrainClippedDraws_{0};
   std::atomic<std::uint64_t> directTerrainBlueRefreshDraws_{0},oneWayTerrainDraws_{0},plannedTerrainWorlds_{0};
+  std::atomic<std::uint64_t> terrainRuns_{0},terrainRunDraws_{0};
   QFile bodyCatalog_;
   std::uint8_t* bodyMap_ = nullptr;
   std::map<unsigned,BodyRasterAsset> bodyEntries_;

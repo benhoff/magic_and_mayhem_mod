@@ -140,6 +140,22 @@ class PlayerLaunch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires.*=auto'):
             mode({'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort', 'MNM_LIVE_TERRAIN_HANDOFF': '1'})
 
+    def test_native_terrain_assembly_selects_the_cached_plan(self):
+        from live_terrain_handoff import one_way_options, optional_plan
+        selection = {'MNM_NATIVE_TERRAIN_ASSEMBLY': '1', 'MNM_NATIVE_TERRAIN_PLAN_WAIT': 'insertion'}
+        with self.launch(environment=selection) as (_, _, run):
+            self.assertEqual(player.main([]), 0)
+            env = run.call_args.kwargs['env']
+            self.assertEqual(env['MNM_NATIVE_TERRAIN_ASSEMBLY'], '1')
+            self.assertFalse(one_way_options(env, True))
+            self.assertFalse(optional_plan(env))
+        for conflict in ({'MNM_NATIVE_TERRAIN_ONE_WAY': '1'}, {'MNM_LIVE_TERRAIN_QUEUE': 'auto-sort'},
+                         {'MNM_NATIVE_TERRAIN_DIRECT': '0'}):
+            with self.subTest(conflict=conflict), self.launch(environment=selection | conflict) as (prepare, _, run):
+                self.assertEqual(player.main([]), 1)
+                prepare.assert_not_called()
+                run.assert_not_called()
+
     def test_live_queue_auto_can_run_without_shared_light(self):
         from live_terrain_handoff import supervise_queue
         with tempfile.TemporaryDirectory() as scratch, contextlib.redirect_stdout(io.StringIO()):

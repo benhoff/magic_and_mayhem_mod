@@ -10,6 +10,10 @@ static struct TerrainStyle {
 static int (*terrain_native_row)(u32,u32,u32,u32,u32);
 static const u8* (*terrain_native_source)(u32,u32,u32,u32,u32,u32,u32,u32*);
 static const u8* (*terrain_native_source_v2)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*);
+static u32 (*terrain_native_rank)(u32,u32);
+static struct {
+    u32 offset, end, rank, count, sequence;
+} terrain_plan_run;
 static u32 terrain_direct_context[MNM_TA_CONTEXT_BYTES/4];
 static u32 terrain_direct_seen[(MNM_TD_MAX_ROWS+31)/32];
 static u32 terrain_queue;
@@ -68,6 +72,8 @@ static void terrain_references_begin(u32 receiver) {
                         GetProcAddress(observer,"MnmTerrainNativeSource");
                     terrain_native_source_v2=(const u8*(*)(u32,u32,u32,u32,u32,u32,u32,u32*,u32*))
                         GetProcAddress(observer,"MnmTerrainNativeSourceV2");
+                    if (GetEnvironmentVariableA("MNM_NATIVE_TERRAIN_ASSEMBLY",path,sizeof path)==1 && path[0]=='1')
+                        terrain_native_rank=(u32(*)(u32,u32))GetProcAddress(observer,"MnmTerrainNativeRankV1");
                 }
             }
         }
@@ -76,6 +82,7 @@ static void terrain_references_begin(u32 receiver) {
     terrain_queue=receiver;
     zero(terrain_styles,sizeof terrain_styles);
     terrain_direct_context[3]=0;
+    terrain_plan_run.count=0;
 }
 
 static int terrain_black_call(const struct Frame* f) {
@@ -171,7 +178,12 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
     if (!start && ((*seen&bit) || !continuous_equal((const u8*)terrain_direct_context,
                                                    (const u8*)context,sizeof context)))
         return 0;
-    const u32 needed=MNM_TD_PLACEMENT_BYTES+(start?MNM_TD_CONTEXT_BYTES:0);
+    const u32 kind=r[15]==3?MNM_TD_CLIPPED_PLACEMENT:refreshed?MNM_TD_BLUE_PLACEMENT:MNM_TD_PLACEMENT;
+    const u32 rank=terrain_native_rank && r[15]==2 && !refreshed?terrain_native_rank(turn,id):0;
+    const int extend=rank && !start && terrain_plan_run.count && terrain_plan_run.end==bytes &&
+        terrain_plan_run.sequence==sequence && rank==terrain_plan_run.rank+terrain_plan_run.count;
+    const u32 needed=extend?(terrain_plan_run.count==1?4u:0u):
+        MNM_TD_PLACEMENT_BYTES+(start?MNM_TD_CONTEXT_BYTES:0);
     if (stopped || !raster_world_open || !batch_guard_open || thread!=batch_owner ||
         continuous_load(continuous_slot(),0)!=MNM_CONT_WRITING || bytes!=continuous_written ||
         sequence>=producer_record_budget() || bytes>producer_byte_budget()-needed ||
@@ -182,11 +194,33 @@ static int terrain_placement_emit(u32 r[24],const u32 plan[4],u32 thread,int ref
         copy(terrain_direct_context,context,sizeof context);
         zero(terrain_direct_seen,sizeof terrain_direct_seen);
     }
-    const u32 kind=r[15]==3?MNM_TD_CLIPPED_PLACEMENT:refreshed?MNM_TD_BLUE_PLACEMENT:MNM_TD_PLACEMENT;
-    const u32 placement[]={MNM_TD_PLACEMENT_BYTES,sequence+1,kind,id};
-    if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
+    if (extend) {
+        /* Only the current WRITING slot can change. Any interleaved record
+         * advances bytes and seals the previous run at its exact position. */
+        u8* record=continuous_slot()+MNM_CONT_SLOT_HEADER+terrain_plan_run.offset;
+        if (terrain_plan_run.count==1) {
+            const u32 count=2;
+            if (!continuous_write(&count,sizeof count)) {fail(42,16);ExitProcess(95);}
+            put(record,MNM_TD_RUN_BYTES);
+            put(record+8,MNM_TD_RUN);
+            put(record+12,terrain_plan_run.rank);
+        } else {
+            put(record+16,terrain_plan_run.count+1);
+        }
+        ++terrain_plan_run.count;
+        terrain_plan_run.end=bytes+needed;
+    } else {
+        const u32 offset=continuous_written;
+        const u32 placement[]={MNM_TD_PLACEMENT_BYTES,sequence+1,kind,id};
+        if (!continuous_write(placement,sizeof placement)) {fail(42,16);ExitProcess(95);}
+        terrain_plan_run.offset=offset;
+        terrain_plan_run.end=bytes+needed;
+        terrain_plan_run.rank=rank;
+        terrain_plan_run.count=rank!=0;
+    }
     *seen|=bit;
     r[1]=++sequence;
+    terrain_plan_run.sequence=sequence;
     r[18]=r[19]+r[20];
     r[0]=96+r[18];
     bytes+=needed;

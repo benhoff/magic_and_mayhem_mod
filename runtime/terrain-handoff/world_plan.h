@@ -361,11 +361,25 @@ __declspec(dllexport) const u8* MnmTerrainNativeSourceV2(u32 thread,u32 queue,u3
     return world_native_source(thread,queue,row,sprite,nonce_low,nonce_high,style,handle,placement);
 }
 
+static int world_draws_assembled;
+
+/* The scene bridge asks only after the existing V2 source/row checks. */
+__declspec(dllexport) u32 MnmTerrainNativeRankV1(u32 turn,u32 id) {
+    if (!world_draws_assembled || !turn || turn!=world_plan_turn ||
+        __atomic_load_n((u32*)(world_draws+MNM_TD_TURN),__ATOMIC_ACQUIRE)!=turn)
+        return 0;
+    const u32 count=word(world_draws+MNM_TD_COUNT);
+    if (!id || id>count || count>MNM_TD_MAX_ROWS) return 0;
+    const u32 rank=word(world_draws+MNM_TD_RANK+(id-1)*4);
+    return rank && rank<=count && word(world_draws+MNM_TD_ORDER+(rank-1)*4)==id?rank:0;
+}
+
 static void world_open_sources(const char* path) {
     HANDLE file=CreateFileA(path,0xc0000000,3,0,3,0x80,0);
     if (file==(HANDLE)-1) return;
     const u32 size=GetFileSize(file,0);
-    const int plan_reference=size==MNM_TD_PLAN_BYTES;
+    const int assembled=size==MNM_TD_ASSEMBLED_BYTES;
+    const int plan_reference=assembled || size==MNM_TD_PLAN_BYTES;
     const int asset_reference=size==MNM_TA_BYTES;
     HANDLE mapping=(size==MNM_TS_BYTES || size==MNM_TD_BYTES || plan_reference || asset_reference)
         ?CreateFileMappingA(file,0,4,0,0,0):0;
@@ -377,12 +391,13 @@ static void world_open_sources(const char* path) {
     if (!same(channel,(const u8*)MNM_TS_MAGIC,8) || word(channel+8)!=size ||
         (asset_reference && !same(channel+MNM_TS_BYTES,(const u8*)MNM_TA_MAGIC,8)) ||
         ((size==MNM_TD_BYTES || plan_reference) && !same(channel+MNM_TD_OFFSET,
-             (const u8*)(plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
+             (const u8*)(assembled?MNM_TD_ASSEMBLED_MAGIC:plan_reference?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC),8))) {
         UnmapViewOfFile(channel);
         return;
     }
     world_sources=channel;
     world_asset_mode=asset_reference;
+    world_draws_assembled=assembled;
     if (size==MNM_TD_BYTES || plan_reference) {
         world_draws=channel+MNM_TD_OFFSET;
         world_draw_stride=plan_reference?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;

@@ -117,7 +117,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
                                       const std::vector<std::uint8_t> &b,
                                       bool complete, unsigned recordHint,
                                       const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
-                                      const BodyAssetResolver& bodyAsset) {
+                                      const BodyAssetResolver& bodyAsset, const TerrainOrderResolver& terrainOrder) {
   if (b.size()<64)throw std::invalid_argument("Invalid producer envelope");
   const bool sessionInput=!std::memcmp(b.data(),"MNMPRO05",8);
   const bool wholeUpdate=!std::memcmp(b.data(),MNM_PRODUCER_V4_MAGIC,8);
@@ -145,7 +145,8 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
   if constexpr (ownedWorld) {
     if (result.version != 3)
       throw std::invalid_argument("Owned World requires a V3 producer envelope");
-    if (recordHint <= (b.size() - 64) / (terrainDraw ? MNM_TD_PLACEMENT_BYTES : 96u) && recordHint <= MNM_PRODUCER_V3_MAX_RECORDS - 2)
+    if ((terrainOrder || recordHint <= (b.size() - 64) / (terrainDraw ? MNM_TD_PLACEMENT_BYTES : 96u)) &&
+        recordHint <= MNM_PRODUCER_V3_MAX_RECORDS - 2)
       result.operations.reserve(recordHint + 2);
   } else {
     for(const auto& c:result.operations){if(c.fields[2]==11)++entered;if(c.fields[2]==12)++returned;if(c.fields[2]==27)++ended;}
@@ -157,7 +158,7 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     if(ended)throw std::invalid_argument("Producer data after update closure");
     const auto kind=terrainDraw ? word(b,at+8) : 0;
     if (kind==MNM_TD_CONTEXT || kind==MNM_TD_PLACEMENT || kind==MNM_TD_CLIPPED_PLACEMENT ||
-        kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT) {
+        kind==MNM_TD_BLUE_PLACEMENT || kind==MNM_TA_CONTEXT || kind==MNM_TA_PLACEMENT || kind==MNM_TD_RUN) {
       if (result.version!=3 || entered!=1 || returned ||
           result.operations.size()>=recordLimit)
         throw std::invalid_argument("Unnegotiated or misplaced native terrain draw");
@@ -187,6 +188,30 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
         }
         result.nativeTerrainDirectBytes+=extent;
         at+=extent;
+      } else if (kind==MNM_TD_RUN) {
+        if (!terrainOrder || !placed || b.size()-at<MNM_TD_RUN_BYTES ||
+            word(b,at)!=MNM_TD_RUN_BYTES || word(b,at+4)!=result.operations.size()+1)
+          throw std::invalid_argument("Invalid native terrain run extent, context or sequence");
+        const auto first=word(b,at+12), count=word(b,at+16);
+        if (!first || first>MNM_TD_MAX_ROWS || count<2 || count>MNM_TD_MAX_ROWS-first+1 ||
+            count>=recordLimit-result.operations.size())
+          throw std::invalid_argument("Invalid native terrain run bounds");
+        for (unsigned i=0;i<count;++i) {
+          const auto id=terrainOrder(direct.turn,first+i);
+          if (!id || id>MNM_TD_MAX_ROWS || placed->test(id-1))
+            throw std::invalid_argument("Invalid or repeated native terrain run ordinal");
+          placed->set(id-1);
+          auto draw=terrainDraw(direct,id,word(b,at+4)+i,TerrainPlacement::ordinary);
+          if (draw.fields[2]!=MNM_PRODUCER_RASTER || draw.fields[15]!=2 || draw.fields[21])
+            throw std::invalid_argument("Native terrain run contains a non-ordinary raster");
+          result.operations.push_back(std::move(draw));
+        }
+        result.nativeTerrainDraws+=count;
+        result.nativeTerrainDirectDraws+=count;
+        ++result.nativeTerrainRuns;
+        result.nativeTerrainRunDraws+=count;
+        result.nativeTerrainDirectBytes+=MNM_TD_RUN_BYTES;
+        at+=MNM_TD_RUN_BYTES;
       } else if (kind==MNM_TA_PLACEMENT) {
         if (!direct.grid || b.size()-at<MNM_TA_PLACEMENT_BYTES || word(b,at)!=MNM_TA_PLACEMENT_BYTES ||
             word(b,at+4)!=result.operations.size()+1)
@@ -410,20 +435,20 @@ static void appendCanvasProducersImpl(CanvasProducerStream &result,
     throw std::invalid_argument("Incomplete producer queue prefix");
 }
 void appendCanvasProducers(CanvasProducerStream &result, const std::vector<std::uint8_t> &bytes, bool complete) {
-  appendCanvasProducersImpl<false>(result, bytes, complete, 0, {}, {}, {});
+  appendCanvasProducersImpl<false>(result, bytes, complete, 0, {}, {}, {}, {});
 }
 CanvasProducerStream decodeOwnedWorldSources(const std::vector<std::uint8_t> &bytes, unsigned recordHint,
                                               const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
-                                      const BodyAssetResolver& bodyAsset) {
+                                      const BodyAssetResolver& bodyAsset, const TerrainOrderResolver& terrainOrder) {
   CanvasProducerStream result{0,{}};
-  appendCanvasProducersImpl<true>(result, bytes, false, recordHint, terrainSource, terrainDraw, bodyAsset);
+  appendCanvasProducersImpl<true>(result, bytes, false, recordHint, terrainSource, terrainDraw, bodyAsset, terrainOrder);
   return result;
 }
 CanvasProducerStream decodeCanvasProducers(const std::vector<std::uint8_t> &b, bool complete,
                                            const TerrainSourceResolver& terrainSource, const TerrainDrawResolver& terrainDraw,
-                                      const BodyAssetResolver& bodyAsset) {
+                                      const BodyAssetResolver& bodyAsset, const TerrainOrderResolver& terrainOrder) {
  CanvasProducerStream result{0,{}};
- appendCanvasProducersImpl<false>(result,b,complete,0,terrainSource,terrainDraw,bodyAsset);
+ appendCanvasProducersImpl<false>(result,b,complete,0,terrainSource,terrainDraw,bodyAsset,terrainOrder);
  return result;
 }
 void CanvasProducerReplay::apply(const CanvasProducer &c) {

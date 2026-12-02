@@ -336,6 +336,31 @@ covers cold or mismatched sources, repeated rows and changed clipping. The
 resident launcher can select this route with `MNM_NATIVE_TERRAIN_ONE_WAY=0`.
 Planner comparison and insertion-time wait diagnostics also use this route.
 
+#### Native terrain assembly pilot
+
+```sh
+MNM_NATIVE_TERRAIN_ASSEMBLY=1 MNM_NATIVE_TERRAIN_PLAN_WAIT=insertion \
+  ./run-native.sh --world-delivery independent
+```
+
+The opt-in pilot reuses the committed-map terrain planner and the recovered
+World queue assembler. The worker supplies depth, frame, anchor and shade at
+the original kind-33 append sites. PE32 verifies the live arguments and writes
+the compatibility slot at the original call, with the same row index for the
+ground picker. A complete matching body plan enables plan-backed delivery.
+Cold sources and incomplete plans use the existing draw records.
+
+The shared plan also contains the native terrain order. When successive
+ordinary raster calls match consecutive plan ranks and share a clip and canvas,
+the adapter publishes one run. The resident renderer expands it at that exact
+position in the existing World import. An actor or effect record, a special
+terrain raster, or a change in rank order ends the run. This preserves the
+original permutation across mixed depth ties and the existing placement of
+later HUD commands. PE32 still runs traversal, the mixed sorter, visibility and
+the consumer, including picking, flags, clip/workspace, and raster return state.
+The resident report counts terrain runs and the draws they carry.
+[Wire and ownership](../../research/formats/world-terrain-queue-v1.md#native-terrain-assembly-pilot)
+
 #### One-way view-zero terrain delivery
 
 The standard resident launcher on little-endian Linux selects cell placements

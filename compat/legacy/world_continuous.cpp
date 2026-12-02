@@ -130,7 +130,8 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   terrainCatalog_.setFileName(name);
   if (!terrainCatalog_.open(QIODevice::ReadWrite|QIODevice::ExistingOnly)) return;
   const auto extent=terrainCatalog_.size();
-  const bool planReferences=extent==MNM_TD_PLAN_BYTES;
+  const bool assembled=extent==MNM_TD_ASSEMBLED_BYTES;
+  const bool planReferences=assembled || extent==MNM_TD_PLAN_BYTES;
   const bool cells=extent==MNM_TA_BYTES;
   if (extent!=MNM_TS_BYTES && extent!=MNM_TD_BYTES && !planReferences && !cells) return;
   auto* map=terrainCatalog_.map(0,extent);
@@ -138,13 +139,14 @@ void WorldContinuousChannel::openTerrainCatalog(const QString& path) {
   if (std::memcmp(map,MNM_TS_MAGIC,8) || word(map,2)!=extent ||
       (cells && std::memcmp(map+MNM_TS_BYTES,MNM_TA_MAGIC,8)) ||
       ((extent==MNM_TD_BYTES || planReferences) &&
-       std::memcmp(map+MNM_TD_OFFSET,planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8)) ||
+       std::memcmp(map+MNM_TD_OFFSET,assembled?MNM_TD_ASSEMBLED_MAGIC:planReferences?MNM_TD_PLAN_MAGIC:MNM_TD_MAGIC,8)) ||
       load(map,MNM_TS_READY/4) || load(map,MNM_TS_USED/4)!=MNM_TS_DATA) {
     terrainCatalog_.unmap(map);
     return;
   }
   terrainMap_=map;
   terrainCells_=cells;
+  terrainAssembled_=assembled;
   if (extent==MNM_TD_BYTES || planReferences) {
     terrainDraws_=map+MNM_TD_OFFSET;
     terrainDrawStride_=planReferences?MNM_TD_PLAN_ROW_BYTES:MNM_TD_ROW_BYTES;
@@ -396,8 +398,22 @@ CanvasProducerStream WorldContinuousChannel::decode(const Block& block, bool opt
   if (terrainDraws_ || terrainCells_) draw=[this](const auto& context,auto id,auto sequence,TerrainPlacement placement){return terrainDraw(context,id,sequence,placement);};
   BodyAssetResolver body;
   if (bodyMap_) body=[this](auto frame,auto palette,auto size){return bodyAsset(frame,palette,size);};
-  auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw,body)
-                       :decodeCanvasProducers(block.source,false,resolver,draw,body);
+  TerrainOrderResolver order;
+  if (terrainAssembled_) order=[this](auto turn,auto rank) {
+    require(load(terrainDraws_,MNM_TD_TURN/4)==turn,"Stale native terrain run turn");
+    const auto count=word(terrainDraws_,MNM_TD_COUNT/4);
+    require(rank && rank<=count && count<=MNM_TD_MAX_ROWS,"Native terrain run rank");
+    const auto id=word(terrainDraws_+MNM_TD_ORDER,rank-1);
+    require(id && id<=count && word(terrainDraws_+MNM_TD_RANK,id-1)==rank,
+            "Invalid native terrain rank permutation");
+    return id;
+  };
+  auto result=optimized?decodeOwnedWorldSources(block.source,recordHint,resolver,draw,body,order)
+                       :decodeCanvasProducers(block.source,false,resolver,draw,body,order);
+  if (result.nativeTerrainRuns) {
+    terrainRuns_.fetch_add(result.nativeTerrainRuns,std::memory_order_relaxed);
+    terrainRunDraws_.fetch_add(result.nativeTerrainRunDraws,std::memory_order_relaxed);
+  }
   if (result.nativeTerrainDirectDraws)
     directTerrainDraws_.fetch_add(result.nativeTerrainDirectDraws,std::memory_order_relaxed);
   if (result.nativeTerrainDirectDraws > result.nativeTerrainOneWayDraws)

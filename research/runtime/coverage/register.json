@@ -213646,6 +213646,61 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "NP.world-terrain-assembly-runs",
+      "title": "Native terrain assembly runs at the resident World import",
+      "kind": "native_policy",
+      "subsystem": "native_rendering",
+      "confidence": "high_within_scope",
+      "scope": "Enable the opt-in cached direct terrain plan and publish ordinary adjacent kind-33 placements as native-ranked runs at their exact positions in the resident stream. Retain the PE32 compatibility row, picking, original visibility, mixed sorting, clip/workspace and raster return state. Test Forest Save/Load and original Quit on Apple M1 hardware OpenGL.",
+      "documents": [
+        "apps/scene-session/README.md",
+        "research/formats/world-terrain-queue-v1.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "tools/live_terrain_handoff.py",
+        "tools/verify-live-terrain-world.cpp",
+        "protocols/include/mnm/world_terrain_draws_v1.h",
+        "runtime/terrain-handoff/world_plan.h",
+        "runtime/scene/world_terrain_reference.h",
+        "compat/legacy/canvas_producers.cpp",
+        "compat/legacy/canvas_producers.hpp",
+        "compat/legacy/world_continuous.cpp",
+        "compat/legacy/world_continuous.hpp",
+        "apps/qt-shell/resident_world_session.cpp"
+      ],
+      "tests": [
+        "tests/world-continuous-channel-test.cpp",
+        "tests/test-native-player-launcher.py"
+      ],
+      "validation_dependencies": [
+        "apps/world-scene/live_terrain_world.cpp",
+        "apps/world-scene/live_terrain_plan.cpp",
+        "runtime/terrain-handoff/world_snapshot.h",
+        "runtime/scene/world_continuous.c",
+        "tools/run-native-game.py",
+        "tools/run-native-owned.py",
+        "tools/menu-game-runner.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.assembly-runs-forest-20261202"
+      ],
+      "remaining_gaps": [
+        "Ordinary kind-33 cached direct plan with consecutive terrain ranks. Original mixed ordering, visibility, and raster state stay at their current owners.",
+        "Independent original World/HUD pixel comparison and a shipping-pacer performance pair remain open."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213657,14 +213712,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-de98a308ffec8d783be5e8787b7535720e85b369dfa9330dbf1fb2cff3383c1d.json",
-    "sha256": "de98a308ffec8d783be5e8787b7535720e85b369dfa9330dbf1fb2cff3383c1d"
+    "path": "research/runtime/coverage/evidence-dependencies-9df66997b137695adb49e9c0a9fd593732c8b3a410ed23174807b7f64ab0c629.json",
+    "sha256": "9df66997b137695adb49e9c0a9fd593732c8b3a410ed23174807b7f64ab0c629"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-487b5c24f0659e270ce9e6b879fa805a80c34b7d92029fc10b2e404d69882a7d.json",
-    "sha256": "487b5c24f0659e270ce9e6b879fa805a80c34b7d92029fc10b2e404d69882a7d"
+    "path": "research/runtime/coverage/source-index-bf690405674134cd2afba5c01c2c0a22862e5e49e5d6d91772e1c39f70a46910.json",
+    "sha256": "bf690405674134cd2afba5c01c2c0a22862e5e49e5d6d91772e1c39f70a46910"
   },
   "dispatch_tables": [
     {
@@ -509531,6 +509586,25 @@
       ],
       "build": "nocd-40209ca7",
       "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "WORLD-TERRAIN.assembly-runs-forest-20261202",
+      "kind": "live_observation",
+      "record": "research/runtime/forest-world-assembly-runs-20261202.json",
+      "scope": "Enable the opt-in cached direct terrain plan and publish ordinary adjacent kind-33 placements as native-ranked runs at their exact positions in the resident stream. Retain the PE32 compatibility row, picking, original visibility, mixed sorting, clip/workspace and raster return state. Test Forest Save/Load and original Quit on Apple M1 hardware OpenGL.",
+      "sha256": "578c55192b96c207fb380e700913e3ef3bc2315e9b71f1eb60fb5f431773606b",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -543489,6 +543563,22 @@
       ],
       "evidence": [
         "AISC.quick-host-20261202"
+      ]
+    },
+    {
+      "id": "SCENE.terrain-assembly-runs-forest-20261202",
+      "scope": "Enable the opt-in cached direct terrain plan and publish ordinary adjacent kind-33 placements as native-ranked runs at their exact positions in the resident stream. Retain the PE32 compatibility row, picking, original visibility, mixed sorting, clip/workspace and raster return state. Test Forest Save/Load and original Quit on Apple M1 hardware OpenGL.",
+      "level": "live_observation",
+      "behaviors": [
+        "NP.world-terrain-assembly-runs"
+      ],
+      "evidence": [
+        "WORLD-TERRAIN.assembly-runs-forest-20261202"
+      ],
+      "tests": [
+        "tools/run-native-game.py",
+        "tools/engine_cadence.py",
+        "tools/drawing_engine_windows.py"
       ]
     }
   ],
