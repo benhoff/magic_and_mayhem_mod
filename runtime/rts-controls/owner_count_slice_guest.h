@@ -8,6 +8,8 @@ static MnmOwnerCountSliceV1* owner_slice_wire;
 static HANDLE owner_slice_file;
 static u32 owner_slice_deadline;
 static MnmOwnerCountProgramV1 owner_slice_program;
+static MnmOwnerCountProgramV1 owner_cache_program;
+static int owner_cache_active;
 
 static void owner_slice_close(void) {
     if (owner_slice_wire)
@@ -70,6 +72,31 @@ static int owner_slice_validate(const MnmOwnerCountProgramV1* program, u32 total
         }
     }
     return 1;
+}
+
+static int owner_cache_open(void) {
+    char path[2048];
+    const u32 length = GetEnvironmentVariableA(MNM_OWNER_COUNT_CACHE_CHANNEL, path, sizeof(path));
+    if (!length || length >= sizeof(path))
+        return 0;
+    HANDLE file = CreateFileA(path, 0x80000000u, 1, 0, 3, 0x80, 0);
+    if (file == (HANDLE)-1)
+        return 0;
+    HANDLE mapping = CreateFileMappingA(file, 0, 2, 0, 0, 0);
+    CloseHandle(file);
+    if (!mapping)
+        return 0;
+    const MnmOwnerCountCacheV1* cache = MapViewOfFile(mapping, 4, 0, 0, sizeof(*cache));
+    CloseHandle(mapping);
+    if (!cache)
+        return 0;
+    const int header = cache->magic == MNM_OWNER_COUNT_CACHE_MAGIC &&
+        cache->version == MNM_OWNER_COUNT_SLICE_VERSION && cache->bytes == sizeof(*cache);
+    if (header)
+        copy(&owner_cache_program, &cache->program, sizeof(owner_cache_program));
+    UnmapViewOfFile(cache);
+    owner_cache_active = header && owner_slice_validate(&owner_cache_program, 0, 0);
+    return owner_cache_active;
 }
 
 static const MnmOwnerCountProgramV1* owner_slice_offer(u32 tick, u32 clock, u32 total, u32 held) {

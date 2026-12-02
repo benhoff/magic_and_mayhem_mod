@@ -94,7 +94,8 @@
         "AITR.griffin-target-refresh",
         "AITR.combined-griffin-target-refresh",
         "AIGQ.isolated-owner-scheduler-regression",
-        "AICS.primary-count-slice-isolated-20261201"
+        "AICS.primary-count-slice-isolated-20261201",
+        "AICS.primary-count-cache-isolated-20261201"
       ],
       "id": "AI.live-owner-scheduler",
       "kind": "native_policy",
@@ -145,7 +146,8 @@
         "AICS.primary-count-slice-isolated-20261201",
         "AICS.primary-count-slice-live-20261201",
         "AICS.primary-count-slice-pe32-baseline-20261201",
-        "AICS.primary-count-repeat-selection-20261201"
+        "AICS.primary-count-repeat-selection-20261201",
+        "AICS.primary-count-cache-isolated-20261201"
       ],
       "id": "HOST.primary-owner-count-slice",
       "kind": "native_policy",
@@ -48463,7 +48465,8 @@
         "tools/test-rendering-low20.py",
         "tests/rendering-low20/CMakeLists.txt",
         "tools/test-rendering-eleventh-ten.py",
-        "tests/test-rendering-eleventh-ten.py"
+        "tests/test-rendering-eleventh-ten.py",
+        "tests/test-engine-cadence-pacer.py"
       ],
       "title": "Bounded unchanged original simulation/animation/World cadence observation",
       "validation_dependencies": [
@@ -211798,6 +211801,63 @@
         "Full player default, other maps and views, paired hardware timing and independently captured final live pixels remain pending. Focused controls cover malformed deltas, creature row offsets and mixed resident pixels. The live saved fixture emitted no tagged creature draws.",
         "The measured CPU scope is the PE32 owner, Qt process and one-way terrain catalog worker. The wire summary covers resident sources, scene publications and terrain catalog traffic."
       ]
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/owner-scheduler-pe32.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "evidence": [
+        "AICS.primary-count-cache-pacer-20261201",
+        "AICS.primary-count-cache-isolated-20261201"
+      ],
+      "id": "HOST.primary-owner-count-cache",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "protocols/include/mnm/owner_count_slice_v1.h",
+        "reconstruction/creature-ai/owner_count_schedule.hpp",
+        "runtime/rts-controls/owner_count_slice_guest.h",
+        "runtime/rts-controls/owner_scheduler.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/build-rts-controls.py",
+        "tools/owner-count-slice-worker.cpp",
+        "tools/owner_count_slice_launch.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "tools/menu-game-runner.py"
+      ],
+      "remaining_gaps": [
+        "The original callbacks, game state, task bodies and containers remain in PE32.",
+        "Full campaign equivalence, lifetime and performance beyond the recorded saved-battle windows remain open.",
+        "Timed mode, forced slices and the secondary owner continue through their existing paths."
+      ],
+      "scope": "Opt-in Linux ARM64 launch-time C++ schedule generation and immutable PE32 installation for positive count-mode primary No-CD World slices. Validate once before detour installation and keep dynamic budget and phase local. Reuse the program with selection-only or full RTS controls and no live scheduling worker request. Missing or invalid cache falls back before hook admission.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/test-owner-count-slice.py",
+        "tests/hostile-owner-scheduler-pe32-test.c",
+        "tests/owner-count-program-pe32.cpp",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "title": "Cached native primary owner count-mode program",
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_planning_budget.hpp",
+        "runtime/rts-controls/owner_task_hook.h",
+        "runtime/rts-controls/hostile_task_install.h",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py",
+        "tools/primary_ai_launch.py",
+        "tools/rts_controls_launch.py"
+      ]
     }
   ],
   "builds": [
@@ -211809,14 +211869,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-19412a032c5f79318c2cb22465fbedbea9a9954edb221b70e2f3d79f827759a9.json",
-    "sha256": "19412a032c5f79318c2cb22465fbedbea9a9954edb221b70e2f3d79f827759a9"
+    "path": "research/runtime/coverage/evidence-dependencies-9b643783ff95c23f03f6db80e48ee85da9b5525c58a6406203e0c4ba8eaebcf5.json",
+    "sha256": "9b643783ff95c23f03f6db80e48ee85da9b5525c58a6406203e0c4ba8eaebcf5"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-21f34d8097d404e594f9fbac2fa4571dd54ab0de27170c385debf08e8bbcf665.json",
-    "sha256": "21f34d8097d404e594f9fbac2fa4571dd54ab0de27170c385debf08e8bbcf665"
+    "path": "research/runtime/coverage/source-index-6be42b58526f2c50a3c314cf71f0528be63a5231be33c4d65ed692254ef34ec7.json",
+    "sha256": "6be42b58526f2c50a3c314cf71f0528be63a5231be33c4d65ed692254ef34ec7"
   },
   "dispatch_tables": [
     {
@@ -505741,6 +505801,57 @@
         {
           "pointer": "/original_game_executed",
           "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-cache-pacer-20261201",
+      "record": "research/runtime/owner-count-cached-pacer-20261201.json",
+      "kind": "live_observation",
+      "sha256": "7024c0019101303c7321f98fc005e4cb682b31d15c188450749cdbe124b9dc5c",
+      "scope": "Two matched Apple M1 saved-game pairs with selection-only controls and the standard ARM64 scorer. Original scheduler versus the launch-time cached program, with identical diagnostic probes. The scheduler drive remains in PE32 with native-generated schedules. Accepted World update entry to the following pacer entry is measured separately from the pacer call wall time. The final probe flush is excluded.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_timing",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-cache-isolated-20261201",
+      "kind": "isolated_original",
+      "record": "research/runtime/owner-count-cached-pe32-20261201.json",
+      "sha256": "eaa6a45c33d97cd2f99157485dc26429b7b22b4214ec1d084ae7bf849947d492",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "scope": "Isolated i386 count-mode owner scheduling with reconstructed PE32, one-shot and cached arms. Compare 192 full episodes and both brain families with supplied planning, task, snapshot, perception and allocation endpoints.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/comparison/cached_slices",
+          "equals": 1607
         }
       ]
     }

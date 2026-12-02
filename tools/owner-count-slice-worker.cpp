@@ -1,6 +1,7 @@
 #include "../reconstruction/creature-ai/owner_count_schedule.hpp"
 
 #include <cerrno>
+#include <cstring>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/inotify.h>
@@ -10,7 +11,22 @@
 
 using mnm::reconstruction::combat::ownerCountProgram;
 
+static int writeCache(const char *path) {
+  constexpr MnmOwnerCountCacheV1 cache{
+      MNM_OWNER_COUNT_CACHE_MAGIC, MNM_OWNER_COUNT_SLICE_VERSION,
+      MNM_OWNER_COUNT_CACHE_BYTES,
+      mnm::reconstruction::combat::ownerCountRuleTable};
+  const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (fd < 0)
+    return 2;
+  const auto written = write(fd, &cache, sizeof(cache));
+  const int closed = close(fd);
+  return written == sizeof(cache) && !closed ? 0 : 2;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 3 && !std::strcmp(argv[1], "--cache"))
+    return writeCache(argv[2]);
   if (argc != 2)
     return 2;
   const int fd = open(argv[1], O_RDWR | O_NOFOLLOW | O_CLOEXEC);

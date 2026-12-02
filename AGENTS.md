@@ -70,6 +70,16 @@ validation separate from balance changes.
   addresses/offsets survive relaunch without verification.
 - Once the working installation/launcher exists, launch with `./tools/run-game.sh`.
 
+## Engine-loop benchmarks
+
+- Measure time to pacer in every engine-loop benchmark. Use elapsed wall time
+  from an accepted, advancing World update's entry to the following pacer
+  entry on the same engine thread. Match the workload and exact boundaries
+  across arms. Report the sample count, median and p95.
+- Report time inside the pacer separately. Keep subsystem and frame-delivery
+  timings alongside time to pacer when relevant. When an arm lacks either
+  observation boundary, record the missing measurement and scope limitation.
+
 ## Worktree, acceptance and integration
 
 1. Inspect the starting checkout read-only, then create or reuse an exclusively

@@ -74,6 +74,12 @@ static void scheduler_refill_roots(u8* brain) {
     put(pending + SCHEDULER_VECTOR_END, begin + size);
 }
 
+static int scheduler_pending_roots(const u8* brain) {
+    const u8* roots = brain + SCHEDULER_ROOTS;
+    const u32 begin = get(roots + SCHEDULER_VECTOR_BEGIN);
+    return begin && begin != get(roots + SCHEDULER_VECTOR_END);
+}
+
 static u32 scheduler_queues(const u8* brain) {
     u32 mask = 0;
     for (u32 phase = SCHEDULER_GENERAL; phase < SCHEDULER_ROOT; ++phase) {
@@ -81,9 +87,7 @@ static u32 scheduler_queues(const u8* brain) {
         if (get(queue + SCHEDULER_DEQUE_COUNT))
             mask |= 1u << (phase - 1);
     }
-    const u8* roots = brain + SCHEDULER_ROOTS;
-    const u32 begin = get(roots + SCHEDULER_VECTOR_BEGIN);
-    if (begin && begin != get(roots + SCHEDULER_VECTOR_END))
+    if (scheduler_pending_roots(brain))
         mask |= 1u << (SCHEDULER_ROOT - 1);
     return mask;
 }
@@ -94,16 +98,19 @@ static int scheduler_decision(u32 mask, int first, int second) {
 
 static u32 scheduler_next_phase(const u8* brain, const MnmOwnerCountProgramV1* program) {
     const u32 held = get(brain + SCHEDULER_PHASE);
-    if (program)
+    if (program) {
+        if (held == SCHEDULER_ROOT) {
+            const u32 mask = scheduler_pending_roots(brain) ? 1u << (SCHEDULER_ROOT - 1) : 0;
+            return program->next_phase[held][mask];
+        }
         return program->next_phase[held][scheduler_queues(brain)];
+    }
     for (u32 phase = SCHEDULER_GENERAL; phase < SCHEDULER_ROOT; ++phase) {
         const u8* queue = brain + SCHEDULER_SPECIAL + (phase - SCHEDULER_GENERAL) * SCHEDULER_QUEUE_BYTES;
         if (held <= phase && get(queue + SCHEDULER_DEQUE_COUNT))
             return phase;
     }
-    const u8* roots = brain + SCHEDULER_ROOTS;
-    const u32 begin = get(roots + SCHEDULER_VECTOR_BEGIN);
-    return begin && begin != get(roots + SCHEDULER_VECTOR_END) ? SCHEDULER_ROOT : 0;
+    return scheduler_pending_roots(brain) ? SCHEDULER_ROOT : 0;
 }
 
 static u8* scheduler_deque_back(const u8* queue) {
@@ -217,11 +224,11 @@ static void scheduler_execute(u8* brain, u32* budget, const MnmOwnerCountProgram
     }
 }
 
-static u32 scheduler_count(u8* brain, int total, u32* budget, const MnmOwnerCountProgramV1* program) {
-    const u32 planning = program ? program->planning : (u32)(total / 2);
+static u32 scheduler_count(u8* brain, u32* budget, const MnmOwnerCountProgramV1* program,
+                           u32 planning, u32 execution, int restore_snapshot) {
     budget[0] = budget[2] = planning;
     put((void*)0x5d854c, 2);
-    if (program ? program->restore_snapshot : get(brain + SCHEDULER_PHASE)) {
+    if (restore_snapshot) {
         ((SchedulerBrain)0x428f80)(brain);
         brain[SCHEDULER_FRESH] = 0;
     } else {
@@ -233,7 +240,7 @@ static u32 scheduler_count(u8* brain, int total, u32* budget, const MnmOwnerCoun
         scheduler_plan(brain, budget, program);
 
     const u32 planning_left = budget[2];
-    budget[0] = budget[2] = program ? program->execution : (u32)total - planning;
+    budget[0] = budget[2] = execution;
     if (!brain[SCHEDULER_FRESH])
         ((SchedulerBrain)0x428f80)(brain);
     put((void*)0x5d854c, 3);
@@ -259,14 +266,15 @@ static int scheduler_has_work(const u8* brain) {
         get(brain + SCHEDULER_EXECUTION + SCHEDULER_MAP_COUNT);
 }
 
-static void scheduler_run_native(u8* brain, int total, u32* budget,
+static void scheduler_run_native(u8* brain, u32* budget,
                                  const MnmOwnerCountProgramV1* program) {
     MnmOwnerCountSliceV1* wire = owner_slice_wire;
     const u32 plans = scheduler_plans, refills = scheduler_refills;
     const u32 executed = scheduler_executed, skipped = scheduler_skipped;
     const u32 retirements = scheduler_retirements;
     wire->rng_before = scheduler_rng_fingerprint();
-    wire->planning_left = scheduler_count(brain, total, budget, program);
+    wire->planning_left = scheduler_count(brain, budget, program,
+        program->planning, program->execution, program->restore_snapshot);
     wire->rng_after = scheduler_rng_fingerprint();
     wire->plans = scheduler_plans - plans;
     wire->executed = scheduler_executed - executed;
@@ -284,10 +292,23 @@ static void scheduler_run_native(u8* brain, int total, u32* budget,
 static int owner_scheduler_try(u8* brain, int total, u32* budget)
     __asm__("mnm_scheduler_try") __attribute__((used));
 static int owner_scheduler_try(u8* brain, int total, u32* budget) {
+#ifdef MNM_OWNER_COUNT_SLICE_GUEST
+    if (!owner_scheduler_local && (u32)brain != OWNER_COUNT_PRIMARY)
+        return 0;
+#endif
     const u32 error = GetLastError();
     const int admitted = world() && !get((const void*)0x6e1f64) && get(brain) <= 1 &&
         get(brain + SCHEDULER_PHASE) <= SCHEDULER_ROOT;
 #ifdef MNM_OWNER_COUNT_SLICE_GUEST
+    if (owner_cache_active && admitted && (u32)brain == OWNER_COUNT_PRIMARY && !get(brain) &&
+        !brain[SCHEDULER_FORCED] && total > 0 && (u32)total <= MNM_OWNER_COUNT_SLICE_LIMIT) {
+        const u32 planning = (u32)total / 2;
+        SetLastError(error);
+        ++scheduler_slices;
+        scheduler_count(brain, budget, &owner_cache_program, planning,
+                        (u32)total - planning, get(brain + SCHEDULER_PHASE) != 0);
+        return 1;
+    }
     const MnmOwnerCountProgramV1* program = 0;
     if (admitted && owner_slice_wire && !owner_slice_wire->request &&
         (u32)brain == OWNER_COUNT_PRIMARY && !get(brain) && !brain[SCHEDULER_FORCED] &&
@@ -297,7 +318,7 @@ static int owner_scheduler_try(u8* brain, int total, u32* budget) {
     if (program) {
         SetLastError(error);
         ++scheduler_slices;
-        scheduler_run_native(brain, total, budget, program);
+        scheduler_run_native(brain, budget, program);
         return 1;
     }
 #endif
@@ -307,7 +328,9 @@ static int owner_scheduler_try(u8* brain, int total, u32* budget) {
         return 0;
     }
     ++scheduler_slices;
-    scheduler_count(brain, total, budget, 0);
+    const u32 planning = (u32)(total / 2);
+    scheduler_count(brain, budget, 0, planning, (u32)total - planning,
+                    get(brain + SCHEDULER_PHASE) != 0);
     return 1;
 }
 
@@ -325,13 +348,13 @@ static void owner_scheduler_configure(void) {
     owner_scheduler_enabled = 0;
     owner_scheduler_local = 0;
     owner_scheduler_result_path[0] = 0;
-    if (selection_only || !same(OWNER_SCHEDULER_SITE, owner_scheduler_bytes, sizeof(owner_scheduler_bytes)))
+    if (!same(OWNER_SCHEDULER_SITE, owner_scheduler_bytes, sizeof(owner_scheduler_bytes)))
         return;
-    owner_scheduler_local = GetEnvironmentVariableA("MNM_OWNER_SCHEDULER_ACTIVE", active, 2) == 1 &&
+    owner_scheduler_local = !selection_only && GetEnvironmentVariableA("MNM_OWNER_SCHEDULER_ACTIVE", active, 2) == 1 &&
         active[0] == '1';
     owner_scheduler_enabled = owner_scheduler_local;
 #ifdef MNM_OWNER_COUNT_SLICE_GUEST
-    if (owner_slice_open())
+    if (owner_cache_open() || (!selection_only && owner_slice_open()))
         owner_scheduler_enabled = 1;
 #endif
     if (!owner_scheduler_local)

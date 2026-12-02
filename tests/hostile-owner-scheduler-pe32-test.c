@@ -46,7 +46,9 @@ static u32 fixture_primary;
 static int fixture_reply;
 static MnmOwnerCountSliceV1 fixture_slice;
 static MnmOwnerCountSliceV1* owner_slice_wire;
-static MnmOwnerCountProgramV1 fixture_program;
+static MnmOwnerCountProgramV1 fixture_program, owner_cache_program;
+static int owner_cache_active;
+static int owner_cache_open(void) { return 0; }
 extern void fixture_owner_count_program(MnmOwnerCountProgramV1*, u32, u32);
 static int owner_slice_open(void) { return 0; }
 static void owner_slice_close(void) {}
@@ -418,7 +420,8 @@ int main(void) {
     patch(0x597870, &release);
 
     fixture_primary = (u32)fixture.brain;
-    u32 committed = 0, retained = 0, refusals = 0, plan_calls = 0, visits = 0;
+    u32 cached = 0, committed = 0, retained = 0, refusals = 0, plan_calls = 0, visits = 0;
+    fixture_owner_count_program(&owner_cache_program, 0, 0);
     for (u32 n = 0; n < EXAMPLES; ++n) {
         copy((void*)OWNER_SCHEDULER_SITE, owner_scheduler_bytes, sizeof(owner_scheduler_bytes));
         run(n);
@@ -447,12 +450,24 @@ int main(void) {
             refusals += fixture_slice.request != 0;
             assert(!fixture_reply || !fixture_slice.request);
         }
+
+        owner_slice_wire = 0;
+        owner_cache_active = 1;
+        const u32 previous = scheduler_slices;
+        run(n);
+        check_match(n);
+        const u32 added = scheduler_slices - previous;
+        assert(!(n & 1) || !added);
+        cached += added;
+        owner_cache_active = 0;
     }
+    assert(cached > EXAMPLES);
     assert(committed && retained && refusals && plan_calls && visits);
     assert(scheduler_slices && scheduler_forwarded && scheduler_plans && scheduler_resumes);
     assert(scheduler_executed && scheduler_skipped && scheduler_refills && scheduler_retirements);
     printf("{\"episodes\":%u,", EXAMPLES);
     printf("\"calls\":%u,", EXAMPLES*FRAMES);
+    printf("\"cached_slices\":%u,", cached);
     printf("\"native_committed\":%u,", committed);
     printf("\"native_retained\":%u,", retained);
     printf("\"native_refused\":%u,", refusals);

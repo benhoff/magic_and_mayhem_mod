@@ -38899,3 +38899,20 @@ live pixels, repeatable timing on hardware, and the stock default remain
 outside this bounded result. The synthetic controls cover malformed input,
 wrapped camera spans, creature record offsets and exact resident pixels.
 [Benchmark and retained controls](scene-terrain-oneway-deltas-20261201.json)
+
+
+
+## Cached primary count-mode scheduler and time to pacer
+
+`HOST.primary-owner-count-cache` adds an opt-in launch-time portable C++17
+rules artifact. The PE32 adapter validates it once, computes each slice's
+dynamic budget locally, and continues to call the existing planning and
+task services. The isolated original comparison matched 1,607 cached
+slices across 192 episodes. Two instrumented No-CD save pairs matched
+128 live scheduler states per save with the ARM64 scorer enabled in
+both arms. Time to pacer improved in Forest and regressed in Griffin
+over 127 matched updates per arm, leaving the original scheduler as
+the default. The cadence analyzer measures accepted advancing World
+entry to the following pacer entry and reports time spent inside the
+pacer separately.
+[Implementation scope and measurements](owner-scheduler-pe32.md#cached-primary-count-mode-scheduling)

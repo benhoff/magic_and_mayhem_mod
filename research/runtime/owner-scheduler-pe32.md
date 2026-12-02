@@ -146,3 +146,47 @@ and left the eventual reply uncommitted. The replay committed
 The repeated transport and the timing probe are retained in the
 benchmark inputs. The shipped scheduler still offers one slice.
 [Timing distributions, state comparisons and probe sources](owner-count-repeat-selection-20261201.json)
+
+## Cached primary count-mode scheduling
+
+On supported Linux ARM64 resident No-CD launches, set
+`MNM_OWNER_NATIVE_SLICE=cached ./run-native.sh` to opt in. The portable
+C++17 generator writes the fixed queue rules once at staging. The PE32
+adapter validates them during setup and reuses them throughout the session.
+The hot path computes the dynamic budget locally and uses the existing
+PE32 planning, task and World service calls. Timed, forced and secondary
+owner slices use their existing routes. The cached path needs no live
+scheduler worker. The original scheduler remains the default and
+`MNM_OWNER_NATIVE_SLICE=1` still selects the one-shot worker.
+
+The isolated scheduler comparison exercised 192 episodes of 24 calls per
+arm. All 1,607 cached primary slices matched the original episode results
+and callback order, including queue, task, budget and allocation state.
+[Isolated comparison](owner-count-cached-pe32-20261201.json)
+
+### Live scheduler and pacer comparison
+
+Two pairs of saved No-CD games ran on Apple M1 with selection controls,
+the standard ARM64 scorer and the same instrumented RTS and cadence
+adapters. The observed scheduler state matched at all 128 sampled ticks
+per save. The pacer measurement paired 127 accepted, advancing World
+updates per arm with the following pacer entry on the same engine thread.
+The final scheduler sample writes the probe buffer before pacer entry,
+so it is omitted from the pacer and in-call measurements.
+
+| Save | Route | Scheduler median (ms) | Time to pacer median / p95 (ms) | Inside pacer median / p95 (ms) | Qt swap p95 (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Forest | Original PE32 | 0.260 | 52.16 / 107.08 | 0.01 / 19.18 | 51.48 |
+| Forest | Cached ARM64 rules | 0.111 | 23.12 / 29.54 | 26.84 / 29.20 | 47.44 |
+| Griffin | Original PE32 | 0.120 | 15.94 / 24.95 | 34.01 / 35.78 | 54.42 |
+| Griffin | Cached ARM64 rules | 0.127 | 17.30 / 79.72 | 32.66 / 35.58 | 95.37 |
+
+Time to pacer improved in Forest and regressed in Griffin. The median
+difference inside the scheduler was under 0.15 ms in either save. With
+one replay per arm per save and larger variation outside the scheduler,
+these measurements cannot attribute the full engine-loop differences
+to the scheduler change or support changing the default. The run order
+was Forest PE32, Forest cached, Griffin cached, Griffin PE32. The report
+pins the measured source base and probe inputs.
+[Matched timings and state results](owner-count-cached-pacer-20261201.json)
+[Raw trace and reproduction inputs](owner-count-cached-pacer-20261201-inputs.bin)

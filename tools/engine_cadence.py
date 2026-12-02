@@ -36,6 +36,39 @@ def decode_bytes(raw):
         previous=qpc
     return frequency,rows
 
+def update_pacer_samples(frequency, rows):
+    """Pair each advancing update with its first following pacer entry and return."""
+    samples = {}
+    update = tick = pacer = None
+
+    def timestamp(row):
+        return row[3] | row[4] << 32
+
+    for row in rows:
+        event = row[1]
+        if event == 2:
+            update = row if row[10] == 0 else None
+            tick = pacer = None
+        elif event == 3 and update is not None:
+            if tick is not None or (row[5] - update[5]) & 0xffffffff != 1:
+                update = tick = pacer = None
+            else:
+                tick = row
+        elif event == 1 and update is not None and tick is not None:
+            if pacer is None and row[5] == tick[5]:
+                pacer = row
+            else:
+                update = tick = pacer = None
+        elif event == 11 and pacer is not None:
+            if row[5] == tick[5]:
+                samples[(update[6], tick[5])] = (
+                    (timestamp(pacer) - timestamp(update)) * 1000 / frequency,
+                    (timestamp(row) - timestamp(pacer)) * 1000 / frequency,
+                )
+            update = tick = pacer = None
+    return samples
+
+
 def summarize(path):
     frequency,rows=decode(path);counts=Counter(EVENTS[r[1]] for r in rows)
     stack=[];durations={e:[] for e in (1,5,6,7)};animation_changes=0;animation_active=0;frames=[];current=None
@@ -71,6 +104,7 @@ def summarize(path):
     for a,b in zip(frames,frames[1:]):
         if a['mode']==b['mode']==0 and (b['sequence']-a['sequence'])&0xffffffff==1:
             consecutive.append((b['qpc']-a['qpc'])*1000/frequency)
+    pacer_samples = update_pacer_samples(frequency, rows)
     return dict(events=dict(counts),owner_thread=rows[0][2],frequency=frequency,records=len(rows),
         accepted_update_windows=len(frames),advancing_update_windows=len(active),counter_delta_counts=dict(deltas),
         queues_per_advancing_update=dict(queue_counts),animation_calls_per_advancing_update=dict(animation_counts),
@@ -81,6 +115,8 @@ def summarize(path):
         suppressed_queue_values=dict(Counter(v for f in active for v in f['suppress_values'])),
         active_animation_calls=animation_active,animation_state_changes=animation_changes,
         accepted_update_interval_ms=distribution(consecutive),
+        time_to_pacer_ms=distribution([sample[0] for sample in pacer_samples.values()]),
+        advancing_update_pacer_wait_ms=distribution([sample[1] for sample in pacer_samples.values()]),
         call_wall_ms={EVENTS[e]:distribution(v) for e,v in durations.items()},
         excluded_final_update=True,
         scope='Observed pinned call sites only, unchanged pacing and simulation. Eight global ANI controllers, not all creature/effect animations. No render-only invocation, independent simulation clock, pixel equivalence or uninstrumented speed guarantee.')
