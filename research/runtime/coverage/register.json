@@ -48388,7 +48388,8 @@
         "COMBAT12.slowdown-stages02",
         "AIENERGY.primary-native-evaluator-20261201",
         "AIENERGY.primary-native-window-cpu-20261201",
-        "SCENE-TERRAIN.plan-cutover-forest-20261201"
+        "SCENE-TERRAIN.plan-cutover-forest-20261201",
+        "AICS.primary-count-cache-pacer-attribution-20261202"
       ],
       "id": "NR.engine-cadence-observation",
       "implementation": [
@@ -211810,7 +211811,8 @@
       ],
       "evidence": [
         "AICS.primary-count-cache-pacer-20261201",
-        "AICS.primary-count-cache-isolated-20261201"
+        "AICS.primary-count-cache-isolated-20261201",
+        "AICS.primary-count-cache-pacer-attribution-20261202"
       ],
       "id": "HOST.primary-owner-count-cache",
       "kind": "native_policy",
@@ -211960,8 +211962,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-b609888cd8c2de2f6f2a99103a32b437656087a443a77369530995612f9c83bc.json",
-    "sha256": "b609888cd8c2de2f6f2a99103a32b437656087a443a77369530995612f9c83bc"
+    "path": "research/runtime/coverage/evidence-dependencies-8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc.json",
+    "sha256": "8de6f83d7e7461880a2cf9ed0ad69e67fe48e75491013c2e8f3e61857d57d3bc"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -506028,6 +506030,40 @@
         {
           "pointer": "/cell_order_signature",
           "equals": 907607259
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-cache-pacer-attribution-20261202",
+      "kind": "static",
+      "record": "research/runtime/owner-count-cached-pacer-attribution-20261202.json",
+      "sha256": "93508dfb34612362002db42f80a8b489b52b0edf29121ab1fe5588dfda39a88c",
+      "scope": "Reanalysis of the saved No-CD scheduler benchmark at existing guest QPC markers. Per-tick disjoint wall time to pacer with the primary scheduler removed from its containing early phase. Inside-pacer wall time remains separate. The World queue has an entry marker only. CPU samples and additional internal queue boundaries were absent.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/paired_ticks_per_save",
+          "equals": 127
+        },
+        {
+          "pointer": "/checks/equal_work_signatures",
+          "equals": true
+        },
+        {
+          "pointer": "/checks/disjoint_intervals_match_parent",
+          "equals": true
+        },
+        {
+          "pointer": "/paired/forest/pacer_target_exceeded/pe32",
+          "equals": 71
+        },
+        {
+          "pointer": "/paired/griffin/pacer_target_exceeded/cached",
+          "equals": 14
         }
       ]
     }
