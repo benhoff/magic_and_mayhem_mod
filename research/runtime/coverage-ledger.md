@@ -38613,3 +38613,19 @@ body hash are bound in the direct comparison. The historical central
 inventory payload is unavailable locally. Timed scheduling and live planner
 integration remain outside the result.
 [Contract and direct comparison](owner-task-scheduler.md#portable-planning-budget-check).
+
+## Portable campaign planner methods (2026-12-01)
+
+Added C++17 preparation and winner-save for kinds 8, 9 and 13, installed task
+execution for kinds 8 and 9, kind 13 feature registration/lifetime, and kind 15
+summon preparation. The portable contracts retain distinct preparation,
+candidate and winner state. The headless fixture runs the existing selector
+across a budget yield and verifies that a later losing candidate leaves the
+saved effect and feature registration intact. The two execution paths issue
+ordered commands through supplied geometry, actor and World services. The
+isolated original reference agrees on 512 cell orderings and exercises the
+three in-capacity winner copies and kind 13 lifetime callback. Whole-method
+original comparison, actual World service bindings, campaign
+composition and live replacement remain pending.
+
+[Method mappings, tests and boundaries](portable-campaign-task-methods.md)

@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Run portable planner controls and compare bounded original winner and sort cases."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import platform
+import re
+import shlex
+import subprocess
+
+from coverage_evidence import write_report
+from original_x86 import PE32
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = '40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168'
+RANGES = {
+    0x4269b0: 0x426b6a, 0x426dc0: 0x426f6e, 0x427f40: 0x4280ee,
+    0x4343b0: 0x4344f3, 0x435ac0: 0x43679b, 0x436900: 0x4369c5,
+    0x437680: 0x4378b6, 0x43b3f0: 0x43b4b7, 0x43c390: 0x43c3b3,
+    0x4420d0: 0x442293,
+}
+ORIGINAL_EXECUTED = (0x4269b0, 0x426dc0, 0x427f40, 0x43c390)
+REFERENCE = 'tests/owner-campaign-tasks-original-test.c'
+SOURCES = (
+    *('reconstruction/creature-ai/' + name for name in (
+        'CMakeLists.txt', 'owner_campaign_tasks.cpp', 'owner_campaign_tasks.hpp',
+        'owner_planner.cpp', 'owner_planner.hpp')),
+    *('reconstruction/combat/' + name for name in (
+        'ai.cpp', 'ai.hpp', 'autonomy.cpp', 'autonomy.hpp', 'control.cpp',
+        'control.hpp', 'melee.cpp', 'melee.hpp')),
+    'tests/owner-campaign-tasks-test.cpp', REFERENCE, 'tests/rts-controls-freestanding32.h',
+    'tools/test-owner-campaign-tasks.py', 'tools/original_x86.py',
+)
+
+
+def fingerprints():
+    return {name: sha256((ROOT/name).read_bytes()).hexdigest() for name in SOURCES}
+
+
+def reference_include(image):
+    rows = [(start, RANGES[start]) for start in ORIGINAL_EXECUTED]
+    rows.append((0x59c02f, 0x59c1fd))
+    return (
+        'static const struct { uintptr_t address; unsigned size; const unsigned char *bytes; } bodies[] = {\n'
+        + ''.join(f'{{{start:#x}, {end-start}, (const unsigned char[]){{'
+                  + ','.join(map(str, image.read(start, end-start))) + '}},\n' for start, end in rows)
+        + '};\n'
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--original-root', type=Path, default=ROOT)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--report', type=Path, required=True)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    if out.exists() or not out.is_relative_to(ROOT/'working') or args.report.exists():
+        parser.error('Require fresh output under working/ and a new report')
+    out.mkdir(parents=True)
+    source_hashes = fingerprints()
+    original_root = args.original_root.resolve()
+    original_path = original_root/'original/Arcane_Nocd/Chaos.exe'
+    manifest = original_root/'tools/original-manifest.sh'
+    report = dict(schema=1, success=False, original_sha256=PIN,
+                  sources=source_hashes, commands=[], logs={})
+
+    def run(label, args):
+        command = list(map(str, args))
+        report['commands'].append(command)
+        result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, timeout=90)
+        report['logs'][label] = result.stdout + result.stderr
+        result.check_returncode()
+        return result.stdout
+
+    try:
+        run('original-before', [manifest, 'verify'])
+        image = PE32(original_path.read_bytes())
+        if image.sha256 != PIN:
+            raise ValueError('Unsupported original build')
+        report['original_methods'] = {
+            hex(start): dict(end=end, sha256=sha256(image.read(start, end-start)).hexdigest())
+            for start, end in RANGES.items()
+        }
+        report['original_entry_anchors'] = {hex(address): image.read(address, 16).hex()
+                                            for address in RANGES}
+        build = out/'native'
+        run('configure', ['cmake', '-S', ROOT/'reconstruction/creature-ai', '-B', build,
+                          '-G', 'Ninja', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_BUILD_TYPE=Release'])
+        run('build', ['cmake', '--build', build, '-j', '2', '--target', 'owner-campaign-tasks-test'])
+        native = build/'owner-campaign-tasks-test'
+        native_text = run('native', [native])
+        (out/'campaign-task-original.inc').write_text(reference_include(image))
+        reference = out/'original'
+        run('build-reference', ['clang', '--target=i386-linux-gnu', '-std=c17', '-O2',
+            '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-ffreestanding',
+            '-fno-builtin', '-fno-stack-protector', '-fno-pie', '-nostdlib', '-static',
+            '-fuse-ld=lld', '-Wl,-e,_start,--image-base=0x10000000',
+            '-I', out, ROOT/REFERENCE, '-o', reference])
+        if platform.machine() in ('arm64', 'aarch64'):
+            guest, stdout = out/'guest.sh', out/'guest.stdout'
+            guest.write_text(shlex.join(['FEXInterpreter', str(reference)])
+                             + ' > ' + shlex.quote(str(stdout)) + ' 2>&1\n')
+            try:
+                run('muvm', ['muvm', '--', '/bin/sh', guest])
+            finally:
+                if stdout.is_file():
+                    report['logs']['original'] = stdout.read_text()
+            original_text = stdout.read_text()
+        else:
+            original_text = run('original', [reference])
+
+        def number(output, label):
+            match = re.search(r'^' + label + r' (\d+)$', output, re.M)
+            if not match:
+                raise ValueError(label + ' missing from test output')
+            return int(match[1])
+
+        native_signature = number(native_text, 'cell ordering signature')
+        original_signature = number(original_text, 'cell ordering signature')
+        originals = number(original_text, 'original winner and lifetime cases')
+        if native_signature != original_signature or originals != 4:
+            raise ValueError('Original task control differs')
+        checks = re.search(r'^owner campaign tasks: (\d+) checks$', native_text, re.M)
+        if not checks:
+            raise ValueError('Portable task controls did not report their check count')
+        report.update(native_checks=int(checks[1]),
+                      cell_order_cases=512, cell_order_signature=native_signature,
+                      original_winner_lifetime_cases=originals,
+                      original_executed=[hex(address) for address in ORIGINAL_EXECUTED],
+                      binaries={path.name: sha256(path.read_bytes()).hexdigest()
+                                for path in (native, reference)})
+        report['success'] = True
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        report['error'] = str(error)
+        raise
+    finally:
+        try:
+            after = run('original-after', [manifest, 'verify'])
+            report['original_unchanged'] = (sha256(original_path.read_bytes()).hexdigest() == PIN
+                                            and after == report['logs'].get('original-before'))
+            report['sources_stable'] = fingerprints() == source_hashes
+            report['success'] &= report['original_unchanged'] and report['sources_stable']
+        finally:
+            digest = write_report(ROOT, args.report, (json.dumps(report, indent=2)+'\n').encode())
+            print(digest)
+    return 0 if report['success'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
