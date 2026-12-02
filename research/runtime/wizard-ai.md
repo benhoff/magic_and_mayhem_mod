@@ -50,8 +50,8 @@ assertions do not claim execution of whole `40a950`.
 
 ## Original composition boundaries
 
-Original wizard source registration and queue admission, complete per-spell
-candidate/scoring/lifetime/replacement control, survival and full repertoire
+Original wizard source registration and queue admission, full per-spell
+scoring and replacement control, survival and full repertoire
 remain outstanding. The native decision-to-effect admission below composes
 selected independently recovered contracts with explicit native policies; it
 does not close the original whole-controller gap. Commander features, veterancy
@@ -81,6 +81,42 @@ The historical fixture observed execution through cast submission. The PE32
 comparison also observes spell 79's two post-cast engine calls. It verifies
 the target reload between `0x51f5b0` and `0x50fef0`, the actor flag and the
 issued-byte timing. [PE32 execution contract](wizard-task-execution-pe32.md)
+
+## Portable Cure and Magic Sphere evaluators
+
+The evaluator vtables for kinds 21 and 38 at `0x5c5480` and `0x5c5528`
+link slots 0–4 to
+preparation, fresh creation, next candidate, winner save and lifetime setup.
+Slot 5 uses the existing portable execution functions. Slot 6 shares the
+original `0x419910` return-only expiry entry. The new C++17 methods carry
+logical actor, list and iterator IDs and install the existing
+`WizardTargetTask` and `WizardProjectileTask` execution states.
+
+Cure preserves the order of the two maximum-health reads, the unsigned injury
+and urgency tests, and the cast-position check. An urgent wizard bypasses the
+five context features. Other qualifying actors use the ordered context
+features when the provider finds observations. The capped healing contribution
+includes recent damage and the conditional 50-point priority. The lifetime
+counts World propagation steps or estimates a height-dependent delay.
+
+Magic Sphere admits a resumed stand probe before reading the remaining budget.
+Each new target receives a grant of 25. Prediction uses normalized fine
+coordinates, bounded motion steps, bounce and miss charges, self-hit veto,
+defense rules and signed collateral damage before scoring. A hit on any wizard
+adds an eighth to the candidate score. Installing the saved winner captures
+the previous command, moves the caster and accounts for turning, travel, mana
+readiness and flight. World list construction, stand probe internals, trajectory
+stepping, feature construction and score combination remain supplied services.
+The Sphere's temporary target feature flag remains a provider input while its
+original producer is unresolved.
+
+The comparison checks both factories and preparation paths, candidate deadline,
+exclusion and budget continuation, both winner copies and both lifetime
+setups using original entry bytes with lower endpoints supplied. Native
+fixtures cover positive scoring and the installed cast handoff. Formal dispatch
+updates await the pinned whole-image inventory. The
+`run-wizards` encounter still uses the authored policies described below.
+[Original and native fixture report](portable-campaign-wizard-check-20261202.json)
 
 ## Native decision-to-effect admission (NS87)
 
@@ -116,8 +152,8 @@ are application bindings, independently of the original task/effect comparisons.
 Prediction and delivery now share normalized launch setup, the actual owned
 terrain catalog, trajectory stepping and creature footprints. Prediction admits
 only a shot whose first current-position collision is the intended enemy; moving
-target prediction, original `44a500` scoring and original stand selection remain
-pending. A target can move after selection; cast-time prediction rechecks before
+target prediction and binding the recovered `44a500` evaluator to this
+encounter remain pending. A target can move after selection; cast-time prediction rechecks before
 spending mana.
 
 Cure executes the recovered41 task, cast admission, selected type11-to77

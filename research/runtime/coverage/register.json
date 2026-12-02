@@ -212032,6 +212032,100 @@
         "The stable source lease and unchanged mixed descriptor fields are exercised by a literal resident pixel fixture. Independently captured live pixels, further maps and views, and default-launch performance remain pending.",
         "The owner still authenticates original raster descriptors and follows the existing import order. A full mixed queue cutover and original side-effect retirement remain separate."
       ]
+    },
+    {
+      "id": "AI.portable-campaign-wizard-kind21",
+      "title": "Portable kind 21 Cure planner methods",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD kind 21 (AI.wizard-kind21-vtable slots 0\u20134), spell 41. Scoped evaluator methods 0x41bbf0, 0x446150, 0x446210, 0x4465f0 and 0x446600. Singleton ally scan, urgency and capped healing, feature order, saved target and propagation or height lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-wizard-test.cpp",
+        "tests/owner-campaign-wizard-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-wizard-native-20261202",
+        "AI.portable-campaign-wizard-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
+        "The original successful feature/scoring branch and live ally iterator and propagation endpoints remain unbound. Lifetime modes outside 0 and 3 have unresolved scratch inputs."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-wizard-kind38",
+      "title": "Portable kind 38 Magic Sphere planner methods",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD kind 38 (AI.wizard-kind38-vtable slots 0\u20134), spell 73. Scoped evaluator methods 0x41c880, 0x44a3e0, 0x44a500, 0x44aca0 and 0x44acc0. Singleton regional opponent scan, resumed stand budget, bounded projectile prediction, collateral scoring, saved move and readiness-relative lifetime.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.cpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-wizard-test.cpp",
+        "tests/owner-campaign-wizard-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-wizard-native-20261202",
+        "AI.portable-campaign-wizard-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.hpp",
+        "reconstruction/creature-ai/wizard_projectile_task.cpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Exact No-CD byte ranges and dispatch slots are pinned independently. The whole-image inventory payload is unavailable locally for formal function links.",
+        "The original successful stand and score path needs a linked World comparison. The temporary target feature flag producer, route frontier binding, effect geometry and live World installation remain pending."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212043,14 +212137,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-9f27d9463699c080b91f2476604e3cffc515437a77a4166fadb5c3f920f58a92.json",
-    "sha256": "9f27d9463699c080b91f2476604e3cffc515437a77a4166fadb5c3f920f58a92"
+    "path": "research/runtime/coverage/evidence-dependencies-e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612.json",
+    "sha256": "e3992faf1ec70de0c526b352ccf4ea8c940a7cbf85fb542c1f9d363d37e57612"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-1db974b60796003418036d975da811429fdcc41db1f63e6b7cc8ca2d2e4879f8.json",
-    "sha256": "1db974b60796003418036d975da811429fdcc41db1f63e6b7cc8ca2d2e4879f8"
+    "path": "research/runtime/coverage/source-index-b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4.json",
+    "sha256": "b8f1c01a1cc38dfe10da7277eb9c0c1bad1a1c9449dc19048d188368d97035a4"
   },
   "dispatch_tables": [
     {
@@ -506192,6 +506286,71 @@
           "equals": 256
         }
       ]
+    },
+    {
+      "id": "AI.portable-campaign-wizard-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-wizard-check-20261202.json",
+      "sha256": "64a6ac7097bfafac1017e89749725cb9502d9f14e9c876202e7273b8c5ac278b",
+      "scope": "Portable wizard singleton gates, Cure injury and priority, Magic Sphere stand continuation, damage and score inputs, both winner lifetimes, and both existing cast handoffs.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 96
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-wizard-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-wizard-check-20261202.json",
+      "sha256": "64a6ac7097bfafac1017e89749725cb9502d9f14e9c876202e7273b8c5ac278b",
+      "scope": "Ten pinned PE32 entries with supplied lower endpoints. Allocation, preparation, candidate refusal and continuation, winner capture and lifetime checks. Native scoring-success paths have separate coverage.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 114
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41bbf0",
+            "0x446150",
+            "0x446210",
+            "0x4465f0",
+            "0x446600",
+            "0x41c880",
+            "0x44a3e0",
+            "0x44a500",
+            "0x44aca0",
+            "0x44acc0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [
@@ -539906,6 +540065,24 @@
       "tests": [
         "tests/live-scene-world-test.cpp",
         "tests/resident-source-admission-test.cpp"
+      ]
+    },
+    {
+      "id": "ai.portable-campaign-wizard-20261202",
+      "level": "headless",
+      "behaviors": [
+        "AI.portable-campaign-wizard-kind21",
+        "AI.portable-campaign-wizard-kind38"
+      ],
+      "scope": "Cure saves an endangered wizard and still casts on that winner after advancing the scratch cursor. Sphere resumes a yielded stand probe, rejects self-harm, installs a later shot and restores the previous command.",
+      "evidence": [
+        "AI.portable-campaign-wizard-native-20261202",
+        "AI.portable-campaign-wizard-original-20261202"
+      ],
+      "tests": [
+        "tests/owner-campaign-wizard-test.cpp",
+        "tests/owner-campaign-wizard-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
       ]
     }
   ],

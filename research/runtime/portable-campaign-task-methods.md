@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes forty methods from the
+The C++17 library `mnm-original-creature-ai` exposes fifty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -9,7 +9,8 @@ The addresses identify only No-CD `Chaos.exe` SHA-256
 The [initial comparison](portable-campaign-task-check-20261201.json) and
 [continuation comparison](portable-campaign-continuation-check-20261201.json)
 [retreat and guard comparison](portable-campaign-defence-check-20261201.json),
-and [interaction and general queue comparison](portable-campaign-interaction-check-20261202.json)
+[interaction and general queue comparison](portable-campaign-interaction-check-20261202.json),
+and [Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -55,6 +56,17 @@ payload is unavailable locally. These are static component mappings.
 | Shared | Complete interaction | `0x564d60` | Keep pending countdowns active, decrement finite repeats, reset repeatable records, and publish the pending notification on completion. |
 | Shared | Evaluate general queue | `0x421f70` | Select kinds 5, 12 and 14 in stock order, retain the active stage on count yield, and save, install and clean up a successful proposal. |
 | Shared | Install chosen evaluator | `0x4289e0` | Bind the source and register by serial before lifetime initialization, record owner and expiry state, then advance the serial and request a fresh evaluator. |
+
+| 21 | Create Cure evaluator | `0x41bbf0` | Allocate fresh kind 21 state with separate candidate, winner and execution fields. |
+| 21 | Prepare Cure | `0x446150` | Check the singleton source and finite spell availability. Choose the caster's ally list and retain its iterator and deadline. |
+| 21 | Next Cure candidate | `0x446210` | Scan eligible allies. Check injury, urgency and cast positioning. Prefer an endangered wizard and apply the original feature order, capped healing, recent damage and priority contribution. |
+| 21 | Save Cure winner | `0x4465f0` | Keep the selected target across later scans. |
+| 21 | Install Cure lifetime | `0x446600` | Clear the cast latch. Add five ticks and the propagation or height estimate to the spell wait. |
+| 38 | Create Magic Sphere evaluator | `0x41c880` | Allocate fresh kind 38 state with separate stand search, winner and saved command. |
+| 38 | Prepare Magic Sphere | `0x44a3e0` | Check the singleton source and finite wait. Collect visible opponents in the caster's region, begin traversal and obtain the opposition context. |
+| 38 | Next Magic Sphere candidate | `0x44a500` | Retain the stand probe across budget yields, bound projectile prediction, reject self-hits and accumulate collateral damage and wizard hits before the ordered scoring calls. |
+| 38 | Save Magic Sphere winner | `0x44aca0` | Copy the target, stand coordinates and travel estimate out of scratch. |
+| 38 | Install Magic Sphere lifetime | `0x44acc0` | Save the current command, clear the cast latch and move to the chosen stand. Add flight time to the greater of spell wait and travel plus rotation. |
 
 ## Service boundaries
 
@@ -103,7 +115,7 @@ backlink available to the caller. The portable selector reports that
 outcome before performing the cleanup that depends on a fresh evaluator.
 [Prior PE32 general queue comparison](general-queue-evaluator-pe32.md)
 
-The native fixtures cover 307 checks. The continuation fixture uses the count
+The first four native fixtures cover 307 checks. The continuation fixture uses the count
 selector and portable regional search to yield midway through a kind 13 probe,
 save the first winning effect, evaluate a later losing candidate, register the
 winner and issue its orders. It also covers the item and cell candidate gates,
@@ -123,6 +135,18 @@ factory refusal. The isolated original exercises six interaction methods
 with supplied source, movement and order endpoints. The initial fixture
 refused a source receiver that exposed the distinction between the saved
 actor source and the planning group. [Initial comparison](portable-campaign-interaction-check-20261201.json)
+
+The Cure and Magic Sphere fixtures cover 96 native checks through preparation,
+candidate continuation, winner capture, lifetime setup and the existing portable
+cast methods. The isolated original fixture exercises all ten entry bodies with
+114 assertions over allocation, preparation, candidate refusal and continuation,
+winner copy, and lifetime branches. It supplies the original World endpoints
+and uses the exact No-CD method bytes. Positive candidate scoring and Sphere
+trajectory composition are covered by the native fixtures. Live World service
+bindings, full original scoring comparison, and the Sphere target descriptor
+flag's producer remain pending. Cure lifetime mode 0 and mode 3 have defined
+inputs. Other values read indeterminate scratch in the original and the native
+API rejects them. [Wizard evaluator scope](wizard-ai.md#portable-cure-and-magic-sphere-evaluators)
 
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
@@ -144,6 +168,13 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 ```sh
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
-  owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test
+  owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
+  owner-campaign-wizard-test
 ctest --test-dir working/campaign-task-build --output-on-failure
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --original-root /path/to/main-checkout \
+  --output working/campaign-wizard-comparison \
+  --report research/runtime/campaign-wizard-comparison-local.json
 ```

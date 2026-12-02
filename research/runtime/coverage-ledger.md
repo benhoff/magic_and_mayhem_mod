@@ -39011,3 +39011,20 @@ balanced difference through pacer return was within 0.05 ms when rounded
 to hundredths. The timing evidence is bounded to these saves and the
 instrumented Apple M1 route.
 [Matched observations and recipe](owner-scheduler-pe32.md#balanced-crossover-benchmark)
+
+## 2026-12-02 — Portable Cure and Magic Sphere planner methods
+
+Added ten C++17 methods across kinds 21 and 38, bringing the portable campaign
+planner batch series to fifty. Cure carries ally selection, urgency, feature
+ordering and propagation or height lifetime. Sphere carries resumed stand
+search, prediction budget, collateral scoring, winner movement and lifetime
+with command restoration through the existing execution contract.
+
+The five native fixtures pass 403 checks, including 96 for the wizard methods
+and cast handoff. The isolated i386 run enters all ten original methods and
+passes 114 assertions with controlled World endpoints. Candidate success scoring
+and Sphere trajectory composition are native fixture controls. The original
+full scoring path, live planner binding and provenance of one Sphere descriptor
+flag remain open.
+
+[Method mappings, controls and boundaries](portable-campaign-task-methods.md)
