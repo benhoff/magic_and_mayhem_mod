@@ -144,7 +144,8 @@
       "evidence": [
         "AICS.primary-count-slice-isolated-20261201",
         "AICS.primary-count-slice-live-20261201",
-        "AICS.primary-count-slice-pe32-baseline-20261201"
+        "AICS.primary-count-slice-pe32-baseline-20261201",
+        "AICS.primary-count-repeat-selection-20261201"
       ],
       "id": "HOST.primary-owner-count-slice",
       "kind": "native_policy",
@@ -211619,8 +211620,8 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-f8a454955f9cce3f9c8be312d1d7c91f215c8a612fd770c562461d2227e89adf.json",
-    "sha256": "f8a454955f9cce3f9c8be312d1d7c91f215c8a612fd770c562461d2227e89adf"
+    "path": "research/runtime/coverage/evidence-dependencies-b647443e04b082b200e95311603a9ad470d1b7eefc6572bf9f6abe12dda20110.json",
+    "sha256": "b647443e04b082b200e95311603a9ad470d1b7eefc6572bf9f6abe12dda20110"
   },
   "claim_bindings_required": true,
   "classifications": [],
@@ -505443,6 +505444,28 @@
         },
         {
           "pointer": "/original_game_executed",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AICS.primary-count-repeat-selection-20261201",
+      "record": "research/runtime/owner-count-repeat-selection-20261201.json",
+      "kind": "live_observation",
+      "sha256": "908e4b7a948354a7a17cd0da6a5b6914ced1a9f429de9bb07ef1e97267715a2f",
+      "scope": "Private bounded 128-slot scheduler prototype in a selection-only resident launch. Both arms used the same observer, stock staged No-CD media and public default ARM64 scorer. Stock scheduler versus repeated scheduling program with PE32 task services. No release transport or default change.",
+      "sources_pointer": "/sources",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/complete_timing",
           "equals": true
         }
       ]

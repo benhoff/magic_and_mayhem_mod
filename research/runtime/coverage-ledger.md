@@ -38818,3 +38818,15 @@ resident source bytes accompanies higher PE32 and Qt CPU. Independent pixels
 on the live planned route, repeated performance pairs, and fresh
 incomplete-plan and worker-loss cases remain open.
 [Captured comparison and reproduction inputs](scene-terrain-plan-cutover-20261201.json)
+
+
+## Repeated primary scheduler trial — 2026-12-01
+
+The private 128-slot trial exercised selection-only controls with the
+default ARM64 scorer. The Forest and Griffin saves each used one
+matched original-versus-worker timing pair. A separate Forest replay
+injected a late reply and checked the original-path result and later
+worker commits. The exact state comparisons and guest and Qt interval
+distributions are retained with the private prototype. This trial
+covers the recorded windows and supplies no release-policy promotion.
+[Repeated-slice trial and evidence](owner-scheduler-pe32.md#repeated-slices-under-default-selection-controls).

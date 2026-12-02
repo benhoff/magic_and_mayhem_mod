@@ -114,3 +114,35 @@ request and reply validation took 0.202 ms at the median, included
 in the elapsed slice time. The runs used PE32, ARM64, ARM64, PE32 order.
 The evidence covers this saved battle and one count-mode slice per run.
 [Result and archived probe](owner-count-slice-pe32-baseline-20261201.json)
+
+## Repeated slices under default selection controls
+
+A private prototype used 128 independent request slots. Both delivered
+runs for each save used the same instrumented RTS adapter, the standard
+selection-only controls policy, the default ARM64 scorer and stock
+No-CD game files. The control forwarded to the original scheduler.
+The probe compared the count budget, initial and final phase and queue
+state, map counts, snapshot flags, execution remainder and RNG
+fingerprints at the same World ticks.
+
+| Save | Matched scheduler records | Scheduler median (ms) | Adjacent World p95 (ms) | Qt swap p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Forest | 128/128 | 0.117 → 0.153 | 50.069 → 50.019 | 53.149 → 51.674 |
+| Griffin | 128/128 | 0.130 → 0.151 | 50.278 → 50.068 | 52.168 → 56.070 |
+
+Each timing cell shows original PE32 followed by the ARM64 scheduling
+program. The adjacent World intervals use guest QPC at the same
+post-prologue boundary. The Qt intervals use distinct export swaps from
+visible warm World generations in each trace window. The replays cover
+one test window per arm per save on release base `475af5c95`. The later
+terrain-plan cutover is outside this timing evidence.
+
+In the Forest delay replay, the worker slept for 20 ms on offer 5. The
+guest waited 8.003 ms, ran the original scheduler
+and left the eventual reply uncommitted. The replay committed
+123 later offers and matched
+128 of
+128 observed stock states.
+The repeated transport and the timing probe are retained in the
+benchmark inputs. The shipped scheduler still offers one slice.
+[Timing distributions, state comparisons and probe sources](owner-count-repeat-selection-20261201.json)
