@@ -10115,11 +10115,18 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.038",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10128,16 +10135,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 38 covers the five slots of AI.portable-campaign-terrain-spells-kind20. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 38: Bury"
     },
     {
@@ -10296,11 +10307,18 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.043",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10309,16 +10327,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 43 covers the five slots of AI.portable-campaign-terrain-spells-kind22. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 43: Disenchant"
     },
     {
@@ -11270,6 +11292,7 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
         "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
         "reconstruction/creature-ai/CMakeLists.txt"
       ],
       "kind": "recovered",
@@ -11309,6 +11332,7 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
         "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
         "reconstruction/creature-ai/CMakeLists.txt"
       ],
       "kind": "recovered",
@@ -213117,6 +213141,7 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
         "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
         "reconstruction/creature-ai/CMakeLists.txt"
       ],
       "tests": [
@@ -213147,7 +213172,8 @@
       ],
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
-        "The factory, lower stand search, scoring and spell effects, and live World binding remain open."
+        "The factory, lower stand search, scoring and spell effects, and live World binding remain open.",
+        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction."
       ],
       "status": {
         "understanding": "partial",
@@ -213173,6 +213199,7 @@
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
         "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
         "reconstruction/creature-ai/CMakeLists.txt"
       ],
       "tests": [
@@ -213203,7 +213230,8 @@
       ],
       "remaining_gaps": [
         "The whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original report pins all five entry bodies.",
-        "The factory, lower stand search, scoring and spell effects, and live World binding remain open."
+        "The factory, lower stand search, scoring and spell effects, and live World binding remain open.",
+        "The current native regression includes the shared geometry header. The earlier isolated comparison remains historical after the source extraction."
       ],
       "status": {
         "understanding": "partial",
@@ -213502,6 +213530,122 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-terrain-spells-kind20",
+      "title": "Portable kind 20 Bury planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5720 at 0x455790, 0x4558b0, 0x456400, 0x456420, 0x456510. Preparation, resumable aim and stand search, winner save, movement lifetime, position cast and order handoff. Wizard exclusion and weighted opposing damage versus allied collateral.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-terrain-spells-native-20261202",
+        "AI.portable-campaign-terrain-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The isolated report pins all five entry bodies.",
+        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-terrain-spells-kind22",
+      "title": "Portable kind 22 Disenchant planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5758 at 0x4570a0, 0x4571c0, 0x458050, 0x458070, 0x458160. Preparation, resumable aim and stand search, winner save, movement lifetime, position cast and order handoff. Positive-impact gate, weighted statuses, counter-scaled health, allied removals and reset after cast.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-terrain-spells-test.cpp",
+        "tests/owner-campaign-terrain-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-terrain-spells-native-20261202",
+        "AI.portable-campaign-terrain-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The isolated report pins all five entry bodies.",
+        "The factory, lower stand search, effect scratch and ray kernels, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213513,14 +213657,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-83b1a0c46d7e33120414da691510054eed5239859bec479794e33bebd12ac135.json",
-    "sha256": "83b1a0c46d7e33120414da691510054eed5239859bec479794e33bebd12ac135"
+    "path": "research/runtime/coverage/evidence-dependencies-de98a308ffec8d783be5e8787b7535720e85b369dfa9330dbf1fb2cff3383c1d.json",
+    "sha256": "de98a308ffec8d783be5e8787b7535720e85b369dfa9330dbf1fb2cff3383c1d"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-8fb03678bb3431eb32335e71e92317a4d4b353d9f462fddf755ead7ed3814d82.json",
-    "sha256": "8fb03678bb3431eb32335e71e92317a4d4b353d9f462fddf755ead7ed3814d82"
+    "path": "research/runtime/coverage/source-index-487b5c24f0659e270ce9e6b879fa805a80c34b7d92029fc10b2e404d69882a7d.json",
+    "sha256": "487b5c24f0659e270ce9e6b879fa805a80c34b7d92029fc10b2e404d69882a7d"
   },
   "dispatch_tables": [
     {
@@ -509317,6 +509461,71 @@
             "0x44b8c0",
             "0x44b8e0",
             "0x44ba90"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-terrain-spells-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-terrain-spells-check-20261202.json",
+      "sha256": "3fd8ad85f568817ceb9cbf99b01d8c7f7af6222a4631f438d14b6f034cad4360",
+      "sources_pointer": "/sources",
+      "scope": "Native Bury and Disenchant preparation, saved aim and stand search, impact and feature arguments, lifetime and one-shot cast handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 489
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-terrain-spells-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-terrain-spells-check-20261202.json",
+      "sha256": "3fd8ad85f568817ceb9cbf99b01d8c7f7af6222a4631f438d14b6f034cad4360",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Bury and Disenchant planner bodies with supplied World lists, lower stand search, line stepping, attenuation, scoring and cast endpoints, plus original wrapping and range helpers.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 511
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x455790",
+            "0x4558b0",
+            "0x456400",
+            "0x456420",
+            "0x456510",
+            "0x4570a0",
+            "0x4571c0",
+            "0x458050",
+            "0x458070",
+            "0x458160"
           ]
         }
       ],

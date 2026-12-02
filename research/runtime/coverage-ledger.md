@@ -39440,3 +39440,18 @@ passed 461 assertions with supplied World services. Full scoring,
 spell effects and live planner binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-gorgon-stare-and-subversion-evaluators)
+
+## 2026-12-02 — Portable Bury and Disenchant planner methods
+
+Added ten C++17 methods for Bury (kind 20) and Disenchant (kind 22),
+bringing the series to 140. Both preserve the current target and
+casting-position search across budget yields. Bury weighs expected
+damage and collateral. Disenchant weighs health, statuses and allied
+removals, then clears its counter after a successful cast.
+
+Fourteen native suites passed 3,066 checks, including 489 for this batch.
+The isolated No-CD fixture passed 511 assertions across all ten entry
+bodies with supplied World, ray and scoring services. Live World binding
+and spell effects remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)

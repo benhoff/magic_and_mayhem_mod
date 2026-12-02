@@ -68,6 +68,12 @@ CONTROL_SPELL_RANGES = {
     0x44b080: 0x44b254, 0x44b260: 0x44b8bc, 0x44b8c0: 0x44b8d8,
     0x44b8e0: 0x44ba8f, 0x44ba90: 0x44bc9e,
 }
+TERRAIN_SPELL_RANGES = {
+    0x455790: 0x4558ad, 0x4558b0: 0x4563f8, 0x456400: 0x456418,
+    0x456420: 0x456505, 0x456510: 0x45674c,
+    0x4570a0: 0x4571bd, 0x4571c0: 0x458046, 0x458050: 0x458068,
+    0x458070: 0x458155, 0x458160: 0x4583a6,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -114,6 +120,8 @@ def main():
                          help='Compare Earthbind and Levitate')
     choices.add_argument('--control-spells', dest='family', action='store_const', const='control-spells',
                          help='Compare Gorgon Stare and Subversion')
+    choices.add_argument('--terrain-spells', dest='family', action='store_const', const='terrain-spells',
+                         help='Compare Bury and Disenchant')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -148,7 +156,8 @@ def main():
             0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x40e4e0: 0x40e50d,
             0x40eb70: 0x40eb9d, 0x419920: 0x419984, 0x40a6b0: 0x40a704,
             0x4eac10: 0x4eac9f, 0x4eaca0: 0x4eacb1, 0x5c5be0: 0x5c5be8,
-        }, ('owner_campaign_area.cpp', 'owner_campaign_area.hpp', 'owner_campaign_status.hpp',
+        }, ('owner_campaign_area.cpp', 'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+            'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'elevation': (ELEVATION_RANGES, SUPPORT | STATUS_SUPPORT | {
             0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x513c20: 0x513cbf,
@@ -166,6 +175,13 @@ def main():
             0x5c5bf8: 0x5c5bfc,
         }, ('owner_campaign_control_spells.cpp', 'owner_campaign_control_spells.hpp',
             'owner_campaign_elevation.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'terrain-spells': (TERRAIN_SPELL_RANGES, SUPPORT | STATUS_SUPPORT | {
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x419920: 0x419984,
+            0x40a6b0: 0x40a704, 0x40e7d0: 0x40e7d9, 0x40eda0: 0x40eda9,
+            0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x466870: 0x4668b0,
+        }, ('owner_campaign_terrain_spells.cpp', 'owner_campaign_terrain_spells.hpp',
+            'owner_campaign_area_detail.hpp', 'owner_campaign_area.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),

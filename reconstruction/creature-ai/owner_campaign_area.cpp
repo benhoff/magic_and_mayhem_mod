@@ -1,4 +1,4 @@
-#include "owner_campaign_area.hpp"
+#include "owner_campaign_area_detail.hpp"
 #include "owner_campaign_wizard_detail.hpp"
 #include "../pathfinding/route_search.hpp"
 
@@ -20,28 +20,6 @@ void resetSearch(CampaignAreaEvaluator &task) {
   task.resetStandSearch = true;
 }
 
-int offsetToward(int position, int target, int extent) {
-  std::uint32_t delta = std::uint32_t(target) - std::uint32_t(position);
-  const auto magnitude = signedWord(signedWord(delta) < 0 ? 0u - delta : delta);
-  if (magnitude > extent / 2)
-    delta = 0u - delta;
-  const auto difference = signedWord(delta);
-  return (difference > 0) - (difference < 0);
-}
-
-Cell normalizeOffset(Cell target, Cell caster, Extent dimensions) {
-  return wrapped({signedWord(std::uint32_t(target.x) + offsetToward(target.x, caster.x, dimensions.x)),
-                  signedWord(std::uint32_t(target.y) + offsetToward(target.y, caster.y, dimensions.y)),
-                  target.z}, dimensions);
-}
-
-bool inRange(Cell first, Cell second, Extent dimensions, std::uint32_t range) {
-  const auto dx = std::uint32_t(wrapped_difference(first.x, second.x, dimensions.x)) * 32u;
-  const auto dy = std::uint32_t(wrapped_difference(first.y, second.y, dimensions.y)) * 32u;
-  const auto dz = (std::uint32_t(first.z) - std::uint32_t(second.z)) * 16u;
-  return int((dx * dx + dy * dy + dz * dz) >> 10) <= signedWord(range * range);
-}
-
 std::optional<Cell> findAim(CampaignAreaSpell spell, CampaignTaskId observation, Cell from,
                             const CampaignAreaCandidateServices &s) {
   const auto target = s.common.actor(observation).wizard;
@@ -54,16 +32,7 @@ std::optional<Cell> findAim(CampaignAreaSpell spell, CampaignTaskId observation,
   } else if (campaign_detail::wizardKind(target.kind) || s.terrorExcluded(observation)) {
     return std::nullopt;
   }
-  auto aim = normalizeOffset(target.position, from, dimensions);
-  for (int level = -1; level <= 1; ++level) {
-    aim.z = signedWord(std::uint32_t(target.position.z) + level);
-    if (aim.z < 1 || aim.z >= dimensions.z)
-      continue;
-    const auto tile = s.tile(aim);
-    if (!tile.blocked && !tile.occupied && tile.terrain == 0 && tile.category != 16)
-      return inRange(wrapped(from, dimensions), aim, dimensions, s.range) ? std::optional<Cell>(aim) : std::nullopt;
-  }
-  return std::nullopt;
+  return campaign_detail::findAreaAim(target.position, from, dimensions, s.range, s.tile);
 }
 
 int terrorDistance(Cell from, Cell aim, Extent dimensions) {
@@ -104,12 +73,6 @@ std::optional<CampaignWizardScore> scoreArea(const CampaignAreaEvaluator &task, 
       score.value = float(double(score.value) + 0.1);
   }
   return score;
-}
-
-Cell fineAim(Cell aim, Cell offset) {
-  return {signedWord(std::uint32_t(aim.x) * 32u + std::uint32_t(offset.x)),
-          signedWord(std::uint32_t(aim.y) * 32u + std::uint32_t(offset.y)),
-          signedWord(std::uint32_t(aim.z) * 16u + std::uint32_t(offset.z))};
 }
 
 } // namespace
@@ -201,7 +164,7 @@ bool executeCampaignAreaTask(CampaignAreaEvaluator &task, const CampaignAreaExec
   if (!(actor.position == winner.stand) || actor.action == 2 ||
       !s.canCast(caster, spell, wrapped(actor.position, s.dimensions), winner.aim))
     return true;
-  s.castAt(caster, spell, fineAim(winner.aim, s.terrainOffset(winner.aim)));
+  s.castAt(caster, spell, campaign_detail::fineAreaAim(winner.aim, s.terrainOffset(winner.aim)));
   auto order = task.previousOrder;
   order.destination = wrapped(order.destination, s.dimensions);
   s.restoreOrder(caster, order);

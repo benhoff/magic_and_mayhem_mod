@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred thirty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred forty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -18,7 +18,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [mana planning comparison](portable-campaign-mana-check-20261202.json),
 [Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json),
 [Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json),
-and [Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json)
+[Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json),
+and [Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -154,6 +155,16 @@ payload is unavailable locally. These are static component mappings.
 | 27 | Save Subversion winner | `0x44b8c0` | Keep the chosen target, stand and travel estimate across candidate visits. |
 | 27 | Install Subversion lifetime | `0x44b8e0` | Save the order, start movement, and add flight and 15 fixed ticks to the greater of readiness and movement time. |
 | 27 | Execute Subversion | `0x44ba90` | Restore the previous order and retire if the target dies. Otherwise wait for the stand, admit and submit one cast, then restore the order. |
+| 20 | Prepare Bury | `0x455790` | Check the singleton caster and finite readiness, then retain the nearby observations and the filtered owner context. |
+| 20 | Next Bury candidate | `0x4558b0` | Resume the wrapped aim and stand search, then score anticipated damage to ordinary opponents and allies. |
+| 20 | Save Bury winner | `0x456400` | Keep the aim, stand and travel estimate across candidate visits. |
+| 20 | Install Bury lifetime | `0x456420` | Save the previous order, start movement and add 50 ticks to the greater of readiness and movement time. |
+| 20 | Execute Bury | `0x456510` | Wait for admissible casting, submit one terrain-adjusted cast and restore the previous order. |
+| 22 | Prepare Disenchant | `0x4570a0` | Check the singleton caster and finite readiness, then retain the nearby observations and the filtered owner context. |
+| 22 | Next Disenchant candidate | `0x4571c0` | Resume the wrapped aim and stand search. Score health, statuses and allied removals, and require a positive impact. |
+| 22 | Save Disenchant winner | `0x458050` | Keep the aim, stand and travel estimate across candidate visits. |
+| 22 | Install Disenchant lifetime | `0x458070` | Save the previous order, start movement and add 60 ticks to the greater of readiness and movement time. |
+| 22 | Execute Disenchant | `0x458160` | Submit one terrain-adjusted cast, clear the Disenchant counter, then restore the previous order. |
 
 ## Service boundaries
 
@@ -283,6 +294,11 @@ The Gorgon Stare and Subversion fixture adds 532 native checks and
 checks resumption, weighted score arguments, movement, lifetime and the
 cast and order handoff. [Scope](wizard-ai.md#portable-gorgon-stare-and-subversion-evaluators)
 
+The Bury and Disenchant fixture adds 489 native checks. It covers the
+resumable casting-position search, the unaffected count budget, ordered
+impact prediction, both score contexts and the one-shot cast handoff.
+[Area impact and original comparison scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -306,7 +322,8 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
-  owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test
+  owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
+  owner-campaign-terrain-spells-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -362,4 +379,10 @@ python3 -B tools/test-owner-campaign-wizard.py --elevation --original-root /path
 python3 -B tools/test-owner-campaign-wizard.py --control-spells --original-root /path/to/main-checkout \
   --output working/campaign-control-spells-comparison \
   --report research/runtime/campaign-control-spells-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --terrain-spells --original-root /path/to/main-checkout \
+  --output working/campaign-terrain-spells-comparison \
+  --report research/runtime/campaign-terrain-spells-comparison-local.json
 ```

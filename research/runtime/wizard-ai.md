@@ -382,6 +382,42 @@ distance helpers. The [earlier comparison](portable-campaign-control-pair-featur
 caught Subversion's feature-70 weight. The factories, complete scoring,
 live World binding and spell effects remain open.
 
+## Portable Bury and Disenchant evaluators
+
+Bury is spell 38 and kind 20 (No-CD vtable `0x5c5720`). Disenchant is
+spell 43 and kind 22 (vtable `0x5c5758`). Each has five mapped slots for
+preparation, candidate iteration, winner save, lifetime and execution.
+
+A candidate moves the observation's aim one wrapped cell toward the caster
+in each horizontal axis, tries three elevations and checks range at the
+first eligible tile. Both planners retain the observation and a stand-search
+grant of 50 across time-budget yields. A completed stand search leaves the
+candidate count unchanged and supplies the success flag in the target score
+descriptor. Magic Mist and Terror share the horizontal aim, range and fine
+cast-coordinate helpers.
+
+Both spells scan affected opponents and then allies using a radius capped
+at nine. Prediction traces through the effect grid from its center to each
+actor's wrapped offset, adjusted for half its coarse height. Bury totals
+expected damage to non-wizard opponents and subtracts ally damage.
+Disenchant combines a counter-dependent health term, resistance-adjusted
+status values and health lost to allied removals. It requires a positive net
+impact. Both pass that impact into feature 129 and apply two ordered feature
+passes. The second uses the caster context when the prepared list is empty.
+
+Installing the winner saves the caster's prior order and starts movement.
+The lifetime adds 50 ticks for Bury or 60 for Disenchant after the larger of
+readiness time and movement time, including rotation. Execution waits for
+readiness, mana, arrival and cast admission. It submits a single terrain-
+adjusted cast and restores the prior order. Disenchant clears its counter
+between the cast and order restoration.
+
+The [isolated comparison](portable-campaign-terrain-spells-check-20261202.json)
+runs the ten pinned entry bodies and the original wrapping and range helpers.
+The fixture provides World lists, the lower stand search, line stepping,
+attenuation, scoring and cast endpoints. The factory, complete scoring,
+effect dispatch and live World binding remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`
