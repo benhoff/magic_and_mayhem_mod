@@ -38600,3 +38600,16 @@ camera anchor, synthetic allocation reuse and refusal before commit.
 Wide, routed and airborne bodies, special visuals, other views,
 independent live original pixels and wider PE32 cutover remain open.
 [Current controls](scene-creature-stream-controls-current-20261201.json)
+
+
+## Portable owner planning budget — 2026-12-01
+
+The C++17 implementation of the No-CD check at `0x407600` preserves the
+count result, timed counter fallback, and 32-bit timed arithmetic. The
+native count driver calls the new helper at its existing planning cutoff.
+The independent 78-byte original fixture matched 44 results and the
+portable arithmetic controls covered 22 cases. The original address and
+body hash are bound in the direct comparison. The historical central
+inventory payload is unavailable locally. Timed scheduling and live planner
+integration remain outside the result.
+[Contract and direct comparison](owner-task-scheduler.md#portable-planning-budget-check).

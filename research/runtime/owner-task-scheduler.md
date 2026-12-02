@@ -28,6 +28,24 @@ phase and again after a resumed root finishes, before execution. The source's
 task pointer and pending execution entry are removed. Feedback/training, object
 destruction and insertion into other source queues remain explicit services.
 
+## Portable planning budget check
+
+The pinned No-CD routine at `0x407600` reads the signed remaining count
+in count mode or when the timed counter is unavailable. Timed mode
+subtracts the starting low counter word from the supplied sample with
+32-bit wrap, divides the unsigned difference by the calibrated ticks per
+budget unit, and subtracts the quotient from the allocation. Only a
+positive signed 32-bit result is returned. Unknown mode selectors return
+zero.
+
+The portable C++17 helper consumes a caller-supplied counter sample and
+returns an exhausted budget if its divisor is zero. The native multi-source
+driver uses the count branch. Timed scheduling and counter calibration
+remain outside this component. The isolated comparison pins all 78 original
+bytes and matches nine deterministic checks and 35 timed checks using stable
+division intervals. Twenty-two portable controls cover exact boundaries.
+[Original comparison](owner-planning-budget-check-20261201.json)
+
 ## Comparison boundaries
 
 The fixture invokes actual415c40,423590,428b40 and432900, together with NS82's

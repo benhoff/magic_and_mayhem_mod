@@ -118595,6 +118595,7 @@
         "reconstruction/creature-ai/owner_brain_driver.cpp",
         "reconstruction/creature-ai/owner_brain_driver.hpp",
         "reconstruction/creature-ai/owner_planner.cpp",
+        "reconstruction/creature-ai/owner_planning_budget.hpp",
         "reconstruction/creature-ai/owner_planner.hpp",
         "reconstruction/creature-ai/owner_task_lifecycle.cpp",
         "reconstruction/creature-ai/owner_task_lifecycle.hpp",
@@ -211207,6 +211208,44 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "confidence": "high_within_scope",
+      "documents": [
+        "research/runtime/owner-task-scheduler.md"
+      ],
+      "evidence": [
+        "AI.budget-check-original-v2-20261201"
+      ],
+      "id": "AI.owner-planning-budget",
+      "kind": "native_policy",
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_planning_budget.hpp"
+      ],
+      "remaining_gaps": [
+        "The original address and extent are pinned in the direct comparison. The central inventory payload is unavailable locally.",
+        "Timed scheduling, timer calibration and live planner deployment remain outside the helper contract."
+      ],
+      "scope": "Portable remaining-budget calculation for the No-CD 0x407600 boundary. Preserve signed count returns, unavailable-counter fallback, zero for unsupported selectors, low-word counter and subtraction wrap, unsigned division, and the signed positive-result clamp. The timed API consumes a caller-supplied counter sample. A zero divisor returns an exhausted budget. The standalone owner driver uses the count projection.",
+      "status": {
+        "comparison": "none",
+        "implementation": "scoped",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "creature_ai",
+      "tests": [
+        "tests/owner-planning-budget-test.cpp",
+        "tests/owner-planning-budget-reference.c",
+        "tools/test-owner-planning-budget.py"
+      ],
+      "title": "Portable owner planning budget check",
+      "validation_dependencies": [
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ]
     }
   ],
   "builds": [
@@ -211218,14 +211257,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-947c7312781b96b6714e7fce68ed94550c45110e7ad3e02e804bbe95b30f844d.json",
-    "sha256": "947c7312781b96b6714e7fce68ed94550c45110e7ad3e02e804bbe95b30f844d"
+    "path": "research/runtime/coverage/evidence-dependencies-98f35e258c8001c54b0642f4fe393e9342a5ebc8104aba6512962f7abea3c1bb.json",
+    "sha256": "98f35e258c8001c54b0642f4fe393e9342a5ebc8104aba6512962f7abea3c1bb"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0aebae16d529d69772f98ad509f5e264fba4e1fe60e508f1fe9bb23270a57128.json",
-    "sha256": "0aebae16d529d69772f98ad509f5e264fba4e1fe60e508f1fe9bb23270a57128"
+    "path": "research/runtime/coverage/source-index-7601cc5cd11d75401db345d55225b3bc6eaa57465e9e74ebe712e05ce88eccf4.json",
+    "sha256": "7601cc5cd11d75401db345d55225b3bc6eaa57465e9e74ebe712e05ce88eccf4"
   },
   "dispatch_tables": [
     {
@@ -504707,6 +504746,50 @@
         {
           "pointer": "/original_game_executed",
           "equals": true
+        }
+      ]
+    },
+    {
+      "id": "AI.budget-check-original-v2-20261201",
+      "kind": "isolated_original",
+      "build": "nocd-40209ca7",
+      "record": "research/runtime/owner-planning-budget-check-20261201.json",
+      "sha256": "ed3779456cfc91b8d66eb977693133a62d4707d5248c9f857b4111b81e81a99d",
+      "scope": "Unchanged 78-byte No-CD planner budget body with privately mapped words and globals. Nine deterministic comparisons and 35 stable timed brackets match the C++17 results. Portable arithmetic controls include exact counter boundaries and the zero-divisor policy.",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_target_text_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/samples",
+          "equals": {
+            "controlled": 22,
+            "original deterministic": 9,
+            "original timed": 35
+          }
+        },
+        {
+          "pointer": "/original_range",
+          "equals": [
+            4224512,
+            4224590
+          ]
         }
       ]
     }
