@@ -10739,11 +10739,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.058",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10752,16 +10756,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 58 covers the five slots of AI.portable-campaign-fire-spells-kind29. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c"
+      ],
       "title": "Spell 58: Fire"
     },
     {
@@ -10851,11 +10858,15 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md"
       ],
       "evidence": [],
       "id": "SP.062",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -10864,16 +10875,19 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 62 covers the five slots of AI.portable-campaign-fire-spells-kind31. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c"
+      ],
       "title": "Spell 62: Super Fireball"
     },
     {
@@ -213648,7 +213662,8 @@
         "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
         "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
         "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_effect_ray.hpp"
       ],
       "tests": [
         "tests/owner-campaign-terrain-spells-test.cpp",
@@ -213657,7 +213672,9 @@
       ],
       "evidence": [
         "AI.portable-campaign-terrain-spells-native-20261202",
-        "AI.portable-campaign-terrain-spells-original-20261202"
+        "AI.portable-campaign-terrain-spells-original-20261202",
+        "AI.portable-campaign-terrain-ray-recheck-native-20261202",
+        "AI.portable-campaign-terrain-ray-recheck-original-20261202"
       ],
       "validation_dependencies": [
         "reconstruction/combat/ai.hpp",
@@ -213706,7 +213723,8 @@
         "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
         "reconstruction/creature-ai/owner_campaign_terrain_spells.hpp",
         "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_effect_ray.hpp"
       ],
       "tests": [
         "tests/owner-campaign-terrain-spells-test.cpp",
@@ -213715,7 +213733,9 @@
       ],
       "evidence": [
         "AI.portable-campaign-terrain-spells-native-20261202",
-        "AI.portable-campaign-terrain-spells-original-20261202"
+        "AI.portable-campaign-terrain-spells-original-20261202",
+        "AI.portable-campaign-terrain-ray-recheck-native-20261202",
+        "AI.portable-campaign-terrain-ray-recheck-original-20261202"
       ],
       "validation_dependencies": [
         "reconstruction/combat/ai.hpp",
@@ -214605,6 +214625,127 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-fire-spells-kind29",
+      "title": "Portable kind 29 Fire planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5774 at 0x4583b0, 0x458610, 0x4592a0, 0x4592c0, 0x4593b0. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot ground cast with order restoration. Fire checks target susceptibility and caster clearance, then scores ray-exposed enemies and allied collateral. The wizard affordability shortcut can return 1 directly. The lifetime adds 60 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_effect_ray.hpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-fire-spells-native-20261202",
+        "AI.portable-campaign-fire-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, effect field and ray kernels, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-fire-spells-kind31",
+      "title": "Portable kind 31 Super Fireball planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5790 at 0x4595f0, 0x4597e0, 0x45a670, 0x45a690, 0x45a780. Singleton preparation, resumable stand search, winner save, movement lifetime and one-shot ground cast with order restoration. Super Fireball can prepare from hostile effects alone. It tests snapshot effects newest-first before actor observations and scores ray damage, allied effects and caster exposure. The lifetime adds 60 ticks.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_effect_ray.hpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+      ],
+      "tests": [
+        "tests/owner-campaign-fire-spells-test.cpp",
+        "tests/owner-campaign-fire-spells-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-fire-spells-native-20261202",
+        "AI.portable-campaign-fire-spells-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The isolated comparison pins the five bodies and vtable slots. Full current executable inventory and formal dispatch coverage remain open.",
+        "Factories, lower stand and observation services, effect field and ray kernels, complete scoring, spell effects and live World binding remain open.",
+        "The temporary actor score descriptor flag producer remains unresolved and caller-supplied."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214616,14 +214757,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-18cc63c27917ea283eb31e1da3626e0c5f1890ff269c0aeb153c90659ca56ffa.json",
-    "sha256": "18cc63c27917ea283eb31e1da3626e0c5f1890ff269c0aeb153c90659ca56ffa"
+    "path": "research/runtime/coverage/evidence-dependencies-13ee176837a50f42610f831d8b9ef9858bf2635586b722a3eab861c85896a66c.json",
+    "sha256": "13ee176837a50f42610f831d8b9ef9858bf2635586b722a3eab861c85896a66c"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-fe2a827451820ec1c6ab33be70899bd6aede4a26e338e06e49dbcebd41e138a3.json",
-    "sha256": "fe2a827451820ec1c6ab33be70899bd6aede4a26e338e06e49dbcebd41e138a3"
+    "path": "research/runtime/coverage/source-index-6c4df42909f63f8639f3db8452b21aca82f5fb2823787b0b38b3ca8046edc151.json",
+    "sha256": "6c4df42909f63f8639f3db8452b21aca82f5fb2823787b0b38b3ca8046edc151"
   },
   "dispatch_tables": [
     {
@@ -511632,6 +511773,136 @@
             "0x456df0",
             "0x456e10",
             "0x456f00"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-fire-spells-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-fire-spells-check-20261202.json",
+      "sha256": "a55b21e084fca70b78ba902b19eacc0fc6248d06e4a3aaa5648ace086af8650f",
+      "sources_pointer": "/sources",
+      "scope": "Native Fire and Super Fireball preparation, placement and clearance, resumable stand search, bounded ray damage forecasts, ordered score inputs, lifetime, cast readiness and one-shot order restoration through supplied World services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 543
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-fire-spells-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-fire-spells-check-20261202.json",
+      "sha256": "a55b21e084fca70b78ba902b19eacc0fc6248d06e4a3aaa5648ace086af8650f",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Fire and Super Fireball No-CD bodies and both vtables with original coordinate, range, placement, susceptibility and opposing effect count helpers. The stand, observation, prediction, scoring, cast delivery and effect snapshot append services use fixtures. The Super Fireball temporary actor flag producer is unresolved.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 558
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x4583b0",
+            "0x458610",
+            "0x4592a0",
+            "0x4592c0",
+            "0x4593b0",
+            "0x4595f0",
+            "0x4597e0",
+            "0x45a670",
+            "0x45a690",
+            "0x45a780"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-terrain-ray-recheck-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-terrain-ray-recheck-20261202.json",
+      "sha256": "b45d12b2a1243158a83311bb7dfc7206188e576b90020f472f84fbd94a47eef9",
+      "sources_pointer": "/sources",
+      "scope": "Fresh Bury and Disenchant native fixture after factoring shared wrapped ray traversal and area placement.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 489
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-terrain-ray-recheck-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-terrain-ray-recheck-20261202.json",
+      "sha256": "b45d12b2a1243158a83311bb7dfc7206188e576b90020f472f84fbd94a47eef9",
+      "sources_pointer": "/sources",
+      "scope": "Fresh isolated Bury and Disenchant original fixture after factoring shared portable helpers, with the retained original scope and supplied prediction services.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 511
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x455790",
+            "0x4558b0",
+            "0x456400",
+            "0x456420",
+            "0x456510",
+            "0x4570a0",
+            "0x4571c0",
+            "0x458050",
+            "0x458070",
+            "0x458160"
           ]
         }
       ],

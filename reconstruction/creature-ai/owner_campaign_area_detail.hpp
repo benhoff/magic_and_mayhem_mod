@@ -22,8 +22,8 @@ inline bool areaInRange(Cell first, Cell second, Extent dimensions, std::uint32_
   return int((dx * dx + dy * dy + dz * dz) >> 10) <= signedWord(range * range);
 }
 
-inline std::optional<Cell> findAreaAim(Cell target, Cell from, Extent dimensions, std::uint32_t range,
-                                       const std::function<CampaignAreaTile(Cell)> &tileAt) {
+inline std::optional<Cell> findAreaTile(Cell target, Cell from, Extent dimensions,
+                                        const std::function<CampaignAreaTile(Cell)> &tileAt) {
   auto aim = wrapped({signedWord(std::uint32_t(target.x) + areaOffsetToward(target.x, from.x, dimensions.x)),
                       signedWord(std::uint32_t(target.y) + areaOffsetToward(target.y, from.y, dimensions.y)),
                       target.z}, dimensions);
@@ -33,8 +33,16 @@ inline std::optional<Cell> findAreaAim(Cell target, Cell from, Extent dimensions
       continue;
     const auto tile = tileAt(aim);
     if (!tile.blocked && !tile.occupied && tile.terrain == 0 && tile.category != 16)
-      return areaInRange(wrapped(from, dimensions), aim, dimensions, range) ? std::optional<Cell>(aim) : std::nullopt;
+      return aim;
   }
+  return std::nullopt;
+}
+
+inline std::optional<Cell> findAreaAim(Cell target, Cell from, Extent dimensions, std::uint32_t range,
+                                       const std::function<CampaignAreaTile(Cell)> &tileAt) {
+  const auto aim = findAreaTile(target, from, dimensions, tileAt);
+  if (aim && areaInRange(wrapped(from, dimensions), *aim, dimensions, range))
+    return aim;
   return std::nullopt;
 }
 

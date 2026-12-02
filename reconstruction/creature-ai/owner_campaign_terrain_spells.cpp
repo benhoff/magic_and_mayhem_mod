@@ -1,5 +1,6 @@
 #include "owner_campaign_terrain_spells.hpp"
 #include "owner_campaign_area_detail.hpp"
+#include "owner_campaign_effect_ray.hpp"
 #include "owner_campaign_wizard_detail.hpp"
 
 #include <algorithm>
@@ -13,31 +14,6 @@ using FeatureSource = CampaignWizardFeatureSource;
 
 bool bury(CampaignTerrainSpell spell) {
   return spell == CampaignTerrainSpell::bury;
-}
-
-int rayOffset(int coordinate, int aim, int extent) {
-  auto delta = std::uint32_t(coordinate) - std::uint32_t(aim);
-  const auto distance = signedWord(signedWord(delta) < 0 ? 0u - delta : delta);
-  if (distance > extent / 2)
-    delta = signedWord(delta) > 0 ? delta - std::uint32_t(extent) : delta + std::uint32_t(extent);
-  return signedWord(9u + delta);
-}
-
-int exposure(const CampaignTerrainActor &actor, Cell aim, const CampaignTerrainCandidateServices &s) {
-  Cell current{9,9,9};
-  const auto position = actor.wizard.position;
-  const Cell goal{rayOffset(position.x, aim.x, s.dimensions.x),
-                  rayOffset(position.y, aim.y, s.dimensions.y),
-                  signedWord(9u + (actor.coarseHeight >> 1) + std::uint32_t(position.z) - std::uint32_t(aim.z))};
-  const auto &prediction = s.prediction;
-  prediction.beginRay(current, goal);
-  int power = signedWord(s.power);
-  while (!(current == goal) && power > 0) {
-    const Cell next = prediction.stepRay(current);
-    power = prediction.attenuate(current, next, power);
-    current = next;
-  }
-  return power;
 }
 
 std::uint32_t effectPercent(int exposure, std::uint32_t resistance) {
@@ -76,7 +52,8 @@ int impact(CampaignTerrainSpell spell, Cell aim, CampaignTaskId opponents, Campa
       const auto health = std::uint32_t(actor.wizard.health);
       if (burial && campaign_detail::wizardKind(actor.wizard.kind))
         continue;
-      const int power = exposure(actor, aim, s);
+      const int power = campaign_detail::effectExposure(actor.wizard.position, actor.coarseHeight,
+                                                        aim, s.dimensions, s.power, s.prediction);
       if (power <= 0)
         continue;
       if (burial) {

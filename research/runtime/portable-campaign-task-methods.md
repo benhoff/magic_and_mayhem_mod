@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred ninety methods from the
+The C++17 library `mnm-original-creature-ai` exposes two hundred methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -24,7 +24,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
 [Totem of Fear and Lorelei comparison](portable-campaign-totem-lorelei-check-20261202.json),
 [Fireball and Chain Lightning comparison](portable-campaign-bolts-check-20261202.json),
-and [Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json)
+[Pestilence and Judgement comparison](portable-campaign-area-damage-check-20261202.json),
+and [Fire and Super Fireball comparison](portable-campaign-fire-spells-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -220,6 +221,16 @@ payload is unavailable locally. These are static component mappings.
 | 46 | Save Judgement winner | `0x456df0` | Save the actor, stand and travel time for execution. |
 | 46 | Install Judgement lifetime | `0x456e10` | Save the order, move to the stand and add 30 ticks to readiness or movement time. |
 | 46 | Execute Judgement | `0x456f00` | Wait for cast admission at the saved stand, cast once at the actor and restore the previous order. |
+| 29 | Prepare Fire | `0x4583b0` | Check wizard readiness and acquire nearby opponents and scoring contexts. |
+| 29 | Next Fire candidate | `0x458610` | Check target susceptibility and caster clearance, resume stand search, and ray-test the Fire forecast. Score opposing and allied actors and apply the wizard-affordability shortcut. |
+| 29 | Save Fire winner | `0x4592a0` | Save aim, stand and travel time. |
+| 29 | Install Fire lifetime | `0x4592c0` | Capture the previous order, move to the stand and add 60 ticks to the greater of readiness or movement. |
+| 29 | Execute Fire | `0x4593b0` | Cast once at the terrain-adjusted aim after the readiness, mana and stand checks, then restore the previous order. |
+| 31 | Prepare Super Fireball | `0x4595f0` | Admit nearby opponents or opposing effects, retain score contexts and snapshot effect identities. |
+| 31 | Next Super Fireball candidate | `0x4597e0` | Visit eligible effects newest-first before actor targets, resume stand search, and score ray damage to actors and effects, including the caster penalty. |
+| 31 | Save Super Fireball winner | `0x45a670` | Save aim, stand and travel time. |
+| 31 | Install Super Fireball lifetime | `0x45a690` | Capture the previous order, move to the stand and add 60 ticks to the greater of readiness or movement. |
+| 31 | Execute Super Fireball | `0x45a780` | Cast once at the terrain-adjusted aim after the readiness, mana and stand checks, then restore the previous order. |
 
 ## Service boundaries
 
@@ -502,4 +513,11 @@ python3 -B tools/test-owner-campaign-wizard.py --bolts --original-root /path/to/
 python3 -B tools/test-owner-campaign-wizard.py --area-damage --original-root /path/to/main-checkout \
   --output working/campaign-area-damage-comparison \
   --report research/runtime/campaign-area-damage-comparison-local.json
+```
+
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --fire-spells --original-root /path/to/main-checkout \
+  --output working/campaign-fire-spells-comparison \
+  --report research/runtime/campaign-fire-spells-comparison-local.json
 ```

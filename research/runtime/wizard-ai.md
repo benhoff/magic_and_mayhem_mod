@@ -617,6 +617,45 @@ spell effects and live World binding remain open. A separate
 run caught Pestilence’s feature weight for `-13`.
 [Score-weight diagnostic](portable-campaign-area-damage-weight-diagnostic-20261202.json)
 
+## Portable Fire and Super Fireball evaluators
+
+The No-CD vtables at `0x5c5774` and `0x5c5790` identify Fire
+(spell 58, kind 29) and Super Fireball (spell 62, kind 31). Each has
+five portable C++17 methods. Both move the aim one cell toward the
+caster along each wrapped horizontal axis, try up to three terrain
+layers in order, and retain the stand search frontier when the
+shared budget yields. They save the aim, stand and travel time, then
+add 60 ticks to the greater of readiness or travel plus any rotation.
+Execution checks mana, the saved stand and cast admission before
+issuing a terrain-adjusted ground cast and restoring the wrapped
+previous order.
+
+Fire admits susceptible targets and rejects an aim inside the
+prediction radius plus one or on the caster's predicted path. It
+counts exposed enemies and allied collateral using the Fire profile.
+A positive forecast with an affordable wizard target returns 1
+directly. Otherwise the evaluator supplies the wizard count and
+predicted benefit to the weighted score.
+
+Super Fireball can prepare when opposing effects are the only
+nearby targets. It snapshots effect identities, visits the newest
+eligible hostile effect first, and keeps that effect pending across a
+budget yield. It uses the ray's remaining power and the target's
+health, including a larger penalty when the caster would lose at
+least half their health. Storm Lightning and Meteor Shower effects
+contribute signed weight according to allegiance. Effect candidates
+skip actor-specific scoring features. The producer of the temporary
+actor descriptor flag remains unresolved. The stand provider supplies
+it to the portable evaluator.
+
+The [paired fixture](portable-campaign-fire-spells-check-20261202.json)
+checks all ten original bodies and their vtables, including original
+aim placement, Fire susceptibility, opposing effect count and range
+helpers. It passed 543 native checks and 558 isolated original checks.
+The reference uses supplied observation lists, route and ray services,
+score callbacks and cast delivery. Lower World implementations,
+dispatcher binding and live cast outcomes remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

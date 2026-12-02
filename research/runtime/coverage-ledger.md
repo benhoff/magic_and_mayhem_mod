@@ -39658,3 +39658,25 @@ all ten entry bodies. Lower placement and stand search, complete
 scoring, spell effects and live World binding remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-pestilence-and-judgement-evaluators)
+
+## 2026-12-02 — Portable Fire and Super Fireball planner methods
+
+Added ten C++17 methods for Fire (kind 29) and Super Fireball
+(kind 31), bringing the series to 200. Fire checks target
+susceptibility, caster clearance and wizard affordability. Super
+Fireball visits active hostile effects before actor observations
+and scores possible damage to the caster, allies, foes and opposing
+effects. Both preserve resumable movement search, the saved cast
+plan and the original order handoff.
+
+Twenty native suites passed 5,377 checks, including 543 for this
+batch. The isolated No-CD comparison passed 558 checks across
+all ten bodies and both vtables. The source of Super Fireball's
+temporary actor descriptor flag remains open, along with the
+lower World, dispatch and live effect bindings.
+
+[Method mappings and validation scope](wizard-ai.md#portable-fire-and-super-fireball-evaluators)
+
+The shared ray traversal and placement refactor also passed the Bury and
+Disenchant comparison with 489 native checks and 511 isolated original
+checks. [Bury and Disenchant recheck](portable-campaign-terrain-ray-recheck-20261202.json)

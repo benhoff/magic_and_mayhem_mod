@@ -98,6 +98,13 @@ BOLT_RANGES = {
     0x4518f0: 0x451a0d, 0x451a10: 0x452182, 0x452190: 0x4521a8,
     0x4521b0: 0x4522a4, 0x4522b0: 0x4524c6,
 }
+FIRE_SPELL_RANGES = {
+    0x4583b0: 0x4584cd, 0x458610: 0x45929b, 0x4592a0: 0x4592b8,
+    0x4592c0: 0x4593a5, 0x4593b0: 0x4595ec, 0x4595f0: 0x4597d6,
+    0x4597e0: 0x45a667, 0x45a670: 0x45a688, 0x45a690: 0x45a775,
+    0x45a780: 0x45a9bc,
+}
+
 AREA_DAMAGE_RANGES = {
     0x44d9f0: 0x44db06, 0x44db10: 0x44e174, 0x44e180: 0x44e198,
     0x44e1a0: 0x44e285, 0x44e290: 0x44e4cc,
@@ -162,6 +169,8 @@ def main():
                          help='Compare Fireball and Chain Lightning')
     choices.add_argument('--area-damage', dest='family', action='store_const', const='area-damage',
                          help='Compare Pestilence and Judgement')
+    choices.add_argument('--fire-spells', dest='family', action='store_const', const='fire-spells',
+                         help='Compare Fire and Super Fireball')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -220,7 +229,7 @@ def main():
             0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x419920: 0x419984,
             0x40a6b0: 0x40a704, 0x40e7d0: 0x40e7d9, 0x40eda0: 0x40eda9,
             0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x466870: 0x4668b0,
-        }, ('owner_campaign_terrain_spells.cpp', 'owner_campaign_terrain_spells.hpp',
+        }, ('owner_campaign_terrain_spells.cpp', 'owner_campaign_terrain_spells.hpp', 'owner_campaign_effect_ray.hpp',
             'owner_campaign_area_detail.hpp', 'owner_campaign_area.hpp', 'owner_campaign_status.hpp',
             '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'bombardment': (BOMBARDMENT_RANGES, STATUS_SUPPORT | {
@@ -272,6 +281,18 @@ def main():
         }, ('owner_campaign_area_damage.cpp', 'owner_campaign_area_damage.hpp',
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
             'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'fire-spells': (FIRE_SPELL_RANGES, STATUS_SUPPORT | {
+            0x40e250: 0x40e285, 0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x40e650: 0x40e672, 0x4132e0: 0x413302, 0x419920: 0x419984,
+            0x40a6b0: 0x40a704, 0x40e7d0: 0x40e7d9, 0x40eda0: 0x40eda9,
+            0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d,
+            0x414bc0: 0x414cbe, 0x417350: 0x417491, 0x4584d0: 0x45860a,
+            0x462390: 0x4623a3, 0x4623b0: 0x4623b3,
+            0x5c5b90: 0x5c5b98, 0x5c5774: 0x5c5790, 0x5c5790: 0x5c57ac,
+        }, ('owner_campaign_fire_spells.cpp', 'owner_campaign_fire_spells.hpp',
+            'owner_campaign_effect_ray.hpp', 'owner_campaign_bombardment.hpp',
+            'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,
