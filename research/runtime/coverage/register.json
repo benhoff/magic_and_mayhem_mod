@@ -11030,11 +11030,17 @@
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.069",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11043,27 +11049,37 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 69 covers the five slots of AI.portable-campaign-summon-effects-kind34. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 69: Totem of Life"
     },
     {
       "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
-        "research/runtime/creature-ai-combat-spells.md"
+        "research/runtime/creature-ai-combat-spells.md",
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md"
       ],
       "evidence": [],
       "id": "SP.070",
-      "implementation": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -11072,16 +11088,20 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "The portable campaign evaluator for spell 70 covers the five slots of AI.portable-campaign-summon-effects-kind35. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
       "title": "Spell 70: Guardian"
     },
     {
@@ -213916,6 +213936,122 @@
         "integration": "none",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-kind35",
+      "title": "Portable kind 35 Guardian planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5854 at 0x45e5e0, 0x45e700, 0x45ee10, 0x45ee30, 0x45ef20. Singleton preparation, resumable observation and stand search, winner save, movement lifetime and one-shot cast with order restoration. Regional observations precede owned observations. Allied Guardian overlap excludes a placement. Lorelei and low mana affect the candidate score.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-summon-effects-native-20261202",
+        "AI.portable-campaign-summon-effects-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-kind34",
+      "title": "Portable kind 34 Totem of Life planner",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD 0x5c5870 at 0x45f160, 0x45f230, 0x45fac0, 0x45fae0, 0x45fbd0. Singleton preparation, resumable observation and stand search, winner save, movement lifetime and one-shot cast with order restoration. Owned observations only, five extra cells for allied Totem exclusion, effect overlap, healing demand and low mana.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-summon-effects-test.cpp",
+        "tests/owner-campaign-summon-effects-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-summon-effects-native-20261202",
+        "AI.portable-campaign-summon-effects-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_area.hpp",
+        "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "The pinned whole-image inventory remains unavailable for formal range and dispatch additions. The scoped original comparison pins the five bodies and vtable slots.",
+        "The factories, observation and effect producers, lower placement and path search, complete scoring, spell effects and live World binding remain open."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -213927,14 +214063,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-e6c7b11896da4ee5c55e61cfd0c33e7d5851e5cbfa52689f9572f434643d570d.json",
-    "sha256": "e6c7b11896da4ee5c55e61cfd0c33e7d5851e5cbfa52689f9572f434643d570d"
+    "path": "research/runtime/coverage/evidence-dependencies-54b4f6e58fac62f9693221c86db1642cbe3061f307f89c7e11cbc7a5489cd36b.json",
+    "sha256": "54b4f6e58fac62f9693221c86db1642cbe3061f307f89c7e11cbc7a5489cd36b"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-ca26db38b88cf74652397cc94135526188d5fa60f5945733976cea5a01e9ed0f.json",
-    "sha256": "ca26db38b88cf74652397cc94135526188d5fa60f5945733976cea5a01e9ed0f"
+    "path": "research/runtime/coverage/source-index-7891dfa816e112134316d39342cae39cfcd87d55b643cedd37cc7bfd30e08421.json",
+    "sha256": "7891dfa816e112134316d39342cae39cfcd87d55b643cedd37cc7bfd30e08421"
   },
   "dispatch_tables": [
     {
@@ -510317,6 +510453,71 @@
             "0x448ce0",
             "0x448d00",
             "0x448d20"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-summon-effects-check-20261202.json",
+      "sha256": "e08835c57e18640f6d76cd57618de255abbe0c81fb89c2500ecf85777ef35d78",
+      "sources_pointer": "/sources",
+      "scope": "Native Guardian and Totem of Life admission, observation and resumable stand search, spell-effect overlap, healing and mana metrics, winner placement, lifetime and cast handoff.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 321
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-summon-effects-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-summon-effects-check-20261202.json",
+      "sha256": "e08835c57e18640f6d76cd57618de255abbe0c81fb89c2500ecf85777ef35d78",
+      "sources_pointer": "/sources",
+      "scope": "Ten pinned Guardian and Totem of Life planner bodies, both vtables, and original wrapping and range helpers. Observation, lower placement and stand search, actor lists, scoring and cast services come from the isolated fixture.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 328
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x45e5e0",
+            "0x45e700",
+            "0x45ee10",
+            "0x45ee30",
+            "0x45ef20",
+            "0x45f160",
+            "0x45f230",
+            "0x45fac0",
+            "0x45fae0",
+            "0x45fbd0"
           ]
         }
       ],

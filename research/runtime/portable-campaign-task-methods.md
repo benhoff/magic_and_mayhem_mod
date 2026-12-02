@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred fifty methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred sixty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -20,7 +20,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [Earthbind and Levitate comparison](portable-campaign-ground-check-20261202.json),
 [Gorgon Stare and Subversion comparison](portable-campaign-control-pair-check-20261202.json),
 [Bury and Disenchant comparison](portable-campaign-terrain-spells-check-20261202.json),
-and [Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json)
+[Storm Lightning and Meteor Shower comparison](portable-campaign-bombardment-check-20261202.json),
+and [Guardian and Totem of Life comparison](portable-campaign-summon-effects-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -176,6 +177,16 @@ payload is unavailable locally. These are static component mappings.
 | 18 | Save Meteor Shower winner | `0x448ce0` | Save the three aim coordinates independently of subsequent scans. |
 | 18 | Install Meteor Shower lifetime | `0x448d00` | Clear the cast latch and add ten ticks to readiness. |
 | 18 | Execute Meteor Shower | `0x448d20` | Wait for readiness and mana, check the current casting position and cast once at the saved cell center. |
+| 35 | Prepare Guardian | `0x45e5e0` | Admit the singleton caster and retain regional and owned observations and the opponent context. |
+| 35 | Next Guardian candidate | `0x45e700` | Scan regional observations first, resume the placement stand search, and score covered actors and Lorelei overlap. |
+| 35 | Save Guardian winner | `0x45ee10` | Save the aim, stand and travel time independently of subsequent probes. |
+| 35 | Install Guardian lifetime | `0x45ee30` | Save the caster’s order, start movement and add 30 ticks to the greater of readiness and movement time. |
+| 35 | Execute Guardian | `0x45ef20` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
+| 34 | Prepare Totem of Life | `0x45f160` | Admit the singleton caster and retain owned observations and the opponent context. |
+| 34 | Next Totem of Life candidate | `0x45f230` | Apply allied Totem spacing, resume the stand search and score overlapping effects and healing demand. |
+| 34 | Save Totem of Life winner | `0x45fac0` | Save the aim, stand and travel time independently of subsequent probes. |
+| 34 | Install Totem of Life lifetime | `0x45fae0` | Save the caster’s order, start movement and add 30 ticks to the greater of readiness and movement time. |
+| 34 | Execute Totem of Life | `0x45fbd0` | Wait at the saved stand, cast once at the terrain-adjusted aim and restore the previous order. |
 
 ## Service boundaries
 
@@ -316,6 +327,12 @@ effect priority, regional continuation, candidate-budget charges, score
 weights and the one-shot cast from the current position.
 [Bombardment planner scope](wizard-ai.md#portable-storm-lightning-and-meteor-shower-evaluators)
 
+The Guardian and Totem of Life fixture adds 321 native checks and
+328 isolated original assertions across all ten entry bodies. It covers
+observation ordering, allied placement exclusion, stand-search resumption,
+weighted score inputs, movement, and cast and order restoration.
+[Guardian and Totem of Life scope](wizard-ai.md#portable-guardian-and-totem-of-life-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -340,7 +357,8 @@ cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
   owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
   owner-campaign-area-test owner-campaign-elevation-test owner-campaign-control-spells-test \
-  owner-campaign-terrain-spells-test owner-campaign-bombardment-test
+  owner-campaign-terrain-spells-test owner-campaign-bombardment-test \
+  owner-campaign-summon-effects-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -408,4 +426,10 @@ python3 -B tools/test-owner-campaign-wizard.py --terrain-spells --original-root 
 python3 -B tools/test-owner-campaign-wizard.py --bombardment --original-root /path/to/main-checkout \
   --output working/campaign-bombardment-comparison \
   --report research/runtime/campaign-bombardment-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --summon-effects --original-root /path/to/main-checkout \
+  --output working/campaign-summon-effects-comparison \
+  --report research/runtime/campaign-summon-effects-comparison-local.json
 ```

@@ -39532,3 +39532,18 @@ entry bodies with supplied World and scoring services. Live World binding,
 the lower providers and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-storm-lightning-and-meteor-shower-evaluators)
+
+## 2026-12-02 — Portable Guardian and Totem of Life planner methods
+
+Added ten C++17 methods for Guardian (kind 35) and Totem of Life
+(kind 34), bringing the series to 160. Both share resumable placement
+and stand search. Guardian scans regional and owned observations.
+Totem of Life weighs overlapping effects and healing demand, and
+requires additional spacing from allied Totems.
+
+Sixteen native suites passed 3,788 checks, including 321 for this batch.
+The isolated No-CD fixture passed 328 assertions across all ten entry
+bodies with supplied World and scoring services. Live World binding,
+the lower placement and search, and spell effects remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-guardian-and-totem-of-life-evaluators)

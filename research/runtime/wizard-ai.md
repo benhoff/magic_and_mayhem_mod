@@ -453,6 +453,45 @@ effect-vector reset run inside the fixture. The exact in-game observation
 producer, self-exposure and count providers, complete scoring, spell effects
 and live planner binding remain open.
 
+## Portable Guardian and Totem of Life evaluators
+
+Guardian is spell 70 and kind 35 (No-CD vtable `0x5c5854`).
+Totem of Life is spell 69 and kind 34 (vtable `0x5c5870`). Each maps
+five slots for preparation, candidate iteration, winner save, lifetime
+and execution.
+
+Guardian scans regional observations and then owned observations. Totem
+of Life uses owned observations. After the range and overlap checks,
+the lower placement service supplies a cast cell and a separate height
+for scoring nearby actors. Both retain their current observation and a
+stand-search grant of 50 across a time-budget yield. The candidate count
+stays unchanged. Guardian fetches the next observation as soon as it
+scores a candidate. Totem of Life advances on the following visit.
+
+An overlapping allied effect of the same spell can rule out a placement.
+Totem of Life adds five cells to its effect radius for this exclusion.
+Guardian uses different weights for regional and owned observations and
+adds a Lorelei overlap bonus. Totem of Life scores Lorelei, allied and
+opposing Guardians, and Pestilence separately. Its healing metric counts
+all missing wizard health and half the missing health of other owned
+actors. The original actor status flag adds a separate contribution.
+Both add a low-mana metric when the configured threshold applies.
+
+Installing a winner saves the caster’s current order and starts movement
+to the saved stand. The lifetime is 30 ticks plus the greater of readiness
+and movement time, including rotation. Execution waits for readiness,
+mana, arrival and cast admission. It casts once at the terrain-adjusted
+aim and restores the saved order.
+
+The [isolated comparison](portable-campaign-summon-effects-check-20261202.json)
+runs all ten pinned original bodies and the original range and wrapping
+helpers. The fixture supplies observation, placement, stand search,
+scoring and cast services. The
+[earlier comparison](portable-campaign-summon-effects-radius-diagnostic-20261202.json)
+caught Totem of Life’s exclusion margin. The factories, lower placement
+and path search, complete scoring, spell effects and live planner
+binding remain open.
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

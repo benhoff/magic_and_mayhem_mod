@@ -80,6 +80,12 @@ BOMBARDMENT_RANGES = {
     0x4480b0: 0x44822b, 0x448230: 0x448cd2, 0x448ce0: 0x448cfd,
     0x448d00: 0x448d11, 0x448d20: 0x448e5c,
 }
+SUMMON_EFFECT_RANGES = {
+    0x45e5e0: 0x45e700, 0x45e700: 0x45ee0d, 0x45ee10: 0x45ee28,
+    0x45ee30: 0x45ef15, 0x45ef20: 0x45f15c,
+    0x45f160: 0x45f22b, 0x45f230: 0x45fab7, 0x45fac0: 0x45fad8,
+    0x45fae0: 0x45fbc5, 0x45fbd0: 0x45fe0c,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -130,6 +136,8 @@ def main():
                          help='Compare Bury and Disenchant')
     choices.add_argument('--bombardment', dest='family', action='store_const', const='bombardment',
                          help='Compare Storm Lightning and Meteor Shower')
+    choices.add_argument('--summon-effects', dest='family', action='store_const', const='summon-effects',
+                         help='Compare Guardian and Totem of Life')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -198,6 +206,15 @@ def main():
             0x462a90: 0x462ab2, 0x4623b0: 0x4623b3,
             0x5c5388: 0x5c538c, 0x5c5bb8: 0x5c5bc4,
         }, ('owner_campaign_bombardment.cpp', 'owner_campaign_bombardment.hpp',
+            'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
+            'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
+        'summon-effects': (SUMMON_EFFECT_RANGES, STATUS_SUPPORT | {
+            0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
+            0x4132e0: 0x413302, 0x419920: 0x419984, 0x40a6b0: 0x40a704,
+            0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x466870: 0x4668b0,
+            0x5c53b0: 0x5c53b4, 0x5c5b90: 0x5c5b98, 0x5c5be0: 0x5c5be8,
+            0x5c5854: 0x5c5870, 0x5c5870: 0x5c588c,
+        }, ('owner_campaign_summon_effects.cpp', 'owner_campaign_summon_effects.hpp',
             'owner_campaign_area.hpp', 'owner_campaign_area_detail.hpp',
             'owner_campaign_status.hpp', '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,

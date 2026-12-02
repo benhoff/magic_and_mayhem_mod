@@ -14,6 +14,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_control_spells.cpp
     owner_campaign_terrain_spells.cpp
     owner_campaign_bombardment.cpp
+    owner_campaign_summon_effects.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_task6_feature_inputs.cpp wizard_spell_control.cpp ownership_helpers.cpp
@@ -98,3 +99,7 @@ add_test(NAME owner-campaign-terrain-spells COMMAND owner-campaign-terrain-spell
 add_executable(owner-campaign-bombardment-test ../../tests/owner-campaign-bombardment-test.cpp)
 target_link_libraries(owner-campaign-bombardment-test PRIVATE mnm-original-creature-ai)
 add_test(NAME owner-campaign-bombardment COMMAND owner-campaign-bombardment-test)
+
+add_executable(owner-campaign-summon-effects-test ../../tests/owner-campaign-summon-effects-test.cpp)
+target_link_libraries(owner-campaign-summon-effects-test PRIVATE mnm-original-creature-ai)
+add_test(NAME owner-campaign-summon-effects COMMAND owner-campaign-summon-effects-test)
