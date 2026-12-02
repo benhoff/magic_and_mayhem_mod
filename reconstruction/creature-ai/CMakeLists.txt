@@ -9,6 +9,7 @@ add_library(mnm-original-creature-ai STATIC
     owner_campaign_enchant.cpp
     owner_campaign_movement_spells.cpp
     owner_campaign_mana.cpp
+    owner_campaign_area.cpp
     wizard_target_task.cpp wizard_projectile_task.cpp
     owner_kind6_planning.cpp owner_planner.cpp owner_group_features.cpp
     owner_task6_feature_inputs.cpp wizard_spell_control.cpp ownership_helpers.cpp
@@ -69,3 +70,8 @@ add_executable(owner-campaign-mana-test ../../tests/owner-campaign-mana-test.cpp
 target_link_libraries(owner-campaign-mana-test PRIVATE mnm-original-creature-ai)
 target_compile_options(owner-campaign-mana-test PRIVATE -Wall -Wextra -Werror -pedantic)
 add_test(NAME owner-campaign-mana COMMAND owner-campaign-mana-test)
+
+add_executable(owner-campaign-area-test ../../tests/owner-campaign-area-test.cpp)
+target_link_libraries(owner-campaign-area-test PRIVATE mnm-original-creature-ai)
+target_compile_options(owner-campaign-area-test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME owner-campaign-area COMMAND owner-campaign-area-test)

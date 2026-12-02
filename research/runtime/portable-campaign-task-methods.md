@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes one hundred methods from the
+The C++17 library `mnm-original-creature-ai` exposes one hundred ten methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -15,7 +15,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json),
 [spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json),
 [Excalibur and Haste comparison](portable-campaign-movement-check-20261202.json),
-and [mana planning comparison](portable-campaign-mana-check-20261202.json)
+[mana planning comparison](portable-campaign-mana-check-20261202.json),
+and [Magic Mist and Terror comparison](portable-campaign-area-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -121,6 +122,16 @@ payload is unavailable locally. These are static component mappings.
 | 59 | Prepare mana reserve evaluation | `0x44a0a0` | Check the source wizard, blocking status and mana capacity, then query the stock list and contexts. |
 | 59 | Evaluate mana reserves | `0x44a160` | Score owned mana production, 42 inventory slots, reserve percentage and penalties. Consume one count and the prepared visit. |
 | 59 | Install mana reserve lifetime | `0x44a3c0` | Return the stock forty-tick lifetime. |
+| 42 | Prepare Magic Mist | `0x454250` | Check the singleton caster and readiness, then begin the nearby opponent scan. |
+| 42 | Next Magic Mist candidate | `0x454350` | Refuse blocked columns, search for a castable aim and stand, and score the affected opponents alongside local allies or the caster context. |
+| 42 | Save Magic Mist winner | `0x454970` | Copy the aim, stand and travel time from the scored probe. |
+| 42 | Install Magic Mist lifetime | `0x454990` | Save the current order, send the caster to the winning stand, and allow for travel, rotation and readiness. |
+| 42 | Execute Magic Mist | `0x454a80` | Wait for readiness and the stand, request mana when short, cast at the adjusted fine coordinates and restore the saved order. |
+| 41 | Prepare Terror | `0x454cc0` | Check the singleton caster and readiness, then collect nearby opponents and an allied list with radius six. |
+| 41 | Next Terror candidate | `0x454e10` | Skip wizards and excluded targets, resume the stand search, and score the affected opponents, nearby allies, distance and pressure. |
+| 41 | Save Terror winner | `0x455440` | Copy the aim, stand and travel time from the scored probe. |
+| 41 | Install Terror lifetime | `0x455460` | Save the current order, send the caster to the winning stand, and allow for travel, rotation and readiness. |
+| 41 | Execute Terror | `0x455550` | Wait for readiness and the stand, request mana when short, cast at the adjusted fine coordinates and restore the saved order. |
 
 ## Service boundaries
 
@@ -234,6 +245,12 @@ The mana fixture adds 267 native checks. The isolated comparison adds
 Unsummon cast descriptor and the full 42-slot reserve scan.
 [Mana planner scope](wizard-ai.md#portable-mana-planning)
 
+The area spell fixture adds 318 native checks and 295 isolated original
+assertions across all ten entry bodies. It covers stand search resumption,
+budget debits, feature ordering, lifetime calculation, and cast and order
+handoffs with supplied World and scoring endpoints.
+[Magic Mist and Terror scope](wizard-ai.md#portable-magic-mist-and-terror-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -256,7 +273,8 @@ cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
   owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
-  owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test
+  owner-campaign-enchant-test owner-campaign-movement-test owner-campaign-mana-test \
+  owner-campaign-area-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -294,4 +312,10 @@ python3 -B tools/test-owner-campaign-wizard.py --movement --original-root /path/
 python3 -B tools/test-owner-campaign-wizard.py --mana --original-root /path/to/main-checkout \
   --output working/campaign-mana-comparison \
   --report research/runtime/campaign-mana-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --area --original-root /path/to/main-checkout \
+  --output working/campaign-area-comparison \
+  --report research/runtime/campaign-area-comparison-local.json
 ```

@@ -39290,3 +39290,16 @@ bodies and passed 337 assertions with supplied World and scoring
 endpoints. Full scoring, spell effects and live planner binding remain open.
 
 [Method mappings and validation scope](portable-campaign-task-methods.md)
+
+## 2026-12-02 — Portable Magic Mist and Terror planner methods
+
+Added ten C++17 methods for Magic Mist (kind 42) and Terror (kind 41),
+bringing the series to 110. Both preserve a casting position search across
+budget yields and retain the winning aim, stand and travel estimate.
+
+Eleven native suites passed 1,618 checks, including 318 for this batch.
+The isolated No-CD fixture exercised all ten original entry bodies and
+passed 295 assertions with supplied World, scoring and cast endpoints.
+Full scoring, spell effects and live planner binding remain open.
+
+[Method mappings and validation scope](portable-campaign-task-methods.md#service-boundaries)
