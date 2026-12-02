@@ -212532,6 +212532,122 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.portable-campaign-enchant-kind44",
+      "title": "Portable kind 44 spell 79 Lucifer\u2019s Farewell evaluator",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD AI.wizard-kind44-vtable slots 0\u20134 at 0x41cc70, 0x44bca0, 0x44bd40, 0x44c460, 0x44c470. Scan the ordinary ally list, check spell-specific status and positioning, calculate signed net collateral with wrapped distance and defense, submit local features and metric 129, and install the saved winner.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_enchant.cpp",
+        "reconstruction/creature-ai/owner_campaign_enchant.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-enchant-test.cpp",
+        "tests/owner-campaign-enchant-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-enchant-native-20261202",
+        "AI.portable-campaign-enchant-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD method body ranges and vtable identities have scoped proof. The current whole-image inventory is unavailable locally for formal range additions.",
+        "World actor traversal, terrain connection and opponent relation are provider inputs.",
+        "Complete scoring, descriptor flag provenance and live planner wiring remain pending.",
+        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
+    },
+    {
+      "id": "AI.portable-campaign-enchant-kind52",
+      "title": "Portable kind 52 spell 42 Blood Lust evaluator",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "No-CD AI.wizard-kind52-vtable slots 0\u20134 at 0x421230, 0x45ca80, 0x45cb40, 0x45d1b0, 0x45d1c0. Select the ally list from caster state, apply finite readiness and cast gates, seed from context status or a kind-6 task, run ordered target and regional features and install the saved winner.",
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/wizard-ai.md",
+        "research/runtime/coverage-ledger.md"
+      ],
+      "original": [],
+      "implementation": [
+        "reconstruction/creature-ai/owner_campaign_enchant.cpp",
+        "reconstruction/creature-ai/owner_campaign_enchant.hpp",
+        "reconstruction/creature-ai/CMakeLists.txt"
+      ],
+      "tests": [
+        "tests/owner-campaign-enchant-test.cpp",
+        "tests/owner-campaign-enchant-original-test.c",
+        "tools/test-owner-campaign-wizard.py"
+      ],
+      "evidence": [
+        "AI.portable-campaign-enchant-native-20261202",
+        "AI.portable-campaign-enchant-original-20261202"
+      ],
+      "validation_dependencies": [
+        "reconstruction/combat/ai.hpp",
+        "reconstruction/combat/autonomy.hpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/melee.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "reconstruction/creature-ai/owner_campaign_status.hpp",
+        "reconstruction/creature-ai/owner_campaign_tasks.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard.hpp",
+        "reconstruction/creature-ai/owner_campaign_wizard_detail.hpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/creature-ai/wizard_target_task.hpp",
+        "reconstruction/pathfinding/route_search.cpp",
+        "reconstruction/pathfinding/route_search.hpp",
+        "tests/rts-controls-freestanding32.h",
+        "tools/original_x86.py"
+      ],
+      "remaining_gaps": [
+        "Pinned No-CD method body ranges and vtable identities have scoped proof. The current whole-image inventory is unavailable locally for formal range additions.",
+        "Kind-6 task lookup, category-1 metric and regional observation lists are provider inputs.",
+        "Complete scoring, descriptor flag provenance and live planner wiring remain pending.",
+        "Mode 0 and mode 3 have defined inputs. Other original lifetime modes read indeterminate scratch."
+      ],
+      "status": {
+        "understanding": "partial",
+        "implementation": "partial",
+        "comparison": "none",
+        "integration": "none",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -212543,14 +212659,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8689289b671b604646eaf35cc6d9434b21ee96994abd3fd36090c1ce2d67c3ac.json",
-    "sha256": "8689289b671b604646eaf35cc6d9434b21ee96994abd3fd36090c1ce2d67c3ac"
+    "path": "research/runtime/coverage/evidence-dependencies-2bd7fb83f924ba000285df9d26e476c84a9880d7cace44858d230ff526ea7bf4.json",
+    "sha256": "2bd7fb83f924ba000285df9d26e476c84a9880d7cace44858d230ff526ea7bf4"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-52bebc897fe0180f7a341d450c3a3d7734a55c964732d9c7c8dfa28f75236953.json",
-    "sha256": "52bebc897fe0180f7a341d450c3a3d7734a55c964732d9c7c8dfa28f75236953"
+    "path": "research/runtime/coverage/source-index-3c892c521c150b3215574bd5481bc1ad6191fa9607c6636bbdb7cc40dd83a0cf.json",
+    "sha256": "3c892c521c150b3215574bd5481bc1ad6191fa9607c6636bbdb7cc40dd83a0cf"
   },
   "dispatch_tables": [
     {
@@ -507233,6 +507349,71 @@
         }
       ],
       "scope": "Portable World-owner row selection and empty-group refusal on ARM64, using the owner-four check and reproducing the retained NS82 fixture result."
+    },
+    {
+      "id": "AI.portable-campaign-enchant-native-20261202",
+      "kind": "native_integration",
+      "record": "research/runtime/portable-campaign-enchant-check-20261202.json",
+      "sha256": "78c02bca9b23a9db5e16a248bd49169fbfc0091692c18b2d5ebd498481de3d32",
+      "sources_pointer": "/sources",
+      "scope": "Native factory, ally and candidate scans, scoring inputs, saved state, lifetime and cast handoff for spells 79 and 42.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/native_checks",
+          "equals": 225
+        }
+      ]
+    },
+    {
+      "id": "AI.portable-campaign-enchant-original-20261202",
+      "kind": "isolated_original",
+      "record": "research/runtime/portable-campaign-enchant-check-20261202.json",
+      "sha256": "78c02bca9b23a9db5e16a248bd49169fbfc0091692c18b2d5ebd498481de3d32",
+      "sources_pointer": "/sources",
+      "scope": "Pinned factory, preparation, candidate, saved-winner and lifetime bodies for both spells. Original geometry and arithmetic run with controlled positioning, line admission, observation, feature and propagation endpoints.",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/original_checks",
+          "equals": 285
+        },
+        {
+          "pointer": "/original_executed",
+          "equals": [
+            "0x41cc70",
+            "0x44bca0",
+            "0x44bd40",
+            "0x44c460",
+            "0x44c470",
+            "0x421230",
+            "0x45ca80",
+            "0x45cb40",
+            "0x45d1b0",
+            "0x45d1c0"
+          ]
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256"
     }
   ],
   "evidence_applicability": [

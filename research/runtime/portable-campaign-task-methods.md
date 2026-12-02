@@ -1,6 +1,6 @@
 # Portable campaign planner task methods
 
-The C++17 library `mnm-original-creature-ai` exposes seventy methods from the
+The C++17 library `mnm-original-creature-ai` exposes eighty methods from the
 No-CD planner as typed functions over logical IDs, coordinates, feature
 vectors and caller-supplied World services.
 
@@ -12,7 +12,8 @@ The [initial comparison](portable-campaign-task-check-20261201.json) and
 [interaction and general queue comparison](portable-campaign-interaction-check-20261202.json),
 [Cure and Magic Sphere comparison](portable-campaign-wizard-check-20261202.json),
 [spells 78 and 84 comparison](portable-campaign-status-check-20261202.json),
-and [spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json)
+[spells 74 and 85 comparison](portable-campaign-effects-combined-check-20261202.json),
+and [spells 79 and 42 comparison](portable-campaign-enchant-check-20261202.json)
 pin the entry bytes and reviewed body ranges. The current whole-image inventory
 payload is unavailable locally. These are static component mappings.
 
@@ -58,7 +59,6 @@ payload is unavailable locally. These are static component mappings.
 | Shared | Complete interaction | `0x564d60` | Keep pending countdowns active, decrement finite repeats, reset repeatable records, and publish the pending notification on completion. |
 | Shared | Evaluate general queue | `0x421f70` | Select kinds 5, 12 and 14 in stock order, retain the active stage on count yield, and save, install and clean up a successful proposal. |
 | Shared | Install chosen evaluator | `0x4289e0` | Bind the source and register by serial before lifetime initialization, record owner and expiry state, then advance the serial and request a fresh evaluator. |
-
 | 21 | Create Cure evaluator | `0x41bbf0` | Allocate fresh kind 21 state with separate candidate, winner and execution fields. |
 | 21 | Prepare Cure | `0x446150` | Check the singleton source and finite spell availability. Choose the caster's ally list and retain its iterator and deadline. |
 | 21 | Next Cure candidate | `0x446210` | Scan eligible allies. Check injury, urgency and cast positioning. Prefer an endangered wizard and apply the original feature order, capped healing, recent damage and priority contribution. |
@@ -69,7 +69,6 @@ payload is unavailable locally. These are static component mappings.
 | 38 | Next Magic Sphere candidate | `0x44a500` | Retain the stand probe across budget yields, bound projectile prediction, reject self-hits and accumulate collateral damage and wizard hits before the ordered scoring calls. |
 | 38 | Save Magic Sphere winner | `0x44aca0` | Copy the target, stand coordinates and travel estimate out of scratch. |
 | 38 | Install Magic Sphere lifetime | `0x44acc0` | Save the current command, clear the cast latch and move to the chosen stand. Add flight time to the greater of spell wait and travel plus rotation. |
-
 | 43 | Create spell 78 evaluator | `0x41e530` | Create fresh ally-target evaluation and execution state. |
 | 43 | Prepare spell 78 | `0x4501f0` | Admit the singleton caster, check finite readiness, and retain the ally list, cursor and deadline. |
 | 43 | Next spell 78 candidate | `0x4502b0` | Skip blocked or treated allies, check cast positioning, and apply the wizard score seed, ordered target features and area features. |
@@ -80,7 +79,6 @@ payload is unavailable locally. These are static component mappings.
 | 48 | Next spell 84 candidate | `0x450970` | Check the additional profile, stance and overhead-tile gates. Apply the self-target seed and distinct weighted target and area features. |
 | 48 | Save spell 84 winner | `0x450e80` | Copy the selected actor out of candidate scratch. |
 | 48 | Install spell 84 lifetime | `0x450e90` | Install the saved actor and clear the issued latch before computing the height and readiness lifetime. |
-
 | 39 | Create spell 74 evaluator | `0x41e050` | Create fresh ally-target evaluation and execution state. |
 | 39 | Prepare spell 74 | `0x44f3a0` | Admit a singleton caster with finite readiness and retain the ally list, cursor and deadline. |
 | 39 | Next spell 74 candidate | `0x44f460` | Check defense status, target admission and positioning. Run target features even for an empty local context and advance past targets with no opponents in range. |
@@ -91,6 +89,16 @@ payload is unavailable locally. These are static component mappings.
 | 51 | Next spell 85 candidate | `0x45b690` | Check stance and recheck the active effect after positioning. Add the regional metric and target features, then use area features when the target context is empty. |
 | 51 | Save spell 85 winner | `0x45bb00` | Copy the selected actor independently of the next candidate. |
 | 51 | Install spell 85 lifetime | `0x45bb10` | Clear the issued latch and combine readiness, five fixed ticks and the selected actor's height estimate. |
+| 44 | Create Lucifer’s Farewell evaluator | `0x41cc70` | Allocate fresh candidate, winner and execution state for spell 79. |
+| 44 | Prepare spell 79 | `0x44bca0` | Admit a singleton caster with finite readiness and retain the ordinary ally list, cursor and deadline. |
+| 44 | Next spell 79 candidate | `0x44bd40` | Check target status and positioning. Predict collateral with wrapped distance, defense and relation, then score positive net damage. |
+| 44 | Save spell 79 winner | `0x44c460` | Copy the chosen ally across subsequent scan visits. |
+| 44 | Install spell 79 lifetime | `0x44c470` | Install the saved target and add five ticks and propagation or height delay to the wait. |
+| 52 | Create Blood Lust evaluator | `0x421230` | Allocate fresh candidate, winner and execution state for spell 42. |
+| 52 | Prepare spell 42 | `0x45ca80` | Check the singleton caster and finite wait, choose the ally list from caster state and begin its scan. |
+| 52 | Next spell 42 candidate | `0x45cb40` | Check target status and positioning, seed from durations or the active kind-6 task, then score target and regional features. |
+| 52 | Save spell 42 winner | `0x45d1b0` | Keep the selected actor independently of candidate scratch. |
+| 52 | Install spell 42 lifetime | `0x45d1c0` | Clear the cast latch and add five ticks and the selected propagation or height delay to readiness. |
 
 ## Service boundaries
 
@@ -189,6 +197,11 @@ and the spell 74 propagation and height branches. List construction,
 positioning, regional metrics and score combination use supplied endpoints.
 [Ally effect scope](wizard-ai.md#portable-ally-effect-evaluators)
 
+The new fixture adds 225 native checks. The isolated No-CD fixture adds
+285 assertions across ten entry bodies. It checks spell 79 collateral
+and the score inputs for both spells with controlled World and scoring
+services. [Spell 79 and 42 evaluator scope](wizard-ai.md#portable-lucifers-farewell-and-blood-lust-evaluators)
+
 Campaign World service bindings, timed budgeting and whole-method original
 comparisons for the remaining routines are pending. Portable floating-point
 operations have focused checks; broad original x87 parity remains open.
@@ -210,7 +223,8 @@ python3 -B tools/test-owner-campaign-tasks.py --original-root /path/to/main-chec
 cmake -S reconstruction/creature-ai -B working/campaign-task-build
 cmake --build working/campaign-task-build --target owner-campaign-tasks-test \
   owner-campaign-candidates-test owner-campaign-defence-test owner-campaign-interaction-test \
-  owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test
+  owner-campaign-wizard-test owner-campaign-status-test owner-campaign-effects-test \
+  owner-campaign-enchant-test
 ctest --test-dir working/campaign-task-build --output-on-failure
 ```
 
@@ -230,4 +244,10 @@ python3 -B tools/test-owner-campaign-wizard.py --status --original-root /path/to
 python3 -B tools/test-owner-campaign-wizard.py --effects --original-root /path/to/main-checkout \
   --output working/campaign-effects-comparison \
   --report research/runtime/campaign-effects-comparison-local.json
+```
+
+```sh
+python3 -B tools/test-owner-campaign-wizard.py --enchant --original-root /path/to/main-checkout \
+  --output working/campaign-enchant-comparison \
+  --report research/runtime/campaign-enchant-comparison-local.json
 ```

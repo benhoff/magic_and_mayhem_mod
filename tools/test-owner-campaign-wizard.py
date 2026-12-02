@@ -32,6 +32,12 @@ EFFECT_RANGES = {
     0x420ac0: 0x420c0c, 0x45b5d0: 0x45b686, 0x45b690: 0x45bb00,
     0x45bb00: 0x45bb0d, 0x45bb10: 0x45bb5d,
 }
+ENCHANT_RANGES = {
+    0x41cc70: 0x41cdbc, 0x44bca0: 0x44bd3d, 0x44bd40: 0x44c456,
+    0x44c460: 0x44c46d, 0x44c470: 0x44c557,
+    0x421230: 0x42137c, 0x45ca80: 0x45cb36, 0x45cb40: 0x45d1a8,
+    0x45d1b0: 0x45d1bd, 0x45d1c0: 0x45d2a7,
+}
 STATUS_SUPPORT = {0x40e290: 0x40e2b8, 0x40e8a0: 0x40e8c8, 0x40eeb0: 0x40eebb,
                   0x44d110: 0x44d117}
 SUPPORT = {0x40e2c0: 0x40e2cd, 0x40e8d0: 0x40e8dd, 0x40eec0: 0x40eecd,
@@ -66,6 +72,8 @@ def main():
                          help='Compare spells 78 and 84')
     choices.add_argument('--effects', dest='family', action='store_const', const='effects',
                          help='Compare spells 74 and 85')
+    choices.add_argument('--enchant', dest='family', action='store_const', const='enchant',
+                         help='Compare spells 79 and 42')
     parser.set_defaults(family='wizard')
     parser.add_argument('--original-root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, required=True)
@@ -77,6 +85,13 @@ def main():
     out.mkdir(parents=True)
     family = args.family
     ranges, support, extra = {
+        'enchant': (ENCHANT_RANGES, SUPPORT | STATUS_SUPPORT | {
+            0x411e50: 0x411e6e, 0x40e650: 0x40e672, 0x4132e0: 0x413302,
+            0x40e4e0: 0x40e50d, 0x40eb70: 0x40eb9d, 0x4eac10: 0x4eac9f,
+            0x4eaca0: 0x4eacb1, 0x4114c0: 0x4114e8, 0x411500: 0x411526,
+            0x411530: 0x41153c, 0x5c5a88: 0x5c5a90, 0x5c5b98: 0x5c5ba0,
+        }, ('owner_campaign_enchant.cpp', 'owner_campaign_enchant.hpp', 'owner_campaign_status.hpp',
+            '../pathfinding/route_search.cpp', '../pathfinding/route_search.hpp')),
         'wizard': (RANGES, SUPPORT,
                    ('owner_campaign_wizard.cpp', 'wizard_projectile_task.cpp', 'wizard_projectile_task.hpp')),
         'status': (STATUS_RANGES, STATUS_SUPPORT,
@@ -86,7 +101,8 @@ def main():
     }[family]
     target = f'owner-campaign-{family}-test'
     reference_path = f'tests/owner-campaign-{family}-original-test.c'
-    paths = (*SOURCES, *(f'reconstruction/creature-ai/{name}' for name in extra),
+    paths = (*SOURCES, *((ROOT/'reconstruction/creature-ai'/name).resolve().relative_to(ROOT).as_posix()
+                         for name in extra),
              f'tests/{target}.cpp', reference_path)
     source_hashes = fingerprints(paths)
     original_root = args.original_root.resolve()

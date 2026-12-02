@@ -173,6 +173,37 @@ The temporary descriptor flag remains a provider input. Regional metric
 production, full score equivalence and live planner wiring remain open.
 [Ally effect comparison](portable-campaign-effects-combined-check-20261202.json)
 
+## Portable Lucifer's Farewell and Blood Lust evaluators
+
+Kinds 44 and 52 plan spells 79 and 42. No-CD vtables `0x5c5560` and
+`0x5c5800` map slots 0–4 to prepare, factory, candidate, winner save and
+lifetime. Both reuse the existing portable `WizardTargetTask` execution.
+
+Spell 79 always scans the ordinary ally list. Its target gates include
+the wizard profile and stances 6 and 8. A candidate that passes positioning
+starts with the target's health as a cost. Damage above 150 adds its excess
+to that cost. The evaluator visits eligible World actors in order, measures
+distance with the shared wrapped metric, checks terrain connection, then
+applies the defense and protection adjustments, health cutoff and wizard
+multiplier. Positive net damage triggers the local feature pass when the
+target context is populated and contributes feature 129 at weight one.
+
+Spell 42 uses the caster's alternate list when selected. With a populated
+target context, half of each signed status duration divided by its configured
+duration contributes to a seed that starts at minus one quarter. An empty
+context seeds plus 0.6 for an active kind-6 task and minus 0.6 otherwise.
+Ordinary creature targets contribute a separate weighted pass. The category-1
+regional metric feeds feature 55 at weight two, followed by the weighted
+ally and opponent area pass using the maximum of the three configured ranges.
+
+Both lifetimes add five ticks to readiness, plus propagation steps in mode 0
+or the height estimate in mode 3. The portable API takes logical World state
+and leaves line admission, target context, feature scoring and propagation
+behind typed service calls. The fixture compares the arithmetic and ordered
+score inputs. The original scoring services, temporary descriptor flag
+producer, arbitrary x87 inputs and live binding remain open.
+[Scoped comparison](portable-campaign-enchant-check-20261202.json)
+
 ## Native decision-to-effect admission (NS87)
 
 `native-encounter run-wizards INSTALL 0 0 32 32 SEED TICKS NEW.snapshot`

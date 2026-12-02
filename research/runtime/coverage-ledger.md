@@ -39200,3 +39200,18 @@ resource inputs and a casting target. The original still owns feature
 production, selection and installation. The C++ snapshot evaluator now
 uses a distinct World owner row and admits only nonempty target groups.
 [Live scope and reproduction](owner-task6-composed-loop.md#paired-live-regional-search-and-lifetime-replay)
+
+## 2026-12-02 — Portable Lucifer’s Farewell and Blood Lust planner methods
+
+Added ten C++17 evaluator methods for spell 79 (kind 44) and spell 42
+(kind 52), bringing the series to eighty. Both install the saved target
+into the existing cast routine. Spell 79 evaluates signed collateral
+with the shared wrapped distance metric. Spell 42 preserves the
+duration or kind-6 score seed and the ordered target and area passes.
+
+Eight portable suites passed 800 native checks, including 225 for this
+batch. The isolated No-CD comparison ran all ten original methods and
+passed 285 assertions over scan and cast gates, scoring inputs, saved
+targets and lifetime. Complete scoring and live World binding remain open.
+
+[Method mappings and validation scope](portable-campaign-task-methods.md)
