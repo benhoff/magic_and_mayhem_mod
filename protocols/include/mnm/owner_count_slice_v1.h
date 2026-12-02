@@ -11,6 +11,9 @@
 #define MNM_OWNER_COUNT_SLICE_FILE "owner-count-slice-v1.bin"
 #define MNM_OWNER_COUNT_SLICE_CHANNEL "MNM_OWNER_COUNT_SLICE_CHANNEL"
 #define MNM_OWNER_COUNT_SLICE_LIMIT UINT32_C(1000000)
+#define MNM_OWNER_COUNT_CACHE_MAGIC UINT32_C(0x3143434d)
+#define MNM_OWNER_COUNT_CACHE_BYTES UINT32_C(364)
+#define MNM_OWNER_COUNT_CACHE_CHANNEL "MNM_OWNER_COUNT_CACHE_CHANNEL"
 
 enum {
     MNM_OWNER_QUEUE_GENERAL = 1,
@@ -27,6 +30,12 @@ typedef struct {
     uint32_t plan_mask, retain_mask, refill_mask, visit_mask, execute_mask;
 } MnmOwnerCountProgramV1;
 
+/* Immutable launch artifact with the per-slice fields set to zero. */
+typedef struct {
+    uint32_t magic, version, bytes;
+    MnmOwnerCountProgramV1 program;
+} MnmOwnerCountCacheV1;
+
 typedef struct {
     uint32_t magic, version, bytes;
     uint32_t ready, request, reply, accepted, committed;
@@ -40,8 +49,10 @@ typedef struct {
 
 #ifdef __cplusplus
 static_assert(sizeof(MnmOwnerCountSliceV1) == MNM_OWNER_COUNT_SLICE_BYTES);
+static_assert(sizeof(MnmOwnerCountCacheV1) == MNM_OWNER_COUNT_CACHE_BYTES);
 #else
 _Static_assert(sizeof(MnmOwnerCountSliceV1) == MNM_OWNER_COUNT_SLICE_BYTES, "owner slice wire size");
+_Static_assert(sizeof(MnmOwnerCountCacheV1) == MNM_OWNER_COUNT_CACHE_BYTES, "owner cache wire size");
 #endif
 
 #endif

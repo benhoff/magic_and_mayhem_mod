@@ -39,13 +39,8 @@ constexpr OwnerBrainBudget ownerCountAllocation(int total) noexcept {
 // Indices are two Boolean operands with the first in the high bit. A mask
 // bit gives the decision for those operands. No later worker reply is needed
 // once the guest has accepted the full program.
-constexpr MnmOwnerCountProgramV1 ownerCountProgram(uint32_t total,
-                                                 uint32_t held) noexcept {
-  const auto budget = ownerCountAllocation(static_cast<int>(total));
+constexpr MnmOwnerCountProgramV1 ownerCountRules() noexcept {
   MnmOwnerCountProgramV1 result{};
-  result.planning = static_cast<uint32_t>(budget.planning);
-  result.execution = static_cast<uint32_t>(budget.execution);
-  result.restore_snapshot = held != 0;
   for (uint32_t phase = 0; phase < MNM_OWNER_QUEUE_PHASES; ++phase)
     for (uint32_t queues = 0; queues < MNM_OWNER_QUEUE_MASKS; ++queues)
       result.next_phase[phase][queues] = ownerCountNextPhase(phase, queues);
@@ -59,6 +54,18 @@ constexpr MnmOwnerCountProgramV1 ownerCountProgram(uint32_t total,
     result.visit_mask |= uint32_t(first && second) << index;
     result.execute_mask |= uint32_t(first && second) << index;
   }
+  return result;
+}
+
+inline constexpr auto ownerCountRuleTable = ownerCountRules();
+
+constexpr MnmOwnerCountProgramV1 ownerCountProgram(uint32_t total,
+                                                  uint32_t held) noexcept {
+  auto result = ownerCountRuleTable;
+  const auto budget = ownerCountAllocation(static_cast<int>(total));
+  result.planning = static_cast<uint32_t>(budget.planning);
+  result.execution = static_cast<uint32_t>(budget.execution);
+  result.restore_snapshot = held != 0;
   return result;
 }
 

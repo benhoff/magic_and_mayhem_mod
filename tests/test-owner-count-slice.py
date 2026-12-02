@@ -74,13 +74,27 @@ class OwnerCountSlice(unittest.TestCase):
             with self.subTest(total=total, held=held):
                 self.assertTrue(all(word == 0 for word in self.request(total, held, False)))
 
+    def test_cached_artifact_matches_the_unbound_program(self):
+        cache = self.folder/'cache.bin'
+        subprocess.run([self.worker, '--cache', cache], check=True)
+        raw = cache.read_bytes()
+        self.assertEqual(len(raw), launch.CACHE_BYTES)
+        self.assertEqual(raw[:12], launch.CACHE_PREFIX)
+        static = PROGRAM.unpack_from(raw, 12)
+        self.assertEqual(static[:3], (0, 0, 0))
+        self.assertEqual(static[3:], self.request(21, 4)[3:])
+
     def test_admission_is_opt_in(self):
         metadata = {'source_sha256': launch.SOURCE, 'origin': 'menu_action_bridge',
                     'resident_world': True, 'native_render': True, 'rts_controls_mode': '1'}
         self.assertFalse(launch.selected(metadata, {}))
         with self.assertRaises(ValueError):
             launch.selected(metadata, {launch.CHANNEL: 'external'})
+        with self.assertRaises(ValueError):
+            launch.selected(metadata, {launch.CACHE_CHANNEL: 'external'})
         if platform.machine() == 'aarch64':
+            self.assertEqual(launch.selected(metadata | {'rts_controls_mode': 'selection'},
+                                             {launch.MODE: 'cached'}), 'cached')
             self.assertTrue(launch.selected(metadata, {launch.MODE: '1'}))
             with self.assertRaises(ValueError):
                 launch.selected(metadata | {'rts_controls_mode': 'selection'}, {launch.MODE: '1'})
