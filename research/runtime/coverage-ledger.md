@@ -39249,3 +39249,14 @@ Hardware repeatability and independent live pixel comparisons remain open.
 
 [Hardware timing report](forest-hardware-cadence-20261202.json) ·
 [Raw cadence traces and reproduction inputs](forest-hardware-cadence-20261202-inputs.bin)
+
+### Primary kind-6 resource and caster feature inputs
+
+The portable C++ evaluator accepts mana, inventory, point ownership,
+effective health, and spell observations for its singleton source and
+target leaves. A live Griffin capture matches all 335 ordered prefix values
+across five original candidates, including three ordinary sources.
+An independent authored PE32 fixture matches 2,144 values across 32 cases.
+PE32 supplied preparation and controlled selection and installation in the
+live run. The portable checks cover feature arithmetic and its native
+candidate entry point. [Scope and reproduction](owner-task6-composed-loop.md#resource-and-caster-inputs)

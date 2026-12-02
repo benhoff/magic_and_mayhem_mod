@@ -434,6 +434,37 @@ int main(int argc, char **argv) try {
                state.groups.nodes[state.groups.nodes[0].children[0]].children.size() == 2 &&
                m::ownerGroupKeys(state.groups, state.groups.nodes[0].children[0]).front() == 41,
            "kind-6 uses the source owner's World observations");
+      m::OwnerTask6FeatureWorld featureWorld;
+      featureWorld.manaRate = 7;
+      featureWorld.manaPeriod = 25;
+      featureWorld.points.push_back({1, true});
+      auto &spell = featureWorld.spells[6];
+      spell.cost = 5;
+      spell.weights[0] = 17;
+      m::OwnerKind6ResourceInputs resourceInputs{featureWorld, {}, {}};
+      resourceInputs.source.mana.owner = 4;
+      resourceInputs.source.mana.kind = 4;
+      resourceInputs.source.mana.value = 3 * 256;
+      for (const auto &record : knowledge.records[4]) {
+        auto &target = resourceInputs.memory[record.memory.key];
+        target.mana.owner = 1;
+        target.mana.kind = 0;
+        target.mana.maximum = 25;
+        target.observedMana = 2 * 256;
+        target.knownSpells[6] = true;
+      }
+      auto rich = input;
+      rich.featureInputs = &resourceInputs;
+      m::prepareOwnerKind6Evaluator(state, rich);
+      int budget = 100;
+      auto random = m::seedRandom(17);
+      auto proposal = m::nextOwnerKind6Candidate(state, rich, budget, random);
+      need(proposal.has_value(), "kind-6 resource snapshot reaches candidate");
+      const auto &features = proposal->features;
+      need(proposal->duration >= 25 && features[12] == 3 && features[13] == 0 &&
+               features[47] == 2 * (2 + 280 * proposal->duration / 1000) &&
+               features[48] == 1 && features[49] == 34,
+           "kind-6 candidate uses both target resource snapshots and lifetime");
       knowledge.records[4].clear();
     }
     NativeLoop native(n * 137 + 17);

@@ -3,13 +3,21 @@
 #include "brain_inference.hpp"
 #include "owner_group_task.hpp"
 #include "owner_task_lifecycle.hpp"
+#include "owner_task6_feature_inputs.hpp"
+
+#include <map>
 #include "owner_task_probe.hpp"
 
 namespace mnm::reconstruction::combat {
 
-// Bounded ordinary, noncasting singleton source with assigned regions and
-// the recovered empty-resource feature projection. World and model data
-// are logical values supplied by the caller.
+struct OwnerKind6ResourceInputs {
+  const OwnerTask6FeatureWorld &world;
+  OwnerTask6ResourceActor source;
+  std::map<int, OwnerTask6ResourceActor> memory;
+};
+
+// Bounded ordinary singleton source with assigned regions. The optional
+// feature snapshot binds resource values and casting targets for frozen memories.
 struct OwnerKind6PlanningInput {
   int tick;
   Extent dimensions;
@@ -28,6 +36,7 @@ struct OwnerKind6PlanningInput {
   int scorePercent;
   OwnerReplacementPolicy replacement;
   unsigned sourceOwner = 0; // World owner row, independent of the primary brain ID.
+  const OwnerKind6ResourceInputs *featureInputs = nullptr;
 };
 
 struct OwnerKind6EvaluatorState {
