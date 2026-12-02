@@ -139,7 +139,12 @@ if native_draw:
     os.environ['WINEDLLOVERRIDES']=(overrides+';' if overrides else '')+'ddraw='
 os.environ.pop('MNM_ENGINE_CADENCE_FILE',None)
 if metadata.get('engine_cadence'):
-    if os.environ.get('MNM_ENGINE_CADENCE_TRACE')!='1' or not metadata.get('resident_world'):raise ValueError('Unapproved engine cadence tracing')
+    original_display=(metadata.get('engine_cadence_original_renderer') is True
+        and metadata.get('origin')=='menu_action_bridge'
+        and not (metadata.get('native_render') or metadata.get('native_draw') or metadata.get('resident_world'))
+        and os.environ.get('MNM_MENU_NATIVE_RENDER')=='0')
+    if os.environ.get('MNM_ENGINE_CADENCE_TRACE')!='1' or not (metadata.get('resident_world') or original_display):
+        raise ValueError('Unapproved engine cadence tracing')
     if hashlib.sha256((game/'MnmEngineCadence.dll').read_bytes()).hexdigest()!=metadata['engine_cadence_sha256']:raise ValueError('Engine cadence DLL changed')
     trace=root/'engine-cadence.bin'
     if trace.exists() or trace.is_symlink():raise ValueError('Stale or redirected engine cadence trace')

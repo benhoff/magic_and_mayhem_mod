@@ -38613,3 +38613,49 @@ body hash are bound in the direct comparison. The historical central
 inventory payload is unavailable locally. Timed scheduling and live planner
 integration remain outside the result.
 [Contract and direct comparison](owner-task-scheduler.md#portable-planning-budget-check).
+
+## 2026-12-01 — SceneSession baseline against the original renderer
+
+`NR.scene-session-legacy-baseline` uses the same PE32 engine-cadence
+observer in the Wine DirectDraw and native resident routes. All three
+loaded the same byte-verified Celtic Forest save and retired through
+normal Quit. The comparison uses 40 common advancing ticks (249–288),
+a 50 ms pacing target and the same original World consumer call. Both
+routes use the same no-draw-skipping configuration. They ran on ARM64
+Wine with software graphics, original polling and the same legacy
+selection and primary AI settings. Native lighting, minimap, audio
+and presentation remain part of the native route.
+
+| Shared-save measurement | Original DirectDraw | Native resident | Native resident with SceneSession enabled |
+| --- | ---: | ---: | ---: |
+| Mean accepted-update interval | 60.00 ms | 50.00 ms | 50.00 ms |
+| p95 accepted-update interval | 60.77 ms | 50.01 ms | 50.01 ms |
+| Mean PE32 CPU including pacing | 58.50 ms | 40.25 ms | 39.75 ms |
+| Mean elapsed outside the pacer | 9.35 ms | 15.09 ms | 15.85 ms |
+
+On this save, the SceneSession arm used the resident terrain route
+after all 49 placement checks refused. It saw no eligible creature
+asset references. This measures the enablement and refusal path.
+
+A separate native pair started fresh Forest games under the same
+diagnostic profile. These runs compare 60 opening ticks (11–70) with
+the same pacing target and World consumer call. The SceneSession
+session applied terrain in 449 of 703 completed Worlds and applied
+all 22 tagged creature bodies. The resident control completed 919
+Worlds. Both completed Save/Load and normal Quit.
+
+| Fresh Forest measurement | Native resident | Compact terrain and creature bridge |
+| --- | ---: | ---: |
+| Mean accepted-update interval | 50.00 ms | 62.88 ms |
+| p95 accepted-update interval | 50.02 ms | 115.28 ms |
+| Mean elapsed outside the pacer | 14.78 ms | 44.93 ms |
+| Mean host time per World, whole session | 21.60 ms | 35.32 ms |
+
+PE32 still produces and sorts the live rows used to admit the
+SceneSession batches. Standalone SceneSession throughput remains
+unmeasured. Common timing keys establish comparable cadence windows.
+Draw-list and pixel equivalence remain outside these independent runs. The PE32 CPU sample includes the
+polling thread and excludes native workers. The additional terrain
+queue profile carries zero rows when staged with this common cadence
+probe. The reported update metrics use the common accepted-update
+boundary. [Raw traces, saved input and analysis](scene-session-baseline-forest-20261201.json)

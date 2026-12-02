@@ -125,12 +125,16 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
         patched,glyph_metadata=stage_glyph(root,data,patched,mode_from_environment(),scene_imported=True,capture=False)
     cadence_metadata={}
     cadence=os.environ.get('MNM_ENGINE_CADENCE_TRACE')
+    original_cadence=cadence=='1' and actions and not native_render and not native_draw and not original_gameplay
     if cadence is not None:
-        if cadence!='1' or not resident_world:raise ValueError('Engine cadence requires explicit resident diagnostic staging')
+        if cadence!='1' or not (resident_world or original_cadence):
+            raise ValueError('Engine cadence requires explicit resident or original-renderer menu diagnostic staging')
         cadence_dll=module('engine_cadence_build','tools/build-engine-cadence.py').build(root/'engine-cadence-build')
         patched=module('engine_cadence_import','tools/prepare-shadow-experiment.py').add_import(patched,'MnmEngineCadence.dll','EngineCadenceAnchor',b'.mncad')
         shutil.copy2(cadence_dll,game/cadence_dll.name)
         cadence_metadata=dict(engine_cadence=True,engine_cadence_sha256=hashlib.sha256(cadence_dll.read_bytes()).hexdigest())
+        if original_cadence:
+            cadence_metadata['engine_cadence_original_renderer']=True
     production_metadata={}
     production=os.environ.get('MNM_SCENE_PRODUCTION_PROBE')
     if production is not None:
@@ -169,10 +173,14 @@ def prepare(actions=False,experimental_mini=False,preferences_store=None,campaig
         if stored['warning']:print('Preferences store ignored: '+stored['warning'],flush=True)
     edits=(preferences.patch_staged_preferences(game,'SOUND',{'CDMusicEnabled':'TRUE'}) if native_music else preferences.disable_cd_music(game))+(preferences.patch_staged_preferences(game,'VIDEO',{'PlayFMV':'TRUE','PlayFMVOut':'TRUE'}) if native_media and not skip_movies else preferences.skip_movies(game))
     native_cadence=None
-    if native_render:
+    if native_render or original_cadence:
         encoder=preferences.load('native_cfg_encoder','tools/encode-cfg.py');decoder=encoder.load_decoder(REPO)
-        native_cadence=module('native_render_config','tools/native_render_config.py').stage_native_draw_cadence(
+        draw_cadence=module('native_render_config','tools/native_render_config.py').stage_native_draw_cadence(
             game,lambda text:encoder.encode(text,decoder)[0],lambda packed:decoder.decode(packed)[1])
+        if native_render:
+            native_cadence=draw_cadence
+        else:
+            cadence_metadata['engine_cadence_draw_settings']=draw_cadence
     # These original callback ranges stay byte-identical. Native graphics also
     # stages its separately guarded capability-check cleanup and loader aliases.
     for start,end in [*exporter.CALLBACKS.values(),(0x4a9700,0x4a97c7),(0x4a9840,0x4a9b00),(0x4ce730,0x4ce798),(0x4cdf40,0x4cdfe4),(0x4a88f0,0x4a8ae6),(0x4a8b60,0x4a8bcd)]:

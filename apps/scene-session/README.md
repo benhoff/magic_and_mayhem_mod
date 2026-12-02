@@ -576,3 +576,24 @@ attachments, trails and special visuals, use the existing stream.
 `live_scene.creature_batch` records publication, comparison, replacement
 and refusal counts, plus checked neighboring kind-33 terrain depth ties.
 Leave the creature option unset for the terrain-only profiling command.
+
+#### Comparing against the original renderer
+
+The migration target is SceneSession producing the ordered resident World
+from committed semantic inputs and cached resources. That boundary lets the
+host prepare the draw list, visibility and mixed ordering and submit the
+result before the later HUD commands. Each cutover also needs an explicit
+owner for game-side picking, draw history and other writes. The current
+terrain and creature pilots validate parts of the plan against PE32's
+existing output and keep the original assembly on the live route. The
+`full` setting selects the rich terrain capture used as a comparison control.
+
+The Forest baseline compares the original renderer in Wine with the native
+resident renderer and the same resident renderer with compact terrain and
+creature preparation enabled. The original-display Qt menu fixture accepts
+`MNM_ENGINE_CADENCE_TRACE=1` and the same optional
+`MNM_ENGINE_CADENCE_CPU=1` used by the resident fixture. The original-renderer
+diagnostic stages the same no-draw-skipping settings used for the native
+comparison. It keeps original drawing and presentation. The common clock
+samples advancing engine updates, which are distinct from displayed FPS.
+See the [measured baseline and limitations](../../research/runtime/coverage-ledger.md#2026-12-01--scenesession-baseline-against-the-original-renderer).
