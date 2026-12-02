@@ -39455,3 +39455,18 @@ bodies with supplied World, ray and scoring services. Live World binding
 and spell effects remain open.
 
 [Method mappings and validation scope](wizard-ai.md#portable-bury-and-disenchant-evaluators)
+
+## 2026-12-02 — Portable Storm Lightning and Meteor Shower planner methods
+
+Added ten C++17 methods for Storm Lightning (kind 50) and Meteor Shower
+(kind 18), bringing the series to 150. Both scan hostile effects before
+regional targets, check separation from active bombardments and cast
+from the caster’s current position. Meteor Shower uses distinct regional
+weights and score bounds.
+
+Fifteen native suites passed 3,467 checks, including 401 for this batch.
+The isolated No-CD fixture passed 380 assertions across all ten original
+entry bodies with supplied World and scoring services. Live World binding,
+the lower providers and spell effects remain open.
+
+[Method mappings and validation scope](wizard-ai.md#portable-storm-lightning-and-meteor-shower-evaluators)
