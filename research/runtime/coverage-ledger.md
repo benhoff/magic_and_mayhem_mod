@@ -39588,3 +39588,22 @@ replacement, independent World/HUD pixels and default qualification remain open.
 
 [Hardware result](world-host-mixed-assembly-20261202.json) ·
 [Trace and reproduction inputs](world-host-mixed-assembly-20261202-inputs.bin)
+
+## Host readiness for mana-item-backed wizard summons (2026-12-02)
+
+The opt-in ARM64 readiness worker handles one kind 15 cast when current mana
+plus available kind 19 item credit reaches the spell cost. The PE32 caller
+retains the production scan, item consumption, mana debit and creature
+creation. An inventory shortfall forwards to that caller. The native worker
+and original i386 oracle agreed at exact cost and a one-fixed-point-unit
+shortfall.
+
+Both live arms used the same private prepared Griffin save with two authored
+mana items. Original readiness matched all 13 native item-ready replies.
+The host run applied one item-backed execution reply and traced the original
+item decrement, six-mana cast and unique birth through one task generation.
+The experiment covered 928 advancing World updates in the host arm and 923
+in the original shadow arm. Default activation and unmodified campaign
+coverage remain open.
+
+[Readiness route, scope and evidence](summon-inventory-readiness.md)

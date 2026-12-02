@@ -8,11 +8,13 @@ from summon_readiness_launch import LIMIT as READINESS_LIMIT
 HEADER = struct.Struct('<8sII')
 ROW = struct.Struct('<12I')
 ROW_V2 = struct.Struct('<13I')
+ROW_V3 = struct.Struct('<14I')
 
 
 def read_lineage(path):
     data = path.read_bytes()
-    formats = {(b'MNMSSL01', 1, ROW.size): ROW, (b'MNMSSL02', 2, ROW_V2.size): ROW_V2}
+    formats = {(b'MNMSSL01', 1, ROW.size): ROW, (b'MNMSSL02', 2, ROW_V2.size): ROW_V2,
+               (b'MNMSSL03', 3, ROW_V3.size): ROW_V3}
     row_format = formats.get(HEADER.unpack_from(data)) if len(data) >= 2 * HEADER.size else None
     if row_format is None:
         raise ValueError('Invalid summon lineage header')
@@ -20,9 +22,10 @@ def read_lineage(path):
     if tag != b'MNMEND01' or count > 8192 or overflow or len(data) != 2 * HEADER.size + row_format.size * count:
         raise ValueError('Incomplete or overflowing summon lineage')
     rows = list(row_format.iter_unpack(data[HEADER.size:-HEADER.size]))
+    last_stage = 5 if row_format == ROW_V3 else 4
     threads = {row[2] for row in rows}
     if (len(threads) > 1 or 0 in threads
-            or any(seq != row[0] or not 1 <= row[1] <= 4 or not row[5]
+            or any(seq != row[0] or not 1 <= row[1] <= last_stage or not row[5]
                    or row[6] >= 8 or row[7] >= 256 or not summon_spell(row[8])
                    or row[9] >= row[0] for seq, row in enumerate(rows, 1))):
         raise ValueError('Invalid or mixed-thread summon lineage')
@@ -32,14 +35,23 @@ def read_lineage(path):
     submissions = [row[11] for row in rows if row[1] == 4 and row[11]]
     if submissions != sorted(set(submissions)) or any(not 2 <= seq <= CAST_LIMIT for seq in submissions):
         raise ValueError('Invalid native cast submission sequence')
-    ready = [readiness_request(row) for row in rows if row[1] == 4 and readiness_request(row)]
+    ready = [readiness_request(row) for row in rows if row[1] in (4, 5) and readiness_request(row)]
     if ready != sorted(set(ready)) or any(seq > READINESS_LIMIT for seq in ready):
         raise ValueError('Invalid native summon readiness sequence')
+    for row in rows:
+        if row[1] == 5 and (not row[9] or not row[12] or row[13] >= 42 or not row[10] < row[11] <= 0x7fffffff):
+            raise ValueError('Invalid native summon item-use event')
+        if row[1] == 4 and len(row) == 14 and row[13]:
+            if row[13] >= row[0]:
+                raise ValueError('Summon issue precedes its mana item')
+            item = rows[row[13] - 1]
+            if item[1] != 5 or item[2] != row[2] or item[5:10] != row[5:10]:
+                raise ValueError('Summon issue has an unrelated mana item')
     return rows
 
 
 def readiness_request(row):
-    return row[12] if len(row) == 13 else 0
+    return row[12] if len(row) >= 13 else 0
 
 
 def summon_spell(spell):
@@ -110,10 +122,13 @@ def inspect(lineage, spells, gameplay):
         birth = birth_after(cast, casts, gameplay)
         if birth is not None:
             candidate, winner, install, _ = reversed(chain)
+            item = rows.get(issue[13]) if len(issue) == 14 else None
             complete.append(dict(candidate=candidate[0], winner=winner[0], install=install[0],
                                  issued=issue[0], task_generation=issue[5], owner=issue[6],
                                  caster=issue[7], species=issue[8], host_request=candidate[10],
                                  cast_request=issue[11], readiness_request=readiness_request(issue),
+                                 inventory_use=dict(row=item[0], readiness_request=item[12], slot=item[13],
+                                                    mana_before=item[10], mana_after=item[11]) if item else None,
                                  cast=cast[0], mana_debit=signed(cast[8])-signed(cast[9]),
                                  birth=birth[0], creature=birth[4], birth_lag_ms=elapsed(birth[3], cast[3])))
     cast_candidates = [dict(row=cast[0], owner=cast[7], caster=cast[5], species=cast[4],
@@ -126,4 +141,5 @@ def inspect(lineage, spells, gameplay):
                 applied=sum(row[1] == 1 and row[10] != 0 for row in lineage),
                 native_casts=sum(row[1] == 4 and row[11] != 0 for row in lineage),
                 native_ready_issues=sum(row[1] == 4 and readiness_request(row) != 0 for row in lineage),
+                mana_item_uses=sum(row[1] == 5 for row in lineage),
                 observed_casts=cast_candidates, complete=complete)

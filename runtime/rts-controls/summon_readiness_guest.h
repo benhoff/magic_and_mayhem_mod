@@ -1,5 +1,5 @@
-/* Kind 15 call sites for the immediate, one-cast readiness branch. */
-#include "../../protocols/include/mnm/summon_readiness_v1.h"
+/* Kind 15 call sites for readiness from current mana and available items. */
+#include "../../protocols/include/mnm/summon_readiness_v2.h"
 #include "summon_worker_guest.h"
 
 #define SUMMON_READY_PREPARE_SITE 0x44215c
@@ -17,10 +17,16 @@ static const u8 summon_ready_original_prefix[] = {
 };
 
 typedef int (THIS *SummonReadyOriginal)(const u8*, u32, u32);
-static MnmSummonReadinessV1* summon_ready_wire;
+static MnmSummonReadinessV2* summon_ready_wire;
 static HANDLE summon_ready_wake;
 static u32 summon_ready_deadline, summon_ready_thread, summon_ready_mode;
 static u32 summon_ready_last_execute;
+static u32 summon_ready_inventory_enabled;
+static struct {
+    const u8* actor;
+    u32 request, slot, mana, count, spell;
+} summon_ready_last_item;
+enum { SUMMON_READY_ITEM_COUNT_OFFSET = 0x10 };
 static int summon_ready_disabled;
 
 static void summon_ready_close(void) {
@@ -34,7 +40,7 @@ static void summon_ready_close(void) {
 
 static int summon_ready_step(const u8* actor, u32 spell, u32 count, u32 caller) {
     const SummonReadyOriginal original = (SummonReadyOriginal)SPELL_READINESS_SITE;
-    MnmSummonReadinessV1* wire = summon_ready_wire;
+    MnmSummonReadinessV2* wire = summon_ready_wire;
     const u32 error = GetLastError();
     if (!wire || summon_ready_disabled || count != 1 || (spell - 1 >= 21 && spell != 23) ||
         (!world() && !summon_quick_world()) || get((const void*)0x6e1f64) ||
@@ -51,16 +57,40 @@ static int summon_ready_step(const u8* actor, u32 spell, u32 count, u32 caller) 
         goto forward;
     const u32 cost = get((const void*)(READINESS_COST_TABLE + spell * READINESS_SPELL_BYTES));
     const u32 maximum = get(actor + READINESS_MAX_MANA), mana = get(actor + READINESS_MANA);
-    if (cost > maximum || cost > (0x7fffffffu >> 8) || mana > 0x7fffffffu || mana < (cost << 8))
+    if (cost > maximum || cost > (0x7fffffffu >> 8) || mana > 0x7fffffffu)
         goto forward;
+    const int inventory = mana < (cost << 8);
+    u32 magnitudes[MNM_SUMMON_READY_ITEMS], first_item = MNM_SUMMON_READY_ITEMS;
+    if (inventory) {
+        if (!summon_ready_inventory_enabled || !readable(actor,
+                READINESS_INVENTORY + READINESS_ITEM_COUNT * READINESS_ITEM_BYTES))
+            goto forward;
+        int has_credit = 0;
+        for (u32 slot = 0; slot < MNM_SUMMON_READY_ITEMS; ++slot) {
+            const u8* item = actor + READINESS_INVENTORY + slot * READINESS_ITEM_BYTES;
+            const int available = get(item + READINESS_ITEM_AVAILABLE) && get(item) == READINESS_MANA_ITEM;
+            magnitudes[slot] = available ? get(item + READINESS_ITEM_MAGNITUDE) : 0;
+            if (available && first_item == MNM_SUMMON_READY_ITEMS)
+                first_item = slot;
+            has_credit |= magnitudes[slot] != 0;
+        }
+        if (!has_credit)
+            goto forward;
+    }
 
     const int prepare = caller == MNM_SUMMON_READY_PREPARE;
     u32* matched = prepare ? &wire->prepare_matches : &wire->execute_matches;
     u32* applied = prepare ? &wire->prepare_applied : &wire->execute_applied;
+    u32* forwarded = prepare ? &wire->item_prepare_forwarded : &wire->item_execute_forwarded;
+    if (inventory) {
+        matched = prepare ? &wire->item_prepare_matches : &wire->item_execute_matches;
+        applied = prepare ? &wire->item_prepare_applied : &wire->item_execute_applied;
+    }
     const u32 limit = prepare ? MNM_SUMMON_READY_PREPARE_LIMIT : MNM_SUMMON_READY_EXECUTE_LIMIT;
     const u32 next = wire->request + 1;
     u32 begin[2];
-    if (*matched + *applied >= limit || next > MNM_SUMMON_READY_LIMIT || !QueryPerformanceCounter(begin))
+    if (*matched + *applied + (inventory ? *forwarded : 0) >= limit ||
+        next > MNM_SUMMON_READY_V2_LIMIT || !QueryPerformanceCounter(begin))
         goto forward;
     wire->caller = caller;
     wire->caster = caster;
@@ -70,6 +100,8 @@ static int summon_ready_step(const u8* actor, u32 spell, u32 count, u32 caller) 
     wire->cost = cost;
     wire->maximum = maximum;
     wire->mana = mana;
+    for (u32 slot = 0; slot < MNM_SUMMON_READY_ITEMS; ++slot)
+        wire->magnitudes[slot] = inventory ? magnitudes[slot] : 0;
     const int exchange = summon_worker_exchange(summon_ready_wake, summon_ready_deadline,
         &wire->request, &wire->reply, next, begin[0]);
     if (exchange == SUMMON_WORKER_TIMEOUT) {
@@ -77,14 +109,21 @@ static int summon_ready_step(const u8* actor, u32 spell, u32 count, u32 caller) 
         summon_ready_disabled = 1;
         goto forward;
     }
-    if (exchange != SUMMON_WORKER_REPLIED || wire->accepted != 1 || wire->request != next ||
+    if (exchange != SUMMON_WORKER_REPLIED || wire->request != next ||
         wire->mode != summon_ready_mode || wire->caller != caller || wire->caster != caster ||
         wire->owner != owner || wire->spell != spell || wire->count != count ||
-        wire->cost != cost || wire->maximum != maximum || wire->mana != mana || wire->wait != 0) {
-        ++wire->refused;
-        summon_ready_disabled = 1;
+        wire->cost != cost || wire->maximum != maximum || wire->mana != mana ||
+        wire->inventory_enabled != summon_ready_inventory_enabled)
+        goto refuse;
+    for (u32 slot = 0; slot < MNM_SUMMON_READY_ITEMS; ++slot)
+        if (wire->magnitudes[slot] != (inventory ? magnitudes[slot] : 0))
+            goto refuse;
+    if (inventory && wire->accepted == MNM_SUMMON_READY_FORWARD && wire->wait == READINESS_NEVER) {
+        ++*forwarded;
         goto forward;
     }
+    if (wire->accepted != MNM_SUMMON_READY_HANDLED || wire->wait != 0)
+        goto refuse;
     SetLastError(error);
     if (summon_ready_mode == MNM_SUMMON_READY_SHADOW) {
         const int reference = original(actor, spell, count);
@@ -97,10 +136,23 @@ static int summon_ready_step(const u8* actor, u32 spell, u32 count, u32 caller) 
         return reference;
     }
     ++*applied;
-    if (!prepare)
+    if (!prepare) {
         summon_ready_last_execute = next;
+        if (inventory) {
+            summon_ready_last_item.actor = actor;
+            summon_ready_last_item.request = next;
+            summon_ready_last_item.slot = first_item;
+            summon_ready_last_item.mana = mana;
+            summon_ready_last_item.count = get(actor + READINESS_INVENTORY +
+                first_item * READINESS_ITEM_BYTES + SUMMON_READY_ITEM_COUNT_OFFSET);
+            summon_ready_last_item.spell = spell;
+        }
+    }
     return (int)wire->wait;
 
+refuse:
+    ++wire->refused;
+    summon_ready_disabled = 1;
 forward:
     SetLastError(error);
     return original(actor, spell, count);
@@ -121,11 +173,13 @@ static void summon_ready_install(void) {
         !same(SUMMON_READY_EXECUTE_SITE, summon_ready_execute_bytes, sizeof(summon_ready_execute_bytes)))
         return;
     summon_ready_wire = summon_worker_open(MNM_SUMMON_READY_CHANNEL, MNM_SUMMON_READY_MAGIC,
-        MNM_SUMMON_READY_VERSION, sizeof(*summon_ready_wire), &summon_ready_wake, &summon_ready_deadline);
+        MNM_SUMMON_READY_V2_VERSION, sizeof(*summon_ready_wire), &summon_ready_wake, &summon_ready_deadline);
     if (!summon_ready_wire)
         return;
     summon_ready_mode = summon_ready_wire->mode;
-    if (summon_ready_mode != MNM_SUMMON_READY_SHADOW && summon_ready_mode != MNM_SUMMON_READY_APPLY) {
+    summon_ready_inventory_enabled = summon_ready_wire->inventory_enabled;
+    if (summon_ready_inventory_enabled > 1 ||
+        (summon_ready_mode != MNM_SUMMON_READY_SHADOW && summon_ready_mode != MNM_SUMMON_READY_APPLY)) {
         summon_ready_close();
         return;
     }

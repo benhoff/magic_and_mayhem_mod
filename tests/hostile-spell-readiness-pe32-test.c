@@ -171,6 +171,32 @@ int main(void) {
     assert(same(READINESS_LIVING, spell_readiness_living_bytes, sizeof(spell_readiness_living_bytes)));
     typedef int (THIS *Wait)(const u8*, u32, u32);
     const Wait wait = (Wait)SPELL_READINESS_SITE;
+    /* Match the native worker's exact two-item and one-fixed-point-short cases. */
+    memset(actor, 0, sizeof(actor));
+    definition = 24;
+    put(actor + READINESS_DEFINITION, (u32)&definition);
+    put(actor + READINESS_OWNER, 1);
+    put(actor + READINESS_MAX_MANA, 20);
+    put((void*)(READINESS_COST_TABLE + 15 * READINESS_SPELL_BYTES), 6);
+    put((void*)READINESS_RATE, 0);
+    for (u32 i = 0; i < READINESS_ITEM_COUNT; i += READINESS_ITEM_COUNT - 1) {
+        u8* item = inventory_item(i);
+        put(item, READINESS_MANA_ITEM);
+        put(item + READINESS_ITEM_AVAILABLE, 1);
+        put(item + READINESS_ITEM_MAGNITUDE, i == 0 ? 2 : 3);
+    }
+    memset((void*)READINESS_POOL_INDEX, 0xa5, CURSOR_BYTES);
+    put(actor + READINESS_MANA, 256);
+    memcpy(saved_actor, actor, sizeof(actor));
+    assert(wait(actor, 15, 1) == 0);
+    assert(!memcmp(saved_actor, actor, sizeof(actor)));
+    put(actor + READINESS_MANA, 255);
+    memcpy(saved_actor, actor, sizeof(actor));
+    assert(wait(actor, 15, 1) == READINESS_NEVER);
+    assert(!memcmp(saved_actor, actor, sizeof(actor)));
+    for (u32 word = 0; word < CURSOR_BYTES; word += 4)
+        assert(get((const void*)(READINESS_POOL_INDEX + word)) == 0xa5a5a5a5u);
+
     const u32 spells[] = {1, 7, 33, 41, 73, 85};
     u32 ready = 0, finite = 0, impossible = 0, wrapped_waits = 0, cursor_scans = 0;
     for (u32 n = 0; n < CASES; ++n) {
@@ -220,6 +246,7 @@ int main(void) {
     printf("{\"calls\":%u", CASES);
     printf(",\"native\":%u", spell_readiness_counts[READINESS_CALLS]);
     printf(",\"forwarded\":%u", spell_readiness_counts[READINESS_FORWARDED]);
+    printf(",\"item_boundary_cases\":%u", 2);
     printf(",\"ready\":%u", ready);
     printf(",\"finite\":%u", finite);
     printf(",\"impossible\":%u", impossible);

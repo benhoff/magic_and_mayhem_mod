@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from rts_controls_launch import authorize_summon_lineage
-from summon_lineage import HEADER, ROW, ROW_V2, inspect, read_lineage
+from summon_lineage import HEADER, ROW, ROW_V2, ROW_V3, inspect, read_lineage
 
 
 class SummonLineageTest(unittest.TestCase):
@@ -42,6 +42,25 @@ class SummonLineageTest(unittest.TestCase):
         self.assertEqual(result['native_ready_issues'], 1)
         self.assertEqual(result['complete'][0]['readiness_request'], 12)
         self.assertEqual(result['complete'][0]['cast_request'], 0)
+
+    def test_inventory_use_links_same_installed_generation_to_birth(self):
+        rows = [(*row, 0, 0) for row in self.lineage[:3]]
+        rows.append((4, 5, 12, 100, 28, 1, 2, 0, 14, 3, 256, 12800, 8, 41))
+        rows.append((5, *self.lineage[-1][1:], 12, 4))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'lineage.bin'
+            def recorded(items):
+                path.write_bytes(HEADER.pack(b'MNMSSL03', 3, ROW_V3.size)
+                                 + b''.join(ROW_V3.pack(*row) for row in items)
+                                 + HEADER.pack(b'MNMEND01', len(items), 0))
+                return read_lineage(path)
+            found = inspect(recorded(rows), self.spells, self.gameplay)
+            self.assertEqual(found['mana_item_uses'], 1)
+            self.assertEqual(found['complete'][0]['inventory_use'],
+                             dict(row=4, readiness_request=8, slot=41, mana_before=256, mana_after=12800))
+            bad_item = (*rows[3][:5], 2, *rows[3][6:])
+            with self.assertRaisesRegex(ValueError, 'unrelated mana item'):
+                recorded([*rows[:3], bad_item, rows[-1]])
 
     def test_winner_generation_change(self):
         self.lineage[1] = (*self.lineage[1][:5], 2, *self.lineage[1][6:])

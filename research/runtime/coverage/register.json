@@ -214108,6 +214108,87 @@
         "integration": "live_observation",
         "replacement": "none"
       }
+    },
+    {
+      "id": "AI.host-summon-inventory-readiness",
+      "title": "Host kind 15 mana-item readiness",
+      "subsystem": "creature_ai",
+      "kind": "native_policy",
+      "scope": "Opt-in ARM64 No-CD kind 15 one-cast readiness at the original preparation and execution call sites when live mana falls short but the 42-slot inventory credits cover cost. Apply the native zero wait while preserving original item consumption. Remaining deficits forward to the original production scan. Observe the same installed task through item quantity decrement, mana credit, later debit and unique birth.",
+      "confidence": "high_within_scope",
+      "original": [],
+      "documents": [
+        "research/runtime/summon-inventory-readiness.md"
+      ],
+      "implementation": [
+        "protocols/include/mnm/summon_readiness_v1.h",
+        "protocols/include/mnm/summon_lineage_v2.h",
+        "runtime/rts-controls/summon_readiness_guest.h",
+        "runtime/rts-controls/summon_worker_guest.h",
+        "runtime/rts-controls/summon_lineage.h",
+        "runtime/rts-controls/bridge.c",
+        "tools/summon-readiness-worker.cpp",
+        "tools/summon_worker_transport.hpp",
+        "tools/summon_readiness_launch.py",
+        "tools/summon_worker_launch.py",
+        "tools/summon_lineage.py",
+        "tools/menu-game-runner.py",
+        "tools/prepare-menu-observer.py",
+        "tools/run-menu-observer.py",
+        "protocols/include/mnm/summon_readiness_v2.h",
+        "protocols/include/mnm/summon_lineage_v3.h"
+      ],
+      "tests": [
+        "tests/test-summon-readiness-worker.py",
+        "tests/test-summon-lineage.py",
+        "tests/test-summon-cast-worker.py",
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py",
+        "tests/hostile-spell-readiness-pe32-test.c",
+        "tools/test-hostile-candidate-pe32.py"
+      ],
+      "validation_dependencies": [
+        "tools/build-rts-controls.py",
+        "tools/rts_controls_launch.py",
+        "tools/primary_ai_launch.py",
+        "reconstruction/creature-ai/wizard_spell_control.cpp",
+        "reconstruction/creature-ai/wizard_spell_control.hpp",
+        "reconstruction/creature-ai/ownership_helpers.cpp",
+        "reconstruction/creature-ai/ownership_helpers.hpp",
+        "runtime/rts-controls/spell_readiness.h",
+        "protocols/include/mnm/summon_lineage_v1.h",
+        "tools/campaign_gameplay.py",
+        "tools/campaign_spell.py",
+        "runtime/menu/campaign_gameplay_observe.h",
+        "runtime/menu/campaign_spell_observe.h",
+        "runtime/rts-controls/summon_cast_guest.h",
+        "protocols/include/mnm/summon_cast_v1.h",
+        "tools/summon-cast-worker.cpp",
+        "tools/summon_cast_launch.py",
+        "reconstruction/creature-ai/owner_campaign_summon.hpp",
+        "reconstruction/creature-ai/owner_campaign_numeric.hpp",
+        "runtime/rts-controls/summon_candidate.h",
+        "runtime/rts-controls/summon_score_guest.h",
+        "protocols/include/mnm/summon_score_v1.h",
+        "tools/summon_score_launch.py",
+        "tools/summon-score-worker.cpp",
+        "reconstruction/creature-ai/owner_campaign_summon_score.hpp"
+      ],
+      "evidence": [
+        "AIHIR.save-host-20261202",
+        "AIHIR.save-shadow-20261202"
+      ],
+      "remaining_gaps": [
+        "Mana-item use, wait production and actor-pool iterator updates, cast admission, debit and creature creation remain original.",
+        "Live evidence uses a prepared private save with known inventory inputs. Unmodified saved campaigns and timing remain outside this proof scope. The historical No-CD whole-image inventory is unavailable locally."
+      ],
+      "status": {
+        "understanding": "scoped",
+        "implementation": "scoped",
+        "comparison": "none",
+        "integration": "live_observation",
+        "replacement": "none"
+      }
     }
   ],
   "builds": [
@@ -214119,14 +214200,14 @@
     }
   ],
   "change_scope_index": {
-    "path": "research/runtime/coverage/evidence-dependencies-8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05.json",
-    "sha256": "8003e6c1cbe69c99a592beb5a2f914e8407d080fce820d4de8f967235da88d05"
+    "path": "research/runtime/coverage/evidence-dependencies-13a23c3681ae9ee5fcf439b909787e2a2221e9b339f0be1fbe01c5a5fce6b6c4.json",
+    "sha256": "13a23c3681ae9ee5fcf439b909787e2a2221e9b339f0be1fbe01c5a5fce6b6c4"
   },
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3.json",
-    "sha256": "c7b2fb07421eb727b05125df01d9d0cfc64869f4ac00547e506229c28abbb1d3"
+    "path": "research/runtime/coverage/source-index-d56ae1c500a27a149fbd363ff34848ac802427be254f77a2aaee857812dc8dd3.json",
+    "sha256": "d56ae1c500a27a149fbd363ff34848ac802427be254f77a2aaee857812dc8dd3"
   },
   "dispatch_tables": [
     {
@@ -510598,6 +510679,288 @@
           "equals": true
         }
       ]
+    },
+    {
+      "id": "AIHIR.save-host-20261202",
+      "record": "research/runtime/wizard-inventory-readiness-20261202-save-host.json",
+      "sha256": "31917f4388eeb7c55abee8f6d8e928cb251798ee165610ff628a6ce46757154c",
+      "kind": "live_observation",
+      "scope": "On a prepared private Griffin save, use native inventory-backed readiness and require original item consumption from the same installed kind 15 task, followed by original mana debit and an unambiguous birth.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 928
+        },
+        {
+          "pointer": "/summon_readiness/arm",
+          "equals": "host"
+        },
+        {
+          "pointer": "/summon_readiness/worker_sha256",
+          "equals": "e24b9d63e4a7e5056bb7fdd7b42bd722d060f8326814cd773f8e014d7600b0d9"
+        },
+        {
+          "pointer": "/summon_readiness/controls_sha256",
+          "equals": "34c4e768b0ce66fc0be39c86699fc3c89ec331455044b56b5ca4560ebc6ada50"
+        },
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 39
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 39
+        },
+        {
+          "pointer": "/summon_readiness/inventory",
+          "equals": true
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 14
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_matches",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_applied",
+          "equals": 12
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_applied",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_forwarded",
+          "equals": 11
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_forwarded",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/owner",
+          "equals": 2
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/caster",
+          "equals": 3
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/species",
+          "equals": 15
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/readiness_request",
+          "equals": 25
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/mana_debit",
+          "equals": 1536
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/birth",
+          "equals": 1216
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/creature",
+          "equals": 12
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/inventory_use/row",
+          "equals": 33
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/inventory_use/readiness_request",
+          "equals": 24
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/inventory_use/slot",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/inventory_use/mana_before",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_lineage/complete/0/inventory_use/mana_after",
+          "equals": 7680
+        }
+      ]
+    },
+    {
+      "id": "AIHIR.save-shadow-20261202",
+      "record": "research/runtime/wizard-inventory-readiness-20261202-save-shadow.json",
+      "sha256": "95b9eb94200cb7ae8b0b6449d6f2d6befd0d38eab46d9ec0e3db3b1eee6dc3e0",
+      "kind": "live_observation",
+      "scope": "On a prepared private Griffin save, compare eligible host mana-item readiness returns to the same original kind 15 call. Preserve the original return and all resource state changes.",
+      "build": "nocd-40209ca7",
+      "original_hash_pointer": "/original_sha256",
+      "sources_pointer": "/sources",
+      "claims_pointer": "/claims",
+      "assertions": [
+        {
+          "pointer": "/success",
+          "equals": true
+        },
+        {
+          "pointer": "/original_game_executed",
+          "equals": true
+        },
+        {
+          "pointer": "/original_unchanged",
+          "equals": true
+        },
+        {
+          "pointer": "/sources_stable",
+          "equals": true
+        },
+        {
+          "pointer": "/controller_exit",
+          "equals": 0
+        },
+        {
+          "pointer": "/normal_close_request/requested",
+          "equals": true
+        },
+        {
+          "pointer": "/hostile_observation/updates",
+          "equals": 923
+        },
+        {
+          "pointer": "/summon_readiness/arm",
+          "equals": "shadow"
+        },
+        {
+          "pointer": "/summon_readiness/worker_sha256",
+          "equals": "e24b9d63e4a7e5056bb7fdd7b42bd722d060f8326814cd773f8e014d7600b0d9"
+        },
+        {
+          "pointer": "/summon_readiness/controls_sha256",
+          "equals": "34c4e768b0ce66fc0be39c86699fc3c89ec331455044b56b5ca4560ebc6ada50"
+        },
+        {
+          "pointer": "/summon_readiness/requested",
+          "equals": 39
+        },
+        {
+          "pointer": "/summon_readiness/replied",
+          "equals": 39
+        },
+        {
+          "pointer": "/summon_readiness/inventory",
+          "equals": true
+        },
+        {
+          "pointer": "/summon_readiness/prepare_matches",
+          "equals": 14
+        },
+        {
+          "pointer": "/summon_readiness/execute_matches",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_readiness/prepare_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/execute_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/timed_out",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/refused",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/disagreed",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_matches",
+          "equals": 12
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_matches",
+          "equals": 1
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_applied",
+          "equals": 0
+        },
+        {
+          "pointer": "/summon_readiness/item_prepare_forwarded",
+          "equals": 11
+        },
+        {
+          "pointer": "/summon_readiness/item_execute_forwarded",
+          "equals": 0
+        }
+      ]
     }
   ],
   "evidence_applicability": [
@@ -544637,6 +545000,36 @@
         "tools/menu-game-runner.py",
         "tools/engine_cadence.py",
         "tools/drawing_engine_windows.py"
+      ]
+    },
+    {
+      "id": "ai.host-summon-inventory-readiness-save-shadow",
+      "behaviors": [
+        "AI.host-summon-inventory-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "On a prepared private Griffin save, compare eligible host mana-item readiness returns to the same original kind 15 call. Preserve the original return and all resource state changes.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHIR.save-shadow-20261202"
+      ]
+    },
+    {
+      "id": "ai.host-summon-inventory-readiness-save-host",
+      "behaviors": [
+        "AI.host-summon-inventory-readiness"
+      ],
+      "level": "live_observation",
+      "scope": "On a prepared private Griffin save, use native inventory-backed readiness and require original item consumption from the same installed kind 15 task, followed by original mana debit and an unambiguous birth.",
+      "tests": [
+        "tools/test-crowd-navigation-live.py",
+        "tools/navigation-scale-controller.py"
+      ],
+      "evidence": [
+        "AIHIR.save-host-20261202"
       ]
     }
   ],

@@ -206,6 +206,8 @@ def main():
     p.add_argument('--summon-quick-battle', action='store_true', help='Start the documented four-player Quick Battle for summon discovery')
     p.add_argument('--summon-lineage', choices=('stock', 'host'),
                    help='Observe the AI summon chain in a private saved campaign')
+    p.add_argument('--summon-readiness-inventory', action='store_true',
+                   help='Require a saved summon battle with a witnessed mana-item readiness path')
     p.add_argument('--summon-readiness', choices=('shadow', 'host'),
                    help='Compare or apply one-cast immediate readiness at kind 15 call sites')
     p.add_argument('--summon-cast', choices=('baseline', 'host'),
@@ -315,8 +317,10 @@ def main():
     if a.summon_quick_battle and (not a.summon_lineage or a.seed_save):
         p.error('Quick Battle summon discovery starts without an existing save')
     if a.summon_readiness and (not a.summon_lineage or a.spell_readiness
-                               or (a.summon_readiness == 'host' and not a.summon_quick_battle)):
+                               or (a.summon_readiness == 'host' and not (a.summon_quick_battle or a.summon_readiness_inventory))):
         p.error('Summon readiness needs the original readiness entry and summon lineage observation')
+    if a.summon_readiness_inventory and (not a.summon_readiness or not a.seed_save):
+        p.error('Inventory-backed summon readiness proof needs an owned saved battle')
     if a.summon_cast and (not a.summon_quick_battle or a.summon_lineage != 'host'):
         p.error('The summon cast comparison uses the same host scoring in both Quick Battle arms')
     if hostile_observation and (not a.controller or a.controls_mode != '1' or a.profile or
@@ -522,7 +526,16 @@ def main():
             behavior=score['id'],
             contract_sha256=behavior_contract(score, {b['id']: b for b in register['builds']}),
             scenarios={scenario['id']: scenario_contract(scenario)}))
-    if a.summon_readiness:
+    if a.summon_readiness_inventory:
+        behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-inventory-readiness')
+        scenario_id = f'ai.host-summon-inventory-readiness-save-{a.summon_readiness}'
+        scenario = next(s for s in register['scenarios'] if s['id'] == scenario_id)
+        paths.update(required_sources(behavior) | set(scenario['tests']))
+        selector_claims.append(dict(
+            behavior=behavior['id'],
+            contract_sha256=behavior_contract(behavior, {b['id']: b for b in register['builds']}),
+            scenarios={scenario['id']: scenario_contract(scenario)}))
+    elif a.summon_readiness:
         behavior = next(b for b in register['behaviors'] if b['id'] == 'AI.host-summon-readiness')
         battle = 'quick' if a.summon_quick_battle else 'griffin'
         scenario_id = f'ai.host-summon-readiness-{battle}-{a.summon_readiness}'
@@ -666,7 +679,9 @@ def main():
               'causal blocker, original-equivalence or broad live integration claim.',
         simulation_writes=False,original_game_executed=False,yielding=a.yielding,navigation=navigation,profiling=a.profile,holding=a.hold_completed_move,
         movement_recovery_verified=False,presentation='independent',actions=[])
-    if a.summon_readiness:
+    if a.summon_readiness_inventory:
+        report['scope'] = 'Kind 15 inventory-backed readiness in a private prepared save. Same-call PE32 comparison or a native item-ready reply joined to original item use, mana debit and a unique birth.'
+    elif a.summon_readiness:
         report['scope'] = 'Kind 15 immediate mana readiness at original preparation and execution call sites. Compare host replies to PE32 in shadow or count applied replies through mana debit and birth.'
     elif a.summon_cast:
         report['scope'] = ('Live kind 15 installed-winner cast submission with native candidate scoring. '
@@ -814,6 +829,8 @@ def main():
             activation['MNM_SUMMON_LINEAGE'] = '1'
         if a.summon_readiness:
             activation['MNM_SUMMON_READINESS_HOST'] = '1' if a.summon_readiness == 'host' else 'shadow'
+        if a.summon_readiness_inventory:
+            activation['MNM_SUMMON_READINESS_INVENTORY'] = '1'
         if a.summon_cast:
             activation['MNM_SUMMON_CAST_HOST'] = str(int(a.summon_cast == 'host'))
         if a.summon_quick_battle:
@@ -1434,7 +1451,15 @@ raise SystemExit(owned.main())
                     **counters)
                 if counters['timed_out'] or counters['refused'] or counters['disagreed']:
                     raise ValueError('Native summon readiness fell back after a transport or comparison error')
-                if shadow:
+                if a.summon_readiness_inventory:
+                    if not counters['inventory']:
+                        raise ValueError('Inventory-backed readiness channel is inactive')
+                    if shadow and not counters['item_prepare_matches'] + counters['item_execute_matches']:
+                        raise ValueError('No matched inventory-backed summon readiness call')
+                    if not shadow and (not counters['item_execute_applied'] or not any(
+                            chain['inventory_use'] for chain in report['summon_lineage']['complete'])):
+                        raise ValueError('No applied inventory readiness joined through item use, mana debit and birth')
+                elif shadow:
                     if not counters['prepare_matches'] + counters['execute_matches']:
                         raise ValueError('No eligible immediate one-cast readiness query in this battle')
                 else:
@@ -1671,7 +1696,8 @@ raise SystemExit(owned.main())
             if a.summon_cast == 'host':
                 inputs += [session / 'summon-cast-v1.bin', session / 'mnm-summon-cast-worker']
             if a.summon_readiness:
-                inputs += [session / 'summon-readiness-v1.bin', session / 'mnm-summon-readiness-worker',
+                from summon_readiness_launch import FILE, WORKER
+                inputs += [session / FILE, session / WORKER,
                            session / 'game/MnmRtsControls.dll', session / 'rts-controls-build.json']
             if a.summon_score_host or a.summon_lineage == 'host':
                 inputs += [session / 'summon-score-v1.bin', session / 'summon-candidate.bin',
