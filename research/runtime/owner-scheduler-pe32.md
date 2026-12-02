@@ -190,3 +190,46 @@ was Forest PE32, Forest cached, Griffin cached, Griffin PE32. The report
 pins the measured source base and probe inputs.
 [Matched timings and state results](owner-count-cached-pacer-20261201.json)
 [Raw trace and reproduction inputs](owner-count-cached-pacer-20261201-inputs.bin)
+
+### Where the timing differed
+
+Reanalysis of the retained four traces matched World ticks, scheduler
+witnesses, creature maintenance call counts, animation call counts,
+World queue caller and the 50 ms pacing target. It divided the existing
+time-to-pacer sample into nonoverlapping intervals. The primary scheduler
+has its own probe between the World tick marker and creature maintenance.
+The later cadence scheduler marker covers the separate creature budget
+pass at `0x52a780`.
+
+Each pair contains 127 updates per arm. Values show original PE32
+followed by cached ARM64 rules.
+
+| Save | Primary scheduler median / p95 (ms) | Queue entry to pacer median / p95 (ms) | Time to pacer over 50 ms |
+| --- | ---: | ---: | ---: |
+| Forest | 0.260 / 2.423 → 0.111 / 0.570 | 43.43 / 86.30 → 19.65 / 22.93 | 71 → 1 |
+| Griffin | 0.119 / 0.584 → 0.127 / 0.929 | 12.64 / 14.39 → 13.17 / 48.88 | 1 → 14 |
+
+In Forest the median paired saving was 28.76 ms before pacer, including
+24.19 ms between queue entry and pacer entry and 0.113 ms in the primary
+scheduler. The cached arm also spent more time inside the pacer, where
+the median rose from 0.01 to 26.84 ms.
+
+The late Griffin burst added queue and maintenance delays. At tick
+17375 the cached update took 79.72 ms to reach the pacer. Its queue-entry
+interval accounted for 67.50 ms and its primary scheduler accounted for
+0.14 ms. At tick 17378 creature maintenance and the queue-entry interval
+accounted for 60.94 and 68.55 ms respectively of the 139.18 ms update.
+
+The archived frame trace supplies coarse guest capture and acknowledgement
+completion times for a subset of the same World ticks. A clock-range join
+matched 65 Forest and 64 Griffin ticks across arms and excluded one
+ambiguous frame. In Forest the median capture and publish-to-ACK-completion
+times fell from 3 to 0 ms and 16 to 0 ms on the coarse clock. In Griffin
+publish-to-ACK-completion p95 rose from 0 to 16 ms. ACK completion
+accounts for only 6 ms at tick 17375. Queue entry to pacer also includes
+later queue work, the remaining update and any main-loop message dispatch.
+The traces have no queue-return marker or thread CPU samples for this
+interval, so they localize the difference without distinguishing engine or
+driver work from waiting and host descheduling.
+
+[Per-tick attribution, timing checks and analysis source](owner-count-cached-pacer-attribution-20261202.json)
